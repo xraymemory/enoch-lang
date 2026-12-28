@@ -1,0 +1,105 @@
+Ж tcCertActorLayout{
+ ტ workers ε [1,2,3,4]{
+  ტ n ε [1,2,7,1048576]{
+   p←cbLaneCount(n,workers)
+   end←0
+   ტ ი ε ↑p{
+    part←cbRange(n,workers,ი)
+    ✔ part.count==p&&part.lo==end&&part.hi>part.lo
+    ✔ cbBoundary(n,p,ი)==part.lo
+    end←part.hi
+   }
+   ✔ end==n
+   ტ second ε [□,■]{
+    ✔ cbValidBatch(n,16,9,workers)
+    actual←cbBankLayout(n,16,9,workers,second)
+    expected←cbLayout(n,16,9,workers,second)
+    ✔ actual.read==expected.read&&actual.delta==expected.delta
+    ✔ actual.past-actual.read==9×32
+    ✔ actual.read+actual.delta==cbLayout(n,16,9,workers,¬second).read
+   }
+  }
+ }
+ ✔ cbBoundary(4,0,2)==0
+ ✔¬cbValidBatch(0,1,1,1)&&¬cbValidBatch(1048577,1,1,1)
+ ✔¬cbValidBatch(1,1,0,1)&&¬cbValidBatch(1,1,2,1)&&¬cbValidBatch(1,1048577,1,1)
+ ✔¬cbValidBatch(1,1,1,0)&&¬cbValidBatch(1,1,1,5)
+ ✔φcbBankReplay()"q_bad">=0&&φcbPrelude()"batch_value">=0
+}
+
+Ж tcCertActorSources{
+ abi←"Mail{to,from,tag,value}Turn{state,action,out []Mail}ActorReport{status,workers,rounds,delivered,sent,dropped,restarts,pending,states []ი}"
+ body←"bump(x)§●==x+1{y←x+1;→ y}▷(me,state,m Mail,n)Turn§●.action==0{x←state;ტ x<n▼ n-x{x←x+1}v←Mail(m.to,me,m.tag==0?m.from:m.tag,bump(x));→ Turn(x,0,Ψ║(Mail)v)}"
+  t←bootParse(abi+body+"►()§●==0{ქ║(ი)║(Mail)2 4 1▷;0}")
+  c←bootCheck(t)
+  ✔ c.ok
+  fn←checkGlobal(t,"step")
+  refs←cbReferences(t,c)
+  ✔ refs.error==""&&λrefs.ids==1&&refs.ids[0]==fn
+  ✔ cbReferenced(t,c,fn)&&¬cbReferenced(t,c,t.root)
+  kernel←flatKernel(t,c,fn)
+  ✔λkernel>0
+  ops←Ψ║(Instruction)Instruction(3,0,0,0,0)
+  ტ x ε kernel{ops←Ψops x}
+  // The symbolic replay consumes the sorted label-to-operation map.
+  // The byte-level inverse is exercised separately on the selected forms.
+  keys←║(AsmSymbol)
+  ტ j,x ε ops{△ x.op==0{keys←Ψkeys AsmSymbol(x.imm,j)}}
+  labels←asmSort(keys)
+  index←║(ი)
+  ტ sym ε labels{index←Ψindex sym.pc}
+  ✔ cbPrivateFlow(ops,labels,index,λt.nodes)
+  shell←cbShell(ops,1,fn)
+  ✔ shell.error==""&&cbShape(shell,λops)
+  hints←cbHints(ops,shell)
+  ✔ hints.error==""
+  proof←cbInstance(t,c,ops,labels,index,fn,1,║(ß))
+  ✔ proof.error==""&&λproof.value>0
+  ✔λhints.heads==1&&λhints.live==1
+  ✔ cbTail(t,t.nodes[fn]).prior
+}
+
+Ж tcCertActorReferences{
+ abi←"Mail{to,from,tag,value}Turn{state,action,out []Mail}ActorReport{status,workers,rounds,delivered,sent,dropped,restarts,pending,states []ი}"
+ src←abi+"☆▷(me,state,m Mail,n)Turn{Turn(me,0,Ψ║(Mail)Mail(me,me,n,me))}"+
+  "►()§●==0{ქ║(ი)║(Mail)2 4 1▷;0}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ref←checkGlobal(t,"step")
+ ✔ c.ok&&ref>=0
+ kernel←flatKernel(t,c,ref)
+ simple←cbShell(kernel,0,ref)
+ ✔ simple.error==""&&simple.full.first==simple.full.stop
+ proved←cbInstance(t,c,kernel,║(AsmSymbol),║(ი),ref,0,║(ß))
+ ✔ proved.error==""&&λproved.value>0
+ ✔ cbSourceRefs(t,c,-1,║(ი),12).error!=""&&cbSourceRefs(t,c,t.root,║(ი),0).error!=""
+ ✔ cbSourceRefs(t,c,λt.nodes,║(ი),12).error!=""
+ ✔ cbSourceRefs(t,c,t.root,║(ი),1).error!=""
+ broken←c
+ broken.bindings←║(ი)
+ ✔ cbReferences(t,broken).error!=""&&¬cbReferenced(t,broken,ref)
+ ✔ cbProve("linux-arm64",t,broken,║(Instruction),║(AsmSymbol),║(ი),□,║(ß),║(ß)).error!=""
+ label←certLabelFor(ref)
+ ◎←Instruction(7,5,0,0,label)
+ call←Instruction(37,0,0,0,6)
+ intel←ΨΨ║(Instruction)◎call
+ refs←frontOne(ref)
+ empty←║(AsmSymbol)
+ index←║(ი)
+ ✔ cbDispatch(intel,empty,index,refs,□,□).error==""
+ ✔ cbProve("linux-amd64",t,c,intel,empty,index,□,║(ß),║(ß)).error==""
+ ✔ cbDispatch(intel,empty,index,║(ი),□,□).error=="extra actors dispatch"
+ ✔ cbDispatch(║(Instruction),empty,index,refs,□,□).error=="missing actors dispatch"
+ ✔ cbDispatch(intel,empty,index,refs,■,□).error=="wrong ordinary actor target"
+ ✔ cbProve("linux-arm64",t,c,intel,empty,index,□,║(ß),║(ß)).error=="wrong ordinary actor target"
+ arm←ΨΨΨ║(Instruction)◎cbConst(6,0)call
+ ✔ cbDispatch(arm,empty,index,refs,■,□).error=="bad actor lane descriptor builder"
+ specialized←Δarm 1 Instruction(7,6,0,0,label+24)
+ labels←Ψempty AsmSymbol(label+24,0)
+ ✔ cbDispatch(specialized,empty,index,refs,■,□).error=="nonzero fallback actor target"
+ ✔ cbDispatch(arm,labels,frontOne(0),refs,■,□).error=="batch target substitution"
+ ✔ cbDispatch(intel,labels,frontOne(0),refs,□,□).error=="batch target substitution"
+ ✔¬cbPrivateFlow(║(Instruction),empty,index,1)
+ ✔¬cbPrivateFlow(specialized,labels,frontOne(0),λt.nodes)
+ ✔¬cbPrivateFlow(Ψ║(Instruction)cbSymbol(label+24),labels,frontOne(0),λt.nodes)
+}

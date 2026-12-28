@@ -1,0 +1,77 @@
+Ђ "std/platform/digest256"
+
+// Build one local, checksum-pinned tap formula. A public HTTPS release
+// may supply its own package and homepage locations. Publishing is separate.
+☆ tapPlain(c)β{
+ 65<=c&&c<=90||97<=c&&c<=122||48<=c&&c<=57||c==45||c==46||c==47||c==95||c==126
+}
+☆ tapLocation(url ß)β{
+ 9<=λ(url)&&λ(url)<=16384&&(ა(url,"https://")||ა(url,"file:///"))&&
+ ∀(k,0,λ(url),tapPlain(url[k])||url[k]==58||url[k]==37)
+}
+○ tapEncode(path ß)ß
+ § ●==""||ა(●,"file:///")&&λ(●)<=7+3×λ(path)
+{
+ △ λ(path)==0||λ(path)>4095||path[0]!=47||φ(path,"\x00")>=0{→ ""}
+ parts←Ψ(║(ß),"file://")
+ digits←"0123456789ABCDEF"
+ ტ ი,c ε path ¶ λ(parts)==ი+1{
+  text←tapPlain(c)?ბ(c):"%"+ბ(digits[c/16])+ბ(digits[c%16])
+  parts←Ψ(parts,text)
+ }
+ url←ჯ(parts,"")
+ △ ¬ა(url,"file:///")||λ(url)>7+3×λ(path){→ ""}
+ url
+}
+
+○ tapReplace(template ß,key ß,value ß)ß
+ § λ(●)<=65536
+{
+ △ λ(template)>65536||λ(key)==0||λ(key)>128||λ(value)>16384{→ ""}
+ at←φ(template,key)
+ end←at+λ(key)
+ △ at<0||end<at||end>λ(template){→ ""}
+ text←template[0:at]+value+template[end:λ(template)]
+ △ λ(text)>65536||φ(text,key)>=0{→ ""}
+ text
+}
+
+○ tapFormula(template ß,archive ß,url ß,home ß)ß
+ § λ(●)<=65536
+ § ●==""||tapLocation(home)&&tapLocation(url)&&λ(archive)>0
+{
+ △ ¬tapLocation(home)||¬tapLocation(url)||λ(archive)==0||¬ჰ(url,".tar.bz2"){→ ""}
+ sha←digestHex(sha256(archive))
+ △ λ(sha)!=64{→ ""}
+ text←tapReplace(template,"__DIGEST__",sha)
+ text←tapReplace(text,"__ARCHIVE__",url)
+ text←tapReplace(text,"__HOME__",home)
+ △ φ(text,sha)<0||φ(text,url)<0||φ(text,home)<0{→ ""}
+ text
+}
+
+►() § 0<=●&&●<=4{
+ package←გ(1)
+ file←გ(2)
+ △ (ღ()!=2&&ღ()!=4)||¬ჰ(package,".tar.bz2")||¬ჰ(file,"/enoch.rb"){
+  ★("usage: enoch-homebrew ABSOLUTE.tar.bz2 DIRECTORY/enoch.rb [HTTPS_ARCHIVE HTTPS_HOMEPAGE]")
+  → 1
+ }
+ template←რ("packaging/homebrew/enoch.rb.in")
+ archive←რ(package)
+ △ ¬template.ok||¬archive.ok||¬ა(archive.data,"BZh"){★("missing package or template");→ 2}
+ home←ღ()==4?გ(4):tapEncode(package)
+ url←ღ()==4?გ(3):tapEncode(package)
+ △ ღ()==4&&(¬ა(home,"https://")||¬ა(url,"https://")){→ 3}
+ body←tapFormula(template.data,archive.data,url,home)
+ △ body==""||¬ს(file,body,420).ok{★("formula generation failed");→ 4}
+ ★(file)
+}
+
+Ж tapNames{
+ ✔ tapEncode("/Users/A B/artifact.tar.bz2")=="file:///Users/A%20B/artifact.tar.bz2"
+ ✔ tapEncode("/x/猫")=="file:///x/%E7%8C%AB"
+ ✔ ¬tapLocation("https://a/\"x")&&¬tapLocation("https://a/#{unsafe}")&&¬tapLocation("http://a/app")
+ ✔ tapReplace("abc","b","xx")=="axxc"&&tapReplace("x","missing","no")==""
+ ✔ tapFormula("__DIGEST__ __ARCHIVE__ __HOME__","abc","https://a/a.tar.bz2","https://a/")!=""
+}

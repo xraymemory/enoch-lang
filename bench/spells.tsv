@@ -1,0 +1,5 @@
+notation	expression	bytes	o200k_base	cl100k_base
+English	print(sum(map(square,indices(6))))	34	9	9
+Compact	★※☴²↑6	15	6	6
+Alchemy	🜂🜟🜘🜣🜢6	21	15	16
+Mixed	🜂🜟🜘square 🜢6	24	13	14

@@ -1,0 +1,153 @@
+Ђ "std/platform/encoding85"
+
+// The low-level decoders expose the exact failure offset. The convenience
+// interface returns an empty payload on failure, including oversized input.
+○ codecResult(decoded BaseDecoded)Θ
+ † λ(decoded.data)<=33554432
+ § validOutcome(●)&&●.ok==decoded.ok
+ § ¬●.ok||●.data==decoded.data
+{decoded.ok?success(decoded.data):failure("invalid digit, length or padding")}
+
+○ fromHex(text ß)Θ
+ § validOutcome(●)
+ § ¬●.ok||λ(●.data)×2==λ(text)
+{
+ △ λ(text)>33554432{→ failure("encoded input exceeds 32 MiB")}
+ codecResult(goHexDecode(text))
+}
+
+○ toHex(data ß)ß
+ † λ(data)<=33554432
+ § λ(●)==λ(data)×2
+{goHexEncode(data)}
+
+○ standard32Encode(data ß)ß
+ † λ(data)<=33554432
+ § λ(●)==8×((λ(data)+4)/5)
+{goBase32Encode(data,□,■)}
+
+○ hex32Encode(data ß)ß
+ † λ(data)<=33554432
+ § λ(●)==8×((λ(data)+4)/5)
+{goBase32Encode(data,■,■)}
+
+○ standard64Encode(data ß)ß
+ † λ(data)<=33554432
+ § λ(●)==4×((λ(data)+2)/3)
+{goBase64Encode(data,□,■)}
+
+○ url64Encode(data ß)ß
+ † λ(data)<=33554432
+ § λ(●)==4×((λ(data)+2)/3)
+{goBase64Encode(data,■,■)}
+
+○ raw64Encode(data ß)ß
+ † λ(data)<=33554432
+ § λ(●)==(λ(data)×4+2)/3
+{goBase64Encode(data,□,□)}
+
+○ rawURL64Encode(data ß)ß
+ † λ(data)<=33554432
+ § λ(●)==(λ(data)×4+2)/3
+{goBase64Encode(data,■,□)}
+
+○ standard32Decode(text ß)Θ
+ § validOutcome(●)&&λ(●.data)<=λ(text)
+{
+ △ λ(text)>33554432{→ failure("encoded input exceeds 32 MiB")}
+ codecResult(goBase32Decode(text,□,■))
+}
+
+○ hex32Decode(text ß)Θ
+ § validOutcome(●)&&λ(●.data)<=λ(text)
+{
+ △ λ(text)>33554432{→ failure("encoded input exceeds 32 MiB")}
+ codecResult(goBase32Decode(text,■,■))
+}
+
+○ standard64Decode(text ß)Θ
+ § validOutcome(●)&&λ(●.data)<=λ(text)
+{
+ △ λ(text)>33554432{→ failure("encoded input exceeds 32 MiB")}
+ codecResult(goBase64Decode(text,□,■,□))
+}
+
+○ url64Decode(text ß)Θ
+ § validOutcome(●)&&λ(●.data)<=λ(text)
+{
+ △ λ(text)>33554432{→ failure("encoded input exceeds 32 MiB")}
+ codecResult(goBase64Decode(text,■,■,□))
+}
+
+○ raw64Decode(text ß)Θ
+ § validOutcome(●)&&λ(●.data)<=λ(text)
+{
+ △ λ(text)>33554432{→ failure("encoded input exceeds 32 MiB")}
+ codecResult(goBase64Decode(text,□,□,□))
+}
+
+○ rawURL64Decode(text ß)Θ
+ § validOutcome(●)&&λ(●.data)<=λ(text)
+{
+ △ λ(text)>33554432{→ failure("encoded input exceeds 32 MiB")}
+ codecResult(goBase64Decode(text,■,□,□))
+}
+
+// One canonical hexdump row with a gap between columns 7 and 8. The final
+// ASCII column is short when the final group has fewer than sixteen bytes.
+○ hexDumpLine(data ß,start,end)ß
+ † 0<=start&&start<end&&end<=λ(data)&&end-start<=16
+ § λ(●)==63+end-start
+{
+ address←toHex(ascii85Bytes(start))
+ hex←""
+ printable←""
+ j←0
+ ტ j<16
+  ¶ 0<=j&&j<=16&&λ(hex)==j×3+(j>8?1:0)
+  ¶ λ(printable)==(j<end-start?j:end-start)
+  ▼ 16-j{
+  △ j==8{hex←hex+" "}
+  △ start+j<end{
+   c←data[start+j]
+   hex←hex+toHex(ბ(c))+" "
+   printable←printable+ბ(c>=32&&c<=126?c:46)
+  }▽{hex←hex+"   "}
+  j←j+1
+ }
+ address+"  "+hex+" |"+printable+"|\n"
+}
+
+○ hexDumpRows(data ß,from,to)ß
+ † λ(data)<=33554432&&0<=from&&from<=to&&to<=λ(data)
+ § λ(●)==to-from+63×((to-from+15)/16)
+ ▼ to-from
+{
+ △ from==to{→ ""}
+ △ to-from<=16{→ hexDumpLine(data,from,to)}
+ mid←from+16×((to-from+15)/32)
+ hexDumpRows(data,from,mid)+hexDumpRows(data,mid,to)
+}
+
+○ hexDump(data ß)ß
+ † λ(data)<=33554432
+ § λ(●)==λ(data)+63×((λ(data)+15)/16)
+{hexDumpRows(data,0,λ(data))}
+
+Ж encodingVectors{
+ ტ x ε ["","f","fo","foo","09?!","A\x00\xffB","東京"]{
+  ✔ standard64Decode(standard64Encode(x)).ok&&standard64Decode(standard64Encode(x)).data==x
+  ✔ url64Decode(url64Encode(x)).data==x&&raw64Decode(raw64Encode(x)).data==x
+  ✔ rawURL64Decode(rawURL64Encode(x)).data==x
+  ✔ hex32Decode(hex32Encode(x)).data==x&&standard32Decode(standard32Encode(x)).data==x
+  ✔ fromHex(toHex(x)).ok&&fromHex(toHex(x)).data==x
+ }
+ ✔ ¬fromHex("a").ok&&¬fromHex("0x01").ok
+ ✔ ¬standard64Decode("abc").ok&&¬raw64Decode("abc=").ok
+ ✔ standard64Decode("Zm\r\n9v").data=="foo"
+ ✔ ¬rawURL64Decode("+/8").ok&&rawURL64Decode("-_8").data=="\xfb\xff"
+ ✔ hexDump("")==""
+ ✔ hexDump("0123456789ABCDE\x00q")==
+  "00000000  30 31 32 33 34 35 36 37  38 39 41 42 43 44 45 00  |0123456789ABCDE.|\n"+
+  "00000010  71                                                |q|\n"
+}

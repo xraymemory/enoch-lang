@@ -1,0 +1,132 @@
+// Nonliteral bounds force the strict fold, including the recursive case.
+// Source environments, induction cutpoints and emitted back edges agree.
+Ж tcBoundedPredicateReplay{
+ code←"☆ below(n)β{∀(k,-2,n,k<n)}☆ contains(xs []ი,n)β{Э(k,0,λ(xs),xs[k]==n)}"+
+  "☆ nested(n)β{∀(j,0,n,Э(k,0,n,k==j))}"
+ t←bootParse(code)
+ c←bootCheck(t)
+ ✔ c.ok
+ ტ j,name ε ["below","contains","nested"]{
+  id←checkGlobal(t,name)
+  f←t.nodes[id]
+  expr←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+  ✔ certEligible(t,c,id)&&cqnBinder(t.nodes[expr])&&¬csEmpty(t,t.nodes[expr])
+  ✔ cqnLocal(t,certLabelFor(expr))&&¬cqnLocal(t,certLabelFor(expr)+1)&&¬cqnLocal(t,-1)
+  z←certSource(t,c,f,║(ß))
+  ✔ z.error==""&&λ(z.cuts)==(j==2?2:1)
+  cut←z.cuts[λ(z.cuts)-1]
+  ✔ cut.label==certLabelFor(expr)&&λ(cut.slots)>=3
+  ✔ cut.initial[λ(cut.initial)-1]==certBV(j==1?0:1)
+  ✔ Э(pos,0,λ(z.lines),φ(z.lines[pos],"strict bounded predicate induction")>=0)
+  arch←j==1?"linux-arm64":"linux-amd64"
+  ir←irFunction(t,c,id,║(ი),frontOne(-2),IR(║(Instruction),""),arch)
+  ✔ ir.error==""
+  ops←ir.ops
+  wanted←║(AsmSymbol)
+  ტ pc,x ε ops{△ x.op==0{wanted←Ψ(wanted,AsmSymbol(x.imm,pc))}}
+  labels←asmSort(wanted)
+  index←║(ი)
+  ტ item ε labels{index←Ψ(index,cbTarget(ops,item.name))}
+  stop←cbTarget(ops,irLabel(id)+1)
+  rows←certTurns(z.cuts,ops,labels,index,4,stop)
+  ✔ rows.error==""&&λ(rows.turns)==λ(z.cuts)
+  ტ tr ε rows.turns{✔ cqnClosed(ops,tr,labels,index,4,stop)}
+  machine←certMachinePool(t,f,ops,labels,index,0,stop,z.lines,■,z.cuts,
+   certNoMap(),certLiteralIDs(t),c.types,c.bindings,z.events)
+  ✔ machine.error==""&&machine.challenge!="false"
+ }
+}
+
+Ж tcBoundedPredicateSource{
+ flags←Ψ(Ψ(║(β),■),□)
+ ✔ cqnFold(flags,□)&&¬cqnFold(flags,■)
+ t←bootParse("☆ matchesWord(n)β{∀(x,0,n,x>=0)}")
+ c←bootCheck(t)
+ f←t.nodes[checkGlobal(t,"matchesWord")]
+ expr←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+ slot←c.bindings[t.nodes[expr].args[0]]
+ ✔ slot>=0
+ st←certStart(║(ß))
+ st.sourceSlots←c.bindings
+ lo←certWith(st,certBV(-1))
+ hi←certWith(st,certBV(10))
+ fault←certFault(lo,"bad")
+ ✔ cqnInitial(t,expr,10,fault,hi).error=="bad"&&cqnInitial(t,expr,10,lo,fault).error=="bad"
+ ტ area ε [-1,100001]{✔ cqnInitial(t,expr,area,lo,hi).error=="invalid bounded predicate"}
+ ✔ cqnInitial(t,-1,10,lo,hi).error=="invalid bounded predicate"
+ ✔ cqnInitial(t,expr,slot,lo,hi).error=="invalid iteration slot"
+ ✔ cqnInitial(t,expr,10,st,hi).error=="invalid iteration slot"
+ ✔ cqnInitial(t,expr,10,lo,st).error=="invalid iteration slot"
+ first←cqnInitial(t,expr,10,lo,hi)
+ ✔ first.error==""&&λ(first.words)==3&&first.words[0]==lo.value&&first.words[1]==hi.value
+ ✔ cqnHead(st).error=="missing bounded predicate state"&&cqnHead(fault).error=="bad"&&cqnContinue(st)==""
+ head←cqnHead(first)
+ ✔ head.error==""&&φ(cqnContinue(head),"bvslt")>=0
+ body←certWith(head,certBV(0))
+ ✔ cqnFinish(expr,■,st,first,head,fault).error=="bad"
+ done←cqnFinish(expr,■,st,first,head,body)
+ ✔ done.error==""&&λ(done.words)==0&&λ(done.cuts)==1
+ ✔ done.cuts[0].slots[0]==slot&&done.cuts[0].slots[1]==10&&done.cuts[0].slots[2]==11
+ ტ kind ε ↑(7){
+  start←first
+  loop←head
+  end←body
+  △ kind==0{loop.words←║(ß)}
+  △ kind==1{end.words←║(ß)}
+  △ kind==2{start.words←║(ß)}
+  △ kind==3{start.slots←║(ი)}
+  △ kind==4{loop←certFault(head,"bad")}
+  △ kind==5{end.value←""}
+  △ kind==6{end.path←""}
+  bad←cqnFinish(expr,□,st,start,loop,end)
+  ✔ bad.error==(kind==6?"missing symbolic path":"invalid predicate transition")
+ }
+ first.path←""
+ ✔ cqnHead(first).error=="missing bounded predicate state"
+}
+
+Ж tcBoundedPredicateFrame{
+ ops←║(Instruction)
+ ტ x ε [cbConst(0,0),cbSymbol(101),cbJumpTo(35,1,102),cbConst(2,3),
+  cbJumpTo(34,0,101),cbSymbol(102),cbConst(0,1),cbSymbol(103)]{ops←Ψ(ops,x)}
+ labels←Ψ(Ψ(║(AsmSymbol),AsmSymbol(101,1)),AsmSymbol(102,5))
+ index←frontTwo(1,5)
+ turn←CertTurn(0,1,4,□)
+ ✔ cqnClosed(ops,turn,labels,index,0,7)
+ ✔ ¬cqnClosed(ops,turn,labels,index,-1,7)&&¬cqnClosed(ops,turn,labels,index,2,7)
+ ტ stop ε [4,5,8]{✔ ¬cqnClosed(ops,turn,labels,index,0,stop)}
+ ✔ ¬cqnClosed(ops,CertTurn(0,1,1,□),labels,index,0,7)
+ ✔ ¬cqnClosed(ops,CertTurn(0,1,4,■),labels,index,1,7)
+ ✔ ¬cqnClosed(Δ(ops,2,cbConst(1,1)),turn,labels,index,0,7)
+ ✔ ¬cqnClosed(Δ(ops,0,cbJumpTo(34,0,101)),turn,labels,index,0,7)
+ ✔ ¬cqnClosed(Δ(ops,2,cbJumpTo(34,0,102)),turn,labels,index,0,7)
+ ✔ ¬cqnClosed(Δ(ops,3,cbJumpTo(36,2,102)),turn,labels,index,0,7)
+ ✔ ¬cqnClosed(Δ(ops,3,cbJumpTo(36,2,103)),turn,labels,index,0,7)
+ ✔ cqnClosed(Δ(ops,3,cbJumpTo(36,2,3)),turn,labels,index,0,7)
+ ✔ cqnStable(ops,1,5,1)&&¬cqnStable(ops,1,5,2)
+ ✔ ¬cqnStable(ops,-1,5,1)&&¬cqnStable(ops,1,1,1)&&¬cqnStable(ops,1,9,1)&&¬cqnStable(ops,1,5,-1)
+ ✔ ¬cqnStable(Δ(ops,3,cbStore(1,9,8)),1,5,33)
+ ტ op ε [37,38,39]{✔ ¬cqnStable(Δ(ops,3,Instruction(op,0,0,0,0)),1,5,3)}
+ ტ x ε [cbStore(1,9,16),cbStore(1,0,8),cbLoad(1,9,8),cbConst(2,0),cbALU(16,2,0,0)]{
+  ✔ cqnStable(Δ(ops,3,x),1,5,33)
+ }
+ values←Ψ(Ψ(Ψ(║(ß),"k"),"limit"),"flag")
+ cut←CertCut(101,frontThree(0,1,2),values,values,values,"true","true")
+ β←certStart(║(ß))
+ β.words←ძ(36,frontTwo(0,1),Ψ(Ψ(║(ß),""),"@"),"old")
+ l←β
+ l.words←ძ(36,║(ი),║(ß),"new")
+ zs←cqnEnter(β,l,ops,turn,certNoMap(),cut,labels,index,0,7)
+ ✔ zs.error==""&&zs.words[0]=="new"&&zs.words[1]=="new"&&zs.words[2]=="new"
+ ✔ zs.words[3]=="old"&&zs.words[32]=="new"&&zs.words[35]=="old"
+ ✔ cqnEnter(β,certFault(l,"prior"),ops,turn,certNoMap(),cut,labels,index,0,7).error=="prior"
+ ტ k ε ↑(5){
+  a←β
+  bad←cut
+  △ k==0{bad.fresh←║(ß)}
+  △ k==1{bad.slots←║(ი)}
+  △ k==2{a.words←║(ß)}
+  △ k==3{a.path←""}
+  ✔ cqnEnter(a,l,ops,turn,certNoMap(),bad,labels,index,0,k==4?5:7).error=="invalid predicate boundary"
+ }
+}

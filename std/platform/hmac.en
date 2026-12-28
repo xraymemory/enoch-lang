@@ -1,0 +1,58 @@
+Ђ "std/platform/digest"
+
+// Compare all positions for equal lengths. The arithmetic bound prevents
+// mismatches cancelling by word wrap. There is no side-channel theorem.
+○ secureEqual(a ß,β ß)β
+ § ●==(λ(a)==λ(β)&&∀(j,0,λ(a),a[j]==β[j]))
+{
+ △ λ(a)!=λ(β){→ □}
+ total←0
+ ტ k,c ε a
+  ¶ 0<=total&&total<=65025×k
+  ¶ (total==0)==∀(j,0,k,a[j]==β[j]){
+  delta←c-β[k]
+  ✔ -255<=delta&&delta<=255
+  ✔ 0<=delta×delta&&delta×delta<=65025
+  ✔ (delta×delta==0)==(c==β[k])
+  total←total+delta×delta
+ }
+ total==0
+}
+
+// RFC 2104 with the SHA-2 block lengths. Keep the inner and outer
+// domain-separation bytes explicit and operate on the original byte strings.
+○ hmacPad(key ß,size,pad)ß
+ † 0<=λ(key)&&λ(key)<=size&&size<=128&&0<=pad&&pad<=255
+ § λ(●)==size
+{
+ out←""
+ ი←0
+ ტ ი<size ¶ 0<=ი&&ი<=size&&λ(out)==ი ▼ size-ი{
+  x←ი<λ(key)?key[ი]:0
+  out←out+ბ((x^pad)&255)
+  ი←ი+1
+ }
+ out
+}
+○ hmac256(key ß,data ß)ß
+ † λ(data)<=2147483583
+ § λ(●)==32
+{
+ k←λ(key)>64?sha256(key):key
+ sha256(hmacPad(k,64,92)+sha256(hmacPad(k,64,54)+data))
+}
+○ hmac512(key ß,data ß)ß
+ † λ(data)<=2147483519
+ § λ(●)==64
+{
+ k←λ(key)>128?sha512(key):key
+ sha512(hmacPad(k,128,92)+sha512(hmacPad(k,128,54)+data))
+}
+
+Ж hmacKnownAnswers{
+ key←ჯ(ძ(20,║(ი),║(ß),"\x0b"),"")
+ ✔ digestHex(hmac256(key,"Hi There"))=="b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"
+ ✔ digestHex(hmac512(key,"Hi There"))=="87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cdedaa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854"
+ ✔ secureEqual("\x00\xffa","\x00\xffa")&&¬secureEqual("short","shorter")
+ ✔ ¬secureEqual("\x00c","\x01b")
+}

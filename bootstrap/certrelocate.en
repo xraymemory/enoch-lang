@@ -1,0 +1,136 @@
+Ђ "certborrow.en"
+Ђ "certstreamstorage.en"
+
+// Complete the checked borrowed-result prefix with the empty, old-backing
+// and fresh-backing alternatives. The destination is either the mark, the
+// start of the current block or a successfully reserved successor.
+crMoveCode(arch ß,ops []Instruction,k)β
+ § ¬●||0<=k&&k+138<λ(ops)
+{
+ △ k<0||k+138>=λ(ops){→ □}
+ ▬←cbAt(ops,k+15).imm-1
+ △ ▬<60||▬>=999900{→ □}
+ ტ ი,x ε [
+  cbSymbol(▬+6),cbLoad(0,9,40),cbLoad(1,9,16),cbJumpTo(35,1,▬+17),cbJumpTo(36,0,▬+8),
+  cbSymbol(▬+7),cbStore(4,8,0),cbLoad(0,9,24),ctRuntimeCall(57),cbJumpTo(34,0,▬),
+  cbSymbol(▬+17),cbStore(4,8,0),cbLoad(0,8,40),cbJumpTo(34,0,▬)
+ ]{△ ¬cbMatch(ops,k+48+ი,x){→ □}}
+ ტ ი,x ε [
+  cbSymbol(▬+8),cbStore(2,9,48),cbStore(3,9,56),cbConst(7,31),cbALU(16,1,1,7),
+  cbConst(7,-8),cbALU(21,1,1,7),cbStore(1,9,64),cbALU(17,5,3,4),cbALU(33,5,5,1),
+  cbJumpTo(36,5,▬+9),cbStore(4,9,72),cbJumpTo(34,0,▬+11),
+  cbSymbol(▬+9),cbLoad(0,8,120),cbALU(27,5,0,2),cbJumpTo(36,5,▬+10),
+  cbLoad(5,8,8),cbALU(17,5,5,0),cbALU(33,5,5,1),cbJumpTo(35,5,▬+12),
+  cbSymbol(▬+10),cbALU(5,0,1,0),ctRuntimeCall(59),cbLoad(0,8,120),
+  cbSymbol(▬+12),cbStore(0,9,72)
+ ]{△ ¬cbMatch(ops,k+62+ი,x){→ □}}
+ ტ ი,x ε [
+  cbSymbol(▬+11),cbLoad(0,9,72),cbLoad(1,9,24),cbLoad(2,9,16),
+  cbALU(27,3,0,1),cbJumpTo(36,3,▬+13),ctRuntimeCall(14),
+  cbSymbol(▬+13),cbLoad(1,9,64),cbALU(16,1,1,0),cbStore(1,8,0),cbLoad(2,9,16),
+  cbStore(2,1,-24),cbStore(0,1,-16),cbConst(7,0),cbStore(7,1,-8),cbLoad(2,9,0),
+  cbALU(27,2,0,2),cbJumpTo(36,2,▬+16),cbLoad(3,0,-32),cbLoad(4,0,-24)
+ ]{△ ¬cbMatch(ops,k+89+ი,x){→ □}}
+ unmap←arch=="darwin-arm64"?73:arch=="linux-arm64"?215:11
+ ტ ი,x ε [
+  cbSymbol(▬+14),cbLoad(1,9,48),cbALU(27,2,3,1),cbJumpTo(36,2,▬+15),cbJumpTo(35,3,3),
+  cbLoad(5,3,-32),cbStore(5,9,80),cbLoad(5,3,-24),cbStore(5,9,88),
+  cbConst(7,-32),cbALU(16,0,3,7),cbALU(17,1,4,0),ctFrame(39,unmap),
+  cbJumpTo(36,0,4),cbLoad(3,9,80),cbLoad(4,9,88),cbJumpTo(34,0,▬+14),
+  cbSymbol(▬+15),cbLoad(0,9,72),cbStore(1,0,-32),cbLoad(2,9,56),cbStore(2,0,-24),
+  cbSymbol(▬+16),cbLoad(0,8,0),cbConst(7,-24),cbALU(16,0,0,7),
+  cbSymbol(▬),ctFrame(2,96),ctFrame(3,0)
+ ]{△ ¬cbMatch(ops,k+110+ი,x){→ □}}
+ ■
+}
+
+☆ crScanHit(β CertSlab,mark,p)β{
+ (β.first<=mark&&mark<=β.past?mark:β.first)<=p&&p<β.past
+}
+
+// The same test is applied to the descriptor address and to the first
+// backing byte. Nonempty allocations lie wholly on one side of a mark.
+○ crNew(chain []CertSlab,mark,p)β
+ † λ(chain)>0&&0<mark&&0<=p
+ † ∀(k,0,λ(chain),0<chain[k].first&&chain[k].first<chain[k].past&&
+  (chain[k].first<=mark&&mark<=chain[k].past)==(k+1==λ(chain)))
+ § ●==Э(k,0,λ(chain),crScanHit(chain[k],mark,p))
+{
+ found←□
+ ტ j,slab ε chain ¶ found==Э(h,0,j,crScanHit(chain[h],mark,p)){
+  low←slab.first
+  △ ¬(mark<slab.first||slab.past<mark){low←mark}
+  △ low<=p&&p<slab.past{found←■}
+ }
+ found
+}
+
+CRRoom{▬,limit}
+☆ crRoomValid(x CRRoom)β{0<=x.▬&&x.▬<=x.limit&&x.▬%8==0}
+☆ crSpace(n){8×((n+7)/8)+24}
+
+// The additional room denotes the allocator's result only if both
+// existing alternatives fail. All three descriptors have zero owner.
+○ crDestination(marked CRRoom,current CRRoom,extra CRRoom,same β,n)CRRoom
+ † crRoomValid(marked)&&crRoomValid(current)&&crRoomValid(extra)
+ † 0<=n&&n<=2147483647&&crSpace(n)<=extra.limit-extra.▬
+ § crRoomValid(●)&&●.limit-●.▬==crSpace(n)
+ § ●.limit-24>=●.▬+n&&●.limit%8==0
+ § crSpace(n)<=marked.limit-marked.▬?●.▬==marked.▬:
+  ¬same&&crSpace(n)<=current.limit-current.▬?●.▬==current.▬:●.▬==extra.▬
+{
+ need←crSpace(n)
+ room←marked
+ △ room.limit-room.▬<need{
+  room←current
+  △ same||room.limit-room.▬<need{room←extra}
+ }
+ CRRoom(room.▬,room.▬+need)
+}
+
+// copy reads before it writes each word or final byte. If both ranges
+// occupy the same block the destination is at or below the source.
+// A higher destination is permitted only in a disjoint allocation.
+○ crCopyWindow(src,dst,n,k,width)β
+ † 0<=src&&src<=9223372034707292160&&0<=dst&&dst<=9223372034707292160
+ † 0<=n&&n<=2147483647&&0<=k&&k<=n&&(width==8||width==1)&&width<=n-k
+ † dst<=src||dst>=src+n
+ § ●&&dst+k+width<=dst+n&&src+k+width<=src+n
+ § dst+k+width<=src+k+width||dst+k>=src+n
+{■}
+
+// On the separate-block path, drop only the nodes strictly between the
+// retained block and its marked ancestor, preserving the ancestor's limit.
+CRLink{▬,limit,previous,previousEnd}
+○ crRelease(chain []CRLink,mark,limit)
+ † λ(chain)>=2&&mark>0&&mark<limit
+ † chain[λ(chain)-1].▬==mark&&chain[λ(chain)-1].limit==limit
+ † ∀(k,0,λ(chain)-1,0<chain[k].▬&&chain[k].▬!=mark&&
+  chain[k].previous==chain[k+1].▬&&chain[k].previousEnd==chain[k+1].limit)
+ § ●==λ(chain)-2
+{
+ at←1
+ ▬←chain[0].previous
+ end←chain[0].previousEnd
+ ტ ▬!=mark
+  ¶ 1<=at&&at<λ(chain)&&▬==chain[at].▬&&end==chain[at].limit
+  ▼ λ(chain)-at{
+  ✔ ▬!=0&&at<λ(chain)-1
+  end←chain[at].previousEnd
+  ▬←chain[at].previous
+  at←at+1
+ }
+ ✔ end==limit
+ at-1
+}
+
+Ж crCopyAndRelease{
+ chain←Ψ(Ψ(║(CertSlab),CertSlab(1000,2000)),CertSlab(100,500))
+ ✔ crNew(chain,150,1600)&&crNew(chain,150,150)&&¬crNew(chain,150,149)
+ ✔ crDestination(CRRoom(0,32),CRRoom(40,50),CRRoom(64,128),□,7).limit==32
+ ✔ crDestination(CRRoom(0,16),CRRoom(40,80),CRRoom(88,144),□,7).▬==40
+ ✔ crDestination(CRRoom(0,16),CRRoom(40,80),CRRoom(88,144),■,7).▬==88
+ ✔ crCopyWindow(24,16,16,0,8)&&crCopyWindow(24,64,17,16,1)
+ nodes←Ψ(Ψ(Ψ(║(CRLink),CRLink(300,400,200,300)),CRLink(200,300,100,200)),CRLink(100,200,0,0))
+ ✔ crRelease(nodes,100,200)==1
+}

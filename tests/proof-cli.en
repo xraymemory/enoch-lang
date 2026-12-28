@@ -1,0 +1,80 @@
+// Five declaration windows and six unpruned machine groups. Every worker
+// setting must produce identical output for this deterministic workload.
+// Failed source, test and output requests must leave the old file intact.
+☆ pcChunk(k,bad)ß{
+ "pure part"+ς(k)+"(x)§●==x+"+ς(k==bad?k+1:k)+"{x+"+ς(k)+"}\n"
+}
+○ pcProgram(bad,pass β)ß
+ § 0<λ(●)&&λ(●)<=65536
+{
+ lines←║(ß)
+ ტ k ε ↑(137) ¶ λ(lines)<=137{
+  △ λ(lines)>=137{→ "!"}
+  lines←Ψ(lines,pcChunk(k,bad))
+ }
+ text←ჯ(lines,"")
+ △ λ(text)==0||λ(text)>64000{→ "!"}
+ text+"►()§●==0♪ 139{★part136(3)}\n"+
+ "Ж checkParts{✔ part96(5)=="+(pass?"101":"100")+"}\n"
+}
+
+☆ pcRequest(jobs,mode ß,file ß)[]ß{
+ Ψ(Ψ(Ψ(Ψ(║(ß),"--jobs"),ς(jobs)),mode),file)
+}
+○ pcOut(jobs,mode ß,file ß,path ß)[]ß
+ § 6<=λ(●)&&λ(●)<=7
+{
+ args←pcRequest(jobs,mode,file)
+ △ mode=="certificate"||mode=="build"{args←Ψ(args,"--keep-all")}
+ Ψ(Ψ(args,"-o"),path)
+}
+pcSame(cc ß,mode ß,file ß,out ß)β
+ § ¬●||mode=="verify"||mode=="certificate"||mode=="build"
+{
+ △ mode!="verify"&&mode!="certificate"&&mode!="build"{→ □}
+ first←ც(cc,pcOut(1,mode,file,out))
+ data←რ(out)
+ △ ¬first.ok||¬data.ok||λ(data.data)==0{→ □}
+ △ mode!="build"&&φ(data.data,"(reset)")<0{→ □}
+ ტ jobs ε [2,3,4]{
+  run←ც(cc,pcOut(jobs,mode,file,out))
+  current←რ(out)
+  △ ¬run.ok||run.data!=first.data||¬current.ok||current.data!=data.data{★(jobs);→ □}
+ }
+ ■
+}
+
+►() § 0<=●&&●<=14{
+ cc←გ(1)
+ file←"build/proof-check/parallel.en"
+ image←"build/proof-check/parallel-image"
+ replay←"build/proof-check/parallel.smt2"
+ △ cc==""||¬ს(file,pcProgram(-1,■),384).ok{→ 1}
+ △ ¬pcSame(cc,"verify",file,replay){→ 2}
+ △ ¬pcSame(cc,"certificate",file,replay){→ 3}
+ △ ¬pcSame(cc,"build",file,image){→ 4}
+ expect←რ(image)
+ proof←რ(replay)
+ △ ¬proof.ok||¬expect.ok||ც(image,║(ß)).data!="139\n"{→ 5}
+ ტ n ε [-1,0,5,100]{
+  △ ც(cc,pcRequest(n,"verify",file)).ok{→ 6}
+ }
+ args←Ψ(Ψ(Ψ(Ψ(Ψ(║(ß),"-j"),"3"),"-i"),"§●==0;★გ1"),"--jobs")
+ △ ც(cc,args).data!="--jobs\n"{→ 7}
+ // An invalid contract in a later window, then a valid source proof
+ // followed by a failing closed test. Both invalidate the entire run.
+ ტ index ε [33,72,128,-1]{
+  △ ¬ს(file,pcProgram(index,index!=-1),384).ok{→ 8}
+  △ ც(cc,pcOut(4,"build",file,image)).ok{→ 9}
+  △ ც(cc,pcOut(3,"certificate",file,replay)).ok{→ 10}
+  △ ც(cc,pcRequest(2,"interpret",file)).ok{→ 11}
+  △ რ(image).data!=expect.data||რ(replay).data!=proof.data{→ 12}
+ }
+ △ ¬ს(file,pcProgram(-1,■),384).ok{→ 13}
+ ★("ok identical proofs and images with 1..4 workers, later counterexample and false test rejected")
+}
+
+Ж pcSplit{
+ ✔ pcProgram(129,■)!=pcProgram(-1,■)
+ ✔ pcProgram(-1,□)!=pcProgram(-1,■)
+}

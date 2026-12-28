@@ -1,0 +1,14 @@
+title = "Catalog \U0001F408"
+ports = [8_000, 8080,]
+
+[[items]]
+name = "cat, 猫"
+ratio = 1.25
+enabled = true
+id = 0x7
+
+[[items]]
+id = 9
+name = 'Ada "A"'
+enabled = false
+ratio = 2

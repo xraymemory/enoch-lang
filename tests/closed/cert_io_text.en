@@ -1,0 +1,115 @@
+// Parse the actual reachable runtime instruction windows. Each local label
+// range is distinct. The reader reconstructs all local branch destinations.
+Ж tcCertIORoutines{
+ arch←"linux-amd64"
+ code←sysCommon(arch)
+ ops←║(Instruction)
+ labels←║(AsmSymbol)
+ index←║(ი)
+ mask←0
+ ტ ი,name ε ["boolStr","ends","eqS","equal","find","printB","printI","printS","starts","str","unlittle","view","write"]{
+  id←systemCallLabel(name)
+  head←φ(code,"label "+name+";")
+  ✔ id>0&&head>=0
+  tail←φ(code[head:λ(code)],"ret;")
+  ✔ tail>0
+  part←code[head:head+tail+4]
+  labels←Ψ(labels,AsmSymbol(id,λ(ops)))
+  index←Ψ(index,λ(ops))
+  at←0
+  ტ k,ch ε part{
+   △ ch==59{
+    x←sysInstruction(arch,part[at:k],100+ი×100)
+    ✔ asmKernel(arch,x)
+    ops←Ψ(ops,x)
+    at←k+1
+   }
+  }
+  △ ctNative(id){mask←mask|(1<<id)}
+ }
+ ✔ ctRoutines(arch,ops,labels,index,mask)==""
+ ტ j,label ε labels{
+  wrong←Δ(ops,index[j],cbConst(0,0))
+  ✔ ctRoutines(arch,wrong,labels,index,mask)!=""
+ }
+ ✔ ctRoutines(arch,║(Instruction),║(AsmSymbol),║(ი),0)==""
+ ✔ ctRoutines("linux-arm64",ops,labels,index,mask)=="invalid output transport"
+ ✔ ctRoutines("darwin-arm64",ops,labels,index,mask)=="invalid output transport"
+}
+
+Ж tcCertCodeGuards{
+ none←║(Instruction)
+ ტ k ε [-1,0]{
+  ✔ ¬ctEqualCode(none,k)&&¬ctViewCode(none,k,17)&&¬ctFindCode(none,k)&&¬ctUnlittleCode(none,k)
+  ✔ ¬ctWriteCode("linux-arm64",none,k)&&¬ctPrintSCode(none,k)
+  ✔ ¬ctFormatCode(none,k,37)&&¬ctBooleanCode(none,k)&&¬ctIntegerCode(none,k,0)
+ }
+ ✔ ¬ctNeeded(0,16)&&ctNeeded(1<<16,16)
+ ✔ ¬ctLocalValid(59)&&¬ctLocalValid(999900)&&ctLocalValid(60)&&ctLocalValid(999899)
+ dummy←║(Instruction)
+ ტ ი ε ↑(64){dummy←Ψ(dummy,cbConst(0,0))}
+ ✔ ¬ctEqualCode(dummy,0)&&¬ctViewCode(dummy,0,17)&&¬ctViewCode(dummy,0,8)
+ ✔ ¬ctFindCode(dummy,0)&&¬ctUnlittleCode(dummy,0)
+ ✔ ¬ctUnlittleCode(Δ(dummy,0,cbSymbol(56)),0)
+ ✔ ¬ctWriteCode("linux-amd64",dummy,0)&&¬ctPrintSCode(dummy,0)
+ ✔ ¬ctFormatCode(dummy,0,37)&&¬ctFormatCode(dummy,0,7)&&¬ctBooleanCode(dummy,0)
+ ✔ ¬ctIntegerCode(dummy,0,-1)&&¬ctIntegerCode(dummy,0,63)&&¬ctIntegerCode(dummy,0,36)
+ ✔ ¬ctIntegerCode(Δ(dummy,10,cbJumpTo(36,3,101)),0,36)
+ ✔ ¬ctReturn(dummy,0,100,0)
+ dummy←Δ(dummy,0,cbSymbol(100))
+ ✔ ¬ctReturn(dummy,0,100,0)
+ dummy←Δ(dummy,1,ctFrame(2,0))
+ ✔ ¬ctReturn(dummy,0,100,0)
+}
+
+Ж tcCertComparisonWindows{
+ arch←"linux-arm64"
+ text←sysCommon(arch)
+ ტ name ε ["ends","eqS","starts"]{
+  p←φ(text,"label "+name+";")
+  segment←text[p:λ(text)]
+  block←segment[0:φ(segment,"ret;")+4]
+  assembled←║(Instruction)
+  off←0
+  ტ k,v ε block{
+   △ v==59{
+    assembled←Ψ(assembled,sysInstruction(arch,block[off:k],100))
+    off←k+1
+   }
+  }
+  op←systemCallLabel(name)
+  ✔ ctViewCode(assembled,0,op)
+  ტ ი ε [0,8,9,10]{
+   wrong←Δ(assembled,ი,cbConst(1,99))
+   ✔ ¬ctViewCode(wrong,0,op)
+  }
+ }
+}
+
+Ж tcCertOutputWindows{
+ ტ arch ε ["darwin-arm64","linux-arm64"]{
+  code←sysCommon(arch)
+  ops←║(Instruction)
+  offsets←║(ი)
+  ტ j,name ε ["str","view","write","unlittle"]{
+   p←φ(code,"label "+name+";")
+   segment←code[p:λ(code)]
+   block←segment[0:φ(segment,"ret;")+4]
+   offsets←Ψ(offsets,λ(ops))
+   start←0
+   ტ k,ch ε block{
+    △ ch==59{
+     ops←Ψ(ops,sysInstruction(arch,block[start:k],100+j×100))
+     start←k+1
+    }
+   }
+  }
+  ✔ ctIntegerCode(ops,0,offsets[1])&&ctWriteCode(arch,ops,offsets[2])&&ctUnlittleCode(ops,offsets[3])
+  ტ k ε [1,17,32,offsets[1]+3]{
+   ✔ ¬ctIntegerCode(Δ(ops,k,cbConst(0,99)),0,offsets[1])
+  }
+  ტ k ε [4,9,23]{
+   ✔ ¬ctUnlittleCode(Δ(ops,offsets[3]+k,cbConst(0,99)),offsets[3])
+  }
+ }
+}

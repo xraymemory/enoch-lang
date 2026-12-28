@@ -1,0 +1,88 @@
+Ђ "reduce.en"
+
+// The macro module and the program receiving its expression inhabit different
+// namespaces. Never resolve the macro's entry point in the caller's tree.
+MetaLibrary{enabled β,tree Syntax,checked Checked}
+MetaBuild{tree Syntax,fuel}
+MetaName{text ß,at}
+MetaNames{valid β,free []MetaName,binders []ß}
+
+☆ metaStart(fuel)MetaBuild{MetaBuild(Syntax(■,"",║(Node),-1),fuel)}
+☆ metaMade(m MetaBuild,initial)β{
+ m.tree.ok?m.tree.error==""&&0<=m.tree.root&&m.tree.root<λm.tree.nodes&&0<=m.fuel&&m.fuel<=initial:
+  λm.tree.error>0
+}
+☆ metaEmptyNames()MetaNames{MetaNames(■,║(MetaName),║(ß))}
+☆ metaBadNames()MetaNames{MetaNames(□,║(MetaName),║(ß))}
+☆ metaQuantifier(n Node)β{n.kind=="call"&&(n.text=="all"||n.text=="any")}
+
+metaFault(at,why ß)MetaBuild
+ §¬●.tree.ok&&λ●.tree.error>0&&●.fuel==0
+{
+ reason←λwhy>480||λwhy==0?"expansion failed":why
+ MetaBuild(frontInvalid("macro: "+reason+" at byte "+ςat),0)
+}
+
+// Check the nominal interface as well as the word layout used to transfer
+// syntax values. A similarly named record with swapped fields is not enough.
+☆ metaField(tree Syntax,record Node,k,name ß,typ ß)β{
+ checkChild(tree,record,k).kind=="field"&&checkChild(tree,record,k).text==name&&
+ checkParameterType(tree,record,k)==typ
+}
+metaLibrary(defs Syntax,c Checked)MetaLibrary
+ §¬●.enabled||defs.ok&&c.ok&&λdefs.nodes==λc.types&&λc.types==λc.bindings&&λc.types==λc.slots
+{
+ off←MetaLibrary(□,defs,c)
+ n←λdefs.nodes
+ △¬frontHasRoot(defs)||defs.error!=""||defs.root+1!=n||¬c.ok||c.error!=""{→ off}
+ △ n!=λc.types||n!=λc.bindings||n!=λc.slots||¬frontEdges(defs.nodes){→ off}
+ node←checkNode(defs,checkGlobal(defs,"Node"))
+ tree←checkNode(defs,checkGlobal(defs,"Syntax"))
+ △ node.kind!="record"||λnode.args!=4||tree.kind!="record"||λtree.args!=4{→ off}
+ △¬metaField(defs,node,0,"kind","s")||¬metaField(defs,node,1,"text","s")||
+  ¬metaField(defs,node,2,"at","i")||¬metaField(defs,node,3,"args","[]i"){→ off}
+ △¬metaField(defs,tree,0,"ok","b")||¬metaField(defs,tree,1,"error","s")||
+  ¬metaField(defs,tree,2,"nodes","[]Node")||¬metaField(defs,tree,3,"root","i"){→ off}
+ MetaLibrary(■,defs,c)
+}
+
+metaTarget(lib MetaLibrary,name ß,arity)
+ §●== -1||lib.enabled&&0<=●&&●<λlib.tree.nodes
+{
+ △¬lib.enabled||name=="main"{→ -1}
+ t←lib.tree
+ id←checkGlobal(t,name)
+ △ id<0||id>=λlib.checked.bindings||lib.checked.bindings[id]!=id{→ -1}
+ f←checkNode(t,id)
+ △ f.kind!="spec"&&(f.kind!="fn"||¬checkHasClause(t,checkChild(t,f,2),"pure")){→ -1}
+ params←checkParams(t,f)
+ △ params.kind!="params"||λparams.args!=arity||checkReturn(t,f)!="Syntax"{→ -1}
+ ტ k,param ε params.args{△ checkParameterType(t,params,k)!="Syntax"{→ -1}}
+ id
+}
+
+// A payload is one tree, not a graph. Backward-only edges exclude cycles.
+// Exactly n-1 edges covering every non-root node exclude aliases and hidden
+// subtrees. Child order is independent of physical order in the arena.
+metaTree(t Syntax)β
+ §¬●||t.ok&&t.error==""&&0<λt.nodes&&λt.nodes<=8192&&t.root==λt.nodes-1
+{
+ n←λt.nodes
+ △¬t.ok||t.error!=""||n==0||n>8192||t.root!=n-1{→□}
+ keys←║(ი)
+ size←0
+ ტ ი,node ε t.nodes ¶λkeys<n&&0<=size&&size<=1048576{
+  △λnode.kind>16||node.at<0||node.at>2147483647||λnode.text>65536{→□}
+  size←size+λnode.text
+  △ size>1048576{→□}
+  ტ child ε node.args ¶λkeys<n{
+   △ child<0||child>=ი||λkeys>=n-1{→□}
+   keys←Ψkeys child
+  }
+ }
+ △λkeys!=n-1{→□}
+ seen←წn keys keys-1
+ △λseen!=n{→□}
+ ტ ი,value ε seen{△ი!=t.root&&value!=ი{→□}}
+ ■
+}

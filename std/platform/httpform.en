@@ -1,0 +1,138 @@
+Ђ "std/platform/httpincoming"
+
+// Ordered key-value pairs preserve duplicates and distinguish an absent
+// key from a present key with an empty value.
+HTTPValues{ok β,error ß,pairs []URLPair}
+☆ httpValuesBad(message ß)HTTPValues{HTTPValues(□,message,║(URLPair))}
+☆ httpValuesOK(v HTTPValues)β{
+ v.ok?v.error==""&&λ(v.pairs)<=256:v.error!=""&&λ(v.pairs)==0
+}
+☆ httpSafeValue(x ß)β{∀(ი,0,λ(x),x[ი]!=0)}
+
+○ httpValidValue(x ß)β
+ § ¬●||λ(x)<=8192&&httpSafeValue(x)
+{λ(x)<=8192&&httpSafeValue(x)&&utf8Valid(x)}
+
+○ httpParseValues(raw ß)HTTPValues
+ § httpValuesOK(●)
+ § ¬●.ok||λ(raw)<=65536&&λ(●.pairs)<=λ(raw)
+ § ¬●.ok||∀(k,0,λ(●.pairs),λ(●.pairs[k].key)<=256&&λ(●.pairs[k].value)<=8192)
+{
+ n←λ(raw)
+ △ n>65536{→ httpValuesBad("form exceeds 64 KiB")}
+ pairs←║(URLPair)
+ ი←0
+ ტ ი<n
+  ¶ 0<=ი&&ი<=n+1&&λ(pairs)<=256&&λ(pairs)<=ი&&λ(pairs)<=n
+  ¶ ∀(k,0,λ(pairs),λ(pairs[k].key)<=256&&λ(pairs[k].value)<=8192)
+  ▼ n-ი{
+  sep←φ(raw[ი:n],"&")
+  end←sep<0?n:ი+sep
+  △ end>ი{
+   field←raw[ი:end]
+   pair←urlCut(field,"=")
+   △ λ(pair.left)>8192||λ(pair.right)>8192||λ(pairs)==256||φ(field,";")>=0{
+    → httpValuesBad("invalid separator or form field limit")
+   }
+   key←urlDecode(pair.left,■,■)
+   value←urlDecode(pair.right,■,■)
+   △ ¬key.ok||¬value.ok||λ(key.text)>256||¬httpValidValue(key.text)||¬httpValidValue(value.text){
+    → httpValuesBad("invalid form encoding")
+   }
+   pairs←Ψ(pairs,URLPair(key.text,value.text))
+  }
+  ი←end+1
+ }
+ HTTPValues(■,"",pairs)
+}
+
+○ httpEncodePair(p URLPair)Θ
+ § validOutcome(●)&&(¬●.ok||1<=λ(●.data)&&λ(●.data)<=16385)
+ § ¬●.ok||λ(p.key)<=256&&λ(p.value)<=8192
+{
+ △ λ(p.key)>256||¬httpValidValue(p.key)||¬httpValidValue(p.value){→ failure("invalid form field")}
+ k←urlQuotePlus(p.key)
+ v←urlQuotePlus(p.value)
+ △ λ(k)>8192||λ(v)>8192{→ failure("encoded field limit")}
+ success(k+"="+v)
+}
+
+○ httpEncodeValues(pairs []URLPair)Θ
+ § validOutcome(●)&&(¬●.ok||λ(pairs)<=256&&λ(●.data)<=65536)
+ § λ(pairs)!=0||●.ok&&●.data==""
+{
+ △ λ(pairs)>256{→ failure("too many form fields")}
+ pieces←║(ß)
+ total←0
+ ტ ი,p ε pairs
+  ¶ λ(pieces)==ი&&0<=total&&total<=65536{
+  field←httpEncodePair(p)
+  △ ¬field.ok{→ field}
+  total←total+λ(field.data)+(ი==0?0:1)
+  △ total>65536{→ failure("encoded form limit")}
+  pieces←Ψ(pieces,field.data)
+ }
+ △ λ(pairs)==0{→ success("")}
+ data←ჯ(pieces,"&")
+ △ λ(data)!=total{→ failure("form assembly failed")}
+ success(data)
+}
+
+○ httpValuesGet(v HTTPValues,name ß,fallback ß)ß
+ § ●==fallback||v.ok&&Э(k,0,λ(v.pairs),v.pairs[k].key==name&&v.pairs[k].value==●)
+{
+ △ ¬v.ok{→ fallback}
+ ი←urlFirst(v.pairs,name)
+ ი<0?fallback:v.pairs[ი].value
+}
+
+○ httpValuesAll(v HTTPValues,name ß)[]ß
+ § λ(●)<=λ(v.pairs)
+ § (λ(●)>0)==(v.ok&&Э(k,0,λ(v.pairs),v.pairs[k].key==name))
+{
+ △ ¬v.ok{→ ║(ß)}
+ urlValues(v.pairs,name)
+}
+
+○ httpQuery(r HTTPIncoming)HTTPValues
+ § httpValuesOK(●)&&(¬●.ok||r.ok)
+{
+ △ ¬r.ok{→ httpValuesBad("invalid HTTP request")}
+ httpParseValues(r.query)
+}
+
+○ httpBaseType(value ß)ß
+ § λ(●)<=λ(value)
+{
+ sep←φ(value,";")
+ ц(ჭ(sep<0?value:value[0:sep]))
+}
+
+○ httpForm(r HTTPIncoming)HTTPValues
+ § httpValuesOK(●)&&(¬●.ok||httpIncomingComplete(r))
+{
+ △ ¬httpIncomingComplete(r){→ httpValuesBad("incomplete HTTP request")}
+ query←httpQuery(r)
+ △ ¬query.ok||λ(r.body)==0{→ query}
+ △ ¬httpBodyMethod(r.method)||httpBaseType(httpIncomingField(r,"content-type"))!="application/x-www-form-urlencoded"{
+  → httpValuesBad("expected a URL-encoded form")
+ }
+ body←httpParseValues(r.body)
+ △ ¬body.ok{→ body}
+ △ λ(body.pairs)+λ(query.pairs)>256{→ httpValuesBad("too many form fields")}
+ pairs←body.pairs
+ ტ j,p ε query.pairs ¶ λ(pairs)==λ(body.pairs)+j{pairs←Ψ(pairs,p)}
+ HTTPValues(■,"",pairs)
+}
+
+Ж httpFormCases{
+ v←httpParseValues("a=one+two&a=%2B&empty=&bare&escaped=%26%3D")
+ ✔ v.ok&&λ(v.pairs)==5&&httpValuesGet(v,"a","")=="one two"
+ ✔ httpValuesAll(v,"a")[1]=="+"&&httpValuesGet(v,"bare","missing")==""
+ ✔ httpValuesGet(v,"absent","missing")=="missing"
+ ✔ httpEncodeValues(v.pairs).data=="a=one+two&a=%2B&empty=&bare=&escaped=%26%3D"
+ ტ bad ε ["a=%","v=%ff","key=%00","a=1;b=2","key=%%","key=%2"]{✔ ¬httpParseValues(bad).ok}
+ raw←"POST /?q=old HTTP/1.1\r\nHost: site.test\r\nContent-Type: application/x-www-form-urlencoded; charset=utf-8\r\nContent-Length: 5\r\n\r\nq=new"
+ form←httpForm(httpIncoming(raw))
+ ✔ form.ok&&httpValuesGet(form,"q","")=="new"&&λ(httpValuesAll(form,"q"))==2
+}

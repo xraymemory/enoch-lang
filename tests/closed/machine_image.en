@@ -1,0 +1,39 @@
+Ж tcMachineNativeSections{
+ ✔ ¬imageAccept("riscv64","code","")&&¬imageAccept("linux-amd64","","text")
+ ✔ ¬imageAccept("darwin-arm64","x","")&&imageAccept("darwin-arm64","code","")
+ ✔ imageAccept("linux-amd64","\xc3","")
+ ✔ buildImage("riscv64","code","").error=="unknown native target"
+ ✔ buildImage("linux-amd64","","missing code").error=="invalid text or data size"
+ ✔ buildImage("linux-arm64","bad","data").error=="unaligned arm64 text"
+ ✔ imageDataOffset(0)==0&&imageDataOffset(2147483647)==2147483648
+ ✔ imagePad("")==""&&imageZeros(3)=="\x00\x00\x00"
+ ✔ imageHashPages("")==""&&hInput("data",-1,64)==0
+ code←ლ(0xd65f03c0,4)
+ image←buildImage("linux-arm64",code,"a\x00b")
+ ✔ image.ok&&image.data[256:260]==code&&image.data[16384:16387]=="a\x00b"
+ ✔ ყ(image.data,56,2)==3&&ყ(image.data,68,4)==5
+ ✔ ყ(image.data,124,4)==4&&ყ(image.data,128,8)==16384
+ ✔ ყ(image.data,136,8)==0x404000&&ყ(image.data,152,8)==3
+ ✔ ყ(image.data,176,4)==0x6474e551&&ყ(image.data,180,4)==6
+}
+
+Ж tcMachineMachHeaders{
+ uuid←"0123456789abcdef"
+ ტ d ε [0,3]{
+  sign←imageSignAt(4,d)
+  size←imageMachSize(4,d)-sign
+  header←imageMachHeader(4,d,32768,sign,size,uuid)
+  ✔ sign==(d==0?32768:49152)&&size==128+sign/4096×32
+  ✔ ყ(header,0,4)==0xfeedfacf&&ყ(header,16,4)==(d==0?11:12)
+  ✔ ყ(header,20,4)==(d==0?568:720)
+  ✔ header[40:50]=="__PAGEZERO"&&header[112:118]=="__TEXT"
+  ✔ (φ(header,"__RODATA")>=0)==(d!=0)&&φ(header,"__LINKEDIT")>0
+  entry←32+ყ(header,20,4)-40
+  ✔ header[entry-16:entry]==uuid&&ყ(header,entry+8,8)==16384
+  ✔ ყ(header,entry+32,4)==sign&&ყ(header,entry+36,4)==size
+  sig←imageSignature(sign,32768,size)
+  ✔ sig[0:4]=="\xfa\xde\x0c\xc0"&&sig[20:24]=="\xfa\xde\x0c\x02"
+  ✔ sig[48:52]==hWrite32(sign/4096)&&sig[52:56]==hWrite32(sign)
+  ✔ sig[108:120]=="enoch.direct"
+ }
+}

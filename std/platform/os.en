@@ -1,0 +1,145 @@
+Ђ "std/platform/fsdir"
+
+☆ architecture()ß{◎()=="linux-amd64"?"amd64":"arm64"}
+☆ operatingSystem()ß{◎()=="darwin-arm64"?"darwin":"linux"}
+processId()Θ § validOutcome(●){█("os.pid","","",0)}
+parentProcessId()Θ § validOutcome(●){█("os.ppid","","",0)}
+userId()Θ § validOutcome(●){█("os.uid","","",0)}
+groupId()Θ § validOutcome(●){█("os.gid","","",0)}
+
+cpuCount()Θ
+ § validOutcome(●)&&(¬●.ok||1<=№(●.data,0)&&№(●.data,0)<=65536)
+{
+ r←█("os.processors","","",0)
+ n←№(r.data,0)
+ r.ok&&1<=n&&n<=65536?r:failure("processor count unavailable")
+}
+hostName()Θ
+ § validOutcome(●)&&(¬●.ok||0<λ(●.data)&&λ(●.data)<=255)
+{
+ r←█("os.hostname","","",0)
+ r.ok&&0<λ(r.data)&&λ(r.data)<=255?r:failure("hostname unavailable")
+}
+
+☆ environmentKey(name ß)β{
+ λ(name)>0&&λ(name)<=4096&&φ(name,"=")<0&&φ(name,"\x00")<0
+}
+environment(name ß)Θ § validOutcome(●)&&(¬●.ok||environmentKey(name)){
+ environmentKey(name)?█("os.env",name,"",0):failure("invalid environment key")
+}
+
+homeDir()Θ § validOutcome(●)&&(¬●.ok||filePathOK(●.data)){
+ r←environment("HOME")
+ r.ok&&filePathOK(r.data)?r:failure("HOME unavailable")
+}
+osTempDir()Θ § validOutcome(●)&&●.ok&&(●.data=="/tmp"||filePathOK(●.data)){
+ r←environment("TMPDIR")
+ r.ok&&filePathOK(r.data)?r:success("/tmp")
+}
+userDirectory(config β)Θ § validOutcome(●)&&(¬●.ok||filePathOK(●.data)){
+ mac←operatingSystem()=="darwin"
+ △ ¬mac{
+  path←environment(config?"XDG_CONFIG_HOME":"XDG_CACHE_HOME")
+  △ path.ok&&filePathOK(path.data)&&ა(path.data,"/"){→ path}
+ }
+ ▬←homeDir()
+ △ ¬▬.ok{→ ▬}
+ relative←mac?(config?"Library/Application Support":"Library/Caches"):(config?".config":".cache")
+ value←fileAppend(▬.data,relative)
+ filePathOK(value)?success(value):failure("home directory path too long")
+}
+cacheDir()Θ § validOutcome(●){userDirectory(□)}
+configDir()Θ § validOutcome(●){userDirectory(■)}
+
+☆ environmentName(c)β{c>=65&&c<=90||c>=97&&c<=122||48<=c&&c<=57||c==95}
+// Expand $NAME and ${NAME}. An unknown name expands to the empty string.
+// No command evaluation, escaping, word splitting or pathname expansion.
+expandEnv(text ß)Θ
+ § validOutcome(●)
+ § ¬●.ok||λ(●.data)<=1048576
+{
+ △ λ(text)>1048576{→ failure("input too large")}
+ parts←║(ß)
+ ი←0
+ size←0
+ ტ ი<λ(text) ¶ 0<=ი&&ი<=λ(text)&&λ(parts)<=ი&&0<=size&&size<=1048576 ▼ λ(text)-ი{
+  start←ი
+  ი←ი+1
+  piece←text[start:ი]
+  △ text[start]==36&&ი<λ(text){
+   braced←text[ი]==123
+   △ braced{ი←ი+1}
+   key←ი
+   ტ ი<λ(text)&&environmentName(text[ი]) ¶ start<ი&&key<=ი&&ი<=λ(text) ▼ λ(text)-ი{ი←ი+1}
+   name←text[key:ი]
+   △ braced{
+    △ ი==λ(text)||text[ი]!=125||name==""{→ failure("malformed environment expansion")}
+    ი←ი+1
+   }
+   △ name!=""{piece←environment(name).data}
+  }▽{
+   ტ ი<λ(text)&&text[ი]!=36 ¶ start<ი&&ი<=λ(text) ▼ λ(text)-ი{ი←ი+1}
+   piece←text[start:ი]
+  }
+  △ size+λ(piece)>1048576{→ failure("expanded data exceeds one MiB")}
+  size←size+λ(piece)
+  parts←Ψ(parts,piece)
+ }
+ body←ჯ(parts,"")
+ λ(body)==size?success(body):failure("invalid expansion")
+}
+
+executableCandidate(path ß)β
+ § ¬●||filePathOK(path)
+{
+ △ ¬filePathOK(path){→ □}
+ info←statFile(path)
+ isRegularFile(info)&&(info.mode&73)!=0
+}
+which(name ß)Θ
+ § validOutcome(●)&&(¬●.ok||filePathOK(●.data))
+{
+ △ ¬filePathOK(name){→ failure("invalid executable name")}
+ △ φ(name,"/")>=0{→ executableCandidate(name)?success(name):failure("not an executable")}
+ env←environment("PATH")
+ △ ¬env.ok{→ failure("PATH unavailable")}
+ search←env.data+":"
+ start←0
+ ტ ი,c ε search ¶ 0<=start&&start<=ი{
+  △ c==58{
+   item←search[start:ი]
+   candidate←fileAppend(item==""?".":item,name)
+   △ executableCandidate(candidate){→ success(candidate)}
+   start←ი+1
+  }
+ }
+ failure("executable not found")
+}
+
+executablePath()Θ § validOutcome(●)&&(¬●.ok||filePathOK(●.data)){
+ △ operatingSystem()=="linux"{
+  proc←readLink("/proc/self/exe")
+  △ proc.ok&&filePathOK(proc.data){→ proc}
+ }
+ arg0←█("os.argv0","","",0)
+ △ ¬arg0.ok{→ arg0}
+ name←which(arg0.data)
+ name.ok?realPath(name.data):name
+}
+
+// Explicit path and argv. Use which separately if PATH lookup is intended.
+// The deadline applies to this child only. Output combines stdout and stderr.
+runProcess(ჟ []ß,input ß,timeoutMs)Θ
+ § validOutcome(●)
+ § ¬●.ok||λ(ჟ)>0&&λ(input)<=33554432&&1<=timeoutMs&&timeoutMs<=600000
+{
+ △ λ(ჟ)==0||¬filePathOK(ჟ[0])||φ(ჟ[0],"/")<0{→ failure("expected an explicit executable path")}
+ △ λ(input)>33554432||timeoutMs<1||timeoutMs>600000{→ failure("invalid input or process deadline")}
+ ც(ჟ[0],ჟ[1:λ(ჟ)],input,timeoutMs)
+}
+
+Ж osKeys{
+ ✔ environmentKey("X")&&¬environmentKey("A=B")&&¬environmentKey("")
+ ✔ ¬environmentKey("bad\x00name")
+ ✔ environmentName(95)&&environmentName(57)&&¬environmentName(36)
+}

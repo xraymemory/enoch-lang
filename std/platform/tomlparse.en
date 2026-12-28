@@ -1,0 +1,154 @@
+Ђ "std/platform/tomltree"
+
+☆ tomlEdges(nodes []TomlNode)β{
+ 1<=λ(nodes)&&λ(nodes)<=2048&&nodes[0].kind=="table"&&nodes[0].parent== -1&&nodes[0].key==""&&
+ ∀(k,1,λ(nodes),0<=nodes[k].parent&&nodes[k].parent<k&&λ(nodes[k].key)<=256&&
+  (tomlTableKind(nodes[k].kind)||tomlArrayKind(nodes[k].kind)||tomlScalarType(nodes[k].kind))&&
+  (tomlTableKind(nodes[nodes[k].parent].kind)||
+   tomlArrayKind(nodes[nodes[k].parent].kind)&&nodes[k].key==""))
+}
+☆ tomlDocumentOK(t TomlDocument)β{
+ tomlStep(t,262144,0,1)&&(¬t.ok||tomlEdges(t.nodes))
+}
+
+○ tomlUTFError(text ß)
+ § -1<=●&&●<λ(text)
+ § ●<0||¬utf8ValidAt(text,●)
+{
+ j←0
+ ტ j<λ(text) ¶ 0<=j&&j<=λ(text) ▼ λ(text)-j{
+  r←utf8At(text,j)
+  △ ¬r.ok{→ j}
+  j←j+r.width
+ }
+ -1
+}
+
+○ tomlLeaf(text ß,t TomlDocument,parent,key ß)TomlDocument
+ † λ(text)<=262144&&tomlWorking(t,λ(text))&&t.at<λ(text)
+ † 0<=parent&&parent<λ(t.nodes)&&λ(key)<=256
+ § tomlStep(●,λ(text),t.at+1,λ(t.nodes)+1)
+ § ¬●.ok||λ(●.nodes)==λ(t.nodes)+1&&●.nodes[λ(t.nodes)].key==key
+{
+ start←t.at
+ stop←start
+ atom←tomlNoScalar()
+ △ tomlQuoteByte(text[start]){
+  token←tomlStringToken(text,start,■)
+  △ ¬token.ok{→ tomlBad(token.at,"malformed or oversized TOML string")}
+  atom←TomlScalar("string",token.text,0)
+  stop←token.at
+ }▽{
+  stop←tomlAtomEnd(text,start)
+  △ stop==start{→ tomlBad(start,"expected a value")}
+  atom←tomlScalar(text[start:stop])
+  △ atom.kind==""{→ tomlBad(start,"invalid TOML number, boolean, date or time")}
+ }
+ node←TomlNode(parent,key,atom.kind,atom.text,atom.word,start)
+ tomlAppend(tomlMove(t,stop),node)
+}
+
+// Arrays allow comment lines and a trailing comma. Inline table syntax
+// permits a line ending only within a value such as a nested array.
+○ tomlValue(text ß,t TomlDocument,parent,key ß,remaining)TomlDocument
+ † λ(text)<=262144&&tomlWorking(t,λ(text))&&t.at<λ(text)
+ † 0<=parent&&parent<λ(t.nodes)&&λ(key)<=256&&0<=remaining&&remaining<=32
+ § tomlStep(●,λ(text),t.at+1,λ(t.nodes)+1)
+ ▼ remaining
+{
+ start←t.at
+ open←text[start]
+ △ open!=91&&open!=123{→ tomlLeaf(text,t,parent,key)}
+ △ remaining==0{→ tomlBad(start,"TOML nesting limit")}
+ array←open==91
+ close←array?93:125
+ id←λ(t.nodes)
+ doc←tomlAppend(t,TomlNode(parent,key,array?"array":"inline","",0,start))
+ △ ¬doc.ok{→ doc}
+ pos←array?tomlSkip(text,start+1):tomlSpace(text,start+1)
+ △ pos<λ(text)&&text[pos]==close{→ tomlMove(doc,pos+1)}
+ ტ pos<λ(text)
+  ¶ start<pos&&pos<=λ(text)&&tomlWorking(doc,λ(text))&&id<λ(doc.nodes)
+  ▼ λ(text)-pos{
+  slot←TomlPlace(tomlMove(doc,pos),id,"")
+  △ ¬array{
+   slot←tomlSetting(text,slot.doc,id)
+   △ ¬slot.doc.ok{→ slot.doc}
+  }
+  doc←tomlValue(text,slot.doc,slot.id,slot.key,remaining-1)
+  △ ¬doc.ok{→ doc}
+  end←array?tomlSkip(text,doc.at):tomlSpace(text,doc.at)
+  △ end==λ(text){→ tomlBad(end,"unterminated TOML collection")}
+  △ text[end]==close{→ tomlMove(doc,end+1)}
+  △ text[end]!=44{→ tomlBad(end,"expected comma or closing delimiter")}
+  pos←array?tomlSkip(text,end+1):tomlSpace(text,end+1)
+  △ array&&pos<λ(text)&&text[pos]==close{→ tomlMove(doc,pos+1)}
+ }
+ tomlBad(pos,"unterminated TOML collection")
+}
+
+○ tomlParse(text ß)TomlDocument
+ § tomlDocumentOK(●)
+ § ●.ok?●.at==λ(text)&&λ(text)<=262144:●.at<=λ(text)
+{
+ n←λ(text)
+ △ n>262144{→ tomlBad(0,"TOML source exceeds 256 KiB")}
+ bad←tomlBadByte(text)
+ △ bad>=0{→ tomlBad(bad,"invalid control character or line ending")}
+ encoding←tomlUTFError(text)
+ △ encoding>=0{→ tomlBad(encoding,"invalid UTF-8")}
+ doc←tomlRoot()
+ table←0
+ pos←tomlSkip(text,0)
+ ტ pos<n
+  ¶ 0<=pos&&pos<=n&&tomlWorking(doc,n)&&0<=table&&table<λ(doc.nodes)
+  ▼ n-pos{
+  doc←tomlMove(doc,pos)
+  △ text[pos]==91{
+   heading←tomlHeading(text,doc)
+   △ ¬heading.doc.ok{→ heading.doc}
+   doc←heading.doc
+   table←heading.id
+  }▽{
+   setting←tomlSetting(text,doc,table)
+   △ ¬setting.doc.ok{→ setting.doc}
+   doc←tomlValue(text,setting.doc,setting.id,setting.key,32)
+   △ ¬doc.ok{→ doc}
+  }
+  end←tomlSpace(text,doc.at)
+  △ end<n&&text[end]!=35&&¬tomlBreak(text[end]){→ tomlBad(end,"unexpected trailing text")}
+  pos←tomlSkip(text,end)
+ }
+ △ ¬tomlEdges(doc.nodes){→ tomlBad(n,"invalid TOML tree")}
+ tomlMove(doc,n)
+}
+
+○ tomlDiagnostic(text ß,t TomlDocument)ß
+ § t.ok?●=="":1<=λ(●)&&λ(●)<=256
+{
+ △ t.ok{→ ""}
+ △ t.at<0||t.at>λ(text)||λ(t.error)==0||λ(t.error)>128{→ "invalid TOML document"}
+ row←1
+ column←1
+ ტ ი,ch ε text[0:t.at]
+  ¶ 1<=row&&row<=ი+1&&1<=column&&column<=ი+1{
+  △ ch==10{row←row+1;column←1}▽{column←column+1}
+ }
+ ς(row)+":"+ς(column)+": "+t.error
+}
+
+Ж tomlParseCases{
+ doc←tomlParse("# settings\r\n[server]\r\nname = 'api'\r\nports=[80,\n# port\n443,]\r\ntls={on=true, names=['a','b']}\n")
+ ✔ doc.ok&&λ(doc.nodes)==11&&doc.nodes[2].text=="api"
+ ✔ doc.nodes[4].word==80&&doc.nodes[5].word==443&&doc.nodes[7].word==1
+ ✔ tomlParse("").ok&&tomlParse(" # ok").ok&&tomlParse("k=[]\ns={}\n").ok
+ ✔ tomlParse("data = [1, 'two', { x=3, y=[true] }] # tail").ok
+ duplicate←tomlParse("k=1\nk=2\n")
+ ✔ ¬duplicate.ok&&duplicate.at==4&&tomlDiagnostic("k=1\nk=2\n",duplicate)=="2:1: duplicate key"
+ ტ bad ε ["k=k","k=","=\n","a=1 b=2","a=[1 2]","a=[1,,2]","a=[","a={a=1,}","a={a=1\n}","a={a=1,a=2}"]{
+  ✔ ¬tomlParse(bad).ok
+ }
+ ტ bad ε ["a={b=1}\na.c=2","a={}\n[a.c]","a=[]\n[[a]]","[[a]]\n[a]","a.b=1\n[a]","[a]\n[a]","\xff","#\x01"]{
+  ✔ ¬tomlParse(bad).ok
+ }
+}

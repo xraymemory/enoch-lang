@@ -1,0 +1,578 @@
+Ђ "certioproof.en"
+Ђ "proofjobs.en"
+Ђ "certweb.en"
+Ђ "certformatcode.en"
+Ђ "certformatreplay.en"
+Ђ "certmatchreplay.en"
+Ђ "certfailure.en"
+Ђ "certjoincode.en"
+Ђ "certstringcode.en"
+Ђ "certstringlaw.en"
+Ђ "certvectorcode.en"
+Ђ "certstreamstorage.en"
+Ђ "certpackproof.en"
+Ђ "certborrow.en"
+Ђ "certprint.en"
+Ђ "certtextreplay.en"
+Ђ "certstartup.en"
+Ђ "certbatch.en"
+Ђ "certpackets.en"
+Ђ "certparts.en"
+Ђ "certisoreplay.en"
+Ђ "certabi.en"
+Ђ "certjoblaw.en"
+Ђ "certactorlaw.en"
+Ђ "certrows.en"
+Ђ "certmachine.en"
+Ђ "certsource.en"
+Ђ "certthreadreplay.en"
+Ђ "certthreadborrow.en"
+Ђ "certarenareplay.en"
+
+// A leaf query asks for one input with a different successful result, a
+// different termination status, or an unguarded zero-divisor machine step.
+☆ certWrong(source CertState,machine CertState)ß{
+ vcThree("or",certUnion(machine.returned,machine.challenge),vcTwo("distinct",source.returned,machine.path),
+  vcAnd(source.returned,vcTwo("distinct",source.answer,machine.value)))
+}
+☆ certReply(reply Θ)β{reply.ok&&reply.data=="sat\nunsat\n"}
+☆ certUnresolved(reply Θ)β{
+ reply.ok&&(reply.data=="sat\nunknown\n"||reply.data=="unknown\nunsat\n"||reply.data=="unknown\nunknown\n")
+}
+☆ certHeader()ß{"(set-logic QF_UFBV)\n(set-option :timeout 10000)\n"}
+certRetry(script ß)ß
+ § λ(●)==0||λ(●)==λ(script)&&λ(●)<=33554432
+{
+ floats←ა(script,cfpHeader())
+ first←floats?cfpHeader():certHeader()
+ △ ¬ა(script,first)||λ(script)>33554432{→ ""}
+ next←floats?cfpTimeout():"(set-logic QF_UFBV)\n(set-option :timeout 45000)\n"
+ parts←║(ß)
+ pos←0
+ ტ pos<λ(script) ¶ 0<=pos&&pos<=λ(script)&&λ(parts)<=2×pos ▼ λ(script)-pos{
+  tail←script[pos:λ(script)]
+  △ ¬ა(tail,first){→ ""}
+  split←φ(tail,"\n(reset)\n")
+  end←split<0?λ(tail):split+9
+  △ end<λ(first)||end>λ(tail)||end<1{→ ""}
+  parts←Ψ(Ψ(parts,next),tail[λ(first):end])
+  pos←pos+end
+ }
+ more←ჯ(parts,"")
+ λ(more)==λ(script)?more:""
+}
+
+// Releasing the solver process also releases its learned clauses. The
+// status belongs to a complete, independently sized slice of the expected
+// reply vector. Only the literal word unknown permits a second query.
+CertAttempt{status,reply Θ}
+certTryPart(script ß,wanted []ß)CertAttempt
+ § 0<=●.status&&●.status<=3
+ § ●.status!=1||λ(script)>0&&λ(wanted)>1
+{
+ △ λ(script)==0||λ(wanted)<2{→ CertAttempt(3,certErr("invalid challenge"))}
+ certConclude(script,wanted,ზ(script))
+}
+
+certConclude(script ß,wanted []ß,reply Θ)CertAttempt
+ § 0<=●.status&&●.status<=3
+ § ●.status!=1||λ(script)>0&&λ(wanted)>1
+{
+ △ λ(script)==0||λ(wanted)<2{→ CertAttempt(3,certErr("invalid challenge"))}
+ first←certReplyStatus(reply,wanted)
+ △ first!=1{→ CertAttempt(first,reply)}
+ retry←certRetry(script)
+ △ retry==""{→ CertAttempt(3,certErr("invalid retry"))}
+ final←ზ(retry)
+ next←certReplyStatus(final,wanted)
+ CertAttempt(next==0?1:next==2?2:3,final)
+}
+
+CertSubmission{raw ß,query ß,first,stop}
+certCheckJobs(script ß,total,eligible,t Syntax,c Checked,arch ß,verbose β,jobs)Θ
+ † proofWorkers(jobs)&&0<=eligible&&eligible<=total&&total<=100000
+ § certStatus(●)
+ § ¬●.ok||λ(●.data)==λ(script)&&0<λ(●.data)&&λ(●.data)<=33554432
+{
+ △ λ(script)==0||λ(script)>33554432||total==0{→ certErr("invalid machine replay size")}
+ wanted←certTranscript(total,eligible)
+ groups←certBreaks(eligible)+1
+ ი←0
+ pos←0
+ first←0
+ changed←□
+ pieces←║(ß)
+ sep←"\n(reset)\n"
+ ტ ი<groups
+  ¶ 0<=ი&&ი<=groups&&λ(pieces)==ი&&0<=pos&&pos<=λ(script)&&0<=first&&first<=λ(wanted)
+  ▼ groups-ი{
+  count←groups-ი>jobs?jobs:groups-ი
+  wave←║(CertSubmission)
+  queries←║(ß)
+  j←0
+  large←□
+  ტ j<count
+   ¶ 0<=j&&j<=count&&λ(wave)==j&&λ(queries)==j&&0<=pos&&pos<=λ(script)&&0<=first&&first<=λ(wanted)
+   ▼ count-j{
+   tail←script[pos:λ(script)]
+   cut←φ(tail,sep)
+   last←ი+j+1==groups
+   △ (cut<0)!=last{→ certErr("unexpected machine group boundary")}
+   end←last?λ(script):pos+cut+λ(sep)
+   stop←last?λ(wanted):first+certWidth()+1
+   △ end<=pos||end>λ(script)||stop<=first||stop>λ(wanted){→ certErr("invalid machine group interval")}
+   raw←script[pos:end]
+   △ ¬ა(raw,certHeader())&&¬ა(raw,cfpHeader())||λ(raw)>33554432||last&&¬ჰ(raw,"(exit)\n"){→ certErr("invalid machine group")}
+   submitted←certInvocation(raw,last)
+   △ submitted==""{→ certErr("invalid machine group terminator")}
+   wave←Ψ(wave,CertSubmission(raw,submitted,first,stop))
+   queries←Ψ(queries,submitted)
+   △ stop-first>8190{large←■}
+   pos←end
+   first←stop
+   j←j+1
+  }
+  replies←proofRejected()
+  △ count>1{
+   replies←¤(proofDispatch(queries,large))
+   △ ¬replies.ok||λ(replies.values)!=count{→ certErr("parallel machine solver failed")}
+  }
+  ტ k,g ε wave ¶ λ(pieces)==ი+k{
+   △ g.first<0||g.first>=g.stop||g.stop>λ(wanted){→ certErr("invalid machine reply range")}
+   goals←wanted[g.first:g.stop]
+   attempt←count==1?certTryPart(g.query,goals):certConclude(g.query,goals,Θ(■,replies.values[k],""))
+   status←attempt.status
+   △ verbose&&status>=2{
+    → certErr(certFailure(t,c,arch,attempt.reply,goals,status,g.first-ი-k))
+   }
+   △ status==2{→ certErr("counterexample to machine equivalence")}
+   △ status==3{→ certErr("machine equivalence unproved: bad transcript, timeout or solver failure")}
+   part←status==1?certRetry(g.raw):g.raw
+   △ λ(part)!=λ(g.raw){→ certErr("invalid equivalence retry")}
+   pieces←Ψ(pieces,part)
+   changed←changed||status==1
+  }
+  ი←ი+count
+ }
+ △ pos!=λ(script)||first!=λ(wanted){→ certErr("incomplete machine verification")}
+ output←changed?ჯ(pieces,""):script
+ △ λ(output)!=λ(script){→ certErr("invalid machine proof export")}
+ Θ(■,output,"")
+}
+
+certCheckAll(script ß,total,eligible,t Syntax,c Checked,arch ß,verbose β)Θ
+ † 0<=eligible&&eligible<=total&&total<=100000
+ § certStatus(●)
+ § ¬●.ok||λ(●.data)==λ(script)&&0<λ(●.data)&&λ(●.data)<=33554432
+{certCheckJobs(script,total,eligible,t,c,arch,verbose,1)}
+
+// Use arbitrary words as inputs. Each isolated challenge can reuse argument
+// names while ranging over its own arbitrary inputs. No
+// source precondition is needed. No symbol or literal can inject SMT text.
+certTranslate(arch ß,t Syntax,c Checked,ops []Instruction,labels []AsmSymbol,index []ი,traced β,suggestions []CertMapHint)CertRequest
+ § certRequestShape(●)
+{
+ △ ¬frontHasRoot(t)||¬c.ok||λ(t.nodes)!=λ(c.types)||λ(index)!=λ(labels){
+  → certInvalidRequest("invalid backend proof inputs")
+ }
+ floats←Э(k,0,λ(c.types),c.types[k]=="f64")
+ // The checked server window uses exact nonnegative lengths and word
+ // shifts. Its replay includes integer arithmetic even without floats.
+ mixed←floats||certPosition(labels,index,46)>=0
+ header←(mixed?cfpHeader():certHeader())+"(define-sort W () (_ BitVec 64))\n"+(floats?cfpPrelude():"")
+ lines←Ψ(║(ß),header+"(declare-fun memory_word (W W) W)\n(declare-fun memory_element (W W) W)\n(declare-fun generator_more (W) Bool)\n"+ctTextHeader()+"\n"+ciHeader()+"\n"+certDivisionHeader()+"\n(declare-const empty_vector W)\n(declare-const phase W)")
+ flags←║(ß)
+ literals←certLiteralIDs(t)
+ scope←certCallScope(t,c)
+ △ λ(scope)!=λ(t.nodes){→ certInvalidRequest("invalid translation scope")}
+ inputs←0
+ textMask←0
+ formatting←□
+ printing←□
+ generating←□
+ patterns←□
+ fill←□
+ threaded←□
+ tasks←□
+ actor←□
+ world←□
+ isolating←□
+ deepCopy←□
+ strings←0
+ reductions←□
+ collects←□
+ callbacks←□
+ append←□
+ vectors←0
+ records←□
+ maximum←0
+ arity←0
+ params←║(ß)
+ cuts←║(ი)
+ chosen←cbResolve(arch,t,c,ops,labels,index,traced)
+ △ chosen.error!=""{→ certInvalidRequest(chosen.error)}
+ ids←║(ი)
+ ტ j,id ε checkNode(t,t.root).args ¶ λ(ids)<=j{
+  △ certIncluded(scope,id){
+   △ checkNode(t,id).kind=="gen"{generating←■}
+   ids←Ψ(ids,id)
+  }
+ }
+ △ λ(ids)>100000{→ certInvalidRequest("backend proof size limit")}
+ n←λ(ids)
+ firstRow←0
+ nextLine←λ(lines)
+ grouped←n>certWidth()&&λ(chosen.ids)==0
+ ტ firstRow<n
+  ¶ λ(lines)<=nextLine&&nextLine<=1000000
+  ¶ 0<=firstRow&&firstRow<=n&&λ(flags)==firstRow&&0<=maximum&&maximum<=8192
+  ¶ 0<=arity&&arity<=100000&&λ(params)==arity&&λ(cuts)<=100000
+  ▼ n-firstRow{
+  limit←n-firstRow>certWidth()?firstRow+certWidth():n
+  ▬←λ(lines)
+  △ nextLine<1||nextLine>=1000000{→ certInvalidRequest("backend replay row limit")}
+  part←¤(certCompact(certRowsFrom(arch,t,c,ops,labels,index,traced,literals,suggestions,
+    ids[firstRow:limit],nextLine),limit-firstRow,nextLine,grouped))
+  batch←part.rows
+  △ batch.error!=""{→ certInvalidRequest(batch.error)}
+  nextLine←nextLine+part.count
+  △ batch.retain{textMask←textMask|(1<<60)|(1<<7)}
+  △ batch.maximum>maximum{maximum←batch.maximum}
+  ტ arity<batch.arity ¶ 0<=arity&&arity<=100000&&λ(params)==arity ▼ batch.arity-arity{
+   params←Ψ(params,"(declare-const "+certArg(arity)+" W)")
+   arity←arity+1
+  }
+  ტ actionID ε batch.events{
+   △ cgoEffect(actionID){
+    generating←■
+    △ cgoNew(actionID){textMask←textMask|(1<<7)}
+   }
+   ▽ △ cfmEffect(actionID){
+    formatting←■
+    textMask←textMask|(1<<7)
+    △ checkNode(t,cfmSite(actionID)).text=="print"{printing←■;textMask←textMask|(1<<38)}
+   }
+   ▽ △ cdaEffect(actionID){patterns←■}
+   ▽ △ cfillTag(actionID){fill←■;collects←■;textMask←textMask|(1<<7)}
+   ▽ △ cadEffect(actionID){actor←■}
+   ▽ △ cjEvent(actionID){
+    tasks←■
+    △ ctrThread(arch,traced,checkData(c.types,ctrNode(actionID))){
+     threaded←■
+     textMask←textMask|(1<<7)
+    }
+   }
+   ▽ △ cwEffect(actionID){world←■}
+   ▽ △ cxEffect(actionID){
+    isolating←■
+    ty←checkData(c.types,cxEventID(actionID))
+    △ ty=="s"{textMask←textMask|(1<<60)|(1<<7)}
+    △ ¬checkCore(ty){deepCopy←■}
+   }
+   ▽ △ ciNative(-actionID)||actionID== -62{
+    op← -actionID
+    inputs←inputs|(1<<op)
+    △ op==9||ciScatter(op){collects←■}
+    △ op==8||op==9||op==24||op==61||ciScatter(op){textMask←textMask|(1<<7)}
+   }
+   ▽ △ cfreshEffect(actionID){
+    op←cfreshKind(t,c.types,cfreshNode(actionID))
+    △ ¬cfreshNative(op){→ certInvalidRequest("unknown byte creation event")}
+    strings←strings|(1<<op)
+    textMask←textMask|(1<<(op==11?11:7))
+   }
+   ▽ △ cfPatch(actionID){
+    change←checkNode(t,cfSourceID(actionID))
+    △ change.kind=="get"{records←■}
+    ▽ △ change.kind=="index"{vectors←vectors|(1<<47);collects←■}
+    ▽{→ certInvalidRequest("invalid update source")}
+    textMask←textMask|(1<<7)
+   }
+   ▽ △ cvEffect(actionID){
+    action←cvAction(t,c.types,cvNodeID(actionID))
+    △ ¬cvPrimitive(action){→ certInvalidRequest("unknown vector action")}
+    vectors←vectors|(1<<action)
+    textMask←textMask|(1<<7)
+    △ action==39{append←■}
+    △ action!=49{collects←■}
+   }
+   ▽ △ cqEffect(actionID){
+    traversal←cqPlan(t,checkNode(t,cqID(actionID)))
+    △ traversal.mode==0{→ certInvalidRequest("invalid source callback event")}
+    callbacks←■
+    △ traversal.mode==2{append←■}
+    △ ¬cqFolds(traversal.mode){collects←■;textMask←textMask|(1<<7)}
+   }
+   ▽ △ cdEffect(actionID){collects←■;textMask←textMask|(1<<7)}
+   ▽ △ csEffect(actionID){reductions←■}
+   ▽ △ cgPacked(actionID){textMask←textMask|(1<<7)}
+   ▽ △ actionID<0{
+    △ ¬ctNative(-actionID){→ certInvalidRequest("unknown primitive event")}
+    textMask←textMask|(1<<(-actionID))
+   }
+  }
+  ტ k,row ε batch.lines ¶ λ(lines)==▬+k{lines←Ψ(lines,row)}
+  ტ k,flag ε batch.flags ¶ λ(flags)==firstRow+k{flags←Ψ(flags,flag)}
+  △ λ(flags)%certWidth()==0{
+   △ λ(cuts)>=100000{→ certInvalidRequest("machine proof group limit")}
+   cuts←Ψ(cuts,λ(lines))
+  }
+  firstRow←limit
+ }
+ eligible←λ(flags)
+ ტ group ε [
+  certServices(arch,t,c,ops,labels,index,eligible,floats,formatting,printing,generating,patterns,fill,tasks,threaded,actor,world,isolating,deepCopy),
+  certContainers(arch,t,c,ops,labels,index,inputs,records,append,vectors,callbacks,collects,reductions),
+  certStrings(arch,ops,labels,index,textMask,strings,λ(literals)>0&&eligible>0)
+ ]{
+  △ group.error!=""{→ certInvalidRequest(group.error)}
+  ტ j,line ε group.lines{
+   △ nextLine>=1000000||λ(lines)>=1000000||λ(flags)>=100000{→ certInvalidRequest("runtime proof limit")}
+   nextLine←nextLine+1
+   △ line==""{→ certInvalidRequest("empty runtime proof row")}
+   lines←Ψ(lines,line)
+   flags←Ψ(flags,group.flags[j])
+  }
+ }
+ certFinalize(arch,t,c,ops,labels,index,chosen.ids,lines,flags,params,maximum,cuts,eligible)
+}
+
+// Keep solver state local to each family of runtime checks. A successful
+// entry contributes exactly one definition and one mismatch challenge.
+CertSupport{error ß,lines []ß,flags []ß}
+☆ certValidSupport(p CertSupport)β{
+ p.error!=""||λ(p.lines)==λ(p.flags)&&λ(p.lines)<=16
+}
+☆ certSupportError(why ß)CertSupport{CertSupport(why==""?"runtime proof failed":why,║(ß),║(ß))}
+
+certServices(arch ß,t Syntax,c Checked,ops []Instruction,labels []AsmSymbol,index []ი,
+ eligible,floats β,formatting β,printing β,generating β,patterns β,fill β,tasks β,threaded β,actor β,world β,isolating β,deepCopy β)CertSupport
+ § certValidSupport(●)
+{
+ lines←║(ß)
+ flags←║(ß)
+ △ floats&&eligible>0{
+  lines←Ψ(lines,cfpArithmeticProof())
+  flags←Ψ(flags,"ieee_bad")
+ }
+ △ generating{
+  △ ¬cgoTargets(t,ops,labels,index){→ certSupportError("foreign suspension target")}
+  lines←Ψ(lines,cgoReplay())
+  flags←Ψ(flags,"generator_bad")
+ }
+ △ formatting{
+  △ ¬floats{→ certSupportError("missing binary64 proof context")}
+  why←cfmRuntime(ops,labels,index,printing)
+  △ why!=""{→ certSupportError(why)}
+  lines←Ψ(lines,cfmReplay())
+  flags←Ψ(flags,"format_bad")
+ }
+ △ patterns{
+  △ certPosition(labels,index,1)<0||¬cdaTables(t,c){→ certSupportError("invalid source automaton")}
+  △ ¬cdaClosed(t,ops){→ certSupportError("external edge into automaton")}
+  lines←Ψ(lines,cdaReplay())
+  flags←Ψ(flags,"match_bad")
+ }
+ △ fill{
+  △ ¬cfillClosed(t,ops){→ certSupportError("transfer into repeated array")}
+  lines←Ψ(lines,cfillReplay())
+  flags←Ψ(flags,"fill_bad")
+ }
+ △ actor{
+  △ arch!=cjPlatform(ops)||¬waProgram(arch,ops,labels,index){→ certSupportError("actor runtime code disagrees with ABI")}
+  lines←Ψ(lines,cadReplay())
+  flags←Ψ(flags,"actor_bad")
+ }
+ △ tasks{
+  △ arch!=cjPlatform(ops)||¬waProgram(arch,ops,labels,index){→ certSupportError("task runtime code disagrees with ABI")}
+  lines←Ψ(lines,cjReplay())
+  flags←Ψ(flags,"job_bad")
+ }
+ △ threaded{
+  △ ¬ctrTaskSafe(t,c){→ certSupportError("unsafe Linux task dependency")}
+  △ ¬tasks||¬ctrLinux(arch)||¬cqCopyCode(ops,certPosition(labels,index,14)){
+   → certSupportError("invalid Linux argument block copier")
+  }
+  pushAt←certPosition(labels,index,39)
+  △ pushAt>=0&&¬cqAppendCode(ops,pushAt){→ certSupportError("invalid protected thread append")}
+  lines←Ψ(lines,ctrReplay())
+  flags←Ψ(flags,"thread_bad")
+ }
+ △ world{
+  △ ¬waProgram(arch,ops,labels,index){→ certSupportError("external runtime code disagrees with ABI")}
+  lines←Ψ(lines,waReplay())
+  flags←Ψ(flags,"world_bad")
+  △ certPosition(labels,index,46)>=0{
+   △ certPosition(labels,index,27)<0||certPosition(labels,index,28)<0{→ certSupportError("missing server buffering code")}
+   lines←Ψ(lines,cwbReplay())
+   flags←Ψ(flags,"web_bad")
+  }
+ }
+ △ isolating{
+  △ deepCopy&&¬cxRuntime(arch,t,ops,labels,index){→ certSupportError("invalid isolation or deallocation routine")}
+  lines←Ψ(lines,cxReplay())
+  flags←Ψ(flags,"isolate_bad")
+ }
+ CertSupport("",lines,flags)
+}
+
+certContainers(arch ß,t Syntax,c Checked,ops []Instruction,labels []AsmSymbol,index []ი,
+ inputs,records β,append β,vectors,callbacks β,collects β,reductions β)CertSupport
+ § certValidSupport(●)
+{
+ lines←║(ß)
+ flags←║(ß)
+ △ inputs!=0{
+  △ certPosition(labels,index,1)<0{→ certSupportError("missing startup for process inputs")}
+  why←ciRuntime(ops,labels,index,inputs)
+  △ why!=""{→ certSupportError(why)}
+  lines←Ψ(lines,ciReplay())
+  flags←Ψ(flags,"input_bad")
+ }
+ △ records&&¬cqCopyCode(ops,certPosition(labels,index,14)){
+  → certSupportError("invalid record copy routine")
+ }
+ △ append&&(¬cqAppendCode(ops,certPosition(labels,index,39))||¬cqCopyCode(ops,certPosition(labels,index,14))){
+  → certSupportError("invalid filter append or copy ABI")
+ }
+ △ vectors!=0{
+  △ ctNeeded(vectors,47)&&(¬cvSetAtCode(ops,certPosition(labels,index,47))||
+   ¬cqCopyCode(ops,certPosition(labels,index,14))){→ certSupportError("invalid vector replacement or copy")}
+  △ ctNeeded(vectors,49)&&¬cvSliceCode(ops,certPosition(labels,index,49),certPosition(labels,index,57)){
+   → certSupportError("invalid vector slice or view")
+  }
+  lines←Ψ(lines,cvReplay())
+  flags←Ψ(flags,"vector_bad")
+ }
+ △ callbacks{
+  △ ¬cqClosed(t,ops,labels,index){→ certSupportError("external edge into callback traversal")}
+  lines←Ψ(lines,cqReplay())
+  flags←Ψ(flags,"stream_bad")
+ }
+ △ collects{
+  △ ¬cdTargets(ops,λ(t.nodes))||¬cdAllocator(ops,certPosition(labels,index,30)){
+   → certSupportError("invalid collection edge or newV ABI")
+  }
+  lines←Ψ(lines,cdReplay())
+  flags←Ψ(flags,"collect_bad")
+ }
+ △ reductions{
+  △ ¬csTargets(ops,λ(t.nodes)){→ certSupportError("invalid external reduction edge")}
+  lines←Ψ(lines,csReplay())
+  flags←Ψ(flags,"fold_bad")
+ }
+ CertSupport("",lines,flags)
+}
+
+certStrings(arch ß,ops []Instruction,labels []AsmSymbol,index []ი,
+ textMask,strings,hasText β)CertSupport
+ § certValidSupport(●)
+{
+ lines←║(ß)
+ flags←║(ß)
+ △ textMask!=0{
+  △ certPosition(labels,index,1)<0{→ certSupportError("missing native startup for primitive")}
+  △ ctNeeded(textMask,60)&&¬crRetain(ops,labels,index){→ certSupportError("invalid borrowed return path")}
+  △ strings!=0||ctNeeded(textMask,60){
+   moves←cfreshRuntime(arch,ops,labels,index,strings,ctNeeded(textMask,60))
+   △ moves!=""{→ certSupportError(moves)}
+   lines←Ψ(lines,cfreshReplay())
+   flags←Ψ(flags,"made_bad")
+  }
+  △ ctNeeded(textMask,7)&&¬cgAllocator(ops,labels,index){
+   → certSupportError("invalid fixed-size allocator ABI")
+  }
+  fault←ctRoutines(arch,ops,labels,index,textMask)
+  △ fault!=""{→ certSupportError(fault)}
+ }
+ △ ctNeeded(textMask,7){
+  lines←Ψ(lines,cgReplay())
+  flags←Ψ(flags,"pack_bad")
+ }
+ △ (textMask&~128)!=0||hasText{
+  lines←Ψ(lines,ctReplay())
+  flags←Ψ(flags,"text_bad")
+ }
+ △ certPosition(labels,index,59)>=0||certPosition(labels,index,7)>=0{
+  proof←hrProof(arch,ops,labels,index)
+  △ ¬proof.ok{→ certSupportError(proof.error)}
+  lines←Ψ(lines,proof.data)
+  flags←Ψ(flags,"heap_bad")
+ }
+ transport←iyProof(arch,ops,labels,index)
+ △ ¬transport.ok{→ certSupportError(transport.error)}
+ △ λ(transport.data)>0{
+  lines←Ψ(lines,transport.data)
+  flags←Ψ(flags,"io_bad")
+ }
+ CertSupport("",lines,flags)
+}
+
+// Final assembly of the replay has its own bounded proof. All source
+// function obligations and checked runtime effects precede this step.
+certFinalize(arch ß,t Syntax,c Checked,ops []Instruction,labels []AsmSymbol,index []ი,selected []ი,
+ rows []ß,witnesses []ß,params []ß,maximum,cuts []ი,eligible)CertRequest
+ † 0<=maximum&&maximum<=8192
+ § certRequestShape(●)
+{
+ batch←cbKernelProof(t,c,ops,labels,index,selected,rows,witnesses)
+ △ λ(batch.error)>0{→ certInvalidRequest(batch.error)}
+ lines←batch.lines
+ flags←batch.flags
+ △ λ(flags)==0{→ CertRequest(Θ(■,"",""),0)}
+ △ λ(flags)>100000||λ(lines)>=1000000{→ certInvalidRequest("backend proof size limit")}
+ △ λ(lines)==0{→ certInvalidRequest("missing backend prelude")}
+ △ λ(params)>0{
+  symbols←ჯ(params,"\n")
+  △ symbols==""||λ(symbols)+λ(lines[0])>=33554432{→ certInvalidRequest("bad parameter declarations")}
+  lines←Δ(lines,0,lines[0]+"\n"+symbols)
+ }
+ △ maximum>0{
+  △ λ(lines)==0{→ certInvalidRequest("missing equivalence header")}
+  prefix←ჯ(certCallPrelude(maximum),"\n")
+  △ prefix==""||λ(prefix)+λ(lines[0])>=33554432{→ certInvalidRequest("bad scalar symbol declarations")}
+  lines←Δ(lines,0,lines[0]+"\n"+prefix)
+ }
+ script←certSegments(lines,flags,cuts,eligible)
+ △ λ(script)==0||λ(script)>33554432{→ certInvalidRequest("backend proof size limit")}
+ CertRequest(Θ(■,script,""),λ(flags))
+}
+
+
+certReadImage(arch ß,t Syntax,c Checked,program []Instruction,plan AsmPlan,
+ labels []AsmSymbol,text ß,data ß,image ß,traced β)CertMap
+ § certMapShape(●,λ(labels))
+ § ¬●.ok||certTarget(arch)&&plan.ok&&plan.size==λ(text)
+{
+ decoded←certInspect(arch,program,plan,labels,text,data,image)
+ △ ¬decoded.ok{→ decoded}
+ startup←ctImage(arch,t,c,program,labels,decoded.opAt,data,traced)
+ △ startup!=""{→ certMapError(startup)}
+ △ Э(j,0,λ(program),program[j].op==37&&(program[j].imm==6||cwNative(program[j].imm)))&&¬ა(data,waStrings(arch)){
+  → certMapError("external literal table disagrees with ABI")
+ }
+ decoded
+}
+
+certDecide(arch ß,t Syntax,c Checked,request CertRequest,verbose β)Θ
+ † certRequestShape(request)
+ § certStatus(●)
+ § ¬●.ok||λ(●.data)<=33554432
+{certDecideWith(arch,t,c,request,verbose,1)}
+
+certDecideWith(arch ß,t Syntax,c Checked,request CertRequest,verbose β,jobs)Θ
+ † proofWorkers(jobs)&&certRequestShape(request)
+ § certStatus(●)
+ § ¬●.ok||λ(●.data)<=33554432
+{
+ replay←request.proof
+ △ ¬replay.ok{→ replay}
+ coverage←certCoverage(t,c)
+ △ request.count<coverage.eligible{→ certErr("incomplete equivalence challenges")}
+ △ λ(replay.data)==0{
+  △ coverage.eligible!=0{→ certErr("missing scalar challenge")}
+  → replay
+ }
+ △ jobs==1{→ certCheckAll(replay.data,request.count,coverage.eligible,t,c,arch,verbose)}
+ certCheckJobs(replay.data,request.count,coverage.eligible,t,c,arch,verbose,jobs)
+}

@@ -1,0 +1,58 @@
+Ђ "certproofbatch.en"
+Ђ "certarenareplay.en"
+
+// The two local safety facts and every symbolic packet observation form
+// conjuncts of the ordinary I/O gate, with no solver-supplied premise.
+☆ ibDeclarations()ß{
+ "(declare-const bp_a W)\n"+
+ "(declare-const bp_b W)\n"+
+ "(declare-const bp_bytes W)\n"+
+ "(declare-const bp_count W)\n"+
+ "(declare-const bp_cursor W)\n"+
+ "(declare-const bp_exit W)\n"+
+ "(declare-const bp_failed W)\n"+
+ "(declare-const bp_fork W)\n"+
+ "(declare-const bp_header W)\n"+
+ "(declare-const bp_i W)\n"+
+ "(declare-const bp_input W)\n"+
+ "(declare-const bp_left W)\n"+
+ "(declare-const bp_length W)\n"+
+ "(declare-const bp_lengths W)\n"+
+ "(declare-const bp_map W)\n"+
+ "(declare-const bp_ok W)\n"+
+ "(declare-const bp_output W)\n"+
+ "(declare-const bp_payload W)\n"+
+ "(declare-const bp_pid W)\n"+
+ "(declare-const bp_rest W)\n"+
+ "(declare-const bp_result W)\n"+
+ "(declare-const bp_scripts W)\n"+
+ "(declare-const bp_size W)\n"+
+ "(declare-const bp_status W)\n"+
+ "(declare-const bp_unmap W)\n"+
+ "(declare-const bp_value W)\n"+
+ "(declare-const bp_wait W)\n"+
+ "(define-fun bp_progress () Bool (=> (and\n"+
+ " (bvugt bp_size (_ bv0 64)) (bvule bp_size bp_rest) (bvule bp_rest (_ bv33554432 64)))\n"+
+ " (and (bvult (bvsub bp_rest bp_size) bp_rest)\n"+
+ " (= (bvadd (bvadd bp_input bp_size) (bvsub bp_rest bp_size)) (bvadd bp_input bp_rest)))))\n"+
+ "(define-fun bp_result_safe () Bool (=> (and\n"+
+ " (bvule (_ bv2 64) bp_count) (bvule bp_count (_ bv4 64)) (bvult bp_i bp_count)\n"+
+ " (bvugt bp_length (_ bv0 64)) (bvule bp_length (_ bv65528 64)))\n"+
+ " (and (bvule (bvadd (_ bv64 64) (bvshl bp_i (_ bv3 64))) (_ bv88 64))\n"+
+ " (bvule (bvadd (bvshl bp_i (_ bv16 64)) (bvadd (_ bv8 64) bp_length)) (bvshl bp_count (_ bv16 64)))\n"+
+ " (bvule (bvadd (bvshl bp_i (_ bv16 64)) (bvadd (_ bv8 64) bp_length)) (bvshl (bvadd bp_i (_ bv1 64)) (_ bv16 64))))))\n"
+}
+
+ibProof(arch ß,ops []Instruction,k)Θ
+ § certStatus(●)&&λ●.data<=1114112
+ §¬●.ok||λ●.data>0&&0<=k&&k+187<=λops
+{
+ walk←ibSolver(arch,ops,k)
+ △ walk.error!=""{→ certErr(walk.error)}
+ △ k<0||k+187>λops{→ certErr("invalid solver wave extent")}
+ faults←hrFaults(walk)
+ △ faults==""{→ certErr("no solver wave observations")}
+ script←ibDeclarations()+"(define-fun io_batch_bad () Bool (or "+faults+" (not bp_progress) (not bp_result_safe)))\n"
+ △λscript==0||λscript>1114112{→ certErr("invalid solver wave challenge")}
+ Θ(■,script,"")
+}

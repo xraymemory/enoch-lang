@@ -1,0 +1,108 @@
+Ђ "closedops.en"
+
+// Offsets come from the checked partition of the physical image. All
+// labels used for a taken transfer must resolve to the same routine.
+ClProgram{code []Instruction,labels []AsmSymbol,index []ი,literals []ß}
+ClBody{start,stop,words}
+ClBatch{ok β,frame ClFrame,pc,used}
+☆ clNoBody()ClBody{ClBody(-1,-1,-1)}
+☆ clStop(f ClFrame)ClBatch{ClBatch(□,f,-1,0)}
+☆ clValidBody(β ClBody,n)β{
+ 0<=β.start&&β.start<β.stop&&β.stop<n&&0<=β.words&&β.words<=512
+}
+☆ clWithin(β ClBody,pc)β{β.start<=pc&&pc<=β.stop}
+
+clWhere(p ClProgram,label)
+ §●== -1||0<=●&&●<λp.code&&p.code[●].op==0&&p.code[●].imm==label
+{
+ k←certLocate(p.labels,label)
+ △ k<0||k>=λp.index{→ -1}
+ pc←p.index[k]
+ △ pc<0||pc>=λp.code||p.code[pc].op!=0||p.code[pc].imm!=label{→ -1}
+ pc
+}
+
+☆ clIs(x Instruction,op,r,▬,off)β{
+ x.op==op&&x.a==r&&x.β==▬&&x.c==0&&x.imm==off
+}
+
+// Enter/leave are validated before interpreting body transfers. A
+// reserved cursor slot can only be accessed by the checked prologue
+// and epilogue. Shrink the accessible frame by the entire saved pair.
+clBounds(p ClProgram,id)ClBody
+ §●.start== -1||clValidBody(●,λp.code)
+{
+ △ id<0||id>1000000{→ clNoBody()}
+ label←1000000+32×id
+ low←clWhere(p,label)
+ high←clWhere(p,label+1)
+ ops←p.code
+ △ low<0||high<low+3||high>λops-3{→ clNoBody()}
+ size←ops[low+1].imm
+ △ size<0||size>4096||size%16!=0||¬clIs(ops[low+1],1,0,0,size){→ clNoBody()}
+ △ clIs(ops[high+1],2,0,0,size)&&clIs(ops[high+2],3,0,0,0){
+  → ClBody(low+2,high,size/8)
+ }
+ △ size<16||high<low+5||high>λops-5{→ clNoBody()}
+ △¬clIs(ops[low+2],8,6,8,0)||¬clIs(ops[low+3],12,6,9,size-16)||
+  ¬clIs(ops[high+1],8,6,9,size-16)||¬clIs(ops[high+2],12,6,8,0)||
+  ¬clIs(ops[high+3],2,0,0,size)||¬clIs(ops[high+4],3,0,0,0){→ clNoBody()}
+ ClBody(low+4,high,size/8-2)
+}
+
+// Validate a bounded run of non-call packets. Passing or branching to
+// the one return label ends the current frame. All other escapes fail.
+clBatch(p ClProgram,β ClBody,source ClFrame,first,cap)ClBatch
+ † clFrameOK(source)&&λsource.slots==β.words&&clValidBody(β,λp.code)
+ † clWithin(β,first)&&1<=cap&&cap<=256
+ §¬●.ok||clFrameOK(●.frame)&&λ●.frame.slots==β.words&&clWithin(β,●.pc)&&
+  0<=●.used&&●.used<=cap&&
+  (●.used>0||●.pc==first&&(●.pc==β.stop||p.code[●.pc].op==37))
+{
+ f←source
+ pc←first
+ k←0
+ ტ k<cap&&pc<β.stop&&p.code[pc].op!=37
+  ¶ 0<=k&&k<=cap&&clWithin(β,pc)&&(k!=0||pc==first)
+  ¶ clFrameOK(f)&&λf.slots==β.words
+  ▼ cap-k{
+  x←p.code[pc]
+  △ clControl(x){
+   take←clJump(x,f)
+   △ take<0{→ clStop(f)}
+   △ take==1{
+    to←clWhere(p,x.imm)
+    △¬clWithin(β,to){→ clStop(f)}
+    pc←to
+   }▽{pc←pc+1}
+  }▽{
+   f←clApply(x,f,p.literals)
+   △¬clFrameOK(f){→ clStop(f)}
+   pc←pc+1
+  }
+  k←k+1
+ }
+ ClBatch(■,f,pc,k)
+}
+
+☆ clHit(id)Instruction{Instruction(0,0,0,0,id)}
+Ж boundedClosedPath{
+ start←1000032
+ ids←ΨΨΨ║(AsmSymbol)AsmSymbol(3,0)AsmSymbol(start,4)AsmSymbol(start+1,20)
+ places←ΨΨΨ║(ი)0 1 6
+ ops←ΨΨΨ║(Instruction)clHit(3)clHit(start)Instruction(1,0,0,0,0)
+ ops←ΨΨΨops Instruction(4,0,0,0,42)Instruction(34,0,0,0,start+1)Instruction(4,0,0,0,0)
+ ops←ΨΨΨops clHit(start+1)Instruction(2,0,0,0,0)Instruction(3,0,0,0,0)
+ p←ClProgram(ops,ids,places,║(ß))
+ f←ClFrame(clBlank(32),║(ClWord),║(ClWord))
+ β←clBounds(p,1)
+ ✔β.start==3&&β.stop==6&&β.words==0
+ run←clBatch(p,β,f,3,16)
+ ✔ run.ok&&run.pc==6&&run.used==2&&run.frame.regs[0].value==42
+ short←clBatch(p,β,f,3,1)
+ ✔ short.ok&&short.pc==4&&short.used==1
+ p.code←Δops 4 Instruction(34,0,0,0,3)
+ ✔¬clBatch(p,β,f,3,16).ok
+ p.code←Δops 7 Instruction(2,0,0,0,32)
+ ✔ clBounds(p,1).start== -1
+}

@@ -1,0 +1,48 @@
+// Verify that an actor batch consumes the original five terminal
+// words and that every correspondence claim has a source loop.
+Ж tcBatchOutputInputs{
+ definitions←"Mail{to,from,tag,value}Turn{state,action,out []Mail}"+
+  "ActorReport{status,workers,rounds,delivered,sent,dropped,restarts,pending,states []ი}"
+ t←bootParse(definitions+
+  "☆ reply(me,state,m Mail,n)Turn{Turn(state,0,Ψ║(Mail)Mail(me,me,0,state))}"+
+  "○ increment(me,state,m Mail,n)Turn§●.state==state+1{"+
+  "x←state+1;Turn(x,0,Ψ║(Mail)Mail(me,me,0,x))}")
+ c←bootCheck(t)
+ ✔ c.ok&&checkActorABI(t)
+ lane←BatchCopy(0,3,3,4,27,27,0,frontFour(27,27,1,0))
+ shell←BatchShell("",lane,lane,║(ი))
+ h←BatchCutHints("",║(ი),║(ი),-1,║(ი))
+ ტ name ε ["reply","increment"]{
+  fn←checkGlobal(t,name)
+  plan←cbTail(t,t.nodes[fn])
+  ✔ plan.prefix==(name=="reply"?0:1)
+  good←cbSource(t,c,fn,h,shell,║(ß))
+  ✔ good.error==""&&λgood.words==5&&good.words[1]=="batch_me"&&good.words[2]=="batch_me"
+  ✔ good.words[0]==good.words[4]&&good.words[3]==certBV(0)
+  drift←h
+  drift.heads←frontOne(1000000)
+  ✔ cbSource(t,c,fn,drift,shell,║(ß)).error=="source and machine loop counts differ"
+  drift←h
+  drift.cache←1
+  ✔ cbSource(t,c,fn,drift,shell,║(ß)).error=="invalid batch source binding"
+  damaged←t
+  damaged.nodes←Δt.nodes plan.state Node("id","unknown",0,║(ი))
+  ✔ cbSource(damaged,c,fn,h,shell,║(ß)).error!=""
+  body←checkChild(t,t.nodes[fn],3)
+  △ plan.prefix>0{
+   damaged.nodes←Δt.nodes body.args[0]Node("call","unknown",0,║(ი))
+   ✔ cbSource(damaged,c,fn,h,shell,║(ß)).error!=""
+  }
+ }
+}
+
+Ж tcBatchMachineBranchBudget{
+ t←bootParse("☆ f(){0}")
+ labels←Ψ║(AsmSymbol)AsmSymbol(8,2)
+ index←frontOne(2)
+ code←ΨΨΨΨ║(Instruction)cbJumpTo(34,0,8)cbConst(1,2)cbSymbol(8)cbStore(0,28,8)
+ copy←BatchCopy(0,3,3,4,27,27,0,frontFour(0,1,2,3))
+ h←BatchCutHints("",║(ი),║(ი),-1,║(ი))
+ z←certStart(ძ1000000║(ი)║(ß)"")
+ ✔ cbMachine(t,code,labels,index,copy,h,z).error=="backend proof term limit"
+}

@@ -1,0 +1,152 @@
+Ђ "std/py/bytespad"
+Ђ "std/py/textjoin"
+
+// Ordered INI configuration with case-sensitive sections and ASCII-folded
+// option names. An error identifies the first offending physical line.
+ConfigOption{section ß,key ß,value ß,line,indent}
+Config{ok β,line,sections []ß,options []ConfigOption}
+☆ configError(line)Config{Config(□,line,║(ß),║(ConfigOption))}
+☆ configSection(doc Config,name ß)β{
+ name=="DEFAULT"||Э(j,0,λ(doc.sections),doc.sections[j]==name)
+}
+☆ configLineSpace(c)β{c==32||c==9}
+
+configIndent(line ß)
+ § 0<=●&&●<=λ(line)
+ § ∀(j,0,●,configLineSpace(line[j]))
+ § ●==λ(line)||¬configLineSpace(line[●])
+{
+ ი←0
+ ტ ი<λ(line)&&configLineSpace(line[ი])
+  ¶ 0<=ი&&ი<=λ(line)
+  ¶ ∀(j,0,ი,configLineSpace(line[j]))
+  ▼ λ(line)-ი{ი←ი+1}
+ ი
+}
+
+// ConfigParser accepts a final ']' after any embedded bracket in a title.
+configSectionEnd(line ß)
+ § ●==-1||0<=●&&●<λ(line)&&line[●]==93
+ § ∀(j,●+1,λ(line),line[j]!=93)
+{
+ ი←λ(line)
+ ტ ი>0 ¶ 0<=ი&&ი<=λ(line) ¶ ∀(j,ი,λ(line),line[j]!=93) ▼ ი{
+  ი←ი-1
+  △ line[ი]==93{→ ი}
+ }
+ -1
+}
+
+configDelimiter(line ß)
+ § ●==-1||0<=●&&●<λ(line)&&(line[●]==61||line[●]==58)
+ § ∀(j,0,●<0?λ(line):●,line[j]!=61&&line[j]!=58)
+{
+ ტ ი,c ε line ¶ ∀(j,0,ი,line[j]!=61&&line[j]!=58){
+  △ c==61||c==58{→ ი}
+ }
+ -1
+}
+
+configLookup(options []ConfigOption,section ß,key ß)
+ § -1<=●&&●<λ(options)
+ § ●<0||options[●].section==section&&options[●].key==key
+ § ∀(j,0,●<0?λ(options):●,options[j].section!=section||options[j].key!=key)
+{
+ ტ ი,opt ε options ¶ ∀(j,0,ი,options[j].section!=section||options[j].key!=key){
+  △ opt.section==section&&opt.key==key{→ ი}
+ }
+ -1
+}
+
+configParse(raw ß)Config
+ § ●.ok?●.line==0:1<=●.line&&●.line<=λ(raw)+1&&λ(●.sections)==0&&λ(●.options)==0
+ § λ(●.sections)<=λ(raw)&&λ(●.options)<=λ(raw)
+ § ∀(j,0,λ(●.options),1<=●.options[j].line&&●.options[j].line<=λ(raw))
+{
+ n←λ(raw)
+ sections←║(ß)
+ options←║(ConfigOption)
+ section←""
+ active←□
+ blanks←0
+ ი←0
+ row←1
+ ტ ი<n
+  ¶ 0<=ი&&ი<=n&&1<=row&&row<=ი+1
+  ¶ λ(options)<row&&λ(sections)<row&&0<=blanks&&blanks<row
+  ¶ ¬active||λ(options)>0
+  ¶ ∀(j,0,λ(options),1<=options[j].line&&options[j].line<row)
+  ▼ n-ი{
+  lf←φ(raw[ი:n],"\n")
+  stop←lf<0?n:ი+lf
+  next←lf<0?n:stop+1
+  △ stop>ი&&raw[stop-1]==13{stop←stop-1}
+  line←raw[ი:stop]
+  content←ჭ(line)
+  △ λ(content)==0{
+   △ active{blanks←blanks+1}
+  }▽ △ content[0]!=35&&content[0]!=59{
+   spaces←configIndent(line)
+   △ active&&spaces>options[λ(options)-1].indent{
+    index←λ(options)-1
+    previous←options[index]
+    △ λ(previous.value)+blanks+1+λ(content)>2147483647{→ configError(row)}
+    joined←previous.value+textPadding("\n",blanks+1)+content
+    options←Δ(options,index,ConfigOption(previous.section,previous.key,joined,previous.line,previous.indent))
+   }▽{
+    end←content[0]==91?configSectionEnd(content):-1
+    △ end>1{
+     section←content[1:end]
+     △ section!="DEFAULT"{
+      △ Э(j,0,λ(sections),sections[j]==section){→ configError(row)}
+      sections←Ψ(sections,section)
+     }
+     active←□
+    }▽{
+     △ λ(section)==0{→ configError(row)}
+     split←configDelimiter(content)
+     △ split<=0{→ configError(row)}
+     key←ц(ჭ(content[0:split]))
+     value←ჭ(content[split+1:λ(content)])
+     △ λ(key)==0||configLookup(options,section,key)>=0{→ configError(row)}
+     options←Ψ(options,ConfigOption(section,key,value,row,spaces))
+     active←■
+    }
+   }
+   blanks←0
+  }
+  row←row+1
+  ი←next
+ }
+ Config(■,0,sections,options)
+}
+
+// DEFAULT participates in lookup only when the requested section exists.
+configRaw(doc Config,section ß,name ß)TextResult
+ § ●.ok||●.value==""
+ § ¬●.ok||doc.ok&&configSection(doc,section)
+ § ¬●.ok||Э(j,0,λ(doc.options),
+  (doc.options[j].section==section||doc.options[j].section=="DEFAULT")&&
+  doc.options[j].key==ц(name)&&doc.options[j].value==●.value)
+{
+ △ ¬doc.ok||¬configSection(doc,section){→ TextResult(□,"")}
+ key←ц(name)
+ ი←configLookup(doc.options,section,key)
+ △ ი<0{ი←configLookup(doc.options,"DEFAULT",key)}
+ ი<0?TextResult(□,""):TextResult(■,doc.options[ი].value)
+}
+
+Ж configRawCases{
+ raw←"[DEFAULT]\r\nuser = Ada\r\n[build]\r\n# comment\r\nTarget: arm64\r\nport = 8080\r\n"
+ doc←configParse(raw)
+ ✔ doc.ok&&λ(doc.sections)==1&&doc.sections[0]=="build"
+ ✔ configRaw(doc,"build","TARGET").value=="arm64"
+ ✔ configRaw(doc,"build","User").value=="Ada"
+ ✔ ¬configRaw(doc,"missing","user").ok
+ ✔ ¬configParse("outside=true").ok
+ ✔ configParse("[one]\na=1\nA=2").line==3
+ ✔ configParse("[one]\n[one]").line==2
+ a←configParse("[p]\nx=hello\n   world\n\n   again\n; hi\ny=\n")
+ ✔ a.ok&&configRaw(a,"p","x").value=="hello\nworld\n\nagain"
+ ✔ configRaw(a,"p","y").ok&&configRaw(a,"p","y").value==""
+}

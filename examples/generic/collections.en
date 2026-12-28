@@ -1,0 +1,44 @@
+Ђ"std/collections"
+Job{id,priority,labelß}
+☆ same_Job(a Job,β Job)β{a.id==β.id}
+☆ less_Job(a Job,β Job)β{a.priority<β.priority}
+☆ orderText_Job(a Job)ß{a.label}
+☆ keep_Job(a Job)β{a.priority>0}
+☆ transform_Job(a Job)Job{Job(a.id,a.priority,цa.label)}
+☆ combine_Job(a Job,β Job)Job{a.priority>=β.priority?a:β}
+○ scheduled(items[]Job)[]Job
+§ λ●<=λitems&&isSorted::[Job](●)
+{sorted::[Job](mapItems::[Job](filterItems::[Job](items)))}
+☆ jobs()[]Job{ΨΨΨΨ║(Job)Job(7,4,"BUILD")Job(8,0,"SKIP")Job(9,1,"TEST")Job(10,4,"AUDIT")
+}
+►()§ ●==0||●==1{tasks←scheduled(jobs())
+△ λtasks!=3{→1}
+byName←mapNew::[ß,Job]()
+ტი,t ε tasks ¶ mapValid::[ß,Job](byName)&&λbyName.keys<=ი{byName←mapPut::[ß,Job](byName,t.label,t);}
+fallback←Job(0,0,"missing")
+lookup←mapGet::[ß,Job](byName,"test")
+next←optionResult::[Job,ß](lookup,"test job not scheduled")
+△ isErr::[Job,ß](next){★(errorOr::[Job,ß](next,""))
+→1}
+★(resultOr::[Job,ß](next,fallback).label)
+heap←heapFrom::[Job](tasks)
+first←heapExtract::[Job](heap)
+△ optionOr::[Job](first.item,fallback).id!=9{→1}
+pending←queuePush::[Job](queueNew::[Job](),tasks[1])
+pending←queuePush::[Job](pending,tasks[2])
+ტ job ε queueItems::[Job](pending){★job.label}
+0;}
+Ж jobCollections{plan←scheduled(jobs())
+✔ λplan==3&&plan[0].label=="test"&&plan[1].label=="build"&&plan[2].label=="audit"
+✔ lowerBound::[Job](plan,Job(0,4,""))==1&&upperBound::[Job](plan,Job(0,4,""))==3
+alpha←sortedText::[Job](plan)
+✔ alpha[0].label=="audit"&&alpha[2].label=="test"&&textLowerBound::[Job](alpha,"build")==1
+seen←setFrom::[Job](Ψplan Job(7,99,"another label"))
+✔ setValid::[Job](seen)&&λseen.items==3&&setHas::[Job](seen,Job(7,0,""))
+high←scanItems::[Job](plan,Job(0,0,""))
+✔ high[2].id==7&&foldItems::[Job](plan,Job(0,0,"")).id==7
+joined←""
+ტ p ε enumerate::[Job](plan){joined←joined+ςp.first+p.second.label}
+✔ joined=="0test1build2audit"
+first←queuePop::[Job](queuePush::[Job](queueNew::[Job](),plan[0]))
+✔ optionOr::[Job](first.item,Job(0,0,"")).id==9;}

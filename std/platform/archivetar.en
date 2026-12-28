@@ -1,0 +1,260 @@
+Ђ "std/platform/archivebase"
+Ђ "std/py/texttar"
+
+// Read ordinary ustar records and local PAX/GNU long names. Links are
+// returned as zero-byte members. No archive is ever extracted to disk.
+ArchiveTarRecord{ok β,done β,kind,name ß,start,size,next}
+ArchivePax{ok β,name ß,size}
+☆ tarInvalidHeader()ArchiveTarRecord{ArchiveTarRecord(□,□,0,"",0,0,0)}
+☆ tarInvalidPax()ArchivePax{ArchivePax(□,"",-1)}
+☆ tarExtension(kind)β{kind==120||kind==103||kind==76||kind==75}
+☆ tarContent(kind)β{kind==48||kind==55}
+
+○ tarHeaderAt(data ß,at)ArchiveTarRecord
+ † 0<=at&&at<=λ(data)
+ § ¬●.ok||at<●.next&&●.next<=λ(data)
+ § ¬●.ok||●.done||●.start==at+512&&0<=●.size&&
+  ●.size<=λ(data)-●.start&&●.start+●.size<=●.next
+{
+ bad←tarInvalidHeader()
+ n←λ(data)
+ △ at>n-512{→ bad}
+ start←at+512
+ header←data[at:start]
+ △ ∀(k,0,512,header[k]==0){
+  △ n-start<512||¬∀(k,start,n,data[k]==0){→ bad}
+  → ArchiveTarRecord(■,■,0,"",start,0,n)
+ }
+ △ textTarNumber(header[148:156])!=textTarChecksum(header){→ bad}
+ magic←header[257:265]
+ △ magic!="ustar\x0000"&&magic!="ustar  \x00"&&magic!=ლ(0,8){→ bad}
+ size←textTarNumber(header[124:136])
+ kind←header[156]==0?48:header[156]
+ △ size<0||size>n-start{→ bad}
+ △ ¬tarContent(kind)&&¬tarExtension(kind){
+  △ kind!=49&&kind!=50&&kind!=53||size!=0{→ bad}
+ }
+ end←start+textTarAligned(size)
+ △ end<start+size||end>n{→ bad}
+ leaf←textTarReadField(header[0:100])
+ prefix←magic=="ustar\x0000"?textTarReadField(header[345:500]):""
+ name←prefix==""?leaf:prefix+"/"+leaf
+ △ λ(name)==0{→ bad}
+ ArchiveTarRecord(■,□,kind,name,start,size,end)
+}
+
+// A PAX record includes the length digits, separator and final LF in its
+// own decimal length. For a bounded in-memory TAR the size must agree
+// with the physical record. Disallow sparse layouts and global overrides.
+○ tarPax(data ß,global β)ArchivePax
+ § ●.size>= -1&&●.size<=archiveLimit()
+ § ¬●.ok||λ(●.name)<=65535
+{
+ bad←tarInvalidPax()
+ name←""
+ size← -1
+ pos←0
+ ტ pos<λ(data)
+  ¶ 0<=pos&&pos<=λ(data)&&λ(name)<=65535&& -1<=size&&size<=archiveLimit()
+  ▼ λ(data)-pos{
+  space←φ(data[pos:λ(data)]," ")
+  △ space<=0||space>9{→ bad}
+  digits←data[pos:pos+space]
+  n←№(digits,-1)
+  △ n<space+4||n>λ(data)-pos||ς(n)!=digits{→ bad}
+  end←pos+n
+  △ data[end-1]!=10{→ bad}
+  row←data[pos+space+1:end-1]
+  eq←φ(row,"=")
+  △ eq<=0{→ bad}
+  key←row[0:eq]
+  value←row[eq+1:λ(row)]
+  △ key=="path"{
+   △ global||¬archiveName(value){→ bad}
+   name←value
+  }▽ △ key=="size"{
+   bytes←№(value,-1)
+   △ global||bytes<0||bytes>archiveLimit(){→ bad}
+   size←bytes
+  }▽ △ ა(key,"GNU.sparse.")||key=="SCHILY.realsize"{→ bad}
+  pos←end
+ }
+ ArchivePax(■,name,size)
+}
+
+○ tarUnpackLimit(data ß,limit)ArchiveEntries
+ § archiveValid(●)
+ § ¬●.ok||0<=limit&&limit<=archiveLimit()&&λ(data)%512==0
+{
+ △ limit<0||limit>archiveLimit()||λ(data)%512!=0{→ archiveNoEntries("invalid TAR input or limit")}
+ entries←║(ArchiveEntry)
+ at←0
+ left←limit
+ pending←□
+ path←""
+ expected← -1
+ ტ at<λ(data)
+  ¶ 0<=at&&at<=λ(data)&&0<=left&&left<=limit&&λ(entries)<=archiveCount()
+  ▼ λ(data)-at{
+  record←tarHeaderAt(data,at)
+  △ ¬record.ok{→ archiveNoEntries("invalid TAR header, size or checksum")}
+  △ record.done{
+   △ pending{→ archiveNoEntries("orphan TAR extension")}
+   → ArchiveEntries(■,entries,"")
+  }
+  payload←data[record.start:record.start+record.size]
+  kind←record.kind
+  △ tarExtension(kind){
+   △ kind==120||kind==103{
+    pax←tarPax(payload,kind==103)
+    △ ¬pax.ok{→ archiveNoEntries("invalid or unsupported PAX attributes")}
+    △ λ(pax.name)>0{path←pax.name}
+    △ pax.size>=0{expected←pax.size}
+   }▽ △ kind==76{
+    path←textTarReadField(payload)
+    △ ¬archiveName(path){→ archiveNoEntries("invalid GNU long name")}
+   }
+   pending←■
+  }▽{
+   name←path==""?record.name:path
+   △ ¬archiveName(name)||expected>=0&&expected!=record.size{→ archiveNoEntries("invalid TAR name or size")}
+   △ λ(entries)>=archiveCount()||record.size>left{→ archiveNoEntries("TAR output exceeds limit")}
+   entries←Ψ(entries,ArchiveEntry(name,payload))
+   left←left-record.size
+   pending←□
+   path←""
+   expected← -1
+  }
+  at←record.next
+ }
+ archiveNoEntries("TAR requires two zero records")
+}
+
+○ tarUnpack(data ß)ArchiveEntries
+ § archiveValid(●)&&(¬●.ok||λ(data)%512==0)
+{tarUnpackLimit(data,archiveLimit())}
+
+○ tarList(data ß)ArchiveList § archiveListed(●){
+ allFiles←tarUnpack(data)
+ △ ¬allFiles.ok{→ archiveNoList(allFiles.error)}
+ archiveList(allFiles.entries)
+}
+○ tarNames(data ß)Θ § validOutcome(●){archiveNamesJSON(tarList(data))}
+○ tarRead(data ß,name ß)Θ § validOutcome(●){
+ files←tarUnpack(data)
+ △ ¬files.ok{→ archiveFailure(files.error)}
+ ტ entry ε files.entries{△ entry.name==name{→ archiveValue(entry.data)}}
+ archiveFailure("archive member not found")
+}
+
+// POSIX extended path records preserve long names without splitting
+// UTF-8 sequences or silently discarding a prefix.
+○ tarPaxName(name ß)ß
+ † archiveName(name)
+ § ●==""||λ(●)<=66560&&λ(●)%512==0
+{
+ suffix←" path="+name+"\n"
+ n←λ(suffix)+1
+ j←0
+ ტ j<6&&n!=λ(suffix)+λ(ς(n))
+  ¶ 0<=j&&j<=6&&1<=n&&n<=λ(suffix)+20 ▼ 6-j{
+  n←λ(suffix)+λ(ς(n))
+  j←j+1
+ }
+ payload←ς(n)+suffix
+ △ n!=λ(payload){→ ""}
+ raw←textTarHeader(textTarFile("PaxHeaders/path",payload))
+ △ ¬raw.ok{→ ""}
+ temp←raw.value[0:156]+"x"+raw.value[157:512]
+ sum←textTarChecksum(temp)
+ head←temp[0:148]+textTarDigits(※,6)+"\x00 "+temp[156:512]
+ size←textTarAligned(n)
+ △ size<n||size>n+511||size>66048{→ ""}
+ head+payload+textTarField("",size-n)
+}
+
+// An empty permissions vector keeps the default 0600 for files and 0755
+// for directories. An explicit vector is one ordinary rwx mask per entry.
+// File types and set-id bits cannot be supplied through this interface.
+○ tarPackModes(entries []ArchiveEntry,modes []ი)Θ
+ § validOutcome(●)
+ § ¬●.ok||λ(modes)==0||λ(modes)==λ(entries)
+ § ¬●.ok||λ(entries)<=archiveCount()&&λ(●.data)>=1024&&λ(●.data)%512==0
+{
+ △ λ(modes)!=0&&λ(modes)!=λ(entries){→ archiveFailure("wrong TAR permission count")}
+ △ λ(entries)>archiveCount(){→ archiveFailure("too many TAR members")}
+ parts←║(ß)
+ total←0
+ ტ ი,e ε entries ¶ λ(parts)==ი&&0<=total&&total<=archiveLimit()-1024{
+  △ ¬archiveName(e.name){→ archiveFailure("invalid TAR name")}
+  name←e.name
+  directory←ჰ(name,"/")
+  △ directory&&λ(e.data)>0{→ archiveFailure("TAR directory contains data")}
+  prefix←""
+  △ ¬textTarName(name).ok{
+   prefix←tarPaxName(name)
+   △ λ(prefix)==0{→ archiveFailure("cannot store TAR name")}
+   name←directory?"PaxMember/":"PaxMember"
+  }
+  size←λ(e.data)
+  padded←textTarAligned(size)
+  △ padded<size||padded>size+511||total+λ(prefix)+512+padded>archiveLimit()-1024{
+   → archiveFailure("TAR output exceeds 32 MiB")
+  }
+  mode←λ(modes)==0?(directory?493:384):modes[ი]
+  △ mode<0||mode>511{→ archiveFailure("invalid TAR permission mask")}
+  file←TextTarEntry(name,e.data,directory?5:0,"",mode,0,0,0)
+  head←textTarHeader(file)
+  △ ¬head.ok{→ archiveFailure("invalid TAR header")}
+  parts←Ψ(parts,prefix+head.value+e.data+textTarField("",padded-size))
+  total←total+λ(prefix)+512+padded
+ }
+ body←ჯ(parts,"")
+ △ λ(body)!=total||total%512!=0{→ archiveFailure("TAR assembly failed")}
+ archiveValue(body+textPadding(ბ(0),1024))
+}
+○ tarPackEntries(entries []ArchiveEntry)Θ
+ § validOutcome(●)
+ § ¬●.ok||λ(entries)<=archiveCount()&&λ(●.data)>=1024&&λ(●.data)%512==0
+{tarPackModes(entries,║(ი))}
+○ tarPack(names []ß,contents []ß)Θ
+ § validOutcome(●)&&(¬●.ok||λ(names)==λ(contents))
+{
+ files←archiveEntries(names,contents)
+ △ ¬files.ok{→ archiveFailure(files.error)}
+ tarPackEntries(files.entries)
+}
+
+Ж tarClassicExamples{
+ names←Ψ(Ψ(║(ß),"a/"),"a/file")
+ contents←Ψ(Ψ(║(ß),""),"A\x00B")
+ packed←tarPack(names,contents)
+ ✔ packed.ok&&λ(packed.data)==2560
+ ✔ tarNames(packed.data).data=="[\"a/\",\"a/file\"]"
+ ✔ tarRead(packed.data,"a/file").data=="A\x00B"&&¬tarRead(packed.data,"missing").ok
+ ✔ ¬tarUnpackLimit(packed.data,2).ok&&tarUnpackLimit(packed.data,3).ok
+ ✔ ¬tarUnpack("!"+packed.data[1:λ(packed.data)]).ok&&¬tarUnpack(packed.data[0:2048]).ok
+ ✔ ¬tarPack(names,║(ß)).ok&&¬tarPack(names,Δ(contents,0,"bad")).ok
+ ✔ tarNames(tarPack(║(ß),║(ß)).data).data=="[]"
+}
+
+Ж tarPermissionExamples{
+ entries←Ψ(Ψ(║(ArchiveEntry),ArchiveEntry("main.en","x")),ArchiveEntry("bin/app","y"))
+ modes←Ψ(Ψ(║(ი),420),493)
+ out←tarPackModes(entries,modes)
+ ✔ out.ok&&λ(out.data)==3072
+ ✔ textTarNumber(out.data[100:108])==420&&textTarNumber(out.data[1124:1132])==493
+ ✔ tarRead(out.data,"bin/app").data=="y"
+ ✔ tarPackEntries(entries).data==tarPackModes(entries,Ψ(Ψ(║(ი),384),384)).data
+ ✔ ¬tarPackModes(entries,Ψ(║(ი),420)).ok
+ ✔ ¬tarPackModes(entries,Δ(modes,1,512)).ok&&¬tarPackModes(entries,Δ(modes,0,-1)).ok
+}
+
+Ж tarLongNameExamples{
+ long←ჯ(ძ(280,║(ი),║(ß),"n"),"")+"/name"
+ out←tarPack(Ψ(║(ß),long),Ψ(║(ß),"data"))
+ ✔ out.ok&&tarRead(out.data,long).data=="data"
+ ✔ ¬tarPax("9 path=a\n",■).ok
+ ✔ tarPax("9 path=a\n",□).name=="a"
+ ✔ ¬tarPax("8 path=a\n",□).ok&&¬tarPax("9 size=X\n",□).ok
+}

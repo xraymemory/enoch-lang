@@ -1,0 +1,21 @@
+// Reject invalid transitive chains even when their right endpoints and
+// middle terms line up. The left endpoint is independently required.
+Ж tcProofEndpointAndSource{
+ x←ProofTerm("var",0,0)
+ ✔¬proofCombine("trans",ProofEq(0,2),x,x,ProofEq(1,1),ProofEq(1,2))
+ ✔ proofCombine("trans",ProofEq(0,2),x,x,ProofEq(0,1),ProofEq(1,2))
+ tree←bootParse("○ f(x)§●==x{△ x>0{→ x}▽{→ x}}")
+ ✔ bootCheck(tree).ok
+ ✔ proofExtract(tree,"f").error=="missing final return expression"
+ precondition←bootParse("○ f(x)†■§●==x{x}")
+ ✔ bootCheck(precondition).ok
+ ✔ proofExtract(precondition,"f").error=="expected equality clauses"
+}
+
+Ж tcProofHeaderEnvelope{
+ // An empty line still costs a prefix and line break in the binding
+ // header. The input and the encoded form have different bounds.
+ lines←ჯძ4096║(ი)║(ß)"x\n"""
+ ✔λlines==8192&&proofHeader("f",lines)==""
+ ✔ proofHeader("f",lines[0:4])=="# enoch-i64-v1 f\n# x\n# x\n# \n"
+}

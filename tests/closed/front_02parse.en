@@ -1,0 +1,119 @@
+// The partial parser must keep successful cursor movement distinct from
+// recoverable absence (an optional type) and actual failure.
+Ж tcFrontPartialResults{
+ t←bootLex(";name").tokens
+ implicit←frontReadType(t,0,║(Node),■)
+ ✔ implicit.ok&&frontDone(implicit,2)&&¬frontMoved(implicit,0,2)
+ ✔ implicit.nodes[implicit.id].text=="i"&&implicit.next==0
+ explicit←frontReadType(t,1,implicit.nodes,□)
+ ✔ explicit.ok&&frontMoved(explicit,1,2)&&explicit.id==1&&explicit.nodes[1].text=="name"
+ absent←frontReadType(t,2,║(Node),□)
+ ✔ ¬absent.ok&&frontMoved(absent,2,2)&&absent.error=="expected a type at byte 5"
+ ✔ ¬frontMoved(Front(□,"",║(Node),0,-1),0,2)
+ ✔ ¬frontDone(Front(■,"",explicit.nodes,-1,0),2)&&¬frontDone(explicit,1)
+ ✔ ¬frontDone(Front(■,"",explicit.nodes,1,-1),2)&&¬frontDone(Front(■,"",explicit.nodes,1,2),2)
+ ✔ frontStatement(t,2,║(Node),2).error=="expected statement at byte 5"
+ ✔ frontStatement(t,1,║(Node),0).error=="statement nesting limit at byte 1"
+ ✔ frontExpr(t,2,║(Node),0,2).error=="expected an expression at byte 5"
+ ✔ frontScript(t,1,║(Node)).error=="script requires a postcondition at byte 1"
+ ✔ frontStatement(bootLex("→").tokens,0,║(Node),1).ok
+}
+
+Ж tcFrontTypeAndFieldErrors{
+ ტ src ε ["[","[1","[x]ი","[1,ი]"]{
+  ✔ frontReadType(bootLex(src).tokens,0,║(Node),■).error=="invalid array type at byte 0"
+ }
+ ✔ bootParse("R{a [0]ი}").error=="expected an array length in 1..65536 at byte 5"
+ ✔ ა(bootParse("f()[]{}").error,"expected a type")
+ ✔ ა(bootParse("f(a []§){}").error,"expected a type")
+ ✔ ა(bootParse("R{,}").error,"expected a field name")
+ ✔ ა(bootParse("f(△){}").error,"expected a field name")
+ ✔ ა(bootParse("R{xი yი}").error,"expected a comma")
+ ✔ ა(bootParse("f(x").error,"unterminated field list")
+ fields←bootParse("R{;x; y [0x10]ß,;}f(a;β,){a}")
+ ✔ fields.ok&&λ(fields.nodes[fields.root].args)==2
+ array←fields.nodes[fields.nodes[fields.root].args[0]]
+ ✔ λ(array.args)==2&&fields.nodes[fields.nodes[array.args[1]].args[0]].text=="[16]s"
+}
+
+Ж tcFrontTypeNesting{
+ // The limit is inclusive. Feed the same prefix once with a base type
+ // and once with another opening bracket to isolate the boundary.
+ t←║(BootToken)
+ ტ k,part ε ["[]";512]{
+  t←Ψ(Ψ(t,BootToken("[","[",2×k,2×k+1,0)),BootToken("]","]",2×k+1,2×k+2,0))
+ }
+ ok←frontReadType(Ψ(t,BootToken("name","i",1024,1025,0)),0,║(Node),□)
+ ✔ ok.ok&&λ(ok.nodes[ok.id].text)==1025&&ok.next==1025
+ tooDeep←frontReadType(Ψ(t,BootToken("[","[",1024,1025,0)),0,║(Node),□)
+ ✔ tooDeep.error=="type nesting limit at byte 1024"
+}
+
+Ж tcFrontDeclarationErrors{
+ ტ path ε ["Ђ","Ђ foo"]{✔ bootParse(path).error=="expected use path at byte 0"}
+ ტ path ε ["მ","მ foo"]{✔ bootParse(path).error=="expected a quoted macro path at byte 0"}
+ ✔ bootParse("მ{x}მ(){1}").ok
+ ტ name ε ["○","Ξ","☆","Ж","△","1"]{✔ ა(bootParse(name).error,"expected a declaration name")}
+ ✔ ა(bootParse("f").error,"expected ( after function name")
+ ✔ ა(bootParse("○ f{}").error,"expected ( after function name")
+ ✔ ა(bootParse("Ж xი{}").error,"test has no result type")
+ ✔ ა(bootParse("f()§■").error,"expected function body")
+ ✔ ა(bootParse("f()§ {} ").error,"expected an expression")
+ ✔ ა(bootParse("§●==0;▼ 1;0").error,"expected a script post or emits clause")
+ ✔ ა(bootParse("§●==0; x←").error,"expected an expression")
+ ✔ bootParse("@bad").error=="unexpected character at byte 0"
+}
+
+Ж tcFrontCallAndArrayErrors{
+ inputs←["m¬","m¬x","m¬(,1)","m¬(1 2)","m¬(1","f(1 2)","f(1","f(,)","[]","[1;","[1;k]","[1;2,]","[1,2;3]","║([x]ი)","(1","(1]","()","-"]
+ expected←["expected ( after macro !","expected ( after macro !","expected a macro argument","expected , or ) in macro invocation","unterminated macro invocation","expected a comma","unterminated argument list","expected an expression","empty fixed array","bad repetition count","bad repetition count","bad repetition count","expected a comma","invalid array type","expected )","expected )","expected an expression","expected an expression"]
+ ტ ი,src ε inputs{
+  p←frontExpr(bootLex(src).tokens,0,║(Node),0,12)
+  ✔ ¬p.ok&&ა(p.error,expected[ი]+" at byte ")
+ }
+ fixed←frontExpr(bootLex("[x;0x10]").tokens,0,║(Node),0,8)
+ ✔ fixed.ok&&fixed.nodes[fixed.id].kind=="repeat"&&fixed.nodes[1].text=="0x10"
+ nested←frontExpr(bootLex("║([][2]R)").tokens,0,║(Node),0,8)
+ ✔ nested.ok&&nested.nodes[0].kind=="type"&&nested.nodes[0].text=="[][2]R"
+}
+
+Ж tcFrontPostfixErrors{
+ inputs←["x.","x.1","x.△","x[]","x[1","x[1)","x[1:]","x[0:1","x[0:1)","x?","x?y","x?y,","x?y:","re`a`","re`a`()","re`a`(x"]
+ expected←["expected a field","expected a field","expected a field","expected an expression","expected ] after index","expected ] after index","expected an expression","expected ] after slice","expected ] after slice","expected an expression","expected : in conditional","expected : in conditional","expected an expression","expected ( after regex literal","expected an expression","expected one regex subject"]
+ ტ ი,src ε inputs{
+  p←frontExpr(bootLex(src).tokens,0,║(Node),0,12)
+  ✔ ¬p.ok&&ა(p.error,expected[ი]+" at byte ")
+ }
+ tagged←frontExpr(bootLex("fmt`x+y`").tokens,0,║(Node),0,4)
+ ✔ tagged.ok&&tagged.nodes[tagged.id].kind=="tag"&&tagged.nodes[tagged.id].text=="fmt"
+ ✔ tagged.nodes[0].kind=="s"&&tagged.nodes[0].text=="x+y"
+}
+
+Ж tcFrontPrecedenceAndDepth{
+ t←bootLex("~a.β[2]>>3+4%2&7^8|9?1:flag?2:3").tokens
+ p←frontExpr(t,0,║(Node),0,64)
+ ✔ p.ok&&p.next==λ(t)
+ root←p.nodes[p.id]
+ ✔ root.kind=="?:"&&p.nodes[root.args[2]].kind=="?:"
+ left←root.args[0]
+ ტ op ε ["|","^","&",">>","~"]{
+  ✔ p.nodes[left].text==op
+  left←p.nodes[left].args[0]
+ }
+ ✔ p.nodes[left].kind=="index"&&p.nodes[p.nodes[left].args[0]].text=="b"
+ ✔ frontExpr(t,0,║(Node),0,1).error=="expression nesting limit at byte 1"
+ ✔ frontExpr(bootLex("3.14").tokens,0,║(Node),0,1).nodes[0].kind=="f64"
+}
+
+Ж tcFrontBranchErrors{
+ inputs←["{{}}","△","△ ok","△ ok {x←}","△ ok {}▽ x","△ ok {}▽ {→ +}","ტ","ტ ■","ტ xε {}","ტ △ ε xs{}","ტი,","ტი,1ε a{}","ტი,△ε a{}","ტი,y of a{}","ტ■¶ {}","ტ■ {✔}"]
+ expected←["unexpected block","expected an expression","expected block after if","expected an expression","expected else block","expected an expression","expected an expression","expected loop body","expected an expression","expected a binder","expected a second binder and in","expected a second binder and in","expected a second binder and in","expected a second binder and in","expected an expression","expected an expression"]
+ ტ k,src ε inputs{
+  p←frontStatement(bootLex(src).tokens,0,║(Node),32)
+  ✔ ¬p.ok&&ა(p.error,expected[k]+" at byte ")
+ }
+ ✔ ა(bootParse("f(){ტ■▼ 1¶■ {}}").error,"invariants must precede dec")
+ ✔ ა(bootParse("f()▼ 2▼ 1{}").error,"duplicate termination measure")
+ ✔ bootParse("○Ξ f()§●==0{△□{→;}▽ {↓ 0}→}").ok
+ ✔ frontStatement(bootLex("△ x {}").tokens,0,║(Node),2).ok
+}

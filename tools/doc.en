@@ -1,0 +1,185 @@
+Ђ "docindex.en"
+Ђ "../bootstrap/install.en"
+Ђ "std/platform/fsdir"
+Ђ "std/platform/inspect"
+
+☆ docInvalid()DocQuery{DocQuery(□,"","",□,□,□,0,"")}
+☆ docOptions(q DocQuery)β{
+ ¬q.ok||1<=q.maximum&&q.maximum<=16384&&λ(q.path)<=2048&&λ(q.needle)<=1024&&
+ (¬q.verified||q.needle!=""&&q.exact&&λ(q.compiler)<=2048&&φ(q.compiler,"/")>=0)
+}
+
+docParse(a []ß)DocQuery
+ § docOptions(●)
+{
+ q←DocQuery(■,"","",□,□,□,24,"bin/enochc")
+ ი←0
+ sized←□
+ explicit←□
+ ტ ი<λ(a) ¶ 0<=ი&&ი<=λ(a) ▼ λ(a)-ი{
+  x←a[ი]
+  ი←ი+1
+  △ x=="--json"&&¬q.json{q.json←■}
+  ▽ △ x=="--verified"&&¬q.verified{q.verified←■}
+  ▽ △ x=="--exact"&&¬q.exact{q.exact←■}
+  ▽ △ x=="--all"&&¬sized{q.maximum←16384;sized←■}
+  ▽ △ x=="--module"||x=="--compiler"||x=="--limit"{
+   △ ი==λ(a)||a[ი]==""||ა(a[ი],"--"){→ docInvalid()}
+   △ x=="--module"&&q.path==""{q.path←a[ი]}
+   ▽ △ x=="--limit"&&¬sized{q.maximum←№(a[ი],-1);sized←■}
+   ▽ △ x=="--compiler"&&¬explicit{q.compiler←a[ი];explicit←■}
+   ▽{→ docInvalid()}
+   ი←ი+1
+  }▽ △ q.needle==""&&x!=""&&¬ა(x,"--"){q.needle←x}
+  ▽{→ docInvalid()}
+ }
+ △ q.verified{q.exact←■}
+ △ q.needle==""&&q.path==""&&q.maximum!=16384||explicit&&¬q.verified||¬docOptions(q){→ docInvalid()}
+ q
+}
+
+docBuiltins(q DocQuery)DocPage
+ § docPageOK(●)
+{
+ out←║(DocHit)
+ △ q.path!=""&&q.path!="builtin"{→ DocPage("",out)}
+ ტ row ε notationRows() ¶ λ(out)<=16384{
+  △ ¬notationField(row.english)||¬notationField(row.spell)||¬notationField(row.alchemy){
+   → docFail("invalid spell table")
+  }
+  score←docMatch(q,"builtin",row.english)
+  △ q.needle==row.spell||q.needle==row.alchemy{score←0}
+  △ score>=0{
+   △ λ(out)>=16384{→ docFail("too many primitives")}
+   head←row.english+" "+row.spell+" "+row.alchemy+" "+ς(row.arity)
+   out←Ψ(out,DocHit("builtin",row.english,"primitive",head,0,score))
+  }
+ }
+ DocPage("",out)
+}
+
+docRead(q DocQuery,path ß)DocPage
+ § docPageOK(●)
+{
+ △ λ(path)>2048{→ docFail("module path too long")}
+ text←რ(installFile(path+".en"))
+ △ ¬text.ok{→ docFail("cannot read "+path)}
+ docText(q,path,text.data)
+}
+
+docLibrary(q DocQuery)DocPage
+ § docPageOK(●)
+{
+ prelude←docBuiltins(q)
+ △ prelude.error!=""||q.path=="builtin"{→ prelude}
+ hits←prelude.hits
+ ტ dir ε ["std","std/py","std/platform"] ¶ λ(hits)<=16384{
+  △ λ(dir)>1024{→ docFail("invalid library dir")}
+  names←listDir(installFile(dir))
+  △ ¬names.ok{→ docFail("cannot read "+dir)}
+  ტ file ε names.names ¶ λ(hits)<=16384{
+   △ 3<λ(file)&&λ(file)<=1023&&Щ("[A-Za-z_0-9]+[.]en",file){
+    path←dir+"/"+file[0:λ(file)-3]
+    △ q.path==""||q.path==path{
+     page←¤(docRead(q,path))
+     △ page.error!=""{→ docFail(path+" index failed")}
+     before←λ(hits)
+     △ before+λ(page.hits)>16384{→ docFail("too many results")}
+     ტ ი,h ε page.hits ¶ λ(hits)==before+ი{
+      △ ¬docFound(h){→ docFail("invalid entry")}
+      hits←Ψ(hits,h)
+     }
+    }
+   }
+  }
+ }
+ DocPage("",hits)
+}
+
+docUsage(reason ß)
+ § ●==1
+{
+ ★(reason)
+ ★("enoch-doc [QUERY] [--module IMPORT] [--exact] [--limit N|--all] [--json]")
+ ★("enoch-doc NAME --verified [--module IMPORT] [--compiler PATH] [--json]")
+ 1
+}
+
+docVerified(q DocQuery,h DocHit)
+ † docFound(h)
+ § ●==0||●==1
+{
+ △ h.path=="builtin"{→ docUsage("see enoch spells --json for primitive names")}
+ file←installFile(h.path+".en")
+ cc←q.compiler=="bin/enochc"?installFile(q.compiler):q.compiler
+ report←inspectWith(cc,InspectionQuery(file,h.name,□,□,□))
+ △ ¬report.ok{→ docUsage("cannot inspect this declaration in isolation, inspect its concrete consumer")}
+ item←inspectDeclaration(report,h.name)
+ △ ¬item.ok||λ(item.raw)>16777216{→ docUsage("inspector did not return the requested name")}
+ △ q.json{
+  ★("{\"verified\":true,\"module\":"+jsonQuote(h.path,□,□)+
+   ",\"functions\":"+ς(report.functions)+",\"obligations\":"+ς(report.obligations)+
+   ",\"consistency\":"+ς(report.checks)+",\"tests\":"+ς(report.tests)+",\"declaration\":")
+  ★(item.raw)
+  → ★("}")
+ }
+ code←jsonGet(item.raw,"source")
+ △ ¬code.ok||code.kind!="string"||λ(code.raw)>16777216{→ docUsage("expanded source unavailable")}
+ pretty←jsonAsString(code,"")
+ △ pretty==""{→ docUsage("empty source")}
+ ★("use \""+h.path+"\"")
+ ★(pretty)
+ ★("verified "+ς(report.functions)+" functions, "+ς(report.obligations)+" obligations, "+
+  ς(report.checks)+" consistency checks and "+ς(report.tests)+" closed tests")
+}
+
+docDisplay(h DocHit,json β,first β)
+ † docFound(h)
+ § ●==0
+{
+ △ ¬json{→ ★(h.path+"\t"+h.kind+"\t"+h.name+"\t"+h.head)}
+ prefix←first?"":","
+ ★(prefix+"{\"module\":"+jsonQuote(h.path,□,□)+",\"kind\":"+jsonQuote(h.kind,□,□)+
+  ",\"name\":"+jsonQuote(h.name,□,□)+",\"signature\":"+jsonQuote(h.head,□,□)+",\"at\":"+ς(h.at)+"}")
+}
+
+►() § ●==0||●==1{
+ q←docParse(ჟ())
+ △ ¬q.ok{→ docUsage("expected a name, --module or --all")}
+ index←docLibrary(q)
+ △ index.error!=""{→ docUsage(index.error)}
+ △ q.verified{
+  △ λ(index.hits)!=1{→ docUsage("select one exact name and module")}
+  h←index.hits[0]
+  △ ¬docFound(h)||h.name!=q.needle{→ docUsage("missing named declaration")}
+  → docVerified(q,h)
+ }
+ ტ h ε index.hits{△ ¬docFound(h){→ docUsage("invalid indexed signature")}}
+ △ q.json{★("{\"verified\":false,\"total\":"+ς(λ(index.hits))+",\"hits\":[")}
+ shown←0
+ ტ rank ε ↑(4) ¶ 0<=shown&&shown<=q.maximum{
+  ტ h ε index.hits ¶ 0<=shown&&shown<=q.maximum{
+   △ h.rank==rank&&shown<q.maximum&&docFound(h){
+    docDisplay(h,q.json,shown==0)
+    shown←shown+1
+   }
+  }
+ }
+ △ q.json{★("]}")}
+ △ shown==0{→ 1}
+ 0
+}
+
+Ж docOptionsCase{
+ a←Ψ(║(ß),"map")
+ q←docParse(a)
+ ✔ q.ok&&q.needle=="map"&&q.maximum==24
+ q←docParse(Ψ(Ψ(a,"--json"),"--verified"))
+ ✔ q.ok&&q.exact&&q.verified&&q.json
+ ✔ ¬docParse(Ψ(Ψ(a,"--limit"),"0")).ok
+ ✔ ¬docParse(Ψ(a,"--compiler")).ok&&¬docParse(║(ß)).ok
+ ✔ ¬docParse(Ψ(a,"extra")).ok&&¬docParse(Ψ(a,"--unproved")).ok
+ q←docParse(Ψ(║(ß),"²"))
+ built←docBuiltins(q)
+ ✔ built.error==""&&λ(built.hits)==1&&built.hits[0].name=="square"
+}

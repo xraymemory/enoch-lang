@@ -1,0 +1,21 @@
+☆ typeCommand(opß,srcß)[]ß{ΨΨ║(ß)op src}
+typeFailure(messageß,sourceß)§ ●==1{★message
+★source
+1}
+►()§ ●==0||●==1{cc←გ1
+△ λcc==0{→ typeFailure("expected an Enoch compiler path","")}
+ტი,file ε["examples/generic/outcomes.en","examples/refined/chained.en","examples/enums/edges.en"]{r←ცcc typeCommand("run",file)
+△¬r.ok||r.data!=["42\n-3\n","42\n20\n","42\n"][ი]{→ typeFailure("wrong module result",file)}
+}
+ტი,src ε["Γ[T] ე A{None;Some(T)}Γ[T] ე B{None;Some(T)} ►()§ ●==0{a←A::[ი]::Some(42);β←B::[ი]::None();✔ B::[ი]::isNone(β);★(╗ a{A::[ი]::Some(x)←>x;A::[ი]::None←>0})}","Point{x,y}ე Reply{Ok(Point);Err(ß)}☆ label(x Reply){╗ x{Ok(p)←>p.x;Err(msg)←>λmsg}}►()§●==0{★label(Ok(Point(5,3)))}","ე Mixed{Empty;Tuple([2]ი);Group([]ß)}☆ count(x Mixed){╗ x{Empty←>0;Tuple(t)←>t[0];Group(v)←>λ(v)}}►()§ ●==0{★(count(Group(Ψ(║(ß),\"match\")))+count(Tuple([6,8])))}","Γ[T] ☆ id(x T)T{x} ►()§ ●==0{a←id::[[]ი](Ψ(║(ი),4));β←id::[[2]ი]([6,8]);★(a[0]+β[0])}","√ Small(n Nonzero)←100/n>0;√ Nonzero(nი)←n!=0; q(n Small)ვ(●==100/n){100/n}§●==0;★q(25)"]{out←ცcc typeCommand("-e",src)
+△¬out.ok||out.data!=["42\n","5\n","7\n","10\n","4\n"][ი]{→ typeFailure("wrong type evaluation",src)}
+}
+ტ src ε["Σ Eq(A){eq(A,A)β;უ x(a){A::missing(a)}}☆ eq_i(x,y)β{x==y}Γ[T:Eq] R{x T}►()§●==0{R::[ი](0);0}","Σ Eq(A){eq(A,A)β;უ x(a){●}}☆ eq_i(x,y)β{x==y}Γ[T:Eq] R{x T}►()§●==0{R::[ი](0);0}","Σ Eq(A){eq(A,A)β;უ x(a){■}უ x(β){□}}☆ eq_i(x,y)β{x==y}Γ[T:Eq] R{x T}►()§●==0{R::[ი](0);0}","Σ Eq(A){eq(A,A)β;უ x(a){A::eq(a,a);□}}☆ eq_i(x,y)β{x==y}Γ[T:Eq] R{x T}►()§●==0{R::[ი](0);0}","Γ[T]ე E{A;B(T)}►()§●==0{B::[ß](4);0}","Γ[T]ე E{A;B(T)}►()§●==0{x←A::[ß]();╗ x{A::[ი]←>0;B::[ß](z)←>1}}","Γ[T]ე E{A;B(T)}►()§●==0{E::[ß]::Missing();0}","Γ[T]ე A{None;Some(T)}Γ[T]ე B{None;Some(T)}►()§●==0{A::[ი]::None();B::[ი]::None();Some::[ი](1);0}","ე Recursive{Leaf;Branch(Recursive)}►()§●==0{0}","√ P(xი)←x>0;☆ __refineDomain_P(y)β{■}►()§●==0{0}"]{△ ც(cc,typeCommand("-e",src)).ok{→ typeFailure("accepted bad type declaration",src)}
+}
+ტ file ε["examples/enums/rejected/forge.bad","examples/enums/rejected/missing.bad","examples/enums/rejected/capture.bad","examples/generic/rejected/specialization.bad","examples/refined/rejected/cycle.bad"]{△ ც(cc,typeCommand("verify",file)).ok{→ typeFailure("accepted invalid module",file)}
+}
+ტ file ε["examples/generic/rejected/false-law.bad","examples/generic/rejected/unused-law.bad","examples/refined/rejected/inheritance.bad"]{plan←ცcc typeCommand("smt",file)
+△¬plan.ok||φplan.data"check-sat"<0||ც(cc,typeCommand("verify",file)).ok{→ typeFailure("expected a type-correct program rejected by proof",file);}
+}
+★"ok: aggregate generics, qualified variants, imported and nested matching, trait laws, inherited refinements"
+}

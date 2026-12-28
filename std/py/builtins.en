@@ -1,0 +1,3 @@
+// Integer helpers with explicit i64 domains.
+☆ pyMin(a,β){a<β?a:β}
+☆ pyMax(a,β){a>β?a:β}

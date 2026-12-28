@@ -1,0 +1,88 @@
+Ж tcDecodedHeapOperations{
+ ops←║(Instruction)
+ ტ x ε [cbConst(0,16),cbALU(5,1,0,0),cbALU(16,2,0,1),cbLoad(3,8,16),cbStore(3,9,32),
+  cbJumpTo(35,2,3),ctFrame(39,11)]{ops←Ψops x}
+ z←hrStart(0)
+ ✔ hrGood(z)&&hrAvailable(ops,z)&&λz.words==10&&hrRead(z,8)=="heap_ctx"&&hrRead(z,9)=="heap_sp"
+ ✔ hrAddress("p",0)=="p"&&hrAddress("",8)==""&&hrAddress("p",8)==vcTwo("bvadd","p",certBV(8))
+ m←hrMath(ops,z,3)
+ ✔ hrProgress(z,m,3)&&m.error==""&&hrRead(m,0)==certBV(16)&&hrRead(m,1)==certBV(16)
+ ✔ hrRead(m,2)==vcTwo("bvadd",certBV(16),certBV(16))
+ readWord←hrLoad(ops,m,"heap_ctx",16,"length")
+ ✔ readWord.error==""&&readWord.pc==4&&λreadWord.faults==1&&hrRead(readWord,3)=="length"
+ written←hrStore(ops,readWord,"heap_sp",32,"length")
+ ✔ written.error==""&&written.pc==5&&λwritten.faults==3
+ check←hrBranch(ops,written,3,certZero(hrRead(m,2)))
+ ✔ check.error==""&&check.pc==6&&λcheck.faults==4
+ args←ΨΨ║(ß)certBV(16)certBV(16)
+ called←hrSys(ops,check,11,args,"status")
+ ✔ called.error==""&&called.pc==7&&hrRead(called,0)=="status"&&hrRead(called,1)==""
+ ✔λcalled.faults==6&&აhrFaults(called)"(or "
+ wrong←hrStore(ops,readWord,"heap_sp",40,"other")
+ ✔ wrong.error==""&&φhrFaults(wrong)"other">=0&&hrFaults(wrong)!=hrFaults(written)
+ ✔ hrBranch(ops,written,4,"expected").error!=""
+ ✔ hrBranch(Δops 5 cbJumpTo(36,2,3),written,3,"expected").error==""
+ ✔ hrBranch(Δops 5 cbJumpTo(35,4,3),written,3,"expected").error!=""
+ ✔ hrBranch(ops,m,3,"expected").error!=""
+ ✔ hrFixed(ops,check,39,12).error!=""&&hrFixed(ops,check,39,11).error==""
+ ✔ hrSys(ops,check,11,args,"").error!=""&&hrSys(ops,check,11,ძ7║(ი)║(ß)"x","status").error!=""
+ ტ op ε [0,8,15,19,20,34,38,65]{
+  ✔ hrArithmetic(Ψ║(Instruction)Instruction(op,0,0,0,0),z).error!=""
+ }
+ ✔ hrArithmetic(Ψ║(Instruction)cbALU(16,0,1,2),z).error!=""
+}
+
+Ж tcDecodedHeapFailures{
+ z←hrStart(0)
+ a←║(Instruction)
+ bad←HRBlock(0,║(ß),║(ß),"")
+ ✔¬hrGood(bad)&&¬hrAvailable(a,z)&&¬hrAvailable(Ψa cbConst(0,0),bad)
+ ✔¬hrGood(HRBlock(-1,z.words,z.faults,""))&&¬hrGood(HRBlock(2147483648,z.words,z.faults,""))
+ ✔¬hrProgress(z,bad,1)&&hrProgress(z,hrFault(z,"invalid"),0)
+ ✔ hrFaults(z)==""&&hrStart(-1).error!=""&&hrStart(2147483648).error!=""
+ ✔ hrAdvance(hrStart(2147483647)).error!=""&&hrAdvance(bad).error!=""
+ ✔ hrAssign(bad,0,"a").error!=""&&hrAssign(z,0,"").error!=""
+ ✔ hrEqual(bad,"a","b").error!=""&&hrEqual(z,"","b").error!=""&&hrEqual(z,"a","").error!=""
+ ✔ hrMath(a,bad,0).error!=""&&hrSys(a,bad,0,║(ß),"x").error!=""
+ ✔ hrArithmetic(a,z).error!=""&&hrBranch(a,z,3,"guard").error!=""
+ ✔ hrLoad(a,z,"base",0,"n").error!=""&&hrStore(a,z,"base",0,"n").error!=""
+ ✔ hrFixed(a,z,0,0).error!=""
+ one←Ψa cbConst(0,0)
+ ✔ hrLoad(one,z,"b",0,"x").error!=""&&hrStore(one,z,"b",0,"x").error!=""
+ ტ r ε [-1,8]{✔ hrAssign(z,r,"bad").error!=""}
+ sticky←hrFault(z,"old")
+ ✔ hrGood(sticky)&&hrFaults(sticky)==""&&¬hrAvailable(one,sticky)
+ ✔ hrArithmetic(one,sticky).error==sticky.error&&hrMath(one,sticky,1).error==sticky.error
+ ✔ hrLive(sticky,"","","","","","","","").error==sticky.error
+ ✔ hrAssign(sticky,0,"x").error==sticky.error&&hrAdvance(sticky).error==sticky.error
+ ✔ hrEqual(sticky,"x","y").error==sticky.error&&hrBranch(one,sticky,0,"").error==sticky.error
+ ✔ hrLoad(one,sticky,"",0,"").error==sticky.error&&hrStore(one,sticky,"",0,"").error==sticky.error
+ ✔ hrFixed(one,sticky,0,0).error==sticky.error
+ ✔¬hrProgress(sticky,z,0)&&¬hrProgress(z,z,1)
+ huge←ჯძ131073║(ი)║(ß)"a"""
+ ✔აhrFault(z,huge).error"invalid allocator operation"&&აhrFault(z,"").error"invalid allocator operation"
+ ✔ hrAssign(z,2,huge).error!=""&&hrEqual(z,huge,"x").error!=""
+ ტ n ε [1024,1025]{
+  state←HRBlock(0,z.words,ძn║(ი)║(ß)"x","")
+  ✔ hrGood(state)==(n==1024)&&hrAvailable(one,state)==(n==1024)
+  ✔ hrLive(state,"","","","","","","","").error==""==(n==1024)
+  ✔ hrEqual(state,"x","y").error!=""
+  ✔ (hrFaults(state)=="")==(n==1025)
+ }
+ ✔ hrFaults(HRBlock(0,z.words,Ψ║(ß)"",""))==""
+ ✔ hrFaults(HRBlock(0,z.words,ძ8║(ი)║(ß)huge,""))==""
+}
+
+Ж tcDecodedPrivateTargets{
+ code←ΨΨΨ║(Instruction)cbConst(0,0)cbSymbol(7)cbJumpTo(34,0,100)
+ ✔ hrClosed(code,1,3,7,100,3)
+ ✔ hrClosed(Ψcode cxCall(7),1,3,7,100,3)
+ ✔¬hrClosed(code,-1,3,7,100,3)&&¬hrClosed(code,1,1,7,100,3)&&¬hrClosed(code,1,4,7,100,3)
+ ტ key ε [59,999900]{✔¬hrClosed(code,1,3,7,key,3)}
+ ტ count ε [0,65]{✔¬hrClosed(code,1,3,7,100,count)}
+ ტ x ε [cbJumpTo(34,0,7),cxEdge(7,0,100),cxCall(100)]{✔¬hrClosed(Δcode 2 x,1,3,7,100,3)}
+ ✔¬hrClosed(Δcode 0 cbJumpTo(35,1,101),1,3,7,100,3)
+ ✔¬hrClosed(Ψcode cxCall(102),1,3,7,100,3)
+ ✔ hrClosed(Ψcode cxCall(103),1,3,7,100,3)
+ ✔¬hrProof("linux-arm64",code,║(AsmSymbol),║(ი)).ok
+}

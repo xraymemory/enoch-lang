@@ -1,0 +1,79 @@
+Ђ "../bootstrap/notation.en"
+Ђ "../bootstrap/checkcalls.en"
+
+spellEntry(rows []NotationRow,word ß)β
+ § ●==Э(k,0,λ(rows),rows[k].english==word)
+{Э(k,0,λ(rows),rows[k].english==word)}
+
+Ж spellCatalog{
+ rows←notationRows()
+ ✔ λ(rows)>0
+ ტ j,row ε rows{
+  ✔ notationField(row.english)&&notationField(row.alchemy)&&notationField(row.spell)
+  ✔ 0<=row.arity&&row.arity<=6
+  ✔ row.alchemy!=row.spell
+  ✔ ∀(k,0,j,rows[k].english!=row.english&&rows[k].spell!=row.spell&&rows[k].alchemy!=row.alchemy)
+  ✔ ∀(k,0,λ(rows),rows[k].alchemy!=row.spell)
+  ტ spelling ε [row.alchemy,row.spell]{
+   △ spelling!=row.english{
+    glyph←frontGlyph(spelling,0)
+    ✔ glyph.end==λ(spelling)&&glyph.arity==row.arity&&glyph.text==row.english
+   }
+  }
+ }
+ names←frontScan(checkBuiltinCatalog())
+ ✔ names.ok&&λ(names.tokens)>0
+ ტ name ε names.tokens{✔ checkBuiltinName(name.text)&&spellEntry(rows,name.text)}
+ ტ word ε ["if","else","for","in","pre","post","inv","dec","assert","return","true","false","async","await","gen","yield","test","pure","spec","use","result","plugin","schema","emits"]{
+  ✔ frontKeyword(word)&&spellEntry(rows,word)
+ }
+ ტ word ε ["main","macro","quote","splice","derive","generic","trait","refine","where","enum","match","lemma","apply","ensures","induct","base","step","law","do","quest","todo"]{
+  ✔ spellEntry(rows,word)
+ }
+}
+
+spellRoundTrip(source ß)β
+ § ¬●||λ(source)>0
+{
+ △ λ(source)==0{→ □}
+ raw←bootLex(source)
+ △ ¬raw.ok{→ □}
+ encoded←notationTranslate(source,"alchemy")
+ △ ¬encoded.ok||encoded.data==source||¬bootLex(encoded.data).ok{→ □}
+ replay←notationTranslate(encoded.data,"spell")
+ △ ¬replay.ok||¬bootLex(replay.data).ok||¬notationSame(raw.tokens,bootLex(replay.data).tokens){→ □}
+
+ ■
+}
+
+Ж spellQuotation{
+ ✔ spellRoundTrip("○ f(x Syntax)Syntax § syntaxBuilt(●){«(»(x)+1)}")
+}
+
+Ж spellDerive{
+ ✔ spellRoundTrip("მ \"defs.en\"\nД project¬(Box)")
+}
+
+Ж spellGenerics{
+ ✔ spellRoundTrip("Σ Eq(A){equal(A,A)β}\nΓ[T:Eq]○ same(x T,y T)β§●==equal(x,y){equal(x,y)}")
+}
+
+Ж spellRefinement{
+ ✔ spellRoundTrip("√ Positive(xი)←x>0\n○ first(xs []ი[n],n Positive)ივ(●==xs[0]){xs[0]}")
+}
+
+Ж spellEnums{
+ ✔ spellRoundTrip("ე Value{Some(xი),None}\n☆ value(x Value){╗ x{Some(v)←>v,None←>0}}")
+}
+
+Ж spellLemmas{
+ ✔ spellRoundTrip("თ own(n)† n>=0კ n==nნ n{▬{}▷{პ own(n-1)}}")
+}
+
+Ж spellEffects{
+ ✔ spellRoundTrip("ცfile args;µ();ხa p data ms;…10;▒k a p data ms")
+}
+
+Ж spellComposition{
+ ✔ spellRoundTrip("§●==0;★※☴²↑6")
+}

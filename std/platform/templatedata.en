@@ -1,0 +1,201 @@
+Ђ "std/py/json"
+Ђ "std/platform/mathformat"
+
+// Template data is an immutable postorder tree. It contains only ordinary
+// scalars, ordered arrays, and objects with unique UTF-8 keys. No callable,
+// object method, file handle or executable name can be stored in a node.
+TemplateNode{kind ß,text ß,word,value ф,keys []ß,children []ი}
+TemplateValue{ok β,error ß,nodes []TemplateNode,root}
+
+☆ templateHeader(v TemplateValue)β{
+ v.ok?v.error==""&&0<λ(v.nodes)&&λ(v.nodes)<=4096&&v.root==λ(v.nodes)-1:
+  0<λ(v.error)&&λ(v.error)<=4096&&λ(v.nodes)==0&&v.root== -1
+}
+☆ templateInvalid(why ß)TemplateValue{
+ TemplateValue(□,λ(why)==0||λ(why)>4096?"invalid template data":why,║(TemplateNode),-1)
+}
+☆ tplNode(kind ß,text ß,word,value ф)TemplateNode{
+ TemplateNode(kind,text,word,value,║(ß),║(ი))
+}
+☆ tplAbsent()TemplateNode{tplNode("","",0,0.0)}
+☆ tplLeaf(n TemplateNode)TemplateValue{TemplateValue(■,"",Ψ(║(TemplateNode),n),0)}
+☆ templateNull()TemplateValue{tplLeaf(tplNode("null","",0,0.0))}
+☆ templateBool(x β)TemplateValue{tplLeaf(tplNode("boolean","",x?1:0,0.0))}
+☆ templateInt(x)TemplateValue{tplLeaf(tplNode("integer","",x,0.0))}
+☆ templateReal(x ф)TemplateValue{
+ Ф(x)?tplLeaf(tplNode("real","",0,x)):templateInvalid("non-finite template number")
+}
+☆ templateNodeAt(data TemplateValue,id)TemplateNode{
+ data.ok&&0<=id&&id<λ(data.nodes)?data.nodes[id]:tplAbsent()
+}
+☆ templateRoot(data TemplateValue)TemplateNode{templateNodeAt(data,data.root)}
+☆ tplCollection(n TemplateNode)β{n.kind=="array"||n.kind=="object"}
+☆ tplTruthy(n TemplateNode)β{
+ n.kind=="string"?λ(n.text)>0:n.kind=="integer"||n.kind=="boolean"?n.word!=0:
+ n.kind=="real"?n.value!=0.0:tplCollection(n)&&λ(n.children)>0
+}
+
+○ templateString(text ß)TemplateValue
+ § templateHeader(●)
+ § ¬●.ok||λ(text)<=1048576&&templateRoot(●).text==text&&templateRoot(●).kind=="string"
+{
+ △ λ(text)>1048576||¬utf8Valid(text){→ templateInvalid("expected a UTF-8 string up to 1 MiB")}
+ tplLeaf(tplNode("string",text,0,0.0))
+}
+
+○ tplNodeValid(n TemplateNode)β
+ § ¬●||λ(n.text)<=1048576&&λ(n.keys)<=1024&&λ(n.children)<=1024
+ § ¬●||n.kind!="object"||λ(n.keys)==λ(n.children)
+{
+ △ λ(n.text)>1048576||λ(n.keys)>1024||λ(n.children)>1024{→ □}
+ △ ¬tplCollection(n)&&λ(n.children)!=0||n.kind!="object"&&λ(n.keys)!=0{→ □}
+ △ n.kind!="string"&&n.text!=""||n.kind!="real"&&n.value!=0.0{→ □}
+ △ n.kind=="integer"{→ ■}
+ △ n.kind=="boolean"{→ n.word==0||n.word==1}
+ △ n.word!=0{→ □}
+ △ n.kind=="null"||n.kind=="array"{→ ■}
+ △ n.kind=="real"{→ Ф(n.value)}
+ △ n.kind=="string"{→ utf8Valid(n.text)}
+ △ n.kind!="object"||λ(n.keys)!=λ(n.children){→ □}
+ ტ j,key ε n.keys{
+  △ λ(key)>256||¬utf8Valid(key)||Э(ი,0,j,n.keys[ი]==key){→ □}
+ }
+ ■
+}
+
+○ templateValid(data TemplateValue)β
+ § ¬●||data.ok&&templateHeader(data)
+{
+ △ ¬data.ok||¬templateHeader(data){→ □}
+ n←λ(data.nodes)
+ edges←║(ი)
+ levels←║(ი)
+ bytes←0
+ ტ j,node ε data.nodes
+  ¶ λ(edges)<n&&λ(levels)==j&&0<=bytes&&bytes<=4194304
+  ¶ ∀(ი,0,j,1<=levels[ი]&&levels[ი]<=32){
+  △ ¬tplNodeValid(node){→ □}
+  bytes←bytes+λ(node.text)
+  △ bytes>4194304{→ □}
+  ტ key ε node.keys ¶ 0<=bytes&&bytes<=4194304{
+   bytes←bytes+λ(key)
+   △ bytes>4194304{→ □}
+  }
+  height←1
+  ტ child ε node.children ¶ λ(edges)<n&&1<=height&&height<=32{
+   △ child<0||child>=j||λ(edges)>=n-1||levels[child]>=32{→ □}
+   edges←Ψ(edges,child)
+   △ height<=levels[child]{height←levels[child]+1}
+  }
+  levels←Ψ(levels,height)
+ }
+ △ λ(edges)!=n-1{→ □}
+ seen←წ(n,edges,edges,-1)
+ λ(seen)==n&&∀(ი,0,n-1,seen[ი]==ი)
+}
+
+○ tplRebase(ids []ი,▬)[]ი
+ § λ(●)==λ(ids)&&∀(ი,0,λ(ids),●[ი]==ids[ი]+▬)
+{
+ out←║(ი)
+ ტ j,id ε ids ¶ λ(out)==j&&∀(ი,0,j,out[ი]==ids[ი]+▬){
+  out←Ψ(out,id+▬)
+ }
+ out
+}
+
+○ tplGroup(kind ß,keys []ß,items []TemplateValue)TemplateValue
+ § templateHeader(●)
+ § ¬●.ok||templateRoot(●).kind==kind&&λ(templateRoot(●).children)==λ(items)
+{
+ △ kind!="array"&&kind!="object"||λ(items)>1024{→ templateInvalid("template collection limit")}
+ nodes←║(TemplateNode)
+ children←║(ი)
+ ტ j,v ε items ¶ λ(children)==j&&λ(nodes)<=4095{
+  △ ¬templateValid(v)||λ(nodes)+λ(v.nodes)>4095{→ templateInvalid("invalid or oversized template child")}
+  ▬←λ(nodes)
+  ტ k,item ε v.nodes ¶ λ(nodes)==▬+k{
+   node←item
+   node.children←tplRebase(item.children,▬)
+   nodes←Ψ(nodes,node)
+  }
+  children←Ψ(children,▬+v.root)
+ }
+ group←TemplateNode(kind,"",0,0.0,keys,children)
+ tree←TemplateValue(■,"",Ψ(nodes,group),λ(nodes))
+ templateValid(tree)?tree:templateInvalid("invalid object keys, data size or depth")
+}
+
+○ templateArray(items []TemplateValue)TemplateValue
+ § templateHeader(●)
+ § ¬●.ok||templateRoot(●).kind=="array"&&λ(templateRoot(●).children)==λ(items)
+{tplGroup("array",║(ß),items)}
+
+○ templateObject(keys []ß,items []TemplateValue)TemplateValue
+ § templateHeader(●)
+ § ¬●.ok||templateRoot(●).kind=="object"&&λ(templateRoot(●).children)==λ(items)
+{tplGroup("object",keys,items)}
+
+○ tplReadJSON(raw ß,depth)TemplateValue
+ † λ(raw)<=8192&&0<=depth&&depth<=32
+ § templateHeader(●)
+ § ¬●.ok||depth>0&&λ(raw)>0
+ ▼ depth
+{
+ △ depth==0||λ(raw)==0{→ templateInvalid("empty or deeply nested JSON")}
+ token←jsonLoads(raw)
+ △ ¬token.ok{→ templateInvalid("invalid template JSON")}
+ △ token.kind=="null"{→ templateNull()}
+ △ token.kind=="boolean"{→ templateBool(token.raw=="true")}
+ △ token.kind=="string"{→ templateString(jsonAsString(token,""))}
+ △ token.kind=="number"{
+  x←token.raw
+  △ φ(x,".")<0&&φ(x,"e")<0&&φ(x,"E")<0{
+   n←№(x,0)
+   △ x!="-0"&&ς(n)!=x{→ templateInvalid("JSON integer outside signed 64-bit range")}
+   → templateInt(n)
+  }
+  → templateReal(parseReal(x,rkNaN()))
+ }
+ items←║(TemplateValue)
+ △ token.kind=="array"{
+  ტ child ε jsonElements(raw) ¶ λ(items)<=1024{
+   △ λ(items)==1024{→ templateInvalid("template array length limit")}
+   item←tplReadJSON(child.raw,depth-1)
+   △ ¬item.ok{→ item}
+   items←Ψ(items,item)
+  }
+  → templateArray(items)
+ }
+ △ token.kind!="object"{→ templateInvalid("unknown JSON value")}
+ keys←║(ß)
+ ტ entry ε jsonMembers(raw) ¶ λ(items)==λ(keys)&&λ(items)<=1024{
+  △ λ(items)==1024{→ templateInvalid("template object length limit")}
+  item←tplReadJSON(entry.value.raw,depth-1)
+  △ ¬item.ok{→ item}
+  keys←Ψ(keys,entry.key)
+  items←Ψ(items,item)
+ }
+ templateObject(keys,items)
+}
+
+○ templateJSON(raw ß)TemplateValue
+ § templateHeader(●)
+ § ¬●.ok||1<=λ(raw)&&λ(raw)<=8192
+{
+ △ λ(raw)>8192{→ templateInvalid("template JSON exceeds 8192 bytes")}
+ tplReadJSON(raw,32)
+}
+
+Ж templateInputCases{
+ keys←Ψ(Ψ(║(ß),"label"),"ready")
+ vals←Ψ(Ψ(║(TemplateValue),templateString("雪")),templateBool(■))
+ data←templateObject(keys,vals)
+ ✔ templateValid(data)&&templateRoot(data).kind=="object"
+ ✔ ¬templateObject(Ψ(Ψ(║(ß),"k"),"k"),vals).ok
+ ✔ ¬templateString("\xff").ok&&¬templateReal(rkInfinity()).ok
+ doc←templateJSON("{\"list\":[-2,null,3.5],\"text\":\"蔵\"}")
+ ✔ doc.ok&&templateValid(doc)&&λ(templateRoot(doc).children)==2
+ ✔ ¬templateJSON("{\"x\":1,\"x\":2}").ok&&¬templateJSON("9223372036854775808").ok
+ ✔ ¬templateJSON("[unquoted]").ok&&¬templateJSON("").ok
+}

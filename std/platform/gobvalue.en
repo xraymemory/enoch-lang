@@ -1,0 +1,140 @@
+Ђ "std/platform/gobtype"
+
+GobValue{ok β,error ß,typ GobType,items []WireValue}
+☆ gobValueError(why ß)GobValue{GobValue(□,why,gobNoType(),║(WireValue))}
+☆ gobValueStatus(v GobValue)β{
+ v.ok?v.error==""&&λ(v.items)<=2048&&(gobDeclared(v.typ.id)||gobScalarCode(v.typ.id)):
+ v.error!=""&&λ(v.items)==0
+}
+☆ gobCountOK(t GobType,count)β{
+ 0<=count&&count<=2048&&(t.kind=="scalar"?count==1:t.kind=="struct"?count==λ(t.fields):
+ t.kind=="slice"?count<=1024:t.kind=="array"?count==t.length:t.kind=="map"&&count%2==0)
+}
+☆ gobCodeAt(t GobType,j){
+ j<0?0:t.kind=="scalar"?t.id:t.kind=="struct"?j<λ(t.codes)?t.codes[j]:0:
+ t.kind=="map"&&λ(t.codes)==2?t.codes[j%2]:λ(t.codes)==1?t.codes[0]:0
+}
+☆ gobEqualKey(a WireValue,β WireValue)β{
+ a.kind==β.kind&&a.word==β.word&&a.realValue==β.realValue&&a.data==β.data
+}
+
+○ gobValue(t GobType,items []WireValue)GobValue
+ § gobValueStatus(●)&&(¬●.ok||●.typ.id==t.id&&λ(●.items)==λ(items)&&gobCountOK(t,λ(items)))
+{
+ △ ¬gobTypeValid(t)||¬gobCountOK(t,λ(items)){→ gobValueError("invalid gob type or count")}
+ total←0
+ ტ j,item ε items ¶ 0<=total&&total<=1048576{
+  code←gobCodeAt(t,j)
+  △ ¬gobScalarCode(code)||¬wireFits(gobField(code),item){→ gobValueError("gob scalar type mismatch")}
+  total←total+λ(item.data)
+  △ total>1048576{→ gobValueError("gob content limit")}
+  △ t.kind=="map"&&j%2==0&&Э(k,0,j,k%2==0&&gobEqualKey(items[k],item)){
+   → gobValueError("repeated gob map key")
+  }
+ }
+ GobValue(■,"",t,items)
+}
+
+○ gobScalar(x WireValue)GobValue
+ § gobValueStatus(●)&&(¬●.ok||λ(●.items)==1&&●.typ.id==gobCode(x.kind))
+{gobValue(gobBuiltin(gobCode(x.kind)),Ψ(║(WireValue),x))}
+
+○ gobEncodeBody(t GobType,items []WireValue)Θ
+ § validOutcome(●)&&(¬●.ok||1<=λ(●.data)&&λ(●.data)<=1048576&&gobCountOK(t,λ(items)))
+{
+ △ ¬gobValue(t,items).ok{→ failure("invalid gob value")}
+ record←t.kind=="struct"
+ prefix←record?"":"\x00"
+ △ ¬record&&t.kind!="scalar"{prefix←prefix+gobUnsigned(t.kind=="map"?λ(items)/2:λ(items))}
+ pieces←║(ß)
+ size←λ(prefix)
+ previous← -1
+ ტ j,v ε items
+  ¶ λ(pieces)<=j&& -1<=previous&&previous<j&&0<=size&&size<=1048576{
+  △ ¬record||¬gobIsZero(v){
+   value←gobEncodeScalar(gobCodeAt(t,j),v)
+   △ ¬value.ok{→ value}
+   part←record?gobUnsigned(j-previous)+value.data:value.data
+   size←size+λ(part)
+   △ size>1048576{→ failure("gob value too large")}
+   pieces←Ψ(pieces,part)
+   previous←j
+  }
+ }
+ payload←ჯ(pieces,"")
+ △ λ(payload)+λ(prefix)!=size||record&&size==1048576{→ failure("gob encoding limit")}
+ body←prefix+payload+(record?"\x00":"")
+ △ λ(body)==0{→ failure("empty gob value")}
+ success(body)
+}
+
+○ gobDecodeStruct(t GobType,data ß)GobValue
+ † t.kind=="struct"&&λ(t.codes)<=128&&λ(data)<=1048576
+ § gobValueStatus(●)&&(¬●.ok||●.typ.id==t.id&&λ(●.items)==λ(t.codes))
+{
+ fields←║(WireValue)
+ ტ ი,code ε t.codes ¶ λ(fields)==ი{fields←Ψ(fields,gobZero(code))}
+ previous← -1
+ pos←0
+ ტ pos<λ(data)
+  ¶ 0<=pos&&pos<=λ(data)&&λ(fields)==λ(t.codes)&& -1<=previous&&previous<λ(fields)
+  ▼ λ(data)-pos{
+  delta←gobReadNumber(data,pos,□)
+  △ ¬delta.ok||delta.value<0||delta.value>128{→ gobValueError("invalid gob field delta")}
+  pos←pos+delta.width
+  △ delta.value==0{
+   △ pos!=λ(data){→ gobValueError("extra bytes after gob struct")}
+   → gobValue(t,fields)
+  }
+  index←previous+delta.value
+  △ index<0||index>=λ(fields){→ gobValueError("gob field out of range")}
+  value←gobDecodeScalar(t.codes[index],data,pos)
+  △ ¬value.ok{→ gobValueError("invalid gob field")}
+  fields←Δ(fields,index,value.value)
+  pos←pos+value.used
+  previous←index
+ }
+ gobValueError("missing gob terminator")
+}
+
+○ gobDecodeBody(t GobType,data ß)GobValue
+ § gobValueStatus(●)&&(¬●.ok||●.typ.id==t.id&&1<=λ(data)&&λ(data)<=1048576)
+{
+ n←λ(data)
+ △ ¬gobTypeValid(t)||n==0||n>1048576{→ gobValueError("invalid gob type or payload size")}
+ △ t.kind=="struct"{→ gobDecodeStruct(t,data)}
+ △ data[0]!=0{→ gobValueError("invalid gob singleton")}
+ pos←1
+ count←1
+ △ t.kind!="scalar"{
+  length←gobReadNumber(data,pos,□)
+  △ ¬length.ok||length.value<0||length.value>1024{→ gobValueError("invalid gob length")}
+  count←t.kind=="map"?length.value×2:length.value
+  pos←pos+length.width
+ }
+ △ ¬gobCountOK(t,count){→ gobValueError("wrong gob array length")}
+ values←║(WireValue)
+ ტ j,unused ε ↑(count)
+  ¶ λ(values)==j&&1<=pos&&pos<=n{
+  value←gobDecodeScalar(gobCodeAt(t,j),data,pos)
+  △ ¬value.ok{→ gobValueError("invalid gob element")}
+  values←Ψ(values,value.value)
+  pos←pos+value.used
+ }
+ △ pos!=n{→ gobValueError("extra bytes after gob value")}
+ gobValue(t,values)
+}
+
+Ж gobValueCases{
+ coord←gobStruct(65,"Point",Ψ(Ψ(║(ß),"X"),"Y"),Ψ(Ψ(║(ი),2),2))
+ xy←Ψ(Ψ(║(WireValue),wireI(22)),wireI(33))
+ ✔ gobEncodeBody(coord,xy).data=="\x01\x2c\x01\x42\x00"
+ omitted←gobDecodeBody(coord,"\x02\x42\x00")
+ ✔ omitted.ok&&omitted.items[0].word==0&&omitted.items[1].word==33
+ ✔ ¬gobDecodeBody(coord,"\x03\x42\x00").ok&&¬gobDecodeBody(coord,"\x01\x42").ok
+ ✔ gobEncodeBody(gobSlice(66,"",2),xy).data=="\x00\x02\x2c\x42"
+ ✔ ¬gobEncodeBody(gobArray(66,"",2,3),xy).ok
+ keys←Ψ(Ψ(║(WireValue),wireS("key")),wireB(■))
+ duplicate←Ψ(Ψ(keys,wireS("key")),wireB(□))
+ ✔ ¬gobValue(gobMap(70,"",6,1),duplicate).ok
+}

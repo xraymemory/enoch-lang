@@ -1,0 +1,28 @@
+ე Reading{Missing
+Count(ი)
+Label(ß,β)
+Voltage(ф);}
+☆ score(x Reading){╗ x{Count(n)←>n
+Label(text,enabled)←>enabled?λtext:0
+Voltage(v)←>Фv?1:0
+Missing←>0;}
+}
+○ classified(x Reading)β
+§ ●
+{╗ x{Voltage(v)←>isVoltage(x)&&¬isCount(x)&&¬isLabel(x)&&¬isMissing(x)
+Missing←>isMissing(x)&&¬isCount(x)&&¬isLabel(x)&&¬isVoltage(x)
+Count(v)←>isCount(x)&&¬isMissing(x)&&¬isLabel(x)&&¬isVoltage(x)
+Label(text,ok)←>isLabel(x)&&¬isCount(x)&&¬isMissing(x)&&¬isVoltage(x);}
+}
+Ж scores{✔ score(Count(42))==42&&score(Missing())==0
+✔ score(Label("data",■))==4&&score(Label("data",□))==0
+✔ score(Voltage(1.25))==1
+✔ classified(Missing())&&classified(Count(-1))
+✔ classified(Voltage(0.0))&&classified(Label("ok",■))
+}
+►()§ ●==0 ♪42{reading←Count(42)
+╗ reading{Missing←>★-1
+Count(n)←>★n
+Label(text,ok)←>★λtext
+Voltage(v)←>★0;}
+0;}

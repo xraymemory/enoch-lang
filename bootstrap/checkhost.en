@@ -1,0 +1,48 @@
+Ђ "checkbase.en"
+
+// External programs have an explicit path + argv ABI. A different, closed
+// overload names an Enoch math function in the checked module graph. That
+// overload never calls the OS or resolves a symbol in a foreign library.
+☆ checkHostMath(key ß)ß{
+ key=="math.abs"?"rkAbs":key=="math.copySign"?"rkCopySign":
+ key=="math.maxReal"?"rkMaxReal":key=="math.signBit"?"rkSignBit":
+ key=="math.sqrt"?"rkSqrt":key=="math.hypot"?"rkHypot":
+ key=="math.atan2"?"rkAtan2":key=="math.sin"?"rkSin":key=="math.cos"?"rkCos":
+ key=="math.exp"?"rkExp":key=="math.log"?"rkLog":key=="math.log10"?"rkLog10":
+ key=="math.sinh"?"rkSinh":key=="math.cosh"?"rkCosh":""
+}
+
+checkMathCall(ctx CheckContext,st CheckState,id,types []ß)CheckState
+ § checkStamped(●,id)
+{
+ t←ctx.tree
+ call←checkNode(t,id)
+ key←checkChild(t,call,0)
+ name←checkHostMath(key.text)
+ △ key.kind!="s"||name==""{→ checkError(st,call.at,"unsupported host API: use an explicit executable and []s arguments")}
+ fn←checkGlobal(t,name)
+ f←checkNode(t,fn)
+ params←checkParams(t,f)
+ clauses←checkChild(t,f,2)
+ two←name=="rkAtan2"||name=="rkCopySign"||name=="rkHypot"||name=="rkMaxReal"
+ resultType←name=="rkSignBit"?"b":"f64"
+ △ fn<0||fn==ctx.decl||f.kind!="fn"||¬checkHasClause(t,clauses,"pure")||checkHasClause(t,clauses,"pre"){
+  → checkError(st,call.at,"expected a total pure Enoch kernel from std/real")
+ }
+ △λtypes!=(two?3:2)||λparams.args+1!=λtypes||checkReturn(t,f)!=resultType{
+  → checkError(st,call.at,"invalid numeric binding signature")
+ }
+ ტ k,arg ε params.args{
+  △ types[k+1]!="f64"||checkParameterType(t,params,k)!="f64"{
+   → checkError(st,call.at,"numeric host bindings require binary64 arguments")
+  }
+ }
+ pureCall←checkEdge(st,ctx.decl,fn,call.at,■)
+ checkStamp(pureCall,id,resultType,fn,0)
+}
+
+Ж hostNames{
+ ✔ checkHostMath("math.sqrt")=="rkSqrt"
+ ✔ checkHostMath("math.cos")=="rkCos"
+ ✔ checkHostMath("math.load")==""&&checkHostMath("/bin/other")==""
+}

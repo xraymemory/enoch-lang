@@ -1,0 +1,88 @@
+Ђ "std/platform/edpoints"
+
+// Plain base-65536 schoolbook arithmetic for RFC 8032's S = (r+k·s) mod L.
+// Remainders are reduced one bit at a time with a fixed number of steps.
+○ edOrderStep(value ß,inputBit)ß
+ † λ(value)==32&&0<=inputBit&&inputBit<=1
+ § λ(●)==32
+{
+ order←edOrder()
+ carry←inputBit
+ borrow←0
+ before←""
+ minus←""
+ j←0
+ ტ j<16 ¶ 0<=j&&j<=16&&λ(before)==2×j&&λ(minus)==2×j
+  ¶ 0<=carry&&carry<=1&&0<=borrow&&borrow<=1
+  ▼ 16-j{
+  shifted←2×ყ(value,2×j,2)+carry
+  carry←shifted/65536
+  limb←shifted%65536
+  diff←65536+limb-ყ(order,2×j,2)-borrow
+  ✔ 0<=diff&&diff<131072
+  borrow←1-diff/65536
+  ✔ diff%65536-borrow×65536==diff-65536
+  before←before+ლ(limb,2)
+  minus←minus+ლ(diff%65536,2)
+  j←j+1
+ }
+ edChoose(minus,before,borrow)
+}
+
+○ edReduce(input ß)ß
+ † λ(input)==64
+ § λ(●)==32
+{
+ ი←512
+ out←edZero()
+ ტ ი>0 ¶ 0<=ი&&ი<=512&&λ(out)==32 ▼ ი{
+  ი←ი-1
+  out←edOrderStep(out,(input[ი/8]>>(ი%8))&1)
+ }
+ out
+}
+○ edMulAdd(r ß,k ß,expanded ß)ß
+ † λ(r)==32&&λ(k)==32&&λ(expanded)==32
+ § λ(●)==32
+{
+ data←""
+ carry←0
+ t←0
+ ტ t<32 ¶ 0<=t&&t<=32&&λ(data)==2×t&&0<=carry&&carry<=2000000 ▼ 32-t{
+  acc←carry+(t<16?ყ(r,2×t,2):0)
+  j←0
+  ტ j<16 ¶ 0<=j&&j<=16&&0<=acc&&acc<=2065535+4294836225×j ▼ 16-j{
+   ი←t-j
+   △ 0<=ი&&ი<16{
+    x←ყ(k,2×ი,2)
+    y←ყ(expanded,2×j,2)
+    ✔ 0<=x×y&&x×y<=4294836225
+    acc←acc+x×y
+   }
+   j←j+1
+  }
+  carry←acc/65536
+  data←data+ლ(acc%65536,2)
+  t←t+1
+ }
+ edReduce(data)
+}
+
+○ edScalarValid(raw ß)β
+ § ¬●||λ(raw)==32&&raw[31]<=16
+{
+ △ λ(raw)!=32||raw[31]>16{→ □}
+ order←edOrder()
+ ი←32
+ ტ ი>0 ¶ 0<=ი&&ი<=32 ▼ ი{
+  ი←ი-1
+  △ raw[ი]!=order[ი]{→ raw[ი]<order[ი]}
+ }
+ □
+}
+
+Ж edOrderChecks{
+ ✔ edScalarValid(edOne())&&¬edScalarValid(edOrder())&&¬edScalarValid("")
+ ✔ edOrderStep(edZero(),1)==edOne()
+ ✔ edOrderStep(edOne(),0)==edPlus(edOne(),edOne())
+}

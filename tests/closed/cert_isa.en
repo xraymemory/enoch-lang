@@ -1,0 +1,175 @@
+// Compare the independent field reader to the native assembler. These
+// packets are input bytes for the decoder and are never executed.
+Ж tcISAComparePackets{
+ ტ ი,op ε [27,28,29,30,31,32,33]{
+  ✔ isaPredicate(op)==["=","distinct","bvslt","bvsle","bvsgt","bvsge","bvult"][ი]
+  ტ dst ε [0,8]{
+   x←Instruction(op,dst,1,2,0)
+   arm←asmArm(x,□)
+   intel←asmX86(x)
+   ✔ certA64(arm,x,0,0,□)&&certX64(intel,x,0,λ(intel))
+   ✔ isaPacket(arm,□,□,op,dst,1,2,0,0,0)
+   ✔ isaPacket(intel,■,□,op,dst,1,2,0,0,0)
+   ✔ ¬isaPacket(intel,■,■,op,dst,1,2,0,0,0)
+   ✔ ¬isaPacket(arm,□,□,op,dst,2,1,0,0,0)
+   ✔ ¬isaPacket(intel,■,□,op,dst,2,1,0,0,0)
+   ტ k,β ε intel{
+    changed←intel[0:k]+ბ(β^1)+intel[k+1:λ(intel)]
+    ✔ ¬isaPacket(changed,■,□,op,dst,1,2,0,0,0)
+   }
+   ტ k,β ε arm{
+    changed←arm[0:k]+ბ(β^1)+arm[k+1:λ(arm)]
+    ✔ ¬isaPacket(changed,□,□,op,dst,1,2,0,0,0)
+   }
+  }
+ }
+ ✔ isaPredicate(34)=="bvuge"&&isaPredicate(-1)==""
+ ✔ ¬isaRelevant(26)
+ ტ reg ε ↑(10){✔ cxReg(isaXPhys(reg))==reg}
+ ✔ isaXPhys(-1)== -1&&isaXPhys(10)== -1
+ ✔ ¬isaPacket("",□,□,34,0,0,0,0,0,0)
+ ტ op ε [56,62]{✔ ¬isaPacket("",■,□,op,0,0,0,0,0,0)}
+ ტ w ε [-1,4294967296]{
+  ✔ ¬isaArmCmp(w,1,2)&&¬isaArmSelect(w,1,2,3,□)
+  ✔ ¬isaArmDirect(w,0,0)&&¬isaArmCondBranch(w,0,0,27)
+ }
+ ტ op ε [27,28,29,30,31,32,34]{
+  x←Instruction(56,23,op,31,1)
+  packet←asmArm(x,□)
+  ✔ isaPacket(packet,□,□,56,23,op,31,1,100,104)
+  ✔ ¬isaPacket(packet,□,□,56,23,op,31,1,100,100)
+  ✔ ¬isaPacket(packet,□,□,56,23,op,9,1,100,104)
+  ✔ ¬isaPacket(packet,□,□,56,23,33,31,1,100,104)
+  ✔ ¬isaPacket(packet,□,□,56,23,26,31,1,100,104)
+ }
+}
+
+Ж tcISASelectFields{
+ ტ op ε [27,28,29,30,31,32,33,34]{
+  cond←op==33?3:op==34?2:[0,1,11,13,12,10][op-27]
+  cmp←0xeb02003f
+  select←0x9a800000+31×65536+4096×cond+32×3+4
+  arm←ლ(cmp,4)+ლ(select,4)
+  imm←op+3×64+31×2048
+  ✔ isaArmCmp(cmp,1,2)&&isaArmSelect(select,4,3,31,□)
+  ✔ isaArmPair(arm,62,4,1,2,imm,0,0)
+  ტ bad ε [-1,65536,op+9×64+31×2048,op+3×64+9×2048,op+2×64+31×2048,imm^1]{
+   ✔ ¬isaArmPair(arm,62,4,1,2,bad,0,0)
+  }
+  ✔ ¬isaArmPair(arm,62,4,9,2,imm,0,0)&&¬isaArmPair(arm,62,4,1,9,imm,0,0)
+  ✔ ¬isaArmPair(arm,62,4,1,3,imm,0,0)
+  ✔ ¬isaArmSelect(select,5,3,31,□)&&¬isaArmSelect(select,4,3,30,□)
+ }
+ w←0x9a80001f
+ ✔ ¬isaArmSelect(w,31,0,0,□)&&¬isaArmSelect(0,0,0,0,□)
+ ✔ ¬isaArmCmp(0,0,0)&&¬isaArmCmp(0xeb000000,0,0)&&¬isaArmCmp(0xeb00041f,0,0)
+ eq←ლ(0xeb02003f,4)+ლ(0x9a9f17e0,4)
+ ✔ ¬isaArmPair("",27,0,1,2,0,0,0)
+ ტ reg ε [-1,9,16,31]{
+  ✔ ¬isaArmPair(eq,27,reg,1,2,0,0,0)
+  ✔ ¬isaArmPair(eq,27,0,reg,2,0,0,0)
+  ✔ ¬isaArmPair(eq,27,0,1,reg,0,0,0)
+ }
+ ტ op ε [26,34]{✔ ¬isaArmPair(eq,op,0,1,2,0,0,0)}
+}
+
+Ж tcISABranchDisplacements{
+ ტ op ε [35,36]{
+  ტ delta ε [-33554432,-1,0,1,33554431]{
+   word←0x14000000+(delta&0x3ffffff)
+   ◎←68+4×delta
+   arm←ლ(isaArmZero(op)+2,4)+ლ(word,4)
+   ✔ isaArmDirect(word,64,◎)&&isaArmPair(arm,op,2,0,0,0,64,◎)
+   ✔ ¬isaArmPair(arm,op,2,0,0,0,64,◎+1)
+   ✔ ¬isaArmPair(arm,op,3,0,0,0,64,◎)
+  }
+  ტ delta ε [-2147483648,-1,0,1,2147483647]{
+   intel←"\x48\x85\xff"+ლ(isaXZero(op),2)+ლ(delta,4)
+   ✔ isaXBranch(intel,op,0,10,19+delta)
+   ✔ isaPacket(intel,■,□,op,0,0,0,0,10,19+delta)
+   ✔ ¬isaXBranch(intel,op==35?36:35,0,10,19+delta)
+   ✔ ¬isaXBranch(intel,op,0,10,20+delta)
+   ✔ ¬isaXBranch(intel,op,1,10,19+delta)
+   ✔ ¬isaXBranch(intel,34,0,10,19+delta)
+   ✔ ¬isaXBranch(intel,op,9,10,19+delta)
+   ✔ ¬isaXBranch(intel[1:9],op,0,10,19+delta)
+   ✔ ¬isaXBranch("\x48\x84"+intel[2:9],op,0,10,19+delta)
+  }
+ }
+ ტ delta ε [-262144,-1,0,1,262143]{
+  word←0x54000000+((delta&524287)<<5)
+  ✔ isaArmCondBranch(word,20,24+4×delta,27)
+  ✔ ¬isaArmCondBranch(word,20,24+4×delta,28)
+  ✔ ¬isaArmCondBranch(word+16,20,24+4×delta,27)
+ }
+ ✔ ¬isaArmDirect(0,0,4)&&¬isaArmCondBranch(0,0,4,27)
+}
+
+Ж tcISACallBytes{
+ ტ value ε [0,1,2,65535,65536,-1,-65536,4294967295,-2147483648,4294967296,
+   0x123456789abcdef,-9223372036854775808]{
+  call←Instruction(39,0,0,0,value)
+  intel←asmX86(call)
+  ✔ isaPacket(intel,■,□,39,0,0,0,value,0,0)
+  ✔ ¬isaXService("",value)&&¬isaXService(intel,value^1)
+  ტ k,β ε intel{
+   changed←intel[0:k]+ბ(β^1)+intel[k+1:λ(intel)]
+   ✔ ¬isaXService(changed,value)
+  }
+  ტ mac ε [□,■]{
+   arm←asmArm(call,mac)
+   ✔ isaPacket(arm,□,mac,39,0,0,0,value,0,0)
+   ✔ ¬isaArmService(arm,value^1,mac)
+   ✔ ¬isaArmService(arm,value,¬mac)
+   ტ k,β ε arm{
+    changed←arm[0:k]+ბ(β^1)+arm[k+1:λ(arm)]
+    ✔ ¬isaArmService(changed,value,mac)
+   }
+  }
+ }
+ ტ size ε [0,7,9,25,32]{
+  bytes←ჯ(ძ(size,║(ი),║(ß),"\x00"),"")
+  ✔ ¬isaArmService(bytes,0,■)&&¬isaXService(bytes,0)
+ }
+}
+
+Ж tcISAWideLanes{
+ n←isaLanes(1,2,3,65535)
+ a←ლ(0xd2800028,4)
+ β←ლ(0xf2a00048,4)
+ c←ლ(0xf2c00068,4)
+ d←ლ(0xf2ffffe8,4)
+ bytes←a+β+c+d
+ ✔ isaArmWide(bytes,16,8,n)&&isaArmImmediate(bytes,16)==n
+ ✔ isaArmImmediate(a,4)==1&&isaArmImmediate(ლ(0x92800008,4),4)== -1
+ ✔ isaArmWide(a+c,8,8,1+3×4294967296)
+ ✔ isaArmWide(a+d,8,8,1-281474976710656)
+ ✔ isaArmWide(a+β+c,12,8,1+131072+3×4294967296)
+ ტ size ε [0,3,5,17,20]{✔ ¬isaArmWide(bytes,size,8,n)}
+ ✔ ¬isaArmWide(a,8,8,n)&&¬isaArmWide(bytes,16,9,n)
+ ✔ ¬isaArmWide(a+β+β,12,8,n)&&¬isaArmWide(a+β+c+c,16,8,n)
+ ✔ ¬isaArmWide(β+c,8,8,n)&&¬isaArmWide(a+a,8,8,n)
+ ✔ ¬isaArmWide(ლ(0x92800008,4)+d,8,8,-1)
+ ✔ ¬isaMoveKeep(-1,0,0)&&¬isaMoveKeep(4294967296,0,0)
+ ✔ ¬isaMoveKeep(0xf2a00048,8,1)&&¬isaMoveKeep(0xf2a00048,9,0)
+ ✔ ¬isaPart(-1)&&¬isaPart(65536)
+}
+
+Ж tcISAXRegisters{
+ ტ rm ε ↑(16){
+  ტ reg ε ↑(16){
+   rex←72+(reg/8)×4+rm/8
+   byte1←192+8×(reg%8)+rm%8
+   ✔ isaXPair(rex,byte1,rm,reg)
+   ✔ ¬isaXPair(rex^2,byte1,rm,reg)
+   ✔ ¬isaXPair(rex,byte1,rm,reg^1)
+  }
+ }
+ ✔ ¬isaXPair(71,192,0,0)&&¬isaXPair(80,192,0,0)
+ ✔ ¬isaXPair(72,191,0,0)&&¬isaXPair(72,256,0,0)
+ cmp←asmX86(Instruction(27,1,2,3,0))
+ ✔ ¬isaXCompareFields("",27,1,2,3)
+ ✔ ¬isaXCompareFields(cmp,27,9,2,3)&&¬isaXCompareFields(cmp,27,1,9,3)
+ ✔ ¬isaXCompareFields(cmp,27,1,2,9)&&¬isaXCompareFields(cmp,27,0,2,3)
+ ✔ ¬isaXCompareFields(cmp[0:λ(cmp)-1]+ბ(191),27,1,2,3)
+}

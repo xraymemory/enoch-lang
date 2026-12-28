@@ -1,0 +1,302 @@
+Ђ "osnames.en"
+Ђ "sysproofbatch.en"
+Ђ "sysimagepath.en"
+
+// These numbers are private to the bounded runtime implementations. See
+// the platform ABI references in docs/PLATFORM.md.
+osNumber(t ß,key ß)
+ § -1<=●&&●<=344
+{
+ mac←t=="darwin-arm64"
+ amd←t=="linux-amd64"
+ △¬mac&&¬amd&&t!="linux-arm64"{→ -1}
+ △ key=="sysctl"{→ mac?202:-1}
+ △ key=="bootclock"{→ mac? -1:amd?228:113}
+ △ key=="procinfo"{→ mac?336:-1}
+ △ key=="getrusage"{→ mac?117:amd?98:165}
+ △ key=="fsync"{→ mac?95:amd?74:82}
+ △ key=="uname"{→ mac? -1:amd?63:160}
+ △ key=="affinity"{→ mac? -1:amd?204:123}
+ △ key=="uid"{→ mac?24:amd?102:174}
+ △ key=="gid"{→ mac?47:amd?104:176}
+ △ key=="cwd"{→ mac? -1:amd?79:17}
+ △ key=="mkdir"{→ mac?136:amd?83:34}
+ △ key=="rmdir"{→ mac?137:amd?84:35}
+ △ key=="link"{→ mac?9:amd?86:37}
+ △ key=="symlink"{→ mac?57:amd?88:36}
+ △ key=="readlink"{→ mac?58:amd?89:78}
+ △ key=="chmod"{→ mac?15:amd?90:53}
+ △ key=="truncate"{→ mac?200:amd?76:45}
+ △ key=="stat"{→ mac?338:amd?4:79}
+ △ key=="lstat"{→ mac?340:amd?6:79}
+ △ key=="entries"{→ mac?344:amd?217:61}
+ -1
+}
+
+// osCall takes two string views and one integer. Each terminal path returns
+// a normal Outcome. Failed kernel calls preserve the negative errno text.
+☆ osResults()ß{
+ "label os.success; enter 0; mov r1 r0; imm r0 24; call alloc; imm r2 1; store r2 r0 0;"+
+ "store r1 r0 8; load r2 ctx 40; store r2 r0 16; leave 0; ret;"+
+ "label os.failure; enter 0; call str; mov r1 r0; imm r0 24; call alloc; imm r2 0; store r2 r0 0;"+
+ "load r2 ctx 40; store r2 r0 8; store r1 r0 16; leave 0; ret;"+
+ "label os.status; enter 0; jnz r0 L1; load r0 ctx 40; call os.success; jmp L0;"+
+ "label L1; call os.failure; label L0; leave 0; ret;"+
+ "label os.invalid; enter 0; imm r0 -22; call os.failure; leave 0; ret;"
+}
+
+☆ osProcessCode()ß{
+ "label os.pid; enter 0; syscall getpid; call str; call os.success; leave 0; ret;"+
+ "label os.ppid; enter 0; syscall getppid; call str; call os.success; leave 0; ret;"+
+ "label os.uid; enter 0; syscall uid; call str; call os.success; leave 0; ret;"+
+ "label os.gid; enter 0; syscall gid; call str; call os.success; leave 0; ret;"+
+ "label os.argv0; enter 0; load r0 ctx 24; load r0 r0 0; jz r0 L1; call cstr; call os.success; jmp L0;"+
+ "label L1; call os.invalid; label L0; leave 0; ret;"
+}
+
+// Compare a whole key plus '=' at the beginning of one envp entry. Never
+// read beyond a NUL byte. The returned view borrows the process environment.
+☆ osEnvCode()ß{
+ "label os.env; enter 0; load r1 r0 0; jz r1 L5; load r0 r0 8; load r2 ctx 32; jz r2 L4;"+
+ "label L1; load r3 r2 0; jz r3 L4; imm r7 8; add r2 r2 r7; mov r4 r0; mov r5 r1;"+
+ "label L2; jz r5 L3; load8 r6 r3 0; jz r6 L1; load8 r7 r4 0; ne r7 r7 r6; jnz r7 L1;"+
+ "imm r7 61; eq r7 r6 r7; jnz r7 L5; imm r7 1; add r4 r4 r7; add r3 r3 r7; sub r5 r5 r7; jmp L2;"+
+ "label L3; load8 r6 r3 0; imm r7 61; ne r6 r6 r7; jnz r6 L1; imm r7 1; add r0 r3 r7;"+
+ "call cstr; call os.success; jmp L0; label L4; imm r0 -2; call os.failure; jmp L0;"+
+ "label L5; call os.invalid; label L0; leave 0; ret;"
+}
+
+// A positive limit reads that many bytes, or fewer at end of input, and passes
+// over line breaks. Zero reads one line. Both stop after 65,536 bytes.
+☆ osLineCode()ß{
+ "label io.line; enter 32; store r2 sp 16; imm r7 65537; ult r7 r2 r7; jz r7 L5;"+
+ "imm r0 65536; call reserve; store r0 sp 0; imm r0 0; store r0 sp 8;"+
+ "label L1; imm r0 0; load r1 sp 0; load r2 sp 8; add r1 r1 r2; imm r2 1; syscall read;"+
+ "imm r7 -4; eq r3 r0 r7; jnz r3 L1; imm r7 0; lt r3 r0 r7; jnz r3 L3; jz r0 L2;"+
+ "load r0 sp 0; load r1 sp 8; add r2 r0 r1; load8 r2 r2 0; imm r7 1; add r1 r1 r7; store r1 sp 8;"+
+ "load r3 sp 16; jz r3 L4; ult r3 r1 r3; jnz r3 L1; jmp L2;"+
+ "label L4; imm r7 10; eq r3 r2 r7; jnz r3 L2; imm r7 65536; ult r3 r1 r7; jnz r3 L1;"+
+ "label L2; load r1 sp 8; mov r0 r1; call alloc; call view; call os.success; jmp L0;"+
+ "label L5; call os.invalid; jmp L0;"+
+ "label L3; call os.failure; label L0; leave 32; ret;"
+}
+
+// Normalize stat64 to six little-endian words. Native struct padding and
+// kernel-owned addresses are never returned to the program.
+osStatCode(t ß,follow β)ß
+ § 1<=λ●&&λ●<=4096
+{
+ mac←t=="darwin-arm64"
+ amd←t=="linux-amd64"
+ lead←follow?"label fs.stat;":"label fs.lstat;"
+ invoke←mac||amd?"mov r1 sp;":(follow?"imm r3 0;":"imm r3 256;")+"mov r2 sp; mov r1 r0; imm r0 -100;"
+ mode←mac?"load16 r2 sp 4;":amd?"load32 r2 sp 24;":"load32 r2 sp 16;"
+ size←mac?"load r2 sp 96;":"load r2 sp 48;"
+ modified←mac?"load r2 sp 48;":"load r2 sp 88;"
+ uid←mac?"load32 r2 sp 16;":amd?"load32 r2 sp 28;":"load32 r2 sp 24;"
+ gid←mac?"load32 r2 sp 20;":amd?"load32 r2 sp 32;":"load32 r2 sp 28;"
+ lead+"enter 192; call path; jz r0 L1;"+invoke+(follow?"syscall stat;":"syscall lstat;")+
+ "jnz r0 L2; imm r0 48; call scratch; load r1 r0 8;"+mode+"store r2 r1 0;"+size+"store r2 r1 8;"+
+ modified+"store r2 r1 16; load r2 sp 8; store r2 r1 24;"+uid+"store r2 r1 32;"+gid+
+ "store r2 r1 40; call os.success; jmp L0; label L1; call os.invalid; jmp L0;"+
+ "label L2; call os.failure; label L0; leave 192; ret;"
+}
+
+☆ osPathStatus()ß{
+ "call os.status; jmp L0; label L1; call os.invalid; label L0; leave 16; ret;"
+}
+
+☆ osOnePath(arm β)ß{
+ "label fs.mkdir; enter 16; store r2 sp 0; imm r7 512; ult r7 r2 r7; jz r7 L1; call path; jz r0 L1;"+
+ (arm?"mov r1 r0; imm r0 -100; load r2 sp 0;":"load r1 sp 0;")+"syscall mkdir;"+osPathStatus()+
+ "label fs.chmod; enter 16; store r2 sp 0; imm r7 512; ult r7 r2 r7; jz r7 L1; call path; jz r0 L1;"+
+ (arm?"mov r1 r0; imm r0 -100; load r2 sp 0;":"load r1 sp 0;")+"syscall chmod;"+osPathStatus()+
+ "label fs.truncate; enter 16; store r2 sp 0; imm r7 0; lt r7 r2 r7; jnz r7 L1; call path; jz r0 L1;"+
+ "load r1 sp 0; syscall truncate;"+osPathStatus()+
+ "label fs.unlink; enter 16; call path; jz r0 L1;"+
+ (arm?"mov r1 r0; imm r0 -100; imm r2 0; syscall unlinkat;":"syscall unlink;")+osPathStatus()+
+ "label fs.rmdir; enter 16; call path; jz r0 L1;"+
+ (arm?"mov r1 r0; imm r0 -100; imm r2 512;":"")+"syscall rmdir;"+osPathStatus()
+}
+
+☆ osPairPaths()ß{
+ "enter 16; store r1 sp 0; call path; jz r0 L1; store r0 sp 8; load r0 sp 0; call path;"+
+ "jz r0 L1; mov r1 r0; load r0 sp 8;"
+}
+☆ osRelativePair()ß{"mov r3 r1; mov r1 r0; imm r0 -100; imm r2 -100;"}
+☆ osTwoPaths(arm β)ß{
+ "label fs.rename;"+osPairPaths()+(arm?osRelativePair()+"syscall renameat;":"syscall rename;")+osPathStatus()+
+ "label fs.link;"+osPairPaths()+(arm?osRelativePair()+"imm r4 0;":"")+"syscall link;"+osPathStatus()+
+ "label fs.symlink;"+osPairPaths()+(arm?"mov r2 r1; imm r1 -100;":"")+"syscall symlink;"+osPathStatus()
+}
+
+☆ osPathText(mac β,arm β)ß{
+ "label fs.readlink; enter 16; call path; jz r0 L1; store r0 sp 0; imm r0 4096; call reserve;"+
+ (arm?"mov r2 r0; load r1 sp 0; imm r0 -100; imm r3 4096;":"mov r1 r0; load r0 sp 0; imm r2 4096;")+
+ "syscall readlink; imm r7 0; lt r7 r0 r7; jnz r7 L2; imm r7 4096; ge r7 r0 r7; jnz r7 L1;"+
+ "mov r1 r0; call alloc; call view; call os.success; jmp L0; label L1; call os.invalid; jmp L0;"+
+ "label L2; call os.failure; label L0; leave 16; ret;"+
+ "label fs.cwd; enter 32; imm r0 4096; call alloc; store r0 sp 0;"+
+ (mac?
+ "imm r1 46; store r1 sp 8; mov r0 sp; imm r7 8; add r0 r0 r7; imm r1 0; imm r2 0; syscall open;"+
+ "imm r7 0; lt r7 r0 r7; jnz r7 L2; store r0 sp 16; imm r1 50; load r2 sp 0; syscall fcntl;"+
+ "store r0 sp 24; load r0 sp 16; syscall close; load r0 sp 24; jnz r0 L2;":
+ "imm r1 4096; syscall cwd; imm r7 0; lt r7 r0 r7; jnz r7 L2;")+
+ "load r0 sp 0; call cstr; call os.success; jmp L0; label L2; call os.failure; label L0; leave 32; ret;"
+}
+
+☆ osOpen(arm β)ß{
+ arm?"mov r3 r2; mov r2 r1; mov r1 r0; imm r0 -100; syscall openat;":"syscall open;"
+}
+// Sync a regular file or parent directory chosen by the caller. Open
+// read-only, nonblocking, and do not follow a final symbolic link. Always
+// close a successfully opened descriptor, including after a failed fsync.
+☆ osSync(mac β,arm β)ß{
+ "label fs.sync; enter 16; call path; jz r0 L1;"+
+ (mac?"imm r1 260;":arm?"imm r1 34816;":"imm r1 133120;")+"imm r2 0;"+osOpen(arm)+
+ "imm r7 0; lt r7 r0 r7; jnz r7 L2; store r0 sp 0; syscall fsync; store r0 sp 8;"+
+ "load r0 sp 0; syscall close; load r1 sp 8; jz r1 L3; mov r0 r1; label L3; call os.status; jmp L0;"+
+ "label L1; call os.invalid; jmp L0; label L2; call os.failure; label L0; leave 16; ret;"
+}
+☆ osOpenWrite(mac β,arm β,append β)ß{
+ (append?"label fs.append;":"label fs.create;")+
+ "enter 32; store r1 sp 0; store r2 sp 8; imm r7 512; ult r7 r2 r7; jz r7 L1; call path; jz r0 L1;"+
+ (append?(mac?"imm r1 521;":"imm r1 1089;"):(mac?"imm r1 2561;":"imm r1 193;"))+
+ "load r2 sp 8;"+osOpen(arm)+
+ "imm r7 0; lt r7 r0 r7; jnz r7 L3; store r0 sp 16; load r1 sp 0; load r2 r1 0; load r1 r1 8;"+
+ "call write; store r0 sp 24; load r0 sp 16; syscall close; load r1 sp 24; or r0 r0 r1; call os.status; jmp L0;"+
+ "label L1; call os.invalid; jmp L0; label L3; call os.failure; label L0; leave 32; ret;"
+}
+
+// File ranges and random data use separate open policies. On a file,
+// argument 1 holds an eight-byte little-endian nonnegative offset.
+// Random data always comes from the OS device and is all-or-nothing.
+☆ osReadCode(arm β,random β)ß{
+ (random?"label os.random;":"label fs.part;")+
+ "enter 64; store r2 sp 16; imm r7 33554433; ult r7 r2 r7; jz r7 L1;"+
+ (random?
+ "imm r3 0; store r3 sp 32; imm r3 "+ςყ"/dev/urandom"0 8+"; store r3 sp 40; imm r3 "+ςყ"/dev/urandom"8 4+"; store r3 sp 48; mov r0 sp; imm r7 40; add r0 r0 r7;":
+ "load r3 r1 0; imm r7 8; ne r3 r3 r7; jnz r3 L1; load r3 r1 8; load r3 r3 0; imm r7 0; lt r7 r3 r7; jnz r7 L1;"+
+ "store r3 sp 32; call path; jz r0 L1;")+
+ "imm r1 0; imm r2 0;"+osOpen(arm)+
+ "imm r7 0; lt r7 r0 r7; jnz r7 L3; store r0 sp 0;"+
+ (random?"":"load r1 sp 32; imm r2 0; syscall lseek; load r1 sp 32; ne r6 r0 r1; jnz r6 L4;")+
+ "load r0 sp 16; call reserve; store r0 sp 8; imm r2 0; store r2 sp 24;"+
+ "label L5; load r2 sp 16; load r3 sp 24; sub r2 r2 r3; jz r2 L6; load r0 sp 0; load r1 sp 8; add r1 r1 r3;"+
+ "syscall read; imm r7 -4; eq r6 r0 r7; jnz r6 L5; imm r7 0; lt r6 r0 r7; jnz r6 L4;"+
+ (random?"jz r0 L7;":"jz r0 L6;")+
+ "load r3 sp 24; add r3 r3 r0; store r3 sp 24; jmp L5;"+
+ "label L6; load r0 sp 0; syscall close; jnz r0 L3; load r1 sp 24; mov r0 r1; call alloc; call view; call os.success; jmp L0;"+
+ "label L7; imm r0 -5; label L4; store r0 sp 24; load r0 sp 0; syscall close; load r0 sp 24;"+
+ "label L3; call os.failure; jmp L0; label L1; call os.invalid; label L0; leave 64; ret;"
+}
+
+// Expose only initialized bytes. A one MiB directory budget is explicit.
+// Internal record widths and payload names are parsed by std/platform/fs.
+☆ osDirectoryCode(mac β,arm β)ß{
+ "label fs.entries; enter 64; call path; jz r0 L1;"+
+ (mac?"imm r1 1048576;":arm?"imm r1 16384;":"imm r1 65536;")+"imm r2 0;"+osOpen(arm)+
+ "imm r7 0; lt r7 r0 r7; jnz r7 L3; store r0 sp 0; imm r0 1056768; call reserve; store r0 sp 8;"+
+ "imm r0 0; store r0 sp 16; store r0 sp 24;"+
+ "label L4; load r1 sp 8; load r2 sp 16; add r1 r1 r2; mov r4 r1; imm r5 1024; imm r6 0;"+
+ "label L5; store r6 r4 0; imm r7 8; add r4 r4 r7; imm r7 1; sub r5 r5 r7; jnz r5 L5;"+
+ "load r0 sp 0; imm r2 8192; mov r3 sp; imm r7 24; add r3 r3 r7; syscall entries;"+
+ "imm r7 -4; eq r6 r0 r7; jnz r6 L4; imm r7 0; lt r6 r0 r7; jnz r6 L6; jz r0 L7;"+
+ "load r1 sp 16; add r1 r1 r0; imm r7 1048576; gt r6 r1 r7; jnz r6 L8; store r1 sp 16; jmp L4;"+
+ "label L7; load r0 sp 0; syscall close; jnz r0 L3; load r1 sp 16; mov r0 r1; call alloc; call view; call os.success; jmp L0;"+
+ "label L8; imm r0 -75; label L6; store r0 sp 32; load r0 sp 0; syscall close; load r0 sp 32;"+
+ "label L3; call os.failure; jmp L0; label L1; call os.invalid; label L0; leave 64; ret;"
+}
+
+// Reconcile an old cursor, then retire only spare mappings. Freeing a
+// spare never touches an active payload. Clear its owner slot only after
+// munmap succeeds. Report the released mapping bytes as one LE word.
+☆ osTrimCode()ß{
+ "label os.trim; enter 32; imm r0 0; call reserve; load r3 ctx 120; imm r1 0; store r1 sp 0;"+
+ "label L1; load r0 r3 -16; jz r0 L2; load r1 r3 -8; imm r7 -32; add r0 r0 r7; sub r1 r1 r0;"+
+ "store r3 sp 8; store r1 sp 16; syscall munmap; jnz r0 L3; load r3 sp 8;"+
+ "imm r0 0; store r0 r3 -16; store r0 r3 -8; load r0 sp 0; load r1 sp 16; add r0 r0 r1; store r0 sp 0;"+
+ "label L2; load r3 r3 -32; jnz r3 L1; imm r0 8; call scratch; load r1 r0 8; load r2 sp 0; store r2 r1 0;"+
+ "call os.success; jmp L0; label L3; call os.failure; label L0; leave 32; ret;"
+}
+
+sysOperating(t ß)ß
+ §λ●<=65536
+{
+ mac←t=="darwin-arm64"
+ arm←t=="linux-arm64"
+ parts←[osResults(),osProcessCode(),osEnvCode(),osLineCode(),osStatCode(t,■),osStatCode(t,□),
+  osOnePath(arm),osTwoPaths(arm),osPathText(mac,arm),osOpenWrite(mac,arm,■),osOpenWrite(mac,arm,□),
+  osReadCode(arm,□),osReadCode(arm,■),osDirectoryCode(mac,arm),osMachineInfo(mac),osBootClock(mac),osMemoryCode(mac),osSync(mac,arm),osTrimCode(),sysProofBatch(mac),osImageCode()]
+ rows←║(ß)
+ ტ j,part ε parts ¶λrows==j{rows←Ψrows part}
+ out←ჯrows""
+ λout>65536?"":out
+}
+
+Ж osTargets{
+ ✔ osNumber("darwin-arm64","fsync")==95&&osNumber("linux-amd64","fsync")==74&&osNumber("linux-arm64","fsync")==82
+ ✔ osNumber("darwin-arm64","getrusage")==117&&osNumber("linux-amd64","getrusage")==98&&osNumber("linux-arm64","getrusage")==165
+ ✔ osNumber("linux-amd64","bootclock")==228&&osNumber("linux-arm64","bootclock")==113
+ ✔ osNumber("linux-amd64","cwd")==79&&osNumber("darwin-arm64","cwd")== -1
+ ✔ osNumber("linux-arm64","mkdir")==34&&osNumber("darwin-arm64","stat")==338
+ ✔ osNumber("unknown","stat")== -1&&osNumber("linux-amd64","bad")== -1
+}
+
+// Normalize RUSAGE_SELF.ru_maxrss to bytes. The high-water mark includes
+// code and stack. The live arena totals exclude the initial stack frame.
+// Reconcile stale cursors before sampling. Allocate the report afterwards.
+// No process addresses are returned. All five fields are 64-bit words.
+☆ osMemoryCode(mac β)ß{
+ "label os.memory; enter 192; imm r0 0; call reserve; imm r0 0; mov r1 sp; syscall getrusage; jnz r0 L4;"+
+ "load r0 sp 32; imm r7 0; lt r7 r0 r7; jnz r7 L5;"+
+ (mac?"":"imm r7 9007199254740992; ult r7 r0 r7; jz r7 L5; imm r7 1024; mul r0 r0 r7;")+
+ "store r0 sp 0; load r0 ctx 120; load r1 ctx 8; load r5 ctx 0; sub r5 r1 r5; store r5 sp 32;"+
+ "imm r2 0; imm r3 0; imm r4 0; label L1; load r5 r0 -16; jz r5 L2; load r6 r0 -8; sub r6 r6 r5;"+
+ "imm r7 32; add r6 r6 r7; add r4 r4 r6; label L2; load r5 r0 -32; jz r5 L3; sub r6 r1 r0;"+
+ "imm r7 32; add r6 r6 r7; add r2 r2 r6; imm r7 1; add r3 r3 r7; load r1 r0 -24; mov r0 r5; jmp L1;"+
+ "label L3; store r2 sp 8; store r3 sp 16; store r4 sp 24; imm r0 40; call scratch; store r0 sp 48;"+
+ "load r0 r0 8; mov r1 sp; imm r2 40; call copy; load r0 sp 48; call os.success; jmp L0;"+
+ "label L4; call os.failure; jmp L0; label L5; call os.invalid; label L0; leave 192; ret;"
+}
+
+// Linux CLOCK_BOOTTIME returns a timespec. Darwin's KERN_BOOTTIME
+// returns a timeval. Subtract from a fresh timeval in microseconds and
+// reject backward clock steps or values outside the signed ns range.
+☆ osBootClock(mac β)ß{
+ "label clock.elapsed; enter 48;"+
+ (mac?
+ "imm r0 1; store32 r0 sp 0; imm r0 21; store32 r0 sp 4; imm r0 16; store r0 sp 8; mov r0 sp; imm r1 2;"+
+ "imm r7 16; add r2 r0 r7; imm r7 8; add r3 r0 r7; imm r4 0; imm r5 0; syscall sysctl; jnz r0 L1;"+
+ "load r1 sp 8; imm r7 16; ne r1 r1 r7; jnz r1 L2; mov r0 sp; imm r7 32; add r0 r0 r7; imm r1 0; imm r2 0;"+
+ "syscall gettimeofday; imm r7 0; lt r1 r0 r7; jnz r1 L1; load r0 sp 32; load r1 sp 16; sub r0 r0 r1;"+
+ "load32 r1 sp 40; load32 r2 sp 24; sub r1 r1 r2; imm r7 1000; mul r1 r1 r7;":
+ "imm r0 7; mov r1 sp; syscall bootclock; jnz r0 L1; load r0 sp 0; load r1 sp 8;")+
+ "imm r7 9223372037; ult r2 r0 r7; jz r2 L2; imm r7 1000000000; mul r0 r0 r7; add r0 r0 r1;"+
+ "imm r7 0; lt r2 r0 r7; jnz r2 L2; call str; call os.success; jmp L0; label L1; call os.failure; jmp L0;"+
+ "label L2; call os.invalid; label L0; leave 48; ret;"
+}
+
+// Platform hostname and available processor count. Copy out of the private
+// syscall frame before returning. Linux counts the caller's affinity mask.
+☆ osMachineInfo(mac β)ß{
+ "label os.hostname; enter 464;"+
+ (mac?
+ "imm r0 1; store32 r0 sp 0; imm r0 10; store32 r0 sp 4; imm r0 256; store r0 sp 8; mov r0 sp; imm r1 2;"+
+ "imm r7 32; add r2 r0 r7; imm r7 8; add r3 r0 r7; imm r4 0; imm r5 0; syscall sysctl; jnz r0 L3;"+
+ "mov r1 sp; imm r7 32; add r1 r1 r7; imm r5 256;":
+ "mov r0 sp; syscall uname; jnz r0 L3; mov r1 sp; imm r7 65; add r1 r1 r7; imm r5 65;")+
+ "imm r2 0; label L1; eq r3 r2 r5; jnz r3 L4; add r3 r1 r2; load8 r3 r3 0; jz r3 L2;"+
+ "imm r7 1; add r2 r2 r7; jmp L1; label L2; store r1 sp 416; store r2 sp 424; mov r0 r2; call scratch;"+
+ "store r0 sp 432; load r0 r0 8; load r1 sp 416; load r2 sp 424; call copy; load r0 sp 432; call os.success; jmp L0;"+
+ "label L4; call os.invalid; jmp L0; label L3; call os.failure; label L0; leave 464; ret;"+
+ "label os.processors; enter 1024;"+
+ (mac?
+ "imm r0 6; store32 r0 sp 0; imm r0 3; store32 r0 sp 4; imm r0 4; store r0 sp 8; mov r0 sp; imm r1 2;"+
+ "imm r7 16; add r2 r0 r7; imm r7 8; add r3 r0 r7; imm r4 0; imm r5 0; syscall sysctl; jnz r0 L4; load32 r0 sp 16;":
+ "imm r0 0; imm r1 1024; mov r2 sp; syscall affinity; imm r7 0; lt r3 r0 r7; jnz r3 L4;"+
+ "imm r7 1024; gt r3 r0 r7; jnz r3 L5; mov r1 r0; mov r2 sp; imm r0 0; imm r7 1;"+
+ "label L1; jz r1 L3; load8 r3 r2 0; add r2 r2 r7; sub r1 r1 r7;"+
+ "label L2; jz r3 L1; sub r4 r3 r7; and r3 r3 r4; add r0 r0 r7; jmp L2; label L3;")+
+ "jz r0 L5; call str; call os.success; jmp L0; label L4; call os.failure; jmp L0; label L5; call os.invalid; label L0; leave 1024; ret;"
+}

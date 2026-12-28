@@ -1,0 +1,163 @@
+Ђ "certiofileproof.en"
+Ђ "certiosolver.en"
+Ђ "certproofbatchfacts.en"
+Ђ "certarenareplay.en"
+
+// Each linked routine is checked independently. A program that only
+// writes output carries neither the reader nor the solver obligations.
+☆ iyWriteFacts()ß{
+ "(declare-const io_writer W)\n"+
+ "(declare-const io_output W)\n"+
+ "(declare-const io_size W)\n"+
+ "(declare-const io_cursor W)\n"+
+ "(declare-const io_left W)\n"+
+ "(declare-const io_wrote W)\n"+
+ "(define-fun io_write_progress () Bool (=> (and\n"+
+ " (bvugt io_wrote (_ bv0 64)) (bvule io_wrote io_left)\n"+
+ " (bvult io_left (_ bv68719476736 64)) (bvsge io_cursor (_ bv0 64)))\n"+
+ " (and (bvult (bvsub io_left io_wrote) io_left)\n"+
+ "  (bvugt (bvadd io_cursor io_wrote) io_cursor)\n"+
+ "  (= (bvadd (bvadd io_cursor io_wrote) (bvsub io_left io_wrote)) (bvadd io_cursor io_left)))))\n"
+}
+
+// Prove clipping for an arbitrary available span and positive allowance.
+// Use independent words for the starting count and the final observation.
+// Substitution gives the actual span, 33554433 - used, used and used + read.
+// This also proves the bounds when a narrower request would have sufficed.
+☆ iyReadFacts()ß{
+ "(declare-const io_reader W)\n"+
+ "(declare-const io_mark W)\n"+
+ "(declare-const io_position W)\n"+
+ "(declare-const io_end W)\n"+
+ "(declare-const io_restored W)\n"+
+ "(declare-const io_reserved W)\n"+
+ "(declare-const io_buffer W)\n"+
+ "(declare-const io_used W)\n"+
+ "(declare-const io_limit W)\n"+
+ "(declare-const io_read W)\n"+
+ "(declare-const io_next W)\n"+
+ "(declare-const io_previous W)\n"+
+ "(declare-const io_buffer_end W)\n"+
+ "(declare-const io_parent W)\n"+
+ "(declare-const io_parent_end W)\n"+
+ "(declare-const io_dropped W)\n"+
+ "(declare-const io_empty W)\n"+
+ "(declare-const io_result W)\n"+
+ "(declare-const io_view W)\n"+
+ "(define-fun io_min ((a W) (b W)) W (ite (bvult a b) a b))\n"+
+ "(define-fun io_growth () W (io_min (bvadd (bvadd io_used io_used) (_ bv1 64)) (_ bv33554433 64)))\n"+
+ "(declare-const io_room W)\n"+
+ "(declare-const io_allowance W)\n"+
+ "(define-fun io_request () W (io_min (io_min io_room (_ bv65536 64)) io_allowance))\n"+
+ "(declare-const io_prior W)\n"+
+ "(define-fun io_after () W (bvadd io_prior io_read))\n"+
+ "(declare-const io_total W)\n"+
+ "(define-fun io_clip_ok () Bool (=> (bvugt io_allowance (_ bv0 64))\n"+
+ " (and (= (= io_request (_ bv0 64)) (= io_room (_ bv0 64)))\n"+
+ "  (bvule io_request io_room) (bvule io_request (_ bv65536 64))\n"+
+ "  (bvule io_request io_allowance))))\n"+
+ "(define-fun io_read_progress () Bool (and io_clip_ok\n"+
+ " (=> (bvule io_total (_ bv33554433 64))\n"+
+ "  (= (bvsgt io_total (_ bv33554432 64)) (= io_total (_ bv33554433 64))))\n"+
+ " (=> (bvule io_used (_ bv33554432 64))\n"+
+ "  (and (bvugt (bvsub (_ bv33554433 64) io_used) (_ bv0 64))\n"+
+ "   (bvugt io_growth io_used) (bvule io_growth (_ bv33554433 64))))\n"+
+ " (=> (and (bvule io_prior (_ bv33554432 64)) (bvugt io_read (_ bv0 64))\n"+
+ "           (bvule io_read (bvsub (_ bv33554433 64) io_prior)))\n"+
+ "  (and (bvugt io_after io_prior) (bvule io_after (_ bv33554433 64))))))\n"
+}
+
+☆ iySolveFacts()ß{
+ "(declare-const io_closed W)\n"+
+ "(declare-const io_unlinked W)\n"+
+ "(declare-const io_reset W)\n"+
+ "(declare-const io_script W)\n"+
+ "(declare-const io_input W)\n"+
+ "(declare-const io_input_path W)\n"+
+ "(declare-const io_reply W)\n"+
+ "(declare-const io_reply_path W)\n"+
+ "(declare-const io_script_size W)\n"+
+ "(declare-const io_script_bytes W)\n"+
+ "(declare-const io_submitted W)\n"+
+ "(declare-const io_child W)\n"+
+ "(declare-const io_status W)\n"+
+ "(declare-const io_wait W)\n"+
+ "(declare-const io_received W)\n"+
+ "(declare-const io_dup_input W)\n"+
+ "(declare-const io_dup_output W)\n"+
+ "(declare-const io_data W)\n"+
+ "(declare-const io_env W)\n"+
+ "(declare-const io_exec_rc W)\n"+
+ "(declare-const io_sidecar W)\n"+
+ "(declare-const io_exit W)\n"+
+ "(define-fun io_solver_status () Bool (and\n"+
+ " (= (= ((_ zero_extend 32) ((_ extract 31 0) io_status)) (_ bv0 64))\n"+
+ "    (= (bvand io_status (_ bv4294967295 64)) (_ bv0 64)))\n"+
+ " (=> (and (bvsgt io_child (_ bv0 64)) (= io_wait io_child))\n"+
+ "     (and (bvsgt io_wait (_ bv0 64)) (distinct io_wait (_ bv18446744073709551612 64))))\n"+
+ " (=> (and (bvsge io_input (_ bv0 64)) (bvsge io_reply (_ bv0 64)) (bvult io_input io_reply))\n"+
+ "     (and (bvsgt io_reply (_ bv0 64))\n"+
+ "      (=> (= io_reply (_ bv1 64)) (= io_input (_ bv0 64)))))))\n"
+}
+
+iyProof(arch ß,ops []Instruction,labels []AsmSymbol,index []ი)Θ
+ § certStatus(●)&&λ●.data<=4194304
+{
+ writer←certPosition(labels,index,58)
+ reader←certPosition(labels,index,41)
+ solver←certPosition(labels,index,50)
+ batch←certPosition(labels,index,99)
+ △ batch>=0&&(solver<0||certPosition(labels,index,62)<0||certPosition(labels,index,63)<0||
+   certPosition(labels,index,65)<0){→ certErr("missing solver wave dependency")}
+ △ writer<0&&reader<0&&solver<0{→Θ(■,"","")}
+ alloc←certPosition(labels,index,7)
+ reserve←certPosition(labels,index,59)
+ △ reader>=0&&(alloc<0||reserve<0||certPosition(labels,index,14)<0||certPosition(labels,index,57)<0){
+  → certErr("missing read buffer dependency")
+ }
+ △ solver>=0&&(writer<0||reader<0||certPosition(labels,index,54)<0||certPosition(labels,index,101)<0){
+  → certErr("missing solver dependency")
+ }
+ header←"; Decoded I/O transitions.\n"
+ △ alloc<0&&reserve<0{header←header+"(declare-const heap_sp W)\n(declare-const heap_ctx W)\n"}
+ errors←""
+ △ writer>=0{
+  w←iyWriter(arch,ops,writer)
+  △ w.error!=""{→ certErr(w.error)}
+  e←hrFaults(w)
+  △ e==""{→ certErr("empty write observations")}
+  header←header+iyWriteFacts()+"(define-fun io_write_bad () Bool (or "+e+" (not io_write_progress)))\n"
+  errors←errors+" io_write_bad"
+ }
+ △ reader>=0{
+  r←iyReader(arch,ops,reader)
+  △ r.error!=""{→ certErr(r.error)}
+  e←hrFaults(r)
+  △ e==""{→ certErr("empty read observations")}
+  header←header+iyReadFacts()+"(define-fun io_read_bad () Bool (or "+e+" (not io_read_progress)))\n"
+  errors←errors+" io_read_bad"
+ }
+ △ solver>=0{
+  child←iySolver(arch,ops,solver)
+  △ child.error!=""{→ certErr(child.error)}
+  e←hrFaults(child)
+  △ e==""{→ certErr("empty solver observations")}
+  header←header+iySolveFacts()+"(define-fun io_solve_bad () Bool (or "+e+" (not io_solver_status)))\n"
+  errors←errors+" io_solve_bad"
+ }
+ △ batch>=0{
+  jobs←ibProof(arch,ops,batch)
+  △¬jobs.ok{→ jobs}
+  header←header+jobs.data
+  errors←errors+" io_batch_bad"
+ }
+ files←izProof(arch,ops,labels,index)
+ △¬files.ok{→ files}
+ △λfiles.data>0{
+  header←header+files.data
+  errors←errors+" io_file_bad"
+ }
+ script←header+"(define-fun io_bad () Bool (or false"+errors+"))"
+ △ errors==""||λscript==0||λscript>4194304{→ certErr("invalid I/O challenge")}
+ Θ(■,script,"")
+}

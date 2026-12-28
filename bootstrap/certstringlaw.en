@@ -1,0 +1,111 @@
+// Copy the payload in whole words and then a final byte tail. Select any
+// observed byte independently of the lengths or their alignment.
+CRTransfer{რ,written,observed}
+○ crTransfer(n,watch)CRTransfer
+ † 0<=n&&n<=2147483647&&0<=watch&&watch<=n
+ §●.read==n&&●.written==n
+ §●.observed==(watch<n?watch:-1)
+{
+ read←0
+ write←0
+ left←n
+ observed← -1
+ ტ left>0
+  ¶ 0<=left&&left<=n&&read==n-left&&write==read
+  ¶ observed==(watch<read?watch:-1)
+  ▼ left{
+  width←left>=8?8:1
+  △ write<=watch&&watch<write+width{observed←read+(watch-write)}
+  read←read+width
+  write←write+width
+  left←left-width
+ }
+ CRTransfer(რ,write,observed)
+}
+
+○ crConcatAt(a ß,β ß,k)
+ †λa+λβ<=2147483647&&0<=k&&k<λa+λβ
+ §●==(k<λa?a[k]:β[k-λa])
+{
+ △λa==0{→β[k]}
+ △λβ==0{→ a[k]}
+ △ k<λa{
+  first←crTransfer(λa,k)
+  → a[first.observed]
+ }
+ last←crTransfer(λβ,k-λa)
+ β[last.observed]
+}
+
+☆ crSpaceByte(x)β{x==9||x==32}
+CRTrim{first,past}
+○ crTrimBounds(text ß)CRTrim
+ § 0<=●.first&&●.first<=●.past&&●.past<=λtext
+ §∀j 0●.first crSpaceByte(text[j])
+ §∀j●.pastλtext crSpaceByte(text[j])
+ §●.first==●.past||¬crSpaceByte(text[●.first])&&¬crSpaceByte(text[●.past-1])
+{
+ lo←0
+ hi←λtext
+ ტ lo<hi&&crSpaceByte(text[lo])
+  ¶ 0<=lo&&lo<=hi&&∀k 0 lo crSpaceByte(text[k])
+  ▼ hi-lo{lo←lo+1}
+ ტ lo<hi&&crSpaceByte(text[hi-1])
+  ¶ lo<=hi&&hi<=λtext&&∀k hiλtext crSpaceByte(text[k])
+  ▼ hi-lo{hi←hi-1}
+ CRTrim(lo,hi)
+}
+
+○ crLowerAt(text ß,k)
+ † 0<=k&&k<λtext
+ §●==(65<=text[k]&&text[k]<=90?text[k]+32:text[k])
+ § 0<=●&&●<256
+{
+ input←text[k]
+ delta←input-65
+ △ 0<=delta&&delta<26{→ input+32}
+ input
+}
+
+Ж crBytes{
+ ✔ crTransfer(9,8).observed==8&&crTransfer(0,0).observed== -1
+ ✔ crConcatAt("a","b",1)==98&&crConcatAt("","c",0)==99
+ ✔ crTrimBounds(" \t x\t\t").first==3&&crTrimBounds(" \t x\t\t").past==4
+ ✔ crTrimBounds("\t ").first==2&&crTrimBounds("\n").past==1
+ ✔ crLowerAt("A",0)==97&&crLowerAt("\xff",0)==255
+}
+
+☆ cfreshReplay()ß{
+ "; Byte creation, packed lengths and retained payload alignment.\n"+
+ "(declare-const made_n W)\n"+
+ "(declare-const made_m W)\n"+
+ "(declare-const made_lo W)\n"+
+ "(declare-const made_hi W)\n"+
+ "(define-fun made_limit () W (_ bv2147483647 64))\n"+
+ "(define-fun made_lengths () Bool (and (bvule made_n made_limit) (bvule made_m made_limit)))\n"+
+ "(define-fun made_fit () Bool (= (bvule made_n (bvsub made_limit made_m))\n"+
+ " (or (= made_n (_ bv0 64)) (= made_m (_ bv0 64)) (not (bvsgt (bvadd made_n made_m) made_limit)))))\n"+
+ "(define-fun made_slice () Bool (=\n"+
+ " (and (not (bvult made_n made_hi)) (not (bvult made_hi made_lo)))\n"+
+ " (and (bvsge made_lo (_ bv0 64)) (bvsle made_lo made_hi) (bvsle made_hi made_n))))\n"+
+ "(define-fun made_raw () W (bvand made_lo (_ bv255 64)))\n"+
+ "(define-fun made_case () Bool (= (bvult (bvsub made_raw (_ bv65 64)) (_ bv26 64))\n"+
+ " (and (bvuge made_raw (_ bv65 64)) (bvule made_raw (_ bv90 64)))))\n"+
+ "(define-fun made_byte () Bool (= (bvult made_lo (_ bv256 64))\n"+
+ " (and (bvsge made_lo (_ bv0 64)) (bvsle made_lo (_ bv255 64)))))\n"+
+ "(define-fun made_space () W (bvand (bvadd made_n (_ bv31 64)) (bvnot (_ bv7 64))))\n"+
+ "(define-fun made_aligned () Bool (and\n"+
+ " (bvule made_n (bvsub made_space (_ bv24 64))) (bvule made_space (_ bv2147483672 64))\n"+
+ " (= made_space (bvadd (_ bv24 64) (bvand (bvadd made_n (_ bv7 64)) (bvnot (_ bv7 64)))))))\n"+
+ "(define-fun made_little () Bool (and\n"+
+ " (= ((_ extract 7 0) made_lo) ((_ extract 7 0) (bvashr made_lo (_ bv0 64))))\n"+
+ " (= ((_ extract 15 8) made_lo) ((_ extract 7 0) (bvashr made_lo (_ bv8 64))))\n"+
+ " (= ((_ extract 23 16) made_lo) ((_ extract 7 0) (bvashr made_lo (_ bv16 64))))\n"+
+ " (= ((_ extract 31 24) made_lo) ((_ extract 7 0) (bvashr made_lo (_ bv24 64))))\n"+
+ " (= ((_ extract 39 32) made_lo) ((_ extract 7 0) (bvashr made_lo (_ bv32 64))))\n"+
+ " (= ((_ extract 47 40) made_lo) ((_ extract 7 0) (bvashr made_lo (_ bv40 64))))\n"+
+ " (= ((_ extract 55 48) made_lo) ((_ extract 7 0) (bvashr made_lo (_ bv48 64))))\n"+
+ " (= ((_ extract 63 56) made_lo) ((_ extract 7 0) (bvashr made_lo (_ bv56 64))))))\n"+
+ "(define-fun made_bad () Bool (or (not made_byte) (not made_case) (not made_little)\n"+
+ " (and made_lengths (not (and made_fit made_slice made_aligned)))))"
+}

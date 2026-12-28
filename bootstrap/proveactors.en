@@ -1,0 +1,84 @@
+Ђ "provecollections.en"
+
+// The runtime owns scheduling. A report describes either a rejected/failed
+// run with the original state or a sequence of whole mailbox epochs. Model
+// possible resource failure, not a promise that a particular schedule wins.
+☆ vcFieldAt(rec,ი,x ß)ß{vcOne(vcSelector(rec,ი),x)}
+
+vcInitialMail(rec,queue ß,n ß)ß
+ §λ●<=1048576
+{
+ msg←vcTwo("select",vcOne("vdata",queue),"mi")
+ dest←vcFieldAt(rec,0,msg)
+ from←vcFieldAt(rec,1,msg)
+ valid←vcAnd(vcRange(dest,n),vcEqual(from,"(- 1)"))
+ body←vcImplies(vcRange("mi",vcOne("vlen",queue)),valid)
+ term←vcTwo("forall","((mi Int))",body)
+ λterm>1048576?"":term
+}
+
+vcActorReport(tree Syntax,state VCState,values []VCSlot,at)VCState
+ § vcValued(●)
+{
+ rec←vcRecordID(tree,"ActorReport")
+ mail←vcRecordID(tree,"Mail")
+ △ rec<0||mail<0||λvalues!=6{→ vcFault(state,at,"invalid actors ABI")}
+ initial←values[0].value
+ n←vcOne("vlen",initial)
+ inbox←values[1].value
+ queued←vcOne("vlen",inbox)
+ workers←values[2].value
+ capacity←values[3].value
+ limit←values[4].value
+ z←vcFresh(tree,state,"ActorReport",at)
+ r←z.value
+ status←vcFieldAt(rec,0,r)
+ lanes←vcFieldAt(rec,1,r)
+ rounds←vcFieldAt(rec,2,r)
+ delivered←vcFieldAt(rec,3,r)
+ sent←vcFieldAt(rec,4,r)
+ dropped←vcFieldAt(rec,5,r)
+ restarts←vcFieldAt(rec,6,r)
+ pending←vcFieldAt(rec,7,r)
+ states←vcFieldAt(rec,8,r)
+ z←vcAssume(z,vcThree("<=","0",status,"4"))
+ shape←vcAnd(vcThree("<=","1",n,"1048576"),vcThree("<=","1",workers,"64"))
+ limits←vcAnd(vcThree("<=","1",capacity,"1048576"),vcThree("<=","1",limit,"1000000"))
+ config←vcThree("and",shape,limits,vcTwo("<=",queued,capacity))
+ valid←vcInitialMail(mail,inbox,n)
+ △λvalid==0{→ vcFault(z,at,"missing initial envelope constraints")}
+ z←vcAssume(z,vcEqual(vcEqual(status,"1"),vcNot(vcAnd(config,valid))))
+ failed←vcTwo("or",vcEqual(status,"1"),vcEqual(status,"4"))
+ z←vcBranch(z,failed)
+ z←vcAssume(z,vcThree("=","0",lanes,rounds))
+ z←vcAssume(z,vcThree("=","0",delivered,sent))
+ z←vcAssume(z,vcThree("=","0",dropped,restarts))
+ z←vcAssume(z,vcEqual(pending,queued))
+ z.path←state.path
+ z←vcBranch(z,vcNot(failed))
+ z←vcAssume(z,vcEqual(lanes,workers))
+ z←vcAssume(z,vcThree("<=","0",rounds,limit))
+ z←vcAssume(z,vcEqual(vcEqual(rounds,"0"),vcEqual(queued,"0")))
+ z←vcAssume(z,vcTwo("<=","0",dropped))
+ z←vcAssume(z,vcThree("<=","0",restarts,delivered))
+ z←vcAssume(z,vcThree("<=","0",sent,vcTwo("*","8",delivered)))
+ z←vcAssume(z,vcThree("<=","0",pending,vcTwo("*","8",capacity)))
+ consumed←vcTwo("+",delivered,dropped)
+ z←vcAssume(z,vcTwo("<=",consumed,vcTwo("*",rounds,capacity)))
+ z←vcAssume(z,vcEqual(vcTwo("+",queued,sent),vcTwo("+",consumed,pending)))
+ z←vcAssume(z,vcEqual(vcEqual(status,"0"),vcEqual(pending,"0")))
+ stopped←vcAnd(vcThree("<=","1",pending,capacity),vcEqual(rounds,limit))
+ z←vcAssume(z,vcImplies(vcEqual(status,"2"),stopped))
+ z←vcAssume(z,vcImplies(vcEqual(status,"3"),vcTwo(">",pending,capacity)))
+ z.path←state.path
+ // Element-wise failure rollback avoids whole-array equality on lambdas.
+ before←vcTwo("select",vcOne("vdata",initial),"ai")
+ after←vcTwo("select",vcOne("vdata",states),"ai")
+ data←vcTwo("lambda","((ai Int))",vcIf(failed,before,after))
+ fields←║(ß)
+ ტ λfields<8 ¶λfields<=8 ▼ 8-λfields{fields←Ψfields vcFieldAt(rec,λfields,r)}
+ fields←Ψfields vcTwo("mkVec",n,data)
+ body←ჯfields" "
+ △λbody==0{→ vcFault(z,at,"invalid actor summary")}
+ vcDef(z,vcRecord(rec),vcOne(vcConstructor(rec),body))
+}

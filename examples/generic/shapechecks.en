@@ -1,0 +1,25 @@
+☆ shapeCommand(actionß,sourceß)[]ß{ΨΨ║(ß)action source}
+shapeFailure(whyß,sourceß)§ ●==1{★why
+★source
+1}
+►()§ ●==0||●==1{cc←გ1
+△ cc==""{→ shapeFailure("expected a compiler path","")}
+ტი,file ε["examples/generic/shapes.en","examples/refined/elements.en"]{run←ცcc shapeCommand("run",file)
+△¬run.ok||run.data!=["42\n4\n0\n","7\n7\n6\n5\n"][ი]{→ shapeFailure("incorrect shape program",file)}
+}
+ტი,src ε["Γ[N:ი] ☆ dimension(){N}►()§ ●==0{★(dimension::[0]()+dimension::[0x10000]())}","Γ[N:ი] ☆ make(x)[N×2]ი{[x;N×2]}►()§ ●==0{★(make::[2+1](4)[5])}","Γ[T,N:ი] Row{x [N]T}Γ[N:ი] ☆ hold(x Row::[ß,N])ß{x.x[0]}►()§ ●==0{★(hold::[2](Row::[ß,8%3]([\"ok\",\"hi\"])))}","Γ[T] ☆ first(x T)T{x}►()§ ●==0{★(first::[[1+1]ი]([3,7])[1])}","Key{N}Γ[N:ი] ☆ f(x Key){x.N+N}►()§ ●==0{★(f::[2](Key(40)))}","Γ[N:ი] ☆ f()ß{\"N\"}►()§ ●==0{★(f::[3]())}","√ Safe(xი)←x>=0;○ first(rows,cols,xs [][]Safe[rows][cols])Safe† rows>0&&cols>0§●==xs[0][0]{xs[0][0]}►()§●==0{★first(1,1,Ψ║([]ი)Ψ║(ი)2)}"]{out←ცcc shapeCommand("-e",src)
+△¬out.ok||out.data!=["65536\n","4\n","ok\n","7\n","42\n","N\n","2\n"][ი]{→ shapeFailure("failed value specialization",src)}
+}
+ტ dim ε["-1","65537","0x10001","65536+1","0-1","65536*65536","3/0","2%0","true","i","x","λ\"abc\"","2<<1","(1+2","1,2"]{△ λdim>64{→1}
+src←"Γ[N:ი] ☆ size(){N}►()§ ●==0{x←1;★(size::["+dim+"]())}"
+△ ც(cc,shapeCommand("-e",src)).ok{→ shapeFailure("accepted invalid dimension",src)}
+}
+ტ src ε["Γ[T] ☆ id(x T)T{x}►()§ ●==0{★(id::[3](1))}","Γ[N:ი] ☆ bad(x N){0}►()§ ●==0{★(bad::[2](0))}","Γ[N:ი] ☆ shadow(N){N}►()§ ●==0{★(shadow::[2](7))}","Γ[N:ი] ○ shadow()§ ●==N{N←7;N}►()§ ●==0{★(shadow::[2]())}","Γ[N:ი]☆ bad()[N]ი{[0;N]}►()§●==0{bad::[0]();0}","Γ[N:ი]☆ bad()[N+1]ი{[0;N+1]}►()§●==0{bad::[65536]();0}","Γ[N:ი]ე Block{Nothing;Bytes([N]ი)}►()§●==0{Bytes::[3]([1,2]);0}","√ P(xი)←x>0;☆ bad(xs []P){0}►()§●==0{0}","√ P(x []P)←■;►()§●==0{0}","√ P(xი)←x>0;bad(xs []P,__refineIndex_0)§●==0{0}►()§●==0{0}","bad(xs []ი[1][1])§●==0{0}►()§●==0{0}","√ P(xი)←x>0;○ direct(xs []P)§●==0{0}Ж wrong{✔ direct(Ψ║(ი)-1)==0}►()§●==0{0}"]{△ ც(cc,shapeCommand("-e",src)).ok{→ shapeFailure("accepted malformed value or unchecked alias",src)}
+}
+ტ file ε["examples/generic/rejected/array.bad","examples/generic/rejected/nominal.bad","examples/refined/rejected/field.bad"]{△ ც(cc,shapeCommand("smt",file)).ok{→ shapeFailure("expected type rejection",file)}
+}
+ტ file ε["examples/generic/rejected/shape.bad","examples/generic/rejected/index.bad","examples/refined/rejected/element.bad","examples/refined/rejected/elementoutput.bad","examples/refined/rejected/ragged.bad","examples/refined/rejected/nested.bad","examples/refined/rejected/emptyaxis.bad"]{plan←ცcc shapeCommand("smt",file)
+△¬plan.ok||φplan.data"check-sat"<0||ც(cc,shapeCommand("verify",file)).ok{→ shapeFailure("expected a proof rejection",file);}
+}
+★"ok: fixed and dependent shapes, bounded arithmetic, nominal identity, element domains and seven proof failures"
+}

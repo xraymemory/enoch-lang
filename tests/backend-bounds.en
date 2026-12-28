@@ -1,0 +1,41 @@
+☆ allIn(lo,hi,x)β{∀(k,lo,hi,k!=x)}
+☆ anyIn(lo,hi,x)β{Э(k,lo,hi,k==x)}
+☆ both(lo,hi,x)β{∀(k,lo,hi,k!=x)||Э(k,lo,hi,k==x)}
+☆ everyPositive(v []ი)β{∀(k,0,λ(v),v[k]>0)}
+☆ nonzero(x)β{x!=0}
+☆ anyPositive(v []ი)β{Э(k,0,λ(v),nonzero(v[k])&&v[k]>0)}
+☆ nested(v []ი)β{∀(k,0,λ(v),Э(j,0,k+1,v[j]==v[k]))}
+☆ choose(switch β,x)β{switch?∀(k,1,x,k>0):Э(k,0,x,k==x-1)}
+☆ testArg(a β,β β)β{a&&β}
+☆ operands(x,y)β{testArg(x>0,∀(j,0,y,j<x))}
+☆ wordMatches(words []ß,needle ß)β{Э(k,0,λ(words),words[k]==needle)}
+☆ bounds(lo,hi,x)β{∀(k,Э(j,0,lo,j==x)?lo:0,Э(j,0,hi,j==x)?hi:0,k<hi)}
+
+ordinary(v []ი) § ●==0{
+ ტ value ε v{★(Э(k,0,λ(v),v[k]==value))}
+ 0
+}
+
+►() § ●==0{
+ values←Ψ(Ψ(║(ი),3),4)
+ ★(everyPositive(values))
+ ★(anyPositive(values))
+ ★(nested(values))
+ ordinary(values)
+ ★(both(-3,8,5))
+ ★(choose(□,1))
+ ★(operands(5,4))
+ ★(wordMatches(Ψ(║(ß),"x"),"x"))
+ ★(bounds(0,3,2))
+ 0
+}
+
+Ж boundedQueries{
+ ✔ allIn(7,2,5)&&¬anyIn(2,2,2)
+ ✔ allIn(-3,7,7)&&anyIn(-3,7,-1)
+ ✔ anyIn(-9223372036854775808,-9223372036854775807,-9223372036854775808)
+ ✔ allIn(9223372036854775806,9223372036854775807,9223372036854775807)
+ ✔ ¬everyPositive(Ψ(║(ი),0))&&everyPositive(║(ი))
+ ✔ nested(Ψ(Ψ(║(ი),3),2))
+ ✔ ¬operands(2,3)&&¬wordMatches(║(ß),"x")
+}

@@ -1,0 +1,117 @@
+Ђ "certmark.en"
+
+// At a rewind, the only new reference permitted in an outer slot is the
+// one string protected by a verified retain packet. Recheck this on the
+// source, separately from lowering. Field and element updates rule it out.
+cgSafeCarry(t Syntax,bindings []ი,types []ß,live []ი,id,depth,allow)β
+ † 0<=depth&&depth<=1024
+ § ¬●||depth>0&&0<=id&&id<λ(t.nodes)
+ ▼ depth
+{
+ △ depth==0||id<0||id>=λ(t.nodes){→ □}
+ n←t.nodes[id]
+ △ n.kind=="yield"||n.kind=="unary"&&(n.text=="async"||n.text=="await"){→ □}
+ △ n.kind=="assign"{
+  lhs←checkArg(n,0)
+  slot←certIndex(bindings,lhs)
+  △ slot<0||checkNode(t,lhs).kind!="id"{→ □}
+  typ←checkData(types,lhs)
+  △ ¬certScalarType(typ)&&Э(j,0,λ(live),live[j]==slot)&&¬(slot==allow&&typ=="s"){→ □}
+ }
+ ტ j,child ε n.args{
+  △ (n.kind!="for"&&n.kind!="each"||j!=1)&&¬cgSafeCarry(t,bindings,types,live,child,depth-1,allow){→ □}
+ }
+ ■
+}
+
+cgNoEscape(t Syntax,bindings []ი,types []ß,live []ი,id,depth)β
+ † 0<=depth&&depth<=1024
+ § ¬●||depth>0&&0<=id&&id<λ(t.nodes)
+{cgSafeCarry(t,bindings,types,live,id,depth,-1)}
+
+cgMarkCut(turns []CertTurn,head)
+ § ●>= -1
+{
+ ტ turn ε turns{△ turn.head==head&&turn.cut>=0{→ turn.cut}}
+ -1
+}
+
+cgActiveRegions(t Syntax,bindings []ი,types []ß,marks []CertMark,turns []CertTurn,cuts []CertCut,ops []Instruction)β
+ § ¬●||λ(marks)==0||λ(t.nodes)>0
+{
+ △ λ(marks)>0&&λ(t.nodes)==0{→ □}
+ ტ mark ε marks{
+  k←cgMarkCut(turns,mark.head)
+  △ k<0||k>=λ(cuts)||λ(t.nodes)==0{→ □}
+  cut←cuts[k]
+  id←(cut.label-1000000)/32
+  △ cgoActivation(t,bindings,checkNode(t,id))>=0{→ □}
+  △ certLabelFor(id)!=cut.label||checkNode(t,id).kind!="for"&&checkNode(t,id).kind!="each"||
+   ¬cgSafeCarry(t,bindings,types,cut.slots,id,1024,cmSurvivor(t,ops,mark)){→ □}
+ }
+ ■
+}
+
+cgRegions(t Syntax,bindings []ი,types []ß,marks []CertMark,turns []CertTurn,cuts []CertCut)β
+ § ¬●||λ(marks)==0||λ(t.nodes)>0
+{cgActiveRegions(t,bindings,types,marks,turns,cuts,║(Instruction))}
+
+☆ cgKeepWord(live []ი,position)β{
+ position>=32&&Э(j,0,λ(live),live[j]==position-32)
+}
+
+// Every word outside the lexical relation loses its symbolic meaning.
+// No later instruction may read a transient address from this iteration.
+○ cgPrune(old []ß,live []ი)[]ß
+ § λ(●)==λ(old)
+ § ∀(ი,0,λ(old),●[ი]==(cgKeepWord(live,ი)?old[ი]:""))
+{
+ words←║(ß)
+ ტ j,value ε old
+  ¶ λ(words)==j
+  ¶ ∀(ი,0,j,words[ი]==(cgKeepWord(live,ი)?old[ი]:"")){
+  keep←j>=32&&Э(k,0,λ(live),live[k]==j-32)
+  words←Ψ(words,keep?value:"")
+ }
+ words
+}
+
+// Erase even unused machine temporaries at a rewind. Only previously
+// live lexical slots may supply a reference on a subsequent path.
+cgDiscard(st CertState,mark CertMark,pc,turns []CertTurn,cuts []CertCut)CertState
+ † certLive(st)
+ § certLive(●)
+{
+ z←cmClear(st,mark.word)
+ △ z.error!=""||pc==mark.head-2{→ z}
+ k←cgMarkCut(turns,mark.head)
+ △ k<0||k>=λ(cuts){→ certFault(z,"missing region boundary")}
+ z.words←cgPrune(z.words,cuts[k].slots)
+ z
+}
+
+cgForget(st CertState,slot,pc,marks []CertMark,turns []CertTurn,cuts []CertCut)CertState
+ † certLive(st)
+ § certLive(●)
+{
+ △ st.error!=""{→ st}
+ ტ mark ε marks{
+  △ cmSite(mark,pc)&&slot==mark.word{→ cgDiscard(st,mark,pc,turns,cuts)}
+ }
+ certFault(st,"unexpected arena rewind")
+}
+
+Ж cgPruneWords{
+ words←ძ(39,║(ი),║(ß),"active")
+ live←frontTwo(0,3)
+ out←cgPrune(words,live)
+ ✔ λ(out)==39&&out[32]=="active"&&out[35]=="active"&&out[33]==""&&out[6]==""
+ t←bootParse("Ξ values()§●==2{↓ 2}☆ id(x){x}"+
+  "►()§●==0{p←◇ id(2);x←◆ p;ტ vε values(){x←v}0}")
+ ✔ t.ok
+ ტ j,n ε t.nodes{
+  △ n.kind=="yield"||n.kind=="unary"&&(n.text=="async"||n.text=="await"){
+   ✔ ¬cgSafeCarry(t,║(ი),║(ß),║(ი),j,10,-1)
+  }
+ }
+}

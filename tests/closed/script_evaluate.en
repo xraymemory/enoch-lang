@@ -1,0 +1,117 @@
+// Exercise the direct script evaluator on a separately checked syntax
+// tree. Ordinary test evaluation has no OS or argument environment.
+Ж tcDirectScriptStatus{
+ ტ ი,n ε [-9223372036854775808,-1025,-256,-255,-1,0,1,7,255,256,519,9223372036854775807]{
+  ✔ scriptExit(n)==[0,255,0,1,255,0,1,7,255,0,7,255][ი]
+ }
+ ✔ scriptShape(scriptInvalid(""))&&scriptInvalid("").error=="script evaluation failed"
+ ✔ scriptShape(ScriptValue(□,1,"","bad"))&&¬scriptShape(ScriptValue(□,0,"","bad"))
+ ✔¬scriptShape(ScriptValue(□,1,"leak","bad"))&&¬scriptShape(ScriptValue(□,1,"",""))
+ ✔ scriptShape(ScriptValue(■,255,"data",""))&&¬scriptShape(ScriptValue(■,256,"data",""))
+ ✔¬scriptShape(ScriptValue(■,-1,"",""))&&¬scriptShape(ScriptValue(■,0,"","bad"))
+ ✔ scriptProblem("")=="script evaluation failed"&&scriptProblem("temporary")=="temporary"
+ reason←"unexpected simulated request at byte 17"
+ why←scriptProblem(reason)
+ ✔აwhy"external operation unavailable in direct interpretation"&&φwhy"at byte 17">0
+ long←reason+ჯძ256║(ი)║(ß)"x"""
+ ✔ scriptProblem(long)==long
+ ტ name ε ["interpret","-i"]{
+  cmd←Command(name,"body","","",■,"")
+  ✔ driverTree(cmd)&&driverCommand(cmd)&&¬driverBuild(cmd)&&¬driverExec(cmd)
+  cmd.dest←"app"
+  ✔¬driverCommand(cmd)
+  cmd.dest←""
+  cmd.arch←"linux-amd64"
+  ✔¬driverCommand(cmd)
+ }
+}
+
+Ж tcDirectScriptDisplay{
+ events←║(ReduceValue)
+ ტ x ε [reduceInt(-8),reduceString("a\x00b"),reduceString(""),reduceBool(■),reduceBool(□),
+  reduceString("end\n"),reduceFloat(-0.0),reduceFloat(1.25)]{
+  ✔ scriptPrintable(x)
+  events←Ψevents x
+ }
+ out←scriptText(events)
+ ✔ out.ok&&out.data=="-8\na\x00b\n\ntrue\nfalse\nend\n\n-0\n1.25\n"
+ v←reduceBool(■)
+ v.word←2
+ ტ x ε [v,reduceEmpty(),reduceGroup(4,║(ი))]{
+  ✔¬scriptPrintable(x)
+  fail←scriptText(Ψevents x)
+  ✔¬fail.ok&&fail.error=="unprintable script result"&&fail.data==""
+ }
+ block←ჯძ1024║(ი)║(ß)"x"""
+ chunk←ჯძ1024║(ი)║(ß)block""
+ ✔λchunk==1048576
+ // A final LF still consumes one byte of the 32 MiB capacity.
+ fail←scriptText(Я[reduceString(chunk);32])
+ ✔ fail.error=="script output exceeds 32 MiB"&&¬fail.ok&&λfail.data==0
+}
+
+Ж tcDirectScriptArguments{
+ source←"►()§●== -249{★ღ();★გ0;★გ1;★გ3;"+
+  "★ჯჟ()\"|\";-249}"
+ t←bootParse(source)
+ c←bootCheck(t)
+ ✔ t.ok&&c.ok
+ empty←scriptEvaluate(t,c,║(ß))
+ ✔ empty.ok&&empty.status==7&&empty.output=="0\n\n\n\n\n"
+ args←ΨΨ║(ß)"a b""--exact"
+ result1←scriptEvaluate(t,c,args)
+ ✔ result1.ok&&result1.status==7&&result1.output=="2\n\na b\n\na b|--exact\n"
+ ✔ scriptEvaluate(t,checkRejected("bad"),args).error=="unchecked script"
+ missing←bootParse("☆ helper(n){n+1}")
+ ✔ scriptEvaluate(missing,bootCheck(missing),args).error=="script needs ►()ი"
+ one←bootParse("►()§●==1♪■{★■;1}")
+ accepted←scriptEvaluate(one,bootCheck(one),║(ß))
+ ✔ accepted.ok&&accepted.status==1&&accepted.output=="true\n"
+}
+
+Ж tcDirectScriptDelayedOutput{
+ ტ body ε ["რ\"absent\"","ც\"absent\"║(ß)","ზ\"invalid\"",
+  "ს\"absent\"\"x\"384","█\"os.pid\"\"\"\"\"0","µ()","…1"]{
+  source←"►()§●==0{★\"first\";"+body+";0}"
+  t←bootParse(source)
+  c←bootCheck(t)
+  ✔ t.ok&&c.ok
+  result1←scriptEvaluate(t,c,║(ß))
+  ✔ scriptShape(result1)&&¬result1.ok&&result1.status==1&&result1.output==""
+  ✔აresult1.error"external operation unavailable in direct interpretation"&&φresult1.error" at byte ">0
+ }
+ ტ code ε ["►()§●==0{★1;✔□;0}","►()§●==7{★1;0}",
+  "►()§●==0♪ 1♪□{★1;★■;0}"]{
+  t←bootParse(code)
+  c←bootCheck(t)
+  ✔ t.ok&&c.ok
+  failed←scriptEvaluate(t,c,║(ß))
+  ✔¬failed.ok&&failed.output==""&&failed.error!=""
+ }
+}
+
+// Exercise the final shape checks in isolation. The mutations are made
+// after validating a separate source tree, so they cannot affect the gate.
+Ж tcDirectScriptDamagedResults{
+ t←bootParse("►()§●==1{1}")
+ c←bootCheck(t)
+ ✔ c.ok
+ altered←t
+ ტ j,n ε t.nodes{
+  △ n.kind=="i"&&n.text=="1"{altered.nodes←Δaltered.nodes j Node("b","true",n.at,║(ი))}
+ }
+ wrong←scriptEvaluate(altered,c,║(ß))
+ ✔¬wrong.ok&&wrong.output==""&&wrong.error=="incomplete script evaluation"
+ u←bootParse("►()§●==0{★7;★λ[1];0}")
+ checked←bootCheck(u)
+ ✔ checked.ok&&scriptEvaluate(u,checked,║(ß)).output=="7\n1\n"
+ damaged←u
+ ტ j,n ε u.nodes{
+  △ n.kind=="call"&&n.text=="print"&&checkChild(u,n,0).kind=="call"{
+   container←checkArg(checkChild(u,n,0),0)
+   damaged.nodes←Δdamaged.nodes j Node("call","print",n.at,frontOne(container))
+  }
+ }
+ rejected←scriptEvaluate(damaged,checked,║(ß))
+ ✔ rejected.error=="unprintable script result"&&rejected.output==""
+}

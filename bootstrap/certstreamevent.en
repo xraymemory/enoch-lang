@@ -1,0 +1,55 @@
+Ђ "certcall.en"
+Ђ "certcollection.en"
+
+☆ cqFits(typ ß,value CertWord)β{
+ certWordType(typ)&&certAccepts(value,certLayoutOf(typ))&&certArgument(value.term)
+}
+
+// This one event represents an entire pure traversal. Static callback
+// identity and actual frame operands are checked by the decoded loop
+// recognizer. The comparison quantifies over all common results and
+// success statuses. The empty-input fold must return its actual seed.
+cqObserve(t Syntax,st CertState,id,p CQStream,source ß,second ß,machine β)CertState
+ § certExprState(●)
+ § certFailed(●)||λ●.events==λst.events+1
+{
+ △ st.error!=""{→ st}
+ at←λst.events
+ x←certWord(source)
+ typ←checkData(st.annotations,p.source)
+ resultType←checkData(st.annotations,id)
+ △ id<0||id>=λt.nodes||at>=8192||p.mode<1||p.mode>7||¬certWordType(resultType)||
+  ¬cqFits(typ,x)||(p.range?typ!="i":¬certExtent(typ)){→ certFault(st,"invalid callback source")}
+ z←st
+ size←x.term
+ △ p.range{
+  ok←machine?vcTwo("bvult",x.term,certBV(2147483648)):
+   vcAnd(vcTwo("bvsge",x.term,certBV(0)),vcTwo("bvsle",x.term,certBV(2147483647)))
+  z←certPath(z,vcAnd(st.path,ok))
+  △ z.error!=""{→ z}
+ }▽{size←certLengthOf(x)}
+ args←Ψ║(ß)source
+ seed←certBV(p.mode==7?1:0)
+ △ cqSeeded(p.mode)||p.mode==5{
+  other←certWord(second)
+  secondType←checkData(st.annotations,p.second)
+  △¬cqFits(secondType,other){→ certFault(z,"invalid callback second input")}
+  args←Ψargs second
+  △ p.mode==5{
+   △¬certExtent(secondType){→ certFault(z,"invalid zip operand")}
+   limit←certLengthOf(other)
+   keep←machine?vcTwo("bvsge",limit,size):vcTwo("bvule",size,limit)
+   size←vcIf(keep,size,limit)
+  }▽{seed←other.term}
+ }
+ △ size==""||seed==""{→ certFault(z,"missing callback length or seed")}
+ empty←certZero(size)
+ when←z.path
+ z←certPath(z,vcAnd(when,vcTwo("or",empty,certCallSuccess(at))))
+ △ z.error!=""{→ z}
+ word←certCallValue(at)
+ △ cqFolds(p.mode){word←vcIf(empty,seed,word)}
+ out←certWith(z,certTypedWord(resultType,word))
+ out.events←Ψst.events CertEvent(cqEvent(id),when,args)
+ out
+}

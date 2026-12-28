@@ -1,0 +1,63 @@
+Ђ "std/platform/big"
+
+// Bounded independent oracle. Every native arithmetic operand is small
+// enough that even the product is representable without signed wraparound.
+○ arithmeticCopies(c,n)ß
+ † 0<=c&&c<=255&&0<=n&&n<=8192
+ § λ(●)==n&&∀(j,0,n,●[j]==c)
+ ▼ n
+{
+ △ n==0{→ ""}
+ △ n==1{→ ბ(c)}
+ half←arithmeticCopies(c,n/2)
+ n%2==0?half+half:half+half+ბ(c)
+}
+
+arithmeticMismatch(op ß,x ß,y ß)
+ § ●==1
+{★(op);★(x);★(y);1}
+
+►() § ●==0||●==1{
+ ტ ი,unused ε ↑(512){
+  a←(781731721×ი+233771)%2000000001-1000000000
+  β←(164327×ი+37)%1000003-500000
+  x←ς(a)
+  y←ς(β)
+  △ bigAdd(x,y).data!=ς(a+β){→ arithmeticMismatch("addition",x,y)}
+  △ bigSub(x,y).data!=ς(a-β){→ arithmeticMismatch("subtraction",x,y)}
+  △ bigMul(x,y).data!=ς(a×β){→ arithmeticMismatch("multiplication",x,y)}
+  △ bigCmp(x,y).data!=ς(a<β?-1:a>β?1:0){→ arithmeticMismatch("comparison",x,y)}
+  △ β!=0{
+   △ bigQuo(x,y).data!=ς(a/β){→ arithmeticMismatch("quotient",x,y)}
+   △ bigRem(x,y).data!=ς(a%β){→ arithmeticMismatch("remainder",x,y)}
+  }
+ }
+ ტ ი,unused ε ↑(64){
+  x←ς(111111111+ი)+"88888888888888888888888888"+ς(ი)
+  y←ς(999999999-ი)+"78901234567890123456"
+  p←bigMul(x,y)
+  △ ¬p.ok||bigQuo(p.data,y).data!=x||bigRem(p.data,x).data!="0"{
+   → arithmeticMismatch("large product",x,y)
+  }
+  q←bigAdd(p.data,"17")
+  △ ¬q.ok||bigQuo(q.data,y).data!=x||bigRem(q.data,y).data!="17"{
+   → arithmeticMismatch("large mixed division",x,y)
+  }
+ }
+ n←4096
+ x←arithmeticCopies(57,n)
+ squared←bigMul(x,x)
+ expected←arithmeticCopies(57,n-1)+"8"+arithmeticCopies(48,n-1)+"1"
+ △ ¬squared.ok||squared.data!=expected||bigQuo(expected,x).data!=x{
+  → arithmeticMismatch("4096 digit square","10^4096-1","10^4096-1")
+ }
+ △ ratAdd("1/3","1/7").data!="10/21"||ratNormalize("-0.125").data!="-1/8"{
+  → arithmeticMismatch("rational","","")
+ }
+ ★("ok: 512 bounded signed integer pairs, 64 larger products, a 4096-digit square and exact fractions")
+}
+
+Ж arithmeticBoundaries{
+ ✔ arithmeticCopies(57,4)=="9999"&&arithmeticCopies(48,3)=="000"
+ ✔ ¬bigRead(arithmeticCopies(49,8192)+arithmeticCopies(50,810)).ok
+}

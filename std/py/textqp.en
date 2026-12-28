@@ -1,0 +1,110 @@
+Ђ "std/py/byteshex"
+
+// MIME transfer encoding. encode uses the line ending of the first LF and
+// emits soft breaks at the encoded column boundary, never inside =HH.
+☆ textQpEscaped(c)ß{
+ c<0||c>=256?"":"="+ბ(textHexDigit(c/16,■))+ბ(textHexDigit(c%16,■))
+}
+☆ textQpNewline(x ß,ი)β{
+ 0<=ი&&ი<λ(x)&&(x[ი]==10||x[ი]==13&&ი+1<λ(x)&&x[ი+1]==10)
+}
+☆ textQpNeedsEscape(x ß,ი,column,quoteTabs β,header β)β{
+ 0<=ი&&ი<λ(x)&&(
+ x[ი]>126||x[ი]==61||header&&x[ი]==95||
+ x[ი]==46&&column==0&&(ი+1==λ(x)||x[ი+1]==10||x[ი+1]==13||x[ი+1]==0)||
+ x[ი]<33&&x[ი]!=10&&x[ი]!=13&&(quoteTabs||x[ი]!=9&&x[ი]!=32)||
+ (x[ი]==9||x[ი]==32)&&ი+1==λ(x))
+}
+textQuotedPrintableEncode(x ß,quoteTabs β,header β)TextResult
+ § ●.ok||●.value==""
+ § λ(x)!=0||●.ok&&●.value==""
+{
+ n←λ(x)
+ △ n==0{→ TextResult(■,"")}
+ first←φ(x,"\n")
+ eol←first>0&&x[first-1]==13?"\r\n":"\n"
+ pieces←║(ß)
+ col←0
+ ი←0
+ ტ ი<n ¶ λ(pieces)<=ი&&ი<=n&&0<=col&&col<=76 ▼ n-ი{
+  c←x[ი]
+  △ textQpNewline(x,ი){
+   pieces←Ψ(pieces,eol)
+   col←0
+   ი←ი+(c==13?2:1)
+  }▽{
+   escape←textQpNeedsEscape(x,ი,col,quoteTabs,header)
+   wrap←escape?col+3>=76:col+1>=76&&ი+1<n&&¬textQpNewline(x,ი+1)
+   trailing←(c==9||c==32&&¬header)&&textQpNewline(x,ი+1)
+   unit←escape||trailing?textQpEscaped(c):header&&c==32?"_":ბ(c)
+   △ wrap{pieces←Ψ(pieces,"="+eol+unit);col←λ(unit)}▽{
+    pieces←Ψ(pieces,unit)
+    col←col+(escape?3:1)
+    // Only zero and threshold crossings matter for later wrap decisions.
+    △ col>76{col←76}
+   }
+   ი←ი+1
+  }
+ }
+ textJoin(pieces,"")
+}
+
+// Decode bad escapes literally. The doubled-equals convention and soft
+// breaks match the permissive quopri decoder.
+TextQpPiece{next,value ß}
+textQuotedPrintableAt(x ß,ი,header β)TextQpPiece
+ † 0<=ი&&ი<λ(x)
+ § ი<●.next&&●.next<=λ(x)&&λ(●.value)<=1
+ § x[ი]==61||●.next==ი+1&&λ(●.value)==1
+{
+ c←x[ი]
+ △ c!=61{→ TextQpPiece(ი+1,ბ(header&&c==95?32:c))}
+ n←λ(x)
+ △ ი+1==n{→ TextQpPiece(n,"")}
+ d←x[ი+1]
+ △ d==10{→ TextQpPiece(ი+2,"")}
+ △ d==13{
+  j←ი+2
+  ტ j<n&&x[j]!=10 ¶ ი+2<=j&&j<=n ▼ n-j{j←j+1}
+  → TextQpPiece(j==n?n:j+1,"")
+ }
+ △ d==61{→ TextQpPiece(ი+2,"=")}
+ △ ი+2<n{
+  a←textHexValue(d)
+  β←textHexValue(x[ი+2])
+  △ a>=0&&β>=0{→ TextQpPiece(ი+3,ბ(a×16+β))}
+ }
+ TextQpPiece(ი+1,"=")
+}
+
+textQuotedPrintableDecode(x ß,header β)TextResult
+ § ●.ok||●.value==""
+ § ¬●.ok||λ(●.value)<=λ(x)
+ § λ(x)!=0||●.ok&&●.value==""
+{
+ △ λ(x)==0{→ TextResult(■,"")}
+ parts←║(ß)
+ ი←0
+ start←0
+ ტ ი<λ(x) ¶ λ(parts)<=start&&start<=ი&&ი<=λ(x) ▼ λ(x)-ი{
+  △ x[ი]==61||header&&x[ი]==95{
+   △ start<ი{parts←Ψ(parts,x[start:ი])}
+   part←textQuotedPrintableAt(x,ი,header)
+   △ λ(part.value)>0{parts←Ψ(parts,part.value)}
+   ი←part.next
+   start←ი
+  }▽{ი←ი+1}
+ }
+ △ start<ი{parts←Ψ(parts,x[start:ი])}
+ joined←textJoin(parts,"")
+ joined.ok&&λ(joined.value)<=λ(x)?joined:TextResult(□,"")
+}
+
+Ж textQpCases{
+ ✔ textQuotedPrintableEncode("Hello = 猫\n",□,□).value=="Hello =3D =E7=8C=AB\n"
+ ✔ textQuotedPrintableEncode("a_b !",□,■).value=="a=5Fb_!"
+ ✔ textQuotedPrintableEncode("\t \r\n",■,□).value=="=09=20\r\n"
+ ✔ textQuotedPrintableDecode("foo=20bar=\r\nbaz",□).value=="foo barbaz"
+ ✔ textQuotedPrintableDecode("a=5Fb_!",■).value=="a_b !"
+ ✔ textQuotedPrintableDecode("=xx==",□).value=="=xx="
+}

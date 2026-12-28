@@ -1,0 +1,62 @@
+Ђ "std/platform/mlkem"
+Ђ "std/platform/gcm"
+
+// Encrypt to a public key with post-quantum security. ML-KEM-768 agrees on a
+// fresh key for each message and AES-256-GCM encrypts the message with it. The
+// secret key is a 64-byte seed. Nothing here says who sent a message.
+☆ pqOverhead(){1116}
+○ pqKey(shared ß,cipher ß,public ß)ß
+ † λshared==32&&λcipher==1088&&λpublic==1184
+ § λ●==32
+{sha3_256("enoch-pq-1\x00"+shared+sha3_256(cipher)+sha3_256(public))}
+// A key encrypts one message only, so a fixed nonce is never repeated.
+☆ pqNonce()ß{"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"}
+
+pqSecret()Θ § validOutcome(●)&&(¬●.ok||λ●.data==64){
+ r←randomBytes(64)
+ r.ok&&λr.data==64?success(r.data):failure("no system randomness")
+}
+○ pqPair(secret ß)KemPair § kemPairOK(●){
+ λsecret==64?kemKeysFrom(secret[0:32],secret[32:64]):KemPair(□,"","")
+}
+○ pqPublic(secret ß)Θ § validOutcome(●)&&(¬●.ok||λ●.data==1184){
+ p←pqPair(secret)
+ p.ok?success(p.public):failure("expected a 64-byte secret")
+}
+
+○ pqSealFrom(public ß,plaintext ß,context ß,seed ß)Θ
+ § validOutcome(●)
+ § ¬●.ok||λ●.data==λplaintext+pqOverhead()
+{
+ △ λplaintext>33000000||λcontext>33000000{→ failure("message too long")}
+ w←kemWrapFrom(public,seed)
+ △ ¬w.ok{→ failure("invalid public key")}
+ box←sealWithNonce(pqKey(w.key,w.cipher,public),pqNonce(),plaintext,context)
+ box.ok&&λbox.data==λplaintext+28?success(w.cipher+box.data):failure("cannot seal")
+}
+pqSeal(public ß,plaintext ß,context ß)Θ
+ § validOutcome(●)
+ § ¬●.ok||λ●.data==λplaintext+pqOverhead()
+{
+ seed←randomBytes(32)
+ △ ¬seed.ok{→ failure("no system randomness")}
+ pqSealFrom(public,plaintext,context,seed.data)
+}
+○ pqOpen(secret ß,envelope ß,context ß)Θ
+ § validOutcome(●)
+ § ¬●.ok||λ●.data+pqOverhead()==λenvelope
+{
+ n←λenvelope
+ △ n<pqOverhead()||n>33000000+pqOverhead()||λcontext>33000000{→ failure("invalid envelope")}
+ p←pqPair(secret)
+ △ ¬p.ok{→ failure("expected a 64-byte secret")}
+ cipher←envelope[0:1088]
+ shared←kemUnwrap(p.secret,cipher)
+ △ λshared!=32{→ failure("invalid envelope")}
+ plain←unseal(pqKey(shared,cipher,p.public),envelope[1088:n],context)
+ plain.ok&&λplain.data+pqOverhead()==n?plain:failure("cannot open the envelope")
+}
+
+Ж pqRefusals{
+ ✔ ¬pqPublic("short").ok&&¬pqSealFrom("short","text","","").ok&&¬pqOpen("","","").ok
+}

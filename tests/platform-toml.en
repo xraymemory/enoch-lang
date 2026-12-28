@@ -1,0 +1,58 @@
+Ђ "std/platform/toml"
+
+☆ tomlInventory()ß{
+ "# inventory\nname = 'catalog'\nwhen = 2024-02-29 12:34:56.987654321Z\n"+
+ "owner.\"full.name\" = \"Ada \\u03c0\"\n"+
+ "[[hosts]]\nname='alpha'\n[hosts.net]\nport=8_080\ntls=true\n"+
+ "[[hosts]]\nname='beta'\n[hosts.net]\nport=0x1f90\ntls=false\n"+
+ "[[hosts.storage]]\nkind='ssd'\n[[hosts.storage]]\nkind='disk'\n"+
+ "[messages]\ntext=\"\"\"\nhello \\\n   world\\n\"\"\"\nflags=[{ x=1 }, { x=2 },]\n"
+}
+
+○ tomlMatrix(n)ß
+ † 0<=n&&n<=2048
+ § λ(●)<=65536
+{
+ rows←║(ß)
+ ტ j,unused ε ↑(n) ¶ λ(rows)==j{
+  rows←Ψ(rows,"k"+ς(j)+"="+ς(j))
+ }
+ text←ჯ(rows,"\n")
+ λ(text)<=65536?text:""
+}
+
+►() § ●==0||●==1{
+ source←tomlInventory()
+ doc←tomlParse(source)
+ △ ¬doc.ok{★(tomlDiagnostic(source,doc));→ 1}
+ △ tomlString(doc,"hosts[1].storage[1].kind","")!="disk"{→ 1}
+ △ tomlString(doc,"owner.'full.name'","")!="Ada π"||tomlString(doc,"messages.text","")!="hello world\n"{→ 1}
+ △ tomlInt(doc,"hosts[1].net.port",0)!=8080||¬tomlBool(doc,"hosts[0].net.tls",□){→ 1}
+ △ tomlInt(doc,"messages.flags[1].x",0)!=2{→ 1}
+ △ tomlGet(doc,"when").kind!="offset"||tomlGet(doc,"when").text!="2024-02-29 12:34:56.987654321Z"{→ 1}
+ encoded←tomlDumps(doc)
+ △ ¬encoded.ok||¬tomlEqual(doc,tomlParse(encoded.data)){★(encoded.error);→ 1}
+ △ tomlDumps(tomlParse(encoded.data)).data!=encoded.data{→ 1}
+ ტ bad ε ["[a]\n[a]","x.y=1\n[x]","x←{a←1}\n[x.β]","[[a]]\n[a]","x←[]\n[[x]]","a=01","k=1__2","k=1e",
+  "n=9223372036854775808","n←-9223372036854775809","key←2001-02-29","key←00:60:00","key=1 2","a←{k←4,}"]{
+  rejected←tomlParse(bad)
+  △ rejected.ok||λ(rejected.nodes)!=0||λ(tomlDiagnostic(bad,rejected))==0{★(bad);→ 1}
+ }
+ large←¤(tomlParse(tomlMatrix(2047)))
+ △ ¬large.ok||λ(large.nodes)!=2048||tomlInt(large,"k2046",-1)!=2046{→ 1}
+ round←¤(tomlDumps(large))
+ △ ¬round.ok||tomlInt(tomlParse(round.data),"k127",-1)!=127{→ 1}
+ △ ¤(tomlParse(tomlMatrix(2048))).ok{→ 1}
+ ★("ok: typed TOML, array-of-table navigation, deterministic round trips and 2048-node limit")
+}
+
+Ж tomlHostileCases{
+ ✔ ¬tomlParse("a←[1,2}").ok&&¬tomlParse("x=\"\\uD800\"").ok
+ ✔ ¬tomlParse("a←1\n\"a\"←2").ok&&¬tomlParse("a.b=1\n[a.b]").ok
+ ✔ ¬tomlParse("a←[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]").ok
+ ✔ ¬tomlParse("[a.b]\n[[a]]").ok&&¬tomlParse("[[a]\nname='x'").ok
+ ✔ ¬tomlParse("k = '''unterminated").ok&&¬tomlParse("k = \"bad\\v\"").ok
+ ✔ ¬tomlParse("a='x'\n[b]\na=1\na=2").ok
+ ✔ tomlInt(tomlParse("v←-9223372036854775808"),"v",0)== -9223372036854775808
+ ✔ tomlString(tomlParse("\"\" = ''"),"\"\"","absent")==""
+}

@@ -1,0 +1,134 @@
+Ђ "certarenareserve.en"
+
+// Every vector reference denotes a logical descriptor. Its owner, when
+// present, contains the published frontier and capacity. These offsets
+// are fixed by the checks here, independently of the assembly templates.
+☆ hvSpan(n ß)ß{vcTwo("bvmul",n,certBV(8))}
+☆ hvCharge(n ß)ß{hrAddress(hvSpan(n),40)}
+☆ hvGrowth()ß{hrAddress(hrEnd("heap_length","heap_length"),4)}
+☆ hvSlots()ß{hrAddress("heap_fresh",40)}
+☆ hvFront()ß{hrAddress("heap_fresh",24)}
+
+hvAlloc(ops []Instruction,z HRBlock,charge ß,r1 ß,r2 ß,r3 ß)HRBlock
+ § hrGood(●)
+{
+ a←hrReg(z,0,charge)
+ △ r1!=""{a←hrReg(a,1,r1)}
+ △ r2!=""{a←hrReg(a,2,r2)}
+ △ r3!=""{a←hrReg(a,3,r3)}
+ a←hrFixed(ops,a,37,7)
+ hrLive(a,"heap_fresh",r1,r2,r3,"","","","")
+}
+
+// newV initializes length, data and owner before publishing the result.
+// Its caller must initialize all readable slots before allowing a read.
+hvNew(ops []Instruction,k)HRBlock
+ § hrGood(●)
+ §●.error!=""||●.pc==k+20
+{
+ △ k<0||k>λops-20{→ hrFault(hrStart(k),"missing owner construction")}
+ β←ops[k+17].imm
+ △¬hrClosed(ops,k,k+20,30,β,1){→ hrFault(hrStart(k),"invalid owner edge")}
+ a←hrLive(hrStart(k),"heap_capacity","","","","","","","")
+ a←hrFixed(ops,a,0,30)
+ a←hrFixed(ops,a,1,0)
+ a←hvAlloc(ops,hrMath(ops,a,5),hvCharge("heap_capacity"),"heap_capacity","","")
+ a←hrMath(ops,a,4)
+ a←hrStore(ops,a,"heap_fresh",0,"heap_capacity")
+ a←hrStore(ops,a,"heap_fresh",8,hvSlots())
+ a←hrStore(ops,a,"heap_fresh",16,hvFront())
+ a←hrStore(ops,a,hvFront(),0,"heap_capacity")
+ a←hrStore(ops,a,hvFront(),8,"heap_capacity")
+ a←hrFixed(ops,hrReg(a,0,"heap_fresh"),0,β)
+ a←hrFixed(ops,a,2,0)
+ a←hrFixed(ops,a,3,0)
+ △ a.error==""&&a.pc!=k+20{→ hrFault(a,"incomplete owner construction")}
+ a
+}
+
+// View descriptors never own backing storage. In particular, an empty
+// or full-length slice cannot grant in-place append rights.
+hvView(ops []Instruction,k)HRBlock
+ § hrGood(●)
+ §●.error!=""||●.pc==k+12
+{
+ △ k<0||k>λops-12{→ hrFault(hrStart(k),"missing view construction")}
+ β←ops[k+9].imm
+ △¬hrClosed(ops,k,k+12,57,β,1){→ hrFault(hrStart(k),"invalid view edge")}
+ a←hrLive(hrStart(k),"heap_data","heap_length","","","","","","")
+ a←hrFixed(ops,a,0,57)
+ a←hrFixed(ops,a,1,0)
+ a←hvAlloc(ops,hrMath(ops,a,2),certBV(24),"heap_length","heap_data","")
+ a←hrMath(ops,a,1)
+ a←hrStore(ops,a,"heap_fresh",0,"heap_length")
+ a←hrStore(ops,a,"heap_fresh",8,"heap_data")
+ a←hrStore(ops,a,"heap_fresh",16,hrZero())
+ a←hrFixed(ops,hrReg(a,0,"heap_fresh"),0,β)
+ a←hrFixed(ops,a,2,0)
+ a←hrFixed(ops,a,3,0)
+ △ a.error==""&&a.pc!=k+12{→ hrFault(a,"incomplete view construction")}
+ a
+}
+
+hvSlice(ops []Instruction,k)HRBlock
+ § hrGood(●)
+ §●.error!=""||●.pc==k+17
+{
+ △ k<0||k>λops-17{→ hrFault(hrStart(k),"missing vector slice")}
+ β←ops[k+14].imm
+ △¬hrClosed(ops,k,k+17,49,β,1){→ hrFault(hrStart(k),"invalid vector slice edge")}
+ a←hrLive(hrStart(k),"heap_descriptor","heap_low","heap_high","","","","","")
+ a←hrFixed(ops,a,0,49)
+ a←hrFixed(ops,a,1,0)
+ a←hrLoad(ops,a,"heap_descriptor",0,"heap_length")
+ a←hrBranch(ops,hrMath(ops,a,1),3,hrBefore("heap_length","heap_high"))
+ a←hrBranch(ops,hrMath(ops,a,1),3,hrBefore("heap_high","heap_low"))
+ a←hrLoad(ops,hrMath(ops,a,1),"heap_descriptor",8,"heap_data")
+ a←hrMath(ops,a,4)
+ a←hrReg(a,0,hrEnd("heap_data",hvSpan("heap_low")))
+ a←hrReg(a,1,vcTwo("bvsub","heap_high","heap_low"))
+ a←hrFixed(ops,a,37,57)
+ a←hrFixed(ops,a,0,β)
+ a←hrFixed(ops,a,2,0)
+ a←hrFixed(ops,a,3,0)
+ △ a.error==""&&a.pc!=k+17{→ hrFault(a,"incomplete vector slice")}
+ a
+}
+
+// setAt never shares write access with its source. It copies every
+// element, writes exactly one new slot and returns the new descriptor.
+hvReplace(ops []Instruction,k)HRBlock
+ § hrGood(●)
+ §●.error!=""||●.pc==k+27
+{
+ △ k<0||k>λops-27{→ hrFault(hrStart(k),"missing vector update")}
+ β←ops[k+24].imm
+ △¬hrClosed(ops,k,k+27,47,β,1){→ hrFault(hrStart(k),"invalid vector update edge")}
+ a←hrLive(hrStart(k),"heap_descriptor","heap_index","heap_item","","","","","")
+ a←hrFixed(ops,a,0,47)
+ a←hrFixed(ops,a,1,32)
+ a←hrStore(ops,a,"heap_sp",0,"heap_descriptor")
+ a←hrStore(ops,a,"heap_sp",8,"heap_index")
+ a←hrStore(ops,a,"heap_sp",16,"heap_item")
+ a←hrLoad(ops,a,"heap_descriptor",0,"heap_length")
+ a←hrBranch(ops,hrMath(ops,a,1),3,vcNot(hrBefore("heap_index","heap_length")))
+ a←hrFixed(ops,hrReg(a,0,"heap_length"),37,30)
+ a←hrLive(a,"heap_fresh","","","","","","","")
+ a←hrStore(ops,a,"heap_sp",24,"heap_fresh")
+ a←hrLoad(ops,a,"heap_fresh",0,"heap_length")
+ a←hrLoad(ops,hrMath(ops,a,2),"heap_fresh",8,hvSlots())
+ a←hrLoad(ops,a,"heap_sp",0,"heap_descriptor")
+ a←hrLoad(ops,a,"heap_descriptor",8,"heap_data")
+ a←hrReg(hrReg(hrReg(a,0,hvSlots()),1,"heap_data"),2,hvSpan("heap_length"))
+ a←hrFixed(ops,a,37,14)
+ a←hrLive(a,hvSlots(),"","","","","","","")
+ a←hrLoad(ops,a,"heap_sp",8,"heap_index")
+ a←hrLoad(ops,hrMath(ops,a,3),"heap_sp",16,"heap_item")
+ a←hrStore(ops,a,hrEnd(hvSlots(),hvSpan("heap_index")),0,"heap_item")
+ a←hrLoad(ops,a,"heap_sp",24,"heap_fresh")
+ a←hrFixed(ops,hrReg(a,0,"heap_fresh"),0,β)
+ a←hrFixed(ops,a,2,32)
+ a←hrFixed(ops,a,3,0)
+ △ a.error==""&&a.pc!=k+27{→ hrFault(a,"incomplete vector update")}
+ a
+}

@@ -1,0 +1,134 @@
+Ђ "certcall.en"
+
+// Reach a fixed point using source alone. Start with every supported body.
+// Eliminate a body if even one call (including in a dead arm) escapes the
+// set. A directly recursive callee survives exactly when its body qualifies.
+☆ certIncluded(mask []ი,id)β{
+ 0<=id&&id<λmask&&mask[id]==id
+}
+certDependencies(t Syntax,c Checked,mask []ი,id,depth)β
+ † 0<=depth&&depth<=1024
+ §¬●||depth>0&&0<=id&&id<λt.nodes
+ ▼ depth
+{
+ △ depth==0||id<0||id>=λt.nodes{→□}
+ n←t.nodes[id]
+ △ n.kind=="for"||n.kind=="each"{
+  → certDependencies(t,c,mask,checkArg(n,0),depth-1)&&certDependencies(t,c,mask,checkArg(n,2),depth-1)
+ }
+ △ cadSite(n){
+  ◎←cadReceiver(t,n)
+  △¬certIncluded(mask,◎)||certIndex(c.bindings,checkArg(n,5))!=◎{→□}
+  ტ j,arg ε n.args{△ j<5&&¬certDependencies(t,c,mask,გ,depth-1){→□}}
+  →■
+ }
+ △ cfillNode(n){→ certDependencies(t,c,mask,checkArg(n,0),depth-1)}
+ △ cfillHost(n,checkData(c.types,id)){
+  ◎←cfillTarget(t,n)
+  △¬certIncluded(mask,◎)||certIndex(c.bindings,id)!=◎{→□}
+  ტ arg ε n.args{△¬certDependencies(t,c,mask,გ,depth-1){→□}}
+  →■
+ }
+ △ cwOperation(t,n,checkData(c.types,id))>0{
+  △ n.text=="serve"{
+   receiver←cwCallee(t,n)
+   △¬cwHandler(t,receiver)||¬certIncluded(mask,receiver)||certIndex(c.bindings,checkArg(n,3))!=receiver{→□}
+  }
+  ტ arg ε n.args{△¬certDependencies(t,c,mask,გ,depth-1){→□}}
+  →■
+ }
+ △ cfpFormat(t,n,c.types){→ certDependencies(t,c,mask,checkArg(n,0),depth-1)}
+ △ ciOperation(t,n)>0{
+  ტ arg ε ciInputs(t,n){△¬certDependencies(t,c,mask,გ,depth-1){→□}}
+  →■
+ }
+ △ csEmpty(t,n){→■}
+ △ csReduction(n){→ certDependencies(t,c,mask,checkArg(n,0),depth-1)}
+ △ cdKind(t,n)>0{→ certDependencies(t,c,mask,cdInput(t,n),depth-1)}
+ △ cqNamed(n){
+  △¬certIncluded(mask,cqCheckedCall(t,c.bindings,n)){→□}
+  ტ j,child ε n.args{△ j>0&&¬certDependencies(t,c,mask,child,depth-1){→□}}
+  →■
+ }
+ △ cgEmpty(n){→ checkVec(checkData(c.types,id))}
+ △ cvAction(t,c.types,id)>0||cfreshKind(t,c.types,id)>0{
+  ტ arg ε n.args{△¬certDependencies(t,c,mask,გ,depth-1){→□}}
+  →■
+ }
+ △ cgPush(n){
+  items←cgItems(t,id)
+  △λitems==0{→□}
+  ტ child ε items{△¬certDependencies(t,c,mask,child,depth-1){→□}}
+  →■
+ }
+ △ n.kind=="call"&&¬certPrimitive(n)&&¬cgRecord(t,c.types,id){
+  △ id>=λc.bindings{→□}
+  ◎←c.bindings[id]
+  △¬certIncluded(mask,◎)||checkGlobal(t,n.text)!=◎{→□}
+ }
+ ტ child ε n.args{△¬certDependencies(t,c,mask,child,depth-1){→□}}
+ ■
+}
+
+certCallScope(t Syntax,c Checked)[]ი
+ §λ●==0||λ●==λt.nodes
+ §¬frontHasRoot(t)||¬c.ok||λ●==λt.nodes
+{
+ △¬frontHasRoot(t)||¬c.ok{→║(ი)}
+ options←║(ი)
+ ტ j,id ε checkNode(t,t.root).args ¶λoptions<=j{
+  △ certCandidate(t,c,id){options←Ψoptions id}
+ }
+ left←λoptions+1
+ ტ left>0 ¶λoptions<left&&left<=2147483648 ▼ left{
+  mask←წλt.nodes options options-1
+  kept←║(ი)
+  ტ k,id ε options ¶λkept<=k{
+   f←checkNode(t,id)
+   △ certDependencies(t,c,mask,checkArg(f,3),1024){kept←Ψkept id}
+  }
+  △λoptions==λkept{→ mask}
+  left←left-1
+  options←kept
+ }
+ // Defensive fallback. The strictly shrinking set must stabilize.
+ ║(ი)
+}
+
+certEligible(t Syntax,c Checked,id)β
+ §¬●||0<=id&&id<λt.nodes
+{certIncluded(certCallScope(t,c),id)}
+
+certCoverage(t Syntax,c Checked)CertCoverage
+ § 0<=●.eligible&&●.eligible<=●.total&&●.total<=λcheckNode(t,t.root).args
+{
+ total←0
+ eligible←0
+ mask←certCallScope(t,c)
+ ტ ი,id ε checkNode(t,t.root).args ¶ 0<=eligible&&eligible<=total&&total<=ი{
+  f←checkNode(t,id)
+  △ f.kind=="gen"||f.kind=="fn"||f.kind=="spec"{
+   total←total+1
+   △ certIncluded(mask,id){eligible←eligible+1}
+  }
+ }
+ CertCoverage(total,eligible)
+}
+
+Ж callABIShape{
+ mov←Instruction(5,0,9,0,0)
+ off←Instruction(4,7,0,0,8)
+ add←Instruction(16,0,0,7,0)
+ call←Instruction(37,0,0,0,1000032)
+ ✔ certCallPacket(mov,off,add,call)
+ ✔¬certCallPacket(mov,Instruction(4,7,0,0,-8),add,call)
+ ✔¬certCallPacket(mov,off,add,Instruction(37,0,0,0,1000033))
+ ✔¬certCallPacket(mov,off,add,Instruction(37,0,0,0,900000))
+ args←Ψ║(ß)"u"
+ x←Ψ║(CertEvent)CertEvent(42,"p",args)
+ ✔ certCallWrong(x,x)=="false"
+ ✔ certCallWrong(x,║(CertEvent))=="true"
+ ✔ certCallWrong(x,Ψ║(CertEvent)CertEvent(41,"p",args))=="true"
+ ✔ certCallWrong(x,Ψ║(CertEvent)CertEvent(42,"q",args))!="false"
+ ✔ certCallWrong(x,Ψ║(CertEvent)CertEvent(42,"p",Ψ║(ß)"v"))!="false"
+}

@@ -1,0 +1,195 @@
+Ђ "std/platform/imagejpegheader"
+
+JpegAmplitude{ok β,next,value}
+☆ jpegNoValue()JpegAmplitude{JpegAmplitude(□,0,0)}
+☆ jpegEntropyDC(x)β{ -2047<=x&&x<=2047}
+
+○ jpegBitPacket(pos,value)
+ † 0<=pos&&pos<=268435456&&mediaU16(value)
+ § ●>=0&&●/65536==pos&&●%65536==value
+{pos×65536+value}
+
+// A nonnegative return packs the new physical bit offset above a 16-bit
+// payload. Skip a stuffed zero only after consuming the last bit of FF.
+// Marker bytes are never interpreted as sample data.
+○ jpegBits(raw ß,at,width)
+ † λ(raw)<=33554432&&0<=at&&at<=8×λ(raw)&&0<=width&&width<=16
+ § ●== -1||●>=0&&at<=●/65536&&●/65536<=8×λ(raw)
+ § ●<0||width==0||●/65536>at
+ § ●<0||width!=1||●%65536<=1
+{
+ pos←at
+ value←0
+ j←0
+ ტ j<width
+  ¶ 0<=j&&j<=width&&0<=value&&value<=65535
+  ¶ at+j<=pos&&pos<=8×λ(raw)
+  ¶ j!=0||value==0
+  ¶ j!=1||value<=1
+  ▼ width-j{
+  △ pos>=λ(raw)×8{→ -1}
+  index←pos/8
+  c←raw[index]
+  △ c==255&&(index+1>=λ(raw)||raw[index+1]!=0){→ -1}
+  digit←(c>>(7-pos%8))&1
+  value←2×value+digit
+  △ value>65535{→ -1}
+  pos←pos+1
+  △ c==255&&pos%8==0{
+   △ pos+8>8×λ(raw){→ -1}
+   pos←pos+8
+  }
+  j←j+1
+ }
+ jpegBitPacket(pos,value)
+}
+
+○ jpegHuffmanSymbol(raw ß,start,tree JpegHuffman)
+ † λ(raw)<=33554432&&0<=start&&start<=λ(raw)×8&&jpegTreeOK(tree)
+ § ●== -1||0<=●&&start<●/256&&●/256<=λ(raw)×8
+{
+ code←0
+ pos←start
+ ტ k,count ε tree.counts
+  ¶ start<=pos&&pos<=λ(raw)×8&&0<=code&&code<=65535{
+  bit←jpegBits(raw,pos,1)
+  △ bit<0{→ -1}
+  pos←bit/65536
+  code←code×2+bit%65536
+  △ code>65535{→ -1}
+  ი←code-tree.first[k]
+  △ 0<=ი&&ი<count{
+   index←tree.▬[k]+ი
+   △ index<0||index>=λ(tree.symbols){→ -1}
+   → pos×256+tree.symbols[index]
+  }
+ }
+ -1
+}
+
+○ jpegReadAmplitude(raw ß,at,size)JpegAmplitude
+ † λ(raw)<=33554432&&0<=at&&at<=λ(raw)×8&&0<=size&&size<=11
+ § ¬●.ok||at<=●.next&&●.next<=λ(raw)×8&&jpegEntropyDC(●.value)
+ § size!=0||●.ok&&●.next==at&&●.value==0
+{
+ △ size==0{→ JpegAmplitude(■,at,0)}
+ data←jpegBits(raw,at,size)
+ △ data<0{→ jpegNoValue()}
+ value←data%65536
+ △ value<(1<<(size-1)){value←value+1-(1<<size)}
+ △ ¬jpegEntropyDC(value){→ jpegNoValue()}
+ JpegAmplitude(■,data/65536,value)
+}
+
+// Successful blocks consist of a 12-byte continuation and 64 samples.
+// AC positions are strictly increasing, with zero runs bounded by the
+// unfilled part of the block. Apply the quantizer in scan order.
+○ jpegReadUnit(raw ß,start,previous,quant ß,dc JpegHuffman,ac JpegHuffman)ß
+ † λ(raw)<=33554432&&0<=start&&start<=λ(raw)×8&&jpegEntropyDC(previous)
+ † λ(quant)==64&&jpegTreeOK(dc)&&jpegTreeOK(ac)
+ § λ(●)==0||λ(●)==76
+{
+ head←jpegHuffmanSymbol(raw,start,dc)
+ △ head<0||head%256>11{→ ""}
+ diff←jpegReadAmplitude(raw,head/256,head%256)
+ △ ¬diff.ok{→ ""}
+ value←previous+diff.value
+ △ ¬jpegEntropyDC(value){→ ""}
+ pos←diff.next
+ keys←Ψ(║(ი),0)
+ coefficients←Ψ(║(ი),value×quant[0])
+ k←1
+ ტ k<64
+  ¶ 1<=k&&k<=64&&start<=pos&&pos<=λ(raw)×8
+  ¶ 1<=λ(keys)&&λ(keys)==λ(coefficients)&&λ(keys)<=k
+  ▼ 64-k{
+  code←jpegHuffmanSymbol(raw,pos,ac)
+  △ code<0{→ ""}
+  pos←code/256
+  symbol←code%256
+  △ symbol==0{k←64}
+  ▽ △ symbol==240{
+   △ k>48{→ ""}
+   k←k+16
+  }▽{
+   width←symbol%16
+   k←k+symbol/16
+   △ k>=64||width<1||width>10{→ ""}
+   amplitude←jpegReadAmplitude(raw,pos,width)
+   △ ¬amplitude.ok{→ ""}
+   keys←Ψ(keys,jpegZig(k))
+   coefficients←Ψ(coefficients,amplitude.value×quant[k])
+   pos←amplitude.next
+   k←k+1
+  }
+ }
+ pixels←""
+ △ λ(keys)==1{
+  gray←rgbaClamp(128+((value×quant[0]+4)>>3))
+  pixels←imageRepeat(ბ(gray),64)
+ }▽{
+  block←წ(64,keys,coefficients,0)
+  △ ¬jpegBlock(block,524288){→ ""}
+  pixels←jpegInverse(block)
+ }
+ △ λ(pixels)!=64{→ ""}
+ ლ(pos,4)+ლ(value,8)+pixels
+}
+
+○ jpegReadPlane(raw ß,start,previous,plane JpegPlane,tables JpegTables)ß
+ † λ(raw)<=33554432&&0<=start&&start<=λ(raw)×8&&jpegEntropyDC(previous)
+ † jpegPlaneOK(plane)&&jpegTablesOK(tables)
+ § λ(●)==0||λ(●)==12+64×(plane.across×plane.down)
+{
+ quant←tables.quant[plane.quant]
+ dc←tables.huffman[plane.dc]
+ ac←tables.huffman[plane.ac]
+ △ λ(quant)!=64||¬jpegTreeOK(dc)||¬jpegTreeOK(ac){→ ""}
+ pos←start
+ last←previous
+ parts←║(ß)
+ count←plane.across×plane.down
+ △ count<1||count>16{→ ""}
+ ტ j,unused ε ↑(count)
+  ¶ λ(parts)==j&&start<=pos&&pos<=λ(raw)×8&&jpegEntropyDC(last){
+  block←jpegReadUnit(raw,pos,last,quant,dc,ac)
+  △ λ(block)!=76{→ ""}
+  next←ყ(block,0,4)
+  last←ყ(block,4,8)
+  △ next<=pos||next>λ(raw)×8||¬jpegEntropyDC(last){→ ""}
+  pos←next
+  parts←Ψ(parts,block[12:76])
+ }
+ data←ჯ(parts,"")
+ △ λ(data)!=64×count{→ ""}
+ ლ(pos,4)+ლ(last,8)+data
+}
+
+○ jpegFinishMarker(raw ß,bit,expected)
+ † λ(raw)<=33554432&&0<=bit&&bit<=λ(raw)×8
+ § ●== -1||bit<●&&●<=λ(raw)×8&&●%8==0
+{
+ pos←bit
+ extra←bit%8
+ △ extra>0{
+  pad←jpegBits(raw,bit,8-extra)
+  △ pad<0||pad%65536!=(1<<(8-extra))-1{→ -1}
+  pos←pad/65536
+ }
+ △ pos%8!=0||pos/8>=λ(raw)||raw[pos/8]!=255{→ -1}
+ ი←pos/8+1
+ ტ ი<λ(raw)&&raw[ი]==255 ¶ pos/8<ი&&ი<=λ(raw) ▼ λ(raw)-ი{ი←ი+1}
+ △ ი==λ(raw)||raw[ი]!=expected{→ -1}
+ (ი+1)×8
+}
+
+Ж jpegEntropyCases{
+ ✔ jpegBits("\xff\x00\x80",0,8)==16×65536+255
+ ✔ jpegBits("\xff\x00\x80",7,2)==17×65536+3
+ ✔ jpegBits("\xff\xd9",0,1)== -1
+ ✔ jpegReadAmplitude("\x20",0,3).value== -6
+ ✔ jpegReadAmplitude("\x80",0,2).value==2
+ ✔ jpegFinishMarker("\x7f\xff\xd9",1,217)==24
+ ✔ jpegFinishMarker("\x70\xff\xd9",1,217)== -1
+ ✔ jpegFinishMarker("\xff\xd0",0,208)==16&&jpegFinishMarker("\xff\xd1",0,208)== -1
+}

@@ -1,0 +1,71 @@
+// Per-slot emission counts are independent of the order in which
+// workers finish. Commit walks the original inbox in ascending order.
+// Watch two distinct positions to prove disjoint, ordered outboxes.
+CADOffsets{left,right,total,overflow β}
+
+○ cadOffsets(emitted []ი,capacity,first,second)CADOffsets
+ † 0<=first&&first<second&&second<λ(emitted)
+ † λ(emitted)<=capacity&&capacity<=1048576
+ † ∀(j,0,λ(emitted),0<=emitted[j]&&emitted[j]<=8)
+ § 0<=●.left&&●.left+emitted[first]<=●.right
+ § ●.right+emitted[second]<=●.total&&●.total<=8×capacity
+ § ●.overflow==(●.total>capacity)
+{
+ total←0
+ a←0
+ b1←0
+ ტ j,n ε emitted
+  ¶ 0<=total&&total<=8×j&&0<=a&&0<=b1
+  ¶ j<=first||a+emitted[first]<=total&&a<=8×first
+  ¶ j<=second||a+emitted[first]<=b1&&b1+emitted[second]<=total&&b1<=8×second{
+  △ j==first{a←total}
+  △ j==second{b1←total}
+  total←total+n
+ }
+ CADOffsets(a,b1,total,total>capacity)
+}
+
+☆ cadStatus(n,cap,last β){n==0?0:n>cap?3:last?2: -1}
+○ cadDecide(n,cap,round,limit)
+ † 0<=n&&n<=8×cap&&1<=cap&&cap<=1048576&&0<=round&&round<=limit&&limit<=1000000
+ § ●==cadStatus(n,cap,round==limit)
+ § (●== -1)==(0<n&&n<=cap&&round<limit)
+ § (●==0)==(n==0)&&(●==3)==(n>cap)
+{
+ △ n==0{→ 0}
+ △ n>cap{→ 3}
+ round==limit?2: -1
+}
+
+// Replay the 64-bit conservation step, slot addressing and overflow
+// precedence separately from the ordinary and specialized call targets.
+☆ cadReplay()ß{
+ "; scheduler accounting, outbox boundaries and atomic epoch switch\n"+
+ "(declare-const act_open W)\n(declare-const act_delivered W)\n(declare-const act_dropped W)\n"+
+ "(declare-const act_pending W)\n(declare-const act_sent W)\n(declare-const act_take W)\n"+
+ "(declare-const act_out W)\n(declare-const act_cap W)\n(declare-const act_slot W)\n"+
+ "(declare-const act_last Bool)\n"+
+ "(define-fun act_seen () W (bvadd act_delivered act_dropped))\n"+
+ "(define-fun act_after () W (bvadd act_delivered act_take act_dropped (bvsub act_pending act_take)))\n"+
+ "(define-fun act_status () W (ite (= act_out (_ bv0 64)) (_ bv0 64)\n"+
+ " (ite (bvugt act_out act_cap) (_ bv3 64) (ite act_last (_ bv2 64) (bvnot (_ bv0 64))))))\n"+
+ "(define-fun act_pos () W (bvshl act_slot (_ bv5 64)))\n"+
+ "(define-fun actor_bad () Bool (and (bvule act_cap (_ bv1048576 64)) (bvugt act_cap (_ bv0 64))\n"+
+ " (bvule act_pending act_cap) (bvule act_take act_pending)\n"+
+ " (bvule act_out (bvshl act_take (_ bv3 64)))\n"+
+ " (= (bvadd act_open act_sent) (bvadd act_seen act_pending))\n"+
+ " (or (distinct (bvadd act_open act_sent act_out) (bvadd act_after act_out))\n"+
+ "  (bvugt act_out (_ bv8388608 64))\n"+
+ "  (and (bvult act_slot act_out) (or (distinct (bvlshr act_pos (_ bv5 64)) act_slot)\n"+
+ "   (bvugt (bvadd act_pos (_ bv32 64)) (bvshl act_cap (_ bv8 64)))))\n"+
+ "  (xor (= act_status (_ bv3 64)) (bvugt act_out act_cap))\n"+
+ "  (xor (= act_status (bvnot (_ bv0 64))) (and (not act_last) (distinct act_out (_ bv0 64)) (bvule act_out act_cap))))))"
+}
+
+Ж cadOrdering{
+ rows←Ψ(Ψ(Ψ(║(ი),3),0),2)
+ ok←cadOffsets(rows,5,0,2)
+ ✔ ok.left==0&&ok.right==3&&ok.total==5&&¬ok.overflow
+ ✔ cadOffsets(rows,3,1,2).overflow
+ ✔ cadDecide(4,3,1,1)==3&&cadDecide(3,3,1,1)==2&&cadDecide(0,3,1,1)==0
+}

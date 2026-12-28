@@ -1,0 +1,158 @@
+Ђ "std/platform/xmlrpcencode"
+
+XmlRpcChildren{ok β,ids []ი}
+☆ xmlRpcNoChildren()XmlRpcChildren{XmlRpcChildren(□,║(ი))}
+
+○ xmlRpcDocument(text ß)XmlTree
+ § xmlTreeOK(●)
+ § ¬●.ok||λ(text)<=16777216
+{
+ △ λ(text)>16777216{→ xmlInvalid(0,"XML-RPC input exceeds 16 MiB")}
+ tree←xmlParse(text)
+ △ ¬tree.ok{→ tree}
+ ტ e ε tree.events{
+  △ e.kind=="start"&&(e.name.prefix!=""||e.name.uri!=""||λ(e.attributes)>0){
+   → xmlInvalid(0,"XML-RPC elements cannot declare attributes or namespaces")
+  }
+ }
+ tree
+}
+
+// Container whitespace, comments and processing instructions are harmless.
+// A leaf cannot contain child elements and no mixed value encoding is valid.
+○ xmlRpcElements(t XmlTree,id)XmlRpcChildren
+ § ¬●.ok||xmlElement(t,id)&&λ(●.ids)<=256&&
+  ∀(k,0,λ(●.ids),xmlElement(t,●.ids[k])&&id<●.ids[k])
+{
+ text←xmlContent(t,id,□)
+ △ ¬text.ok||¬xmlSpaces(text.data){→ xmlRpcNoChildren()}
+ ids←xmlChildren(t,id)
+ △ λ(ids)>256{→ xmlRpcNoChildren()}
+ XmlRpcChildren(■,ids)
+}
+
+○ xmlRpcLeafText(t XmlTree,id)Θ
+ § validOutcome(●)&&(¬●.ok||xmlElement(t,id))
+{
+ △ λ(xmlChildren(t,id))>0{→ failure("XML-RPC scalar contains children")}
+ xmlContent(t,id,□)
+}
+
+○ xmlRpcBinary(raw ß)XmlRpcValue
+ § xmlRpcHeader(●)
+ § ¬●.ok||xmlRpcRoot(●).kind=="base64"
+{
+ △ λ(raw)>16777216{→ xmlRpcBad("oversized XML-RPC base64")}
+ parts←║(ß)
+ start←0
+ ტ j,c ε raw ¶ λ(parts)<=start&&start<=j{
+  △ xmlSpace(c){
+   △ start<j{parts←Ψ(parts,raw[start:j])}
+   start←j+1
+  }
+ }
+ text←ჯ(Ψ(parts,raw[start:λ(raw)]),"")
+ △ λ(text)>λ(raw){→ xmlRpcBad("invalid XML-RPC base64 length")}
+ decoded←goBase64Decode(text,□,■,■)
+ △ ¬decoded.ok{→ xmlRpcBad("invalid XML-RPC base64")}
+ xmlRpcBytes(decoded.data)
+}
+
+○ xmlRpcReadAtom(kind ß,raw ß)XmlRpcValue
+ § xmlRpcHeader(●)
+ § ¬●.ok||kind=="i4"&&xmlRpcRoot(●).kind=="int"||kind==xmlRpcRoot(●).kind
+{
+ △ kind=="string"{→ xmlRpcString(raw)}
+ △ kind=="base64"{→ xmlRpcBinary(raw)}
+ text←ჭ(raw)
+ △ kind=="int"||kind=="i4"{
+  △ ¬bigDecimal(text){→ xmlRpcBad("invalid XML-RPC integer")}
+  n←№(text[bigStart(text):λ(text)],-1)
+  △ n<0||n>2147483648{→ xmlRpcBad("XML-RPC integer overflow")}
+  → xmlRpcInt(text[0]==45?-n:n)
+ }
+ △ kind=="boolean"{
+  △ text!="0"&&text!="1"{→ xmlRpcBad("expected XML-RPC boolean 0 or 1")}
+  → xmlRpcBool(text=="1")
+ }
+ △ kind=="dateTime.iso8601"{→ xmlRpcDate(text)}
+ △ kind=="double"{
+  △ φ(text,"e")>=0||φ(text,"E")>=0{→ xmlRpcBad("expected fixed-point XML-RPC double")}
+  → xmlRpcDouble(parseReal(text,rkNaN()))
+ }
+ xmlRpcBad("unknown XML-RPC scalar type")
+}
+
+○ xmlRpcReadValue(t XmlTree,id,depth)XmlRpcValue
+ † 0<=depth&&depth<=32
+ § xmlRpcHeader(●)
+ § ¬●.ok||xmlElementNamed(t,id,"","value")
+ ▼ depth
+{
+ △ depth==0||¬xmlElementNamed(t,id,"","value"){→ xmlRpcBad("expected XML-RPC value within depth limit")}
+ children←xmlChildren(t,id)
+ literal←xmlContent(t,id,□)
+ △ ¬literal.ok{→ xmlRpcBad(literal.error)}
+ △ λ(children)==0{→ xmlRpcString(literal.data)}
+ △ λ(children)!=1||¬xmlSpaces(literal.data){→ xmlRpcBad("mixed or duplicate XML-RPC type")}
+ typed←children[0]
+ kind←t.events[typed].name.local
+ △ kind!="struct"&&kind!="array"{
+  scalar←xmlRpcLeafText(t,typed)
+  △ ¬scalar.ok{→ xmlRpcBad(scalar.error)}
+  → xmlRpcReadAtom(kind,scalar.data)
+ }
+ container←xmlRpcElements(t,typed)
+ △ ¬container.ok{→ xmlRpcBad("invalid XML-RPC container")}
+ △ kind=="array"{
+  △ λ(container.ids)!=1||¬xmlElementNamed(t,container.ids[0],"","data"){
+   → xmlRpcBad("array requires one data element")
+  }
+  container←xmlRpcElements(t,container.ids[0])
+  △ ¬container.ok{→ xmlRpcBad("invalid XML-RPC array contents")}
+ }
+ keys←║(ß)
+ items←║(XmlRpcValue)
+ nodes←0
+ ტ j,child ε container.ids
+  ¶ λ(items)==j&&λ(keys)<=j&&0<=nodes&&nodes<=4095{
+  item←child
+  △ kind=="struct"{
+   △ ¬xmlElementNamed(t,child,"","member"){→ xmlRpcBad("expected XML-RPC member")}
+   pair←xmlRpcElements(t,child)
+   △ ¬pair.ok||λ(pair.ids)!=2||¬xmlElementNamed(t,pair.ids[0],"","name"){
+    → xmlRpcBad("member requires one name and one value")
+   }
+   key←xmlRpcLeafText(t,pair.ids[0])
+   △ ¬key.ok||λ(key.data)>1024{→ xmlRpcBad("invalid XML-RPC member name")}
+   keys←Ψ(keys,key.data)
+   item←pair.ids[1]
+  }
+  sub←xmlRpcReadValue(t,item,depth-1)
+  △ ¬sub.ok{→ sub}
+  △ nodes+λ(sub.nodes)>4095{→ xmlRpcBad("XML-RPC value limit")}
+  nodes←nodes+λ(sub.nodes)
+  items←Ψ(items,sub)
+ }
+ xmlRpcCompound(kind,keys,items)
+}
+
+○ xmlRpcDecodeValue(raw ß)XmlRpcValue
+ § xmlRpcHeader(●)
+ § ¬●.ok||λ(raw)<=16777216
+{
+ doc←xmlRpcDocument(raw)
+ △ ¬doc.ok{→ xmlRpcBad(doc.error)}
+ xmlRpcReadValue(doc,doc.root,32)
+}
+
+Ж xmlRpcDecodeScalars{
+ ✔ xmlRpcRoot(xmlRpcDecodeValue("<value>untyped &amp; plain</value>")).text=="untyped & plain"
+ ✔ xmlRpcRoot(xmlRpcDecodeValue("<value><i4>-2147483648</i4></value>")).word== -2147483648
+ ✔ xmlRpcRoot(xmlRpcDecodeValue("<value><base64>Y W\nJj</base64></value>")).text=="abc"
+ ✔ xmlRpcRoot(xmlRpcDecodeValue("<value><double>-1.25</double></value>")).value== -1.25
+ ტ bad ε ["<int>2147483648</int>","<int>1.0</int>","<boolean>true</boolean>","<base64>AB==</base64>",
+  "<double>NaN</double>","<string><int>1</int></string>","<nil/>","<array/>","<int>3</int>x","<int bad='1'>1</int>"]{
+  ✔ ¬xmlRpcDecodeValue("<value>"+bad+"</value>").ok
+ }
+}

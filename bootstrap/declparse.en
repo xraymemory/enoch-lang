@@ -1,0 +1,28 @@
+Ђ "frontexpr.en"
+
+// Only the declaration parser recognizes `derive name!(...)`. Reuse the
+// invocation grammar, but keep this node distinct from expression expansion.
+declInvocation(t []BootToken,start,nodes []Node)Front
+ † 0<=start&&start<λt
+ § frontMoved(●,start,λt)
+{
+ at←t[start].at
+ △ frontWord(t,start)!="derive"||¬frontIdentifier(t,start+1)||frontKind(t,start+2)!="!"{
+  → frontFail(at,"expected Д name¬(...)")
+ }
+ call←frontExpr(t,start+1,nodes,0,128)
+ △¬call.ok{→ call}
+ n←call.nodes[call.id]
+ △ n.kind!="expand"||call.id+1!=λcall.nodes{→ frontFail(at,"expected a single declaration invocation")}
+ frontStore(call.nodes[0:call.id],"derive",n.text,at,n.args,call.next)
+}
+
+Ж declInvocationCases{
+ t←bootLex("Д make¬(Pair,▷¬(2))").tokens
+ ✔λt>0
+ p←declInvocation(t,0,║(Node))
+ ✔ p.ok&&p.next==λt&&p.nodes[p.id].kind=="derive"&&p.nodes[p.id].text=="make"
+ ✔λp.nodes[p.id].args==2&&p.nodes[p.nodes[p.id].args[1]].kind=="expand"
+ bad←bootLex("Д make¬().field").tokens
+ ✔λbad>0&&¬declInvocation(bad,0,║(Node)).ok
+}

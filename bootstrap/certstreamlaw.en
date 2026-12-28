@@ -1,0 +1,109 @@
+// The response at a matched callback invocation is arbitrary. It is
+// shared only after establishing the same callee and actual arguments.
+// Word values here also represent the logical identities of immutable
+// objects, which are never converted to numbers by the program.
+CQAnswer{isFilter β,value}
+CQItem{active β,value,calls}
+CQVisit{active β,input,reply}
+CQState{cursor,written,acc,observed}
+CQAgree{source CQState,machine CQState}
+☆ cqEmits(mode,v CQVisit)β{
+ v.active&&(mode==1||mode==2&&v.reply!=0||mode==4||mode==5)
+}
+☆ cqAccum(mode,old,v CQVisit){
+ ¬v.active?old:mode==3||mode==4?v.reply:mode==6?old+v.input:mode==7?old×v.input:old
+}
+☆ cqOutput(mode,v CQVisit){mode==2?v.input:v.reply}
+☆ cqEqual(a CQState,β CQState)β{
+ a.cursor==β.cursor&&a.written==β.written&&a.acc==β.acc&&a.observed==β.observed
+}
+
+// For one input, a rejected predicate skips every later transform. A
+// successful predicate restores its input, even if its boolean differs
+// from that word. This simulation is independent of the number of stages.
+○ cqElement(input,replies []CQAnswer)CQItem
+ § 0<=●.calls&&●.calls<=λ(replies)
+ § ●.active?●.calls==λ(replies):
+  ●.calls>0&&replies[●.calls-1].isFilter&&replies[●.calls-1].value==0
+ § ∀(k,0,●.calls-(●.active?0:1),¬replies[k].isFilter||replies[k].value!=0)
+ § λ(replies)>0||●.value==input
+{
+ source←input
+ live←input
+ ტ j,answer ε replies
+  ¶ source==live&&(j!=0||source==input)
+  ¶ ∀(k,0,j,¬replies[k].isFilter||replies[k].value!=0){
+  argument←live
+  ✔ argument==source
+  live←answer.value
+  △ answer.isFilter{
+   △ live==0{→ CQItem(□,argument,j+1)}
+   live←argument
+  }▽{source←answer.value}
+ }
+ CQItem(■,live,λ(replies))
+}
+
+// Model a machine iteration over the already transformed value. The
+// response is either a checked callback result or the filter predicate.
+// Observe any output slot to prove stable ordering without bulk copying.
+○ cqAdvance(mode,before CQState,v CQVisit,watch)CQState
+ † 1<=mode&&mode<=7&&0<=before.written&&before.written<=before.cursor&&before.cursor<2147483647
+ † 0<=watch&&watch<=2147483647
+ § ●.cursor==before.cursor+1
+ § ●.acc==cqAccum(mode,before.acc,v)
+ § ●.written==before.written+(cqEmits(mode,v)?1:0)&&●.written<=●.cursor
+ § ●.observed==(cqEmits(mode,v)&&before.written==watch?cqOutput(mode,v):before.observed)
+{
+ after←before
+ △ v.active{
+  word←v.reply
+  △ mode==2{word←v.input}
+  △ mode==3||mode==4{after.acc←v.reply}
+  △ mode==6{after.acc←before.acc+v.input}
+  △ mode==7{after.acc←before.acc×v.input}
+  △ mode<=5&&mode!=3&&(mode!=2||v.reply!=0){
+   △ after.written==watch{after.observed←word}
+   after.written←after.written+1
+  }
+ }
+ after.cursor←after.cursor+1
+ after
+}
+
+○ cqTraversal(mode,seed,trace []CQVisit,watch)CQAgree
+ † 1<=mode&&mode<=7&&0<=watch&&watch<=λ(trace)
+ § cqEqual(●.source,●.machine)&&●.machine.cursor==λ(trace)
+ § 0<=●.machine.written&&●.machine.written<=λ(trace)
+ § λ(trace)!=0||●.machine.acc==seed&&●.machine.written==0
+{
+ state←CQState(0,0,seed,0)
+ emitted←0
+ accumulator←seed
+ observed←0
+ ტ k,v ε trace
+  ¶ cqEqual(CQState(k,emitted,accumulator,observed),state)
+  ¶ 0<=emitted&&emitted<=k
+  ¶ k!=0||accumulator==seed{
+  state←cqAdvance(mode,state,v,watch)
+  accumulator←cqAccum(mode,accumulator,v)
+  △ cqEmits(mode,v){
+   △ emitted==watch{observed←cqOutput(mode,v)}
+   emitted←emitted+1
+  }
+ }
+ CQAgree(CQState(λ(trace),emitted,accumulator,observed),state)
+}
+
+Ж cqStableFilter{
+ answers←Ψ(Ψ(Ψ(║(CQAnswer),CQAnswer(□,9)),CQAnswer(■,0)),CQAnswer(□,4))
+ first←cqElement(3,answers)
+ ✔ ¬first.active&&first.calls==2&&first.value==9
+ second←cqElement(3,Δ(answers,1,CQAnswer(■,1)))
+ ✔ second.active&&second.value==4&&second.calls==3
+ visits←Ψ(Ψ(Ψ(║(CQVisit),CQVisit(■,101,1)),CQVisit(■,202,0)),CQVisit(■,303,1))
+ ✔ cqTraversal(2,0,visits,1).machine.observed==303
+ ✔ cqTraversal(6,0,visits,0).machine.acc==606
+ ✔ cqTraversal(4,17,visits,1).machine.observed==0
+ ✔ cqTraversal(3,17,║(CQVisit),0).machine.acc==17
+}

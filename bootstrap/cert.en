@@ -1,0 +1,89 @@
+Ђ "certverify.en"
+Ђ "certproposal.en"
+
+certPrepare(arch ß,t Syntax,c Checked,ops []Instruction,labels []AsmSymbol,index []ი,traced β)CertRequest
+ § certRequestShape(●)
+{
+ slots←certLiteralSlots(t,certLiteralIDs(t))
+ hints←certHints(arch,t,c,ops,labels,index,traced,slots,checkNode(t,t.root).args)
+ certTranslate(arch,t,c,ops,labels,index,traced,hints)
+}
+
+certScriptTrace(arch ß,t Syntax,c Checked,ops []Instruction,labels []AsmSymbol,index []ი,traced β)Θ
+ § certStatus(●)
+ §¬●.ok||λ●.data<=33554432
+{certPrepare(arch,t,c,ops,labels,index,traced).proof}
+
+// Decode the supplied image and derive the challenges before publication.
+// No instruction or layout reference escapes this boundary.
+certInspected(arch ß,t Syntax,c Checked,program []Instruction,plan AsmPlan,
+ labels []AsmSymbol,text ß,data ß,image ß,traced β)CertRequest
+ § certRequestShape(●)
+ §¬●.proof.ok||certTarget(arch)&&plan.ok&&plan.size==λtext
+{
+ decoded←certReadImage(arch,t,c,program,plan,labels,text,data,image,traced)
+ △¬decoded.ok{→ certInvalidRequest(decoded.error)}
+ certPrepare(arch,t,c,program,labels,decoded.opAt,traced)
+}
+
+certBackendMode(arch ß,t Syntax,c Checked,program []Instruction,plan AsmPlan,
+ labels []AsmSymbol,text ß,data ß,image ß,traced β,verbose β)Θ
+ § certStatus(●)
+ §¬●.ok||certTarget(arch)&&plan.ok&&plan.size==λtext
+ §¬●.ok||λ●.data<=33554432
+{
+ request←¤certInspected(arch,t,c,program,plan,labels,text,data,image,traced)
+ △¬request.proof.ok{→ request.proof}
+ certDecide(arch,t,c,request,verbose)
+}
+
+certBackendTrace(arch ß,t Syntax,c Checked,program []Instruction,plan AsmPlan,
+ labels []AsmSymbol,text ß,data ß,image ß,traced β)Θ
+ § certStatus(●)
+ §¬●.ok||certTarget(arch)&&plan.ok&&plan.size==λtext
+ §¬●.ok||λ●.data<=33554432
+{certBackendMode(arch,t,c,program,plan,labels,text,data,image,traced,□)}
+
+certScript(arch ß,t Syntax,c Checked,ops []Instruction,labels []AsmSymbol,index []ი)Θ
+ § certStatus(●)
+{certScriptTrace(arch,t,c,ops,labels,index,□)}
+
+certBackend(arch ß,t Syntax,c Checked,program []Instruction,plan AsmPlan,
+ labels []AsmSymbol,text ß,data ß,image ß)Θ
+ § certStatus(●)
+ §¬●.ok||certTarget(arch)&&plan.ok&&plan.size==λtext
+ §¬●.ok||λ●.data<=33554432
+{certBackendTrace(arch,t,c,program,plan,labels,text,data,image,□)}
+
+Ж backendTranscript{
+ ✔ certUnresolved(Θ(■,"sat\nunknown\n",""))
+ ✔¬certUnresolved(Θ(■,"sat\nsat\n",""))
+ ✔¬certUnresolved(Θ(■,"sat\nunknown\nsat\n",""))
+ ✔¬certUnresolved(Θ(□,"sat\nunknown\n","failure"))
+ ✔ certRetry("malformed")==""
+ ✔ certRetry(cfpHeader()+"(check-sat)")==cfpTimeout()+"(check-sat)"
+ ✔ჰcertRetry(certHeader()+"(check-sat)")"(check-sat)"
+ unit←certHeader()+"(check-sat)\n"
+ ✔ certRetry(unit+"(reset)\n"+unit)==certRetry(unit)+"(reset)\n"+certRetry(unit)
+ ✔ certRetry(unit+"(reset)\nbad")==""
+ // All nonfinal, including first and middle, requests must retry with
+ // the very same obligations as the separately replayable file.
+ ტ header ε [certHeader(),cfpHeader()]{
+  body←header+"(check-sat)\n"
+  first←certInvocation(body+"(reset)\n",□)
+  last←certInvocation(body+"(exit)\n",■)
+  ✔ first==last&&λfirst>0
+  ✔ certRetry(first)==certRetry(body)+"(exit)\n"
+  ✔ certRetry(body+"(reset)\n")==certRetry(body)+"(reset)\n"
+  ✔ certInvocation(body+"(exit)\n",□)==""
+  ✔ certInvocation(body+"(reset)\n",■)==""
+  ✔ certInvocation(body+"(reset)\nbad",□)==""
+ }
+ ✔ certInvocation("",□)==""
+ ✔ certReply(Θ(■,"sat\nunsat\n",""))
+ ✔¬certReply(Θ(■,"sat\nsat\n",""))
+ ✔¬certReply(Θ(□,"sat\nunsat\n","bad status"))
+ ✔¬certReply(Θ(■,"sat\nunknown\n",""))
+ ✔¬certReply(Θ(■,"unsat\n",""))
+ ✔¬certReply(Θ(■,"sat\nunsat\nsat\n",""))
+}

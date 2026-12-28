@@ -1,0 +1,196 @@
+Ђ "checkbase.en"
+Ђ "checkactors.en"
+Ђ "checkhost.en"
+Ђ "osnames.en"
+
+☆ checkExternal(name ß)β{
+ name=="print"||name=="arg"||name=="argc"||name=="argv"||name=="serve"||name=="actors"||name=="read"||name=="save"||name=="solve"||name=="capture"||name=="wallMicros"||
+ name=="host"||name=="osCall"||name=="exchange"||name=="pauseMillis"||name=="meshSocket"
+}
+☆ checkCallback(name ß)β{
+ name=="map"||name=="filter"||name=="fold"||name=="scan"||name=="zipWith"
+}
+
+☆ checkBuiltinCatalog()ß{
+ " i b s f64 Frame Outcome target read save solve capture wallMicros exchange pauseMillis meshSocket osCall print arg argc argv serve len find starts ends trim lower number str byte vec push setAt all any little unlittle join scatterI scatterS actors real integer isNan finite sameReal square cube indices map filter fold scan zipWith sum product reversed matches host isolate "
+}
+
+checkBuiltinName(name ß)β
+ § λ(name)!=0||¬●
+{
+ △ λ(name)==0||λ(name)>40{→ □}
+ builtins←checkBuiltinCatalog()
+ φ(builtins," "+name+" ")>=0
+}
+
+// Built-in signatures are resolved without a symbol-table entry. An empty
+// result means there is no matching overload.
+checkBuiltin(name ß,types []ß)ß
+ § name!="len"||●==""||●=="i"
+ § name!="print"||●==""||●=="i"
+{
+ n←λ(types)
+ a←checkData(types,0)
+ β←checkData(types,1)
+ c←checkData(types,2)
+ d←checkData(types,3)
+ △ n==0{
+  △ name=="target"{→ "s"}
+  △ name=="argc"||name=="wallMicros"{→ "i"}
+  △ name=="argv"{→ "[]s"}
+ }
+ △ n==1{
+  △ name=="isolate"{→ a}
+  △ name=="pauseMillis"&&a=="i"{→ "i"}
+  △ (name=="read"||name=="solve")&&a=="s"{→ "Outcome"}
+  △ name=="print"&&checkCore(a){→ "i"}
+  △ name=="len"&&(a=="s"||checkArray(a)){→ "i"}
+  △ name=="arg"&&a=="i"{→ "s"}
+  △ name=="byte"&&a=="i"||name=="str"&&checkCore(a){→ "s"}
+  △ (name=="trim"||name=="lower")&&a=="s"{→ "s"}
+  △ (name=="square"||name=="cube")&&a=="i"{→ "i"}
+  △ name=="real"&&a=="i"{→ "f64"}
+  △ name=="integer"&&a=="f64"{→ "i"}
+  △ (name=="finite"||name=="isNan")&&a=="f64"{→ "b"}
+  △ name=="indices"&&a=="i"{→ "[]i"}
+  △ (name=="sum"||name=="product")&&checkElement(a)=="i"{→ "i"}
+  △ name=="reversed"{→ checkVectorName(checkElement(a))}
+ }
+ △ n==2{
+  △ name=="number"&&a=="s"&&β=="i"{→ "i"}
+  △ (name=="capture"||name=="host")&&a=="s"&&β=="[]s"{→ "Outcome"}
+  △ name=="find"&&a=="s"&&β=="s"{→ "i"}
+  △ (name=="starts"||name=="ends"||name=="matches")&&a=="s"&&β=="s"{→ "b"}
+  △ name=="sameReal"&&a=="f64"&&β=="f64"{→ "b"}
+  △ name=="little"&&a=="i"&&β=="i"{→ "s"}
+  △ name=="join"&&a=="[]s"&&β=="s"{→ "s"}
+  △ name=="push"&&checkVec(a)&&checkElement(a)==β{→ a}
+ }
+ △ n==3{
+  △ name=="save"&&a=="s"&&β=="s"&&c=="i"{→ "Outcome"}
+  △ name=="Frame"&&a=="i"&&β=="s"&&c=="b"{→ "Frame"}
+  △ name=="Outcome"&&a=="b"&&β=="s"&&c=="s"{→ "Outcome"}
+  △ name=="unlittle"&&a=="s"&&β=="i"&&c=="i"{→ "i"}
+  △ name=="setAt"&&checkVec(a)&&β=="i"&&checkElement(a)==c{→ a}
+ }
+ △ n==6&&name=="actors"&&a=="[]i"&&β=="[]Mail"&&c=="i"&&d=="i"&&types[4]=="i"&&types[5]=="Turn"{
+  → "ActorReport"
+ }
+ △ n==5&&name=="meshSocket"&&a=="i"&&β=="s"&&c=="i"&&d=="s"&&types[4]=="i"{→ "Outcome"}
+ △ n==6&&(name=="capture"||name=="host")&&a=="s"&&β=="[]s"&&c=="s"&&d=="i"&&types[4]=="b"&&types[5]=="b"{→ "Outcome"}
+ △ n==5&&(name=="capture"||name=="host")&&a=="s"&&β=="[]s"&&c=="s"&&d=="i"&&types[4]=="b"{→ "Outcome"}
+ △ n==6&&name=="exchange"&&a=="s"&&β=="i"&&c=="s"&&d=="i"&&types[4]=="i"&&types[5]=="b"{→ "Outcome"}
+ △ n==4{
+  △ (name=="capture"||name=="host")&&a=="s"&&β=="[]s"&&c=="s"&&d=="i"{→ "Outcome"}
+  △ name=="osCall"&&a=="s"&&β=="s"&&c=="s"&&d=="i"{→ "Outcome"}
+  △ name=="exchange"&&a=="s"&&β=="i"&&c=="s"&&d=="i"{→ "Outcome"}
+  △ name=="serve"&&a=="i"&&β=="i"&&c=="i"&&d=="Frame"{→ "i"}
+  △ name=="scatterI"&&a=="i"&&β=="[]i"&&c=="[]i"&&d=="i"{→ "[]i"}
+  △ name=="scatterS"&&a=="i"&&β=="[]i"&&c=="[]s"&&d=="s"{→ "[]s"}
+ }
+ ""
+}
+
+checkHigher(tree Syntax,call Node,types []ß)ß
+ § ●==""||λ(types)==2||λ(types)==3
+{
+ name←call.text
+ ◎←checkChild(tree,call,0).text
+ fn←checkNode(tree,checkGlobal(tree,◎))
+ intrinsic←◎=="square"||◎=="cube"
+ △ fn.kind!="spec"&&¬intrinsic{→ ""}
+ params←checkParams(tree,fn)
+ count←intrinsic?1:λ(params.args)
+ x←intrinsic?"i":checkParameterType(tree,params,0)
+ y←checkParameterType(tree,params,1)
+ output←intrinsic?"i":checkReturn(tree,fn)
+ △ name=="filter"||name=="map"{
+  △ λ(types)!=2||count!=1||checkElement(types[1])!=x{→ ""}
+  △ name=="filter"{→ output=="b"?checkVectorName(x):""}
+  → checkVectorName(output)
+ }
+ △ λ(types)!=3||count!=2||checkElement(types[2])!=y{→ ""}
+ △ name=="zipWith"{→ checkElement(types[1])==x?checkVectorName(output):""}
+ △ types[1]!=x||output!=x{→ ""}
+ name=="fold"?x:checkVectorName(x)
+}
+
+checkCallbackRef(ctx CheckContext,st CheckState,id,handler β)CheckState
+ § checkStamped(●,id)
+{
+ t←ctx.tree
+ argNode←checkNode(t,id)
+ △ argNode.kind!="id"{→ checkError(st,argNode.at,"expected a named callback")}
+ △ ¬handler&&(argNode.text=="square"||argNode.text=="cube"){
+  → checkStamp(st,id,"i",-1,0)
+ }
+ ◎←checkGlobal(t,argNode.text)
+ decl←checkNode(t,◎)
+ output←checkReturn(t,decl)
+ △ handler{
+  params←checkParams(t,decl)
+  △ (decl.kind!="fn"&&decl.kind!="spec")||λ(params.args)!=1||checkParameterType(t,params,0)!="s"||output!="Frame"{
+   → checkError(st,argNode.at,"expected handler (ß)▓")
+  }
+ }▽ △ decl.kind!="spec"{→ checkError(st,argNode.at,"expected a spec callback")}
+ out←checkEdge(st,ctx.decl,◎,argNode.at,■)
+ checkStamp(out,id,output,◎,0)
+}
+
+checkInvocation(ctx CheckContext,st CheckState,id,types []ß,contract β,iteration β,task β)CheckState
+ § checkStamped(●,id)
+{
+ t←ctx.tree
+ node←checkNode(t,id)
+ name←node.text
+ △ checkBuiltinName(name){
+  △ task{→ checkError(st,node.at,"async requires an ordinary function")}
+  △ name=="host"&&checkBuiltin(name,types)!="Outcome"{→ checkMathCall(ctx,st,id,types)}
+  △ name=="osCall"{
+   key←checkChild(t,node,0)
+   △ key.kind!="s"||¬osPublic(key.text){→ checkError(st,node.at,"expected a known literal platform operation")}
+  }
+  △ contract&&checkExternal(name){→ checkError(st,node.at,"effectful builtin in a contract")}
+  △ name=="matches"&&checkChild(t,node,0).kind!="s"{→ checkError(st,node.at,"expected a literal pattern")}
+  typ←checkCallback(name)?checkHigher(t,node,types):checkBuiltin(name,types)
+  △ typ==""{→ checkError(st,node.at,"invalid builtin application")}
+  out←st
+  △ checkExternal(name){out.effect←■}
+  △ name=="print"{
+   △ st.inLoop&&checkHasClause(t,checkChild(t,checkNode(t,ctx.decl),2),"emits"){
+    → checkError(st,node.at,"an emits contract cannot summarize output in a loop")
+   }
+   out.prints←■
+  }
+  → checkStamp(out,id,typ,-1,0)
+ }
+ ◎←checkGlobal(t,name)
+ △ ◎<0{→ checkError(st,node.at,"unknown function or constructor")}
+ decl←checkNode(t,◎)
+ △ decl.kind=="test"||decl.text=="main"{→ checkError(st,node.at,"invalid call target")}
+ △ decl.kind=="gen"&&¬iteration{→ checkError(st,node.at,"a generator needs a for-in consumer")}
+ △ task&&decl.kind!="fn"&&decl.kind!="spec"{→ checkError(st,node.at,"invalid task target")}
+ △ contract&&decl.kind!="record"&&decl.kind!="spec"{→ checkError(st,node.at,"only spec functions and constructors in contracts")}
+ params←checkParams(t,decl)
+ △ λ(types)!=λ(params.args){→ checkError(st,node.at,"wrong number of arguments")}
+ ტ k,value ε types{
+  △ value!=checkParameterType(t,params,k){→ checkError(st,node.at,"argument type mismatch")}
+ }
+ out←st
+ △ decl.kind!="record"{out←checkEdge(st,ctx.decl,◎,node.at,task)}
+ checkStamp(out,id,checkReturn(t,decl),◎,0)
+}
+
+☆ checkNumeric(typ ß)β{typ=="i"||typ=="f64"}
+checkBinary(op ß,a ß,β ß)ß
+ § ●==""||●==a||●=="b"
+{
+ △ a!=β{→ ""}
+ △ op=="=="||op=="!="{→ checkCore(a)?"b":""}
+ △ op=="<"||op=="<="||op==">"||op==">="{→ checkNumeric(a)?"b":""}
+ △ op=="&&"||op=="||"{→ a=="b"?"b":""}
+ △ op=="+"&&a=="s"{→ "s"}
+ △ op=="+"||op=="-"||op=="*"||op=="/"{→ checkNumeric(a)?a:""}
+ △ op=="%"||op=="<<"||op==">>"||op=="|"||op=="&"||op=="^"{→ a=="i"?"i":""}
+ ""
+}

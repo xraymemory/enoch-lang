@@ -1,0 +1,51 @@
+Ђ "prettyexpr.en"
+Ђ "reducebase.en"
+
+// Bounded previews of immutable values. Strings use the lexer-compatible
+// escape syntax, including embedded NUL and non-UTF-8 data.
+replMember(t Syntax,typ ß,index)ß
+ § index>=0||●==""
+ § typ!="Outcome"||index!=0||●=="b"
+ § typ!="Frame"||index!=1||●=="s"
+{
+ △ index<0{→ ""}
+ △ typ=="Frame"{→ index==0?"i":index==1?"s":"b"}
+ △ typ=="Outcome"{→ index==0?"b":"s"}
+ △ checkArray(typ){→ checkElement(typ)}
+ decl←checkNode(t,checkGlobal(t,typ))
+ △ decl.kind!="record"||index>=λdecl.args{→ ""}
+ checkParameterType(t,decl,index)
+}
+
+replPreview(t Syntax,pool []ReduceValue,v ReduceValue,typ ß,depth)ß
+ † 0<=depth&&depth<=4
+ § 0<λ●&&λ●<=4096
+ ▼ depth
+{
+ △ v.tag==1{→ςv.word}
+ △ v.tag==2{→ v.word==1?"true":"false"}
+ △ v.tag==7{→ςv.fp}
+ △ v.tag==3{
+  △λv.data>512{→ "s("+ςλv.data+" bytes)"}
+  raw←prettyString(Pretty(║(ß),0,""),v.data)
+  value←ჯraw.parts""
+  →λvalue>0&&λvalue<=4096?value:"..."
+ }
+ △ depth==0||v.tag<4||v.tag>6{→ "..."}
+ record←v.tag==6
+ kind←record&&λtyp<=128?typ:""
+ front←record?kind+"(":"["
+ end←record?")":"]"
+ line←front
+ k←0
+ n←λv.items
+ ტ k<n&&k<12 ¶ 0<=k&&k<=n&&k<=12&&λline<=4088 ▼ n-k{
+  child←reduceLookup(pool,v.items[k])
+  element←replMember(t,typ,k)
+  value←replPreview(t,pool,child,element,depth-1)
+  △λline+λvalue+2>4088{→ line+(k==0?"...":", ...")+end}
+  line←line+(k==0?"":", ")+value
+  k←k+1
+ }
+ line+(k<n?", ...":"")+end
+}

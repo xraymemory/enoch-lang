@@ -1,0 +1,16 @@
+Entry{tag,payloadß}
+☆ byteAtOrZero(xsß,ი){ი>=0&&ი<λxs?xs[ი]:0}
+☆ entryTag(xs[]Entry,k){k<0||k>=λxs?-1:xs[k].tag}
+☆ sizeAt(xs[]Entry,k){k<0||k>=λxs?0:λxs[k].payload}
+☆ boolAt(xs[]β,k)β{0<=k&&k<λxs&&xs[k]}
+☆ lookup(row[4]ი,ი){row[ი&3]}
+○ nth(xs[]ი,k)† k>=0&&k<λxs§ ●==xs[k]{xs[k]}
+○ triple(xs[]ი,k)§ ●==(0<=k&&k<λxs?xs[k]×3:0){0<=k&&k<λxs?nth(xs,k)×3:0}
+►()§ ●==0{0}
+Ж indexedValues{✔ byteAtOrZero("abc",0)==97&&byteAtOrZero("abc",3)==0
+✔ byteAtOrZero("\xff",0)==255&&byteAtOrZero("",-1)==0
+xs←Ψ║(Entry)Entry(42,"abcd")
+✔ entryTag(xs,0)==42&&entryTag(xs,-1)==-1&&sizeAt(xs,0)==4
+✔ boolAt(Ψ║(β)■,0)&&¬boolAt(║(β),0)
+✔ lookup([2,3,5,7],-1)==7
+✔ triple(Ψ║(ი)14,0)==42;}

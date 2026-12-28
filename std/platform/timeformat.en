@@ -1,0 +1,85 @@
+Ђ "std/platform/timeparse"
+
+☆ timeCompatible(x ZonedTime,fields ParsedTime)β{
+ zonedOK(x)&&parsedTimeOK(fields)&&dateEpochMicros(x.wall)==dateEpochMicros(fields.wall)&&
+ (¬fields.explicit||fields.offset==x.offset)&&(fields.name==""||fields.name==x.name)
+}
+
+// An explicit offset or abbreviation can resolve a fold without guessing.
+// If both candidates satisfy the same selector, require a fold choice.
+○ timeResolve(zone ZoneInfo,fields ParsedTime,choice)ZonedTime
+ §¬●.ok||timeCompatible(●,fields)&& -1<=choice&&choice<=1
+{
+ △¬parsedTimeOK(fields)||choice< -1||choice>1{→ tzNoTime()}
+ options←zoneLocalTimes(zone,fields.wall)
+ △ options.status!="unique"&&options.status!="fold"{→ tzNoTime()}
+ first←zonedAt(zone,options.first)
+ a←timeCompatible(first,fields)
+ △ options.status=="unique"{→ a?first:tzNoTime()}
+ last←zonedAt(zone,options.last)
+ β←timeCompatible(last,fields)
+ △ choice==0{→ a?first:tzNoTime()}
+ △ choice==1{→β?last:tzNoTime()}
+ △ a==β{→ tzNoTime()}
+ a?first:last
+}
+
+○ timeParse(zone ZoneInfo,text ß,layout ß,language ß,choice)ZonedTime
+ §¬●.ok||zonedOK(●)&&1<=λtext&&λtext<=8192&& -1<=choice&&choice<=1
+{
+ fields←timeParseFields(text,layout,language)
+ timeResolve(zone,fields,choice)
+}
+
+// A standalone offset identifies a fixed zone. An unfamiliar abbreviation
+// on its own is insufficient to infer a geographical zone.
+○ timeParseOffset(text ß,layout ß,language ß)ZonedTime
+ §¬●.ok||zonedOK(●)&&1<=λtext&&λtext<=8192
+{
+ fields←timeParseFields(text,layout,language)
+ △¬fields.ok{→ tzNoTime()}
+ name←fields.name
+ △ name=="UTC"||name=="GMT"||name=="Z"{
+  △ fields.offset!=0{→ tzNoTime()}
+ }▽△ name!=""&&¬fields.explicit{→ tzNoTime()}
+ △ name==""{
+  name←fields.offset==0?"UTC":timeOffsetLabel(fields.offset,■,□)
+ }
+ timeResolve(tzFixed(name,fields.offset),fields,-1)
+}
+
+○ goTimeParseInLocation(zone ZoneInfo,layout ß,text ß,choice)ZonedTime
+ §¬●.ok||zonedOK(●)&&1<=λtext&&λtext<=8192&& -1<=choice&&choice<=1
+{
+ format←timeGoPattern(layout)
+ △¬format.ok{→ tzNoTime()}
+ timeParse(zone,text,format.data,"en",choice)
+}
+
+○ goTimeParse(layout ß,text ß)ZonedTime
+ §¬●.ok||zonedOK(●)&&1<=λtext&&λtext<=8192
+{
+ format←timeGoPattern(layout)
+ △¬format.ok{→ tzNoTime()}
+ timeParseOffset(text,format.data,"en")
+}
+
+Ж timeZoneReadback{
+ east←tzFromRules("East","EST5EDT,M3.2.0,M11.1.0")
+ layout←"%F %T %Z"
+ first←timeParse(east,"2024-11-03 01:30:00 EDT",layout,"en",-1)
+ last←timeParse(east,"2024-11-03 01:30:00 EST",layout,"en",-1)
+ ✔ first.ok&&last.ok&&first.fold==0&&last.fold==1&&last.instant-first.instant==3600000000
+ ✔¬timeParse(east,"2024-11-03 01:30:00 EST",layout,"en",0).ok
+ ✔¬timeParse(east,"2024-11-03 01:30:00","%F %T","en",-1).ok
+ ✔¬timeParseOffset("2024-11-03 01:30:00 EST",layout,"en").ok
+}
+Ж timeGoLayouts{
+ layout←"2006-01-02T15:04:05.000000Z07:00"
+ text←"2024-02-29T18:19:56.123456+05:45"
+ stamp←goTimeParse(layout,text)
+ ✔ stamp.ok&&stamp.instant==1709210096123456&&stamp.offset==20700
+ ✔ goTimeFormat(stamp,layout).data==text
+ ✔¬goTimeParse(layout,"2023-02-29T18:19:56.123456+05:45").ok
+ ✔ goTimeParse("2006-01-02","1970-01-01").instant==0
+}

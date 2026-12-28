@@ -1,0 +1,131 @@
+// A readable scalar is a sequence of 1, 2, 4 or 8 bytes at increasing
+// addresses. The first byte always contributes the least significant
+// eight bits. Bytes past the requested width do not affect the result.
+☆ isaBytes(n)β{n==1||n==2||n==4||n==8}
+☆ isaByteBound(n){n==1?256:n==2?65536:n==4?4294967296:1}
+☆ isaMemoryBytes(β [8]ი)β{∀(k,0,8,0<=β[k]&&β[k]<=255)}
+☆ isaLowPart(x,▬){▬<=0?0:x%▬<0?x%▬+▬:x%▬}
+☆ isaFragment(x,n){n==8?x:isaLowPart(x,isaByteBound(n))}
+☆ isaPairAt(β [8]ი,at){at<0||at>6?0:β[at]+256×β[at+1]}
+☆ isaLoadValue(β [8]ი,n){
+ n==1?β[0]:n==2?isaPairAt(β,0):n==4?isaPairAt(β,0)+65536×isaPairAt(β,2):
+ isaPairAt(β,0)+65536×isaPairAt(β,2)+4294967296×isaPairAt(β,4)+281474976710656×isaPairAt(β,6)
+}
+
+ISASplit{low,high}
+○ isaSplitWord(word,▬)ISASplit
+ † ▬==256||▬==65536||▬==4294967296
+ § 0<=●.low&&●.low<▬&&●.low==isaLowPart(word,▬)
+ § ●.low+●.high×▬==word
+ § 0<=word?●.high>=0:●.high<0
+ § ▬==4294967296? -2147483648<=●.high&&●.high<=2147483647:■
+ § 0<=word&&word<▬×▬&&▬<=65536?●.high<▬:■
+{
+ lo←word%▬
+ hi←word/▬
+ lo<0?ISASplit(lo+▬,hi-1):ISASplit(lo,hi)
+}
+
+○ isaOctets(value)[8]ი
+ § isaMemoryBytes(●)
+ § isaLoadValue(●,8)==value
+ § isaLoadValue(●,4)==isaFragment(value,4)
+ § isaLoadValue(●,2)==isaFragment(value,2)
+ § isaLoadValue(●,1)==isaFragment(value,1)
+{
+ word←isaSplitWord(value,4294967296)
+ top←word.high<0?word.high+4294967296:word.high
+ ✔ 0<=top&&top<4294967296
+ near←isaSplitWord(word.low,65536)
+ far←isaSplitWord(top,65536)
+ a←isaSplitWord(near.low,256)
+ β←isaSplitWord(near.high,256)
+ c←isaSplitWord(far.low,256)
+ d←isaSplitWord(far.high,256)
+ [a.low,a.high,β.low,β.high,c.low,c.high,d.low,d.high]
+}
+
+○ isaReadBytes(bytes [8]ი,width)
+ † isaMemoryBytes(bytes)&&isaBytes(width)
+ § ●==isaLoadValue(bytes,width)
+ § width<8?0<=●&&●<isaByteBound(width):■
+{isaLoadValue(bytes,width)}
+
+Ж isaEndianSamples{
+ low←isaOctets(0x0102030405060708)
+ ✔ low[0]==8&&low[7]==1
+ ✔ isaReadBytes(low,1)==8&&isaReadBytes(low,4)==0x05060708
+ high←isaOctets(-9223372036854775808)
+ ✔ high[0]==0&&high[7]==128
+ negative←isaOctets(-1)
+ ✔ isaReadBytes(negative,2)==65535&&isaReadBytes(negative,4)==4294967295
+ ✔ isaReadBytes(negative,8)== -1
+}
+☆ isaHigh32(x){
+ x>=0?x/4294967296:4294967296+x/4294967296-(x%4294967296<0?1:0)
+}
+
+○ isaHalves(low,high)
+ † 0<=low&&low<4294967296&&0<=high&&high<4294967296
+ § ●==low+4294967296×high
+ § isaLowPart(●,4294967296)==low&&isaHigh32(●)==high
+{low+4294967296×high}
+
+☆ isaHalfLow(x [8]ი){isaPairAt(x,0)+65536×isaPairAt(x,2)}
+☆ isaHalfHigh(x [8]ი){isaPairAt(x,4)+65536×isaPairAt(x,6)}
+○ isaRecombine(x [8]ი)
+ † isaMemoryBytes(x)
+ § ●==isaLoadValue(x,8)
+ § isaLowPart(●,4294967296)==isaHalfLow(x)&&isaHigh32(●)==isaHalfHigh(x)
+{
+ low←isaHalfLow(x)
+ high←isaHalfHigh(x)
+ isaHalves(low,high)
+}
+
+○ isaSameOctets(a [8]ი,β [8]ი)β
+ † isaMemoryBytes(a)&&isaMemoryBytes(β)&&isaLoadValue(a,8)==isaLoadValue(β,8)
+ § ●&&∀(k,0,8,a[k]==β[k])
+{
+ x←isaRecombine(a)
+ y←isaRecombine(β)
+ ✔ x==y
+ ✔ isaHalfLow(a)==isaHalfLow(β)&&isaHalfHigh(a)==isaHalfHigh(β)
+ ✔ isaPairAt(a,0)==isaPairAt(β,0)&&isaPairAt(a,2)==isaPairAt(β,2)
+ ✔ isaPairAt(a,4)==isaPairAt(β,4)&&isaPairAt(a,6)==isaPairAt(β,6)
+ ✔ a[0]==β[0]&&a[1]==β[1]&&a[2]==β[2]&&a[3]==β[3]
+ ✔ a[4]==β[4]&&a[5]==β[5]&&a[6]==β[6]&&a[7]==β[7]
+ ■
+}
+
+○ isaPrefixBytes(x [8]ი,n)[8]ი
+ † isaMemoryBytes(x)&&isaBytes(n)
+ § isaMemoryBytes(●)&&∀(k,0,8,●[k]==(k<n?x[k]:0))
+ § isaLoadValue(●,8)==isaLoadValue(x,n)
+{
+ △ n==8{→ x}
+ △ n==4{→ [x[0],x[1],x[2],x[3],0,0,0,0]}
+ △ n==2{→ [x[0],x[1],0,0,0,0,0,0]}
+ [x[0],0,0,0,0,0,0,0]
+}
+
+// Re-encoding a narrow load preserves the selected input bytes and
+// clears the entire suffix. This includes all signed 64-bit patterns.
+○ isaRoundBytes(bytes [8]ი,width)[8]ი
+ † isaMemoryBytes(bytes)&&isaBytes(width)
+ § ∀(j,0,8,●[j]==(j<width?bytes[j]:0))
+{
+ value←isaReadBytes(bytes,width)
+ fromLoad←isaOctets(value)
+ wanted←isaPrefixBytes(bytes,width)
+ ✔ isaSameOctets(fromLoad,wanted)
+ fromLoad
+}
+
+Ж isaNarrowSamples{
+ β←isaOctets(-1)
+ ✔ isaRoundBytes(β,1)[1]==0
+ ✔ isaRoundBytes(β,2)[1]==255&&isaRoundBytes(β,2)[2]==0
+ ✔ isaRoundBytes(β,4)[3]==255&&isaRoundBytes(β,4)[4]==0
+ ✔ isaRoundBytes(β,8)[7]==255
+}

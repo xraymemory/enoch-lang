@@ -1,0 +1,190 @@
+Ђ "asmcore.en"
+
+// A leaf cannot publish its stack address: no calls, SP copies, indirect
+// stores or partial stack accesses are allowed. Model each aligned word as
+// one virtual register 10..49; 50..61 are read-only loop invariants. This
+// includes expression spills, which can survive a conditional expression.
+☆ optLeafOp(x Instruction)β{
+ x.op==0||34<=x.op&&x.op<=36||
+ x.op==12&&x.β==9&&x.imm>=0&&x.imm<320&&x.imm%8==0||
+ x.a<8&&(x.op==4||x.op==5&&x.β!=9||16<=x.op&&x.op<=33||
+  8<=x.op&&x.op<=11&&(x.β!=9||x.op==8&&x.imm>=0&&x.imm<320&&x.imm%8==0))
+}
+☆ optVirtual(x Instruction)Instruction{
+ x.op==8&&x.β==9?Instruction(5,x.a,10+x.imm/8,0,0):
+ x.op==12?Instruction(5,10+x.imm/8,x.a,0,0):x
+}
+☆ optEdge(op)β{op==0||34<=op&&op<=36||op==56}
+☆ optBinary(op)β{16<=op&&op<=33||op==49||op==50||op==55||op==57||op==58}
+☆ optBit(r){1<<r}
+☆ optReads(x Instruction){
+ x.op==0||x.op==4||x.op==34?0:
+ x.op==35||x.op==36?optBit(x.a):x.op==56?optBit(x.a)|optBit(x.c):
+ optBit(x.β)|(optBinary(x.op)?optBit(x.c):0)|(x.op==49||x.op==55?optBit(x.imm):0)
+}
+
+// Look back only inside a straight line. The alias is valid if no
+// intervening write has changed its source. A literal stays a literal.
+optSource(out []Instruction,r)Instruction
+ §●.op==4||●.op==5
+ §●.a==r
+ §λout==0?●.op==5&&●.β==r:■
+{
+ △λout==0{→ Instruction(5,r,r,0,0)}
+ changed←0
+ ი←λout
+ ტ ი>0&&λout-ი<32 ¶ 0<=ი&&ი<=λout ▼ი{
+  ი←ი-1
+  x←out[ი]
+  △ optEdge(x.op){→ Instruction(5,r,r,0,0)}
+  △ x.a==r{
+   △ x.op==4||x.op==5&&(changed&optBit(x.β))==0{→ x}
+   → Instruction(5,r,r,0,0)
+  }
+  changed←changed|optBit(x.a)
+ }
+ Instruction(5,r,r,0,0)
+}
+
+// Mask width zero is the sentinel for a non-encodable mask. Do not
+// compute n+1 on a possibly maximal signed integer.
+optWidth(n)
+ § 0<=●&&●<=63
+ §●==0||n==(9223372036854775807>>(63-●))
+{
+ △ n<=0{→ 0}
+ k←0
+ t←n
+ ტ t>0&&k<63 ¶ 0<=k&&k<=63 ▼ 63-k{
+  △ (t&1)==0{→ 0}
+  k←k+1
+  t←t>>1
+ }
+ t==0&&n==(9223372036854775807>>(63-k))?k:0
+}
+
+☆ optImm(op,n){
+ 0<=n&&n<=4095&&(op==16||op==17)?op+35:
+ op==21&&n>0?53:op==25&&0<=n&&n<=63?54:0
+}
+
+optConstant(pool []ი,n)
+ § 0<=●&&●<=λpool
+ §●==λpool||pool[●]==n
+{
+ ტ j,v ε pool{△ v==n{→ j}}
+ λpool
+}
+
+// Copy propagation across spill moves and invariant literal placement.
+// New registers are written once, *before* every label, never on a back
+// edge. Reserve the original R0 for the argument pointer and the return.
+optForward(body []Instruction,arm β,hoist β)[]Instruction
+ †λbody<=4096
+ §λbody<=λ●&&λ●<=λbody+12
+{
+ out←║(Instruction)
+ pool←║(ი)
+ ტ ი,raw ε body ¶λout==ი&&λpool<=12{
+  x←optVirtual(raw)
+  △ x.op==5{
+   src←optSource(out,x.β)
+   x←Instruction(src.op,x.a,src.β,0,src.imm)
+  }▽△ 16<=x.op&&x.op<=33{
+   l←optSource(out,x.β)
+   r←optSource(out,x.c)
+   left←l.op==5?l.β:x.β
+   right←r.op==5?r.β:x.c
+   selected←0
+   imm←0
+   △ r.op==4{
+    imm←r.imm
+    △ arm{
+     selected←optImm(x.op,imm)
+     △ selected==53{
+      imm←optWidth(imm)
+      △ imm==0{selected←0}
+     }
+    }
+    △ selected==0&&hoist{
+     index←optConstant(pool,r.imm)
+     △ index<12{
+      △ index==λpool{pool←Ψpool r.imm}
+      right←50+index
+     }
+    }
+   }
+   x←selected==0?Instruction(x.op,x.a,left,right,0):Instruction(selected,x.a,left,0,imm)
+  }▽△ 8<=x.op&&x.op<=11{
+   src←optSource(out,x.β)
+   △ src.op==5{x←Instruction(x.op,x.a,src.β,0,x.imm)}
+  }
+  out←Ψout x
+ }
+ prefix←║(Instruction)
+ ტ j,n ε pool ¶λprefix==j{prefix←Ψprefix Instruction(4,50+j,0,0,n)}
+ ტ j,x ε out ¶λprefix==λpool+j{prefix←Ψprefix x}
+ prefix
+}
+
+// Conservative CFG: any internal jump may arrive at *any* local label.
+// The only other destinations in a leaf are the return (uses R0) and
+// fatal trap. This union over-approximates all across-block live ranges,
+// including spills in a nested conditional, with no layout assumptions.
+☆ optBefore(x Instruction,live,joinMask,exit){
+ x.op==0?live:
+ optEdge(x.op)?
+  (x.op==34?0:live)|(x.imm==exit?1:joinMask)|optReads(x):
+ (live&~optBit(x.a))|optReads(x)
+}
+
+optJoin(body []Instruction,exit,seed)
+ §λbody!=0||●==seed
+{
+ mask←seed
+ live←0
+ ი←λbody
+ ტ ი>0 ¶ 0<=ი&&ი<=λbody ¶λbody!=0||mask==seed ▼ი{
+  ი←ი-1
+  x←body[ი]
+  live←optBefore(x,live,seed,exit)
+  △ x.op==0{mask←mask|live}
+ }
+ mask
+}
+
+Ж localAliases{
+ zero←║(Instruction)
+ alias←Ψzero Instruction(5,10,2,0,0)
+ ✔ optSource(alias,10).β==2
+ ✔ optSource(Ψalias Instruction(4,2,0,0,13),10).β==10
+ ✔ optSource(Ψalias Instruction(0,0,0,0,1),10).β==10
+ ✔¬optLeafOp(Instruction(5,1,9,0,0))&&¬optLeafOp(Instruction(11,0,9,0,0))
+ ✔¬optLeafOp(Instruction(12,1,9,0,3))&&¬optLeafOp(Instruction(37,0,0,0,7))
+ ✔ optWidth(0)==0&&optWidth(-1)==0&&optWidth(10)==0
+ ✔ optWidth(1023)==10&&optWidth(9223372036854775807)==63
+}
+
+
+// Spills removed by a backward sweep can expose further aliases. Rewrite
+// inputs only, never outputs; a label or branch always ends the search.
+optAlias(out []Instruction,r)
+ §λout!=0||●==r
+{
+ src←optSource(out,r)
+ src.op==5?src.β:r
+}
+optCopies(body []Instruction)[]Instruction
+ §λ●==λbody
+{
+ out←║(Instruction)
+ ტ ი,x ε body ¶λout==ი{
+  △ optEdge(x.op)||x.op==4{out←Ψout x}▽{
+   β←optAlias(out,x.β)
+   c←optBinary(x.op)?optAlias(out,x.c):x.c
+   n←x.op==49||x.op==55?optAlias(out,x.imm):x.imm
+   out←Ψout Instruction(x.op,x.a,β,c,n)
+  }
+ }
+ out
+}

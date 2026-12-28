@@ -1,0 +1,104 @@
+Ђ "certisafields.en"
+
+☆ isaPart(x)β{0<=x&&x<=65535}
+☆ isaHalf(w){(w/32)%65536}
+☆ isaPosition(w){(w/2097152)%4}
+☆ isaContribution(w){
+ isaHalf(w)×(isaPosition(w)==1?65536:isaPosition(w)==2?4294967296:281474976710656)
+}
+☆ isaArmImmediate(v ß,size){
+ isaWordAt(v,0)/2097152==1172? -1-isaHalf(isaWordAt(v,0)):
+ isaHalf(isaWordAt(v,0))+(size>=8?isaContribution(isaWordAt(v,4)):0)+
+ (size>=12?isaContribution(isaWordAt(v,8)):0)+(size>=16?isaContribution(isaWordAt(v,12)):0)
+}
+
+○ isaLanes(a,β,c,d)
+ † isaPart(a)&&isaPart(β)&&isaPart(c)&&isaPart(d)
+ § ●==a+65536×β+4294967296×c+281474976710656×d
+ § (●<0)==(d>=32768)
+{
+ low←a+65536×β
+ high←c+65536×d
+ low+4294967296×high
+}
+
+// MOVZ initializes all four lanes, MOVK overwrites one. MOVN is accepted
+// as the complete low-lane complement. No write can target another
+// register or overwrite the same lane twice.
+☆ isaMoveKeep(w,r,prior)β{
+ isaU32(w)&&w/8388608==485&&w%32==r&&isaPosition(w)>prior
+}
+
+○ isaArmWide(v ß,size,r,n)β
+ § ¬●||4<=size&&size<=16&&size<=λ(v)&&size%4==0
+ § ¬●||∀(k,0,size/4,isaWordAt(v,4×k)%32==r)
+ § ¬●||n==isaArmImmediate(v,size)
+{
+ △ size<4||size>16||size>λ(v)||size%4!=0{→ □}
+ first←isaWordAt(v,0)
+ △ ¬isaU32(first)||first%32!=r{→ □}
+ △ first/2097152==1172{→ size==4&&n== -1-isaHalf(first)}
+ △ first/2097152!=1684{→ □}
+ △ size==4{→ n==isaHalf(first)}
+ △ ¬isaMoveKeep(isaWordAt(v,4),r,0){→ □}
+ △ size>=12&&¬isaMoveKeep(isaWordAt(v,8),r,isaPosition(isaWordAt(v,4))){→ □}
+ △ size>=16&&¬isaMoveKeep(isaWordAt(v,12),r,isaPosition(isaWordAt(v,8))){→ □}
+ n==isaArmImmediate(v,size)
+}
+
+☆ isaTrapTail(mac β,n){mac?(n==2?20:8):4}
+○ isaArmService(v ß,n,mac β)β
+ § ¬●||8<=λ(v)&&λ(v)<=24&&λ(v)%4==0
+ § ¬●||isaWordAt(v,λ(v)-isaTrapTail(mac,n))==isaSvc(mac)
+ § ¬●||isaArmImmediate(v,λ(v)-isaTrapTail(mac,n))==n
+ § ¬●||∀(k,0,(λ(v)-isaTrapTail(mac,n))/4,isaWordAt(v,4×k)%32==isaNumber(mac))
+ § ¬●||¬mac||isaWordAt(v,λ(v)-isaTrapTail(mac,n)+4)==isaNegated()
+ § ¬●||¬mac||n!=2||isaWordAt(v,λ(v)-12)==isaSkipError()&&
+  isaWordAt(v,λ(v)-8)==isaSkipParent()&&isaWordAt(v,λ(v)-4)==isaChildZero()
+{
+ △ λ(v)<8||λ(v)>24||λ(v)%4!=0{→ □}
+ pos←λ(v)-isaTrapTail(mac,n)
+ △ ¬isaArmWide(v,pos,isaNumber(mac),n)||isaWordAt(v,pos)!=isaSvc(mac){→ □}
+ △ ¬mac{→ ■}
+ △ isaWordAt(v,pos+4)!=isaNegated(){→ □}
+ n!=2||isaWordAt(v,pos+8)==isaSkipError()&&isaWordAt(v,pos+12)==isaSkipParent()&&
+  isaWordAt(v,pos+16)==isaChildZero()
+}
+
+// 32-bit immediate move zero-extends into RAX. C7 /0 sign-extends its
+// 32-bit payload. MOVABS supplies all 64 bits. The only other register
+// writes are the two copies around SYSCALL.
+○ isaXService(v ß,n)β
+ § ¬●||λ(v)==13||λ(v)==15||λ(v)==18
+ § ¬●||isaByteAt(v,1)==137&&ყ(v,λ(v)-5,2)==isaSyscall()&&isaByteAt(v,λ(v)-2)==137
+ § ¬●||isaByteAt(v,0)==72&&isaByteAt(v,2)==218&&isaByteAt(v,λ(v)-3)==72&&isaByteAt(v,λ(v)-1)==199
+ § ¬●||λ(v)!=13||n==isaWordAt(v,4)
+ § ¬●||λ(v)!=15||n==isaSign32(isaWordAt(v,6))
+ § ¬●||λ(v)!=18||n==ყ(v,5,8)
+{
+ size←λ(v)
+ △ size!=13&&size!=15&&size!=18{→ □}
+ △ isaByteAt(v,1)!=137||isaByteAt(v,size-2)!=137{→ □}
+ △ ¬isaXPair(isaByteAt(v,0),isaByteAt(v,2),isaArg2(),isaSource2()){→ □}
+ △ ¬isaXPair(isaByteAt(v,size-3),isaByteAt(v,size-1),isaResult(),isaAX()){→ □}
+ △ ყ(v,size-5,2)!=isaSyscall(){→ □}
+ △ size==13{→ isaByteAt(v,3)==184+isaAX()&&isaWordAt(v,4)==n}
+ △ isaByteAt(v,3)!=72{→ □}
+ △ size==15{
+  → isaByteAt(v,4)==199&&isaByteAt(v,5)==192+isaAX()&&isaSign32(isaWordAt(v,6))==n
+ }
+ isaByteAt(v,4)==184+isaAX()&&ყ(v,5,8)==n
+}
+
+Ж isaServiceWords{
+ low←ლ(0xd2800040+16,4)
+ fork←low+ლ(isaSvc(■),4)+ლ(isaNegated(),4)+ლ(isaSkipError(),4)+
+  ლ(isaSkipParent(),4)+ლ(isaChildZero(),4)
+ ✔ isaArmService(fork,2,■)&&¬isaArmService(fork,3,■)
+ higher←ლ(0xd2800028,4)+ლ(0xf2a00048,4)
+ ✔ isaArmWide(higher,8,8,131073)&&¬isaArmWide(higher,8,16,131073)
+ ✔ isaArmWide(ლ(0x92800008,4),4,8,-1)
+ ✔ isaLanes(65535,65535,65535,65535)== -1
+ linux←"\x48\x89\xda\xb8"+ლ(61,4)+"\x0f\x05\x48\x89\xc7"
+ ✔ isaXService(linux,61)&&¬isaXService(linux,60)
+}

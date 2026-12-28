@@ -1,0 +1,42 @@
+// Check membership of individual glyphs in two local .tiktoken vocabularies.
+// This intentionally makes no claim about the tokenization of adjacent text.
+Ђ "../bootstrap/notationtable.en"
+Ђ "vocab.en"
+
+spellRanks(a ß,β ß,word ß,label ß)
+ § ●==0||●==1
+{
+ △ λ(word)>32||λ(label)>32{→ 1}
+ x←spellRank(a,word)
+ y←spellRank(β,word)
+ ★(word+"\t"+ς(x)+"\t"+ς(y)+"\t"+label)
+ // Every glyph must be one o200k_base token. cl100k_base, the older
+ // vocabulary, is reported with -1 where it needs more than one.
+ x<0?1:0
+}
+
+►() § ●==0||●==1{
+ a←რ(გ(1))
+ β←რ(გ(2))
+ △ ¬a.ok||¬β.ok{★("usage: spell-ranks O200K_BASE CL100K_BASE [GLYPH ...]");→ 1}
+ ★("glyph\to200k_base\tcl100k_base\tmeaning")
+ failed←□
+ words←ჟ()
+ △ λ(words)>2{
+  ტ word ε words[2:λ(words)]{△ spellRanks(a.data,β.data,word,"")!=0{failed←■}}
+ }▽{
+  ტ row ε notationRows(){
+   △ spellRanks(a.data,β.data,row.spell,row.english)!=0{failed←■}
+  }
+ }
+ failed?1:0
+}
+
+Ж vocabPosition{
+ table←"IQ== 0\nIg== 1\n4piF 18\n"
+ ✔ spellRank(table,"!")==0
+ ✔ spellRank(table,"★")==18
+ ✔ spellRank(table,"no")== -1
+ ✔ spellRank("x4piF 12\n","★")== -1
+ ✔ spellRank("4piF 9x\n","★")== -1
+}

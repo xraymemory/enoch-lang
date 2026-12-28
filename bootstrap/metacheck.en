@@ -1,0 +1,210 @@
+Ђ "metatree.en"
+
+// Validate spellings with the very same scanner as source. In particular a
+// macro cannot hide punctuation, comments or a spell inside an identifier.
+metaName(name ß)β
+ §¬●||λname>0&&λname<=4096
+{
+ n←λname
+ △ n==0||n>4096||frontKeyword(name)||¬frontLetter(name[0])||frontUTF8Error(name)>=0{→□}
+ frontNameEnd(name,0)==n
+}
+
+metaType(text ß)β
+ §¬●||0<λtext&&λtext<=4096
+{
+ △λtext==0||λtext>4096{→□}
+ scan←frontScan(text)
+ △¬scan.ok{→□}
+ parsed←frontReadType(scan.tokens,0,║(Node),□)
+ parsed.ok&&parsed.next==λscan.tokens&&parsed.nodes[parsed.id].text==text
+}
+
+metaInteger(text ß,negative β)β
+ §¬●||λtext>0
+{
+ n←λtext
+ △ n==0||¬frontDigit(text[0]){→□}
+ token←frontReadNumber(text,0)
+ token.kind=="int"&&token.next==n&&checkMagnitude(text,negative)
+}
+
+// The token passes reserve these implementation names. Macro construction
+// occurs later and cannot be allowed to manufacture private tags or helpers.
+// An already lowered expression from a splice may still contain a declared
+// specialization or a field selected by an exhaustive match.
+☆ metaReserved(suffix ß)β{
+ აsuffix"__enSum_"||აsuffix"__refineDomain_"||
+ აsuffix"__poly_"||აsuffix"is__poly_"
+}
+
+metaHidden(n Node)β
+ §¬●||λn.text>0&&n.kind!="s"
+{
+ △ n.kind=="s"||λn.text==0{→□}
+ name←n.text
+ △ n.kind=="type"{
+  j←λname
+  ტ j>0&&name[j-1]!=93 ¶ 0<=j&&j<=λname ▼ j{j←j-1}
+  name←name[j:λname]
+ }
+ metaReserved(name)
+}
+
+metaOrigins(t Syntax,args []Syntax,count)β
+ † 0<=count&&count<=8192
+ §¬●||t.ok
+{
+ △¬t.ok{→□}
+ hits←0
+ ტ n ε t.nodes ¶ 0<=hits&&hits<=8192{
+  △ metaHidden(n){
+   △ hits==8192||n.kind!="call"&&n.kind!="get"&&n.kind!="id"&&n.kind!="type"{→□}
+   hits←hits+1
+   △ hits×count>1048576{→□}
+   found←□
+   ტ arg ε args{
+    ტ src ε arg.nodes{△ src.kind==n.kind&&src.text==n.text&&src.at==n.at{found←■}}
+   }
+   △¬found{→□}
+  }
+ }
+ ■
+}
+
+// Fixed primitive arities are syntactic. A user call's signature belongs to
+// the receiving program and is resolved by bootCheck after all replacements.
+metaCall(tree Syntax,node Node)β
+ §¬●||λnode.text>0
+{
+ op←node.text
+ n←λnode.args
+ △¬metaName(op)||op=="quote"||op=="splice"||op=="main"{→□}
+ △ op=="serve"||op=="actors"||checkCallback(op){
+  position←op=="actors"?5:op=="serve"?3:0
+  arity←op=="actors"?6:op=="serve"?4:op=="map"||op=="filter"?2:3
+  handler←checkChild(tree,node,position)
+  → n==arity&&handler.kind=="id"&&metaName(handler.text)
+ }
+ △ op=="host"{→ n==2||n==3||n==4||n==5||n==6}
+ △ op=="exchange"{→ n==4||n==6}
+ △ op=="osCall"{→ n==4}
+ △ op=="meshSocket"{→ n==5}
+ △ op=="pauseMillis"{→ n==1}
+ △¬checkBuiltinName(op){→■}
+ △ op=="all"||op=="any"{
+  binder←checkChild(tree,node,0)
+  → n==4&&binder.kind=="id"&&metaName(binder.text)
+ }
+ △ op=="vec"{
+  elem←checkChild(tree,node,0)
+  → n==1&&(elem.kind=="type"||elem.kind=="id"&&metaName(elem.text))
+ }
+ △ op=="matches"{→ n==2&&checkChild(tree,node,0).kind=="s"}
+ △ op=="target"||op=="argc"||op=="argv"||op=="wallMicros"{→ n==0}
+ △ op=="capture"{→ n==2||n==4||n==5||n==6}
+ △ op=="isolate"{→ n==1}
+ △ op=="len"||op=="str"||op=="byte"||op=="trim"||op=="lower"||op=="read"||op=="solve"||op=="print"||op=="arg"||
+  op=="square"||op=="cube"||op=="real"||op=="integer"||op=="isNan"||op=="finite"||
+  op=="indices"||op=="sum"||op=="product"||op=="reversed"{→ n==1}
+ △ op=="find"||op=="starts"||op=="ends"||op=="number"||op=="sameReal"||op=="little"||op=="join"||op=="push"{→ n==2}
+ △ op=="Frame"||op=="Outcome"||op=="setAt"||op=="save"||op=="unlittle"{→ n==3}
+ n==4&&(op=="scatterI"||op=="scatterS")
+}
+
+metaShape(tree Syntax,node Node,parent Node,k)β
+ §¬●||λnode.kind>0
+{
+ tag←node.kind
+ op←node.text
+ n←λnode.args
+ △λtag==0{→□}
+ △ tag=="id"{→ n==0&&(op=="result"||metaName(op))}
+ △ tag=="i"{→ n==0&&metaInteger(op,parent.kind=="unary"&&parent.text=="-")}
+ △ tag=="f64"{→ n==0&&checkFloat(op)}
+ △ tag=="b"{→ n==0&&(op=="true"||op=="false")}
+ △ tag=="s"{→ n==0}
+ △ tag=="type"{→ n==0&&k==0&&parent.kind=="call"&&parent.text=="vec"&&metaType(op)}
+ △ tag=="get"{→ n==1&&metaName(op)}
+ △ tag=="unary"{
+  △ n!=1{→□}
+  △ op=="async"||op=="await"{→ checkChild(tree,node,0).kind==(op=="async"?"call":"id")}
+  → op=="-"||op=="!"||op=="~"
+ }
+ △ tag=="binary"{→ n==2&&frontPrec(op)>0}
+ △ tag=="call"{→ metaCall(tree,node)}
+ △ op!=""{→□}
+ △ tag=="repeat"{
+  count←checkChild(tree,node,1)
+  → n==2&&count.kind=="i"&&frontCount(count.text)>0
+ }
+ △ tag=="array"{→ n>0&&n<=65536}
+ △ tag=="index"{→ n==2}
+ (tag=="slice"||tag=="?:")&&n==3
+}
+
+metaBound(names []ß,name ß)β
+ §¬●||λnames>0
+{
+ ტ x ε names{△ x==name{→■}}
+ □
+}
+
+☆ metaLocal(parent Node,k)β{
+ parent.kind!="call"||¬(k==0&&(parent.text=="vec"||checkCallback(parent.text)||metaQuantifier(parent))||
+ k==3&&parent.text=="serve"||k==5&&parent.text=="actors")
+}
+
+// An all/any index is in scope in its predicate only. Field, type and callback
+// names are not lexical variable references. The shape pass has no evaluator.
+metaInspect(t Syntax,id,parent Node,k,bound []ß,prior MetaNames,depth)MetaNames
+ † 0<=depth&&depth<=256
+ §¬●.valid||λ●.free<=8192&&λ●.binders<=8192
+ ▼ depth
+{
+ △ depth==0||¬prior.valid||λprior.free>8192||λprior.binders>8192{→ metaBadNames()}
+ node←checkNode(t,id)
+ △¬metaShape(t,node,parent,k){→ metaBadNames()}
+ names←prior
+ △ node.kind=="id"&&metaLocal(parent,k)&&¬metaBound(bound,node.text){
+  △λnames.free==8192{→ metaBadNames()}
+  names.free←Ψnames.free MetaName(node.text,node.at)
+ }
+ ტ j,child ε node.args ¶λnames.free<=8192&&λnames.binders<=8192{
+  scope←bound
+  △ j==3&&metaQuantifier(node){
+   △λbound>=256||λnames.binders==8192{→ metaBadNames()}
+   binder←checkChild(t,node,0).text
+   △ metaBound(bound,binder){→ metaBadNames()}
+   names.binders←Ψnames.binders binder
+   scope←Ψbound binder
+  }
+  names←metaInspect(t,child,node,j,scope,names,depth-1)
+  △¬names.valid{→ names}
+ }
+ names
+}
+
+// Conservative hygiene: refuse generated binders shadowing free input names.
+// A generated free name referring to an enclosing caller quantifier must
+// already have occurred free at the same source position in an argument.
+metaHygiene(input MetaNames,output MetaNames,outer []ß)β
+ §¬●||input.valid&&output.valid
+{
+ △¬input.valid||¬output.valid{→□}
+ △λinput.free×λoutput.binders>1048576{→□}
+ ტ name ε output.binders{
+  △ metaBound(outer,name){→□}
+  ტ ref ε input.free{△ name==ref.text{→□}}
+ }
+ △λouter==0{→■}
+ △λinput.free×λoutput.free>1048576{→□}
+ ტ name ε output.free{
+  △ metaBound(outer,name.text){
+   fromInput←□
+   ტ ref ε input.free{△ ref.text==name.text&&ref.at==name.at{fromInput←■}}
+   △¬fromInput{→□}
+  }
+ }
+ ■
+}

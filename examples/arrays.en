@@ -1,0 +1,16 @@
+Grid{cells[2][3]ი}
+put(g Grid,row,col,x)Grid
+†0<=row&&row<2&&0<=col&&col<3
+§ ●.cells[row][col]==x
+{h←g
+h.cells[row][col]←x
+h;}
+►()§ ●==0{a←Grid([[0;3];2])
+β←put(a,1,2,42)
+✔ a.cells[1][2]==0
+★β.cells[1][2]
+}
+Ж copies{a←[2,3,5,7]
+β←a
+β[0]←β[3]
+✔ a[0]==2&&β[0]==7;}

@@ -1,0 +1,81 @@
+Ticket{value ß,flag β}
+☆ borrowed(a ß)ß{a}
+☆ relay(a ß)ß{borrowed(a)}
+☆ choose(a ß,β ß,flag β)ß{flag?a:β}
+☆ route(t Ticket)ß{choose(t.value,"missing",t.flag)}
+☆ item(lines []ß,ი)ß{0<=ი&&ი<λlines?lines[ი]:""}
+☆ standard(x ß)ß{აx"prefix"?x:"unknown"}
+○ eachRead(line ß,n)
+ † 0<=n&&n<=32
+ § 0<=●&&●<=n
+{
+ ი←0
+ total←0
+ ტ ი<n ¶ 0<=ი&&ი<=n ¶ 0<=total&&total<=ი ▼ n-ი{
+  x←relay(line)
+  △λx>0{total←total+1}
+  ი←ი+1
+ }
+ total
+}
+○ guardRead(line ß,n)
+ † 0<=n&&n<=32
+ § 0<=●&&●<=n
+{
+ ი←0
+ ტ ი<n&&λrelay(line)>0 ¶ 0<=ი&&ი<=n ▼ n-ი{ი←ი+1}
+ ი
+}
+○ latest(line ß,n)ß
+ † 0<=n&&n<=32
+ §●==line
+{
+ out←line
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n&&out==line ▼ n-ი{out←relay(line);ი←ი+1}
+ out
+}
+○ leaveEarly(line ß,n)ß
+ † 0<=n&&n<=32
+ §●==line
+{
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n ▼ n-ი{△ი==3{→ relay(line)}ი←ი+1}
+ line
+}
+○ nestedRead(n)
+ † 0<=n&&n<=16
+ §●==n×n
+{
+ ი←0
+ total←0
+ ტ ი<n ¶ 0<=ი&&ი<=n ¶ total==ი×n ▼ n-ი{
+  j←0
+  ტ j<n ¶ 0<=j&&j<=n ¶ total==ი×n+j ▼ n-j{
+   word←relay("x")
+   total←total+λword
+   j←j+1
+  }
+  ი←ი+1
+ }
+ total
+}
+►() §●==0{
+ ★relay("borrowed")
+ ★choose("ok","bad",■)
+ ★eachRead("x",9)
+ ★guardRead("x",7)
+ ★latest("stable",4)
+ ★leaveEarly("early",7)
+ ★nestedRead(3)
+ 0
+}
+
+Ж borrowedValues{
+ ✔ borrowed("old")=="old"&&relay("old")=="old"
+ ✔ route(Ticket("ticket",■))=="ticket"&&route(Ticket("ticket",□))=="missing"
+ ✔ item(Ψ║(ß)"z",0)=="z"&&item(║(ß),0)==""
+ ✔ standard("prefix:a")=="prefix:a"&&standard("x")=="unknown"
+ ✔ eachRead("x",4)==4&&guardRead("",4)==0&&nestedRead(5)==25
+ ✔ latest("value",4)=="value"&&leaveEarly("early",4)=="early"
+}

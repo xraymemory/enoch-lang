@@ -1,0 +1,80 @@
+Ђ "std/platform/dbwrite"
+
+○ dbJoinFields(left DbTable,right DbTable)[]DbField
+ †λleft.name<=63&&λright.name<=63&&λleft.fields<=32&&λright.fields<=32
+ §λ●==0||λ●==λleft.fields+λright.fields
+{
+ out←║(DbField)
+ ტ j,f ε left.fields ¶λout==j{
+  △λf.name>63{→║(DbField)}
+  out←Ψout DbField(left.name+"."+f.name,f.kind,f.nullable,□)
+ }
+ ტ j,f ε right.fields ¶λout==λleft.fields+j{
+  △λf.name>63{→║(DbField)}
+  out←Ψout DbField(right.name+"."+f.name,f.kind,f.nullable,□)
+ }
+ out
+}
+
+○ dbJoinRows(left DbRow,right DbRow)DbRow
+ †λleft.values<=32&&λright.values<=32
+ §λ●.values==λleft.values+λright.values
+ §∀j 0λleft.values dbIdenticalCell(●.values[j],left.values[j])
+ §∀j 0λright.values dbIdenticalCell(●.values[λleft.values+j],right.values[j])
+{
+ out←left.values
+ ტ j,value ε right.values
+  ¶λout==λleft.values+j
+  ¶∀k 0λleft.values dbIdenticalCell(out[k],left.values[k])
+  ¶∀k 0 j dbIdenticalCell(out[λleft.values+k],right.values[k]){
+  out←Ψout value
+ }
+ DbRow(out)
+}
+
+// Inner equijoin with deterministic left-then-right order. Output fields
+// are table-qualified. Null keys are never equated.
+○ dbJoin(db Database,left ß,key ß,right ß,other ß)DbReply
+ § dbReadReply(db,●)
+ §¬●.ok||2<=λ●.fields&&λ●.fields<=64
+{
+ a←dbLookup(db,left)
+ △¬a.ok{→ dbReject(db,a.error)}
+ β←dbLookup(db,right)
+ △¬β.ok{→ dbReject(db,β.error)}
+ △ a.index==β.index{→ dbReject(db,"join requires different table names")}
+ x←a.table
+ y←β.table
+ ი←dbFieldIndex(x.fields,key)
+ j←dbFieldIndex(y.fields,other)
+ △ი<0||j<0||x.fields[ი].kind!=y.fields[j].kind{→ dbReject(db,"unknown or incompatible join keys")}
+ △λx.rows×λy.rows>1048576{→ dbReject(db,"join comparison limit")}
+ fields←dbJoinFields(x,y)
+ △λfields==0{→ dbReject(db,"invalid join schema")}
+ out←║(DbRow)
+ ტ row ε x.rows ¶λout<=4096{
+  first←row.values[ი]
+  △ first.kind!="null"{
+   ტ matching ε y.rows ¶λout<=4096{
+    △ dbEqual(first,matching.values[j]){
+     △λout==4096{→ dbReject(db,"join output row limit")}
+     out←Ψout dbJoinRows(row,matching)
+    }
+   }
+  }
+ }
+ DbReply(■,"",db,fields,out,0)
+}
+
+Ж dbJoinCases{
+ keys←Ψ║(DbField)dbPrimary("key","integer")
+ a←dbCreate(dbNew(),"users",keys)
+ β←dbCreate(a.database,"items",Ψ║(DbField)dbColumn("owner","integer",■))
+ c←dbInsert(β.database,"users",Ψ║(DbValue)dbInteger(1))
+ d←dbInsert(c.database,"items",Ψ║(DbValue)dbInteger(1))
+ e←dbInsert(d.database,"items",Ψ║(DbValue)dbNull())
+ joined←dbJoin(e.database,"users","key","items","owner")
+ ✔ joined.ok&&λjoined.rows==1&&λjoined.fields==2
+ ✔ dbGet(joined,0,"users.key").word==1&&dbGet(joined,0,"items.owner").word==1
+ ✔¬dbJoin(e.database,"users","key","users","key").ok
+}

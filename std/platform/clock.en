@@ -1,0 +1,45 @@
+Ђ "std/platform/clockutc"
+Ђ "std/platform/timezone"
+
+// Named zones retain their POSIX future rules. UTC-only programs can
+// import clockutc directly and omit the civil-time resolution engine.
+formatZone(ms,zone ß,layout ß)Θ
+ § validOutcome(●)&&(¬●.ok||λ(●.data)>0&&λ(●.data)<=32)
+{
+ z←loadTimeZone(zone)
+ △ ¬z.ok{→ failure(z.error)}
+ off←timeZoneAt(z,floorSecond(ms))
+ △ ¬off.ok{→ failure("unknown zone or instant outside transition table")}
+ text←clockFormatAt(ms,off.offset,layout)
+ λ(text)==0?failure("unsupported layout or instant"):success(text)
+}
+
+○ clockResolveInfo(zone ZoneInfo,x ClockStamp)Θ
+ § validOutcome(●)&&(¬●.ok||1<=λ(●.data)&&λ(●.data)<=20&&x.ok&&tzInfoOK(zone))
+{
+ △ ¬x.ok||¬stampOK(x)||¬tzInfoOK(zone){→ failure("bad time or zone")}
+ local←x.local×1000
+ △ x.explicit{
+  candidate←tzWithOffset(zone,local,x.offset)
+  △ ¬candidate.ok{→ failure("local time and offset do not agree with zone")}
+  → success(ς(candidate.micros/1000))
+ }
+ matches←tzCandidates(zone,local)
+ △ matches.status=="fold"{→ failure("ambiguous local time")}
+ △ matches.status=="gap"{→ failure("local time does not exist")}
+ △ matches.status!="unique"{→ failure("time outside zone data")}
+ success(ς(matches.first/1000))
+}
+
+parseZone(text ß,zone ß,layout ß)Θ
+ § validOutcome(●)&&(¬●.ok||1<=λ(●.data)&&λ(●.data)<=20)
+{clockResolveInfo(loadTimeZone(zone),clockParse(text,layout))}
+
+Ж clockNamedRules{
+ east←tzFromRules("East","EST5EDT,M3.2.0,M11.1.0")
+ ✔ clockResolveInfo(east,clockParse("2024-11-03T01:30:00","iso")).error=="ambiguous local time"
+ ✔ clockResolveInfo(east,clockParse("2024-03-10T02:30:00","iso")).error=="local time does not exist"
+ ✔ clockResolveInfo(east,clockParse("2024-11-03T01:30:00-04:00","iso")).data=="1730611800000"
+ ✔ clockResolveInfo(east,clockParse("2024-11-03T01:30:00-05:00","iso")).data=="1730615400000"
+ ✔ ¬clockResolveInfo(east,clockParse("2024-11-03T01:30:00+01:00","iso")).ok
+}

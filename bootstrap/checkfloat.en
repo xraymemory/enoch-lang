@@ -1,0 +1,61 @@
+Ђ "frontlex.en"
+
+// Saturate exponents beyond any possible mantissa length. Enormous negative
+// exponents are legal and round to zero; positive ones can overflow.
+checkExponent(text ß,start)
+ † 0<=start&&start<=λtext
+ § -10000000000<=●&&●<=10000000000
+{
+ ი←start
+ negative←ი<λtext&&text[ი]==45
+ △ი<λtext&&(negative||text[ი]==43){ი←ი+1}
+ n←0
+ ტ ი<λtext ¶ 0<=ი&&ი<=λtext&&0<=n&&n<=10000000000 ▼λtext-ი{
+  digit←text[ი]-48
+  △ digit<0||digit>9{→ 0}
+  n←n>=1000000000?10000000000:n×10+digit
+  ი←ი+1
+ }
+ negative?-n:n
+}
+
+// Binary64 rounds upward to infinity at 2^1024 - 2^970. Compare the
+// normalized decimal significand with that exact midpoint, without using
+// inexact intermediate arithmetic or overflowing a machine integer.
+checkFloat(text ß)β
+ §¬●||λtext>=3
+{
+ n←λtext
+ △ n<3||¬frontDigit(text[0]){→□}
+ token←frontReadNumber(text,0)
+ △ token.kind!="float"||token.next!=n{→□}
+ limit←"179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497792"
+ ი←0
+ fractional←□
+ digits←0
+ power←0
+ order←0
+ ტ ი<n&&text[ი]!=69&&text[ი]!=101
+  ¶ 0<=ი&&ი<=n&&0<=digits&&digits<=ი&& -ი<=power&&power<=ი
+  ▼ n-ი{
+  c←text[ი]
+  △ c==46{fractional←■}
+  ▽△ digits==0&&c==48{
+   △ fractional{power←power-1}
+  }▽{
+   △¬fractional{power←power+1}
+   △ order==0&&digits<λlimit{order←c-limit[digits]}
+   digits←digits+1
+  }
+  ი←ი+1
+ }
+ △ digits==0{→■}
+ △ი<n{power←power+checkExponent(text,ი+1)}
+ △ power!=λlimit{→ power<λlimit}
+ order<0||order==0&&digits<λlimit
+}
+
+Ж checkFloatCases{
+ ✔ checkFloat("1.7976931348623158e308")&&¬checkFloat("1.7976931348623159e308")
+ ✔ checkFloat("1e-400")&&checkFloat("0.0e999999999999")&&¬checkFloat("1e999999999999")
+}

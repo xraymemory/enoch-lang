@@ -1,0 +1,65 @@
+Ж tcLowerAsync{
+ t←bootParse("☆ id(n){n}☆ box(ßß)ß{ß} run(n)§●==n{"+
+  "task←◇ id(n);v←◆ task;word←◇ box(\"hi\");w←◆ word;✔λw>0;v}")
+ c←bootCheck(t)
+ ✔ c.ok
+ fn←checkGlobal(t,"run")
+ pool←irPool("linux-amd64",t,c.patterns)
+ empty←IR(║(Instruction),"")
+ ✔ irTaskWord("i")&&irTaskWord("b")&&irTaskWord("f64")&&¬irTaskWord("s")
+ ტ name ε ["linux-amd64","darwin-arm64"]{
+  image←irFunction(t,c,fn,pool.offsets,║(ი),empty,name)
+  ✔ image.error==""&&λ(image.ops)>60
+  released←□
+  ტ x ε image.ops{
+   △ x.op==39&&x.imm==(name=="linux-amd64"?11:73){released←■}
+  }
+  ✔ released
+ }
+ k←Lower(t,c,pool.offsets,║(ი),1,0,"darwin-arm64",32)
+ ✔ irTaskSlot(k,0)&&irTaskSlot(k,24)&&¬irTaskSlot(k,-1)&&¬irTaskSlot(k,4)&&¬irTaskSlot(k,32)
+ ✔ irLaunch(k,-1,-1,0,0,empty).error=="invalid task target"
+ body←checkChild(t,checkNode(t,fn),3)
+ spawn←checkArg(checkChild(t,body,0),1)
+ wait←checkArg(checkChild(t,body,1),1)
+ call←checkArg(checkNode(t,spawn),0)
+ ✔ irLaunch(k,spawn,call,33,0,empty).error=="invalid task slot"
+ k.taskBase←0
+ ✔ irJoin(k,wait,4,empty).error=="invalid join slot"
+ k.taskBase←800008
+ ✔ ¬irTaskSlot(k,0)
+}
+
+Ж tcLowerAsyncArm{
+ t←bootParse("☆ id(n){n}☆ box(ßß)ß{ß} run(n)§●==n{"+
+  "task←◇ id(n);v←◆ task;word←◇ box(\"hi\");w←◆ word;✔λw>0;v}")
+ c←bootCheck(t)
+ ✔ c.ok
+ pool←irPool("linux-arm64",t,c.patterns)
+ fn←checkGlobal(t,"run")
+ code←irFunction(t,c,fn,pool.offsets,║(ი),IR(║(Instruction),""),"linux-arm64")
+ ✔ code.error==""&&λ(code.ops)>222
+ ტ call ε [215,220,222,226]{
+  ✔ Э(k,0,λ(code.ops),code.ops[k].op==39&&code.ops[k].imm==call)
+ }
+}
+
+Ж tcLowerSequences{
+ src←"☆ positive(n)β{n>0}☆ add(x,y){x+y} "+
+  "sumSquares(n)§●>=0{※☴²♀positive↑n} "+
+  "pipeline(a []ი)§●>=0{β←☴³a;c←♀positiveβ;"+
+  "d←ωadd 0 c;e←Юadd a d;f←Яe;Πf+Ωadd 0β}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ empty←IR(║(Instruction),"")
+ k←Lower(t,c,║(ი),║(ი),0,0,"linux-amd64",0)
+ ტ name ε ["sumSquares","pipeline"]{
+  id←checkGlobal(t,name)
+  decl←checkNode(t,id)
+  a←irStatement(k,checkArg(decl,3),80,■,empty,256)
+  ✔ a.error==""
+  ✔ λ(a.ops)>0&&a.ops[λ(a.ops)-1].op==34&&a.ops[λ(a.ops)-1].imm==k.exit
+ }
+ ✔ irCallback(k,-1,0,empty).error=="missing sequence callback"
+}

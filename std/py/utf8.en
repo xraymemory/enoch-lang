@@ -1,0 +1,226 @@
+// UTF-8 over immutable byte strings. Decode errors report U+FFFD and width 1.
+// Only a decode of the empty sequence has width 0.
+UTF8Rune{code,width,ok β}
+
+☆ utf8Scalar(code)β{0<=code&&code<=1114111&&(code<55296||code>57343)}
+☆ utf8Continue(c)β{128<=c&&c<192}
+☆ utf8LeadWidth(c){
+ 0<=c&&c<128?1:194<=c&&c<224?2:224<=c&&c<240?3:240<=c&&c<=244?4:0
+}
+☆ utf8Width(code){
+ ¬utf8Scalar(code)?-1:code<128?1:code<2048?2:code<65536?3:4
+}
+
+// Exclude overlong forms, surrogates and values above U+10FFFF.
+☆ utf8Second(lead,c)β{
+ utf8Continue(c)&&(lead!=224||c>=160)&&(lead!=237||c<160)&&
+ (lead!=240||c>=144)&&(lead!=244||c<144)
+}
+
+☆ utf8ValidAt(data ß,k)β{
+ 0<=k&&k<λ(data)&&
+ (data[k]<128||194<=data[k]&&data[k]<=244&&k+1<λ(data)&&utf8Second(data[k],data[k+1])&&
+ (data[k]<224||k+2<λ(data)&&utf8Continue(data[k+2])&&
+ (data[k]<240||k+3<λ(data)&&utf8Continue(data[k+3]))))
+}
+
+☆ utf8Point(data ß,k){
+ ¬utf8ValidAt(data,k)?65533:
+ data[k]<128?data[k]:
+ data[k]<224?(data[k]-192)×64+data[k+1]-128:
+ data[k]<240?(data[k]-224)×4096+(data[k+1]-128)×64+data[k+2]-128:
+ (data[k]-240)×262144+(data[k+1]-128)×4096+(data[k+2]-128)×64+data[k+3]-128
+}
+
+utf8ValidRune(code)β § ●==utf8Scalar(code){utf8Scalar(code)}
+utf8RuneLen(code) § ●==utf8Width(code){utf8Width(code)}
+utf8RuneStart(c)β † 0<=c&&c<=255 § ●==¬utf8Continue(c){¬utf8Continue(c)}
+
+utf8At(data ß,index)UTF8Rune
+ † 0<=index&&index<λ(data)
+ § ●.ok==utf8ValidAt(data,index)&&●.code==utf8Point(data,index)
+ § utf8Scalar(●.code)
+ § 1<=●.width&&●.width<=4&&index+●.width<=λ(data)
+ § ●.ok?●.width==utf8Width(●.code):●.code==65533&&●.width==1
+{
+ △ ¬utf8ValidAt(data,index){→ UTF8Rune(65533,1,□)}
+ UTF8Rune(utf8Point(data,index),utf8LeadWidth(data[index]),■)
+}
+
+utf8DecodeRune(data ß)UTF8Rune
+ § ●.ok==utf8ValidAt(data,0)&&●.code==utf8Point(data,0)
+ § utf8Scalar(●.code)&&0<=●.width&&●.width<=4&&●.width<=λ(data)
+ § ●.width==(●.ok?utf8Width(●.code):λ(data)==0?0:1)
+{
+ △ λ(data)==0{→ UTF8Rune(65533,0,□)}
+ utf8At(data,0)
+}
+
+utf8DecodeLastRune(data ß)UTF8Rune
+ § utf8Scalar(●.code)&&0<=●.width&&●.width<=4&&●.width<=λ(data)
+ § ●.ok?●.width==utf8Width(●.code):●.code==65533&&●.width==(λ(data)==0?0:1)
+ § ¬●.ok||utf8ValidAt(data,λ(data)-●.width)&&●.code==utf8Point(data,λ(data)-●.width)
+{
+ n←λ(data)
+ △ n==0{→ UTF8Rune(65533,0,□)}
+ k←n-1
+ ტ k>0&&n-k<4&&utf8Continue(data[k])
+ ¶ 0<=k&&k<n&&n-k<=4
+ ▼ k{
+  k←k-1
+ }
+ r←utf8At(data,k)
+ △ r.width!=n-k{→ UTF8Rune(65533,1,□)}
+ r
+}
+
+☆ utf8Complete(data ß)β{
+ λ(data)>0&&(
+ λ(data)>=utf8LeadWidth(data[0])||
+ λ(data)>1&&¬utf8Second(data[0],data[1])||
+ λ(data)>2&&¬utf8Continue(data[2]))
+}
+
+// A malformed prefix is already a complete (invalid) rune.
+utf8FullRune(data ß)β § ●==utf8Complete(data){utf8Complete(data)}
+
+☆ utf8Encoded(code)ß{
+ ¬utf8Scalar(code)?"\xef\xbf\xbd":
+ code<128?ბ(code):
+ code<2048?ბ(192+code/64)+ბ(128+code%64):
+ code<65536?ბ(224+code/4096)+ბ(128+code/64%64)+ბ(128+code%64):
+ ბ(240+code/262144)+ბ(128+code/4096%64)+ბ(128+code/64%64)+ბ(128+code%64)
+}
+
+utf8EncodeRune(code)ß
+ § ●==utf8Encoded(code)
+ § λ(●)==(utf8Scalar(code)?utf8Width(code):3)
+{utf8Encoded(code)}
+
+utf8AppendRune(data ß,code)ß
+ † λ(data)<=2147483643
+ § ●==data+utf8Encoded(code)
+ § λ(●)==λ(data)+(utf8Scalar(code)?utf8Width(code):3)
+{data+utf8EncodeRune(code)}
+
+// Every byte must belong to a complete, valid sequence.
+☆ utf8Covered(data ß,ი)β{
+ 0<=ი&&ი<λ(data)&&
+ (utf8Continue(data[ი])?
+  ი>0&&(utf8LeadWidth(data[ი-1])>=2||
+  ი>1&&utf8Continue(data[ი-1])&&(utf8LeadWidth(data[ი-2])>=3||
+  ი>2&&utf8Continue(data[ი-2])&&utf8LeadWidth(data[ი-3])==4)):
+  utf8ValidAt(data,ი))
+}
+
+utf8Valid(data ß)β
+ § ●==∀(j,0,λ(data),utf8Covered(data,j))
+{∀(j,0,λ(data),utf8Covered(data,j))}
+
+utf8RuneCount(data ß)
+ § 0<=●&&●<=λ(data)&&λ(data)<=4×●
+{
+ k←0
+ count←0
+ ტ k<λ(data)
+ ¶ 0<=k&&k<=λ(data)&&0<=count&&count<=k&&k<=count×4
+ ▼ λ(data)-k{
+  r←utf8At(data,k)
+  k←k+r.width
+  count←count+1
+ }
+ count
+}
+
+Ξ utf8Runes(data ß)UTF8Rune
+ § utf8Scalar(●.code)&&1<=●.width&&●.width<=4
+ § ●.ok?●.width==utf8Width(●.code):●.code==65533&&●.width==1
+{
+ k←0
+ ტ k<λ(data) ¶ 0<=k&&k<=λ(data) ▼ λ(data)-k{
+  r←utf8At(data,k)
+  ↓ r
+  k←k+r.width
+ }
+}
+
+Ξ utf8Codes(data ß)
+ § utf8Scalar(●)
+{
+ ტ r ε utf8Runes(data){↓ r.code}
+}
+
+Ж utf8Boundaries{
+ ✔ utf8RuneLen(127)==1&&utf8RuneLen(128)==2&&utf8RuneLen(2047)==2
+ ✔ utf8RuneLen(2048)==3&&utf8RuneLen(65536)==4
+ ✔ ¬utf8ValidRune(55296)&&¬utf8ValidRune(1114112)
+ ✔ utf8RuneStart(240)&&¬utf8RuneStart(128)
+ ✔ utf8FullRune("A")&&¬utf8FullRune("\xe7\x8c")
+ ✔ utf8FullRune("\xe0\x80")&&¬utf8FullRune("")
+ ✔ utf8DecodeRune("").width==0
+ ✔ utf8DecodeRune("猫").code==29483
+ ✔ utf8DecodeLastRune("A猫").code==29483
+ ✔ utf8At("A🐈",1).code==128008
+ ✔ utf8EncodeRune(128008)=="🐈"
+ ✔ utf8DecodeRune(utf8EncodeRune(1114111)).code==1114111
+ ✔ utf8EncodeRune(55296)=="�"
+ ✔ utf8AppendRune("a",0)=="a\x00"
+ ✔ utf8Valid("a猫🐈")&&utf8Valid("")
+ ✔ ¬utf8Valid("\xed\xa0\x80")&&¬utf8Valid("\xf4\x90\x80\x80")
+ ✔ ¬utf8Valid("\xc0\x80")&&¬utf8Valid("\xdf")&&¬utf8Valid("\x80")
+ ✔ utf8RuneCount("a猫🐈\xff")==4
+ count←0
+ ტ cp ε utf8Codes("a猫🐈"){count←count+1}
+ ✔ count==3
+}
+
+// Length of the longest legal initial prefix of a malformed sequence.
+// This is the span consumed for one replacement in decode(errors="replace").
+utf8ErrorSpan(data ß,k)
+ † 0<=k&&k<λ(data)&&¬utf8ValidAt(data,k)
+ § 1<=●&&●<=3&&k+●<=λ(data)
+ § ●==1||utf8LeadWidth(data[k])>=3&&utf8Second(data[k],data[k+1])
+ § ●<3||utf8LeadWidth(data[k])==4&&utf8Continue(data[k+2])
+{
+ lead←data[k]
+ width←utf8LeadWidth(lead)
+ △ width<3||k+1==λ(data)||¬utf8Second(lead,data[k+1]){→ 1}
+ △ width<4||k+2==λ(data)||¬utf8Continue(data[k+2]){→ 2}
+ 3
+}
+
+utf8ReplaceErrors(data ß)ß
+ † λ(data)<=8192
+ § λ(data)<=λ(●)&&λ(●)<=3×λ(data)
+ § λ(data)!=0||●==data
+{
+ n←λ(data)
+ △ n==0{→ data}
+ k←0
+ start←0
+ out←""
+ chunk←""
+ ტ k<n
+ ¶ 0<=start&&start<=k&&k<=n
+ ¶ start<=λ(out)+λ(chunk)&&λ(out)+λ(chunk)<=3×start
+ ▼ n-k{
+  r←utf8At(data,k)
+  △ r.ok{
+   k←k+r.width
+  }▽{
+   chunk←chunk+data[start:k]+"�"
+   △ λ(chunk)>=256{out←out+chunk;chunk←""}
+   k←k+utf8ErrorSpan(data,k)
+   start←k
+  }
+ }
+ out+chunk+data[start:n]
+}
+
+Ж utf8Lossy{
+ ✔ utf8ReplaceErrors("\xff\xef")=="��"
+ ✔ utf8ReplaceErrors("\xed\xa0\x80")=="���"
+ ✔ utf8ReplaceErrors("a\xe0\xa0z")=="a�z"
+ ✔ utf8ReplaceErrors("\xf0\x90\x80")=="�"
+ ✔ utf8ReplaceErrors("こんにちは")=="こんにちは"
+}

@@ -1,0 +1,111 @@
+Ђ "std/platform/clock"
+
+// Original synthetic TZif blocks. Build bytes directly without a system
+// compiler, external clock or installed database.
+○ tzFixture32(x)ß § λ(●)==4{
+ raw←ლ(x,4)
+ ბ(raw[3])+ბ(raw[2])+ბ(raw[1])+ბ(raw[0])
+}
+○ tzFixture64(x)ß § λ(●)==8{
+ raw←ლ(x,8)
+ ბ(raw[7])+ბ(raw[6])+ბ(raw[5])+ბ(raw[4])+tzFixture32(x)
+}
+○ tzFixtureHeader(version,changes,types,names)ß † 0<=version&&version<=255 § λ(●)==44{
+ "TZif"+ბ(version)+ლ(0,8)+ლ(0,4)+ლ(0,2)+ლ(0,1)+
+ tzFixture32(0)+tzFixture32(0)+tzFixture32(0)+tzFixture32(changes)+tzFixture32(types)+tzFixture32(names)
+}
+○ tzFixtureKinds()ß § λ(●)==20{
+ tzFixture32(-18000)+"\x00\x00"+tzFixture32(-14400)+"\x01\x04EST\x00EDT\x00"
+}
+○ tzFixtureV1()ß § λ(●)==74{
+ tzFixtureHeader(0,2,2,8)+tzFixture32(1710054000)+tzFixture32(1730613600)+"\x01\x00"+tzFixtureKinds()
+}
+○ tzFixtureModern(version)ß † 50<=version&&version<=52 § λ(●)==178{
+ tzFixtureHeader(version,0,1,4)+tzFixture32(0)+"\x00\x00UTC\x00"+
+ tzFixtureHeader(version,4,2,8)+tzFixture64(-2208988800)+tzFixture64(1710054000)+
+ tzFixture64(1730613600)+tzFixture64(2524608000)+"\x00\x01\x00\x00"+tzFixtureKinds()+"\nEST5EDT,M3.2.0,M11.1.0\n"
+}
+☆ tzFixtureChange(raw ß,k,c)ß{
+ λ(raw)<=1024&&0<=k&&k<λ(raw)&&0<=c&&c<=255?raw[0:k]+ბ(c)+raw[k+1:λ(raw)]:raw
+}
+
+Ж syntheticZoneInfo{
+ raw←tzFixtureModern(50)
+ z←tzifDecode(raw)
+ ✔ z.ok&&λ(z.table.times)==4&&z.table.times[0]== -2208988800&&z.table.times[3]==2524608000
+ ✔ timeZoneAt(z,-2300000000).name=="EST"&&timeZoneAt(z,1710053999).offset== -18000
+ ✔ timeZoneAt(z,1710054000).offset== -14400&&timeZoneAt(z,1730613600).offset== -18000
+ ✔ timeZoneAt(z,2540246400).name=="EDT"&&timeZoneAt(z,2540246400).dst
+ legacy←tzifDecode(tzFixtureV1())
+ ✔ legacy.ok&&timeZoneAt(legacy,1710054001).dst&&¬timeZoneAt(legacy,1730613601).ok
+ ✔ tzifDecode(tzFixtureModern(51)).ok&&tzifDecode(tzFixtureModern(52)).ok
+}
+
+Ж rejectMalformedZones{
+ old←tzFixtureV1()
+ ✔ ¬tzifDecode(tzFixtureChange(old,5,1)).ok
+ ✔ ¬tzifDecode(tzFixtureChange(old,52,2)).ok
+ ✔ ¬tzifDecode(tzFixtureChange(old,58,2)).ok
+ ✔ ¬tzifDecode(tzFixtureChange(old,59,8)).ok
+ ✔ ¬tzifDecode(tzFixtureChange(old,λ(old)-1,65)).ok
+ ✔ ¬tzifDecode(tzFixtureChange(old,48,0)).ok
+ ✔ ¬tzifDecode(tzFixtureChange(old,31,1)).ok
+ ✔ ¬tzifDecode(old+"garbage").ok
+ raw←tzFixtureModern(50)
+ ✔ ¬tzifDecode(tzFixtureChange(raw,58,51)).ok
+ ✔ ¬tzifDecode(tzFixtureChange(raw,λ(raw)-1,0)).ok
+ ✔ ¬tzifDecode(raw[0:λ(raw)-24]+"\nUTC0\n").ok
+}
+
+Ж explicitZoneCivilSamples{
+ z←tzifDecode(tzFixtureModern(51))
+ early←zonedAt(z,1730611800123456)
+ late←zonedAt(z,1730615400123456)
+ ✔ early.fold==0&&late.fold==1&&early.offset== -14400&&late.offset== -18000
+ ✔ datetimeISOFormat(early.wall)=="2024-11-03T01:30:00.123456"&&dateEpochMicros(early.wall)==dateEpochMicros(late.wall)
+ ✔ zoneLocalTimes(z,datetimeFromISOFormat("2024-03-10T02:01:00").value).status=="gap"
+ half←tzFromRules("half","<+1030>-10:30<+11>-11,M10.1.0,M4.1.0")
+ times←zoneLocalTimes(half,datetimeFromISOFormat("2024-04-07T01:40:00").value)
+ ✔ times.status=="fold"&&times.last-times.first==1800000000
+}
+
+►() § ●==0||●==1{
+ z←tzifDecode(tzFixtureModern(52))
+ △ ¬z.ok||¬z.future.ok||z.future.summer==""{★(z.error);→ 1}
+ ტ j,unused ε ↑(240){
+  year←2051+j
+  when←tzSeason(year,z.future)
+  △ timeZoneAt(z,when.begin-1).dst||¬timeZoneAt(z,when.begin).dst||
+   ¬timeZoneAt(z,when.finish-1).dst||timeZoneAt(z,when.finish).dst{→ 1}
+  after←¤(zonedAt(z,when.finish×1000000+1))
+  △ ¬after.ok||after.fold!=1{→ 1}
+  back←¤(zoneFromLocal(z,after.wall,after.fold))
+  △ ¬back.ok||back.instant!=after.instant{→ 1}
+ }
+ seen←0
+ ტ j,name ε ["America/New_York","Europe/Paris","Asia/Kathmandu","Australia/Lord_Howe","Pacific/Apia","Europe/Dublin"]
+  ¶ 0<=seen&&seen<=j{
+  △ λ(name)>255{→ 1}
+  raw←რ("/usr/share/zoneinfo/"+name)
+  △ raw.ok{
+   zone←tzifParse(name,raw.data)
+   △ ¬zone.ok{★(name);★(zone.error);→ 1}
+   winter←timeZoneAt(zone,1704067200)
+   summer←timeZoneAt(zone,1719792000)
+   △ ¬winter.ok||¬summer.ok||winter.offset!=[-18000,3600,20700,39600,46800,0][j]||
+    summer.offset!=[-14400,7200,20700,37800,46800,3600][j]{★(name);→ 1}
+   ტ us ε [-1,1704067200123456,1719792000987654,2540246400000123]{
+    local←zonedAt(zone,us)
+    △ ¬local.ok||zoneFromLocal(zone,local.wall,local.fold).instant!=us{★(name);→ 1}
+   }
+   △ name=="Pacific/Apia"&&zoneLocalTimes(zone,datetimeFromISOFormat("2011-12-30T12:00:00").value).status!="gap"{→ 1}
+   △ name=="America/New_York"{
+    text←formatZone(2540246400000,name,"RFC3339")
+    △ ¬text.ok||parseZone(text.data,name,"RFC3339").data!="2540246400000"{→ 1}
+   }
+   seen←seen+1
+  }
+ }
+ △ loadTimeZone("../UTC").ok||loadTimeZone("/etc/localtime").ok{→ 1}
+ ★("ok: synthetic TZif 1-4, 240 future seasons, fold and gap resolution, local zone files "+ς(seen))
+}

@@ -1,0 +1,180 @@
+Ђ "notationtable.en"
+
+☆ notationMode(mode ß)β{mode=="spell"||mode=="alchemy"}
+☆ notationWord(kind ß)β{kind=="name"||kind=="int"||kind=="float"}
+☆ notationError(reason ß)Θ{Θ(□,"",λ(reason)==0?"notation translation failed":reason)}
+☆ notationResult(x Θ)β{
+ x.ok?x.error==""&&λ(x.data)<=8388608:x.data==""&&λ(x.error)>0
+}
+☆ notationSame(a []BootToken,β []BootToken)β{
+ λ(a)==λ(β)&&∀(k,0,λ(a),a[k].kind==β[k].kind&&a[k].text==β[k].text)
+}
+
+// A bare identifier may be a local, field, etc. Only emit a prefix-capable
+// alias when the lexer will see a call or a named callback, not a new call.
+○ notationAlias(rows []NotationRow,t BootToken,next ß,mode ß)ß
+ § ●==t.text||λ(●)<=32
+{
+ △ mode=="plain"||λ(t.text)>32||t.kind!="name"&&t.kind!=t.text{→ t.text}
+ ტ row ε rows{
+  △ row.english==t.text{
+   △ row.arity>0&&next!="("&&next!=","{→ t.text}
+   glyph←mode=="alchemy"?row.alchemy:row.spell
+   → λ(glyph)>0&&λ(glyph)<=32?glyph:t.text
+  }
+ }
+ t.text
+}
+
+// Try the compact fixed-arity form first. Each delimiter stack entry says
+// whether that group's parentheses and commas belong to a primitive call.
+// If abbreviating changes grouping or arity, the re-lex check below forces
+// an explicit-argument retry. A deep stack falls back without abbreviating.
+○ notationOmit(t []BootToken,rows []NotationRow)[]β
+ § λ(●)==0||λ(●)==λ(t)
+{
+ out←║(β)
+ stack←║(β)
+ ტ ი,token ε t ¶ λ(out)==ი{
+  kind←token.kind
+  omit←□
+  △ kind=="("||kind=="["{
+   △ kind=="("&&ი>0&&t[ი-1].kind=="name"{
+    name←t[ი-1].text
+    ტ row ε rows{△ row.english==name{omit←row.arity>0}}
+   }
+   △ λ(stack)>=256{→ ║(β)}
+   stack←Ψ(stack,omit)
+  }▽ △ λ(stack)>0&&(kind==")"||kind=="]"||kind==","){
+   omit←stack[λ(stack)-1]
+   △ kind!=","{stack←stack[0:λ(stack)-1]}
+  }
+  out←Ψ(out,omit)
+ }
+ out
+}
+
+// Preserve a boundary between adjacent words (e.g. §● -> post result),
+// or two operators that would otherwise become one operator or a comment.
+☆ notationSpace(a ß,β ß,leftWord β,rightWord β)β{
+ leftWord&&rightWord||λ(a)==1&&λ(β)>0&&(frontPair(a+β[0:1])||a=="/"&&β[0]==47)
+}
+
+// Real tokens are disjoint source spans. Prefix expansion inserts punctuation
+// anchored at the earlier head glyph. Original inter-token gaps hold comments,
+// whitespace and any shebang. Keep quoted and tagged bytes exactly as written.
+○ notationRender(src ß,t []BootToken,rows []NotationRow,mode ß,retry β)Θ
+ § notationResult(●)
+{
+ △ λ(t)>1000000{→ notationError("too many notation tokens")}
+ flat←retry&&mode=="plain"
+ retainPrefix←¬retry&&mode!="plain"
+ compact←retainPrefix?notationOmit(t,rows):║(β)
+ parts←║(ß)
+ cursor←0
+ size←0
+ prev←""
+ word←□
+ ტ ი,token ε t
+  ¶ 0<=cursor&&cursor<=λ(src)&&λ(parts)<=2×ი
+  ¶ 0<=size&&size<=8388608{
+  at←token.at
+  end←token.end
+  synthetic←at<cursor
+  △ at<0||end<=at||end>λ(src){→ notationError("invalid token span")}
+  △ synthetic&&(end>cursor||token.kind!="("&&token.kind!=")"&&token.kind!=","){
+   → notationError("invalid prefix punctuation")
+  }
+  △ ¬synthetic||¬retainPrefix{
+   gap←""
+   value←token.text
+   nextWord←notationWord(token.kind)
+   △ ¬synthetic{
+    △ ¬flat{gap←src[cursor:at]}
+    next←ი+1<λ(t)?t[ი+1].kind:""
+    △ ი<λ(compact)&&compact[ი]{
+     // Do not turn a second array operand into an index of the first.
+     value←token.kind==","&&next=="["?" ":""
+    }▽ △ token.kind=="string"||token.kind=="tag"||token.kind==";"&&¬flat{
+     value←src[at:end]
+    }▽{
+     value←notationAlias(rows,token,next,mode)
+     nextWord←nextWord&&value==token.text
+     △ retainPrefix&&value!=token.text&&gap==" "&&¬word{gap←""}
+    }
+    cursor←end
+   }
+   △ λ(gap)==0&&notationSpace(prev,value,word,nextWord){gap←" "}
+   △ prev=="/"&&ა(gap,"//")&&λ(gap)<8388608{gap←" "+gap}
+   // A fixed-arity glyph suppresses a newline before its explicit list.
+   // Move that opening paren before the gap so plain text retains comments
+   // without inserting an extra statement separator after the name.
+   △ mode=="plain"&&token.kind=="("&&ი>0&&t[ი-1].kind=="name"&&φ(gap,"\n")>=0{
+    value←gap
+    gap←"("
+   }
+   size←size+λ(gap)+λ(value)
+   △ size>8388608{→ notationError("translated source exceeds 8 MiB")}
+   parts←Ψ(Ψ(parts,gap),value)
+   △ λ(value)>0{prev←value;word←nextWord}
+  }
+ }
+ △ ¬flat{
+  tail←src[cursor:λ(src)]
+  △ prev=="/"&&ა(tail,"//")&&λ(tail)<8388608{tail←" "+tail}
+  size←size+λ(tail)
+  parts←Ψ(parts,tail)
+ }
+ text←ჯ(parts,"")
+ △ λ(text)!=size||λ(text)>8388608{→ notationError("translated source length mismatch")}
+ Θ(■,text,"")
+}
+
+// A translation is text, not a certificate. Check the complete expanded token
+// stream again before exposing it. This also protects against alias collisions,
+// implicit semicolon changes and incorrect grouping of prefix operands.
+○ notationTranslate(src ß,mode ß)Θ
+ § notationResult(●)
+ § ¬●.ok||notationMode(mode)&&λ(src)<=8388608
+{
+ △ ¬notationMode(mode){→ notationError("expected spell or alchemy")}
+ △ λ(src)>8388608{→ notationError("notation input exceeds 8 MiB")}
+ input←frontScan(src)
+ △ ¬input.ok{→ notationError(input.error)}
+ rows←║(NotationRow)
+ △ mode!="plain"{
+  rows←notationRows()
+  △ λ(rows)==0{→ notationError("invalid spell vocabulary")}
+ }
+ first←notationRender(src,input.tokens,rows,mode,□)
+ △ ¬first.ok{→ first}
+ scan←frontScan(first.data)
+ △ scan.ok&&notationSame(input.tokens,scan.tokens){→ first}
+ // Back off to explicit calls, or explicit separators for plain text when a
+ // prefix glyph spanned a newline before its opening parenthesis.
+ second←notationRender(src,input.tokens,rows,mode,■)
+ △ ¬second.ok{→ second}
+ replay←frontScan(second.data)
+ △ ¬replay.ok||¬notationSame(input.tokens,replay.tokens){→ notationError("notation would change the token stream")}
+ second
+}
+
+Ж notationScripts{
+ raw←"🜍🜐🝋0;🜂🜟🜘🜣🜢6"
+ script←"§●==0;★※☴²↑6"
+ ✔ notationTranslate(raw,"spell").data==script
+ ✔ notationTranslate(script,"alchemy").data==raw
+ ✔ notationTranslate("post result==0;print(sum(map(square,indices(6))))","spell").data==script
+ ✔ ¬notationTranslate(script,"plain").ok
+}
+
+Ж notationBoundaries{
+ // Dropping the outer parentheses here would print 1 and then add 2.
+ ✔ notationTranslate("🜂(1🝀2)","spell").data=="★(1+2)"
+ raw←"★(\"\\x00\\\"★//★\") // ★(★)\nre`★`(x)"
+ value←notationTranslate(raw,"alchemy")
+ ✔ value.ok&&φ(value.data,"\"\\x00\\\"★//★\"")>=0&&φ(value.data," // ★(★)\n")>=0&&φ(value.data,"`★`")>=0
+ ✔ ¬notationTranslate("★","spell").ok&&¬notationTranslate("\"\\q\"","spell").ok
+ ✔ ¬notationTranslate("★7","other").ok
+ ✔ notationTranslate("f(x s,y i)b","spell").data=="f(x ß,y ი)β"
+}

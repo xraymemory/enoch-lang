@@ -1,0 +1,176 @@
+Ђ "std/platform/tzif"
+
+// All instants and local-wall coordinates below are integer microseconds
+// since 1970-01-01. A local coordinate has no implicit zone.
+LocalTimes{status ß,first,last}
+ZoneInstant{ok β,micros}
+ZonedTime{ok β,instant,wall PyDateTime,offset,name ß,dst β,fold}
+☆ tzUnknown()LocalTimes{LocalTimes("unknown",0,0)}
+☆ tzNoInstant()ZoneInstant{ZoneInstant(□,0)}
+☆ tzNoTime()ZonedTime{ZonedTime(□,0,PyDateTime(PyDate(0,0,0),PyTime(0,0,0,0)),0,"",□,0)}
+☆ tzLocalOK(m LocalTimes)β{
+ m.status=="unique"?dateEpochOK(m.first)&&m.first==m.last:
+ m.status=="fold"?dateEpochOK(m.first)&&dateEpochOK(m.last)&&m.first<m.last:
+ (m.status=="gap"||m.status=="unknown")&&m.first==0&&m.last==0
+}
+☆ zonedOK(z ZonedTime)β{
+ z.ok&&dateEpochOK(z.instant)&&zoneOffsetValid(z.offset)&&datetimeOK(z.wall)&&
+ dateEpochMicros(z.wall)==z.instant+z.offset×1000000&&0<=z.fold&&z.fold<=1&&0<λ(z.name)&&λ(z.name)<=64
+}
+
+○ tzFloorSecond(us)
+ † dateEpochOK(us)
+ § tzUnix(●)&&●×1000000<=us&&us<(●+1)×1000000
+{calFloor(us,1000000)}
+
+○ tzWithOffset(zone ZoneInfo,local,offset)ZoneInstant
+ § ¬●.ok||dateEpochOK(local)&&dateEpochOK(●.micros)&&zoneOffsetValid(offset)
+ § ¬●.ok||●.micros==local-offset×1000000
+{
+ △ ¬dateEpochOK(local)||¬zoneOffsetValid(offset){→ tzNoInstant()}
+ candidate←local-offset×1000000
+ △ ¬dateEpochOK(candidate){→ tzNoInstant()}
+ tag←timeZoneAt(zone,tzFloorSecond(candidate))
+ △ ¬tag.ok||tag.offset!=offset{→ tzNoInstant()}
+ ZoneInstant(■,candidate)
+}
+
+// Enumerate only distinct offsets. A candidate counts when a reverse
+// lookup of the UTC instant returns the very same offset. No assumptions
+// about a one-hour change or a positive daylight offset are required.
+○ tzCandidates(zone ZoneInfo,local)LocalTimes
+ § tzLocalOK(●)
+ § ●.status=="unknown"||tzInfoOK(zone)&&dateEpochOK(local)
+ § ●.status!="unique"&&●.status!="fold"||
+  ●.first>=local-93599000000&&●.last<=local+89999000000
+{
+ △ ¬tzInfoOK(zone)||¬dateEpochOK(local){→ tzUnknown()}
+ offsets←zone.table.offsets
+ △ zone.future.ok{
+  offsets←Ψ(offsets,zone.future.offset)
+  △ zone.future.summer!=""{offsets←Ψ(offsets,zone.future.alternate)}
+ }
+ found←□
+ unknown←□
+ outside←□
+ first←0
+ last←0
+ ტ j,offset ε offsets
+  ¶ dateEpochOK(first)&&dateEpochOK(last)&&first<=last
+  ¶ ¬found||first>=local-93599000000&&last<=local+89999000000{
+  △ ∀(k,0,j,offsets[k]!=offset){
+   △ ¬zoneOffsetValid(offset){→ tzUnknown()}
+   candidate←local-offset×1000000
+   △ ¬dateEpochOK(candidate){outside←■}
+   ▽{
+    tag←timeZoneAt(zone,tzFloorSecond(candidate))
+    △ ¬tag.ok{unknown←■}
+    ▽ △ tag.offset==offset{
+     △ ¬found{first←candidate;last←candidate;found←■}
+     ▽ △ first!=candidate&&last!=candidate{
+      △ first!=last{→ tzUnknown()}
+      △ candidate<first{first←candidate}▽{last←candidate}
+     }
+    }
+   }
+  }
+ }
+ △ unknown{→ tzUnknown()}
+ △ ¬found{→ outside?tzUnknown():LocalTimes("gap",0,0)}
+ LocalTimes(first==last?"unique":"fold",first,last)
+}
+
+○ zoneLocalTimes(zone ZoneInfo,wall PyDateTime)LocalTimes
+ § tzLocalOK(●)
+ § ●.status=="unknown"||datetimeOK(wall)&&tzInfoOK(zone)
+{
+ △ ¬datetimeOK(wall){→ tzUnknown()}
+ tzCandidates(zone,datetimeUnixMicro(wall))
+}
+
+// -1 requires an unambiguous time. 0 chooses the earlier instant and 1
+// the later one. A gap never silently moves the requested wall time.
+○ tzChoose(m LocalTimes,choice)ZoneInstant
+ § ●.ok==(tzLocalOK(m)&& -1<=choice&&choice<=1&&
+  (m.status=="unique"||m.status=="fold"&&choice>=0))
+ § ¬●.ok||dateEpochOK(●.micros)&&●.micros==(choice==1?m.last:m.first)
+{
+ △ ¬tzLocalOK(m)||choice< -1||choice>1||m.status!="unique"&&(m.status!="fold"||choice<0){→ tzNoInstant()}
+ ZoneInstant(■,choice==1?m.last:m.first)
+}
+
+○ zonedAt(zone ZoneInfo,instant)ZonedTime
+ § ¬●.ok||zonedOK(●)&&●.instant==instant&&tzInfoOK(zone)
+{
+ △ ¬dateEpochOK(instant){→ tzNoTime()}
+ tag←timeZoneAt(zone,tzFloorSecond(instant))
+ △ ¬tag.ok{→ tzNoTime()}
+ local←instant+tag.offset×1000000
+ △ ¬dateEpochOK(local){→ tzNoTime()}
+ m←tzCandidates(zone,local)
+ △ m.status!="unique"&&m.status!="fold"||instant!=m.first&&instant!=m.last{→ tzNoTime()}
+ fold←m.status=="fold"&&instant==m.last?1:0
+ ZonedTime(■,instant,datetimeFromUnixMicro(local),tag.offset,tag.name,tag.dst,fold)
+}
+
+○ zoneFromLocal(zone ZoneInfo,wall PyDateTime,choice)ZonedTime
+ § ¬●.ok||zonedOK(●)&&datetimeOK(wall)&& -1<=choice&&choice<=1
+ § ¬●.ok||dateEpochMicros(●.wall)==dateEpochMicros(wall)
+{
+ △ ¬datetimeOK(wall){→ tzNoTime()}
+ m←tzCandidates(zone,datetimeUnixMicro(wall))
+ selected←tzChoose(m,choice)
+ △ ¬selected.ok{→ tzNoTime()}
+ out←zonedAt(zone,selected.micros)
+ △ ¬out.ok||dateEpochMicros(out.wall)!=dateEpochMicros(wall){→ tzNoTime()}
+ out
+}
+
+○ zoneConvert(time ZonedTime,targetZone ZoneInfo)ZonedTime
+ § ¬●.ok||zonedOK(●)&&zonedOK(time)&&●.instant==time.instant
+{
+ △ ¬zonedOK(time){→ tzNoTime()}
+ zonedAt(targetZone,time.instant)
+}
+
+○ zoneAddElapsed(zone ZoneInfo,time ZonedTime,delta)ZonedTime
+ § ¬●.ok||zonedOK(●)&&zonedOK(time)&&●.instant-time.instant==delta
+{
+ △ ¬zonedOK(time)||delta< -62135596800000000-time.instant||delta>253402300799999999-time.instant{→ tzNoTime()}
+ zonedAt(zone,time.instant+delta)
+}
+
+○ zoneAddDays(zone ZoneInfo,time ZonedTime,days,choice)ZonedTime
+ § ¬●.ok||zonedOK(●)&&zonedOK(time)&& -3652059<=days&&days<=3652059
+ § ¬●.ok||dateEpochMicros(●.wall)-dateEpochMicros(time.wall)==days×86400000000
+{
+ △ ¬zonedOK(time)||days< -3652059||days>3652059{→ tzNoTime()}
+ next←dateEpochMicros(time.wall)+days×86400000000
+ △ ¬dateEpochOK(next){→ tzNoTime()}
+ zoneFromLocal(zone,datetimeFromUnixMicro(next),choice)
+}
+
+Ж zoneCivilTimeCases{
+ east←tzFromRules("East","EST5EDT,M3.2.0,M11.1.0")
+ local←datetimeFromISOFormat("2024-11-03T01:30:00.123456").value
+ folds←zoneLocalTimes(east,local)
+ ✔ folds.status=="fold"&&folds.last-folds.first==3600000000
+ ✔ ¬tzChoose(folds,-1).ok&&¬zoneFromLocal(east,local,-1).ok
+ ✔ zoneFromLocal(east,local,0).name=="EDT"&&zoneFromLocal(east,local,1).fold==1
+ ✔ tzWithOffset(east,datetimeUnixMicro(local),-18000).micros==folds.last
+ ✔ ¬tzWithOffset(east,datetimeUnixMicro(local),0).ok
+ spring←datetimeFromISOFormat("2024-03-10T02:30:00").value
+ ✔ zoneLocalTimes(east,spring).status=="gap"&&¬zoneFromLocal(east,spring,0).ok
+ ✔ tzFloorSecond(-1)== -1&&tzFloorSecond(-1000001)== -2
+}
+
+Ж zoneArithmeticCases{
+ east←tzFromRules("East","EST5EDT,M3.2.0,M11.1.0")
+ start←zoneFromLocal(east,datetimeFromISOFormat("2024-03-09T12:00:00").value,-1)
+ day←zoneAddDays(east,start,1,-1)
+ hour←zoneAddElapsed(east,start,86400000000)
+ ✔ day.ok&&day.wall.time.hour==12&&day.instant-start.instant==82800000000
+ ✔ hour.ok&&hour.wall.time.hour==13
+ utc←zoneConvert(day,tzFixed("UTC",0))
+ ✔ utc.ok&&utc.instant==day.instant&&utc.wall.time.hour==16
+}

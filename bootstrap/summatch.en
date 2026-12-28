@@ -1,0 +1,138 @@
+Ђ "sumemit.en"
+Ђ "frontexpr.en"
+
+SumArm{at,name ß,variant,names []ß,start,slots []ი}
+SumArms{error ß,next,arms []SumArm}
+
+// A parse-only view indexed by token number: even two synthetic tokens with
+// exactly the same source span remain distinct. Output uses original spans.
+sumView(t []BootToken)[]BootToken
+ § λ(●)==λ(t)
+{
+ view←║(BootToken)
+ ტ k,x ε t ¶ λ(view)==k{view←Ψ(view,BootToken(x.kind,x.text,k,k+1,0))}
+ view
+}
+
+// Mark ONLY variable reads. The parser already distinguishes fields, global
+// call heads and literals; vec(T) and callback references need special care.
+// No input text is rewritten inside a quotation or a macro argument.
+sumSlots(expr Front,start,names []ß)[]ი
+ † 0<=start&&start<expr.next&&expr.next<=262144
+ § λ(●)==0||λ(●)==expr.next-start
+{
+ ignored←║(ი)
+ ტ j,node ε expr.nodes ¶ λ(ignored)<=j{
+  △ node.kind=="expand"{→ ║(ი)}
+  △ node.kind=="call"{
+   fn←node.text
+   △ fn=="quote"||fn=="splice"{→ ║(ი)}
+   k←fn=="serve"?3:fn=="actors"?5:0
+   △ k<λ(node.args)&&(fn=="vec"||frontNameOperand(fn,k)){
+    id←node.args[k]
+    △ id<0||id>=λ(expr.nodes){→ ║(ი)}
+    △ (fn=="all"||fn=="any")&&sumFind(names,expr.nodes[id].text)>=0{→ ║(ი)}
+    ignored←Ψ(ignored,id)
+   }
+  }
+ }
+ blocked←წ(λ(expr.nodes),ignored,ignored,-1)
+ △ λ(blocked)!=λ(expr.nodes){→ ║(ი)}
+ ids←║(ი)
+ fields←║(ი)
+ ტ j,node ε expr.nodes ¶ λ(ids)==λ(fields)&&λ(ids)<=j{
+  △ node.kind=="id"&&blocked[j]<0{
+   k←sumFind(names,node.text)
+   △ k>=0{
+    △ node.at<start||node.at>=expr.next{→ ║(ი)}
+    ids←Ψ(ids,node.at-start)
+    fields←Ψ(fields,k)
+   }
+  }
+ }
+ slots←წ(expr.next-start,ids,fields,-1)
+ λ(slots)==expr.next-start?slots:║(ი)
+}
+
+☆ sumArmError(k,message ß)SumArms{SumArms(message,k,║(SumArm))}
+
+sumArms(t []BootToken,start,cases []SumCase)SumArms
+ † 0<=start&&start<=λ(t)&&λ(t)<=262144
+ § λ(●.error)>0||start<●.next&&●.next<=λ(t)&&λ(●.arms)==λ(cases)
+{
+ seen←║(ß)
+ arms←║(SumArm)
+ k←frontSkip(t,start)
+ ტ k<λ(t)&&t[k].kind!="}"
+  ¶ start<=k&&k<=λ(t)&&λ(arms)==λ(seen)&&λ(arms)<=k-start
+  ▼ λ(t)-k{
+  name←frontWord(t,k)
+  v←sumIndex(cases,name)
+  △ v<0{→ sumArmError(k,"unknown or mixed enum variant")}
+  △ sumFind(seen,name)>=0{→ sumArmError(k,"duplicate match case")}
+  args←sumList(t,k+1,□)
+  △ args.error!=""{→ sumArmError(args.next,args.error)}
+  △ λ(args.names)!=λ(cases[v].types){→ sumArmError(k,"wrong pattern arity")}
+  p←args.next
+  △ p+2>λ(t)||frontKind(t,p)!="="||frontKind(t,p+1)!=">"{→ sumArmError(p,"expected => after pattern")}
+  expr←frontExpr(t,p+2,║(Node),0,128)
+  △ ¬expr.ok{→ sumArmError(p,"expected an expression after =>")}
+  slots←sumSlots(expr,p+2,args.names)
+  △ λ(slots)==0{→ sumArmError(k,"macro, quotation or shadowed index in match arm")}
+  seen←Ψ(seen,name)
+  arms←Ψ(arms,SumArm(k,name,v,args.names,p+2,slots))
+  k←expr.next
+  △ k<λ(t)&&t[k].kind!="}"{
+   △ t[k].kind!=";"&&t[k].kind!=","{→ sumArmError(k,"expected a match case separator")}
+   k←frontSkip(t,k+1)
+  }
+ }
+ △ k>=λ(t){→ sumArmError(k,"unterminated match")}
+ △ λ(arms)!=λ(cases){→ sumArmError(k,"non-exhaustive match: missing case")}
+ SumArms("",k+1,arms)
+}
+
+// Include zero-trip quantifiers in the first guard. They are true and have
+// no effects, but introduce each pattern name through the core's existing
+// no-shadowing check, even when its payload is unused. Substitution is only
+// for reads of a stable variable: expressions cannot update a caller slot.
+sumFresh(before []BootToken,arms []SumArm,at)[]BootToken
+ § λ(●)>=λ(before)
+{
+ out←before
+ ტ arm ε arms ¶ λ(out)>=λ(before){
+  ტ binder ε arm.names ¶ λ(out)>=λ(before){
+   out←sumFour(out,at,"all","(",binder,",")
+   out←sumFour(out,at,"0",",","0",",")
+   out←sumTwo(out,at,"true",")")
+   out←sumPut(out,at,"&&")
+  }
+ }
+ out
+}
+
+sumMatch(before []BootToken,t []BootToken,subject BootToken,arms []SumArm)BootLex
+ § ●.ok?●.error==""&&λ(●.tokens)>=λ(before):λ(●.error)>0
+{
+ at←subject.at
+ out←sumFresh(sumPut(before,at,"("),arms,at)
+ ტ k,arm ε arms ¶ λ(out)>=λ(before){
+  ვ←frontAt(t,arm.at)
+  △ k+1<λ(arms){
+   out←sumFour(out,ვ,sumPred(arm.name),"(",subject.text,")")
+   out←sumPut(out,ვ,"?")
+  }
+  out←sumPut(out,ვ,"(")
+  △ arm.start<0||arm.start>λ(t)||λ(arm.slots)>λ(t)-arm.start{→ frontLexError(ვ,"invalid pattern span")}
+  ტ j,slot ε arm.slots ¶ λ(out)>=λ(before){
+   token←t[arm.start+j]
+   △ slot<0{out←sumPush(out,token)}▽{
+    out←sumTwo(out,token.at,subject.text,".")
+    out←sumPut(out,token.at,sumSlot(arm.variant,slot))
+   }
+  }
+  out←sumPut(out,ვ,")")
+  △ k+1<λ(arms){out←sumPut(out,ვ,":")}
+ }
+ BootLex(■,"",sumPut(out,at,")"))
+}

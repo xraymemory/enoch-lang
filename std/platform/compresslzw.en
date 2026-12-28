@@ -1,0 +1,265 @@
+Ђ "std/platform/compressbits"
+
+// GIF LSB-first LZW. CLEAR is the first nonliteral, end follows it.
+// The encoder resets after 3,839 input bytes, so even a full 8-bit
+// alphabet cannot exhaust its dictionary between resets.
+☆ lzwAlphabet(width){
+ width==2?4:width==3?8:width==4?16:width==5?32:width==6?64:width==7?128:width==8?256:0
+}
+☆ lzwCodeWidth(next){
+ next<8?3:next<16?4:next<32?5:next<64?6:next<128?7:next<256?8:
+ next<512?9:next<1024?10:next<2048?11:12
+}
+☆ lzwWidth(emitted){lzwCodeWidth(257+emitted)}
+// CLEAR followed immediately by end, each occupying width+1 bits.
+☆ lzwEmptyStream(width)ß{
+ width==2?"\x2c":width==3?"\x98":width==4?"\x30\x02":width==5?"\x60\x08":
+ width==6?"\xc0\x20":width==7?"\x80\x81":"\x00\x03\x02"
+}
+☆ lzwKey(prefix,next){prefix×256+next}
+☆ lzwBucket(prefix,next){(prefix×31+next)%128}
+
+○ lzwLookup(keys []ი,links []ი,start,key,▬)
+ † λ(keys)==λ(links)&&λ(keys)<=3838&&6<=▬&&▬<=258
+ § ●== -1||▬<=●&&●<▬+λ(keys)&&keys[●-▬]==key
+{
+ p←start
+ ტ p>=0&&p<λ(keys) ▼ p{
+  △ keys[p]==key{→ p+▬}
+  next←links[p]
+  △ next>=p{→ -1}
+  p←next
+ }
+ -1
+}
+
+// The key of a phrase is its prefix code plus one byte. The forward-only
+// append order gives each entry its position plus the first dictionary code.
+○ lzwCodes(data ß,▬)[]ი
+ † λ(data)<=3839&&6<=▬&&▬<=258
+ § λ(●)<=λ(data)&&(λ(●)==0)==(λ(data)==0)
+{
+ out←║(ი)
+ △ λ(data)==0{→ out}
+ heads←წ(128,║(ი),║(ი),-1)
+ keys←║(ი)
+ links←║(ი)
+ prefix←data[0]
+ ტ ი,c ε data
+  ¶ λ(heads)==128&&λ(keys)==λ(links)&&λ(out)==λ(keys)
+  ¶ λ(out)<=ი&&(ი==0||λ(out)<ი)&&0<=prefix&&prefix<4096{
+  △ ი>0{
+   slot←lzwBucket(prefix,c)
+   key←lzwKey(prefix,c)
+   old←heads[slot]
+   found←lzwLookup(keys,links,old,key,▬)
+   △ found<0{
+    heads←Δ(heads,slot,λ(keys))
+    keys←Ψ(keys,key)
+    links←Ψ(links,old)
+    out←Ψ(out,prefix)
+    prefix←c
+   }▽{prefix←found}
+  }
+ }
+ Ψ(out,prefix)
+}
+
+// Preserve the unflushed low bits across dictionary resets. CLEAR uses
+// the width of the old dictionary. The next code uses literal width + 1.
+○ lzwEncodePiece(data ß,first β,final β,carry,usedBits,literalWidth)ß
+ † λ(data)<=3839&&0<=carry&&carry<256&&0<=usedBits&&usedBits<=7
+ † 2<=literalWidth&&literalWidth<=8
+ § ●==""||2<=λ(●)&&λ(●)<=5800
+{
+ clear←lzwAlphabet(literalWidth)
+ △ literalWidth<8&&Э(k,0,λ(data),data[k]>=clear){→ ""}
+ values←lzwCodes(data,clear+2)
+ out←║(ß)
+ pending←carry
+ used←usedBits
+ △ first{
+  pending←clear
+  used←literalWidth+1
+  △ used>=8{
+   out←Ψ(out,ბ(pending&255))
+   pending←pending>>8
+   used←used-8
+  }
+ }
+ codes←Ψ(values,final?clear+1:clear)
+ ტ ი,code ε codes ¶ 0<=used&&used<=7&&λ(out)<=2×ი+1{
+  △ code<0||code>4095{→ ""}
+  width←lzwCodeWidth(clear+1+ი)
+  pending←pending|(code<<used)
+  used←used+width
+  j←0
+  ტ used>=8 ¶ 0<=j&&j<=2&&0<=used&&used<=19&&used+8×j<=19&&λ(out)<=2×ი+1+j ▼ used{
+   out←Ψ(out,ბ(pending&255))
+   pending←pending>>8
+   used←used-8
+   j←j+1
+  }
+ }
+ △ final&&used>0{
+  out←Ψ(out,ბ(pending&255))
+  pending←0
+  used←0
+ }
+ △ pending<0||pending>=256{→ ""}
+ raw←ჯ(out,"")
+ △ λ(raw)!=λ(out)||λ(raw)>5798{→ ""}
+ ბ(used)+ბ(pending)+raw
+}
+
+○ lzwPackWidth(data ß,width)Θ
+ § validOutcome(●)&&(¬●.ok||2<=width&&width<=8&&λ(●.data)>0)
+ § ¬●.ok||width!=8||λ(●.data)>=3
+{
+ △ width<2||width>8{→ codecFailure("LZW literal width must be 2 through 8")}
+ △ λ(data)>codecLimit(){→ codecFailure("LZW input exceeds 32 MiB")}
+ △ λ(data)==0{→ codecSuccess(lzwEmptyStream(width))}
+ chunks←║(ß)
+ n←0
+ at←0
+ carry←0
+ used←0
+ ტ at<λ(data)
+  ¶ 0<=at&&at<=λ(data)&&λ(chunks)<=at&&0<=n&&n<=codecLimit()
+  ¶ 0<=carry&&carry<256&&0<=used&&used<=7
+  ▼ λ(data)-at{
+  end←λ(data)-at>3839?at+3839:λ(data)
+  piece←lzwEncodePiece(data[at:end],at==0,end==λ(data),carry,used,width)
+  △ λ(piece)<2||piece[0]>7{→ codecFailure("invalid LZW symbol or output")}
+  used←piece[0]
+  carry←piece[1]
+  n←n+λ(piece)-2
+  △ n>codecLimit(){→ codecFailure("LZW output exceeds 32 MiB")}
+  chunks←Ψ(chunks,piece[2:λ(piece)])
+  at←end
+ }
+ raw←ჯ(chunks,"")
+ △ used!=0||λ(raw)!=n||n<1||width==8&&n<3{→ codecFailure("incomplete LZW stream")}
+ codecSuccess(raw)
+}
+
+○ lzwPack(data ß)Θ
+ § validOutcome(●)&&(¬●.ok||λ(●.data)>=3)
+ § λ(data)!=0||●.ok&&●.data=="\x00\x03\x02"
+{
+ △ λ(data)==0{→ codecSuccess("\x00\x03\x02")}
+ lzwPackWidth(data,8)
+}
+
+○ lzwDecodePiece(data ß,bit,limit,clear)ß
+ † 0<=bit&&bit<=8×λ(data)&&0<=limit&&limit<=codecLimit()
+ † 4<=clear&&clear<=256
+ § ●==""||9<=λ(●)&&λ(●)<=9+limit
+{
+ entries←║(ß)
+ out←║(ß)
+ previous←""
+ ▬←clear+2
+ total←0
+ pos←bit
+ ტ pos<8×λ(data)
+  ¶ bit<=pos&&pos<=8×λ(data)&&λ(entries)<=4096-▬&&λ(previous)<=4096
+  ¶ 0<=total&&total<=limit&&λ(out)<=total
+  ▼ 8×λ(data)-pos{
+  width←lzwCodeWidth(clear+1+(λ(previous)==0?0:λ(entries)+1))
+  code←codecBits(data,pos,width)
+  △ code<0{→ ""}
+  pos←pos+width
+  △ code==clear||code==clear+1{
+   resultData←ჯ(out,"")
+   △ λ(resultData)!=total{→ ""}
+   → ლ(pos,8)+ბ(code-clear)+resultData
+  }
+  token←""
+  △ code<clear{token←ბ(code)}
+  ▽ △ ▬<=code&&code<▬+λ(entries){token←entries[code-▬]}
+  ▽ △ code==▬+λ(entries)&&λ(previous)>0{
+   // The phrase immediately after its defining prefix may already name
+   // that next entry. Its first byte equals the prefix's first byte.
+   token←previous+previous[0:1]
+  }▽{→ ""}
+  △ λ(token)==0||λ(token)>4096||λ(token)>limit-total{→ ""}
+  △ λ(previous)>0&&λ(entries)<4096-▬{entries←Ψ(entries,previous+token[0:1])}
+  previous←token
+  total←total+λ(token)
+  out←Ψ(out,token)
+ }
+ ""
+}
+
+○ lzwUnpackWidthLimit(data ß,width,limit)Θ
+ § validOutcome(●)&&(¬●.ok||λ(●.data)<=limit)
+ § ¬●.ok||2<=width&&width<=8&&0<=limit&&limit<=codecLimit()
+{
+ △ width<2||width>8{→ codecFailure("LZW literal width must be 2 through 8")}
+ △ limit<0||limit>codecLimit(){→ codecFailure("invalid LZW limit")}
+ chunks←║(ß)
+ n←0
+ pos←0
+ final←□
+ ტ pos<8×λ(data)&&¬final
+  ¶ 0<=pos&&pos<=8×λ(data)&&0<=n&&n<=limit&&λ(chunks)<=n
+  ▼ 8×λ(data)-pos{
+  packet←lzwDecodePiece(data,pos,limit-n,lzwAlphabet(width))
+  △ λ(packet)<9{→ codecFailure("invalid or oversized LZW member")}
+  next←ყ(packet,0,8)
+  △ next<=pos||next>8×λ(data){→ codecFailure("invalid LZW boundary")}
+  final←packet[8]==1
+  △ λ(packet)>9{
+   chunks←Ψ(chunks,packet[9:λ(packet)])
+   n←n+λ(packet)-9
+  }
+  pos←next
+ }
+ △ ¬final||(pos+7)/8!=λ(data){→ codecFailure("incomplete or trailing LZW data")}
+ raw←ჯ(chunks,"")
+ △ λ(raw)!=n{→ codecFailure("invalid LZW output")}
+ codecSuccess(raw)
+}
+○ lzwUnpackWidth(data ß,width)Θ
+ § validOutcome(●)&&(¬●.ok||2<=width&&width<=8)
+{lzwUnpackWidthLimit(data,width,codecLimit())}
+○ lzwUnpackLimit(data ß,limit)Θ
+ § validOutcome(●)&&(¬●.ok||λ(●.data)<=limit)
+{lzwUnpackWidthLimit(data,8,limit)}
+○ lzwUnpack(data ß)Θ § validOutcome(●){lzwUnpackLimit(data,codecLimit())}
+
+Ж lzwPalettes{
+ // A single black or white pixel in a two-bit GIF raster.
+ ✔ lzwPackWidth("\x00",2).data=="\x44\x01"
+ ✔ lzwUnpackWidth("\x4c\x01",2).data=="\x01"
+ ✔ lzwPackWidth("",2).data=="\x2c"
+ ✔ ¬lzwUnpackWidth("\x44",2).ok&&¬lzwUnpackWidth("\x44\x01\x00",2).ok
+ ✔ ¬lzwPackWidth("\x04",2).ok&&¬lzwPackWidth("\x80",7).ok
+ ტ width ε [2,3,4,5,6,7,8]{
+  original←"\x00\x01\x02\x03\x00\x01\x02\x02\x02\x02\x01\x00\x01\x02"
+  packed←lzwPackWidth(original,width)
+  ✔ packed.ok&&lzwUnpackWidthLimit(packed.data,width,λ(original)).data==original
+  ✔ ¬lzwUnpackWidthLimit(packed.data,width,λ(original)-1).ok
+  ✔ ¬lzwUnpackWidth(packed.data+"!",width).ok
+  empty←lzwPackWidth("",width)
+  ✔ empty.ok&&lzwUnpackWidthLimit(empty.data,width,0).ok
+ }
+ ტ bad ε [-1,0,1,9,12]{
+  ✔ ¬lzwPackWidth("",bad).ok&&¬lzwUnpackWidth("",bad).ok
+ }
+}
+
+Ж lzwExamples{
+ ✔ lzwPack("A").data=="\x00\x83\x04\x04"
+ ✔ lzwUnpack("\x00\x83\x04\x04").data=="A"
+ ✔ lzwWidth(254)==9&&lzwWidth(255)==10&&lzwWidth(767)==11&&lzwWidth(1791)==12
+ ტ text ε ["","0","aaaaaaa","ABABABA","TOBEORNOTTOBEORTOBEORNOT","\x00\xff\x0088"]{
+  out←lzwPack(text)
+  ✔ out.ok
+  decoded←lzwUnpack(out.data)
+  ✔ decoded.ok&&decoded.data==text
+ }
+ ✔ ¬lzwUnpack("").ok&&¬lzwUnpack("\xff\xff").ok
+ ✔ ¬lzwUnpackLimit(lzwPack("abc").data,2).ok
+}

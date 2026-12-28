@@ -1,0 +1,23 @@
+Span{lo,hi}
+Envelope{bounds Span,payloadß,enabled β}
+☆ width(v Span){v.hi-v.lo}
+☆ inspect(v Envelope){v.enabled?width(v.bounds)+λv.payload:0}
+☆ selectEnd(left Span,right Span,useLeft β){(useLeft?left:right).hi}
+☆ vectorLength(items[]Envelope){λitems}
+☆ fixedLength(ns[4]ი){λns}
+☆ dataLength(reply Θ){reply.ok?λreply.data:λreply.error}
+☆ remaining(frame▓){frame.close?0:λframe.out-frame.used}
+○ nested(x Envelope,y Envelope,flag β)
+§ ●==inspect(flag?x:y)
+{chosen←flag?x:y
+inspect(chosen)}
+►()§ ●==0{0}
+Ж fieldReads{x←Span(1,7)
+y←Span(2,3)
+✔ width(x)==6&&selectEnd(x,y,□)==3;p←Envelope(x,"abc",■)
+q←Envelope(y,"",□)
+✔ nested(p,q,■)==9&&nested(p,q,□)==0
+✔ dataLength(Θ(■,"abc",""))==3
+✔ remaining(▓(1,"abc",□))==2
+✔ vectorLength(Ψ║(Envelope)p)==1
+✔ fixedLength([1,2,3,4])==4;}

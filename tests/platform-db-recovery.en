@@ -1,0 +1,49 @@
+Ђ "std/platform/db"
+
+// The launcher waits for a private marker and kills this process at one
+// of two exact boundaries. Recovery runs in a separate fresh process.
+►() §●==0||●==1{
+ dir←გ1
+ op←გ2
+ △λdir==0||λdir>3900{→ 1}
+ path←dir+"/recovery.endb"
+ ready←dir+"/paused"
+ △¬dbPath(path){→ 1}
+ pending←dbStageName(path)
+ △ op=="init"{
+  △¬makeDir(dir).ok{→ 1}
+  d←dbExec(dbNew(),"CREATE TABLE state(value TEXT NOT NULL)",║(DbValue))
+  △¬d.ok||¬dbCreateFile(path,d.database).ok{→ 1}
+  → 0
+ }
+ loaded←dbOpen(path)
+ △¬loaded.ok{→ 1}
+ table←dbAll(loaded.database,"state")
+ △¬table.ok{→ 1}
+ △ op=="stage"||op=="rename"{
+  △ op=="stage"&&λtable.rows!=0||op=="rename"&&λtable.rows!=1{→ 1}
+  next←dbInsert(loaded.database,"state",Ψ║(DbValue)dbText(op))
+  bytes←dbEncode(next.database)
+  △¬next.ok||¬bytes.ok||¬dbPrepareStage(path,bytes.data).ok{→ 1}
+  △ op=="rename"&&¬renameFile(pending,path).ok{→ 1}
+  △¬newFile(ready,op).ok{→ 1}
+  …30000
+  → 1
+ }
+ △ op=="recover-stage"{
+  △ readFile(ready).data!="stage"||loaded.database.version!=1||λtable.rows!=0{→ 1}
+  orphan←readFile(pending)
+  △¬orphan.ok||dbSave(path,dbNew()).published||readFile(pending).data!=orphan.data{→ 1}
+  planned←dbTxExec(dbBegin(loaded.database),"INSERT INTO state VALUES(?)",Ψ║(DbValue)dbText("stage"))
+  △¬planned.reply.ok||dbEncode(planned.transaction.work).data!=orphan.data{→ 1}
+  // Only this fixture can establish that its sole owner has already exited.
+  △¬removeFile(pending).ok||¬removeFile(ready).ok{→ 1}
+  △¬dbCommitFile(planned.transaction,path).status.ok{→ 1}
+  →★"ok: pre-rename kill retained the old database and detected the orphan"
+ }
+ △ op!="recover-rename"||readFile(ready).data!="rename"||statLink(pending).ok{→ 1}
+ △ loaded.database.version!=3||λtable.rows!=2||dbGet(table,0,"value").data!="stage"||
+    dbGet(table,1,"value").data!="rename"{→ 1}
+ △¬syncFile(dir).ok||¬removeFile(ready).ok||¬removeFile(path).ok||¬removeDir(dir).ok{→ 1}
+ ★"ok: post-rename kill exposed the complete new snapshot"
+}

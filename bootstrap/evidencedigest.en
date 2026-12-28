@@ -1,0 +1,47 @@
+Ђ "frontmerge.en"
+Ђ "imagehash.en"
+
+evNode(n Node)ß §λ●<=33554432{
+ △λn.kind>1024||λn.text>33553408||λn.args>1048576{→ ""}
+ width←20+λn.kind+λn.text+4×λn.args
+ △ width>33554432{→ ""}
+ refs←║(ß)
+ ტ ი,x ε n.args ¶λrefs==ი{
+  △ x<0||x>2147483647{→ ""}
+  refs←Ψrefsლx 4
+ }
+ packed←ჯrefs""
+ △λpacked!=λn.args×4{→ ""}
+ body←ლλn.kind 4+n.kind+ლλn.text 4+n.text+ლn.at 8+ლλn.args 4+packed
+ λbody==width?body:""
+}
+
+evChunk(nodes []Node)ß §λ●==0||λ●==32{
+ △λnodes>1024{→ ""}
+ rows←║(ß)
+ total←0
+ ტ j,node ε nodes ¶λrows==j&&0<=total&&total<=33554432{
+  line←evNode(node)
+  △λline==0||total+λline>33554432{→ ""}
+  total←total+λline
+  rows←Ψrows line
+ }
+ data←ჯrows""
+ λdata!=total?"":sha256Bytes(data)
+}
+
+evStamp(t Syntax)ß §λ●==0||λ●==32{
+ △¬frontHasRoot(t)||λt.nodes>1000000{→ ""}
+ blocks←║(ß)
+ ი←0
+ ტ ი<λt.nodes ¶ 0<=ი&&ი<=λt.nodes&&λblocks<=ი ▼λt.nodes-ი{
+  end←λt.nodes-ი>1024?ი+1024:λt.nodes
+  item←evChunk(t.nodes[ი:end])
+  △λitem!=32{→ ""}
+  blocks←Ψblocks item
+  ი←end
+ }
+ raw←ჯblocks""
+ △λraw!=32×λblocks||λraw>32000000{→ ""}
+ sha256Bytes("Enoch syntax v1\x00"+ლt.root 4+ლλt.nodes 4+raw)
+}

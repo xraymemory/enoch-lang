@@ -1,0 +1,73 @@
+Ђ "certcore.en"
+Ђ "retrygroups.en"
+
+// Keep the challenge count independent of the serialized SMT. Every local
+// mismatch must be UNSAT in the common, initially satisfiable context.
+// Pop the assertion after every query so later checks cannot cite a result.
+CertRequest{proof Θ,count}
+☆ certInvalidRequest(why ß)CertRequest{CertRequest(certErr(why),0)}
+☆ certRequestShape(r CertRequest)β{
+ certStatus(r.proof)&&0<=r.count&&r.count<=100000&&λ(r.proof.data)<=33554432&&
+ (r.count>0)==(λ(r.proof.data)>0)
+}
+certChallenges(flags []ß)ß
+ § λ(●)<=33554432
+{
+ △ λ(flags)==0||λ(flags)>100000{→ ""}
+ out←Ψ(║(ß),"; expect sat\n(check-sat)\n")
+ ტ ი,v ε flags ¶ λ(out)==ი+1{
+  △ λ(v)==0||λ(v)>256||¬Щ("[A-Za-z_][A-Za-z0-9_]*",v){→ ""}
+  // Try equality propagation before bit expansion. A timeout in the
+  // first tactic defers to the ordinary bit-vector proof of this exact
+  // assertion. Neither unknown nor solver failure is an admission rule.
+  tactic←v=="ieee_bad"?"(then simplify split-clause solve-eqs smt)":
+   "(then simplify (or-else (then (try-for (then solve-eqs smt) 900) fail-if-undecided) (then (using-params simplify :bv-sort-ac true) ackermannize_bv qfbv)))"
+  out←Ψ(out,"(push 1)\n(assert "+v+")\n; expect unsat\n(check-sat-using "+tactic+")\n(pop 1)\n")
+ }
+ body←ჯ(Ψ(out,"(exit)\n"),"")
+ λ(body)>33554432?"":body
+}
+certAnswers(count)[]ß
+ † 0<=count&&count<=100000
+ § λ(●)==count+1&&●[0]=="sat\n"
+ § ∀(k,1,λ(●),●[k]=="unsat\n")
+{
+ answers←Ψ(║(ß),"sat\n")
+ k←0
+ ტ k<count ¶ 0<=k&&k<=count&&λ(answers)==k+1&&answers[0]=="sat\n"
+  ¶ ∀(j,1,λ(answers),answers[j]=="unsat\n") ▼ count-k{
+  answers←Ψ(answers,"unsat\n")
+  k←k+1
+ }
+ answers
+}
+
+certReplyStatus(reply Θ,wanted []ß)
+ § 0<=●&&●<=3
+ § ●!=0||reply.ok&&λ(wanted)>1&&reply.data==ჯ(wanted,"")
+{
+ △ ¬reply.ok||λ(wanted)<2{→ 3}
+ △ reply.data==ჯ(wanted,""){→ 0}
+ △ vcRetryable(wanted,reply.data){→ 1}
+ actual←vcTranscript(reply.data)
+ △ λ(actual)!=λ(wanted)||actual[0]!="sat\n"{→ 3}
+ ტ ი,line ε actual{△ ი>0&&line=="sat\n"&&wanted[ი]=="unsat\n"{→ 2}}
+ 3
+}
+
+Ж challengeIsolation{
+ w←certAnswers(2)
+ ✔ certReplyStatus(Θ(■,"sat\nunsat\nunsat\n",""),w)==0
+ ✔ certReplyStatus(Θ(■,"sat\nunknown\nunsat\n",""),w)==1
+ ✔ certReplyStatus(Θ(■,"sat\nunsat\nsat\n",""),w)==2
+ ✔ certReplyStatus(Θ(■,"sat\nunsat\n",""),w)==3
+ ✔ certReplyStatus(Θ(■,"sat\nunsat\nunsat\nsat\n",""),w)==3
+ ✔ certReplyStatus(Θ(□,"sat\nunsat\nunsat\n","failure"),w)==3
+ ✔ certChallenges(Ψ(║(ß),"v1) (exit)"))==""
+ ✔ certChallenges(Ψ(║(ß),"q_bad"))!=""
+ body←certChallenges(Ψ(Ψ(║(ß),"v123"),"q_bad"))
+ ✔ ა(body,"; expect sat\n(check-sat)\n")
+ ✔ φ(body,"(assert v123)\n; expect unsat\n(check-sat-using ")>0
+ ✔ φ(body,"(assert q_bad)\n; expect unsat\n(check-sat-using ")>0
+ ✔ ჰ(body,"(pop 1)\n(exit)\n")
+}

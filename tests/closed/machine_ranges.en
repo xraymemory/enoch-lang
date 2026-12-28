@@ -1,0 +1,23 @@
+Ж tcCollectionLoweringPaths{
+ src←"☆ words(n)[]ი{Я↑n}☆ squares(n)[]ი{☴²↑n}"+
+  "☆ cubes(n)[]ი{☴³↑n}☆ reverse(xs []ი)[]ი{Яxs}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ arch←"linux-arm64"
+ env←Lower(t,c,║(ი),║(ი),0,0,arch,0)
+ empty←IR(║(Instruction),"")
+ ტ j,name ε ["words","squares","cubes","reverse"]{
+  id←checkGlobal(t,name)
+  expr←checkArg(checkChild(t,checkChild(t,t.nodes[id],3),0),0)
+  node←t.nodes[expr]
+  ✔ irRangeInput(t,node)==(j<3)
+  out←irExpression(env,expr,32,empty,128)
+  ✔ out.error==""&&λ(out.ops)>0&&cbTarget(out.ops,certLabelFor(expr)+28)>=0
+  △ j==3{
+   general←irSequence(env,expr,irStream(t,node),32,empty)
+   ✔ general.error==""&&cbTarget(general.ops,certLabelFor(expr)+31)>=0
+   ✔ Э(k,0,λ(general.ops),general.ops[k].op==17&&general.ops[k].a==1)
+  }
+ }
+}

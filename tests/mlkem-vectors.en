@@ -1,0 +1,35 @@
+Ђ "../std/platform/mlkem.en"
+
+// Print digests of one deterministic run, for comparison with another
+// implementation: mlkem-vectors D Z M, each as 64 hexadecimal digits.
+☆ nibble(c){48<=c&&c<=57?c-48:97<=c&&c<=102?c-87:0}
+unhex(x ß)ß
+ § λ●==32||●==""
+{
+ △ λx!=64{→ ""}
+ out←""
+ ტ k,u ε ↑32 ¶ λout==k{out←out+ბ((nibble(x[2×k])×16+nibble(x[2×k+1]))&255)}
+ out
+}
+►() § ●==0||●==1{
+ △ ღ()<3{→ 1}
+ first←µ()
+ p←kemKeysFrom(unhex(გ1),unhex(გ2))
+ △ ¬p.ok{→ 1}
+ second←µ()
+ w←kemWrapFrom(p.public,unhex(გ3))
+ △ ¬w.ok{→ 1}
+ third←µ()
+ k←kemUnwrap(p.secret,w.cipher)
+ last←µ()
+ bad←kemUnwrap(p.secret,w.cipher[0:5]+ბ(w.cipher[5]^1)+w.cipher[6:1088])
+ △ λk!=32||λbad!=32{→ 1}
+ ★digestHex(sha3_256(p.public))
+ ★digestHex(sha3_256(p.secret))
+ ★digestHex(sha3_256(w.cipher))
+ ★digestHex(w.key)
+ ★digestHex(k)
+ ★digestHex(bad)
+ △ ღ()>3{★(second-first);★(third-second);★(last-third)}
+ 0
+}

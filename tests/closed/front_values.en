@@ -1,0 +1,71 @@
+Ж tcValueExpressions{
+ ტ j,text ε ["0","0x10000","0042","0x2a","0X00","0xg","1_0","65537","0x",""]{
+  ✔ polyNatural(text)==[0,65536,42,42,-1,-1,-1,-1,-1,-1][j]
+ }
+ ტ j,text ε ["0","(4+2)×3","2+8/2","7%4","2-3","3/0","3%0","0x10000+1","N","1<<2","-1","1.0","true","λx","("]{
+  value←polyConstant(bootLex(text).tokens,0)
+  ✔ value.amount==[0,18,6,3,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1][j]
+ }
+ ✔ polyNoValue().amount== -1&&polyNatural("0x0000")==0
+ ✔ polyArithmetic("*",65536,65536)== -1
+ ✔ polyArithmetic("-",65536,0)==65536
+ ✔ polyArithmetic("==",1,1)== -1
+}
+
+Ж tcValueArguments{
+ row←polyGather(bootLex("Γ[T,N:ი] Row{x [N]T}").tokens)
+ ✔ row.error==""&&λ(row.defs)==1
+ root←polyGlobal()
+ initial←polyResolve(bootLex("Row::[ი,1+1]").tokens,0,row.defs,root,║(PolyUse),32)
+ ✔ initial.error==""&&λ(initial.queue)==1&&initial.queue[0].args[1]=="2"
+ same←polyResolve(bootLex("Row::[ი,0x2]").tokens,0,row.defs,root,initial.queue,32)
+ ✔ same.error==""&&same.label==initial.label&&λ(same.queue)==1
+ distinct←polyResolve(bootLex("Row::[ი,3]").tokens,0,row.defs,root,same.queue,32)
+ ✔ distinct.error==""&&distinct.label!=same.label&&λ(distinct.queue)==2
+ useRow←initial.queue[0]
+ ✔ polyResolve(bootLex("N").tokens,0,row.defs,useRow,║(PolyUse),32).error!=""
+ ✔ ¬polyObligations(row.defs,polyDefault(useRow.item,Ψ(Ψ(║(ß),"i"),"02"),"row"),1,║(BootToken)).ok
+ shape←polyCollection(bootLex("[][2×3]ი").tokens,0)
+ ✔ shape.shape=="[][6]"&&shape.next==7
+ ტ invalid ε ["[0]i","[1/0]s","[n]i","[1","","[]"]{
+  stream←bootLex(invalid).tokens
+  △ λ(stream)>0{✔ polyCollection(stream,0).shape==""}
+ }
+ ✔ ¬polyExpand(bootLex("Σი(A){cast(A)ი}Γ[T:ი] R{x T}►()§●==0{R::[ი](1);0}").tokens).ok
+}
+
+Ж tcValueCapture{
+ item←polyReadGeneric(bootLex("Γ[N:ი]☆ count(){N}").tokens,0).item
+ u←polyDefault(item,Ψ(║(ß),"3"),"value")
+ src←bootLex("N x.N T::N«N quote { y←N;△■{y←2} } N").tokens
+ bound←polyBindValues(src,u)
+ ✔ bound.ok&&λ(bound.tokens)==λ(src)&&bound.tokens[0].text=="3"
+ ✔ bound.tokens[λ(src)-1].text=="3"
+ ტ ი,x ε src{
+  △ ი>0&&ი+1<λ(src)&&x.text=="N"{✔ bound.tokens[ი].kind=="name"}
+ }
+ ✔ ¬polyBindValues(bootLex("N").tokens,polyDefault(item,║(ß),"bad")).ok
+ expanded←polyBindValues(bootLex("[N+1]ი [x;N×2]").tokens,u)
+ ✔ expanded.ok&&expanded.tokens[1].text=="4"&&expanded.tokens[λ(expanded.tokens)-2].text=="6"
+ ✔ ¬bootParse("Γ[N:ი] ☆ f(N){N}►()§ ●==0{★(f::[2](3))}").ok
+}
+
+Ж tcDependentLengths{
+ src←"√ Positive(xი)←x>0;√ Row(xs []Positive)←λxs>0;"+
+  "○ first(rows,cols,xs [][]Positive[rows][cols])Positive "+
+  "† rows>0&&cols>0§●==xs[0][0]{xs[0][0]}"+
+  "Ж rows{✔ first(1,1,Ψ║([]ი)Ψ║(ი)8)==8&&Row(Ψ║(ი)8)}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ t.ok&&c.ok&&bootTests(t,c).ok
+ p←vcPlan(t,c,□)
+ ✔ p.error==""&&Э(j,0,λ(p.goals),p.goals[j].reason=="consistent input domain")
+ ✔ λ(refinePath(refineWord("v",0),8,0))==25
+ ✔ λ(refinePredicate("P",refineWord("x",0),0,0))==4
+ ტ invalid ε ["√ P(x []P)←■;","√ P(x []Q)←■;√ Q(y [2]P)←■;",
+  "√ P(xი)←x>0;f(x []P,__refineIndex_0)§●==0{0}",
+  "√ P(xი)←x>0;f(x [][][][][][][][][]P)§●==0{0}",
+  "f(n,xs []ი[n][n])§●==0{0}"]{
+  ✔ ¬refineExpand(bootLex(invalid).tokens).ok
+ }
+}

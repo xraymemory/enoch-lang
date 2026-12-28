@@ -1,0 +1,160 @@
+Ђ "std/platform/gobbase"
+
+GobType{id,kind ß,name ß,fields []ß,codes []ი,length}
+☆ gobNoType()GobType{GobType(0,"","",║(ß),║(ი),0)}
+☆ gobBuiltin(code)GobType{GobType(code,"scalar","",║(ß),║(ი),0)}
+☆ gobSlice(id,name ß,element)GobType{GobType(id,"slice",name,║(ß),Ψ(║(ი),element),0)}
+☆ gobArray(id,name ß,element,count)GobType{GobType(id,"array",name,║(ß),Ψ(║(ი),element),count)}
+☆ gobMap(id,name ß,key,element)GobType{GobType(id,"map",name,║(ß),Ψ(Ψ(║(ი),key),element),0)}
+☆ gobStruct(id,name ß,fields []ß,codes []ი)GobType{GobType(id,"struct",name,fields,codes,0)}
+☆ gobFamily(kind ß){kind=="array"?1:kind=="slice"?2:kind=="struct"?3:kind=="map"?4:0}
+☆ gobDeclared(id)β{64<=id&&id<=2147483647}
+☆ gobExported(key ß)β{
+ 1<=λ(key)&&λ(key)<=128&&65<=key[0]&&key[0]<=90&&∀(k,1,λ(key),
+  65<=key[k]&&key[k]<=90||97<=key[k]&&key[k]<=122||48<=key[k]&&key[k]<=57||key[k]==95)
+}
+
+○ gobTypeValid(t GobType)β
+ § ¬●||λ(t.name)<=128&&λ(t.fields)<=128&&λ(t.codes)<=128&&0<=t.length&&t.length<=1024
+ § ¬●||(t.kind=="scalar"?gobScalarCode(t.id):gobDeclared(t.id)&&gobFamily(t.kind)>0)
+ § ¬●||t.kind!="struct"||λ(t.fields)==λ(t.codes)&&λ(t.fields)>0
+ § ¬●||t.kind=="scalar"||1<=λ(t.codes)&&∀(ი,0,λ(t.codes),gobScalarCode(t.codes[ი]))
+{
+ △ λ(t.name)>128||λ(t.fields)>128||λ(t.codes)>128||t.length<0||t.length>1024{→ □}
+ △ t.kind=="scalar"{→ gobScalarCode(t.id)&&t.name==""&&λ(t.fields)==0&&λ(t.codes)==0&&t.length==0}
+ △ ¬gobDeclared(t.id)||gobFamily(t.kind)==0||¬utf8Valid(t.name)||λ(t.codes)==0||
+   ¬∀(j,0,λ(t.codes),gobScalarCode(t.codes[j])){→ □}
+ △ t.kind!="array"&&t.length!=0{→ □}
+ △ t.kind=="struct"{
+  △ λ(t.fields)!=λ(t.codes){→ □}
+  ტ j,key ε t.fields{
+   △ ¬gobExported(key)||Э(k,0,j,t.fields[k]==key){→ □}
+  }
+  → ■
+ }
+ △ λ(t.fields)!=0{→ □}
+ △ t.kind=="map"{→ λ(t.codes)==2&&t.codes[0]!=5}
+ λ(t.codes)==1
+}
+
+☆ gobTypeEqual(a GobType,β GobType)β{
+ a.id==β.id&&a.kind==β.kind&&a.name==β.name&&a.length==β.length&&
+ λ(a.codes)==λ(β.codes)&&∀(j,0,λ(a.codes),a.codes[j]==β.codes[j])&&
+ λ(a.fields)==λ(β.fields)&&∀(j,0,λ(a.fields),a.fields[j]==β.fields[j])
+}
+
+// The first delta selects the wireType member. The common name may be
+// empty. The common ID must agree with the signed definition prefix.
+○ gobDefinition(t GobType)Θ
+ § validOutcome(●)
+ § ¬●.ok||gobDeclared(t.id)&&1<=λ(●.data)&&λ(●.data)<=32768
+{
+ △ ¬gobTypeValid(t)||t.kind=="scalar"{→ failure("invalid gob type")}
+ prefix←ბ(gobFamily(t.kind))+"\x01"
+ △ t.name==""{prefix←prefix+"\x02"}
+ ▽{prefix←prefix+"\x01"+gobUnsigned(λ(t.name))+t.name+"\x01"}
+ prefix←prefix+gobSigned(t.id)+"\x00\x01"
+ suffix←""
+ △ t.kind=="struct"{
+  pieces←║(ß)
+  ტ j,key ε t.fields ¶ λ(pieces)==j{
+   △ λ(key)>128{→ failure("oversized gob label")}
+   unit←"\x01"+gobUnsigned(λ(key))+key+"\x01"+gobSigned(t.codes[j])+"\x00"
+   pieces←Ψ(pieces,unit)
+  }
+  labels←ჯ(pieces,"")
+  △ λ(labels)==0||λ(labels)>30000{→ failure("invalid gob fields")}
+  suffix←gobUnsigned(λ(t.fields))+labels
+ }▽{
+  suffix←gobSigned(t.codes[0])
+  △ t.kind=="array"&&t.length!=0{suffix←suffix+"\x01"+gobSigned(t.length)}
+  △ t.kind=="map"{
+   △ λ(t.codes)!=2{→ failure("gob map requires two types")}
+   suffix←suffix+"\x01"+gobSigned(t.codes[1])
+  }
+ }
+ success(prefix+suffix+"\x00\x00")
+}
+
+○ gobReadStruct(data ß,at,id,name ß)GobType
+ † 0<=at&&at<=λ(data)
+ § ●.id==0||●.id==id&&●.kind=="struct"&&1<=λ(●.fields)&&λ(●.fields)==λ(●.codes)&&λ(●.codes)<=128
+{
+ count←gobReadNumber(data,at,□)
+ △ ¬count.ok||count.value<1||count.value>128{→ gobNoType()}
+ ი←at+count.width
+ names←║(ß)
+ codes←║(ი)
+ ტ j,unused ε ↑(count.value)
+  ¶ 0<=ი&&ი<=λ(data)&&λ(names)==j&&λ(codes)==j{
+  △ ი>=λ(data)||data[ი]!=1{→ gobNoType()}
+  label←gobDecodeScalar(6,data,ი+1)
+  △ ¬label.ok||¬gobExported(label.value.data){→ gobNoType()}
+  ი←ი+1+label.used
+  △ ი+3>λ(data)||data[ი]!=1||data[ი+1]%2!=0||data[ი+2]!=0{→ gobNoType()}
+  code←data[ი+1]/2
+  △ ¬gobScalarCode(code){→ gobNoType()}
+  names←Ψ(names,label.value.data)
+  codes←Ψ(codes,code)
+  ი←ი+3
+ }
+ △ ი+2!=λ(data)||data[ი]!=0||data[ი+1]!=0{→ gobNoType()}
+ gobStruct(id,name,names,codes)
+}
+
+○ gobReadDefinition(id,data ß)GobType
+ § ●.id==0||gobDeclared(id)&&●.id==id&&gobFamily(●.kind)>0&&λ(data)<=32768
+{
+ n←λ(data)
+ fail←gobNoType()
+ △ ¬gobDeclared(id)||n<8||n>32768||data[0]<1||data[0]>4||data[1]!=1{→ fail}
+ family←data[0]
+ ი←3
+ name←""
+ △ data[2]==1{
+  field←gobDecodeScalar(6,data,3)
+  △ ¬field.ok||λ(field.value.data)==0||λ(field.value.data)>128{→ fail}
+  name←field.value.data
+  ი←ი+field.used
+  △ ი>=n||data[ი]!=1{→ fail}
+  ი←ი+1
+ }▽ △ data[2]!=2{→ fail}
+ code←gobReadNumber(data,ი,■)
+ △ ¬code.ok||code.value!=id{→ fail}
+ ი←ი+code.width
+ △ ი+2>=n||data[ი]!=0||data[ი+1]!=1{→ fail}
+ ი←ი+2
+ value←fail
+ △ family==3{value←gobReadStruct(data,ი,id,name)}
+ ▽{
+  first←gobReadNumber(data,ი,■)
+  △ ¬first.ok||¬gobScalarCode(first.value){→ fail}
+  ი←ი+first.width
+  second←0
+  △ ი<n&&data[ი]==1{
+   next←gobReadNumber(data,ი+1,■)
+   △ ¬next.ok{→ fail}
+   second←next.value
+  }
+  △ family==1{value←gobArray(id,name,first.value,second)}
+  ▽ △ family==2{value←gobSlice(id,name,first.value)}
+  ▽{value←gobMap(id,name,first.value,second)}
+ }
+ △ value.id!=id||gobFamily(value.kind)==0{→ fail}
+ canonical←gobDefinition(value)
+ △ ¬canonical.ok||canonical.data!=data{→ fail}
+ value
+}
+
+Ж gobTypeCases{
+ point←gobStruct(65,"Point",Ψ(Ψ(║(ß),"X"),"Y"),Ψ(Ψ(║(ი),2),2))
+ text←gobDefinition(point)
+ ✔ text.ok&&text.data=="\x03\x01\x01\x05Point\x01\xff\x82\x00\x01\x02\x01\x01X\x01\x04\x00\x01\x01Y\x01\x04\x00\x00\x00"
+ ✔ gobTypeEqual(gobReadDefinition(65,text.data),point)&&gobReadDefinition(66,text.data).id==0
+ ტ kind ε [gobArray(66,"",3,16),gobSlice(70,"Names",6),gobMap(100,"",6,1)]{
+  encoded←gobDefinition(kind)
+  ✔ encoded.ok&&gobTypeEqual(gobReadDefinition(kind.id,encoded.data),kind)
+ }
+ ✔ ¬gobDefinition(gobMap(64,"",5,1)).ok
+ ✔ ¬gobDefinition(gobStruct(64,"Foo",Ψ(║(ß),"unexported"),Ψ(║(ი),3))).ok
+}

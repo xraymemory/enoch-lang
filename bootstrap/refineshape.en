@@ -1,0 +1,105 @@
+Ђ "frontexpr.en"
+
+☆ refineWord(text ß,at)BootToken{BootToken("name",text,at,at,0)}
+☆ refineMark(kind ß,at)BootToken{BootToken(kind,kind,at,at,0)}
+☆ refineNumber(n,at)BootToken{BootToken("int",ςn,at,at,0)}
+☆ refineIndex(depth,at)BootToken{refineWord("__refineIndex_"+ςdepth,at)}
+
+refineCat(first []BootToken,second []BootToken)[]BootToken
+ †λfirst+λsecond<=2147483647
+ §λ●==λfirst+λsecond
+{
+ out←first
+ ტ j,x ε second ¶λout==λfirst+j{out←Ψout x}
+ out
+}
+
+// Only the collection prefix is passed in. A valid type has exactly one
+// opening bracket for each fixed or variable-length collection.
+refineRank(prefix []BootToken)
+ § 0<=●&&●<=λprefix
+{
+ count←0
+ ტ k,token ε prefix ¶ 0<=count&&count<=k{
+  △ token.kind=="["{count←count+1}
+ }
+ count
+}
+
+refinePath(subject BootToken,depth,at)[]BootToken
+ † 0<=depth&&depth<=8
+ §λ●==1+3×depth
+{
+ path←Ψ║(BootToken)subject
+ ტ ი,unused ε ↑depth ¶λpath==1+3×ი{
+  path←Ψpath refineMark("[",at)
+  path←Ψpath refineIndex(ი,at)
+  path←Ψpath refineMark("]",at)
+ }
+ path
+}
+
+// Quantify from the inside out. Every bound uses the actual length of
+// the parent at the current indices, which also handles ragged vectors.
+refineForEach(subject BootToken,depth,body []BootToken,at)[]BootToken
+ † 0<=depth&&depth<=8&&λbody<=1048704
+ §λbody<=λ●&&λ●<=λbody+320
+{
+ out←body
+ k←depth
+ ტ k>0
+  ¶ 0<=k&&k<=depth&&λbody<=λout&&λout<=λbody+(depth-k)×40
+  ▼ k{
+  k←k-1
+  prefix←Ψ║(BootToken)refineWord("all",at)
+  prefix←Ψprefix refineMark("(",at)
+  prefix←Ψprefix refineIndex(k,at)
+  prefix←Ψprefix refineMark(",",at)
+  prefix←Ψprefix refineNumber(0,at)
+  prefix←Ψprefix refineMark(",",at)
+  prefix←Ψprefix refineWord("len",at)
+  prefix←Ψprefix refineMark("(",at)
+  prefix←refineCat(prefix,refinePath(subject,k,at))
+  prefix←Ψprefix refineMark(")",at)
+  prefix←Ψprefix refineMark(",",at)
+  out←ΨrefineCat(prefix,out)refineMark(")",at)
+ }
+ out
+}
+
+refinePredicate(predicate ß,subject BootToken,depth,at)[]BootToken
+ † 0<=depth&&depth<=8
+ § 4<=λ●&&λ●<=348
+{
+ call←ΨΨ║(BootToken)refineWord(predicate,at)refineMark("(",at)
+ call←refineCat(call,refinePath(subject,depth,at))
+ call←Ψcall refineMark(")",at)
+ refineForEach(subject,depth,call,at)
+}
+
+// A shape annotation names one dimension. Even when there are no outer
+// elements, an inner length must still lie in the vector length domain.
+refineLength(clause ß,subject BootToken,axis,expression []BootToken,at)[]BootToken
+ † 0<=axis&&axis<8&&λexpression<=1048576
+ §λ●<=3×λexpression+400
+{
+ count←ΨrefineCat(Ψ║(BootToken)refineMark("(",at),expression)refineMark(")",at)
+ out←Ψ║(BootToken)refineWord(clause,at)
+ △ axis>0{
+  out←Ψout refineNumber(0,at)
+  out←Ψout refineMark("<=",at)
+  out←refineCat(out,count)
+  out←Ψout refineMark("&&",at)
+  out←refineCat(out,count)
+  out←Ψout refineMark("<=",at)
+  out←Ψout refineNumber(2147483647,at)
+  out←Ψout refineMark("&&",at)
+ }
+ body←ΨΨ║(BootToken)refineWord("len",at)refineMark("(",at)
+ body←refineCat(body,refinePath(subject,axis,at))
+ body←Ψbody refineMark(")",at)
+ body←Ψbody refineMark("==",at)
+ body←refineCat(body,count)
+ out←refineCat(out,refineForEach(subject,axis,body,at))
+ Ψout refineMark(";",at)
+}

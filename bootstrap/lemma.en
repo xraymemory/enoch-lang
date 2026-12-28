@@ -1,0 +1,250 @@
+Ђ "frontstmt.en"
+Ђ "lemmaapply.en"
+
+// Lemmas elaborate to ordinary pure functions, never assumptions. The only
+// synthetic value is true. Each return must prove every original predicate.
+☆ lemmaWord(word ß,at)BootToken{BootToken("name",word,at,at,0)}
+☆ lemmaMark(kind ß,at)BootToken{BootToken(kind,kind,at,at,0)}
+☆ lemmaForm(t []BootToken,ი,word ß)β{
+ frontWord(t,ი)==word&&frontIdentifier(t,ი+1)&&frontKind(t,ი+2)=="("
+}
+
+lemmaCopy(t []BootToken,lo,hi,before []BootToken)[]BootToken
+ † 0<=lo&&lo<=hi&&hi<=λt&&λbefore+hi-lo<=2147483647
+ §λ●==λbefore+hi-lo
+{
+ out←before
+ ტ j,v ε t[lo:hi] ¶λout==λbefore+j{out←Ψout v}
+ out
+}
+
+// Synthetic negative arities mark the two lemma forms after lexing. Byte
+// offsets are diagnostic data and can legitimately coincide in macro output.
+☆ lemmaAssertion(at)BootToken{BootToken("name","assert",at,at,-2)}
+☆ lemmaOutput(at)BootToken{BootToken("name","b",at,at,-3)}
+
+// Keep an application as an actual call plus checked assertion. The parser
+// carries the marker into the assertion payload for post-resolution checks.
+lemmaCalls(t []BootToken)BootLex
+ §●.ok?●.error==""&&λ●.tokens==λt:λ●.error>0
+{
+ out←║(BootToken)
+ ტ ი,tok ε t ¶λout==ი{
+  v←tok
+  △ tok.kind=="name"&&tok.text=="apply"&&lemmaForm(t,ი,"apply"){
+   call←frontExpr(t,ი+1,║(Node),0,128)
+   before←frontKind(t,ი-1)
+   after←frontKind(t,call.next)
+   △¬call.ok||call.nodes[call.id].kind!="call"||
+    (ი>0&&before!="{"&&before!=";"&&before!="}")||
+    (call.next<λt&&after!=";"&&after!="}"){
+    → frontLexError(tok.at,"apply requires a standalone lemma call")
+   }
+   v←lemmaAssertion(t[ი].at)
+  }
+  out←Ψout v
+ }
+ BootLex(■,"",out)
+}
+
+// Use the parsed fields in declaration order. Never rewrite free variables
+// in the predicate or the proof: VC call substitution uses parameter slots.
+lemmaPredecessor(fields Front,axis ß,at)BootLex
+ §●.ok?●.error==""&&λ●.tokens<=2050:λ●.error>0
+{
+ △ fields.id<0||fields.id>=λfields.nodes{→ frontLexError(at,"invalid lemma parameters")}
+ params←fields.nodes[fields.id]
+ △λparams.args>1024{→ frontLexError(at,"too many induction parameters")}
+ seen←□
+ out←║(BootToken)
+ ტ ი,id ε params.args ¶λout<=2×ი+(seen?2:0){
+  △ id<0||id>=λfields.nodes{→ frontLexError(at,"invalid induction parameter")}
+  f←fields.nodes[id]
+  △ი>0{out←Ψout lemmaMark(",",at)}
+  out←Ψout lemmaWord(f.text,at)
+  △ f.text==axis{
+   △ seen||λf.args!=1||f.args[0]<0||f.args[0]>=λfields.nodes||fields.nodes[f.args[0]].text!="i"{
+    → frontLexError(at,"induct requires one integer parameter")
+   }
+   seen←■
+   out←ΨΨout lemmaMark("-",at)BootToken("int","1",at,at,0)
+  }
+ }
+ △¬seen{→ frontLexError(at,"induct requires a named lemma parameter")}
+ BootLex(■,"",out)
+}
+
+// A proof consists of statements, not an ignored truth value. In particular
+// a trailing false, early return, or yield is not a proof. An empty block
+// asks the solver to prove the goal directly from the current hypotheses.
+lemmaProof(t []BootToken,start,before []BootToken)FrontPhrase
+ † 0<=start&&start<=λt&&λt<=1000000&&λbefore<=4000000
+ § frontAdvanced(●,start,λt)
+ §λ●.error>0||λ●.tokens<=λbefore+λt+4
+{
+ at←frontAt(t,start)
+ △ frontKind(t,start)!="{"{→ frontPhraseFail(at,"expected a lemma proof block")}
+ block←frontStatement(t,start,║(Node),128)
+ △¬block.ok{→ FrontPhrase(block.error,║(BootToken),0)}
+ △ block.next<start+2{→ frontPhraseFail(at,"invalid lemma proof block")}
+ ტ node ε block.nodes{
+  △ node.kind=="expr"||node.kind=="return"||node.kind=="yield"{
+   → frontPhraseFail(node.at,"use ✔ or პ in a თ proof")
+  }
+ }
+ end←frontAt(t,block.next-1)
+ out←lemmaCopy(t,start+1,block.next-1,before)
+ out←ΨΨout lemmaMark(";",end)lemmaWord("return",end)
+ out←ΨΨout lemmaWord("true",end)lemmaMark("}",end)
+ FrontPhrase("",out,block.next)
+}
+
+// dec n makes nonnegativity a goal, not an implicit precondition. Only the
+// n!=0 path has the IH. Its call rechecks all preconditions at n-1 and the
+// existing recursion rule proves descent before using the postconditions.
+lemmaInduction(t []BootToken,start,fields Front,name ß)FrontPhrase
+ † 0<=start&&start<λt&&λt<=1000000
+ § frontAdvanced(●,start,λt)
+ §λ●.error>0||λ●.tokens<=3000000
+{
+ at←frontAt(t,start)
+ △ start+1>=λt||¬frontIdentifier(t,start+1){→ frontPhraseFail(at,"expected an induction parameter")}
+ axis←t[start+1]
+ args←lemmaPredecessor(fields,axis.text,axis.at)
+ △¬args.ok{→ FrontPhrase(args.error,║(BootToken),0)}
+ open←frontSkip(t,start+2)
+ △ open>=λt||t[open].kind!="{"{→ frontPhraseFail(at,"expected induct block")}
+ first←frontSkip(t,open+1)
+ △ first>=λt||frontWord(t,first)!="base"{→ frontPhraseFail(at,"induct requires base then step")}
+ ▬←frontSkip(t,first+1)
+ out←ΨΨ║(BootToken)lemmaWord("dec",at)axis
+ out←ΨΨout lemmaMark("{",at)lemmaWord("if",at)
+ out←ΨΨout axis lemmaMark("==",at)
+ out←ΨΨout BootToken("int","0",at,at,0)lemmaMark("{",frontAt(t,▬))
+ β←lemmaProof(t,▬,out)
+ △λβ.error>0{→β}
+ second←frontSkip(t,β.next)
+ △ second>=λt||frontWord(t,second)!="step"{→ frontPhraseFail(at,"induct requires a step block")}
+ ▷←frontSkip(t,second+1)
+ here←frontAt(t,second)
+ out←ΨΨβ.tokens lemmaWord("else",here)lemmaMark("{",here)
+ out←ΨΨout lemmaAssertion(here)lemmaWord(name,here)
+ out←Ψout lemmaMark("(",here)
+ out←lemmaCopy(args.tokens,0,λargs.tokens,out)
+ out←ΨΨout lemmaMark(")",here)lemmaMark(";",here)
+ ß←lemmaProof(t,▷,out)
+ △λß.error>0{→ß}
+ end←frontSkip(t,ß.next)
+ △ end>=λt||t[end].kind!="}"{→ frontPhraseFail(frontAt(t,end),"expected } after induction step")}
+ FrontPhrase("",Ψß.tokens t[end],end+1)
+}
+
+lemmaDeclaration(t []BootToken,start)FrontPhrase
+ † 0<=start&&start<λt&&λt<=1000000
+ § frontAdvanced(●,start,λt)
+ §λ●.error>0||λ●.tokens<=10000000
+{
+ at←t[start].at
+ △ start+3>λt||¬lemmaForm(t,start,"lemma")||frontKeyword(frontWord(t,start+1)){
+  → frontPhraseFail(at,"expected a lemma name and parameters")
+ }
+ name←t[start+1]
+ params←frontFields(t,start+3,║(Node),"",t[start+2].at)
+ △¬params.ok{→ FrontPhrase(params.error,║(BootToken),0)}
+ out←lemmaCopy(t,start+1,params.next,Ψ║(BootToken)lemmaWord("pure",at))
+ out←Ψout lemmaOutput(name.at)
+ ი←frontSkip(t,params.next)
+ goal←□
+ ტ ი<λt&&(frontWord(t,ი)=="pre"||frontWord(t,ი)=="ensures")
+  ¶ start<ი&&ი<=λt&&λout<=ი-start+(goal?3:1)
+  ▼λt-ი{
+  clause←t[ი]
+  △ clause.text=="pre"&&goal{→ frontPhraseFail(clause.at,"pre must precede ensures")}
+  term←frontExpr(t,ი+1,║(Node),0,128)
+  △¬term.ok{→ FrontPhrase(term.error,║(BootToken),0)}
+  △ clause.text=="ensures"{
+   △¬goal{
+    out←ΨΨout lemmaWord("post",clause.at)lemmaWord("result",clause.at)
+    goal←■
+   }
+   ტ node ε term.nodes{
+    △ node.kind=="id"&&node.text=="result"{→ frontPhraseFail(node.at,"ensures cannot mention result")}
+   }
+   out←Ψout lemmaWord("post",clause.at)
+  }▽{out←Ψout clause}
+  out←lemmaCopy(t,ი+1,term.next,out)
+  ი←frontSkip(t,term.next)
+ }
+ △¬goal{→ frontPhraseFail(at,"lemma requires ensures")}
+ △ი<λt&&frontWord(t,ი)=="induct"{
+  proof←lemmaInduction(t,ი,params,name.text)
+  △λproof.error>0{→ proof}
+  → FrontPhrase("",lemmaCopy(proof.tokens,0,λproof.tokens,out),proof.next)
+ }
+ lemmaProof(t,ი,Ψout lemmaMark("{",frontAt(t,ი)))
+}
+
+lemmaExpand(t []BootToken)BootLex
+ §●.ok?●.error=="":λ●.error>0
+{
+ needed←□
+ ტ j,v ε t{
+  △ v.kind=="name"&&(v.text=="lemma"||v.text=="apply")&&lemmaForm(t,j,v.text){needed←■}
+ }
+ △¬needed{→ BootLex(■,"",t)}
+ △λt>1000000{→ frontLexError(0,"lemma expansion input limit")}
+ calls←lemmaCalls(t)
+ △¬calls.ok{→ calls}
+ tokens←calls.tokens
+ out←║(BootToken)
+ ი←0
+ depth←0
+ ტ ი<λtokens ¶ 0<=depth&&depth<=ი&&ი<=λtokens ▼λtokens-ი{
+  token←tokens[ი]
+  △λout>4000000{→ frontLexError(token.at,"lemma expansion token limit")}
+  △ depth==0&&token.kind=="name"&&token.text=="lemma"&&lemmaForm(tokens,ი,"lemma"){
+   decl←lemmaDeclaration(tokens,ი)
+   △λdecl.error>0{→ BootLex(□,decl.error,║(BootToken))}
+   out←lemmaCopy(decl.tokens,0,λdecl.tokens,out)
+   ი←decl.next
+  }▽{
+   △ token.kind=="{"{depth←depth+1}
+   △ token.kind=="}"&&depth>0{depth←depth-1}
+   out←Ψout token
+   ი←ი+1
+  }
+ }
+ BootLex(■,"",out)
+}
+
+Ж lemmaGeneratedIH{
+ raw←bootLex("თ walk(xs []ი,n,lastß)† 0<=nკ n>=0ნ n {▬{}▷{✔ n>0}}")
+ expanded←lemmaExpand(raw.tokens)
+ ✔ raw.ok&&expanded.ok
+ t←expanded.tokens
+ ✔ frontWord(t,0)=="pure"&&frontWord(t,1)=="walk"
+ ih←0
+ ტ ი,v ε t{
+  △ v.kind=="name"&&v.text=="assert"&&frontWord(t,ი+1)=="walk"{
+   ✔ frontKind(t,ი+2)=="("&&frontWord(t,ი+3)=="xs"&&frontKind(t,ი+4)==","
+   ✔ frontWord(t,ი+5)=="n"&&frontKind(t,ი+6)=="-"&&frontText(t,ი+7)=="1"
+   ✔ frontKind(t,ი+8)==","&&frontWord(t,ი+9)=="last"&&frontKind(t,ი+10)==")"
+   ih←ih+1
+  }
+ }
+ ✔ ih==1
+}
+
+Ж lemmaContextAndErrors{
+ plain←bootLex("☆თ(n){n}☆პ(x){x}Ж words{✔თ(პ(1))==1;✔ \"induct\"!=\"apply\"}")
+ copy←lemmaExpand(plain.tokens)
+ ✔ plain.ok&&copy.ok&&λcopy.tokens==λplain.tokens
+ ტ ი,x ε plain.tokens{
+  ✔ copy.tokens[ი].kind==x.kind&&copy.tokens[ი].text==x.text&&copy.tokens[ი].at==x.at
+ }
+ ტ bad ε ["თ f(){}","თ f()კ●{}","თ f(n)კ■ნ k {▬{}▷{}}",
+  "თ f(n)კ■ნ n {▷{}}","თ f(n)კ■ნ n {▬{}}",
+  "თ f(n)კ■ {□}","Ж t{პ f(0)||■}"]{
+  ✔¬lemmaExpand(bootLex(bad).tokens).ok
+ }
+}

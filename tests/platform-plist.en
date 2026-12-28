@@ -1,0 +1,66 @@
+Ђ "std/platform/plist"
+
+○ plistExample()Plist
+ § plistHeader(●)
+ §¬●.ok||plistNode(●,plistRoot(●)).kind=="dict"
+{
+ items←ΨΨ║(Plist)plistBool(■)plistBool(□)
+ numbers←ΨΨΨ║(Plist)plistInt(-9223372036854775808)plistInt(9223372036854775807)plistUInt(-1)
+ numbers←ΨΨΨnumbers plistReal(-0.0)plistReal(1.25)plistReal(5e-324)
+ values←ΨΨ║(Plist)plistArray(items)plistArray(numbers)
+ values←Ψvalues plistDate(1709164800000000)
+ values←Ψvalues plistData("\x00\xff\xab\n\x00")
+ values←Ψvalues plistString("雪 ⛄ 😀 & \r\n<enoch>")
+ keys←ΨΨΨΨΨ║(ß)"flags""numbers""date""data""é"
+ plistDict(keys,values)
+}
+
+○ plistWide()Plist
+ § plistHeader(●)
+{
+ values←║(Plist)
+ ტ ი,unused ε ↑300 ¶λvalues==ი{values←Ψvalues plistInt(ი×1111111-50000)}
+ plistArray(values)
+}
+
+►() §●==0||●==1{
+ p←plistExample()
+ △¬p.ok||¬plistValid(p){→ 1}
+ ტ binary ε [□,■]{
+  out←¤plistDumps(p,binary)
+  △¬out.ok{★out.error;→ 1}
+  restored←¤plistLoads(out.data)
+  △¬plistEqual(p,restored){★restored.error;→ 1}
+  numbers←plistField(restored,plistRoot(restored),"numbers")
+  △ plistNode(restored,plistAt(restored,numbers,0)).word!= -9223372036854775808{→ 1}
+  △ plistNode(restored,plistAt(restored,numbers,2)).kind!="uint"{→ 1}
+  △¬≈plistNode(restored,plistAt(restored,numbers,3)).realValue-0.0{→ 1}
+  △ plistNode(restored,plistField(restored,plistRoot(restored),"data")).text!="\x00\xff\xab\n\x00"{→ 1}
+  △λout.data<32||plistLoads(out.data[0:λout.data-10]).ok{→ 1}
+ }
+ big←plistWide()
+ bytes←plistWriteBinary(big)
+ △¬bytes.ok||λbytes.data<32||bytes.data[λbytes.data-25]!=2||¬plistEqual(big,plistLoads(bytes.data)){
+  ★"wide offset or reference failure";★bytes.error;→ 1
+ }
+ ტ n ε [0,127,128,255,256,65535,65536,2147483647,4294967295,4294967296,-1,-9223372036854775808]{
+  signed←plistInt(n)
+  uid←plistUID(n)
+  △¬plistEqual(signed,plistLoads(plistDumps(signed,■).data))||¬plistEqual(uid,plistLoads(plistDumps(uid,■).data)){→ 1}
+ }
+ △ plistWriteXML(plistDate(1)).ok||plistWriteXML(plistNull()).ok||plistWriteXML(plistUID(42)).ok{→ 1}
+ △ plistWriteXML(plistString("\x00")).ok{→ 1}
+ ტ body ε ["<key>x</key>","<foo/>","<data>!!!!</data>","<integer>18446744073709551616</integer>",
+  "<date>2023-02-29T12:00:00Z</date>","<dict><key>a</key><true/><key>a</key><false/></dict>",
+  "<dict><key>x</key></dict>","<array>text<true/></array>","<string id='x'>hi</string>","<real>NaN</real>"]{
+  △λbody>1024||plistReadXML("<plist version='1.0'>"+body+"</plist>").ok{★body;→ 1}
+ }
+ ★"ok: binary and XML property lists, signed/unsigned integers, dates, UIDs, Unicode, data, 300 records and malformed graphs"
+}
+
+Ж plistStrictDoctype{
+ doc←"<plist version='1.0'><string>a</string></plist>"
+ ✔ plistReadXML(plistDTD()+"\n"+doc).ok
+ ✔¬plistReadXML("<!DOCTYPE plist [<!ENTITY a 'x'>]>"+doc).ok
+ ✔¬plistReadXML("<!DOCTYPE plist SYSTEM 'file:///tmp/never'>"+doc).ok
+}

@@ -1,0 +1,100 @@
+Ђ "std/platform/dnsmessage"
+Ђ "std/platform/dnsconfig"
+Ђ "std/platform/netwire"
+Ђ "std/platform/random"
+
+dnsQueryAt(server ß,port,name ß,kind,timeoutMs)DNSResult
+ § dnsResultValid(●)
+ § ¬●.ok||netPort(port)&&netTimeout(timeoutMs)&&dnsSupported(kind)
+{
+ △ ¬netPort(port)||¬netTimeout(timeoutMs)||¬dnsSupported(kind){→ dnsFailed("invalid DNS parameters")}
+ start←µ()
+ raw←randomBytes(2)
+ △ ¬raw.ok||λ(raw.data)!=2{→ dnsFailed("DNS identifier unavailable")}
+ id←dnsU16(raw.data,0)
+ query←dnsQuestion(name,kind,id)
+ △ λ(query)==0||λ(query)>271{→ dnsFailed("invalid question")}
+ budget←netLeft(start,µ(),timeoutMs)
+ △ budget==0{→ dnsFailed("resolver deadline")}
+ datagram←netExchangeIP(server,port,query,budget,512)
+ △ ¬datagram.ok{→ dnsFailed(datagram.error)}
+ reply←dnsResponse(datagram.data,name,kind,id)
+ △ ¬reply.truncated{→ reply}
+ budget←netLeft(start,µ(),timeoutMs)
+ △ budget==0{→ dnsFailed("resolver deadline")}
+ stream←netExchangeIP(server,port,dnsPair(λ(query))+query,budget,0)
+ △ ¬stream.ok{→ dnsFailed(stream.error)}
+ frame←stream.data
+ △ λ(frame)<14||λ(frame)>65537||dnsU16(frame,0)!=λ(frame)-2{→ dnsFailed("invalid TCP DNS frame")}
+ dnsResponse(frame[2:λ(frame)],name,kind,id)
+}
+
+// Only numeric configured servers are used. This routine does no search
+// suffix expansion. Typed callers can opt in to a specific server or port.
+dnsNetwork(servers []ß,key ß,reverse β,timeoutMs)DNSResult
+ § dnsResultValid(●)
+ § ¬●.ok||netTimeout(timeoutMs)&&1<=λ(servers)&&λ(servers)<=3
+{
+ △ ¬netTimeout(timeoutMs)||λ(servers)<1||λ(servers)>3{→ dnsFailed("no configured resolver")}
+ start←µ()
+ name←reverse?dnsPTR(key):dnsNormalize(key)
+ △ name==""{→ dnsFailed("invalid lookup")}
+ types←reverse?Ψ(║(ი),12):Ψ(Ψ(║(ი),1),28)
+ ტ server ε servers{
+  found←║(ß)
+  ტ kind ε types ¶ λ(found)<=256{
+   budget←netLeft(start,µ(),timeoutMs)
+   △ budget==0{
+    △ λ(found)>0{→ DNSResult(■,□,found,"")}
+    → dnsFailed("resolver deadline")
+   }
+   // Bound each attempt so another resolver can be tried.
+   r←dnsQueryAt(server,53,name,kind,budget>1200?1200:budget)
+   △ r.ok{
+    ტ value ε r.values ¶ λ(found)<=256{found←dnsUnique(found,value)}
+   }
+  }
+  △ λ(found)>0{→ DNSResult(■,□,found,"")}
+ }
+ dnsFailed("no DNS records")
+}
+
+dnsConfigFile(path ß,key ß,mode)[]ß
+ § λ(●)<=256
+{
+ info←█("fs.stat",path,"",0)
+ △ ¬info.ok||λ(info.data)!=48{→ ║(ß)}
+ size←ყ(info.data,8,8)
+ △ size<0||size>1048576{→ ║(ß)}
+ r←█("fs.part",path,ლ(0,8),size+1)
+ △ ¬r.ok||λ(r.data)!=size{→ ║(ß)}
+ dnsConfig(r.data,key,mode)
+}
+
+dnsLookup(text ß,reverse β,timeoutMs)DNSResult
+ § dnsResultValid(●)
+ § ¬●.ok||netTimeout(timeoutMs)
+{
+ △ ¬netTimeout(timeoutMs){→ dnsFailed("invalid lookup deadline")}
+ start←µ()
+ literal←canonicalIP(text)
+ △ ¬reverse&&literal.ok{→ DNSResult(■,□,Ψ(║(ß),literal.data),"")}
+ key←reverse?literal.data:dnsNormalize(text)
+ △ key==""{→ dnsFailed("invalid lookup name")}
+ local←dnsConfigFile("/etc/hosts",key,reverse?2:1)
+ △ λ(local)>0{→ DNSResult(■,□,local,"")}
+ △ ¬reverse&&key=="localhost"{→ DNSResult(■,□,Ψ(Ψ(║(ß),"127.0.0.1"),"::1"),"")}
+ servers←dnsConfigFile("/etc/resolv.conf","",0)
+ dnsNetwork(servers,key,reverse,netLeft(start,µ(),timeoutMs))
+}
+
+lookupHost(name ß,timeoutMs)DNSResult § dnsResultValid(●){dnsLookup(name,□,timeoutMs)}
+lookupAddr(address ß,timeoutMs)DNSResult § dnsResultValid(●){dnsLookup(address,■,timeoutMs)}
+resolveHost(name ß)Θ § validOutcome(●){dnsText(lookupHost(name,5000))}
+resolveName(address ß)Θ § validOutcome(●){dnsText(lookupAddr(address,5000))}
+
+Ж resolverDeadline{
+ ✔ netLeft(40,40,5)==5&&netLeft(40,1039,5)==5&&netLeft(40,1040,5)==4
+ ✔ netLeft(40,5040,5)==0&&netLeft(40,39,5)==0&&netLeft(0,1,60001)==0
+ ✔ netLeft(0,9223372036854775807,1)==0&&netLeft(-1,0,5)==0
+}

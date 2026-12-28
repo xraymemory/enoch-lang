@@ -1,0 +1,27 @@
+Ђ "std/platform/templatedb"
+Ђ "std/platform/dbsql"
+
+►() §●==0||●==1{
+ fields←dbExec(dbNew(),"create table item(id int primary key,label text not null)",║(DbValue))
+ △¬fields.ok{→ 1}
+ add←dbPrepare("insert into item values(?,?)")
+ a←dbRun(fields.database,add,ΨΨ║(DbValue)dbInteger(9)dbText("<b>user</b>"))
+ β←dbRun(a.database,add,ΨΨ║(DbValue)dbInteger(2)dbText("雪 & tea"))
+ △¬a.ok||¬β.ok{→ 1}
+ reply←dbExec(β.database,"select id,label from item where id >= ? order by id",Ψ║(DbValue)dbInteger(1))
+ data←templateRows(reply,□)
+ △¬data.ok{→ 1}
+ plan←templateCompileHTML("<ul>{{range .}}<li data-id='{{.id}}'>{{.label}}</li>{{else}}<li>empty</li>{{end}}</ul>")
+ out←templateExecute(plan,data)
+ △¬out.ok||out.data!="<ul><li data-id='2'>雪 &amp; tea</li><li data-id='9'>&lt;b&gt;user&lt;/b&gt;</li></ul>"{
+  ★out.error
+  → 1
+ }
+ group←dbExec(β.database,"create table price(id int primary key,total real)",║(DbValue))
+ populated←dbExec(group.database,"insert into price values(?,?)",ΨΨ║(DbValue)dbInteger(2)dbReal(1.25))
+ △¬group.ok||¬populated.ok{→ 1}
+ joined←dbExec(populated.database,"select * from item join price on item.id=price.id",║(DbValue))
+ summary←templateText("{{range .}}{{.[item.label]}} {{printf \"%.2f\" .[price.total]}}{{end}}",templateRows(joined,□))
+ △¬summary.ok||summary.data!="雪 & tea 1.25"{★summary.error;→ 1}
+ ★out.data
+}

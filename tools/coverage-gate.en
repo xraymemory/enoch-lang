@@ -1,0 +1,147 @@
+Ђ "coverage_registry.en"
+
+gateValid(d CovDomain,rows []ß)β
+ § ¬●||λ(rows)==6&&λ(rows[0])==λ(d.legal)&&λ(rows[5])==λ(d.legal)
+{
+ n←λ(d.legal)
+ △ n<=0||n>3000000||λ(rows)!=6||λ(rows[0])!=n||λ(rows[5])!=n||
+  (λ(rows[1])==0)!=(λ(rows[2])==0){→ □}
+ ტ raw ε rows{△ λ(raw)>0&&covKeys(d.legal,raw).error!=""{→ □}}
+ ტ ი,c ε rows[0]{
+  merged←c==1||gateByte(rows[1],ი)
+  △ λ(rows[2])>0&&gateByte(rows[2],ი)!=merged{→ □}
+  △ gateByte(rows[5],ი)!=(merged||gateByte(rows[3],ი)||gateByte(rows[4],ი)){→ □}
+ }
+ ■
+}
+
+gateEncode(d CovDomain,rows []ß)ß
+ † λ(d.treeID)==32
+ § ●==""||λ(●)<=19000000
+{
+ △ ¬gateValid(d,rows){→ ""}
+ parts←Ψ(║(ß),gateMagic()+d.treeID)
+ ტ j,raw ε rows ¶ λ(parts)==1+2×j{
+  parts←Ψ(Ψ(parts,ლ(λ(raw),4)),raw)
+ }
+ text←ჯ(parts,"")
+ △ λ(text)==0||λ(text)>18999968{→ ""}
+ text+sha256Bytes(text)
+}
+
+gateOpen(d CovDomain,bytes ß)GateData
+ † λ(d.treeID)==32
+ § ●.error!=""||λ(●.masks)==6
+{
+ head←gateMagic()+d.treeID
+ △ λ(bytes)>19000000||λ(bytes)<λ(head)+24+32||¬ა(bytes,head){
+  → gateBad("baseline format or source tree differs")
+ }
+ n←λ(bytes)-32
+ △ sha256Bytes(bytes[0:n])!=bytes[n:λ(bytes)]{→ gateBad("damaged coverage baseline")}
+ at←λ(head)
+ rows←║(ß)
+ ტ λ(rows)<6 ¶ λ(rows)<=6&&0<=at&&at<=n ▼ 6-λ(rows){
+  △ at>n-4{→ gateBad("truncated baseline")}
+  size←ყ(bytes,at,4)
+  at←at+4
+  △ size<0||size>n-at{→ gateBad("invalid baseline span")}
+  rows←Ψ(rows,bytes[at:at+size])
+  at←at+size
+ }
+ △ at!=n||¬gateValid(d,rows){→ gateBad("invalid baseline channels")}
+ GateData("",rows)
+}
+
+☆ gateContains(old ß,current ß)β{
+ λ(old)==0||λ(old)==λ(current)&&∀(k,0,λ(old),old[k]!=1||current[k]==1)
+}
+
+gateCompare(d CovDomain,prior []ß,after []ß)β
+ † λ(prior)==6&&λ(after)==6&&λ(d.legal)<=3000000
+ § ●==∀(k,0,6,gateContains(prior[k],after[k]))
+{
+ ტ j,old ε prior{
+  label←gateKind(j)
+  ✔ λ(label)<=64
+  current←after[j]
+  △ λ(old)>0||λ(current)>0{
+   △ λ(old)>0&&λ(current)==0{★(label+" channel missing")}
+   missing←0
+   fresh←0
+   examples←║(ი)
+   ტ ი,key ε d.legal
+    ¶ 0<=missing&&missing<=ი&&0<=fresh&&fresh<=ი&&λ(examples)<=8{
+    △ key==ი{
+     had←gateByte(old,ი)
+     has←gateByte(current,ი)
+     △ had&&¬has{
+      missing←missing+1
+      △ λ(examples)<8{examples←Ψ(examples,ი)}
+     }
+     △ ¬had&&has{fresh←fresh+1}
+    }
+   }
+   ★(label+" lost "+ς(missing)+" gained "+ς(fresh))
+   △ missing>0{
+    ტ key ε examples{
+     ტ site ε d.sites{
+      △ site.id==key/3&&λ(site.name)<=512&&λ(site.kind)<=64{
+       edge←key%3==0?"entry":key%3==1?"true":"false"
+       ★(label+"\t"+site.name+"\t"+ς(site.at)+"\t"+site.kind+"\t"+edge+"\t"+ς(key))
+      }
+     }
+    }
+   }
+  }
+ }
+ ∀(k,0,6,gateContains(prior[k],after[k]))
+}
+
+►() § ●==0||●==1{
+ args←ჟ()
+ △ λ(args)!=4{→ gateFail("usage coverage-gate create|check|advance SOURCE RUN_DIR FILE.gate")}
+ mode←args[0]
+ source←moduleClean(args[1])
+ dir←moduleClean(args[2])
+ path←moduleClean(args[3])
+ △ mode!="create"&&mode!="check"&&mode!="advance"{→ gateFail("unknown gate mode")}
+ △ ¬gateFile(dir)||¬gateFile(path)||¬ჰ(path,".gate"){→ gateFail("invalid gate path")}
+ loaded←bootLoad(source)
+ t←loaded.tree
+ △ ¬t.ok{→ gateFail(t.error)}
+ △ moduleSeen(loaded.files,path){→ gateFail("would overwrite source")}
+ checked←bootCheck(t)
+ △ ¬checked.ok{→ gateFail(checked.error)}
+ d←covDomain(t)
+ △ d.error!=""{→ gateFail(d.error)}
+ old←რ(path)
+ △ mode=="create"&&old.ok{→ gateFail("baseline already exists")}
+ △ mode!="create"&&¬old.ok{→ gateFail("cannot read baseline")}
+ current←gateRead(d,source,dir)
+ △ current.error!=""{→ gateFail(current.error)}
+ bytes←gateEncode(d,current.masks)
+ △ λ(bytes)==0{→ gateFail("invalid candidate")}
+ △ mode!="create"{
+  prior←gateOpen(d,old.data)
+  △ prior.error!=""{→ gateFail(prior.error)}
+  △ λ(d.legal)>3000000||¬gateCompare(d,prior.masks,current.masks){→ gateFail("coverage regression")}
+  △ mode=="check"{→ 0}
+ }
+ latest←რ(path)
+ △ latest.ok!=old.ok||latest.data!=old.data{→ gateFail("baseline changed during comparison")}
+ △ ¬ს(path,bytes,384).ok{→ gateFail("could not publish baseline")}
+ ★("coverage baseline saved")
+ 0
+}
+
+Ж gateInputDiscipline{
+ ✔ λ(gateRows("closed\twork/base.hits\tsrc.en\n"))==1
+ ტ text ε ["","incomplete\n","closed\tfile\tsrc","closed\tfile\n","closed\t\tmissing\n",
+   "bad\tfile\tsrc\n","closed\tfile\t\n","closed\tfile\tsrc\nworld\tfile\texternal\n"]{
+  ✔ λ(gateRows(text))==0
+ }
+ ✔ ¬gateByte("",0)&&¬gateByte("\x00",0)&&gateByte("\x01",0)
+ ✔ gateContains("","\x01")&&gateContains("\x01\x00","\x01\x01")
+ ✔ ¬gateContains("\x01","")&&¬gateContains("\x01\x00","\x00\x01")
+}

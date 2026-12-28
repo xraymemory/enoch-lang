@@ -1,0 +1,66 @@
+Ж tcWorksheetPreviewLimits{
+ t←bootParse("P{x,okβ,labelß}")
+ ✔ replMember(t,"P",0)=="i"&&replMember(t,"P",1)=="b"&&replMember(t,"P",2)=="s"
+ ✔ replMember(t,"P",3)==""&&replMember(t,"Unknown",0)==""&&replMember(t,"P",-1)==""
+ ✔ replMember(t,"[]i",4)=="i"&&replMember(t,"[3]P",2)=="P"
+ ტ ი,typ ε ["i","s","b"]{✔ replMember(t,"Frame",ი)==typ}
+ ტ ი,typ ε ["b","s","s"]{✔ replMember(t,"Outcome",ი)==typ}
+ values←Ψ(Ψ(Ψ(║(ReduceValue),reduceInt(17)),reduceBool(■)),reduceString("a\x00b"))
+ ტ j,x ε values{
+  shown←replPreview(t,values,x,"",0)
+  ✔ λ(shown)>0&&λ(shown)<=4096
+  △ j==0{✔ shown=="17"}
+  △ j==1{✔ shown=="true"}
+ }
+ ✔ replPreview(t,values,reduceBool(□),"b",2)=="false"
+ ✔ replPreview(t,values,reduceFloat(1.25),"f64",1)==ς(1.25)
+ ტ tag ε [0,4,5,6,8]{
+  item←reduceGroup(tag,frontThree(0,1,2))
+  ტ depth ε [0,1,4]{
+   shown←replPreview(t,values,item,"P",depth)
+   ✔ λ(shown)>0&&λ(shown)<=4096
+   △ depth>0&&4<=tag&&tag<=6{✔ φ(shown,"17")>=0}
+  }
+ }
+ labels←ჯ(ძ(513,║(ი),║(ß),"n"),"")
+ ✔ λ(replPreview(t,values,reduceString(labels),"s",1))<=128
+ long←reduceGroup(6,წ(15,║(ი),║(ი),0))
+ ✔ λ(replPreview(t,values,long,labels,4))<=4096
+ escaped←ჯ(ძ(512,║(ი),║(ß),"\x00"),"")
+ slots←Ψ(║(ReduceValue),reduceString(escaped))
+ vector←reduceGroup(4,წ(12,║(ი),║(ი),0))
+ ✔ λ(replPreview(t,slots,vector,"[]s",4))<=4096
+}
+
+Ж tcScalarFormatPaths{
+ source←"f(n,xф,pβ,ßß)§●==0{★ςn;★ςx;★ςp;★ςß;0} "+
+  "Ж check{✔ς42==\"42\"&&ς■==\"true\"&&ς□==\"false\"&&ς\"bytes\"==\"bytes\"&&ς1.25==\"1.25\"}"
+ t←bootParse(source)
+ c←bootCheck(t)
+ ✔ c.ok&&bootTests(t,c).ok
+ plan←vcPlan(t,c,□)
+ ✔ plan.error==""&&φ(plan.script,"showReal")>=0
+ z←vcShowReal(vcStart(║(ß)),"x",0)
+ repeat←vcShowReal(z,"y",0)
+ ✔ repeat.error==""&&λ(repeat.ops)==1
+ fn←checkGlobal(t,"f")
+ code←irFunction(t,c,fn,║(ი),║(ი),IR(║(Instruction),""),"linux-arm64")
+ ✔ code.error==""
+ ტ name ε ["str","boolStr","strF"]{
+  label←systemCallLabel(name)
+  ✔ label>0&&Э(k,0,λ(code.ops),code.ops[k].op==37&&code.ops[k].imm==label)
+ }
+}
+
+Ж tcNestedPreviewEllipsis{
+ name←ჯ(ძ(112,║(ი),║(ß),"R"),"")
+ t←bootParse(name+"{values []ß}")
+ ✔ t.ok
+ text←ჯ(ძ(500,║(ი),║(ß),"a"),"")
+ row←reduceGroup(4,წ(8,║(ი),║(ი),0))
+ pool←Ψ(Ψ(║(ReduceValue),reduceString(text)),row)
+ inside←replPreview(t,pool,row,"[]ß",3)
+ ✔ λ(inside)>4000&&λ(inside)<4088
+ record←reduceGroup(6,frontOne(1))
+ ✔ replPreview(t,pool,record,name,4)==name+"(...)"
+}

@@ -1,0 +1,136 @@
+// Check dependency rejection inside each special source form. Keep the
+// checked root intact while varying one declaration or proof annotation.
+Ж tcNestedProofInputs{
+ src←"☆ ▷(x){x+1}☆ add(x,y){x+y}special(file ß)§ ●>=0{λ(რ(file).data)}"+
+  "☆ input(ßß){№ß1}☆ mapped(xs []ი)[]ი{☴▷xs}"+
+  "☆ make(x)[]ი{Ψ║(ი)x}☆ app(xs []ი,x)[]ი{Ψxs x}"+
+  "☆ allAbove(n)β{∀(ი,0,n,ი>=0)}☆ fixed(x)[1]ი{[x]}"+
+  "☆ combine(xß)ß{x+x}☆ prod(x){x×x×x×x}"+
+  "○ rkAbs(x ф)ф § ≈(●,x<0.0? -x:x){x<0.0? -x:x}"+
+  "☆ hostFn(xф)ф{ћ(\"math.abs\",x)}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ scope←certCallScope(t,c)
+ ტ k,n ε t.nodes{
+  △ n.kind=="call"&&(n.text=="read"||n.text=="number"||n.text=="map"||
+    n.text=="push"||n.text=="all"||n.text=="host"){
+   ✔ certSyntax(t,c,k,64)&&certDependencies(t,c,scope,k,64)
+   ✔¬certSyntax(t,c,k,1)&&¬certDependencies(t,c,scope,k,1)
+   ✔ certOutside(t,c,scope,k,1)!=""
+  }
+ }
+ ტ j,name ε ["mapped","fixed","app","combine"]{
+  fn←checkGlobal(t,name)
+  f←t.nodes[fn]
+  id←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+  node←t.nodes[id]
+  missing←c
+  missing.types←Δc.types id""
+  ✔¬certSyntax(t,missing,id,64)
+  △ j==0{
+   noTarget←c
+   noTarget.bindings←Δc.bindings node.args[0]-1
+   ✔¬certSyntax(t,noTarget,id,64)&&¬certDependencies(t,noTarget,scope,id,64)
+   ✔ certOutside(t,noTarget,scope,id,64)=="excluded sequence callback step"
+   invalid←t
+   invalid.nodes←Δt.nodes id Node("call","map",0,frontTwo(node.args[0],-1))
+   ✔ certExprAt(invalid,certStart(║(ß)),id,64,0).error=="invalid callback traversal"
+  }
+  △ j==1{✔ certOutside(t,missing,scope,id,64)=="invalid array layout"}
+  △ j==2{
+   ✔¬certDependencies(t,missing,scope,id,64)
+   ✔აcertOutside(t,missing,scope,id,64)"push requires a fresh chain"
+  }
+  △ j==3{✔ certOutside(t,missing,scope,id,64)=="string concatenation"}
+ }
+ fn←checkGlobal(t,"step")
+ f←t.nodes[fn]
+ param←checkParams(t,f).args[0]
+ malformed←t
+ malformed.nodes←Δt.nodes param Node("param","x",0,║(ი))
+ ✔¬certCandidate(malformed,c,fn)
+ ✔აcertReason(malformed,c,║(ი),fn)"unsupported parameter type"
+ expr←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+ ტ typ ε ["declaration","unknown","unary","call"]{
+  malformed.nodes←Δt.nodes expr Node(typ,"outside",0,║(ი))
+  ✔¬certSyntax(malformed,c,expr,32)
+  △ typ=="call"{✔ certOutside(malformed,c,scope,expr,32)=="primitive outside fragment outside"}
+ }
+ malformed.nodes←Δt.nodes expr Node("assign","=",0,frontTwo(-1,-1))
+ ✔¬certSyntax(malformed,c,expr,32)
+}
+
+Ж tcFailedSourceChildren{
+ src←"☆ plus(x,y){x+y}☆ odd(x)β{x>0}"+
+  "☆ pattern(xß)β{Щ\"a\"x}☆ input(xß){№x 0}"+
+  "☆ lo(x)β{∀(j,x,3,j>2)}☆ hi(x)β{Э(j,0,x,j==3)}"+
+  "☆ foldSeed(x,xs []ი){Ωplus x xs}☆ nonempty(xs []ი)[]ი{♀odd xs}"+
+  "☆ zip(xs []ი)[]ი{Юplus║(ი)xs}"+
+  "☆ isolated(x){¤x}☆ empty()[]ი{║(ი)}"+
+  "☆ lowered(xß)ß{цx}☆ updated(xs []ი)[]ი{Ψxs 7}"+
+  "☆ point(x)[1]ი{[x]}☆ next(x []ი)[]ი{☴²x}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ initial←certStart(║(ß))
+ initial.annotations←c.types
+ initial.sourceSlots←c.bindings
+ ტ j,name ε ["pattern","input","lo","hi","foldSeed","nonempty","zip","isolated","empty",
+  "lowered","updated","point","next"]{
+  f←t.nodes[checkGlobal(t,name)]
+  id←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+  st←initial
+  △ name=="isolated"||name=="empty"{st.annotations←║(ß)}
+  failed←certExprAt(t,st,id,64,0)
+  ✔ failed.error!=""
+  △ name=="isolated"{✔ failed.error=="bad isolation source"}
+  △ name=="empty"{✔ failed.error=="invalid empty vector type"}
+ }
+ tree←bootParse("☆ guaranteed()β{∀(k,0,3,k>=0)}")
+ fn←tree.nodes[checkGlobal(tree,"guaranteed")]
+ node←checkArg(checkChild(tree,checkChild(tree,fn,3),0),0)
+ ✔ certExprAt(tree,certStart(║(ß)),node,64,2).error=="invalid iteration slot"
+ other←bootParse("load(path ß)§ ●>=0{λ(რ(path).data)}")
+ info←bootCheck(other)
+ ტ k,x ε other.nodes{
+  △ x.kind=="call"&&x.text=="read"{
+   ✔ cwContains(other,info,k,32)
+   ✔ certExprAt(other,certStart(║(ß)),k,32,2).error!=""
+  }
+ }
+}
+
+Ж tcProofLoopAnnotations{
+ src←"☆ xs(n)[]ი{↑n} count(n)§●==0{ტ xε xs(n){x}0}"+
+  "invCount(n)§●==0{k←0;ტ k<n¶ k>=0▼ n-k{k←k+1}0}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ scope←certCallScope(t,c)
+ ✔¬cwReported(t,c,scope)
+ ტ ი,n ε t.nodes{
+  △ n.kind=="each"{
+   ✔ certOutside(t,c,scope,ი,32)==""
+   ✔ certOutside(t,c,║(ი),ი,32)=="depends on excluded routine xs"
+   damaged←c
+   damaged.types←Δc.types n.args[0]"i"
+   ✔ certOutside(t,damaged,scope,ი,32)=="unsupported collection element"
+  }
+ }
+}
+
+Ж tcProofTranscriptCapacity{
+ t←bootParse("☆ x(n){n}")
+ z←certStart(║(ß))
+ evt←CertEvent(0,"true",║(ß))
+ z.events←Я[evt;8192]
+ ✔λz.events==8192
+ ✔ cxRecord(z,0,0,"i",□).error=="bad isolation source"
+ ✔ cwRecord(z,900001,║(ß)).error=="invalid external request"
+ ✔ cdaRecord(t,z,0,"a","b").error=="missing byte pattern"
+ ✔ cfmRecord(t,z,0,"a").error=="invalid binary64 format event"
+ ✔¬cfillTag(-102147483648)
+ z←certStart(ძ1000000║(ი)║(ß)"")
+ ✔ cwRecord(z,900001,║(ß)).error=="backend proof term limit"
+}

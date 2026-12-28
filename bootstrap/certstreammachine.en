@@ -1,0 +1,62 @@
+Ђ "certstreamcode.en"
+Ђ "certloop.en"
+
+// No incoming edge can bypass a producer's input or frame checks. The
+// only references to its internal labels are local jumps inspected below.
+cqClosed(t Syntax,ops []Instruction,labels []AsmSymbol,index []ი)β
+ § ●||λ(ops)>0
+{
+ ტ j,x ε ops{
+  △ certRef(x.op)&&x.imm>=1000000&&x.imm<1000000+32×λ(t.nodes){
+   △ cqMarker(x.imm,λ(t.nodes)){→ □}
+   id←(x.imm-1000000)/32
+   head←certLabelFor(id)
+   △ x.imm<=head+3&&cqMode(checkNode(t,id))>0{
+    start←certPosition(labels,index,head+31)
+    △ start>=0{
+     done←certPosition(labels,index,head+2)
+     △ j<=start||j>=done||x.op==7||x.op==37{→ □}
+    }
+   }
+  }
+ }
+ ■
+}
+
+cqRun(t Syntax,z CertState,ops []Instruction,pc,stop)CertPackStep
+ § cgStep(●,pc,stop)
+{
+ △ pc<0||pc>=stop||pc+1>=stop||stop>λ(ops)||¬cqMarker(ops[pc].imm,λ(t.nodes)){
+  → cgFail(z,"invalid pipeline entry")
+ }
+ id←(ops[pc].imm-1000031)/32
+ p←cqPlan(t,checkNode(t,id))
+ △ p.mode==0{→ cgFail(z,"invalid pipeline source")}
+ area←ops[pc+1].imm
+ count←p.mode>=3&&p.mode<=5?7:6
+ ▬←32+area/8
+ △ area<0||area>65536||area%8!=0||▬+count>λ(z.words){→ cgFail(z,"pipeline frame overflow")}
+ head←certLabelFor(id)
+ bytes←checkData(z.annotations,p.source)=="s"
+ at←cqStart(ops,pc+1,area,head,p,bytes)
+ △ at<0||at>=stop{→ cgFail(z,"invalid traversal bounds or input")}
+ ტ stage ε p.stages ¶ pc<at&&at<stop{
+  after←cqTransform(t,z.sourceSlots,ops,at,stage,area+40,head+1)
+  △ after<=at||after>=stop{→ cgFail(z,"invalid fused callback stage")}
+  at←after
+ }
+ combine←cqCombine(t,z,ops,at,area,id,p)
+ △ combine<=at||combine>=stop{→ cgFail(z,"invalid combining callback or arguments")}
+ next←cqFinish(ops,combine,area,head,p.mode)
+ △ next<=combine||next>stop{→ cgFail(z,"invalid pipeline commit or back edge")}
+ out←cqObserve(t,z,id,p,z.words[▬],z.words[▬+1],■)
+ △ out.error!=""{→ CertPackStep(out,0)}
+ // Only the reserved frame window may change. Keep no residual pointer
+ // from the unpublished buffer, even for the zero-trip path.
+ words←║(ß)
+ ტ j,x ε z.words ¶ λ(words)==j{
+  words←Ψ(words,j==0?out.value:j<32||▬<=j&&j<▬+count?"":x)
+ }
+ out.words←words
+ CertPackStep(out,next)
+}

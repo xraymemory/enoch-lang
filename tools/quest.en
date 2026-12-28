@@ -1,0 +1,783 @@
+Ђ "hubwire.en"
+
+questFail(why ß) § ●==1{★(questCat("{\"ok\":false,\"error\":",viewQuote(why),"}"));1}
+
+// Say what is wrong with a reply: a spelling to fix, or its shape.
+○ questWhy(name ß,text ß)ß
+ § λ●<=805306368
+{
+ lexed←bootLex(text)
+ questCat(name,": ",lexed.ok?"expected exactly one { ... } block":lexed.error)
+}
+
+○ questQuoted(names []ß)ß
+ § λ(●)<=805306368
+{
+ out←║(ß)
+ ტ k,name ε names ¶ λ(out)==k{out←Ψ(out,viewQuote(name))}
+ text←ჯ(out,",")
+ λ(text)<=805306368?text:""
+}
+
+○ questTodos(p QuestPlan,fills []QuestFill)[]ß
+ § λ(●)<=λ(p.decls)
+{
+ out←║(ß)
+ ტ k,d ε p.decls ¶ λ(out)<=k{△ d.later&&questFilled(fills,d.name)<0{out←Ψ(out,d.name)}}
+ out
+}
+
+questReport(v QuestVerdict,open []ß,todos []ß)
+ § ●==(v.ok?0:1)
+{
+ △ ¬v.ok{
+  ★(questCat("{\"ok\":false,\"error\":",viewQuote(v.error),questCat(",\"failures\":[",v.detail,"]}")))
+  → 1
+ }
+ counts←"{\"ok\":true,\"functions\":"+ς(v.functions)+",\"obligations\":"+ς(v.goals)+",\"tests\":"+ς(v.tests)
+ ★(questCat(counts,questCat(",\"open\":[",questQuoted(open),"]"),questCat(",\"todo\":[",questQuoted(todos),"]}")))
+ 0
+}
+
+// The exact source text of the declarations in one file, read again.
+QuestSource{ok β,text ß,tokens []BootToken}
+questSource(p QuestPlan,unit)QuestSource
+ § ●.ok||●.text==""
+{
+ bad←QuestSource(□,"",║(BootToken))
+ △ unit<0||unit>=λ(p.files){→ bad}
+ path←questPath(p.files[unit])
+ △ path==""{→ bad}
+ input←რ(path)
+ lexed←bootLex(input.data)
+ △ ¬input.ok||¬lexed.ok{→ bad}
+ QuestSource(■,input.data,lexed.tokens)
+}
+questPath(file ß)ß
+ § ●==file||ა(file,"std/")
+{ა(file,"std/")?installFile(file):file}
+
+○ questText(q QuestSource,a BootToken,z BootToken)ß
+ § λ(●)<=λ(q.text)
+{a.at<0||z.end<a.at||z.end>λ(q.text)?"":q.text[a.at:z.end]}
+
+// Contracts are shown as written. Fall back to nothing rather than guess.
+questContract(p QuestPlan,d QuestDecl,stop)ß
+ § λ(●)<=16777216
+{
+ △ d.lo<0||stop<=d.lo||stop>λ(p.tokens){→ ""}
+ last←stop-1
+ ტ last>d.lo&&p.tokens[last].kind==";" ¶ d.lo<=last&&last<stop ▼ last{last←last-1}
+ text←questStrip(questText(questSource(p,d.unit),p.tokens[d.lo],p.tokens[last]))
+ λ(text)<=16777216?text:""
+}
+
+QuestScope{all β,names []ß}
+
+// How many other declarations name this one. More dependents come first.
+○ questDependents(p QuestPlan,name ß)
+ § 0<=●&&●<=λ(p.decls)
+{
+ count←0
+ ტ k,d ε p.decls ¶ 0<=count&&count<=k{
+  △ d.name!=name&&d.word!="use"&&questHas(p,d.lo,d.hi,name){count←count+1}
+ }
+ count
+}
+
+// A claim is a small file created exclusively, so two agents on one machine
+// cannot both hold a quest. It is a courtesy, not a proof.
+questClaim(file ß,name ß)ß
+ § λ(●)<=6000
+{λ(file)>4000||λ(name)>1000?"":file+"."+name+".claim"}
+questHolder(file ß,name ß)ß
+ § λ(●)<=64
+{
+ path←questClaim(file,name)
+ △ path==""{→ ""}
+ held←რ(path)
+ who←held.ok?questStrip(held.data):""
+ questAgent(who)?who:""
+}
+questTake(file ß,name ß,agent ß)β
+ § ¬●||λ(agent)>0
+{
+ path←questClaim(file,name)
+ △ path==""||¬questAgent(agent){→ □}
+ █("fs.create",path,agent+"\n",420).ok&&λ(agent)>0
+}
+
+questList(file ß,p QuestPlan) § ●==0{
+ ტ d ε p.decls{
+  △ d.open{
+   holder←questHolder(file,d.name)
+   budget←d.later||d.hi-d.body<2?"":questContract(p,QuestDecl(d.word,d.name,d.unit,d.body,d.body,d.hi,■,□),d.hi)
+   head←questCat("{\"quest\":",viewQuote(d.name),questCat(",\"file\":",d.unit>=0&&d.unit<λ(p.files)?viewQuote(p.files[d.unit]):"null",d.later?",\"todo\":true":",\"todo\":false"))
+   more←questCat(",\"dependents\":"+ς(questDependents(p,d.name)),holder==""?"":questCat(",\"claimed\":\"",holder,"\""),budget==""?"":questCat(",\"terms\":",viewQuote(budget),""))
+   ★(questCat(head,more,questCat(",\"contract\":",viewQuote(questContract(p,d,d.body)),"}")))
+  }
+ }
+ 0
+}
+
+// Take the unclaimed quest that the most other declarations wait on.
+questNext(file ß,p QuestPlan,agent ß)
+ § ●==0||●==1
+{
+ △ ¬questAgent(agent){→ questFail("an agent name has 1 to 64 letters, digits or . _ - @")}
+ ტ wanted ε [□,■]{
+  tried←║(ß)
+  ტ round ε p.decls{
+   best←""
+   score← -1
+   ტ d ε p.decls ¶ score>= -1{
+    △ d.open&&d.later==wanted&&¬Э(k,0,λ(tried),tried[k]==d.name)&&questHolder(file,d.name)==""{
+     n←questDependents(p,d.name)
+     △ n>score{score←n;best←d.name}
+    }
+   }
+   △ best!=""{
+    △ questTake(file,best,agent){★(questCat("{\"ok\":true,\"quest\":",viewQuote(best),questCat(",\"agent\":\"",agent,"\"}")));→ 0}
+    △ λ(tried)<1000000{tried←Ψ(tried,best)}
+   }
+  }
+ }
+ questFail("no unclaimed quest")
+}
+
+// Keep only what the quest can observe: the declarations its contract and
+// tests name, transitively. Other functions appear as contracts, not bodies.
+☆ questHidden(d QuestDecl)β{d.open||d.word=="pure"||d.word=="gen"||¬questModifier(d.word)&&d.word!="use"&&d.word!="macro"&&d.word!="plugin"&&d.word!="derive"&&d.word!="script"}
+☆ questShown(d QuestDecl){questHidden(d)&&d.lo+1<d.body?d.body:d.hi}
+☆ questLocal(p QuestPlan,unit,home)β{0<=unit&&unit<λ(p.files)&&(unit==home||¬ა(p.files[unit],"std/"))}
+
+○ questKeep(p QuestPlan,names []ß,home)[]β
+ § λ(●)==λ(p.decls)
+{
+ keep←║(β)
+ ტ k,d ε p.decls ¶ λ(keep)==k{
+  wanted←□
+  △ questLocal(p,d.unit,home){
+   ტ name ε names{△ d.name==name&&d.word!="use"||d.word=="test"&&questHas(p,d.lo,d.hi,name){wanted←■}}
+  }
+  keep←Ψ(keep,wanted)
+ }
+ changed←■
+ ტ round ε p.decls ¶ λ(keep)==λ(p.decls){
+  △ changed{
+   changed←□
+   seen←║(ß)
+   ტ j,user ε p.decls ¶ λ(keep)==λ(p.decls){
+    △ j<λ(keep)&&keep[j]{
+     ტ q,x ε p.tokens{
+      △ user.lo<=q&&q<questShown(user)&&x.kind=="name"&&λ(seen)<1000000{seen←Ψ(seen,x.text)}
+     }
+    }
+   }
+   ტ k,d ε p.decls ¶ λ(keep)==λ(p.decls){
+    △ k<λ(keep)&&¬keep[k]&&d.word!="test"&&d.word!="use"&&d.word!="script"&&d.name!=""&&d.name!="main"&&questLocal(p,d.unit,home){
+     △ Э(q,0,λ(seen),seen[q]==d.name){keep←Δ(keep,k,■);changed←■}
+    }
+   }
+  }
+ }
+ keep
+}
+
+questBrief(p QuestPlan,names []ß)
+ § ●==0||●==1
+{
+ △ λ(names)==0{→ questFail("missing quest name")}
+ first←questFind(p,names[0])
+ △ first<0||¬p.decls[first].open{→ questFail("no open quest has that name")}
+ ტ name ε names{△ questFind(p,name)<0{→ questFail(questCat("unknown declaration ",name,""))}}
+ home←p.decls[first].unit
+ keep←questKeep(p,names,home)
+ terms←¬p.decls[first].later&&p.decls[first].hi-p.decls[first].body>1
+ ★(questCat("// Quest: ",names[0],". Reply with its body only, as one { ... } block."))
+ △ terms{★("// Stay within the terms written after quest.")}
+ used←║(ß)
+ ტ d ε p.decls{
+  △ d.word=="use"&&questLocal(p,d.unit,home)&&0<=d.lo&&d.lo<λ(p.tokens)&&d.lo+1<λ(p.tokens){
+   path←p.tokens[d.lo+1].text
+   △ ა(path,"std/")&&¬Э(k,0,λ(used),used[k]==path)&&λ(used)<1000000{
+    used←Ψ(used,path)
+    ★(questCat("Ђ ",viewQuote(path),""))
+   }
+  }
+ }
+ ტ k,d ε p.decls{
+  △ k<λ(keep)&&keep[k]&&d.name!="main"{
+   shown←questShown(d)
+   same←d.name==names[0]
+   ending←shown>=d.hi?"":same&&d.open&&¬d.later?questCat("\n",questContract(p,QuestDecl(d.word,d.name,d.unit,d.body,d.body,d.hi,■,□),d.hi),""):"\n¿"
+   ★(questCat(questContract(p,d,shown),ending,""))
+  }
+ }
+ 0
+}
+
+○ questOption(args []ß,name ß)ß
+ § ●==""||λ(args)>1
+{
+ ტ k,x ε args{△ x==name&&k+1<λ(args){→ args[k+1]}}
+ ""
+}
+
+// Put the submitted text where the quest was, in the file that held it.
+questSplice(p QuestPlan,unit,fills []QuestFill)Θ
+ § ●.ok||λ(●.error)>0
+{
+ src←questSource(p,unit)
+ △ ¬src.ok{→ failure("cannot read the source again")}
+ parts←║(ß)
+ at←0
+ ტ k,d ε p.decls ¶ 0<=at&&at<=λ(src.text)&&λ(parts)<=2×k&&λ(parts)<=2000000{
+  f←questFilled(fills,d.name)
+  △ d.open&&d.unit==unit&&f>=0&&λ(parts)<=1999998{
+   △ d.body<0||d.hi<=d.body||d.hi>λ(p.tokens){→ failure("invalid quest span")}
+   a←p.tokens[d.body]
+   z←p.tokens[d.hi-1]
+   △ a.at<at||z.end<a.at||z.end>λ(src.text){→ failure("the source changed")}
+   △ ¬Э(j,0,λ(src.tokens),src.tokens[j].at==a.at&&src.tokens[j].text==a.text&&src.tokens[j].kind==a.kind){→ failure("the source changed")}
+   parts←Ψ(Ψ(parts,src.text[at:a.at]),questCat("\n",questStrip(fills[f].text),"\n"))
+   at←z.end
+  }
+ }
+ success(ჯ(Ψ(parts,src.text[at:λ(src.text)]),""))
+}
+
+questRecord(p QuestPlan,fills []QuestFill,v QuestVerdict,ledger ß,agents []ß,keyFile ß)Θ
+ § validOutcome(●)
+{
+ seed←""
+ △ keyFile!=""{
+  held←რ(keyFile)
+  △ ¬held.ok{→ failure("cannot read the key")}
+  seed←questUnhex(questStrip(held.data))
+  △ λ(seed)!=32{→ failure("expected a key made by enoch-quest key")}
+ }
+ old←რ(ledger)
+ log←old.ok?old.data:""
+ added←║(ß)
+ ტ k,f ε fills ¶ λ(added)<=k{
+  q←questFind(p,f.name)
+  △ q<0{→ failure("missing quest")}
+  d←p.decls[q]
+  entry←QuestEntry(f.name,k<λ(agents)?agents[k]:"",questHash(questCanon(p.tokens,d.lo,d.body)),questHash(questCanon(f.tokens,0,λ(f.tokens))),questHash(v.script),v.goals)
+  made←questReceipt(log,entry,seed)
+  △ ¬made.ok{→ failure(made.error)}
+  added←Ψ(added,made.data)
+  log←questCat(log,made.data,"")
+ }
+ █("fs.append",ledger,ჯ(added,""),420).ok?success(""):failure("cannot write the ledger")
+}
+
+// Prove a set of bodies together, enforce their terms, then write the result.
+questAccept(file ß,p QuestPlan,fills []QuestFill,agents []ß,dest ß,inPlace β,ledger ß,key ß)
+ § ●==0||●==1
+{
+ units←║(ი)
+ ტ k,f ε fills{
+  holder←questHolder(file,f.name)
+  agent←k<λ(agents)?agents[k]:""
+  △ holder!=""&&holder!=agent{→ questFail(questCat(f.name,": claimed by ",holder))}
+  q←questFind(p,f.name)
+  △ q>=0&&λ(units)<1000000{
+   unit←p.decls[q].unit
+   △ ¬Э(j,0,λ(units),units[j]==unit){units←Ψ(units,unit)}
+  }
+ }
+ △ ¬inPlace&&λ(units)!=1{→ questFail("these quests are in different files. Use --in-place")}
+ open←questRemaining(p,fills)
+ verdict←questVerify(p,fills,║(ß),□,■)
+ △ ¬verdict.ok{→ questReport(verdict,open,║(ß))}
+ ტ f ε fills{
+  q←questFind(p,f.name)
+  △ q>=0&&¬p.decls[q].later{
+   why←questWithin(p,p.decls[q],f,verdict,open)
+   △ why!=""{→ questFail(why)}
+  }
+ }
+ texts←║(ß)
+ ტ k,unit ε units ¶ λ(texts)==k{
+  made←questSplice(p,unit,fills)
+  △ ¬made.ok{→ questFail(made.error)}
+  texts←Ψ(texts,made.data)
+ }
+ ტ k,unit ε units{
+  △ k<λ(texts)&&0<=unit&&unit<λ(p.files){
+   saved←inPlace?ს(questPath(p.files[unit]),texts[k],420):█("fs.create",dest,texts[k],420)
+   △ ¬saved.ok{→ questFail("cannot write the result")}
+  }
+ }
+ △ ledger!=""{
+  noted←questRecord(p,fills,verdict,ledger,agents,key)
+  △ ¬noted.ok{→ questFail(questCat("filled, but not recorded: ",noted.error,""))}
+ }
+ ტ k,f ε fills{△ k<λ(agents)&&agents[k]!=""&&questHolder(file,f.name)==agents[k]{█("fs.unlink",questClaim(file,f.name),"",0)}}
+ questReport(verdict,open,questTodos(p,fills))
+}
+
+questFillAll(file ß,p QuestPlan,args []ß)
+ § ●==0||●==1
+{
+ fills←║(QuestFill)
+ inPlace←□
+ skip←□
+ ტ k,item ε args ¶ λ(fills)<=k{
+  △ skip{skip←□}
+  ▽ △ item=="--in-place"{inPlace←■}
+  ▽ △ item=="-o"||item=="--by"||item=="--ledger"||item=="--key"{
+   △ k+1>=λ(args){→ questFail("missing option value")}
+   skip←■
+  }▽{
+   cut←φ(item,"=")
+   △ cut<=0||cut+1>=λ(item){→ questFail("expected NAME=BODY_FILE")}
+   name←item[0:cut]
+   q←questFind(p,name)
+   △ q<0||¬p.decls[q].open||questFilled(fills,name)>=0{→ questFail(questCat("not an open quest, or filled twice: ",name,""))}
+   input←რ(item[cut+1:λ(item)])
+   △ ¬input.ok{→ questFail("cannot read the body file")}
+   made←questBody(name,input.data,p.decls[q].word=="lemma")
+   △ made.name==""{→ questFail(questWhy(name,input.data))}
+   fills←Ψ(fills,made)
+  }
+ }
+ dest←questOption(args,"-o")
+ agent←questOption(args,"--by")
+ ledger←questOption(args,"--ledger")
+ △ λ(fills)==0||inPlace==(dest!=""){→ questFail("expected NAME=BODY_FILE ... and either -o NEW_FILE or --in-place")}
+ △ agent!=""&&¬questAgent(agent){→ questFail("an agent name has 1 to 64 letters, digits or . _ - @")}
+ △ ledger!=""&&agent==""{→ questFail("--ledger needs --by AGENT")}
+ agents←║(ß)
+ ტ k,f ε fills ¶ λ(agents)==k{agents←Ψ(agents,agent)}
+ questAccept(file,p,fills,agents,dest,inPlace,ledger,questOption(args,"--key"))
+}
+
+// Which functions could a change have affected? A function whose text is the
+// same, and whose every named dependency still promises the same, was already
+// proved in the old version. This relies on the old version having passed.
+questChanged(old QuestPlan,new QuestPlan)QuestScope
+ § λ(●.names)<=λ(new.decls)
+{
+ full←QuestScope(■,║(ß))
+ before←║(ß)
+ ტ k,d ε old.decls ¶ λ(before)==k{before←Ψ(before,questHash(questCanon(old.tokens,d.lo,d.hi)))}
+ touched←║(β)
+ moved←║(β)
+ ტ k,d ε new.decls ¶ λ(touched)==k&&λ(moved)==k{
+  h←questHash(questCanon(new.tokens,d.lo,d.hi))
+  fresh←h==""||¬Э(j,0,λ(before),before[j]==h)
+  △ fresh&&(d.name==""||d.word=="derive"||d.word=="macro"||d.word=="plugin"||d.word=="refine"||d.word=="trait"||d.word=="script"){→ full}
+  shift←□
+  △ fresh&&d.word!="use"&&d.word!="test"{
+   q←questFind(old,d.name)
+   shift←q<0||questPromise(old,old.decls[q<0?0:q])!=questPromise(new,d)
+  }
+  touched←Ψ(touched,fresh)
+  moved←Ψ(moved,shift)
+ }
+ changed←■
+ ტ round ε new.decls ¶ λ(moved)==λ(new.decls)&&λ(touched)==λ(new.decls){
+  △ changed{
+   changed←□
+   ტ k,d ε new.decls ¶ λ(moved)==λ(new.decls){
+    △ ¬moved[k]&&d.word!="use"&&d.word!="test"{
+     reach←□
+     ტ j,other ε new.decls{
+      △ ¬reach&&j<λ(moved)&&moved[j]&&other.name!=""&&questHas(new,d.lo,questShown(d),other.name){reach←■}
+     }
+     △ reach{moved←Δ(moved,k,■);changed←■}
+    }
+   }
+  }
+ }
+ names←║(ß)
+ ტ k,d ε new.decls ¶ λ(names)<=k&&λ(moved)==λ(new.decls)&&λ(touched)==λ(new.decls){
+  △ d.word!="use"&&d.word!="test"{
+   need←touched[k]||moved[k]
+   ტ j,other ε new.decls{
+    △ ¬need&&j<λ(moved)&&moved[j]&&other.name!=""&&questHas(new,d.lo,d.hi,other.name){need←■}
+   }
+   △ need{names←Ψ(names,d.name)}
+  }
+ }
+ QuestScope(□,names)
+}
+
+questSince(p QuestPlan,oldFile ß)
+ § ●==0||●==1
+{
+ old←questLoad(oldFile)
+ △ ¬old.ok{→ questFail(old.error)}
+ scope←questChanged(old,p)
+ v←questVerify(p,║(QuestFill),scope.names,¬scope.∀,■)
+ △ v.ok{★(questCat("{\"since\":",viewQuote(oldFile),questCat(",\"full\":",scope.all?"true":"false",questCat(",\"rechecked\":[",scope.all?"":questQuoted(scope.names),"]}"))))}
+ questReport(v,questRemaining(p,║(QuestFill)),questTodos(p,║(QuestFill)))
+}
+
+// Report arithmetic in the program's own files that can leave 64 bits.
+questOverflow(p QuestPlan)
+ § ●==0||●==1
+{
+ names←║(ß)
+ ტ k,d ε p.decls ¶ λ(names)<=k{
+  △ questLocal(p,d.unit,-1)&&¬d.open&&d.word!="use"&&d.word!="test"{names←Ψ(names,d.name)}
+ }
+ found←questWraps(p,names)
+ △ ¬found.ok{→ questFail(found.error)}
+ △ found.data==""{★("{\"ok\":true}");→ 0}
+ ★(found.data)
+ 1
+}
+
+// Turn a finished function back into a quest, so that someone can rewrite it
+// against the same contract.
+questReopen(p QuestPlan,name ß,args []ß)
+ § ●==0||●==1
+{
+ k←questFind(p,name)
+ △ k<0{→ questFail("no declaration has that name")}
+ d←p.decls[k]
+ △ d.open||d.word=="spec"||d.word=="enum"||d.word=="trait"||d.word=="refine"||d.word=="derive"||d.word=="script"||d.body<=d.lo+1{→ questFail("this declaration has no body to reopen")}
+ start←d.body
+ ტ j,x ε p.tokens{△ d.word=="lemma"&&d.lo<j&&j<d.body&&x.kind=="name"&&x.text=="induct"&&start==d.body{start←j}}
+ △ start<0||start>=λ(p.tokens)||d.hi<=start||d.hi>λ(p.tokens){→ questFail("invalid source span")}
+ src←questSource(p,d.unit)
+ a←p.tokens[start]
+ z←p.tokens[d.hi-1]
+ △ ¬src.ok||a.at<0||z.end<a.at||z.end>λ(src.text){→ questFail("cannot read the source again")}
+ text←questCat(src.text[0:a.at],"\n¿\n",src.text[z.end:λ(src.text)])
+ dest←questOption(args,"-o")
+ inPlace←Э(j,0,λ(args),args[j]=="--in-place")
+ body←questOption(args,"--save")
+ △ inPlace==(dest!=""){→ questFail("expected either -o NEW_FILE or --in-place")}
+ △ body!=""&&¬█("fs.create",body,questCat(src.text[a.at:z.end],"\n",""),420).ok{→ questFail("cannot create the body file")}
+ △ d.unit<0||d.unit>=λ(p.files)||text==""{→ questFail("cannot write the result")}
+ saved←inPlace?ს(questPath(p.files[d.unit]),text,420):█("fs.create",dest,text,420)
+ △ ¬saved.ok{→ questFail("cannot write the result")}
+ ★(questCat("{\"ok\":true,\"reopened\":",viewQuote(name),"}"))
+ 0
+}
+
+// The state of every quest as the hub sees it.
+questBoard(p QuestPlan,hub Hub)
+ § ●==0||●==1
+{
+ △ ¬hubPing(hub){→ questFail("the hub did not answer. Check its address and the team key")}
+ ტ d ε p.decls{
+  △ d.open{
+   id←hubQuest(p,d)
+   held←hubHolder(hub,id)
+   authors←║(ß)
+   ტ item ε hubAnswers(hub,id,□) ¶ λ(authors)<=1000000{△ λ(authors)<1000000{authors←Ψ(authors,item.agent)}}
+   age←held.agent==""?"":",\"minutes\":"+ς(held.minute)
+   ★(questCat(questCat("{\"quest\":",viewQuote(d.name),",\"claimed\":"),questCat(held.agent==""?"null":viewQuote(held.agent),age,""),questCat(",\"answers\":[",questQuoted(authors),"]}")))
+  }
+ }
+ 0
+}
+
+questHubNext(p QuestPlan,hub Hub,agent ß)
+ § ●==0||●==1
+{
+ △ ¬hubAgent(agent){→ questFail("an agent name on a hub has 1 to 64 letters, digits or _ -")}
+ △ ¬hubPing(hub){→ questFail("the hub did not answer. Check its address and the team key")}
+ ტ wanted ε [□,■]{
+  tried←║(ß)
+  ტ round ε p.decls{
+   best← -1
+   score← -1
+   ტ k,d ε p.decls ¶ best>= -1&&best<k&&score>= -1{
+    △ d.open&&d.later==wanted&&¬Э(j,0,λ(tried),tried[j]==d.name){
+     n←questDependents(p,d.name)
+     △ n>score{score←n;best←k}
+    }
+   }
+   △ best>=0&&best<λ(p.decls){
+    d←p.decls[best]
+    △ hubClaim(hub,hubQuest(p,d),agent,0){
+     ★(questCat("{\"ok\":true,\"quest\":",viewQuote(d.name),questCat(",\"agent\":\"",agent,"\"}")))
+     → 0
+    }
+    △ λ(tried)<1000000{tried←Ψ(tried,d.name)}
+   }
+  }
+ }
+ questFail("no unclaimed quest")
+}
+
+// Prove an answer here before publishing it for the planner.
+questOffer(p QuestPlan,item ß,agent ß,hub Hub)
+ § ●==0||●==1
+{
+ cut←φ(item,"=")
+ △ cut<=0||cut+1>=λ(item){→ questFail("expected NAME=BODY_FILE")}
+ name←item[0:cut]
+ k←questFind(p,name)
+ △ k<0||¬p.decls[k].open{→ questFail("no open quest has that name")}
+ △ ¬hubAgent(agent){→ questFail("an agent name on a hub has 1 to 64 letters, digits or _ -")}
+ d←p.decls[k]
+ input←რ(item[cut+1:λ(item)])
+ △ ¬input.ok{→ questFail("cannot read the body file")}
+ fill←questBody(name,input.data,d.word=="lemma")
+ △ fill.name==""{→ questFail(questWhy(name,input.data))}
+ id←hubQuest(p,d)
+ held←hubHolder(hub,id)
+ △ held.agent!=""&&held.agent!=agent{→ questFail(questCat(name,": claimed by ",held.agent))}
+ fills←Ψ(║(QuestFill),fill)
+ v←questVerify(p,fills,║(ß),□,■)
+ △ ¬v.ok{→ questReport(v,questRemaining(p,fills),║(ß))}
+ △ ¬d.later{
+  why←questWithin(p,d,fill,v,questRemaining(p,fills))
+  △ why!=""{→ questFail(why)}
+ }
+ △ ¬hubOffer(hub,id,agent,input.data){→ questFail("the hub refused the answer")}
+ ★(questCat("{\"ok\":true,\"offered\":",viewQuote(name),"}"))
+ 0
+}
+
+// Take the first answer to each quest that meets its contract. An answer is
+// untrusted text until it has been proved here.
+questGather(file ß,p QuestPlan,hub Hub,args []ß)
+ § ●==0||●==1
+{
+ △ ¬hubPing(hub){→ questFail("the hub did not answer. Check its address and the team key")}
+ fills←║(QuestFill)
+ agents←║(ß)
+ ტ d ε p.decls ¶ λ(fills)==λ(agents)&&λ(fills)<=1000000{
+  △ d.open&&λ(fills)<1000000{
+   found←□
+   id←hubQuest(p,d)
+   ტ item ε hubAnswers(hub,id,■) ¶ λ(fills)==λ(agents)&&λ(fills)<=1000000{
+    who←item.agent
+    △ ¬found&&who!=""&&λ(fills)<1000000{
+     fill←questBody(d.name,item.body,d.word=="lemma")
+     △ fill.name!=""{
+      one←Ψ(║(QuestFill),fill)
+      v←¤(questVerify(p,one,║(ß),□,□))
+      △ v.ok&&(d.later||questWithin(p,d,fill,v,questRemaining(p,one))==""){
+       fills←Ψ(fills,fill)
+       agents←Ψ(agents,who)
+       found←■
+      }▽{★(questCat(questCat("{\"refused\":",viewQuote(d.name),",\"agent\":"),viewQuote(who),"}"))}
+     }
+    }
+   }
+  }
+ }
+ △ λ(fills)==0{→ questFail("no acceptable answers yet")}
+ dest←questOption(args,"-o")
+ inPlace←Э(j,0,λ(args),args[j]=="--in-place")
+ △ inPlace==(dest!=""){→ questFail("expected either -o NEW_FILE or --in-place")}
+ code←questAccept(file,p,fills,agents,dest,inPlace,questOption(args,"--ledger"),questOption(args,"--key"))
+ △ code==0{
+  ტ f ε fills{
+   q←questFind(p,f.name)
+   △ q>=0{hubDone(hub,hubQuest(p,p.decls[q]))}
+  }
+ }
+ code
+}
+
+questTrick(p QuestPlan,name ß)
+ § ●==0||●==1
+{
+ q←questFind(p,name)
+ △ q<0||¬p.decls[q].open||p.decls[q].later{→ questFail("no open quest has that name")}
+ d←p.decls[q]
+ △ d.word=="lemma"||d.word=="test"||d.name=="main"||questIs(p,d,"gen"){→ questFail("trick works on quests that return a value")}
+ stub←¤(questModules(p,║(QuestFill)))
+ △ ¬stub.tree.ok{→ questFail(stub.tree.error)}
+ passed←║(ß)
+ bodies←questLazy(p,d,stub.tree)
+ ტ k,text ε bodies ¶ λ(passed)<=k{
+  fill←questBody(name,text,□)
+  △ fill.name!=""{
+   v←¤(questVerify(p,Ψ(║(QuestFill),fill),Ψ(║(ß),name),■,□))
+   △ v.ok{passed←Ψ(passed,text)}
+  }
+ }
+ ★(questCat("{\"ok\":"+(λ(passed)==0?"true":"false")+",\"tried\":"+ς(λ(bodies))+",\"fooled_by\":[",questQuoted(passed),"]}"))
+ λ(passed)==0?0:1
+}
+
+// What other code may rely on. A generic function and a lemma also end at
+// their contract, but a generic record or spec counts in full.
+○ questPromise(p QuestPlan,d QuestDecl)ß
+ § λ(●)<=268435456
+{
+ stop←questShown(d)
+ △ d.word=="lemma"||d.word=="generic"&&questHas(p,d.lo,d.body,"post"){
+  stop←d.body
+  ტ k,x ε p.tokens{△ d.lo<k&&k<d.body&&x.kind=="name"&&x.text=="induct"{stop←k}}
+ }
+ questCanon(p.tokens,d.lo,stop)
+}
+
+// Two versions agree when every shared interface has the same tokens. A
+// function's interface is its contract. Definitions that proofs can unfold,
+// such as specs and records, count in full.
+questPact(old QuestPlan,new QuestPlan)
+ § ●==0||●==1
+{
+ broken←0
+ ტ d ε old.decls ¶ broken==0||broken==1{
+  △ d.word!="test"&&d.word!="use"&&d.word!="script"&&d.name!=""{
+   k←questFind(new,d.name)
+   same←k>=0&&questPromise(old,d)==questPromise(new,new.decls[k<0?0:k])
+   △ ¬same{
+    broken←1
+    ★(questCat(questCat("{\"pact\":",viewQuote(k<0?"removed":"changed"),",\"name\":"),viewQuote(d.name),"}"))
+   }
+  }
+ }
+ ტ d ε new.decls{
+  △ d.word!="test"&&d.word!="use"&&d.word!="script"&&d.name!=""&&questFind(old,d.name)<0{★(questCat("{\"pact\":\"added\",\"name\":",viewQuote(d.name),"}"))}
+ }
+ △ broken==0{★("{\"pact\":\"kept\"}")}
+ broken
+}
+
+// Check the chain and signatures, then compare the newest receipt for each
+// quest with the program. A body edited after acceptance is stale.
+questAudit(ledger ß,file ß,trusted ß)
+ § ●==0||●==1
+{
+ input←რ(ledger)
+ △ ¬input.ok||λ(input.data)>134217728{→ questFail("cannot read the ledger")}
+ log←input.data
+ previous←""
+ at←0
+ count←0
+ names←║(ß)
+ lines←║(ß)
+ ტ at<λ(log) ¶ 0<=at&&at<=λ(log)&&0<=count&&count<=at&&λ(names)==λ(lines)&&λ(names)<=count ▼ λ(log)-at{
+  rest←log[at:λ(log)]
+  cut←φ(rest,"\n")
+  △ cut<=0||cut>=λ(rest){→ questFail("the ledger does not end with a complete line")}
+  line←rest[0:cut]
+  why←questReceiptProblem(line,previous,trusted)
+  △ why!=""{→ questFail(questCat("receipt "+ς(count+1)+": ",why,""))}
+  previous←line
+  count←count+1
+  names←Ψ(names,questField(line,"quest"))
+  lines←Ψ(lines,line)
+  at←at+cut+1
+ }
+ stale←║(ß)
+ △ file!=""{
+  p←questLoad(file)
+  △ ¬p.ok{→ questFail(p.error)}
+  ტ k,name ε names ¶ λ(stale)<=k{
+   △ k<λ(lines)&&¬Э(j,k+1,λ(names),names[j]==name){
+    q←questFind(p,name)
+    ok←□
+    △ q>=0{
+     d←p.decls[q]
+     ok←questHash(questCanon(p.tokens,d.lo,d.body))==questField(lines[k],"contract")&&questHash(questCanon(p.tokens,d.body,d.hi))==questField(lines[k],"body")
+    }
+    △ ¬ok{stale←Ψ(stale,name)}
+   }
+  }
+ }
+ ★(questCat("{\"ok\":"+(λ(stale)==0?"true":"false")+",\"receipts\":"+ς(count)+",\"stale\":[",questQuoted(stale),"]}"))
+ λ(stale)==0?0:1
+}
+
+questKey(file ß)
+ § ●==0||●==1
+{
+ seed←█("os.random","","",32)
+ △ ¬seed.ok||λ(seed.data)!=32{→ questFail("no system randomness")}
+ public←signingPublic(seed.data)
+ △ ¬public.ok||¬█("fs.create",file,digestHex(seed.data)+"\n",384).ok{→ questFail("cannot create a new key file")}
+ ★(questCat("{\"ok\":true,\"key\":\"",digestHex(public.data),"\"}"))
+ 0
+}
+
+questUsage() § ●==1{
+ ★("usage: enoch-quest list|check|wraps FILE")
+ ★("       enoch-quest check FILE --since OLD_FILE")
+ ★("       enoch-quest brief FILE QUEST [DECLARATION ...]")
+ ★("       enoch-quest trick FILE QUEST")
+ ★("       enoch-quest next FILE AGENT")
+ ★("       enoch-quest claim|release FILE QUEST AGENT")
+ ★("       enoch-quest fill FILE QUEST=BODY_FILE ... -o NEW_FILE|--in-place [--by AGENT] [--ledger FILE [--key FILE]]")
+ ★("       enoch-quest pact OLD_FILE NEW_FILE")
+ ★("       enoch-quest audit LEDGER [FILE [PUBLIC_KEY]]")
+ ★("       enoch-quest key NEW_KEY_FILE")
+ ★("       enoch-quest reopen FILE NAME -o NEW_FILE|--in-place [--save BODY_FILE]")
+ ★("across machines, with a running enoch-hub:")
+ ★("       HUB is --hub ADDRESS[:PORT] --team KEY_FILE")
+ ★("       enoch-quest board FILE HUB")
+ ★("       enoch-quest next FILE AGENT HUB")
+ ★("       enoch-quest claim FILE QUEST AGENT HUB [--after MINUTES]")
+ ★("       enoch-quest release FILE QUEST AGENT HUB")
+ ★("       enoch-quest offer FILE QUEST=BODY_FILE AGENT HUB")
+ ★("       enoch-quest gather FILE HUB -o NEW_FILE|--in-place [--ledger FILE [--key FILE]]")
+ 1
+}
+
+►() § ●==0||●==1{
+ args←ჟ()
+ n←λ(args)
+ △ n<2{→ questUsage()}
+ op←args[0]
+ △ op=="key"&&n==2{→ questKey(args[1])}
+ △ op=="audit"&&n<=4{→ questAudit(args[1],n>2?args[2]:"",n>3?args[3]:"")}
+ file←args[1]
+ p←questLoad(file)
+ △ ¬p.ok{→ questFail(p.error)}
+ △ op=="list"&&n==2{→ questList(file,p)}
+ △ op=="check"&&n==2{→ questReport(questVerify(p,║(QuestFill),║(ß),□,■),questRemaining(p,║(QuestFill)),questTodos(p,║(QuestFill)))}
+ △ op=="brief"&&n>2{→ questBrief(p,args[2:n])}
+ △ op=="trick"&&n==3{→ questTrick(p,args[2])}
+ place←questOption(args,"--hub")
+ △ place!=""{
+  hub←hubOpen(place,questOption(args,"--team"))
+  △ hub.port<=0{→ questFail("expected --hub ADDRESS[:PORT] --team KEY_FILE, with a numeric address")}
+  △ op=="board"&&n==6{→ questBoard(p,hub)}
+  △ op=="next"&&n==7{→ questHubNext(p,hub,args[2])}
+  △ op=="offer"&&n==8{→ questOffer(p,args[2],args[3],hub)}
+  △ op=="gather"{→ questGather(file,p,hub,args)}
+  △ (op=="claim"||op=="release")&&n>=8{
+   q←questFind(p,args[2])
+   △ q<0||¬p.decls[q].open{→ questFail("no open quest has that name")}
+   id←hubQuest(p,p.decls[q])
+   done←op=="claim"?hubClaim(hub,id,args[3],№(questOption(args,"--after"),0)):hubRelease(hub,id,args[3])
+   △ ¬done{
+    held←hubHolder(hub,id)
+    → questFail(held.agent!=""?questCat("claimed by ",held.agent,""):"the hub refused")
+   }
+   ★("{\"ok\":true}")
+   → 0
+  }
+  → questUsage()
+ }
+ △ op=="check"&&n==4&&args[2]=="--since"{→ questSince(p,args[3])}
+ △ op=="wraps"&&n==2{→ questOverflow(p)}
+ △ op=="reopen"&&n>3{→ questReopen(p,args[2],args)}
+ △ op=="next"&&n==3{→ questNext(file,p,args[2])}
+ △ op=="claim"&&n==4{
+  q←questFind(p,args[2])
+  △ q<0||¬p.decls[q].open{→ questFail("no open quest has that name")}
+  △ ¬questTake(file,args[2],args[3]){→ questFail(questCat("already claimed by ",questHolder(file,args[2]),""))}
+  ★("{\"ok\":true}")
+  → 0
+ }
+ △ op=="release"&&n==4{
+  △ questHolder(file,args[2])!=args[3]||args[3]==""{→ questFail("not claimed by that agent")}
+  △ ¬█("fs.unlink",questClaim(file,args[2]),"",0).ok{→ questFail("cannot remove the claim")}
+  ★("{\"ok\":true}")
+  → 0
+ }
+ △ op=="fill"&&n>2{→ questFillAll(file,p,args[2:n])}
+ △ op=="pact"&&n==3{
+  new←questLoad(args[2])
+  △ ¬new.ok{→ questFail(new.error)}
+  → questPact(p,new)
+ }
+ questUsage()
+}

@@ -1,0 +1,124 @@
+Ж tcCertCheckedFrames{
+ t←bootParse("☆ x(){42}")
+ f←t.nodes[checkGlobal(t,"x")]
+ ops←sysAssemble("linux-amd64","label L0; enter 0; imm r0 42; imm r1 0; label L1; leave 0; ret;")
+ labels←║(AsmSymbol)
+ at←║(ი)
+ lines←║(ß)
+ cuts←║(CertCut)
+ m←certNoMap()
+ ✔λops==7
+ ok←certMachine(t,f,ops,labels,at,0,4,lines,□,cuts,m)
+ ✔ ok.error==""&&ok.value==certBV(42)
+ ტ start ε [-1,7]{✔ certFailed(certMachine(t,f,ops,labels,at,start,4,lines,□,cuts,m))}
+ ტ end ε [2,5]{✔ certFailed(certMachine(t,f,ops,labels,at,0,end,lines,□,cuts,m))}
+ ტ k ε [0,1,4,6]{
+  broken←Δops k Instruction(4,0,0,0,0)
+  ✔ certMachine(t,f,broken,labels,at,0,4,lines,□,cuts,m).error=="invalid leaf frame boundaries"
+ }
+ ტ n ε [-16,8,65552]{
+  first←Δops 1 Instruction(1,0,0,0,n)
+  ✔ certMachine(t,f,first,labels,at,0,4,lines,□,cuts,m).error=="invalid or oversized leaf frame"
+ }
+ ტ bad ε [Instruction(1,0,0,0,0),Instruction(2,0,0,0,16)]{
+  last←Δops 5 bad
+  ✔ certMachine(t,f,last,labels,at,0,4,lines,□,cuts,m).error=="invalid or oversized leaf frame"
+ }
+ ending←Δops 6 Instruction(12,6,8,0,0)
+ ✔ certMachine(t,f,ending,labels,at,0,4,lines,□,cuts,m).error=="invalid or oversized leaf frame"
+ prefix←"label L0; enter 16; load r6 ctx 0; store r6 sp 0;"
+ suffix←"label L1; load r6 sp 0; store r6 ctx 0; leave 16; ret;"
+ empty←sysAssemble("linux-amd64",prefix+suffix)
+ ✔ certCallFrame(empty,0,4,16)
+ ✔ certMachine(t,f,empty,labels,at,0,4,lines,□,cuts,m).error=="empty translated routine"
+ scoped←sysAssemble("linux-amd64",prefix+"mov r0 sp;"+suffix)
+ ✔ certMachine(t,f,scoped,labels,at,0,5,lines,□,cuts,m).error=="missing scalar call frame"
+ ტ k ε [2,3,5,6,7,8]{✔¬certCallFrame(Δempty k Instruction(4,2,0,0,0),0,4,16)}
+ ✔¬certCallFrame(Δempty 7 Instruction(2,0,0,0,32),0,4,16)
+ ტ bad ε [Instruction(8,5,8,0,0),Instruction(8,6,7,0,0),Instruction(8,6,8,0,8)]{
+  ✔¬certRegionMove(bad,8,8,0)
+ }
+}
+
+Ж tcCertControlRejection{
+ t←bootParse("☆ x(){42}")
+ f←t.nodes[checkGlobal(t,"x")]
+ ops←sysAssemble("linux-amd64","label L0; enter 0; imm r0 42; imm r1 0; label L1; leave 0; ret;")
+ labels←Ψ║(AsmSymbol)AsmSymbol(500,0)
+ at←frontOne(4)
+ lines←║(ß)
+ cuts←║(CertCut)
+ m←certNoMap()
+ branch←Δops 2 Instruction(34,0,0,0,500)
+ ტ dst ε [2,5,3,4]{
+  bad←certMachine(t,f,branch,labels,frontOne(dst),0,4,lines,□,cuts,m)
+  ✔ bad.error=="uncertified edge in scalar leaf"
+ }
+ dead←Δops 2 Instruction(34,0,0,0,3)
+ after←certMachine(t,f,dead,labels,at,0,4,lines,□,cuts,m)
+ ✔ after.error==""&&after.value==certBV(0)&&after.path=="false"
+ ტ x ε [Instruction(35,1,0,0,3),Instruction(5,0,9,0,0),
+  Instruction(8,6,8,0,112),Instruction(16,1,2,3,0)]{
+  ✔ certFailed(certMachine(t,f,Δops 2 x,labels,at,0,4,lines,■,cuts,m))
+ }
+ cut←CertCut(500,║(ი),lines,lines,lines,"p","q")
+ ✔ certMachine(t,f,ops,labels,at,0,4,lines,□,Ψcuts cut,m).error=="missing loop boundaries"
+ cycle←sysAssemble("linux-amd64","label L0; enter 0; label L1; jmp L1; label L2; label L3; leave 0; ret;")
+ begin←cycle[2].imm
+ table←ΨΨ║(AsmSymbol)AsmSymbol(begin,0)AsmSymbol(begin+1,4)
+ cut.label←begin
+ cut.enter←""
+ broken←certMachine(t,f,cycle,table,frontTwo(2,4),0,5,lines,□,Ψcuts cut,m)
+ ✔ broken.error=="invalid loop transition"
+}
+
+Ж tcCertReplayCapacity{
+ t←bootParse("☆ x(){42}")
+ f←t.nodes[checkGlobal(t,"x")]
+ params←checkParams(t,f)
+ lines←ძ1000000║(ი)║(ß)""
+ before←certStart(lines)
+ before.words←ძ34║(ი)║(ß)"r"
+ ტ op ε [16,19,20]{
+  ▷←certMachineStep(t,params,before,Instruction(op,0,1,2,0))
+  ✔▷.error=="backend proof term limit"
+ }
+ ✔ certFailed(certPath(before,"live"))&&certFailed(certSelect(before,"p","x","y"))
+ ✔ certFailed(certProject(t,before,"$s:v",0))&&certFailed(certHavoc(before,1))
+ ✔ certFailed(certReturn(certWith(before,"v")))
+ ✔ certFailed(certMerge(before,Ψ║(ß)"x","a",Ψ║(ß)"y","b",1))
+ code←sysAssemble("linux-amd64","label L0; enter 0; imm r0 1; jz r0 L1; label L1; leave 0; ret;")
+ table←Ψ║(AsmSymbol)AsmSymbol(code[4].imm,0)
+ z←certMachine(t,f,code,table,frontOne(4),0,4,lines,□,║(CertCut),certNoMap())
+ ✔ z.error=="backend proof term limit"
+ cut←CertCut(500,frontOne(0),Ψ║(ß)"v",Ψ║(ß)"n",Ψ║(ß)"f","p","q")
+ ✔ certFailed(certLinkState(before,certNoMap(),cut,■,34))
+ before.lines←lines[0:999999]
+ ✔ certFailed(certLinkState(before,certNoMap(),cut,■,34))
+ ✔ certFailed(certReturn(certWith(before,"v")))
+ before.lines←lines[0:999998]
+ ✔ certLinkState(before,certNoMap(),cut,■,34).error=="loop state limit"
+}
+
+Ж tcCertCallLimits{
+ t←bootParse("☆ f(){7}")
+ fn←checkGlobal(t,"f")
+ st←certStart(║(ß))
+ st.words←ძ32║(ი)║(ß)""
+ mov←Instruction(5,0,9,0,0)
+ offset←Instruction(4,7,0,0,0)
+ add←Instruction(16,0,0,7,0)
+ call←Instruction(37,0,0,0,certLabelFor(fn))
+ ✔¬certCallPacket(add,offset,add,call)
+ ✔¬certCallPacket(mov,mov,add,call)
+ ✔¬certCallPacket(mov,Instruction(4,6,0,0,0),add,call)
+ ✔¬certCallPacket(mov,Instruction(4,7,0,0,-1),add,call)
+ ops←ΨΨΨΨΨ║(Instruction)mov offset add call Instruction(3,0,0,0,0)
+ ✔¬certFailed(certCallMachine(t,st,ops,0,4))
+ wrong←Δops 3 Instruction(37,0,0,0,certLabelFor(t.root))
+ ✔ certFailed(certCallMachine(t,st,wrong,0,4))
+ st.path←""
+ ✔ certFailed(certCallRecord(t,st,fn,║(ß)))
+ ▬←Ψ║(CertEvent)CertEvent(fn,"p",Ψ║(ß)"x")
+ ✔ certCallWrong(▬,Ψ║(CertEvent)CertEvent(fn,"p",Ψ║(ß)"@"))=="true"
+}

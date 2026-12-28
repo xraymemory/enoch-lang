@@ -1,0 +1,110 @@
+Ђ "reduce.en"
+
+// The script engine consumes the very same tree that passed source
+// verification. The environment supplies argv and a print log, never a
+// foreign call, filesystem request or invented solver response.
+ScriptValue{ok β,status,output ß,error ß}
+☆ scriptInvalid(why ß)ScriptValue{
+ ScriptValue(□,1,"",why==""?"script evaluation failed":why)
+}
+☆ scriptShape(r ScriptValue)β{
+ r.ok?0<=r.status&&r.status<=255&&λr.output<=33554432&&r.error=="":
+ r.status==1&&r.output==""&&r.error!=""
+}
+☆ scriptPrintable(v ReduceValue)β{
+ v.tag==1||v.tag==2&&(v.word==0||v.word==1)||v.tag==3||v.tag==7
+}
+○ scriptShow(v ReduceValue)ß
+ † scriptPrintable(v)
+ § v.tag==1?●==ςv.word:
+  v.tag==2?●==(v.word==1?"true":"false"):v.tag==3?●==v.data:●==ςv.fp
+{
+ v.tag==1?ςv.word:v.tag==2?(v.word==1?"true":"false"):v.tag==3?v.data:ςv.fp
+}
+
+// Finish every assertion and output contract before sending any bytes.
+// Include one LF per event even for an empty string or embedded newlines.
+scriptText(values []ReduceValue)Θ
+ §●.ok?λ●.data<=33554432&&●.error==""&&
+  (λvalues==0)==(λ●.data==0):●.data==""&&●.error!=""
+{
+ △λvalues>1000000{→Θ(□,"","too many print events")}
+ △λvalues==0{→Θ(■,"","")}
+ parts←║(ß)
+ size←0
+ ტ j,x ε values ¶λparts==j&&j<=size&&size<=33554432{
+  △¬scriptPrintable(x){→Θ(□,"","unprintable script result")}
+  s1←scriptShow(x)
+  △ size+λs1+1>33554432{→Θ(□,"","script output exceeds 32 MiB")}
+  parts←Ψparts s1
+  size←size+λs1+1
+ }
+ text←ჯΨparts"""\n"
+ △λtext!=size{→Θ(□,"","script output could not be assembled")}
+ Θ(■,text,"")
+}
+
+scriptExit(value)
+ §●==value%256+(value%256<0?256:0)
+ § 0<=●&&●<=255
+{
+ code←value%256
+ code<0?code+256:code
+}
+
+// Keep the original byte offset in the user-facing diagnostic.
+scriptProblem(why ß)ß
+ §λ●>0
+{
+ prefix←"unexpected simulated request"
+ △აwhy prefix&&λwhy>=λprefix&&λwhy<=256{
+  → "external operation unavailable in direct interpretation"+why[λprefix:λwhy]+". Use run for native system access."
+ }
+ why==""?"script evaluation failed":why
+}
+
+scriptEvaluate(t Syntax,c Checked,arguments []ß)ScriptValue
+ § scriptShape(●)
+ §¬●.ok||frontHasRoot(t)&&c.ok
+{
+ △¬frontHasRoot(t)||¬c.ok{→ scriptInvalid("unchecked script")}
+ fn←checkGlobal(t,"main")
+ f←checkNode(t,fn)
+ △ f.kind!="fn"||λcheckParams(t,f).args>0||checkReturn(t,f)!="i"{
+  → scriptInvalid("script needs ►()ი")
+ }
+ state←reduceInitial(50000000)
+ state.world←simulated(arguments,║(WorldCall))
+ out←reduceEval(ReduceContext(t,c,-1,-1,reduceEmpty()),state,fn,□,1024)
+ △ out.error!=""{→ scriptInvalid(scriptProblem(out.error))}
+ △ out.value.tag!=1||¬out.world.enabled||out.world.cursor!=0||λout.steps!=0||λout.consumers!=0{
+  → scriptInvalid("incomplete script evaluation")
+ }
+ text←scriptText(out.world.output)
+ △¬text.ok{→ scriptInvalid(text.error)}
+ ScriptValue(■,scriptExit(out.value.word),text.data,"")
+}
+
+Ж scriptEntries{
+ t←bootParse("►()§●==7♪ 3♪■♪ \"\"{★3;★■;★\"\";7}")
+ a←scriptEvaluate(t,bootCheck(t),║(ß))
+ ✔ a.ok&&a.status==7&&a.output=="3\ntrue\n\n"
+ argTree←bootParse("►()§●==0{★გ1;★ღ();★ჯჟ()\" \"}")
+ args←ΨΨ║(ß)"one""a b"
+ β←scriptEvaluate(argTree,bootCheck(argTree),args)
+ ✔β.ok&&β.output=="one\n2\none a b\n"
+ ✔ scriptExit(-1)==255&&scriptExit(1025)==1&&scriptExit(-9223372036854775808)==0
+}
+Ж scriptEffects{
+ ტ src ε ["►()§●==0{★0;რ\"x\";0}",
+  "►()§●==0{★1;ც\"no\"║(ß);0}",
+  "►()§●==0♪ 2{★3}","f()§●==0{0}"]{
+  t←bootParse(src)
+  out←scriptEvaluate(t,bootCheck(t),║(ß))
+  ✔¬out.ok&&out.output==""&&out.error!=""
+ }
+ ✔¬scriptEvaluate(frontInvalid("broken"),checkRejected("broken"),║(ß)).ok
+ ✔¬scriptText(Ψ║(ReduceValue)reduceEmpty()).ok
+ ✔ scriptText(║(ReduceValue)).data==""
+ ✔φscriptProblem("unexpected simulated request at byte 12")"byte 12">=0&&scriptProblem("bad test")=="bad test"
+}

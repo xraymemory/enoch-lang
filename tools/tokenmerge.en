@@ -1,0 +1,128 @@
+Ђ "tokenpieces.en"
+Ђ "tokenindex.en"
+
+// A merge entry contains the start byte and the rank of merging this
+// interval with the next one. The last entry is the end sentinel. On a
+// rank tie, choose the first pair. Only two pair ranks change at a merge.
+☆ tokenLimit(){4096}
+☆ tokenNoMerge(){4294967295}
+☆ tokenEntry(pos,rank)ß{ლ(pos,4)+ლ(rank,4)}
+☆ tokenOffset(data ß,k){ყ(data,8×k,4)}
+
+○ tokenInitial(index RankIndex,text ß)ß
+ † 1<=λ(text)&&λ(text)<=tokenLimit()
+ § λ(●)==0||λ(●)==8×(λ(text)+1)
+{
+ rows←║(ß)
+ ტ ი,c ε text ¶ λ(rows)==ი{
+  rank←ი+1<λ(text)?rankFind(index,text[ი:ი+2]): -1
+  rows←Ψ(rows,tokenEntry(ი,rank))
+ }
+ data←ჯ(Ψ(rows,tokenEntry(λ(text),-1)),"")
+ λ(data)==8×(λ(text)+1)?data:""
+}
+
+○ tokenChoice(data ß)
+ † λ(data)%8==0&&24<=λ(data)&&λ(data)<=8×(tokenLimit()+1)
+ § ●== -1||0<=●&&●<λ(data)/8-2
+{
+ winner← -1
+ best←tokenNoMerge()
+ k←0
+ n←λ(data)/8
+ ტ k+2<n
+  ¶ 0<=k&&k<=n-2&& -1<=winner&&winner<k
+  ▼ n-k{
+  rank←ყ(data,8×k+4,4)
+  △ rank<best{best←rank;winner←k}
+  k←k+1
+ }
+ winner
+}
+
+○ tokenMerge(index RankIndex,text ß,cuts ß,k)ß
+ † 0<=k&&k<λ(cuts)/8-2&&λ(cuts)%8==0&&λ(cuts)<=8×(tokenLimit()+1)
+ § λ(●)==0||λ(●)==λ(cuts)-8
+{
+ a←tokenOffset(cuts,k)
+ β←tokenOffset(cuts,k+1)
+ c←tokenOffset(cuts,k+2)
+ n←λ(text)
+ △ a<0||a>=β||β>=c||c>n{→ ""}
+ before←""
+ △ k>0{
+  prior←tokenOffset(cuts,k-1)
+  △ prior<0||prior>=a{→ ""}
+  before←cuts[0:8×(k-1)]+tokenEntry(prior,rankFind(index,text[prior:c]))
+ }
+ pair← -1
+ △ k+3<λ(cuts)/8{
+  end←tokenOffset(cuts,k+3)
+  △ end<=c||end>n{→ ""}
+  pair←rankFind(index,text[a:end])
+ }
+ before+tokenEntry(a,pair)+cuts[8×(k+2):λ(cuts)]
+}
+
+○ tokenPieces(index RankIndex,text ß)ß
+ § ●==""||λ(●)%4==0&&0<λ(●)&&λ(●)<=4×λ(text)&&λ(text)<=tokenLimit()
+{
+ n←λ(text)
+ △ n<1||n>tokenLimit(){→ ""}
+ rank←rankFind(index,text)
+ △ rank>=0{→ ლ(rank,4)}
+ cuts←tokenInitial(index,text)
+ △ λ(cuts)==0{→ ""}
+ ტ λ(cuts)>16&&tokenChoice(cuts)>=0
+  ¶ 16<=λ(cuts)&&λ(cuts)<=8×(n+1)&&λ(cuts)%8==0
+  ▼ λ(cuts){
+  k←tokenChoice(cuts)
+  △ k<0{→ ""}
+  cuts←tokenMerge(index,text,cuts,k)
+  △ λ(cuts)==0{→ ""}
+ }
+ pos←0
+ out←║(ß)
+ ტ pos<n ¶ 0<=pos&&pos<=n&&λ(out)<=pos ▼ n-pos{
+  ი←λ(out)
+  △ ი+1>=λ(cuts)/8||tokenOffset(cuts,ი)!=pos{→ ""}
+  end←tokenOffset(cuts,ი+1)
+  △ end<=pos||end>n{→ ""}
+  id←rankFind(index,text[pos:end])
+  △ id<0{→ ""}
+  out←Ψ(out,ლ(id,4))
+  pos←end
+ }
+ encoded←ჯ(out,"")
+ △ λ(encoded)<=0||λ(encoded)!=4×λ(out){→ ""}
+ encoded
+}
+
+// Ordinary text only. Each scalar call frees the transient merge buffers
+// before the next piece. An oversized piece fails the whole measurement.
+○ tokenCount(index RankIndex,text ß,modern β)
+ § ●== -1||0<=●&&●<=λ(text)&&(●==0)==(λ(text)==0)
+{
+ △ ¬rankOK(index)||¬utf8Valid(text){→ -1}
+ at←0
+ total←0
+ ტ at<λ(text) ¶ 0<=at&&at<=λ(text)&&0<=total&&total<=at&&(at==0)==(total==0) ▼ λ(text)-at{
+  end←pieceEnd(text,at,modern)
+  part←tokenPieces(index,text[at:end])
+  △ λ(part)==0{→ -1}
+  total←total+λ(part)/4
+  at←end
+ }
+ total
+}
+
+Ж rankedMerges{
+ t←rankBuild("YQ== 0\nYg== 1\nYw== 2\nYWI= 3\nYmM= 4\nYWJh 5\n")
+ ✔ rankOK(t)
+ ✔ tokenCount(t,"ab",■)==1&&tokenCount(t,"abab",□)==2
+ ✔ tokenPieces(t,"abc")==ლ(3,4)+ლ(2,4)
+ ✔ tokenPieces(t,"abac")==ლ(5,4)+ლ(2,4)
+ ✔ tokenPieces(t,"bca")==ლ(4,4)+ლ(0,4)
+ ✔ tokenCount(t,"",■)==0&&tokenCount(t,"x",■)== -1
+ ✔ tokenCount(t,"\xff",□)== -1
+}

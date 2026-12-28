@@ -1,0 +1,23 @@
+Ђ "std/py/statisticsfit"
+Ђ "std/py/statisticsquantiles"
+Ђ "std/py/statisticsmode"
+
+// Integer inputs here sum to at most 10^15 in magnitude. Both conversion
+// operands are therefore exactly representable before IEEE division.
+☆ statFloating(n,d)ф{ð(d)==0.0?0.0:ð(n)/ð(d)}
+☆ statSame(x ф,y ф)β{x==y||ø(x)&&ø(y)}
+StatAverage{total,n,average ф}
+statFmean(a []ი)StatAverage
+ † 0<λ(a)&&λ(a)<=1000000&&∀(k,0,λ(a),-1000000000<=a[k]&&a[k]<=1000000000)
+ § ●.total==※(a)&&●.n==λ(a)
+ § statSame(●.average,statFloating(●.total,●.n))
+{
+ total←※(a)
+ StatAverage(total,λ(a),statFloating(total,λ(a)))
+}
+
+Ж statFloatingMeans{
+ a←Ψ(Ψ(Ψ(║(ი),10),20),60)
+ ✔ statFmean(a).average==30.0
+ ✔ statFmean(Ψ(a,1)).average==22.75
+}

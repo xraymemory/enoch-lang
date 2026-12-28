@@ -1,0 +1,62 @@
+Ђ "certarenaappend.en"
+
+// The byte read zero-extends. The corresponding store observes its low
+// eight bits. Check the same full word here, which implies byte equality.
+hvOctet(ops []Instruction,z HRBlock)HRBlock
+ § hrProgress(z,●,2)
+{
+ △ z.error!=""{→ z}
+ △¬hrAvailable(ops,z)||ops[z.pc].op!=11{→ hrFault(z,"expected copy byte read")}
+ x←ops[z.pc]
+ a←hrEqual(z,hrAddress(hrRead(z,x.β),x.imm),"heap_from")
+ a←hrAssign(a,x.a,"heap_octet")
+ △¬hrAvailable(ops,a)||ops[a.pc].op!=15{→ hrFault(z,"expected copy byte write")}
+ y←ops[a.pc]
+ a←hrEqual(a,hrAddress(hrRead(a,y.β),y.imm),"heap_to")
+ hrAdvance(hrReg(a,y.a,"heap_octet"))
+}
+
+hvCursor(z HRBlock,▷)HRBlock
+ § hrProgress(z,●,0)
+{
+ a←hrReg(z,0,hrAddress("heap_to",▷))
+ a←hrReg(a,1,hrAddress("heap_from",▷))
+ a←hrReg(a,2,hrAddress("heap_remaining",-▷))
+ hrReg(a,3,"heap_origin")
+}
+
+// At the heads of the word loop and byte loop the current source,
+// destination, remaining count and original result address are live.
+hvCopy(ops []Instruction,k)HRBlock
+ § hrGood(●)
+ §●.error!=""||●.pc==k+32
+{
+ △ k<0||k>λops-32{→ hrFault(hrStart(k),"missing byte transfer")}
+ β←ops[k+29].imm
+ △¬hrClosed(ops,k,k+32,14,β,4){→ hrFault(hrStart(k),"invalid byte transfer edge")}
+ a←hrLive(hrStart(k),"heap_origin","heap_data","heap_length","","","","","")
+ a←hrFixed(ops,a,0,14)
+ a←hrFixed(ops,a,1,0)
+ a←hrMath(ops,a,1)
+ a←hrReg(hrReg(hrReg(a,0,"heap_origin"),1,"heap_data"),2,"heap_length")
+ a←hrFixed(ops,hrReg(a,3,"heap_origin"),0,β+1)
+ a←hrLive(a,"heap_to","heap_from","heap_remaining","heap_origin","","","","")
+ a←hvCursor(hrMath(ops,a,2),0)
+ a←hrBranch(ops,a,β+2,vcTwo("bvslt","heap_remaining",certBV(8)))
+ a←hrLoad(ops,a,"heap_from",0,"heap_word")
+ a←hrStore(ops,a,"heap_to",0,"heap_word")
+ a←hrFixed(ops,hvCursor(hrMath(ops,a,6),8),34,β+1)
+ a←hrFixed(ops,a,0,β+2)
+ a←hrLive(a,"heap_to","heap_from","heap_remaining","heap_origin","","","","")
+ a←hrBranch(ops,a,β+3,certZero("heap_remaining"))
+ a←hvOctet(ops,a)
+ a←hrFixed(ops,hvCursor(hrMath(ops,a,6),1),34,β+2)
+ a←hrFixed(ops,a,0,β+3)
+ a←hrLive(a,"","","","heap_origin","","","","")
+ a←hrReg(hrMath(ops,a,1),0,"heap_origin")
+ a←hrFixed(ops,a,0,β)
+ a←hrFixed(ops,a,2,0)
+ a←hrFixed(ops,a,3,0)
+ △ a.error==""&&a.pc!=k+32{→ hrFault(a,"incomplete byte transfer")}
+ a
+}

@@ -1,0 +1,84 @@
+Ђ "std/platform/digest32"
+
+// Public digests are byte strings, most significant byte first. The
+// integer checksum APIs leave wire byte order to the packet writer.
+☆ digestSwap32(x){
+ ((x>>24)&255)|((x>>8)&0xff00)|((x<<8)&0xff0000)|((x<<24)&0xff000000)
+}
+○ digestFour(x)ß §λ●==4{ლdigestSwap32(x)4}
+○ digestEight(x)ß §λ●==8{digestFour(x>>32)+digestFour(x)}
+
+○ digestHex(raw ß)ß
+ †λraw<=4096
+ §λ●==2×λraw
+{
+ digits←"0123456789abcdef"
+ out←""
+ ტ k,c ε raw ¶λout==2×k{
+  out←out+ბdigits[c/16]+ბdigits[c%16]
+ }
+ out
+}
+
+○ adler32(data ß)ß §λ●==4{digestFour(adler32Word(data))}
+○ crc32IEEE(data ß)ß §λ●==4{digestFour(crc32IEEEWord(data))}
+○ crc32C(data ß)ß §λ●==4{digestFour(crc32CWord(data))}
+
+// CRC-64/ECMA-182 in its unreflected form.
+○ crc64ECMA(data ß)ß §λ●==8{
+ v←0
+ ტ c ε data{
+  v←v^(c<<56)
+  k←8
+  ტ k>0 ¶ 0<=k&&k<=8 ▼ k{
+   v←(v<<1)^(v<0?0x42f0e1eba9ea3693:0)
+   k←k-1
+  }
+ }
+ digestEight(v)
+}
+// Reflected ECMA polynomial with complemented ends, as in hash/crc64.
+○ crc64XZ(data ß)ß §λ●==8{
+ v← -1
+ ტ c ε data{
+  v←v^c
+  k←8
+  ტ k>0 ¶ 0<=k&&k<=8 ▼ k{
+   v←((v>>1)&9223372036854775807)^((v&1)!=0?~0x3693a86a2878f0bd:0)
+   k←k-1
+  }
+ }
+ digestEight(~v)
+}
+
+○ fnv1a32(data ß)ß §λ●==4{
+ v←2166136261
+ ტ c ε data{v←((v^c)×16777619)&4294967295}
+ digestFour(v)
+}
+○ fnv1a64(data ß)ß §λ●==8{
+ v← ~0x340d631b7bdddcda
+ ტ c ε data{v←(v^c)×1099511628211}
+ digestEight(v)
+}
+○ fnv1a128(data ß)ß §λ●==16{
+ hi←0x6c62272e07bb0142
+ lo←0x62b821756295c58d
+ ტ c ε data{
+  x←lo^c
+  first←(x&4294967295)×315
+  second←((x>>32)&4294967295)×315+(first>>32)
+  hi←hi×315+(x<<24)+(second>>32)
+  lo←x×315
+ }
+ digestEight(hi)+digestEight(lo)
+}
+
+Ж digestNumeric{
+ ✔ digestHex(digestEight(-1))=="ffffffffffffffff"
+ ✔ digestHex(crc64ECMA("123456789"))=="6c40df5f0b497347"
+ ✔ digestHex(crc64XZ("123456789"))=="995dc9bbdf1939fa"
+ ✔ digestHex(fnv1a32("hello"))=="4f9f2cab"
+ ✔ digestHex(fnv1a64("hello"))=="a430d84680aabd0b"
+ ✔ digestHex(fnv1a128("hello"))=="e3e1efd54283d94f7081314b599d31b3"
+}

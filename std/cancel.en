@@ -1,0 +1,134 @@
+// Cancellation is an explicit immutable scope tree. IDs only grow, and
+// each parent precedes its children. Time is a nondecreasing count of ms.
+CancelNode{parent,deadline,stopped,reason ß}
+CancelTree{ok β,error ß,now,nodes []CancelNode}
+CancelView{ok β,status ß,reason ß,now,deadline,origin,at}
+☆ cancelError(why ß)CancelTree{CancelTree(□,why,0,║(CancelNode))}
+☆ cancelInvalid()CancelView{CancelView(□,"invalid","",0,-1,-1,-1)}
+☆ cancelNone()CancelView{CancelView(■,"active","",0,-1,-1,-1)}
+☆ cancelTreeOK(t CancelTree)β{
+ t.ok?t.error==""&&0<=t.now&&1<=λt.nodes&&λt.nodes<=4096:
+ t.error!=""&&λt.nodes==0
+}
+☆ cancelID(t CancelTree,id)β{t.ok&&cancelTreeOK(t)&&0<=id&&id<λt.nodes}
+☆ cancelLast(t CancelTree){t.ok&&λt.nodes>0?λt.nodes-1:-1}
+☆ cancelDelayOK(now,delay)β{now>=0&& -1<=delay&&delay<=9223372036854775807-now}
+☆ cancelDeadline(now,delay){delay<0?-1:now+delay}
+☆ cancelViewOK(q CancelView)β{
+ q.ok?0<=q.now&& -1<=q.deadline&&
+ (q.status=="active"?q.reason==""&&q.origin== -1&&q.at== -1&&(q.deadline<0||q.deadline>q.now):
+  0<=q.at&&q.at<=q.now&&0<=q.origin&&1<=λq.reason&&λq.reason<=256&&
+  (q.status=="timeout"?q.at==q.deadline:q.status=="canceled"&&(q.deadline<0||q.at<q.deadline))):
+ q.status=="invalid"
+}
+☆ cancelActive(q CancelView)β{q.ok&&cancelViewOK(q)&&q.status=="active"}
+☆ cancelCode(q CancelView)ß{q.ok&&cancelViewOK(q)?q.status:"invalid"}
+
+○ cancelRoot(now,timeout)CancelTree
+ § cancelTreeOK(●)&&●.ok==cancelDelayOK(now,timeout)
+ §¬●.ok||λ●.nodes==1&&●.nodes[0].parent== -1&&●.now==now
+ §¬●.ok||●.nodes[0].deadline==cancelDeadline(now,timeout)
+{
+ △¬cancelDelayOK(now,timeout){→ cancelError("invalid root deadline")}
+ root←CancelNode(-1,cancelDeadline(now,timeout),-1,"")
+ CancelTree(■,"",now,Ψ║(CancelNode)root)
+}
+
+○ cancelChild(t CancelTree,parent,timeout)CancelTree
+ § cancelTreeOK(●)
+ §●.ok==(cancelID(t,parent)&&λt.nodes<4096&&cancelDelayOK(t.now,timeout))
+ §¬●.ok||●.now==t.now&&λ●.nodes==λt.nodes+1&&●.nodes[λt.nodes].parent==parent
+ §¬●.ok||●.nodes[λt.nodes].deadline==cancelDeadline(t.now,timeout)
+{
+ △¬cancelID(t,parent)||λt.nodes==4096||¬cancelDelayOK(t.now,timeout){→ cancelError("invalid child scope")}
+ child←CancelNode(parent,cancelDeadline(t.now,timeout),-1,"")
+ CancelTree(■,"",t.now,Ψt.nodes child)
+}
+
+○ cancelAdvance(t CancelTree,now)CancelTree
+ § cancelTreeOK(●)&&●.ok==(t.ok&&cancelTreeOK(t)&&t.now<=now)
+ §¬●.ok||●.now==now&&λ●.nodes==λt.nodes
+{
+ △¬t.ok||¬cancelTreeOK(t)||now<t.now{→ cancelError("invalid or backwards clock")}
+ CancelTree(■,"",now,t.nodes)
+}
+
+☆ cancelNodeOK(n CancelNode,id,now)β{
+ (id==0?n.parent== -1:0<=n.parent&&n.parent<id)&&n.deadline>= -1&&
+ (n.stopped== -1?n.reason=="":0<=n.stopped&&n.stopped<=now&&1<=λn.reason&&λn.reason<=256)
+}
+
+// The earliest inherited deadline competes with the first explicit stop.
+// A deadline at the same instant wins. A child can never extend its parent.
+○ cancelView(t CancelTree,id)CancelView
+ § cancelViewOK(●)
+ §¬●.ok||cancelID(t,id)&&●.now==t.now&&●.origin<=id
+ §¬●.ok||t.nodes[id].deadline<0||0<=●.deadline&&●.deadline<=t.nodes[id].deadline
+{
+ △¬cancelID(t,id){→ cancelInvalid()}
+ current←id
+ deadline← -1
+ timeoutOrigin← -1
+ stopped← -1
+ cause← -1
+ why←""
+ ტ current>=0
+  ¶ -1<=current&&current<=id&& -1<=deadline
+  ¶ deadline== -1||0<=timeoutOrigin&&timeoutOrigin<=id
+  ¶ current==id||t.nodes[id].deadline<0||0<=deadline&&deadline<=t.nodes[id].deadline
+  ¶ stopped== -1||0<=stopped&&stopped<=t.now&&0<=cause&&cause<=id&&1<=λwhy&&λwhy<=256
+  ▼ current+1{
+  scope←t.nodes[current]
+  △¬cancelNodeOK(scope,current,t.now){→ cancelInvalid()}
+  △ scope.deadline>=0&&(deadline<0||scope.deadline<deadline){
+   deadline←scope.deadline
+   timeoutOrigin←current
+  }
+  △ scope.stopped>=0&&(stopped<0||scope.stopped<stopped){
+   stopped←scope.stopped
+   why←scope.reason
+   cause←current
+  }
+  current←scope.parent
+ }
+ △ deadline>=0&&deadline<=t.now&&(stopped<0||deadline<=stopped){
+  → CancelView(■,"timeout","deadline exceeded",t.now,deadline,timeoutOrigin,deadline)
+ }
+ △ stopped>=0{→ CancelView(■,"canceled",why,t.now,deadline,cause,stopped)}
+ CancelView(■,"active","",t.now,deadline,-1,-1)
+}
+
+○ cancelStop(t CancelTree,id,reason ß)CancelTree
+ § cancelTreeOK(●)
+ §¬●.ok||cancelID(t,id)&&λ●.nodes==λt.nodes&&●.now==t.now
+ §¬●.ok||●.nodes[id].deadline==t.nodes[id].deadline&&●.nodes[id].parent==t.nodes[id].parent
+{
+ q←cancelView(t,id)
+ △¬q.ok||λreason<1||λreason>256{→ cancelError("invalid cancellation")}
+ △¬cancelActive(q){→ t}
+ old←t.nodes[id]
+ node←CancelNode(old.parent,old.deadline,t.now,reason)
+ CancelTree(■,"",t.now,Δt.nodes id node)
+}
+
+○ cancelRemaining(q CancelView)
+ § -1<=●&&●==(cancelActive(q)?q.deadline<0?-1:q.deadline-q.now:0)
+{cancelActive(q)?q.deadline<0?-1:q.deadline-q.now:0}
+
+Ж cancelTreeCases{
+ root←cancelRoot(100,50)
+ first←cancelChild(root,0,10)
+ peer←cancelChild(first,0,-1)
+ nested←cancelChild(peer,1,1000)
+ ✔ cancelView(nested,3).deadline==110&&cancelRemaining(cancelView(nested,3))==10
+ ✔ cancelView(nested,2).deadline==150&&cancelActive(cancelView(nested,0))
+ later←cancelAdvance(nested,110)
+ ✔ cancelView(later,1).status=="timeout"&&cancelView(later,3).origin==1
+ ✔ cancelActive(cancelView(later,2))&&cancelActive(cancelView(nested,1))
+ stopped←cancelStop(later,0,"shutdown")
+ ✔ cancelView(stopped,3).status=="timeout"&&cancelView(stopped,2).reason=="shutdown"
+ ✔ cancelView(cancelStop(stopped,2,"later"),2).origin==0
+ ✔¬cancelAdvance(stopped,109).ok&&¬cancelChild(stopped,99,1).ok
+ ✔ cancelRemaining(cancelNone())== -1&&¬cancelView(stopped,-1).ok
+ ✔¬cancelRoot(9223372036854775807,1).ok&&cancelRoot(9223372036854775807,-1).ok
+}

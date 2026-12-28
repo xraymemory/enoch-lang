@@ -1,0 +1,137 @@
+Ђ "std/platform/decimal"
+
+// Independent integer reference for a two-place remainder. Mode numbers
+// are local to this test and follow the order of the table below.
+○ decimalIntegerOracle(mode,negative β,magnitude)
+ † 0<=mode&&mode<=7&&0<=magnitude&&magnitude<1000
+ § magnitude/100<=●&&●<=magnitude/100+1
+{
+ q←magnitude/100
+ r←magnitude%100
+ △ r==0||mode==0{→ q}
+ △ mode==1{→ q+1}
+ △ mode==2{→ negative?q+1:q}
+ △ mode==3{→ negative?q:q+1}
+ △ mode==4{→ r>50?q+1:q}
+ △ mode==5{→ r>=50?q+1:q}
+ △ mode==6{→ r>50||r==50&&q%2==1?q+1:q}
+ q%5==0?q+1:q
+}
+
+decimalModeMatrix() § ●==0||●==1{
+ ტ mode,name ε ["ROUND_DOWN","ROUND_UP","ROUND_FLOOR","ROUND_CEILING","ROUND_HALF_DOWN","ROUND_HALF_UP","ROUND_HALF_EVEN","ROUND_05UP"]{
+  c←decimalContext(2,name)
+  ტ j,unused ε ↑(400){
+   value←(j/2)%100×10+j%2
+   negative←j>=200
+   text←(negative?"-":"")+ς(value/100)+"."+ς(value/10%10)+ς(value%10)
+   expected←decimalIntegerOracle(mode,negative,value)
+   out←¤(decimalRound(text,0,c))
+   △ ¬out.ok||out.value.digits!=ς(expected)||out.value.exponent!=0||out.value.negative!=negative||
+    decimalHas(out,decimalInexact())!=(value%100!=0){
+    ★(name);★(text);★(expected);★(decimalString(out).data)
+    → 1
+   }
+  }
+ }
+ 0
+}
+
+○ decimalSmallDivision(a,β)Θ
+ † -100000<=a&&a<=100000&&1<=β&&β<=1000
+ § validOutcome(●)&&(¬●.ok||●.data==ς(a))
+{
+ c←decimalDefault()
+ x←ς(a)
+ y←ς(β)
+ q←decimalString(decimalDivideInt(x,y,c))
+ r←decimalString(decimalRemainder(x,y,c))
+ △ ¬q.ok||¬r.ok{→ failure("invalid quotient or remainder")}
+ △ q.data!=(a<0&&a/β==0?"-0":ς(a/β)){→ failure("integer quotient")}
+ △ r.data!=(a<0&&a%β==0?"-0":ς(a%β)){→ failure("integer remainder")}
+ p←decimalString(decimalMul(x,y,c))
+ △ ¬p.ok||p.data!=ς(a×β){→ failure("integer product")}
+ recovered←decimalString(decimalDiv(p.data,y,c))
+ △ ¬recovered.ok||recovered.data!=x{→ failure("integer recovery")}
+ recovered
+}
+
+// Positive magnitudes lie in [1,9), so four significant digits have
+// exactly the same scale as thousandths. Use quotient and remainder
+// comparisons on machine integers to check nonterminating division too.
+○ decimalFractionOracle(numerator,denominator,negative β,mode ß)Θ
+ † 100<=denominator&&denominator<=997&&denominator<=numerator&&numerator<9×denominator
+ † decimalRounding(mode)
+ § validOutcome(●)&&(¬●.ok||4<=λ(●.data)&&λ(●.data)<=6)
+{
+ milli←numerator×1000/denominator
+ residue←numerator×1000%denominator
+ away←mode=="ROUND_UP"||mode=="ROUND_CEILING"&&¬negative||mode=="ROUND_FLOOR"&&negative||
+  mode=="ROUND_05UP"&&milli%5==0
+ △ mode=="ROUND_HALF_UP"||mode=="ROUND_HALF_DOWN"||mode=="ROUND_HALF_EVEN"{
+  tie←mode=="ROUND_HALF_UP"||mode=="ROUND_HALF_EVEN"&&milli%2==1
+  away←residue×2>denominator||residue×2==denominator&&tie
+ }
+ △ away&&residue!=0{milli←milli+1}
+ q←decimalDiv((negative?"-":"")+ς(numerator),ς(denominator),decimalContext(4,mode))
+ △ ¬q.ok||q.value.negative!=negative||decimalHas(q,decimalInexact())!=(residue!=0){→ failure("fraction flags")}
+ actual←decimalFixed(decimalString(q).data,3,"ROUND_DOWN")
+ △ ¬actual.ok||λ(actual.data)<4||λ(actual.data)>6{→ failure("fraction format")}
+ text←actual.data
+ start←negative?1:0
+ △ start+5!=λ(text)||text[start+1]!=46||text[start:start+1]+text[start+2:λ(text)]!=ς(milli){
+  → failure("fraction rounding")
+ }
+ actual
+}
+
+►() § ●==0||●==1{
+ △ decimalModeMatrix()!=0{→ 1}
+ ტ j,unused ε ↑(160){
+  a←(j×15231+123)%200001-100000
+  β←1+(j×93+3)%1000
+  check←¤(decimalSmallDivision(a,β))
+  △ ¬check.ok{★(check.error);★(a);★(β);→ 1}
+ }
+ ტ mode ε ["ROUND_DOWN","ROUND_UP","ROUND_FLOOR","ROUND_CEILING","ROUND_HALF_DOWN","ROUND_HALF_UP","ROUND_HALF_EVEN","ROUND_05UP"]{
+  ტ j,unused ε ↑(256){
+   den←100+(j×137+93)%898
+   num←den×(1+j%8)+(j×701+233)%den
+   fraction←¤(decimalFractionOracle(num,den,j%3==1,mode))
+   △ ¬fraction.ok{★(fraction.error);★(num);★(den);★(mode);→ 1}
+  }
+ }
+ c←decimalDefault()
+ total←decimalString(decimalFma("15.99","12","-5.25",c))
+ △ ¬total.ok||total.data!="186.63"{★("fma");→ 1}
+ ß←decimalString(decimalDiv("1","7",decimalContext(50,"ROUND_HALF_EVEN")))
+ △ ß.data!="0.14285714285714285714285714285714285714285714285714"{★("repeating decimal");★(ß.data);→ 1}
+ root←decimalString(decimalSqrt("2",decimalContext(50,"ROUND_DOWN")))
+ △ root.data!="1.4142135623730950488016887242096980785696718753769"{★("root");★(root.data);→ 1}
+ △ decimalString(decimalPowInt("-2",100,decimalContext(40,"ROUND_HALF_EVEN"))).data!="1267650600228229401496703205376"{→ 1}
+ thousand←decimalContext(4096,"ROUND_HALF_EVEN")
+ big←"1"+decimalZeros(4095)
+ rounded←decimalString(decimalSub(big,"1",thousand))
+ △ ¬rounded.ok||λ(rounded.data)!=4095||¬∀(k,0,λ(rounded.data),rounded.data[k]==57){★("wide subtraction");→ 1}
+ back←decimalString(decimalAdd(rounded.data,"1",thousand))
+ △ back.data!=big||decimalCreate(big+"0",thousand).ok{★("wide addition");→ 1}
+ △ decimalToRatio("1.25e-2").data!="1/80"||decimalString(decimalFromRatio("1/80",c)).data!="0.0125"{→ 1}
+ ★("ok: 3200 signed rounding cases, 2048 fractions, 160 integer cross-checks, 4096-digit carry, powers and roots")
+}
+
+Ж decimalPublishedExamples{
+ c←decimalDefault()
+ subtotal←decimalMul("12","15.99",c)
+ ✔ decimalString(subtotal).data=="191.88"
+ gross←decimalCalculate(subtotal.value,decimalParse("1.0825"),"*",c)
+ ✔ decimalMoney(decimalString(gross).data,2,"ROUND_HALF_EVEN",",",".").data=="207.71"
+ ✔ decimalString(decimalDiv("42.00","2",c)).data=="21.00"
+ ✔ decimalString(decimalDiv("2","3",decimalContext(5,"ROUND_HALF_EVEN"))).data=="0.66667"
+ ✔ decimalString(decimalRemainderNear("7","2",c)).data=="-1"
+ ✔ decimalString(decimalRemainderNear("5","2",c)).data=="1"
+ ✔ ¬decimalCreate("1",decimalContext(0,"ROUND_HALF_EVEN")).ok
+ ✔ ¬decimalCreate("1",decimalContext(8,"UNKNOWN")).ok
+ ✔ ¬decimalRound("1",8192,c).ok&&¬decimalFixed("1",4096,"ROUND_UP").ok
+ ✔ ¬decimalDiv("1","0",c).ok&&¬decimalDiv("0","0",c).ok
+ ✔ ¬decimalString(decimalPowInt("2",4097,c)).ok&&¬decimalString(decimalSqrt("-1",c)).ok
+}

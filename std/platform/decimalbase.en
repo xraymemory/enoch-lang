@@ -1,0 +1,156 @@
+Ђ "std/platform/bigratio"
+
+// Value = (-1)^negative * digits * 10^exponent. Trailing zeros and the
+// sign of zero are significant. An invalid value has no coefficient.
+Decimal{ok β,negative β,digits ß,exponent}
+☆ decimalDigits(d ß)β{
+ 0<λ(d)&&λ(d)<=9000&&bigDecimalDigits(d,0,λ(d))&&(λ(d)==1||d[0]!=48)
+}
+☆ decimalExponent(e)β{-65536<=e&&e<=65536}
+☆ decimalValid(x Decimal)β{
+ x.ok&&decimalDigits(x.digits)&&decimalExponent(x.exponent)
+}
+☆ decimalSane(x Decimal)β{
+ x.ok?decimalValid(x):¬x.negative&&x.digits==""&&x.exponent==0
+}
+☆ decimalBad()Decimal{Decimal(□,□,"",0)}
+☆ decimalZero(negative β,e)Decimal{Decimal(■,negative,"0",e)}
+☆ decimalSign(negative β)ß{negative?"-":""}
+☆ decimalNegate(x Decimal)Decimal{x.ok?Decimal(■,¬x.negative,x.digits,x.exponent):decimalBad()}
+☆ decimalMagnitude(x Decimal)Decimal{x.ok?Decimal(■,□,x.digits,x.exponent):decimalBad()}
+☆ decimalAdjusted(x Decimal){x.exponent+λ(x.digits)-1}
+☆ decimalSameQuantum(x Decimal,y Decimal)β{x.ok&&y.ok&&x.exponent==y.exponent}
+
+○ decimalCoefficient(d ß)ß
+ † 1<=λ(d)&&λ(d)<=9000&&bigDecimalDigits(d,0,λ(d))
+ § decimalDigits(●)&&λ(●)<=λ(d)
+ § ●==d[λ(d)-λ(●):λ(d)]&&∀(ი,0,λ(d)-λ(●),d[ი]==48)
+{
+ j←0
+ ტ j<λ(d)-1&&d[j]==48
+  ¶ 0<=j&&j<λ(d)&&∀(ი,0,j,d[ი]==48)
+  ▼ λ(d)-j{j←j+1}
+ d[j:λ(d)]
+}
+
+○ decimalParse(text ß)Decimal
+ § decimalSane(●)
+ § ¬●.ok||1<=λ(text)&&λ(text)<=4096&&●.negative==(text[0]==45)
+ § ¬●.ok||λ(●.digits)<=λ(text)&& -8192<=●.exponent&&●.exponent<=4096
+{
+ n←λ(text)
+ △ n==0||n>4096{→ decimalBad()}
+ end←φ(text,"e")
+ △ end<0{end←φ(text,"E")}
+ e←0
+ △ end>=0{
+  e←bigExponent(text[end+1:n])
+  △ e>4096{→ decimalBad()}
+ }▽{end←n}
+ start←bigStart(text)
+ △ start>=end{→ decimalBad()}
+ body←text[start:end]
+ dot←φ(body,".")
+ d←body
+ △ dot>=0{
+  d←body[0:dot]+body[dot+1:λ(body)]
+  e←e-(λ(body)-dot-1)
+ }
+ △ λ(d)==0||¬bigDecimalDigits(d,0,λ(d)){→ decimalBad()}
+ Decimal(■,text[0]==45,decimalCoefficient(d),e)
+}
+
+// Remove only coefficient zeros that fit within the preferred exponent.
+// Exact division uses this to preserve the operand-derived quantum.
+○ decimalTrim(x Decimal,limit)Decimal
+ † decimalValid(x)&&decimalExponent(limit)
+ § decimalValid(●)&&●.negative==x.negative
+ § ●.exponent>=x.exponent&&●.exponent<=(limit>x.exponent?limit:x.exponent)
+ § decimalAdjusted(●)==decimalAdjusted(x)&&●.digits==x.digits[0:λ(●.digits)]
+ § ∀(k,λ(●.digits),λ(x.digits),x.digits[k]==48)
+ § λ(●.digits)==1||●.exponent>=limit||●.digits[λ(●.digits)-1]!=48
+{
+ n←λ(x.digits)
+ end←n
+ ტ end>1&&x.exponent+n-end<limit&&x.digits[end-1]==48
+  ¶ 1<=end&&end<=n&&(end==n||x.exponent+n-end<=limit)
+  ¶ ∀(k,end,n,x.digits[k]==48)
+  ▼ end{end←end-1}
+ Decimal(■,x.negative,x.digits[0:end],x.exponent+n-end)
+}
+
+○ decimalNormalize(x Decimal)Decimal
+ † decimalSane(x)
+ § decimalSane(●)&&●.ok==x.ok&&●.negative==x.negative
+ § ¬x.ok||x.digits=="0"||decimalAdjusted(●)==decimalAdjusted(x)
+ § x.digits!="0"||●.digits=="0"&&●.exponent==0
+{
+ △ ¬x.ok{→ decimalBad()}
+ △ x.digits=="0"{→ decimalZero(x.negative,0)}
+ decimalTrim(x,65536)
+}
+
+// Compare normalized significands padded with implicit zeros on the right.
+☆ decimalAt(d ß,index){0<=index&&index<λ(d)?d[index]:48}
+○ decimalDigitsCompare(a ß,β ß)
+ † decimalDigits(a)&&decimalDigits(β)
+ § -1<=●&&●<=1
+ § ●!=0||∀(ი,0,λ(a)>λ(β)?λ(a):λ(β),decimalAt(a,ი)==decimalAt(β,ი))
+ § ●==0||Э(ი,0,λ(a)>λ(β)?λ(a):λ(β),
+  (●<0?decimalAt(a,ი)<decimalAt(β,ი):decimalAt(a,ი)>decimalAt(β,ი))&&
+  ∀(k,0,ი,decimalAt(a,k)==decimalAt(β,k)))
+{
+ n←λ(a)>λ(β)?λ(a):λ(β)
+ ტ j,unused ε ↑(n) ¶ ∀(k,0,j,decimalAt(a,k)==decimalAt(β,k)){
+  x←decimalAt(a,j)
+  y←decimalAt(β,j)
+  △ x!=y{→ x<y?-1:1}
+ }
+ 0
+}
+
+○ decimalOrder(x Decimal,y Decimal)
+ † decimalValid(x)&&decimalValid(y)
+ § -1<=●&&●<=1
+ § x.digits!="0"||y.digits!="0"||●==0
+ § x.negative==y.negative||x.digits=="0"&&y.digits=="0"||●==(x.negative?-1:1)
+{
+ △ x.digits=="0"&&y.digits=="0"{→ 0}
+ △ x.negative!=y.negative{→ x.negative?-1:1}
+ sign←x.negative?-1:1
+ △ x.digits=="0"{→ -sign}
+ △ y.digits=="0"{→ sign}
+ a←decimalAdjusted(x)
+ β←decimalAdjusted(y)
+ △ a!=β{→ a<β?-sign:sign}
+ sign×decimalDigitsCompare(x.digits,y.digits)
+}
+
+○ decimalCompare(a ß,β ß)Θ
+ § bigOrdering(●)
+ § ¬●.ok||1<=λ(a)&&λ(a)<=4096&&1<=λ(β)&&λ(β)<=4096
+{
+ x←decimalParse(a)
+ y←decimalParse(β)
+ △ ¬x.ok||¬y.ok{→ failure("invalid decimal")}
+ success(bigOrderText(decimalOrder(x,y)))
+}
+
+Ж decimalLiteralCases{
+ x←decimalParse("-0012.300E+4")
+ ✔ decimalValid(x)&&x.negative&&x.digits=="12300"&&x.exponent==1
+ reduced←decimalNormalize(x)
+ ✔ reduced.digits=="123"&&reduced.exponent==3
+ ✔ decimalParse("-.00").negative&&decimalParse("-.00").exponent== -2
+ ✔ decimalNormalize(decimalParse("-0.00")).negative&&decimalNormalize(decimalParse("0.0")).exponent==0
+ ✔ decimalParse("+1.").digits=="1"&&decimalParse(".5").exponent== -1
+ ✔ decimalSameQuantum(decimalParse("1e-2"),decimalParse("1.00"))
+ ტ bad ε ["","1..2","1.2.3","NaN","Inf"," ",".e5","1e","1e1e1","1E+","1e4097","--1","1_0","1/3"]{
+  ✔ ¬decimalParse(bad).ok
+ }
+ ✔ decimalCompare("-0.0","0e3").data=="0"&&decimalCompare("1.000","01").data=="0"
+ ✔ decimalCompare("-1.1","-1.001").data=="-1"&&decimalCompare(".0999",".1").data=="-1"
+ ✔ decimalCompare("1.001","1").data=="1"&&decimalCompare("-4","-99").data=="1"
+ ✔ decimalCompare("-1","0").data=="-1"&&decimalCompare("0","-1").data=="1"
+ ✔ decimalCompare("1e4096","1e-4096").data=="1"&&¬decimalCompare("1","").ok
+}

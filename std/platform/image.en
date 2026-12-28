@@ -1,0 +1,64 @@
+Ђ "std/platform/imagepng"
+Ђ "std/platform/imagegif"
+Ђ "std/platform/imagebmp"
+Ђ "std/platform/imagejpeg"
+Ђ "std/platform/imagecolor"
+Ђ "std/py/imageppm"
+
+// Byte-oriented public surface. File paths and network transports remain
+// explicit choices of the caller.
+○ ppmDecode(raw ß)Image
+ § imageResult(●)&&(¬●.ok||λraw<=33554432)
+{
+ △λraw>33554432{→ imageError("PPM size limit")}
+ img←imagePPMRead(raw)
+ △¬img.ok{→ imageError("invalid or unsupported PPM")}
+ imageFromRGB(img.width,img.height,img.pixels)
+}
+
+○ ppmEncode(img Image)Θ
+ § imageBytesResult(●)&&(¬●.ok||imageReady(img))
+{
+ channels←imageRGBBytes(img)
+ △¬channels.ok{→ failure(channels.error)}
+ w←img.width
+ h←img.height
+ raw←channels.data
+ △¬imageRGBSize(w,h)||λraw!=3×w×h||λraw>33554368{→ failure("PPM dimensions or size limit")}
+ data←imagePPMWrite(w,h,raw)
+ △λdata==0||λdata>33554432{→ failure("PPM output size limit")}
+ success(data)
+}
+
+○ imageDecode(raw ß)Image
+ § imageResult(●)
+ §¬●.ok||2<=λraw&&λraw<=33554432
+{
+ △λraw<2||λraw>33554432{→ imageError("image input outside size bounds")}
+ △აraw pngMagic(){→ pngDecode(raw)}
+ △აraw"BM"{→ bmpDecode(raw)}
+ △აraw"GIF87a"||აraw"GIF89a"{→ gifDecode(raw)}
+ △ raw[0]==255&&raw[1]==216{→ jpegDecode(raw)}
+ △აraw"P6"||აraw"P3"{→ ppmDecode(raw)}
+ imageError("unknown image format")
+}
+
+○ imageEncode(img Image,format ß)Θ
+ § imageBytesResult(●)&&(¬●.ok||imageReady(img))
+{
+ △¬imageReady(img){→ failure("invalid source raster")}
+ △ format=="png"{→ pngEncode(img)}
+ △ format=="gif"{→ gifEncode(img)}
+ △ format=="bmp"{→ bmpEncode(img)}
+ △ format=="bmp24"{→ bmpEncode24(img)}
+ △ format=="jpeg"||format=="jpg"{→ jpegEncode(img,90)}
+ △ format=="ppm"{→ ppmEncode(img)}
+ failure("unsupported output image format")
+}
+
+Ж imageFormats{
+ ✔¬imageDecode("").ok&&¬imageDecode("unknown").ok&&¬imageDecode("P6").ok
+ img←imageFromRGB(2,1,"abcxyz")
+ ✔¬imageEncode(img,"invalid").ok&&¬imageEncode(imageError("empty"),"png").ok
+ ✔ imageDecode(imageEncode(img,"ppm").data).pixels==img.pixels
+}

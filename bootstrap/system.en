@@ -1,0 +1,85 @@
+Ђ "sysasm.en"
+Ђ "syscode.en"
+
+// Raw bytes addressed by data instructions. The two fatal diagnostics are at
+// offsets 0 and 30, the line break at 58, and the server messages at 59, 88,
+// 90 and 100. The NUL-terminated solver argv and search paths start at 134.
+sysRaw()ß § λ(●)==218{
+ "enoch: native arena exhausted\n"+"enoch: runtime check failed\n"+
+ "\n"+"enoch listening on 127.0.0.1:"+" ("+" workers)\n"+
+ "enoch: could not start TCP server\n"+
+ "z3\x00-in\x00-smt2\x00-memory:512\x00"+
+ "/opt/homebrew/bin/z3\x00/usr/local/bin/z3\x00/usr/bin/z3\x00/bin/z3\x00"
+}
+
+// Build the data and its descriptor initialization together. CTX+40 points
+// at the first {length, address, owner} triple. CTX+48 saves the heap mark
+// immediately after this table, before any program literals are installed.
+SysPool{data ß,init ß}
+sysLiterals(t ß)SysPool
+ † asmTarget(t)
+ § λ(●.data)<=65536&&λ(●.init)<=65536
+{
+ values←["","true","false","cannot open input","write failed",
+  t=="linux-amd64"?"amd64":"arm64",t=="darwin-arm64"?"darwin":"linux",
+  "nan","inf","-inf","0","-0","read failed or input exceeds 32 MiB",
+  ".enoch.tmp","cannot save output","/tmp/enoch-smt-",".in",".out",
+  "Z3 failed, check the solver installation and proof script",t]
+ △ λ(values)×24>arenaRootSize()-arenaHeaderSize(){→ SysPool("","")}
+ raw←sysRaw()
+ bytes←Ψ(║(ß),raw)
+ code←Ψ(║(ß),"label literals; load r0 ctx 0; store r0 ctx 40; imm r2 0;")
+ offset←λ(raw)
+ ტ ი,text ε values ¶ λ(bytes)==ი+1&&λ(code)==ი+1{
+  △ λ(text)>65535{→ SysPool("","")}
+  bytes←Ψ(bytes,text+"\x00")
+  slot←24×ი
+  code←Ψ(code,"imm r1 "+ς(λ(text))+"; store r1 r0 "+ς(slot)+"; data r1 "+ς(offset)+
+   "; store r1 r0 "+ς(slot+8)+"; store r2 r0 "+ς(slot+16)+";")
+  offset←offset+λ(text)+1
+ }
+ code←Ψ(code,"imm r7 "+ς(24×λ(values))+"; add r0 r0 r7; store r0 ctx 0; store r0 ctx 48; ret;")
+ data←ჯ(bytes,"")
+ init←ჯ(code,"")
+ △ λ(data)>65536||λ(init)>65536||λ(data)!=offset{→ SysPool("","")}
+ SysPool(data,init)
+}
+
+systemData(t ß)ß
+ § λ(●)<=65536
+ § asmTarget(t)||●==""
+{asmTarget(t)?sysLiterals(t).data:""}
+
+systemSelected(t ß,extended β)[]Instruction
+ § ∀(k,0,λ(●),asmKernel(t,●[k]))
+ § asmTarget(t)||λ(●)==0
+{
+ △ ¬asmTarget(t){→ ║(Instruction)}
+ entry←sysEntry(t)
+ actors←t=="linux-amd64"?sysActorX86():sysActorArm(t)
+ common←sysCommon(t)
+ pool←sysLiterals(t)
+ △ λ(entry)==0||λ(actors)==0||λ(common)==0||λ(pool.init)==0{→ ║(Instruction)}
+ extra←extended?sysOperating(t):""
+ △ extended&&λ(extra)==0{→ ║(Instruction)}
+ sysAssemble(t,entry+actors+common+extra+pool.init)
+}
+
+systemProgram(t ß)[]Instruction
+ § ∀(k,0,λ(●),asmKernel(t,●[k]))
+ § asmTarget(t)||λ(●)==0
+{systemSelected(t,□)}
+
+Ж runtimeLayout{
+ ✔ λ(systemProgram("unsupported"))==0&&systemData("unsupported")==""
+ ✔ systemCallLabel("actorLane")==5&&systemCallLabel("write")==58
+ ✔ systemCallLabel("start")== -1&&systemCallLabel("missing")== -1
+ ტ t ε ["darwin-arm64","linux-arm64","linux-amd64"]{
+  data←systemData(t)
+  ✔ λ(data)==(t=="darwin-arm64"?454:452)
+  ✔ data[134:137]=="z3\x00"&&data[218:224]=="\x00true\x00"&&ჰ(data,t+"\x00")
+  boot←sysEntry(t)
+  ✔ ა(boot,"mov r6 sp; enter 128; mov ctx sp;")
+  ✔ φ(boot,"call literals; call start; syscall exit;")>=0
+ }
+}

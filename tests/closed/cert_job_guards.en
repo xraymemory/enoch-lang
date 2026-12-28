@@ -1,0 +1,113 @@
+Ж tcTaskMarkersAndSpills{
+ t←bootParse("○ one(x)§●==x{x}○ wrap(x)§●==x{j←◇ one(x);◆ j}")
+ c←bootCheck(t)
+ id←checkGlobal(t,"wrap")
+ ✔ c.ok
+ f←t.nodes[id]
+ body←checkChild(t,f,3)
+ launch←checkArg(checkChild(t,body,0),1)
+ finish←checkArg(checkChild(t,body,1),0)
+ ✔ ¬caSlots(t,-1)&&¬caSlots(t,λ(t.nodes))&&¬caSlots(t,0)
+ ✔ cjPrivate(t,certLabelFor(launch))&&cjPrivate(t,certLabelFor(finish))
+ ✔ ¬cjPrivate(t,-1)&&¬cjPrivate(t,certLabelFor(λ(t.nodes)))&&¬cjPrivate(t,certLabelFor(id))
+ ✔ cjInFlags(cbLoad(1,9,8),1)&&¬cjInFlags(cbLoad(1,9,16),1)&&¬cjInFlags(cbLoad(1,9,0),1)
+ ✔ ¬cjInFlags(cbLoad(1,8,8),1)&&¬cjInFlags(cbConst(1,8),1)
+ ops←Ψ(Ψ(Ψ(Ψ(║(Instruction),cbLoad(6,9,0)),cbLoad(0,6,16)),cbStore(0,9,8)),cbSymbol(4))
+ ✔ cjLocal(ops,1,□,■)==0&&cjLocal(ops,2,■,□)==1
+ ✔ cjLocal(ops,0,□,□)== -1&&cjLocal(ops,1,■,■)== -1
+ ✔ cjLocal(Δ(ops,0,cbStore(6,9,0)),1,□,■)== -1
+ ტ off ε [0,8,17,65552]{✔ cjLocal(Δ(ops,1,cbLoad(0,6,off)),1,□,■)== -1}
+ labels←║(AsmSymbol)
+ index←║(ი)
+ blank←Я([cbConst(2,0);6])
+ ✔ cjGuard(t,blank,labels,index,0,5,1)
+ ტ n ε [0,4097]{✔ ¬cjGuard(t,blank,labels,index,0,5,n)}
+ ✔ ¬cjGuard(t,blank,labels,index,-1,5,1)&&¬cjGuard(t,blank,labels,index,3,3,1)
+ ✔ ¬cjGuard(t,blank,labels,index,0,6,1)
+ ტ x ε [cbStore(2,9,8),cxCall(certLabelFor(launch)),cbJumpTo(34,0,cjBase(launch)),
+  cbALU(5,0,9,0),cbALU(5,1,9,0),cbSymbol(cjBase(launch))]{
+  ✔ ¬cjGuard(t,Δ(blank,1,x),labels,index,0,5,1)
+ }
+ address←Δ(blank,1,cbALU(5,1,9,0))
+ ✔ ¬cjGuard(t,Δ(address,2,cbConst(7,8)),labels,index,0,5,1)
+ ✔ cjGuard(t,Δ(address,2,cbConst(7,16)),labels,index,0,5,1)
+ labels←Ψ(labels,AsmSymbol(cjBase(launch)+1,4))
+ marked←Δ(Δ(blank,1,cbSymbol(cjBase(launch))),4,cbSymbol(cjBase(launch)+1))
+ ✔ cjGuard(t,marked,labels,frontOne(4),0,5,1)
+ ✔ ¬cjGuard(t,marked,labels,frontOne(5),0,5,1)
+ ✔ ¬cjGuard(t,Δ(marked,2,cbSymbol(cjBase(launch))),labels,frontOne(4),0,5,1)
+ st←certStart(║(ß))
+ ✔ cjRun(t,st,marked,labels,frontOne(4),1,5).state.error=="missing task boundary"
+ ტ pc ε [-1,0,5]{✔ cjRun(t,st,marked,labels,frontOne(4),pc,5).state.error=="invalid task marker"}
+ ✔ cjRun(t,st,marked,labels,frontOne(4),1,6).state.error=="invalid task marker"
+ ტ pc ε [-1,5]{
+  ✔ ¬cjInline(ops,pc,1,2,3)&&¬cjFree(ops,pc,"linux-arm64")
+  ✔ ¬cjParallel(ops,pc,"linux-arm64",0,0,0,0,0)&&¬cjWait(ops,pc,"linux-arm64",0,0,0)
+ }
+ ✔ ¬cjFree(blank,0,"other")&&¬cjWait(Я([cbSymbol(0);14]),0,"other",0,0,0)
+ ✔ ¬cjParallel(Я([cbSymbol(0);71]),0,"other",0,0,0,0,0)
+}
+
+Ж tcMalformedTaskCalls{
+ t←bootParse("○ work(x)§●==x{x}○ wrap(x)§●==x{p←◇ work(x);◆ p}")
+ c←bootCheck(t)
+ ✔ c.ok
+ id←checkGlobal(t,"wrap")
+ task←checkGlobal(t,"work")
+ f←t.nodes[id]
+ st←certStart(║(ß))
+ st.sourceSlots←c.bindings
+ st.annotations←c.types
+ st.taskSlots←c.slots[id]
+ st.nativeWords←10
+ st.words←ძ(42,║(ი),║(ß),"x")
+ arch←"linux-arm64"
+ prefix←Я([cbConst(5,0);34])
+ prefix←Δ(prefix,33,Instruction(39,0,0,0,93))
+ code←irFunction(t,c,id,║(ი),frontOne(-2),IR(prefix,""),arch)
+ ops←code.ops
+ ✔ code.error==""&&cjPlatform(ops)==arch
+ body←checkChild(t,f,3)
+ launch←checkArg(checkChild(t,body,0),1)
+ joinID←checkArg(checkChild(t,body,1),0)
+ first←cbTarget(ops,cjBase(launch))
+ last←cbTarget(ops,cjBase(launch)+1)
+ join←cbTarget(ops,cjBase(joinID)+2)
+ exit←cbTarget(ops,cjBase(joinID)+3)
+ slot←cjLocal(ops,last+1,■,□)
+ ✔ last==first+72&&exit==join+15&&slot>=0
+ z←cjReadLaunch(t,st,ops,first,last,launch,arch)
+ ✔ z.error==""&&certWord(z.value).layout==cjHandle("i",slot)
+ ✔ cjReadJoin(t,z,ops,ჯ,exit,joinID,arch).error==""
+ ✔ cjReadLaunch(t,certPath(st,"false"),ops,first,last,launch,arch).value==certBV(0)
+ ✔ cjReadJoin(t,certPath(st,"false"),ops,ჯ,exit,joinID,arch).value==certBV(0)
+ ტ pc ε [-1,λ(ops),first+1]{✔ cjReadLaunch(t,st,ops,pc,last,launch,arch).error=="invalid task launch extent"}
+ ტ pc ε [0,λ(ops),join+1]{✔ cjReadJoin(t,z,ops,pc,exit,joinID,arch).error=="invalid task join extent"}
+ ✔ cjReadLaunch(t,st,ops,first,last,id,arch).error=="invalid task launch extent"
+ ✔ cjReadJoin(t,z,ops,ჯ,exit,id,arch).error=="invalid task join extent"
+ bad←st
+ bad.annotations←║(ß)
+ ✔ cjReadLaunch(t,bad,ops,first,last,launch,arch).error=="invalid task launch extent"
+ ✔ cjReadJoin(t,bad,ops,ჯ,exit,joinID,arch).error=="invalid task join extent"
+ ✔ cjReadLaunch(t,st,ops[0:last],first,last,launch,arch).error=="invalid task launch extent"
+ ✔ cjReadJoin(t,z,ops[0:exit],ჯ,exit,joinID,arch).error=="invalid task join extent"
+ ✔ cjReadJoin(t,certStart(║(ß)),ops,ჯ,exit,joinID,arch).error=="invalid task join extent"
+ ტ addr ε [1,certLabelFor(λ(t.nodes)),certLabelFor(task)+1]{
+  damaged←Δ(ops,first+45,cxCall(addr))
+  ✔ cjReadLaunch(t,st,damaged,first,last,launch,arch).error=="invalid task frame or target"
+ }
+ ✔ cjReadLaunch(t,st,Δ(ops,first+43,cbConst(7,1)),first,last,launch,arch).error=="invalid task frame or target"
+ ✔ cjReadLaunch(t,st,Δ(ops,first+1,cbConst(1,1)),first,last,launch,arch).error=="invalid child process launch"
+ ტ off ε [-1,8×st.taskSlots]{
+  ✔ cjReadJoin(t,z,Δ(ops,join-1,cbLoad(0,9,off)),ჯ,exit,joinID,arch).error=="invalid task result slot"
+ }
+ ✔ cjReadJoin(t,z,Δ(ops,join+1,cbConst(7,42)),ჯ,exit,joinID,arch).error=="invalid task wait or release"
+ ✔ cjReadJoin(t,z,Δ(ops,join+3,cbConst(7,1)),ჯ,exit,joinID,arch).error=="invalid task wait or release"
+ ტ k ε [first,join]{
+  labels←Ψ(║(AsmSymbol),AsmSymbol(ops[k].imm+1,0))
+  stop←λ(ops)-1
+  ✔ cjRun(t,st,ops,labels,frontOne(k),k,stop).state.error=="missing task boundary"
+  ✔ cjRun(t,st,ops,labels,frontOne(stop),k,stop).state.error=="missing task boundary"
+  ✔ cjRun(t,st,ops,labels,frontOne(k+1),k,stop).state.error=="missing task boundary"
+ }
+}

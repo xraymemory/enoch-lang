@@ -1,0 +1,71 @@
+Ђ "std/platform/io"
+Ђ "std/platform/os"
+
+☆ processRequest(self ß,runner ß,mode ß)[]ß{
+ runner==""?Ψ(Ψ(║(ß),self),mode):Ψ(Ψ(Ψ(║(ß),runner),self),mode)
+}
+
+platformChild(mode ß)
+ § 0<=●&&●<=3
+{
+ △ mode=="--fail"{→ 3}
+ △ mode=="--pause"{…(30000);→ 3}
+ △ mode=="--stderr"{
+  △ ¬writeStderr("diagnostic\n").ok{→ 3}
+  → ★("answer")
+ }
+ △ mode=="--line"{
+  row←readLine()
+  △ ¬row.ok{→ 3}
+  → ★(row.data)
+ }
+ △ mode=="--input"{
+  input←readStdin()
+  △ ¬input.ok{→ 3}
+  ★(input.data)
+  → 0
+ }
+ 2
+}
+
+platformCheck(self ß,runner ß)
+ § 0<=●&&●<=19
+{
+ data←"raw\x00bytes\xff\nline2"
+ input←processRequest(self,runner,"--input")
+ a←runProcess(input,data,5000)
+ △ ¬a.ok||a.data!=data+"\n"{★(a.error);→ 1}
+ △ λ(input)<2{→ 2}
+ β←ћ(input[0],input[1:λ(input)],data,5000)
+ △ ¬β.ok||β.data!=a.data{→ 3}
+ c←runProcess(processRequest(self,runner,"--line"),data,5000)
+ △ ¬c.ok||c.data!="raw\x00bytes\xff\n\n"{→ 4}
+ err←runProcess(processRequest(self,runner,"--stderr"),"",5000)
+ △ ¬err.ok||err.data!="diagnostic\nanswer\n"{→ 5}
+ cmd←processRequest(self,runner,"--stderr")
+ △ λ(cmd)<2{→ 17}
+ reply←ћ(cmd[0],cmd[1:λ(cmd)],"",5000,□)
+ △ ¬reply.ok||reply.data!="answer\n"{→ 18}
+ △ ც(cmd[0],cmd[1:λ(cmd)],"",5000,■).data!=err.data{→ 19}
+ △ runProcess(processRequest(self,runner,"--fail"),"",5000).ok{→ 6}
+ △ runProcess(input,"",0).ok||runProcess(input,"",600001).ok{→ 7}
+ △ runProcess(Ψ(input,"oops\x00bad"),"",5000).ok{→ 8}
+ bad←runProcess(processRequest(self,runner,"--pause"),"",40)
+ △ bad.ok||bad.error!="capture timed out"{★(bad.error);→ 9}
+ again←runProcess(input,"ok",5000)
+ △ ¬again.ok||again.data!="ok\n"{→ 10}
+ △ ¬cpuCount().ok||¬hostName().ok{→ 11}
+ △ ¬executablePath().ok||¬processId().ok||¬parentProcessId().ok{→ 12}
+ △ environment("MISSING").ok||environment("X=").ok{→ 13}
+ △ expandEnv("v=$X/${Y}/$NONE").data!="v←41/42/"{→ 14}
+ △ ¬cacheDir().ok||¬configDir().ok||¬homeDir().ok||¬osTempDir().ok{→ 15}
+ △ ¬which(self).ok{→ 16}
+ 0
+}
+
+►() § 0<=●&&●<=3{
+ △ ა(გ(1),"--"){→ platformChild(გ(1))}
+ status←platformCheck(გ(1),გ(2))
+ △ status!=0{★(status);→ 1}
+ ★("ok explicit argv, binary stdin, line input, stderr, timeout, recovery and process metadata")
+}

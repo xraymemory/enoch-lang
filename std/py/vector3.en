@@ -1,0 +1,97 @@
+Ђ "std/real"
+
+Vec3{x ф,y ф,z ф}
+Vec3Result{ok β,value Vec3}
+
+☆ v3Input(a Vec3)β{-1e100<=a.x&&a.x<=1e100&&-1e100<=a.y&&a.y<=1e100&&-1e100<=a.z&&a.z<=1e100}
+
+☆ v3Plus(a Vec3,β Vec3)Vec3{Vec3(a.x+β.x,a.y+β.y,a.z+β.z)}
+
+☆ v3Minus(a Vec3,β Vec3)Vec3{Vec3(a.x-β.x,a.y-β.y,a.z-β.z)}
+
+☆ v3Times(a Vec3,ß ф)Vec3{Vec3(a.x×ß,a.y×ß,a.z×ß)}
+
+☆ v3DotAt(a Vec3,β Vec3)ф{a.x×β.x+a.y×β.y+a.z×β.z}
+
+☆ v3CrossAt(a Vec3,β Vec3)Vec3{Vec3(a.y×β.z-a.z×β.y,a.z×β.x-a.x×β.z,a.x×β.y-a.y×β.x)}
+
+☆ v3NormAt(a Vec3)ф{hypot(hypot(a.x,a.y),a.z)}
+
+☆ v3Divide(a Vec3,d ф)Vec3{
+ d==0.0||¬Фd?Vec3(0.0,0.0,0.0):Vec3(a.x/d,a.y/d,a.z/d)
+}
+
+☆ v3Interpolate(a Vec3,β Vec3,t ф)Vec3{
+ v3Plus(a,v3Times(v3Minus(β,a),t))
+}
+
+v3Add(a Vec3,β Vec3)Vec3
+ † v3Input(a)&&v3Input(β)
+ §≈●.x v3Plus(a,β).x
+ §≈●.y v3Plus(a,β).y
+ §≈●.z v3Plus(a,β).z
+{v3Plus(a,β)}
+
+v3Sub(a Vec3,β Vec3)Vec3
+ † v3Input(a)&&v3Input(β)
+ §≈●.x v3Minus(a,β).x
+ §≈●.y v3Minus(a,β).y
+ §≈●.z v3Minus(a,β).z
+{v3Minus(a,β)}
+
+v3Scale(a Vec3,ß ф)Vec3
+ † v3Input(a)&&-1e100<=ß&&ß<=1e100
+ §≈●.x v3Times(a,ß).x
+ §≈●.y v3Times(a,ß).y
+ §≈●.z v3Times(a,ß).z
+{v3Times(a,ß)}
+
+v3Dot(a Vec3,β Vec3)ф
+ † v3Input(a)&&v3Input(β)
+ §≈●v3DotAt(a,β)
+{v3DotAt(a,β)}
+
+v3Cross(a Vec3,β Vec3)Vec3
+ † v3Input(a)&&v3Input(β)
+ §≈●.x v3CrossAt(a,β).x
+ §≈●.y v3CrossAt(a,β).y
+ §≈●.z v3CrossAt(a,β).z
+{v3CrossAt(a,β)}
+
+v3Norm(a Vec3)ф
+ † v3Input(a)
+ §≈●v3NormAt(a)
+{v3NormAt(a)}
+
+v3Distance(a Vec3,β Vec3)ф
+ † v3Input(a)&&v3Input(β)
+ §≈●v3NormAt(v3Minus(a,β))
+{v3NormAt(v3Minus(a,β))}
+
+v3Lerp(a Vec3,β Vec3,t ф)Vec3
+ † v3Input(a)&&v3Input(β)&&0.0<=t&&t<=1.0
+ §≈●.x v3Interpolate(a,β,t).x
+ §≈●.y v3Interpolate(a,β,t).y
+ §≈●.z v3Interpolate(a,β,t).z
+{v3Interpolate(a,β,t)}
+
+v3Unit(a Vec3)Vec3Result
+ † v3Input(a)
+ §●.ok==(v3NormAt(a)!=0.0&&Фv3NormAt(a))
+ §≈●.value.x v3Divide(a,v3NormAt(a)).x
+ §≈●.value.y v3Divide(a,v3NormAt(a)).y
+ §≈●.value.z v3Divide(a,v3NormAt(a)).z
+{
+ d←v3NormAt(a)
+ Vec3Result(d!=0.0&&Фd,v3Divide(a,d))
+}
+
+Ж vectorsThree{
+ a←Vec3(1.0,0.0,0.0)
+ β←Vec3(0.0,1.0,0.0)
+ c←v3Cross(a,β)
+ ✔ c.x==0.0&&c.y==0.0&&c.z==1.0
+ ✔ v3Dot(a,β)==0.0
+ ✔ v3Norm(Vec3(2.0,3.0,6.0))==7.0
+ ✔ v3Scale(v3Add(a,β),2.0).x==2.0
+}

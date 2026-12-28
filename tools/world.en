@@ -1,0 +1,489 @@
+// Drive the unmodified, verified compiler tree against explicit OS replies.
+// Each scenario must consume its entire tape and match the expected result.
+// The resulting bitmap is separate from real native and closed-test traces.
+Ђ "../bootstrap/load.en"
+Ђ "../bootstrap/stream.en"
+Ђ "../bootstrap/eval.en"
+Ђ "../bootstrap/replparse.en"
+Ђ "../bootstrap/run.en"
+Ђ "../bootstrap/image.en"
+Ђ "coverage_external.en"
+Ђ "coverage_world.en"
+Ђ "coverage_refusals.en"
+Ђ "coverage_assets.en"
+
+WorldCase{args []ß,tape []WorldCall,status,prefix ß}
+WorldRun{ok β,hits []ი,error ß}
+☆ worldArgs(a ß,β ß)[]ß{Ψ(Ψ(║(ß),a),β)}
+☆ worldOne(a ß)[]ß{Ψ(║(ß),a)}
+☆ worldOK(text ß)Θ{Θ(■,text,"")}
+☆ worldError(reason ß)Θ{Θ(□,"",reason)}
+☆ worldRead(path ß,data ß)WorldCall{WorldCall("read",path,worldOK(data))}
+☆ worldMissing(path ß)WorldCall{WorldCall("read",path,worldError("no such file"))}
+☆ worldOneCall(r WorldCall)[]WorldCall{Ψ(║(WorldCall),r)}
+☆ worldProgram()ß{"►()§●==0{0}"}
+☆ worldSilent()ß{"\x00"}
+☆ worldExact(text ß)ß{λ(text)>33554432?"":"\x00exact\x00"+text}
+☆ worldLine(text ß)WorldCall{WorldCall("osCall","io.line",worldOK(text))}
+☆ worldArgv0(exe ß)WorldCall{WorldCall("osCall","os.argv0",worldOK(exe))}
+☆ worldReadX(src ß)[]WorldCall{worldOneCall(worldRead("x.en",src))}
+☆ worldResult(script ß,reply Θ)WorldCall{WorldCall("solve",script,reply)}
+☆ worldSmt(action ß)[]ß{Ψ(Ψ(worldArgs(action,"x.en"),"-o"),"x.smt2")}
+☆ worldInspectError(phase ß)ß{
+ λ(phase)>32?"":"{\"format\":\"enoch-inspect-1\",\"ok\":false,\"phase\":\""+phase+"\",\"error\":"
+}
+
+worldInspection()[]WorldCase
+ § λ(●)==0||λ(●)==12
+{
+ src←worldProgram()
+ plan←worldPlan(src)
+ △ plan.error!=""{→ ║(WorldCase)}
+ answer←ზ(plan.script)
+ △ ¬answer.ok||¬vcMatch(vcAnswers(plan.goals),answer.data){→ ║(WorldCase)}
+ command←worldArgs("inspect","x.en")
+ success←"{\"format\":\"enoch-inspect-1\",\"ok\":true,"
+ tape←Ψ(worldReadX(src),worldResult(plan.script,answer))
+ none←║(WorldCall)
+ cases←║(WorldCase)
+ cases←Ψ(cases,WorldCase(worldOne("inspect"),none,1,worldInspectError("arguments")))
+ cases←Ψ(cases,WorldCase(worldArgs("inspect","."),none,1,worldInspectError("load")))
+ cases←Ψ(cases,WorldCase(Ψ(command,"--tokens"),worldOneCall(worldMissing("x.en")),1,worldInspectError("load")))
+ cases←Ψ(cases,WorldCase(command,worldReadX("►("),1,worldInspectError("load")))
+ cases←Ψ(cases,WorldCase(command,worldReadX("►(){0}"),1,worldInspectError("check")))
+ cases←Ψ(cases,WorldCase(command,worldReadX("►()§●==0{bad¬()}"),1,worldInspectError("expand")))
+ cases←Ψ(cases,WorldCase(command,worldReadX("ҩ \"/refused.en\"\n"+src),1,worldInspectError("plugins")))
+ cases←Ψ(cases,WorldCase(command,tape,0,success))
+ cases←Ψ(cases,WorldCase(Ψ(Ψ(command,"--ast"),"--tokens"),tape,0,success))
+ cases←Ψ(cases,WorldCase(Ψ(Ψ(command,"--symbol"),"main"),tape,0,success))
+ cases←Ψ(cases,WorldCase(Ψ(Ψ(command,"--symbol"),"other"),tape,1,worldInspectError("select")))
+ offline←Ψ(worldReadX(src),worldResult(plan.script,worldError("offline")))
+ Ψ(cases,WorldCase(Ψ(command,"--ast"),offline,1,worldInspectError("verify")))
+}
+
+worldPlan(source ß)VCPlan
+ § vcPlanned(●)
+{
+ t←bootMerge(bootParse(""),bootParse(source))
+ vcPlan(t,bootCheck(t),□)
+}
+
+worldCases()[]WorldCase
+ § 15<=λ(●)&&λ(●)<=32
+{
+ empty←║(WorldCall)
+ cmd←worldArgs("build","x.en")
+ src←worldOneCall(worldRead("x.en",worldProgram()))
+ script←worldOneCall(worldRead("x.en","§●==0;0"))
+ c←║(WorldCase)
+ c←Ψ(c,WorldCase(║(ß),worldOneCall(worldArgv0("enochc")),0,"Enoch native compiler"))
+ c←Ψ(c,WorldCase(worldOne("--help"),empty,0,"Enoch native compiler"))
+ c←Ψ(c,WorldCase(worldOne("--version"),empty,0,"enochc "))
+ c←Ψ(c,WorldCase(worldOne("spells"),empty,0,""))
+ c←Ψ(c,WorldCase(worldArgs("spells","--json"),empty,0,""))
+ c←Ψ(c,WorldCase(worldArgs("spells","bad"),empty,1,"expected"))
+ c←Ψ(c,WorldCase(worldOne("spell"),empty,1,"expected"))
+ c←Ψ(c,WorldCase(worldArgs("english","x.en"),script,0,"post"))
+ c←Ψ(c,WorldCase(worldArgs("spell","x.en"),worldOneCall(worldMissing("x.en")),1,"no such file"))
+ c←Ψ(c,WorldCase(worldOne("run"),empty,1,"missing"))
+ c←Ψ(c,WorldCase(worldArgs("-e","Ђ \"bad.en\""),empty,1,"use a file"))
+ c←Ψ(c,WorldCase(worldArgs("run","x.en"),worldOneCall(worldMissing("x.en")),1,"x.en:"))
+ c←Ψ(c,WorldCase(worldOne("x.en"),worldOneCall(worldRead("x.en","bad{")),1,"x.en:"))
+ c←Ψ(c,WorldCase(worldOne("x.ens"),worldOneCall(worldMissing("x.ens")),1,"x.ens:"))
+ c←Ψ(c,WorldCase(worldArgs("unknown","x.en"),empty,1,"expected"))
+ c←Ψ(c,WorldCase(worldArgs("build",""),empty,1,"unexpected"))
+ c←Ψ(c,WorldCase(cmd,worldOneCall(worldRead("x.en","Ђ \"x.en\"")),1,"x.en: cyclic"))
+ c←Ψ(c,WorldCase(cmd,worldOneCall(worldRead("x.en","Ђ \"/abs.en\"")),1,"x.en:"))
+ c←Ψ(c,WorldCase(cmd,worldOneCall(worldRead("x.en","►(){0}")),1,""))
+ c←Ψ(c,WorldCase(Ψ(Ψ(cmd,"-o"),"x.en"),src,1,"invalid output path"))
+ c←Ψ(c,WorldCase(cmd,worldOneCall(worldRead("x.en","მ \"std/actors\"")),1,"expected a relative"))
+ c←Ψ(c,WorldCase(cmd,worldOneCall(worldRead("x.en","►()§●==0{bad¬()}")),1,"macro invocation"))
+ c←Ψ(c,WorldCase(worldOne("eval"),empty,1,"expected eval"))
+ c←Ψ(c,WorldCase(worldArgs("eval","1;2"),empty,1,"expected exactly"))
+ c
+}
+
+// The positive and negative examples get the exact current request, never a
+// wildcard. Replies deliberately include a malformed and an incomplete one.
+worldProofCases()[]WorldCase
+ § λ(●)==0||λ(●)==19
+{
+ src←worldProgram()
+ plan←worldPlan(src)
+ △ plan.error!=""{→ ║(WorldCase)}
+ good←ზ(plan.script)
+ wanted←vcAnswers(plan.goals)
+ △ ¬good.ok||¬vcMatch(wanted,good.data)||λ(wanted)==0{→ ║(WorldCase)}
+ check←worldArgs("verify","x.en")
+ inputs←worldOneCall(worldRead("x.en",src))
+ a←║(WorldCase)
+ a←Ψ(a,WorldCase(check,Ψ(inputs,WorldCall("solve",plan.script,good)),0,"verified "))
+ a←Ψ(a,WorldCase(check,Ψ(inputs,WorldCall("solve",plan.script,worldError("offline"))),1,"offline"))
+ a←Ψ(a,WorldCase(check,Ψ(inputs,WorldCall("solve",plan.script,worldOK(""))),1,""))
+ a←Ψ(a,WorldCase(check,Ψ(inputs,WorldCall("solve",plan.script,worldOK("invalid\n"))),1,""))
+ tests←worldArgs("test","x.en")
+ a←Ψ(a,WorldCase(tests,Ψ(inputs,WorldCall("solve",plan.script,good)),1,"no test blocks"))
+ // First replies deliberately include an unresolved query. Record the real
+ // solver result on the exact isolated retry, plus refusal paths.
+ initial←ჯ(Δ(wanted,0,"unknown\n"),"")
+ △ ¬vcRetryable(wanted,initial){→ ║(WorldCase)}
+ old←vcTranscript(initial)
+ retry←vcAttemptGroups(plan.script,old,■,□)
+ △ ¬vcRecoverable(retry,λ(wanted)){→ ║(WorldCase)}
+ retried←ზ(retry.subset)
+ △ ¬retried.ok||vcRetryMerge(old,retry.selected,retried.data)!=good.data{→ ║(WorldCase)}
+ failed←Ψ(inputs,worldResult(plan.script,worldOK(initial)))
+ a←Ψ(a,WorldCase(check,Ψ(failed,worldResult(retry.subset,retried)),0,"verified "))
+ a←Ψ(a,WorldCase(check,Ψ(failed,worldResult(retry.subset,worldError("retry offline"))),1,"retry offline"))
+ a←Ψ(a,WorldCase(check,Ψ(failed,worldResult(retry.subset,worldOK("invalid\n"))),1,"malformed solver retry"))
+ // A second unknown triggers a return to the original phase with an
+ // extended timeout. Both scripts are matched byte for byte by the tape.
+ △ vcRetryMerge(old,retry.selected,initial)!=initial{→ ║(WorldCase)}
+ second←vcAttemptGroups(retry.full,old,■,■)
+ △ ¬vcRecoverable(second,λ(wanted)){→ ║(WorldCase)}
+ completed←ზ(second.subset)
+ △ ¬completed.ok||vcRetryMerge(old,second.selected,completed.data)!=good.data{→ ║(WorldCase)}
+ twice←Ψ(failed,worldResult(retry.subset,worldOK(initial)))
+ a←Ψ(a,WorldCase(check,Ψ(twice,worldResult(second.subset,completed)),0,"verified "))
+ a←Ψ(a,WorldCase(check,Ψ(twice,worldResult(second.subset,worldOK(initial))),1,""))
+ a←Ψ(a,WorldCase(check,Ψ(twice,worldResult(second.subset,worldError("final retry offline"))),1,"final retry offline"))
+ granted←Ψ(inputs,worldResult(plan.script,good))
+ denied←WorldCall("save","x.smt2",worldError("cannot write replay"))
+ saved←WorldCall("save","x.smt2",worldOK(""))
+ a←Ψ(a,WorldCase(worldSmt("verify"),Ψ(granted,denied),1,"cannot write replay"))
+ a←Ψ(a,WorldCase(worldSmt("verify"),Ψ(granted,saved),0,"verified "))
+ a←Ψ(a,WorldCase(worldSmt("smt"),Ψ(inputs,denied),1,"cannot write replay"))
+ a←Ψ(a,WorldCase(worldSmt("smt"),Ψ(inputs,saved),0,worldSilent()))
+ a←Ψ(a,WorldCase(worldArgs("smt","x.en"),inputs,0,"(set-option"))
+ a←Ψ(a,WorldCase(worldArgs("coverage","x.en"),granted,1,"coverage: functions"))
+ a←Ψ(a,WorldCase(worldArgs("expand","x.en"),granted,0,"main"))
+ a←Ψ(a,WorldCase(worldArgs("check","x.en"),granted,0,"verified "))
+ a
+}
+
+worldMoreCases()[]WorldCase
+ § λ(●)==19
+{
+ empty←║(WorldCall)
+ cmd←worldArgs("verify","x.en")
+ snapshot←worldArgs("snapshot","x.en")
+ load←worldReadX("Ђ \"lib.en\"")
+ lib←worldReadX("მ \"lib.en\"")
+ c←║(WorldCase)
+ c←Ψ(c,WorldCase(worldOne("-h"),empty,0,"Enoch native compiler"))
+ c←Ψ(c,WorldCase(worldOne("help"),empty,0,"Enoch native compiler"))
+ c←Ψ(c,WorldCase(Ψ(worldArgs("spells","--json"),"bad"),empty,1,"expected"))
+ c←Ψ(c,WorldCase(worldArgs("english","x.en"),worldReadX("§●==0;0\n"),0,"post"))
+ c←Ψ(c,WorldCase(worldArgs("run",""),empty,1,"missing program"))
+ c←Ψ(c,WorldCase(worldArgs("eval","[1,2]"),empty,1,"expected an integer"))
+ c←Ψ(c,WorldCase(worldArgs("eval","★0"),empty,1,""))
+ c←Ψ(c,WorldCase(snapshot,worldOneCall(worldMissing("x.en")),1,"no such file"))
+ c←Ψ(c,WorldCase(snapshot,load,1,"use a file"))
+ c←Ψ(c,WorldCase(snapshot,worldReadX("►("),1,""))
+ c←Ψ(c,WorldCase(cmd,Ψ(load,worldRead("lib.en","მ \"other.en\"")),1,"lib.en: changed imports"))
+ c←Ψ(c,WorldCase(cmd,Ψ(load,worldMissing("lib.en")),1,"lib.en:"))
+ c←Ψ(c,WorldCase(cmd,Ψ(lib,worldRead("lib.en","მ \"another.en\"")),1,"macro libraries"))
+ c←Ψ(c,WorldCase(cmd,Ψ(lib,worldMissing("lib.en")),1,"lib.en:"))
+ c←Ψ(c,WorldCase(cmd,Ψ(lib,worldRead("lib.en","►(){0}")),1,""))
+ c←Ψ(c,WorldCase(cmd,worldReadX("მ \"a.en\"მ \"b.en\""),1,"only one macro"))
+ c←Ψ(c,WorldCase(cmd,worldReadX(""),1,"no functions"))
+ c←Ψ(c,WorldCase(Ψ(Ψ(cmd,"-o"),"x.en.smt2"),worldReadX("►(){0}"),1,""))
+ c←Ψ(c,WorldCase(worldArgs("spell","x.en"),worldReadX("\"bad"),1,""))
+ c
+}
+
+// Exercise the loader's own refusal paths separately from the file API's
+// failures. A successful proof of a library still cannot build a main.
+worldLoaderCases()[]WorldCase
+ § λ(●)==0||λ(●)==13
+{
+ empty←║(WorldCall)
+ check←worldArgs("verify","x.en")
+ c←║(WorldCase)
+ c←Ψ(c,WorldCase(worldArgs("verify","/"),empty,1,"invalid source path"))
+ c←Ψ(c,WorldCase(worldArgs("snapshot","/"),empty,1,"invalid snapshot path"))
+ c←Ψ(c,WorldCase(Ψ(Ψ(worldArgs("build","x.en"),"-o"),"/"),worldReadX(worldProgram()),1,"invalid output path"))
+ c←Ψ(c,WorldCase(check,worldReadX("\"bad"),1,"x.en:"))
+ c←Ψ(c,WorldCase(check,worldReadX("მ \"/bad.en\""),1,"expected a relative macro"))
+ c←Ψ(c,WorldCase(worldArgs("smt","x.en"),worldReadX(""),1,"no functions"))
+ src←"☆ f(){42}"
+ plan←worldPlan(src)
+ △ plan.error!=""{→ ║(WorldCase)}
+ good←ზ(plan.script)
+ △ ¬good.ok||¬vcMatch(vcAnswers(plan.goals),good.data){→ ║(WorldCase)}
+ authorized←Ψ(worldReadX(src),worldResult(plan.script,good))
+ c←Ψ(c,WorldCase(Ψ(Ψ(worldArgs("attest","x.en"),"--image"),"x.bin"),authorized,1,"no main"))
+ c←Ψ(c,WorldCase(worldArgs("certificate","x.en"),authorized,1,"no main"))
+ c←Ψ(c,WorldCase(worldArgs("build","x.en"),authorized,1,"no main"))
+ long←ჯ(ძ(4091,║(ი),║(ß),"d"),"")
+ c←Ψ(c,WorldCase(Ψ(Ψ(worldArgs("trace","x.en"),"-o"),long),authorized,1,"trace output path too long"))
+ refused←worldResult(plan.script,worldError("solver offline"))
+ ტ kind ε ["macro","plugin"] ¶ 10<=λ(c)&&λ(c)<=12{
+  △ λ(c)>=12||λ(kind)>8{→ ║(WorldCase)}
+  input←worldReadX(kind+" \"lib.en\"\n"+worldProgram())
+  reply←Ψ(Ψ(input,worldRead("lib.en",src)),refused)
+  c←Ψ(c,WorldCase(check,reply,1,"solver offline"))
+ }
+ △ λ(c)!=12{→ ║(WorldCase)}
+ rows←║(ß)
+ ტ j,ი ε ↑(33) ¶ λ(rows)==j{rows←Ψ(rows,"Type"+ς(ი)+"{x}")}
+ Ψ(c,WorldCase(check,worldReadX(ჯ(rows,"\n")),1,"no functions"))
+}
+
+worldSessionCases()[]WorldCase
+ § 14<=λ(●)&&λ(●)<=18
+{
+ batch←worldArgs("repl","--batch")
+ interactive←worldOne("repl")
+ eof←worldLine("")
+ exitLine←worldLine(":quit\n")
+ noargs←║(ß)
+ out←║(WorldCase)
+ out←Ψ(out,WorldCase(worldArgs("repl","bad"),║(WorldCall),1,"expected repl"))
+ out←Ψ(out,WorldCase(interactive,worldOneCall(eof),0,"EnochScript"))
+ out←Ψ(out,WorldCase(noargs,Ψ(worldOneCall(worldArgv0("enochscript")),exitLine),0,"EnochScript"))
+ out←Ψ(out,WorldCase(noargs,Ψ(worldOneCall(worldArgv0("/bin/enochscript")),eof),0,"EnochScript"))
+ lost←WorldCall("osCall","os.argv0",worldError("not available"))
+ out←Ψ(out,WorldCase(noargs,worldOneCall(lost),0,"Enoch native compiler"))
+ out←Ψ(out,WorldCase(batch,worldOneCall(eof),0,worldSilent()))
+ out←Ψ(out,WorldCase(batch,Ψ(Ψ(worldOneCall(worldLine("\n")),worldLine("// note\n")),exitLine),0,worldSilent()))
+ out←Ψ(out,WorldCase(batch,worldOneCall(WorldCall("osCall","io.line",worldError("failed"))),1,"! input error"))
+ out←Ψ(out,WorldCase(batch,Ψ(worldOneCall(worldLine(":undo\n")),eof),1,"! no previous"))
+ out←Ψ(out,WorldCase(batch,Ψ(worldOneCall(worldLine(":list\n")),eof),0,"(empty)"))
+ out←Ψ(out,WorldCase(batch,Ψ(worldOneCall(worldLine(":help\n")),exitLine),0,"Use "))
+ reset←Ψ(Ψ(worldOneCall(worldLine(":reset\n")),worldLine(":undo\n")),exitLine)
+ out←Ψ(out,WorldCase(batch,reset,0,"ok"))
+ out←Ψ(out,WorldCase(batch,Ψ(worldOneCall(worldLine("x=missing\n")),exitLine),1,"! "))
+ out←Ψ(out,WorldCase(batch,Ψ(worldOneCall(worldLine("x←1;y←2\n")),exitLine),1,"! "))
+ giant←ჯ(ძ(65536,║(ი),║(ß),"q"),"")
+ out←Ψ(out,WorldCase(batch,worldOneCall(worldLine(giant)),1,"! oversized input line"))
+ out
+}
+
+worldCellCase(text ß,want ß,offline β)WorldCase
+ § ●.status==0||●.status==1
+{
+ bad←WorldCase(║(ß),║(WorldCall),1,"invalid worksheet case")
+ △ λ(text)>8192{→ bad}
+ edit←replEdit("",text)
+ t←replCompile(edit).tree
+ plan←vcPlan(t,bootCheck(t),□)
+ △ plan.error!=""{→ bad}
+ answer←ზ(plan.script)
+ △ ¬answer.ok||¬vcMatch(vcAnswers(plan.goals),answer.data){→ bad}
+ reply←worldResult(plan.script,offline?worldError("offline"):answer)
+ tape←Ψ(Ψ(worldOneCall(worldLine(text+"\n")),reply),worldLine(":quit\n"))
+ WorldCase(worldArgs("repl","--batch"),tape,offline?1:0,offline?"! offline":want)
+}
+
+worldEvalCase(input ß,want ß)WorldCase
+ § ●.status==0||●.status==1
+{
+ unit←evalUnit(input)
+ initial←bootCheck(unit.tree)
+ △ ¬initial.ok{→ WorldCase(║(ß),║(WorldCall),1,"invalid eval input")}
+ t←evalContract(unit,checkData(initial.types,unit.id))
+ p←vcPlan(t,bootCheck(t),□)
+ △ λ(p.error)>0{→ WorldCase(║(ß),║(WorldCall),1,"invalid eval oracle")}
+ reply←ზ(p.script)
+ △ ¬reply.ok||¬vcMatch(vcAnswers(p.goals),reply.data){→ WorldCase(║(ß),║(WorldCall),1,"invalid eval oracle")}
+ WorldCase(worldArgs("eval",input),worldOneCall(worldResult(p.script,reply)),0,want)
+}
+
+// Keep interpretation requests separate from the compiler's own command
+// output. A complete argument vector and the exact solver request form
+// the only tape for an inline program. No script syscall can fall through.
+worldInterpretations()[]WorldCase
+ § λ(●)==0||λ(●)==12
+{
+ file←"interpret"
+ inline←"-i"
+ none←║(WorldCall)
+ cases←║(WorldCase)
+ cases←Ψ(cases,WorldCase(worldOne(file),none,1,"missing script"))
+ cases←Ψ(cases,WorldCase(worldArgs(inline,"--exact"),none,1,"missing script"))
+ cases←Ψ(cases,WorldCase(worldArgs(file,""),none,1,"missing script"))
+ cases←Ψ(cases,WorldCase(worldArgs(file,"x.en"),worldOneCall(worldMissing("x.en")),1,"x.en:"))
+ sources←["►()§●==7{★42;★□;7}","§●==0;0",
+  "►()§●==1{★■;1}","§●==0;★გ1;★ღ();0",
+  "►()§●==0{★\"leak\";რ\"missing\";0}","☆ dormant(x){x+1}",
+  "►()§●== -1{★\"A\\x00B\";-1}","§●==0;★\"\";0"]
+ expected←[worldExact("42\nfalse"),worldSilent(),worldExact("true"),worldExact("one two\n2"),
+  "external operation unavailable in direct interpretation","script needs ►()ი",worldExact("A\x00B"),worldExact("")]
+ codes←[7,0,1,0,1,1,255,0]
+ ტ j,source ε sources ¶ λ(cases)==4+j{
+  fromFile←j==0||j==5||j==6
+  exact←j==1||j==6
+  tree←fromFile?bootMerge(bootParse(""),bootParse(source)):bootParse(source)
+  checked←bootCheck(tree)
+  △ ¬checked.ok{→ ║(WorldCase)}
+  plan←vcPlan(tree,checked,exact)
+  △ plan.error!=""{→ ║(WorldCase)}
+  answer←ზ(plan.script)
+  △ ¬answer.ok||¬vcMatch(vcAnswers(plan.goals),answer.data){→ ║(WorldCase)}
+  tape←fromFile?worldReadX(source):none
+  △ λ(tape)>1{→ ║(WorldCase)}
+  tape←Ψ(tape,worldResult(plan.script,answer))
+  args←worldOne(fromFile?file:inline)
+  △ exact{args←Ψ(args,"--exact")}
+  args←Ψ(args,fromFile?"x.en":source)
+  △ j==3{args←Ψ(Ψ(args,"one two"),"--exact")}
+  cases←Ψ(cases,WorldCase(args,tape,codes[j],expected[j]))
+ }
+ cases
+}
+
+worldOutput(w TestWorld,expected ß)β
+ § ¬●||λ(w.output)>0||expected==worldSilent()
+{
+ △ expected==worldSilent(){→ λ(w.output)==0}
+ △ λ(w.output)==0{→ □}
+ x←w.output[0]
+ △ ა(expected,"\x00exact\x00"){
+  → λ(expected)>=7&&λ(w.output)==1&&x.tag==3&&x.data==expected[7:λ(expected)]
+ }
+ △ x.tag==3{→ ა(x.data,expected)}
+ △ x.tag==1{→ ς(x.word)==expected}
+ △ x.tag==2{→ (reduceTrue(x)?"true":"false")==expected}
+ x.tag==7&&≈(x.fp,4.25)&&expected=="4.25"
+}
+
+worldCaseRun(t Syntax,c Checked,▷ WorldCase,prior []ი)WorldRun
+ § ●.ok?●.error==""&&λ(●.hits)>=λ(prior):λ(●.error)>0
+{
+ fn←checkGlobal(t,"main")
+ △ fn<0{→ WorldRun(□,prior,"missing main")}
+ initial←reduceInitial(50000000)
+ initial.world←simulated(▷.args,▷.tape)
+ initial.hits←prior
+ out←reduceEval(ReduceContext(t,c,-1,-1,reduceEmpty()),initial,fn,□,1024)
+ △ λ(out.error)>0{→ WorldRun(□,prior,out.error)}
+ △ out.value.tag!=1||out.value.word!=▷.status{→ WorldRun(□,prior,"unexpected status")}
+ w←out.world
+ △ w.cursor!=λ(w.tape){→ WorldRun(□,prior,"unused OS reply")}
+ △ ¬worldOutput(w,▷.prefix){
+  △ λ(w.output)>0&&w.output[0].tag==3&&λ(w.output[0].data)<=256{
+   → WorldRun(□,prior,"unexpected output "+w.output[0].data)
+  }
+  → WorldRun(□,prior,"unexpected output")
+ }
+ △ λ(out.hits)<λ(prior){→ WorldRun(□,prior,"trace discarded")}
+ WorldRun(■,out.hits,"")
+}
+
+worldScenario(session VirtualSession,item WorldCase)
+ § ●==0||●==1
+{
+ r←worldCaseRun(session.ctx.tree,session.ctx.checked,item,frontOne(-1))
+ △ ¬r.ok{★(r.error);→ 1}
+ △ ¬virtualRecord(session,r.hits){→ virtualError("invalid scenario bitmap")}
+ 0
+}
+
+►() § ●==0||●==1{
+ △ ღ()!=2{★("usage: world SOURCE MAP");→ 1}
+ loaded←bootLoad(გ(1))
+ t←loaded.tree
+ △ ¬t.ok{★(t.error);→ 1}
+ path←moduleClean(გ(2))
+ △ ¬covPrivate(path)||λ(path)>3970||ჰ(ц(path),".en")||ჰ(ц(path),".ens")||
+  ჰ(path,".id")||moduleSeen(loaded.files,path){→ virtualError("invalid world output")}
+ work←path+".pending"
+ c←bootCheck(t)
+ △ ¬c.ok{★(c.error);→ 1}
+ △ λ(t.nodes)>1000000{→ 1}
+ // Use the compiler's full grouped verification even when the measured
+ // tree exceeds the output limit of a single solver script.
+ verified←¤(proofSummary(t,c,□,□))
+ △ verified.error!=""{★(verified.error);→ 1}
+ domain←covDomain(t)
+ △ domain.error!=""||¬covPendingStart(domain,work){→ virtualError("invalid world domain")}
+ session←VirtualSession(ReduceContext(t,c,-1,-1,reduceEmpty()),domain,work)
+ sample←worldCases()
+ extra←worldProofCases()
+ △ λ(extra)!=19{→ virtualError("cannot prepare verifier replay cases")}
+ ტ ი,testCase ε extra ¶ λ(sample)<=32+ი{sample←Ψ(sample,testCase)}
+ more←worldMoreCases()
+ ტ ი,testCase ε more ¶ λ(sample)<=51+ი{sample←Ψ(sample,testCase)}
+ loader←worldLoaderCases()
+ △ λ(loader)!=13{→ virtualError("cannot prepare loader scenarios")}
+ ტ ი,testCase ε loader ¶ λ(sample)<=70+ი{sample←Ψ(sample,testCase)}
+ sample←Ψ(sample,worldEvalCase("6×7","42"))
+ sample←Ψ(sample,worldEvalCase("1<2","true"))
+ sample←Ψ(sample,worldEvalCase("\"abc\"","abc"))
+ sample←Ψ(sample,worldEvalCase("8.5/2.0","4.25"))
+ worksheet←worldSessionCases()
+ ტ ი,testCase ε worksheet ¶ λ(sample)<=87+ი{sample←Ψ(sample,testCase)}
+ sample←Ψ(sample,worldCellCase("6×7","42",□))
+ sample←Ψ(sample,worldCellCase("x←5","5",□))
+ sample←Ψ(sample,worldCellCase("1<2","true",□))
+ sample←Ψ(sample,worldCellCase("✔■","ok",□))
+ sample←Ψ(sample,worldCellCase("2","",■))
+ failed←□
+ inspections←worldInspection()
+ △ λ(inspections)!=12{→ virtualError("cannot prepare inspector requests")}
+ scripts←worldInterpretations()
+ △ λ(scripts)!=12{→ virtualError("cannot prepare direct interpreter requests")}
+ ტ j,item ε scripts{
+  △ worldScenario(session,item)!=0{★("interpreter");★(j);failed←■}
+ }
+ ტ j,item ε inspections{
+  △ worldScenario(session,item)!=0{★("inspector");★(j);failed←■}
+ }
+ ტ j,item ε sample{
+  △ worldScenario(session,item)!=0{
+   ★(j);★(ჯ(item.args," "))
+   failed←■
+  }
+ }
+ ტ scenario ε [0,1,2,3,4]{
+  △ scenario<0||scenario>4{→ 1}
+  △ virtualAssetModule(session,scenario)!=0{★("asset module");★(scenario);failed←■}
+  △ virtualDriver(session,scenario)!=0{★("driverExecute");★(scenario);failed←■}
+  △ virtualInspectBoundary(session,scenario)!=0{★("inspection limits");★(scenario);failed←■}
+ }
+ ტ scenario ε [0,1,2,3,4,5,6,7,8,9,10,11]{
+  △ scenario<0||scenario>11{→ 1}
+  △ virtualBackend(session,scenario)!=0{★("certBackend");★(scenario);failed←■}
+ }
+ ტ scenario ε [0,1,2,3,4,5,6,7,8]{
+  △ scenario<0||scenario>8{→ 1}
+  △ virtualAssetRead(session,scenario)!=0{★("asset read");★(scenario);failed←■}
+  △ virtualMachineError(session,scenario)!=0{★("machine diagnostics");★(scenario);failed←■}
+ }
+ ტ scenario ε [0,1,2]{
+  △ scenario<0||scenario>2{→ 1}
+  △ virtualLoader(session,scenario)!=0{★("moduleVisit");★(scenario);failed←■}
+ }
+ ტ scenario ε [0,1,2,3]{
+  △ scenario<0||scenario>3{→ 1}
+  △ virtualEmission(session,scenario)!=0{★("diagnostic output");★(scenario);failed←■}
+ }
+ ტ scenario ε [0,1,2,3,4,5]{
+  △ scenario<0||scenario>5{→ 1}
+  △ virtualAssetClash(session,scenario)!=0{★("asset destination");★(scenario);failed←■}
+  △ virtualInvalid(session,scenario)!=0{★("invalid request");★(scenario);failed←■}
+  △ virtualBoundary(session,scenario)!=0{★("worksheet and proof boundary");★(scenario);failed←■}
+ }
+ △ failed{→ 1}
+ final←bootLoad(გ(1))
+ △ ¬final.tree.ok||covTreeID(final.tree)!=domain.treeID{→ virtualError("compiler source changed")}
+ △ ¬covPendingFinish(domain,work,path,"world"){→ virtualError("cannot publish world map")}
+ ★("simulated compiler scenarios")
+ ★(λ(sample)+70+λ(inspections)+λ(scripts))
+ 0
+}
+
+Ж worldHarness{
+ ✔ ¬worldCaseRun(frontInvalid("bad"),checkRejected("bad"),worldCases()[0],║(ი)).ok
+ blank←simulated(║(ß),║(WorldCall))
+ ✔ worldOutput(blank,worldSilent())&&¬worldOutput(blank,"expected")
+ blank.output←Ψ(║(ReduceValue),reduceBool(■))
+ ✔ worldOutput(blank,"true")&&¬worldOutput(blank,"false")
+ ✔ ¬worldOutput(blank,worldSilent())
+ ✔ ¬worldOutput(blank,worldExact("true"))
+ blank.output←Ψ(║(ReduceValue),reduceString("x\x00y"))
+ ✔ worldOutput(blank,worldExact("x\x00y"))&&¬worldOutput(blank,worldExact("x"))
+ blank.output←Ψ(blank.output,reduceString(""))
+ ✔ ¬worldOutput(blank,worldExact("x\x00y"))
+}

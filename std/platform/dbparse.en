@@ -1,0 +1,354 @@
+Ђ "std/platform/dbquery"
+
+// A plan contains names and parameter slots. No bound value is ever
+// substituted into the input token stream.
+DbClause{field ß,op ß,parameter}
+DbPlan{ok β,error ß,action ß,table ß,names []ß,fields []DbField,values,tests []DbClause,
+ order ß,descending β,limit,offset,limitArg,offsetArg,arity,other ß,leftKey ß,rightKey ß}
+DbNames{ok β,next,items []ß}
+DbTokens{error ß,items []ß}
+
+☆ dbPlanError(reason ß)DbPlan{
+ DbPlan(□,reason,"","",║(ß),║(DbField),0,║(DbClause),"",□,-1,0,-1,-1,0,"","","")
+}
+☆ dbPlanStart(action ß,table ß)DbPlan{
+ DbPlan(■,"",action,table,║(ß),║(DbField),0,║(DbClause),"",□,-1,0,-1,-1,0,"","","")
+}
+☆ dbPlanBounded(p DbPlan)β{
+ ¬p.ok?0<λ(p.error)&&λ(p.error)<=256:
+ p.error==""&&dbIdentifier(p.table)&&λ(p.names)<=32&&λ(p.fields)<=32&&λ(p.tests)<=64&&
+ 0<=p.values&&p.values<=32&&p.values<=p.arity&&p.arity<=98&&
+ -1<=p.limitArg&&p.limitArg<p.arity&& -1<=p.offsetArg&&p.offsetArg<p.arity
+}
+☆ dbLexError(text ß)DbTokens{DbTokens(text,║(ß))}
+☆ dbToken(t []ß,ი)ß{0<=ი&&ი<λ(t)?t[ი]:""}
+☆ dbSQLWord(c)β{dbFirst(c)||65<=c&&c<=90}
+☆ dbSQLDigit(c)β{48<=c&&c<=57}
+☆ dbWhite(c)β{c==9||c==10||c==13||c==32}
+☆ dbPunctuation(c)β{c==40||c==41||c==42||c==44||c==46||c==60||c==61||c==62||c==63}
+
+○ dbTokenize(sql ß)DbTokens
+ § λ(●.items)<=512
+ § λ(●.error)<=256
+ § ●.error!=""||1<=λ(●.items)&&1<=λ(sql)&&λ(sql)<=16384
+{
+ n←λ(sql)
+ △ n==0||n>16384{→ dbLexError("SQL length outside 1..16384 bytes")}
+ tokens←║(ß)
+ ended←□
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n&&λ(tokens)<=512 ▼ n-ი{
+  c←sql[ი]
+  △ dbWhite(c){ი←ი+1}
+  ▽ △ ended{→ dbLexError("expected exactly one SQL statement")}
+  ▽ △ c==59{ended←■;ი←ი+1}
+  ▽{
+   △ λ(tokens)>=512{→ dbLexError("SQL token limit")}
+   start←ი
+   ი←ი+1
+   △ dbSQLWord(c){
+    ტ ი<n&&(dbSQLWord(sql[ი])||dbSQLDigit(sql[ი])) ¶ start<ი&&ი<=n ▼ n-ი{ი←ი+1}
+    △ ი-start>63{→ dbLexError("SQL identifier limit")}
+   }▽ △ dbSQLDigit(c){
+    ტ ი<n&&dbSQLDigit(sql[ი]) ¶ start<ი&&ი<=n ▼ n-ი{ი←ი+1}
+    △ ი-start>10{→ dbLexError("SQL integer limit")}
+   }▽ △ ი<n&&((c==60||c==62||c==33)&&sql[ი]==61||c==60&&sql[ი]==62){ი←ი+1}
+   ▽ △ ¬dbPunctuation(c){→ dbLexError("unsupported SQL character, bind data with ?")}
+   tokens←Ψ(tokens,ц(sql[start:ი]))
+  }
+ }
+ △ λ(tokens)==0{→ dbLexError("empty SQL statement")}
+ DbTokens("",tokens)
+}
+
+○ dbReadNames(t []ß,start)DbNames
+ † 0<=start&&start<=λ(t)
+ § ¬●.ok||start<●.next&&●.next<=λ(t)&&1<=λ(●.items)&&λ(●.items)<=32
+{
+ ი←start
+ names←║(ß)
+ ტ ი<λ(t) ¶ start<=ი&&ი<=λ(t)&&λ(names)<=32 ▼ λ(t)-ი{
+  △ ¬dbIdentifier(t[ი])||λ(names)>=32{→ DbNames(□,ი,║(ß))}
+  △ Э(j,0,λ(names),names[j]==t[ი]){→ DbNames(□,ი,║(ß))}
+  names←Ψ(names,t[ი])
+  ი←ი+1
+  △ ი==λ(t)||t[ი]!=","{→ DbNames(■,ი,names)}
+  ი←ი+1
+ }
+ DbNames(□,ი,║(ß))
+}
+
+☆ dbSQLType(name ß)ß{
+ name=="int"?"integer":name=="bool"?"boolean":name=="float"?"real":dbKind(name)?name:""
+}
+
+○ dbParseDefinition(t []ß)DbPlan
+ § dbPlanBounded(●)
+ § ¬●.ok||●.action=="create"&&λ(●.fields)>0||●.action=="drop"
+{
+ name←dbToken(t,2)
+ △ dbToken(t,1)!="table"||¬dbIdentifier(name){→ dbPlanError("expected table name")}
+ △ dbToken(t,0)=="drop"{
+  △ λ(t)!=3{→ dbPlanError("unexpected tokens after DROP TABLE")}
+  → dbPlanStart("drop",name)
+ }
+ △ dbToken(t,0)!="create"||dbToken(t,3)!="("||λ(t)<7{→ dbPlanError("expected CREATE TABLE field list")}
+ fields←║(DbField)
+ ი←4
+ ტ ი<λ(t) ¶ 4<=ი&&ი<=λ(t)&&λ(fields)<=32 ▼ λ(t)-ი{
+  △ λ(fields)>=32||¬dbIdentifier(t[ი]){→ dbPlanError("expected column name")}
+  key←t[ი]
+  kind←dbSQLType(dbToken(t,ი+1))
+  △ kind==""||ი+1>=λ(t){→ dbPlanError("unknown column type")}
+  ი←ი+2
+  afterType←ი
+  primary←□
+  required←□
+  ტ ი<λ(t)&&(t[ი]=="primary"||t[ი]=="not") ¶ afterType<=ი&&ი<=λ(t) ▼ λ(t)-ი{
+   △ ი+1>=λ(t){→ dbPlanError("incomplete field constraint")}
+   △ t[ი]=="primary"{
+    △ primary||t[ი+1]!="key"{→ dbPlanError("expected one PRIMARY KEY constraint")}
+    primary←■
+   }▽{
+    △ required||t[ი+1]!="null"{→ dbPlanError("expected one NOT NULL constraint")}
+    required←■
+   }
+   ი←ი+2
+  }
+  fields←Ψ(fields,DbField(key,kind,¬primary&&¬required,primary))
+  △ ი>=λ(t){→ dbPlanError("unterminated field list")}
+  △ t[ი]==")"&&ი+1==λ(t){
+   △ ¬dbSchema(fields){→ dbPlanError("duplicate column or primary key")}
+   plan←dbPlanStart("create",name)
+   plan.fields←fields
+   → plan
+  }
+  △ t[ი]!=","{→ dbPlanError("expected comma or closing parenthesis")}
+  ი←ი+1
+ }
+ dbPlanError("expected column definition")
+}
+
+○ dbParseInsert(t []ß)DbPlan
+ § dbPlanBounded(●)
+ § ¬●.ok||●.action=="insert"&&●.values==●.arity&&●.arity>0
+{
+ name←dbToken(t,2)
+ △ λ(t)<7||dbToken(t,0)!="insert"||dbToken(t,1)!="into"||¬dbIdentifier(name){
+  → dbPlanError("expected INSERT INTO table")
+ }
+ p←dbPlanStart("insert",name)
+ ი←3
+ △ t[ი]=="("{
+  cols←dbReadNames(t,ი+1)
+  △ ¬cols.ok||cols.next>=λ(t)||t[cols.next]!=")"{→ dbPlanError("invalid insertion field list")}
+  p.names←cols.items
+  ი←cols.next+1
+ }
+ △ ი+1>=λ(t)||t[ი]!="values"||t[ი+1]!="("{→ dbPlanError("expected VALUES")}
+ ი←ი+2
+ count←0
+ ტ ი<λ(t) ¶ 5<=ი&&ი<=λ(t)&&0<=count&&count<=32 ▼ λ(t)-ი{
+  △ t[ი]!="?"||count==32{→ dbPlanError("expected up to 32 value placeholders")}
+  count←count+1
+  ი←ი+1
+  △ ი>=λ(t){→ dbPlanError("unterminated VALUES list")}
+  △ t[ი]==")"&&ი+1==λ(t){
+   △ λ(p.names)>0&&λ(p.names)!=count{→ dbPlanError("field count differs from value count")}
+   resultPlan←p
+   resultPlan.values←count
+   resultPlan.arity←count
+   → resultPlan
+  }
+  △ t[ი]!=","{→ dbPlanError("expected comma or closing parenthesis")}
+  ი←ი+1
+ }
+ dbPlanError("expected value placeholder")
+}
+
+○ dbLimitToken(value ß)
+ § -1<=●&&●<=2147483647
+{
+ △ λ(value)==0||λ(value)>10||¬∀(j,0,λ(value),dbSQLDigit(value[j])){→ -1}
+ x←№(value,-1)
+ x<0||x>2147483647?-1:x
+}
+
+○ dbParseTail(t []ß,start,initial DbPlan)DbPlan
+ † 0<=start&&start<=λ(t)&&initial.ok&&dbPlanBounded(initial)
+ † λ(initial.tests)==0&&initial.arity==initial.values&&initial.limitArg== -1&&initial.offsetArg== -1
+ § dbPlanBounded(●)
+ § ¬●.ok||●.action==initial.action&&●.values==initial.values
+{
+ p←initial
+ next←start
+ terms←║(DbClause)
+ slots←p.values
+ △ next<λ(t)&&t[next]=="where"{
+  next←next+1
+  more←■
+  ტ more
+   ¶ start<=next&&next<=λ(t)&&λ(terms)<=64
+   ¶ p.values<=slots&&slots<=p.values+λ(terms)
+   ▼ λ(t)+1-next{
+   △ next+1>=λ(t)||¬dbIdentifier(t[next])||λ(terms)>=64{→ dbPlanError("invalid WHERE clause")}
+   field←t[next]
+   op←t[next+1]
+   next←next+2
+   param← -1
+   △ op=="is"{
+    neg←next<λ(t)&&t[next]=="not"
+    △ neg{next←next+1}
+    △ next>=λ(t)||t[next]!="null"{→ dbPlanError("expected IS NULL or IS NOT NULL")}
+    op←neg?"is not null":"is null"
+   }▽{
+    △ ¬dbComparison(op)||next>=λ(t)||t[next]!="?"{→ dbPlanError("expected comparison with ?")}
+    param←slots
+    slots←slots+1
+   }
+   terms←Ψ(terms,DbClause(field,op,param))
+   next←next+1
+   more←next<λ(t)&&t[next]=="and"
+   △ more{next←next+1}
+  }
+ }
+ p.tests←terms
+ △ p.action=="select"&&dbToken(t,next)=="order"{
+  △ next+2>=λ(t)||t[next+1]!="by"||¬dbIdentifier(t[next+2]){→ dbPlanError("expected ORDER BY field")}
+  p.order←t[next+2]
+  next←next+3
+  △ next<λ(t)&&(t[next]=="asc"||t[next]=="desc"){p.descending←t[next]=="desc";next←next+1}
+ }
+ △ p.action=="select"&&dbToken(t,next)=="limit"{
+  △ next+1>=λ(t){→ dbPlanError("missing LIMIT")}
+  △ t[next+1]=="?"{p.limitArg←slots;slots←slots+1}
+  ▽{
+   p.limit←dbLimitToken(t[next+1])
+   △ p.limit<0{→ dbPlanError("invalid LIMIT")}
+  }
+  next←next+2
+  △ next<λ(t)&&t[next]=="offset"{
+   △ next+1>=λ(t){→ dbPlanError("missing OFFSET")}
+   △ t[next+1]=="?"{p.offsetArg←slots;slots←slots+1}
+   ▽{
+    p.offset←dbLimitToken(t[next+1])
+    △ p.offset<0{→ dbPlanError("invalid OFFSET")}
+   }
+   next←next+2
+  }
+ }
+ △ next!=λ(t){→ dbPlanError("unexpected trailing SQL tokens")}
+ p.arity←slots
+ p
+}
+
+○ dbParseUpdate(t []ß)DbPlan
+ § dbPlanBounded(●)
+ § ¬●.ok||●.action=="update"&&●.values>0
+{
+ name←dbToken(t,1)
+ △ λ(t)<6||dbToken(t,0)!="update"||¬dbIdentifier(name)||dbToken(t,2)!="set"{
+  → dbPlanError("expected UPDATE table SET")
+ }
+ ი←3
+ names←║(ß)
+ ტ ი<λ(t) ¶ 3<=ი&&ი<=λ(t)&&λ(names)<=32 ▼ λ(t)-ი{
+  △ ი+2>=λ(t)||¬dbIdentifier(t[ი])||t[ი+1]!="="||t[ი+2]!="?"||λ(names)==32{
+   → dbPlanError("expected field = ?")
+  }
+  △ Э(k,0,λ(names),names[k]==t[ი]){→ dbPlanError("duplicate assignment")}
+  names←Ψ(names,t[ი])
+  ი←ი+3
+  △ ი==λ(t)||t[ი]!=","{
+   p←dbPlanStart("update",name)
+   p.names←names
+   p.values←λ(names)
+   p.arity←λ(names)
+   → dbParseTail(t,ი,p)
+  }
+  ი←ი+1
+ }
+ dbPlanError("missing assignment")
+}
+
+○ dbParseJoin(t []ß,at,left ß)DbPlan
+ † 0<=at&&at<=λ(t)&&dbIdentifier(left)
+ § dbPlanBounded(●)
+ § ¬●.ok||●.action=="join"&&●.table==left
+{
+ ი←at
+ △ ი<λ(t)&&t[ი]=="inner"{ი←ი+1}
+ △ ი+10!=λ(t)||t[ი]!="join"||¬dbIdentifier(t[ი+1])||t[ი+2]!="on"||
+    t[ი+3]!=left||t[ი+4]!="."||¬dbIdentifier(t[ი+5])||t[ი+6]!="="||
+    t[ი+7]!=t[ი+1]||t[ი+8]!="."||¬dbIdentifier(t[ი+9]){
+  → dbPlanError("expected JOIN table ON left.key = right.key")
+ }
+ p←dbPlanStart("join",left)
+ p.other←t[ი+1]
+ p.leftKey←t[ი+5]
+ p.rightKey←t[ი+9]
+ p
+}
+
+○ dbParseSelect(t []ß)DbPlan
+ § dbPlanBounded(●)
+{
+ △ λ(t)<4||t[0]!="select"{→ dbPlanError("incomplete SELECT")}
+ names←║(ß)
+ action←"select"
+ ი←2
+ △ t[1]=="count"&&t[2]=="("{
+  △ λ(t)<7||t[3]!="*"||t[4]!=")"{→ dbPlanError("expected COUNT(*)")}
+  action←"count"
+  ი←5
+ }▽ △ t[1]!="*"{
+  projection←dbReadNames(t,1)
+  △ ¬projection.ok{→ dbPlanError("invalid field list")}
+  names←projection.items
+  ი←projection.next
+ }
+ △ ი+1>=λ(t)||t[ი]!="from"||¬dbIdentifier(t[ი+1]){→ dbPlanError("expected FROM table")}
+ name←t[ი+1]
+ ი←ი+2
+ △ t[1]=="*"&&ი<λ(t)&&(t[ი]=="join"||t[ი]=="inner"){→ dbParseJoin(t,ი,name)}
+ p←dbPlanStart(action,name)
+ p.names←names
+ dbParseTail(t,ი,p)
+}
+
+○ dbPrepare(sql ß)DbPlan
+ § dbPlanBounded(●)
+ § ¬●.ok||0<λ(sql)&&λ(sql)<=16384
+{
+ lex←dbTokenize(sql)
+ △ lex.error!=""{→ dbPlanError(lex.error)}
+ t←lex.items
+ op←t[0]
+ △ op=="select"{→ dbParseSelect(t)}
+ △ op=="insert"{→ dbParseInsert(t)}
+ △ op=="update"{→ dbParseUpdate(t)}
+ △ op=="create"||op=="drop"{→ dbParseDefinition(t)}
+ △ op=="delete"&&λ(t)>=3&&t[1]=="from"&&dbIdentifier(t[2]){
+  → dbParseTail(t,3,dbPlanStart("delete",t[2]))
+ }
+ dbPlanError("unsupported SQL statement")
+}
+
+Ж dbPrepareCases{
+ create←dbPrepare("CREATE TABLE Products(id INTEGER primary key, title text NOT NULL, in_stock bool);")
+ ✔ create.ok&&create.table=="products"&&λ(create.fields)==3
+ ✔ create.fields[0].primary&&¬create.fields[1].nullable&&create.fields[2].kind=="boolean"
+ select←dbPrepare("select name,price from Products WHERE price >= ? AND name IS NOT NULL order by price desc limit ? offset 2")
+ ✔ select.ok&&select.arity==2&&λ(select.tests)==2&&select.tests[0].parameter==0
+ ✔ select.limitArg==1&&select.offset==2&&select.descending
+ ✔ dbPrepare("INSERT into T(a,b)values (?,?)").arity==2
+ ✔ dbPrepare("select * from t inner join u on t.k=u.j").action=="join"
+ ✔ dbPrepare("update t set a=?,b=? where id=?").arity==3
+ ✔ dbPrepare("delete from t").ok&&dbPrepare("select count(*) from t where key is null").ok
+ ტ bad ε ["",";","DROP table","select from","select * from t where id=7","select * from t; drop table x",
+   "select * from t where a=? or b=?","select * from t where a=? and","update t set a=?,a=?",
+   "select * from t limit -1","select * from t limit 2147483648","create table t(a int,a text)",
+   "insert into t values (?) trailing","select * from t where a='?'", "delete from t -- comment"]{
+  ✔ ¬dbPrepare(bad).ok
+ }
+}

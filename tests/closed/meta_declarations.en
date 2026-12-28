@@ -1,0 +1,130 @@
+Ж tcMetaDeclarationCheck{
+ safe←metaEmptyNames()
+ ტ program ε ["P{x,yß}","○ successor(x)† x<99§●==x+1{x+1}","Ж holds{✔ 1==1}",
+  "☆ identity(x){x}","f(x)§●==x{→ x}","f()§●==0{✔■;0}",
+  "Ξ count(n)§●==n{↓ n;→}",
+  "f(n)§●==n{ი←0;ტი<n¶ი>=0▼ n-ი{ი←ი+1};△ი>0{→ი}▽{→ n}}",
+  "Ж ok{ტ j,xε [3,4]¶ j<=2{✔ x==3+j}}"]{
+  t←bootParse(program)
+  ✔ t.ok&&declValid(t,safe)
+  first←checkChild(t,checkNode(t,t.root),0)
+  ✔ declInspect(t,first,safe).valid
+  ✔¬declInspect(t,first,metaBadNames()).valid
+ }
+ ტ program ε ["","P{}","►()§●==0{0}","Ђ \"x.en\"",
+  "☆ identity(x){x←2;x}","Ж missing{✔ n==1;n←1}",
+  "Ж escape{△■{x←1};✔ x==1}","Ж leak{ტ xε [1,2]{✔■};✔ x>0}",
+  "Ж shadow{x←1;ტ xε [1,2]{✔■}}","Ж early{ტ j,xε [1,2]¶ x>0{✔ x>0}}",
+  "Ж rank{ტ■{✔□}}","Ж surplus{ტიε [1,2]▼ 2{✔■}}",
+  "f()§●==0{↓ 0}","Ж early{→ 2}","Ξ f()§●==0{→ 0}",
+  "Ж wrong{★1}","Ж invalid{✔ missing==2}","f()§●==0{missing}"]{
+  ✔¬declValid(bootParse(program),safe)
+ }
+ ✔¬declValid(frontInvalid("bad"),safe)&&¬declValid(bootParse("P{x}"),metaBadNames())
+ free←MetaNames(■,Ψ║(MetaName)MetaName("result",0),║(ß))
+ ✔¬declValid(bootParse("P{x}"),free)
+ ✔¬declContainer(Node("block","x",0,║(ი)),"block")
+ ✔¬declType(Node("type","i",0,frontOne(0)))&&¬declType(Node("id","s",0,║(ი)))
+ ✔ declType(Node("type","[]s",0,║(ი)))
+ ✔¬declFields(bootParse(""),Node("params","",0,frontOne(-1)))
+}
+
+Ж tcMetaPrivateBindings{
+ empty←║(ი)
+ field←Node("bind","x",8,frontOne(0))
+ nodes←Ψ║(Node)Node("type","i",9,empty)
+ nodes←Ψnodes field
+ nodes←Ψnodes Node("params","",7,frontOne(1))
+ nodes←Ψnodes Node("bound","x",29,empty)
+ nodes←Ψnodes Node("expr","",29,frontOne(3))
+ tree←Syntax(■,"",nodes,4)
+ renamed←declAlpha(tree,"local_")
+ ✔ renamed.ok&&λrenamed.nodes==λnodes
+ ✔ renamed.nodes[1].kind=="field"&&renamed.nodes[1].text=="local_x"
+ ✔ renamed.nodes[3].kind=="id"&&renamed.nodes[3].text=="local_x"
+ ✔ declRenamed(field,renamed.nodes[1],"local_")
+ ✔¬declRenamed(field,renamed.nodes[1],"other_")
+ ✔¬declRenamed(field,Node("field","local_x",1,frontOne(0)),"local_")
+ ✔¬declRenamed(field,Node("field","local_x",8,empty),"local_")
+ ✔¬declRenamed(field,Node("field","local_x",8,frontOne(1)),"local_")
+ ✔¬declRenamed(field,Node("id","local_x",8,frontOne(0)),"local_")
+ ✔ declRenamed(nodes[0],nodes[0],"x_")
+ ✔¬declRenamed(nodes[0],Node("type","b",9,empty),"x_")
+ ✔¬declAlpha(tree,"").ok
+ ✔¬declAlpha(frontInvalid("bad"),"safe").ok
+ ✔¬declAlpha(Syntax(■,"bad",nodes,4),"safe").ok
+ ✔¬declAlpha(Syntax(■,"",nodes,-1),"safe").ok
+ ✔¬declAlpha(Syntax(■,"",nodes,5),"safe").ok
+ ✔¬declAlpha(bootParse("f(x)§●==x{x}"),"safe").ok
+ bad←Δnodes 2 Node("block","",0,frontOne(1))
+ ✔¬declAlpha(Syntax(■,"",bad,4),"safe").ok
+ bad←Δnodes 1 Node("bind","bad name",8,frontOne(0))
+ ✔¬declAlpha(Syntax(■,"",bad,4),"safe").ok
+}
+
+Ж tcMetaBlockInjection{
+ layout←"Node{kindß,textß,at,args []ი} Syntax{okβ,errorß,nodes []Node,root} "
+ payload←"☆ block()Syntax{Syntax(■,\"\",Ψ(Ψ(Ψ(║(Node),"+
+  "Node(\"b\",\"true\",0,║(ი))),Node(\"assert\",\"\",0,Ψ║(ი)0)),"+
+  "Node(\"block\",\"\",0,Ψ║(ი)1)),2)}"
+ defs←bootParse(layout+payload)
+ c←bootCheck(defs)
+ ✔ defs.ok&&c.ok
+ ტ key ε ["ჩ","🝼","🝼"]{
+  src←bootParse("მ \"ok.en\"\nЖ checks{"+key+" block¬();✔■}")
+  ✔ src.ok&&metaPending(src)
+  out←bootExpand(src,defs,c)
+  ✔ out.ok&&¬metaPending(out)&&bootCheck(out).ok
+  block←checkChild(out,checkNode(out,checkGlobal(out,"checks")),3)
+  ✔λblock.args==2&&checkChild(out,block,0).kind=="assert"
+ }
+ ტ bad ε ["Ж t{✔ block¬()}","Д block¬()","Ж t{ჩ block¬()+1}"]{
+  src←bootParse("მ \"ok.en\"\n"+bad)
+  ✔¬bootExpand(src,defs,c).ok
+ }
+ ✔¬bootParse("f(){quote {ჩ block¬()}}").ok
+ ✔¬bootParse("f(){quote {✔ check¬()}}").ok
+ ✔ bootParse("f(){→ quote {a←»x;△ a>0{→ a}}}").ok
+ ✔ bootParse("f(){part←quote {ტი,xε [1,2]{✔ x>ი}};part}").ok
+}
+
+Ж tcMetaIsolatedArgument{
+ premise←"თ eq(x)კ x==x{}►()§●==0{პ eq("
+ ✔ bootCheck(bootParse(premise+"¤42);0}")).ok
+ ✔ bootCheck(bootParse(premise+"λ¤Ψ║(ი)42);0}")).ok
+ ✔¬bootCheck(bootParse(premise+"¤ღ());0}")).ok
+ ✔¬bootCheck(bootParse(premise+"¤★42);0}")).ok
+ ✔¬bootCheck(bootParse(premise+"λ(¤(რ(\"x\").data)));0}")).ok
+}
+
+Ж tcMetaBlockBoundaries{
+ free←MetaNames(■,Ψ║(MetaName)MetaName("x",7),║(ß))
+ moved←MetaNames(■,Ψ║(MetaName)MetaName("x",8),║(ß))
+ special←MetaNames(■,Ψ║(MetaName)MetaName("result",7),║(ß))
+ ✔ declReads(free,free,□)&&¬declReads(free,moved,□)
+ ✔¬declReads(metaBadNames(),free,□)&&¬declReads(free,metaBadNames(),□)
+ ✔ declReads(special,special,■)&&¬declReads(special,special,□)
+ ✔¬declInjected(frontInvalid("bad"),free,║(ß))
+ ✔¬declInjected(bootParse(""),free,║(ß))
+ raw←Ψ║(Node)Node("bound","x",0,║(ი))
+ raw←Ψraw Node("get","value",0,frontOne(0))
+ raw←Ψraw Node("index","",0,frontTwo(1,0))
+ t←Syntax(■,"",raw,2)
+ ✔ declPrivateTarget(t,2)&&declPrivateTarget(t,1)&&declPrivateTarget(t,0)
+ ✔¬declPrivateTarget(t,-1)&&¬declPrivateTarget(t,3)
+ ✔¬declPrivateTarget(Syntax(■,"",Δraw 1 Node("get","x",0,frontOne(1)),2),2)
+ t.nodes←Δraw 0 Node("id","victim",0,║(ი))
+ ✔¬declPrivateTarget(t,2)
+ ✔¬declAlpha(Syntax(■,"",Ψt.nodes Node("assign","",0,frontTwo(2,0)),3),"p_").ok
+ ტ name ε ["__enSum_key","__refineDomain_X","__poly_f","is__poly_case"]{
+  ✔ metaReserved(name)&&metaHidden(Node("type","[][4]"+name,0,║(ი)))
+  ✔¬metaHidden(Node("s",name,0,║(ი)))
+  arg←Syntax(■,"",Ψ║(Node)Node("id",name,4,║(ი)),0)
+  ✔¬metaOrigins(გ,║(Syntax),0)&&metaOrigins(გ,Ψ║(Syntax)arg,1)
+  altered←Syntax(■,"",Ψ║(Node)Node("id",name,5,║(ი)),0)
+  ✔¬metaOrigins(altered,Ψ║(Syntax)arg,1)
+  fake←Syntax(■,"",Ψ║(Node)Node("record",name,4,║(ი)),0)
+  ✔¬metaOrigins(fake,Ψ║(Syntax)arg,1)
+ }
+ ✔¬metaOrigins(frontInvalid("invalid"),║(Syntax),0)
+}

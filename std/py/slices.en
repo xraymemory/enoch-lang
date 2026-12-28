@@ -1,0 +1,93 @@
+Ђ "std/py/bisect"
+
+SliceSearch{index,found β}
+
+sliceIsSorted(a []ი)β
+ § ●==statAscending(a)
+{statAscending(a)}
+
+sliceSort(a []ი)[]ი
+ § λ(●)==λ(a)&&statAscending(●)
+ § ∀(k,0,λ(●),sliceHas(a,●[k]))
+{statSorted(a)}
+
+sliceBinarySearch(a []ი,x)SliceSearch
+ † statAscending(a)
+ § 0<=●.index&&●.index<=λ(a)
+ § ●.index==0||a[●.index-1]<x
+ § ●.index==λ(a)||a[●.index]>=x
+ § ●.found==(●.index<λ(a)&&a[●.index]==x)
+{
+ lo←statBisectLeft(a,x)
+ SliceSearch(lo,lo<λ(a)&&a[lo]==x)
+}
+
+☆ sliceRuns(a []ი)β{∀(j,1,λ(a),a[j-1]!=a[j])}
+
+sliceCompact(a []ი)[]ი
+ § λ(●)<=λ(a)&&sliceRuns(●)
+ § (λ(a)==0)==(λ(●)==0)
+ § ∀(k,0,λ(●),sliceHas(a,●[k]))
+ § λ(a)==0||●[0]==a[0]&&●[λ(●)-1]==a[λ(a)-1]
+{
+ out←║(ი)
+ ტ ი,x ε a
+  ¶ λ(out)<=ი&&sliceRuns(out)
+  ¶ ი==0||λ(out)>0&&out[λ(out)-1]==a[ი-1]
+  ¶ ∀(k,0,λ(out),sliceHas(a,out[k]))
+  ¶ ი==0||out[0]==a[0]{
+  △ λ(out)==0||out[λ(out)-1]!=x{out←Ψ(out,x)}
+ }
+ out
+}
+
+sliceRepeat(a []ი,n)[]ი
+ † 0<=n&&n<=2147483647&&n×λ(a)<=2147483647
+ § λ(●)==n×λ(a)
+ § n==0||∀(j,0,λ(a),●[j]==a[j])
+ § ∀(j,λ(a),λ(●),●[j]==●[j-λ(a)])
+{
+ △ n==0||λ(a)==0{→ ║(ი)}
+ count←n×λ(a)
+ t←a
+ ტ λ(t)<count
+  ¶ λ(a)<=λ(t)&&λ(t)<=count
+  ¶ ∀(j,0,λ(a),t[j]==a[j])
+  ¶ ∀(j,λ(a),λ(t),t[j]==t[j-λ(a)])
+  ▼ count-λ(t){
+  t←Ψ(t,t[λ(t)-λ(a)])
+ }
+ t
+}
+
+SliceWindow{start,stop,values []ი}
+Ξ sliceChunk(a []ი,n)SliceWindow
+ † 1<=n&&n<=2147483647
+ § 0<=●.start&&●.start<●.stop&&●.stop<=λ(a)
+ § ●.stop==(●.start+n<λ(a)?●.start+n:λ(a))
+ § λ(●.values)==●.stop-●.start
+ § ∀(j,0,λ(●.values),●.values[j]==a[●.start+j])
+{
+ ი←0
+ ტ ი<λ(a) ¶ 0<=ი&&ი<=λ(a) ▼ λ(a)-ი{
+  end←ი+n<λ(a)?ი+n:λ(a)
+  ↓ SliceWindow(ი,end,a[ი:end])
+  ი←end
+ }
+}
+
+Ж sliceExamples{
+ a←Ψ(Ψ(Ψ(Ψ(║(ი),3),1),1),2)
+ c←sliceCompact(a)
+ ✔ λ(c)==3&&c[0]==3&&c[1]==1&&c[2]==2
+ x←sliceSort(a)
+ ✔ sliceIsSorted(x)&&¬sliceIsSorted(a)
+ p←sliceBinarySearch(x,1)
+ ✔ p.found&&p.index==0
+ ✔ ¬sliceBinarySearch(x,4).found
+ r←sliceRepeat(c,2)
+ ✔ λ(r)==6&&r[3]==3&&r[5]==2
+ n←0
+ ტ v ε sliceChunk(r,4){n←n+1}
+ ✔ n==2
+}

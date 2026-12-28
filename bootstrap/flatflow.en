@@ -1,0 +1,165 @@
+Ђ "opt.en"
+
+// The general allocator joins all labels conservatively. After receiver
+// selection there are no external exits, calls or escaping references.
+// Compute exact live-in sets for each branch target in the bounded leaf.
+☆ flatInputs(x Instruction){
+ x.op==62?optBit(x.β)|optBit(x.c)|optBit((x.imm>>6)&31)|optBit(x.imm>>11):optReads(x)
+}
+☆ flatAt(xs []ი,k,otherwise){k<0||k>=λ(xs)?otherwise:xs[k]}
+
+flatNeeds(body []Instruction,edges []ი,seed []ი,exit)[]ი
+ † λ(body)==λ(edges)&&λ(body)==λ(seed)
+ § λ(●)==λ(body)
+{
+ rev←║(ი)
+ live←exit
+ p←λ(body)
+ ტ p>0 ¶ 0<=p&&p<=λ(body)&&λ(rev)==λ(body)-p ▼ p{
+  p←p-1
+  x←body[p]
+  △ x.op!=0{
+   △ optEdge(x.op){
+    q←edges[p]
+    dest←q>p?flatAt(rev,λ(body)-1-q,0):flatAt(seed,q,0)
+    live←(x.op==34?0:live)|dest|flatInputs(x)
+   }▽ △ ¬optRedundant(x,live){
+    live←(live&~optBit(x.a))|flatInputs(x)
+   }
+  }
+  rev←Ψ(rev,live)
+ }
+ Я(rev)
+}
+
+// Retain every edge and every envelope load. Folding a terminal copy into
+// its producer is valid only if that producer's old destination is dead.
+flatPack(body []Instruction,needs []ი,exit)[]Instruction
+ † λ(needs)==λ(body)
+ § λ(●)<=λ(body)
+{
+ out←║(Instruction)
+ ი←0
+ ტ ი<λ(body) ¶ 0<=ი&&ი<=λ(body)&&λ(out)<=ი ▼ λ(body)-ი{
+  x←body[ი]
+  △ ¬optRedundant(x,flatAt(needs,ი+1,exit)){
+   △ ¬optEdge(x.op)&&ი+1<λ(body){
+    y←body[ი+1]
+    after←flatAt(needs,ი+2,exit)
+    △ y.op==5&&y.β==x.a&&¬optRedundant(y,after)&&optCanFold(x,y,after){
+     x.a←y.a
+     ი←ი+1
+    }
+   }
+   △ x.op!=5||x.a!=x.β{out←Ψ(out,x)}
+  }
+  ი←ი+1
+ }
+ out
+}
+
+flatTighten(body []Instruction,outputs []ი)[]Instruction
+ § λ(●)<=λ(body)
+{
+ △ λ(body)>1025||λ(outputs)!=5{→ body}
+ exit←0
+ ტ r ε outputs{exit←exit|optBit(r)}
+ edges←║(ი)
+ ტ ი,x ε body ¶ λ(edges)==ი{
+  ◎← -1
+  △ x.op!=0&&optEdge(x.op){
+   ◎←optLocal(body,x.imm)
+   △ ◎<0{→ body}
+  }
+  edges←Ψ(edges,◎)
+ }
+ seed←წ(λ(body),║(ი),║(ი),0)
+ passes←32
+ ტ passes>0 ¶ λ(seed)==λ(body)&&0<=passes&&passes<=32 ▼ passes{
+  updated←flatNeeds(body,edges,seed,exit)
+  △ ∀(k,0,λ(seed),seed[k]==updated[k]){→ flatPack(body,updated,exit)}
+  seed←updated
+  passes←passes-1
+ }
+ body
+}
+
+Ж flatLiveEdges{
+ // The input of a skipped block is irrelevant on the other branch.
+ xs←Ψ(║(Instruction),Instruction(56,27,27,24,103))
+ xs←Ψ(xs,Instruction(4,6,0,0,47))
+ xs←Ψ(xs,Instruction(4,1,0,0,11))
+ xs←Ψ(xs,Instruction(34,0,0,0,104))
+ xs←Ψ(xs,Instruction(0,0,0,0,103))
+ xs←Ψ(xs,Instruction(4,1,0,0,12))
+ xs←Ψ(xs,Instruction(0,0,0,0,104))
+ out←Ψ(Ψ(Ψ(Ψ(Ψ(║(ი),1),27),27),24),24)
+ ys←flatTighten(xs,out)
+ ✔ λ(ys)==6&&ys[1].imm==11&&ys[4].imm==12
+ ✔ λ(flatTighten(xs,║(ი)))==7
+}
+
+// A register copied into an output may be shared by a whole acyclic tail.
+// All paths to its consumers must pass the copy, and neither physical word
+// may change again. This rule never alters a loop-carried binding.
+flatFinalCopy(body []Instruction,k)β
+ § ¬●||0<=k&&k<λ(body)&&body[k].op==5&&body[k].β!=0
+{
+ △ k<0||k>=λ(body){→ □}
+ x←body[k]
+ △ x.op!=5||x.a==x.β||x.β==0{→ □}
+ ტ ი,y ε body{
+  △ optEdge(y.op){
+   △ y.op!=0{
+    dst←optLocal(body,y.imm)
+    △ dst<0||ი<k&&dst>k||ი>k&&dst<=ი{→ □}
+   }
+  }▽ △ ი>k&&(y.a==x.a||y.a==x.β){→ □}
+ }
+ ■
+}
+
+☆ flatRenamed(r,old,new){r==old?new:r}
+☆ flatReplace(x Instruction,old,new)Instruction{
+ x.op==0||x.op==4||x.op==34?x:
+ x.op==56?Instruction(56,flatRenamed(x.a,old,new),x.β,flatRenamed(x.c,old,new),x.imm):
+ x.op==35||x.op==36?Instruction(x.op,flatRenamed(x.a,old,new),x.β,x.c,x.imm):
+ Instruction(x.op,x.a,flatRenamed(x.β,old,new),optBinary(x.op)?flatRenamed(x.c,old,new):x.c,
+  x.op==49||x.op==55?flatRenamed(x.imm,old,new):x.imm)
+}
+
+FlatOutputs{body []Instruction,out []ი}
+flatCoalesce(body []Instruction,out []ი)FlatOutputs
+ † λ(out)==5&&∀(j,0,5,out[j]!=0)
+ § λ(●.body)<=λ(body)&&λ(●.out)==5&&∀(j,0,5,●.out[j]!=0)
+{
+ ტ k,x ε body{
+  △ x.op==5&&Э(j,0,5,out[j]==x.a)&&flatFinalCopy(body,k){
+   words←║(ი)
+   ტ j,v ε out ¶ λ(words)==j&&∀(h,0,j,words[h]!=0){
+    words←Ψ(words,flatRenamed(v,x.a,x.β))
+   }
+   ops←║(Instruction)
+   ტ j,y ε body ¶ λ(ops)<=j{
+    △ j<k{ops←Ψ(ops,y)}
+    ▽ △ j>k{ops←Ψ(ops,flatReplace(y,x.a,x.β))}
+   }
+   → FlatOutputs(ops,words)
+  }
+ }
+ FlatOutputs(body,out)
+}
+
+Ж flatOutputSharing{
+ copy←Instruction(5,3,5,0,0)
+ branch←Instruction(56,3,27,24,1)
+ stop←Instruction(0,0,0,0,1)
+ body←Ψ(Ψ(Ψ(║(Instruction),copy),branch),stop)
+ ✔ flatFinalCopy(body,0)
+ ✔ ¬flatFinalCopy(Ψ(body,Instruction(4,5,0,0,1)),0)
+ ✔ ¬flatFinalCopy(Ψ(Ψ(Ψ(║(Instruction),branch),copy),stop),1)
+ out←Ψ(Ψ(Ψ(Ψ(Ψ(║(ი),3),3),27),13),24)
+ resultWords←flatCoalesce(body,out)
+ ✔ λ(resultWords.body)==2&&resultWords.body[0].a==5&&resultWords.body[0].β==27
+ ✔ resultWords.out[0]==5&&resultWords.out[1]==5
+}

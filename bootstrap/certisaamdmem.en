@@ -1,0 +1,117 @@
+Ђ "certisaaddress.en"
+
+☆ isaNearOffset(x)β{ -2147483648<=x&&x<=2147483647}
+☆ isaSign8(n){n<128?n:n-256}
+☆ isaModAt(start,op){start+(op==10||op==11||op==14?3:2)}
+☆ isaModeX(v ß,start,op){isaByteAt(v,isaModAt(start,op))/64}
+☆ isaDispX(v ß,mode){
+ mode==0?0:mode==1?isaSign8(isaByteAt(v,λv-1)):isaSign32(isaWordAt(v,λv-4))
+}
+
+☆ isaRexAt(v ß,start){start+(isaByteAt(v,start)==102?1:0)}
+☆ isaXMemWidth(v ß,start){
+ isaByteAt(v,start)==102?2:isaByteAt(v,start)>=72?8:
+ isaByteAt(v,start+1)==136?1:isaByteAt(v,start+1)==15?
+  (isaByteAt(v,start+2)==183?2:1):4
+}
+☆ isaXMemReads(v ß,start)β{
+ isaByteAt(v,start)!=102&&(isaByteAt(v,start+1)==139||isaByteAt(v,start+1)==15)
+}
+☆ isaXValueField(v ß,start,op){
+ (isaByteAt(v,isaModAt(start,op))/8)%8+8×((isaByteAt(v,isaRexAt(v,start))/4)%2)
+}
+☆ isaXBaseField(v ß,start,op){
+ isaByteAt(v,isaModAt(start,op))%8+8×(isaByteAt(v,isaRexAt(v,start))%2)
+}
+☆ isaXHead(v ß,offset){isaNearOffset(offset)?0:isaByteAt(v,0)==184?8:13}
+
+// Width, extension and direction determine each other. Narrow stores
+// use the operand-size prefix only for the halfword form. All byte
+// register instructions have a REX prefix, excluding AH through BH.
+○ isaXHeader(v ß,start,op)β
+ §¬●||isaSingle(op)&&0<=start&&isaModAt(start,op)<λv
+ §¬●||isaXMemWidth(v,start)==isaWidth(op)&&isaXMemReads(v,start)==isaLoad(op)
+ §¬●||op!=14||isaByteAt(v,start)==102
+ §¬●||op!=10&&op!=11||isaByteAt(v,start+1)==15
+{
+ △¬isaSingle(op)||start<0||start>λv-3||isaModAt(start,op)>=λv{→□}
+ half←op==14
+ △ half&&isaByteAt(v,start)!=102{→□}
+ at←half?start+1:start
+ rex←isaByteAt(v,at)
+ △ rex<64||rex>=80||(rex/2)%2!=0||(rex>=72)!=(isaWidth(op)==8){→□}
+ primary←isaByteAt(v,at+1)
+ △ op==10||op==11{→ primary==15&&isaByteAt(v,at+2)==(op==10?183:182)}
+ primary==(isaLoad(op)?139:op==15?136:137)
+}
+
+// The only SIB entry admitted is scale 1, no index, base field 4.
+// REX.X must be clear and REX.B contributes to the base. A Mod=00
+// operand with field 5 would be RIP-relative and is excluded.
+○ isaXSlot(v ß,start,op,value,▬,delta)β
+ §¬●||isaSingle(op)&&0<=start&&isaModAt(start,op)<λv
+ §¬●||0<=isaModeX(v,start,op)&&isaModeX(v,start,op)<=2&&delta==isaDispX(v,isaModeX(v,start,op))
+ §¬●||isaNearOffset(delta)
+ §¬●||isaXMemWidth(v,start)==isaWidth(op)&&isaXMemReads(v,start)==isaLoad(op)
+ §¬●||value==isaXValueField(v,start,op)&&▬==isaXBaseField(v,start,op)
+{
+ △¬isaXHeader(v,start,op){→□}
+ at←isaModAt(start,op)
+ mod←isaByteAt(v,at)
+ △ mod<0||mod>=192{→□}
+ rex←isaByteAt(v,start+(op==14?1:0))
+ △ value!=(mod/8)%8+8×((rex/4)%2)||▬!=mod%8+8×(rex%2){→□}
+ mode←mod/64
+ △ mode==0&&mod%8==5{→□}
+ sib←mod%8==4
+ △ sib&&isaByteAt(v,at+1)!=36{→□}
+ bytes←mode==0?0:mode==1?1:4
+ △λv!=at+(sib?2:1)+bytes{→□}
+ isaNearOffset(delta)&&delta==isaDispX(v,mode)
+}
+
+// The address prefix uses private RAX. MOV EAX,imm32 zero-extends
+// positive offsets through 2^32-1. MOVABS supplies the full word.
+☆ isaXOffsetValue(v ß){
+ isaByteAt(v,0)==184?isaWordAt(v,1):ყv 2 8
+}
+○ isaXMemory(v ß,op,d,▬,offset)β
+ §¬●||isaSingle(op)&&3<=λv&&λv<=23
+ §¬●||isaXMemWidth(v,isaXHead(v,offset))==isaWidth(op)&&isaXMemReads(v,isaXHead(v,offset))==isaLoad(op)
+ §¬●||isaXValueField(v,isaXHead(v,offset),op)==isaXPhys(d)
+ §¬●||isaXBaseField(v,isaXHead(v,offset),op)==(isaNearOffset(offset)?isaXPhys(▬):0)
+ §¬●||isaNearOffset(offset)||
+  isaByteAt(v,isaXHead(v,offset)-3)==72+4×(isaXPhys(▬)/8)&&
+  isaByteAt(v,isaXHead(v,offset)-2)==1&&isaByteAt(v,isaXHead(v,offset)-1)==192+8×(isaXPhys(▬)%8)
+ §¬●||(isaNearOffset(offset)?offset==isaDispX(v,isaModeX(v,0,op)):
+  offset==isaXOffsetValue(v)&&λv>=11&&isaDispX(v,isaModeX(v,isaXHead(v,offset),op))==0)
+{
+ n←λv
+ △ n<3||n>23||¬isaSingle(op)||¬certWordReg(d,□)||▬!=9&&¬certWordReg(▬,□){→□}
+ value←isaXPhys(d)
+ address←isaXPhys(▬)
+ △ isaNearOffset(offset){→ isaXSlot(v,0,op,value,address,offset)}
+ compact←isaByteAt(v,0)==184
+ head←compact?5:10
+ △ n<head+6{→□}
+ △¬compact&&(isaByteAt(v,0)!=72||isaByteAt(v,1)!=184){→□}
+ △ isaXOffsetValue(v)!=offset||isaByteAt(v,head+1)!=1{→□}
+ △¬isaXPair(isaByteAt(v,head),isaByteAt(v,head+2),0,address){→□}
+ isaXSlot(v,head+3,op,value,0,0)
+}
+
+Ж isaAddressBytes{
+ suffix←"\x48\x01\xe0\x48\x8b\x38"
+ ტ n ε [2147483648,4294967295]{
+  ✔ isaXMemory("\xb8"+ლn 4+suffix,8,0,9,n)
+  ✔ isaXMemory("\x48\xb8"+ლn 8+suffix,8,0,9,n)
+  ✔¬isaXMemory("\xb8"+ლn 4+suffix,8,1,9,n)
+ }
+ ✔ isaXMemory("\x48\x8b\x7c\x24\x80",8,0,9,-128)
+ ✔¬isaXMemory("\x48\x8b\x7c\x20\x80",8,0,9,-128)
+ ✔¬isaXMemory("\x4a\x8b\x7c\x24\x80",8,0,9,-128)
+ ✔ isaXMemory("\x41\x88\x75\x00",15,1,7,0)
+ ✔¬isaXMemory("\x41\x88\x35",15,1,7,0)
+ ✔ isaXMemory("\x66\x40\x89\x3e",14,0,1,0)
+ ✔¬isaXMemory("\x66\x48\x89\x3e",14,0,1,0)
+}

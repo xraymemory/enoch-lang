@@ -1,0 +1,121 @@
+Ђ "../bootstrap/certcore.en"
+
+// A disjoint address model. An integer can never masquerade as a pointer.
+// Locations are offsets into the current frame (2), read-only arguments (3)
+// or the independently decoded literal descriptors (4). Zero is unknown.
+ClWord{kind,value}
+ClFrame{regs []ClWord,slots []ClWord,args []ClWord}
+☆ clEmpty()ClWord{ClWord(0,0)}
+☆ clInt(x)ClWord{ClWord(1,x)}
+☆ clPointer(x ClWord)β{2<=x.kind&&x.kind<=4&&0<=x.value&&x.value<=33554432}
+☆ clValid(x ClWord)β{x.kind==1||clPointer(x)}
+☆ clSame(x ClWord,y ClWord)β{x.kind==y.kind&&x.value==y.value}
+☆ clAt(xs []ClWord,k)ClWord{k<0||k>=λ(xs)?clEmpty():xs[k]}
+☆ clReg(k)β{certWordReg(k,■)&&k!=8}
+☆ clFrameOK(f ClFrame)β{λ(f.regs)==32&&λ(f.slots)<=512&&λ(f.args)<=64}
+☆ clFault()ClFrame{ClFrame(║(ClWord),║(ClWord),║(ClWord))}
+☆ clRead(f ClFrame,k)ClWord{
+ k==9?ClWord(2,0):clReg(k)?clAt(f.regs,k):clEmpty()
+}
+☆ clChoice(f ClFrame,k)ClWord{k==31?clInt(0):clRead(f,k)}
+
+clBlank(size)[]ClWord
+ † 0<=size&&size<=512
+ § λ(●)==size&&∀(j,0,λ(●),●[j].kind==0)
+{
+ out←║(ClWord)
+ ტ ი,x ε ↑(size) ¶ λ(out)==ი&&∀(k,0,ი,out[k].kind==0){out←Ψ(out,clEmpty())}
+ out
+}
+
+clSet(f ClFrame,k,x ClWord)ClFrame
+ § ¬clFrameOK(●)||clFrameOK(f)&&clReg(k)&&0<=k&&k<32&&clValid(x)
+ § ¬clFrameOK(●)||clSame(●.regs[k],x)&&λ(●.slots)==λ(f.slots)&&λ(●.args)==λ(f.args)
+ § ¬clFrameOK(●)||∀(j,0,32,j==k||clSame(●.regs[j],f.regs[j]))
+{
+ △ ¬clFrameOK(f)||¬clReg(k)||k<0||k>=32||¬clValid(x){→ clFault()}
+ ClFrame(Δ(f.regs,k,x),f.slots,f.args)
+}
+
+// The arithmetic has Enoch's 64-bit wrap, including the signed minimum.
+// Unsigned order rotates the sign bit. The variable shift count is masked.
+☆ clUnsignedLess(a,β)β{(a<0)==(β<0)?a<β:a>=0}
+☆ clCompare(op,a,β)β{
+ op==27?a==β:op==28?a!=β:op==29?a<β:op==30?a<=β:
+ op==31?a>β:op==32?a>=β:op==33?clUnsignedLess(a,β):¬clUnsignedLess(a,β)
+}
+☆ clLogicalShift(a,β){(β&63)==0?a:(a>>(β&63))&~(-1<<(64-(β&63)))}
+☆ clTerm(op,l,r){
+ op==16?l+r:op==17?l-r:op==18?l×r:op==19?(r==0?0:l/r):op==20?(r==0?0:l%r):
+ op==21?l&r:op==22?l|r:op==23?l^r:op==24?l<<r:op==25?l>>r:
+ op==26?clLogicalShift(l,r):clCompare(op,l,r)?1:0
+}
+☆ clArithmetic(op,a ClWord,β ClWord)β{
+ 16<=op&&op<=33&&a.kind==1&&β.kind==1&&((op!=19&&op!=20)||β.value!=0)
+}
+☆ clOffset(op,a ClWord,β ClWord)β{
+ (op==16||op==17)&&clPointer(a)&&β.kind==1&&0<=β.value&&β.value<=33554432&&
+ (op==16?a.value+β.value<=33554432:β.value<=a.value)
+}
+clBinary(op,a ClWord,β ClWord)ClWord
+ § ●.kind==(clArithmetic(op,a,β)?1:clOffset(op,a,β)?a.kind:0)
+ § clValid(●)==(clArithmetic(op,a,β)||clOffset(op,a,β))
+ § ¬clArithmetic(op,a,β)||●.kind==1&&●.value==clTerm(op,a.value,β.value)
+ § ¬clOffset(op,a,β)||●.kind==a.kind&&●.value==(op==16?a.value+β.value:a.value-β.value)
+{
+ △ clOffset(op,a,β){→ ClWord(a.kind,op==16?a.value+β.value:a.value-β.value)}
+ △ ¬clArithmetic(op,a,β){→ clEmpty()}
+ clInt(clTerm(op,a.value,β.value))
+}
+
+☆ clAddress(▬ ClWord,off)β{
+ clPointer(▬)&&0<=off&&off<=33554432-▬.value&&(▬.value+off)%8==0
+}
+☆ clFrameAddress(f ClFrame,▬ ClWord,off)β{
+ clAddress(▬,off)&&▬.kind==2&&(▬.value+off)/8<λ(f.slots)
+}
+
+clLoad(f ClFrame,literals []ß,▬ ClWord,off)ClWord
+ § ●.kind==0||clAddress(▬,off)
+ § ¬clFrameAddress(f,▬,off)||clSame(●,f.slots[(▬.value+off)/8])
+ § ●.kind==0||▬.kind!=3||
+  0<=(▬.value+off)/8&&(▬.value+off)/8<λ(f.args)&&clSame(●,f.args[(▬.value+off)/8])
+ § ●.kind==0||▬.kind!=4||(▬.value+off)%24==0&&0<=(▬.value+off)/24&&
+  (▬.value+off)/24<λ(literals)&&●.kind==1&&●.value==λ(literals[(▬.value+off)/24])
+{
+ △ ¬clAddress(▬,off){→ clEmpty()}
+ at←▬.value+off
+ △ ▬.kind==2{→ clAt(f.slots,at/8)}
+ △ ▬.kind==3{→ clAt(f.args,at/8)}
+ △ at%24!=0||at/24>=λ(literals){→ clEmpty()}
+ clInt(λ(literals[at/24]))
+}
+
+clStore(f ClFrame,▬ ClWord,off,x ClWord)ClFrame
+ § ¬clFrameOK(●)||clFrameOK(f)&&clFrameAddress(f,▬,off)&&clValid(x)
+ § ¬clFrameOK(●)||λ(●.slots)==λ(f.slots)&&λ(●.args)==λ(f.args)&&clSame(●.slots[(▬.value+off)/8],x)
+ § ¬clFrameOK(●)||∀(j,0,λ(f.slots),j==(▬.value+off)/8||clSame(●.slots[j],f.slots[j]))
+{
+ △ ¬clFrameOK(f)||¬clFrameAddress(f,▬,off)||¬clValid(x){→ clFault()}
+ ClFrame(f.regs,Δ(f.slots,(▬.value+off)/8,x),f.args)
+}
+
+Ж closedMemory{
+ regs←clBlank(32)
+ f←ClFrame(regs,clBlank(2),Ψ(║(ClWord),clInt(6)))
+ sp←clRead(f,9)
+ ✔ clFrameOK(f)&&¬clValid(clRead(f,7))&&¬clValid(clRead(f,8))
+ ✔ clChoice(f,31).value==0&&¬clFrameOK(clSet(f,8,sp))
+ one←clStore(f,sp,8,clInt(73))
+ ✔ clFrameOK(one)&&clLoad(one,║(ß),sp,8).value==73&&f.slots[1].kind==0
+ ტ offset ε [-8,1,9,16,33554432]{✔ ¬clFrameOK(clStore(f,sp,offset,clInt(42)))}
+ ტ kind ε [0,1,3,4]{✔ ¬clFrameOK(clStore(f,ClWord(kind,0),0,clInt(42)))}
+ ✔ clLoad(one,║(ß),ClWord(3,0),0).value==6&&clLoad(one,║(ß),ClWord(3,0),8).kind==0
+ lit←Ψ(║(ß),"word")
+ ✔ clLoad(one,lit,ClWord(4,0),0).value==4&&clLoad(one,lit,ClWord(4,0),8).kind==0
+ ✔ clBinary(16,sp,clInt(8)).value==8&&clBinary(17,sp,clInt(8)).kind==0
+ ✔ clBinary(18,clInt(-4),clInt(7)).value== -28
+ ✔ clBinary(19,clInt(2),clInt(0)).kind==0&&clBinary(20,clInt(1),clInt(0)).kind==0
+ ✔ clTerm(26,-1,1)==9223372036854775807&&clTerm(26,-1,64)== -1
+ ✔ clTerm(33,-1,0)==0&&clTerm(33,0,-1)==1&&clTerm(33,-3,-2)==1
+}

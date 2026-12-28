@@ -1,0 +1,118 @@
+Ђ "checkbase.en"
+
+☆ regionIndex(values []ი,k){0<=k&&k<λvalues?values[k]: -1}
+
+// The resolver assigns monotonically increasing slots, including across
+// disjoint scopes. At a loop entry every outer binding has a slot below
+// the watermark. Only a direct machine word may flow into one of those
+// bindings across a rewind. Conservative uncertainty disables the pass.
+LoopRegion{safe β,storage β}
+☆ regionScalar(typ ß)β{typ=="i"||typ=="b"||typ=="f64"}
+☆ regionEscape(t Syntax,c Checked,n Node,boundary)β{
+ n.kind=="assign"&&
+ (checkChild(t,n,0).kind!="id"||regionIndex(c.bindings,checkArg(n,0))<0||
+  regionIndex(c.bindings,checkArg(n,0))<boundary&&¬regionScalar(checkData(c.types,checkArg(n,0))))
+}
+☆ regionPause(n Node)β{
+ n.kind=="yield"||n.kind=="unary"&&(n.text=="async"||n.text=="await")
+}
+☆ regionAlloc(n Node,typ ß)β{
+ n.kind=="array"||n.kind=="repeat"||n.kind=="slice"||
+ n.kind=="binary"&&n.text=="+"&&typ=="s"||
+ n.kind=="call"&&¬regionScalar(typ)&&typ!=""&&n.text!="vec"
+}
+
+regionWalk(t Syntax,c Checked,id,boundary,depth)LoopRegion
+ † 0<=depth&&depth<=512
+ §¬●.safe||0<=id&&id<λt.nodes&&boundary>=0&&
+  ¬regionEscape(t,c,t.nodes[id],boundary)&&¬regionPause(t.nodes[id])
+ ▼ depth
+{
+ △ depth==0||boundary<0||id<0||id>=λt.nodes{→ LoopRegion(□,□)}
+ n←t.nodes[id]
+ △ regionEscape(t,c,n,boundary)||regionPause(n){→ LoopRegion(□,□)}
+ storage←regionAlloc(n,checkData(c.types,id))
+ ტ j,child ε n.args{
+  △ (n.kind!="for"&&n.kind!="each")||j!=1{
+   part←regionWalk(t,c,child,boundary,depth-1)
+   △¬part.safe{→ LoopRegion(□,□)}
+   storage←storage||part.storage
+  }
+ }
+ LoopRegion(■,storage)
+}
+
+regionLocal(tree Syntax,info Checked,stateSize,id,producer β)β
+ §¬●||stateSize==0&&¬producer&&0<=id&&id<λtree.nodes
+{
+ △ stateSize!=0||producer||id<0||id>=λtree.nodes{→□}
+ loop←tree.nodes[id]
+ △ loop.kind!="for"&&loop.kind!="each"{→□}
+ mark←regionIndex(loop.kind=="for"?info.slots:info.bindings,id)
+ // An iterable is evaluated once before the mark. No producer activation
+ // or pending asynchronous handle is reclaimed by this transform.
+ content←regionWalk(tree,info,checkArg(loop,2),mark,512)
+ △¬content.safe{→□}
+ △ loop.kind=="each"{→ content.storage}
+ guard←regionWalk(tree,info,checkArg(loop,0),mark,512)
+ guard.safe&&(guard.storage||content.storage)
+}
+
+// An iteration can additionally carry one string into the next one. The
+// same slot may be assigned on several paths. A second escaping reference,
+// a suspension, an aggregate write or an unknown slot prevents the rewrite.
+StringEscape{slot,fresh β}
+☆ regionTemporaries(n Node,typ ß)β{
+ n.kind=="slice"&&typ=="s"||n.kind=="binary"&&n.text=="+"&&typ=="s"||
+ n.kind=="call"&&(n.text=="join"||n.text=="str"||n.text=="byte"||n.text=="little"||
+ n.text=="lower"||n.text=="trim"||n.text=="isolate"||n.text=="osCall"||n.text=="read"||
+ n.text=="capture"||n.text=="host")
+}
+☆ regionMerge(x,y){
+ x< -1||y< -1||x>=0&&y>=0&&x!=y? -2:x>=0?x:y
+}
+
+regionStrings(t Syntax,c Checked,id,boundary,depth)StringEscape
+ † 0<=depth&&depth<=512
+ §●.slot== -2||●.slot== -1||0<=●.slot&&●.slot<boundary
+ §●.slot>= -1?0<=id&&id<λt.nodes&&¬regionPause(t.nodes[id]):■
+ ▼ depth
+{
+ unsafe←StringEscape(-2,□)
+ △ depth==0||boundary<0||id<0||id>=λt.nodes{→ unsafe}
+ node←t.nodes[id]
+ △ regionPause(node){→ unsafe}
+ slot← -1
+ fresh←regionTemporaries(node,checkData(c.types,id))
+ △ node.kind=="assign"{
+  lhs←checkArg(node,0)
+  ◎←regionIndex(c.bindings,lhs)
+  △ checkNode(t,lhs).kind!="id"||◎<0{→ unsafe}
+  typ←checkData(c.types,lhs)
+  △◎<boundary&&¬regionScalar(typ){
+   △ typ!="s"{→ unsafe}
+   slot←◎
+  }
+ }
+ ტ j,child ε node.args ¶ -1<=slot&&slot<boundary{
+  △ (node.kind!="for"&&node.kind!="each")||j!=1{
+   part←regionStrings(t,c,child,boundary,depth-1)
+   slot←regionMerge(slot,part.slot)
+   △ slot< -1{→ unsafe}
+   fresh←fresh||part.fresh
+  }
+ }
+ StringEscape(slot,fresh)
+}
+
+regionStringSlot(tree Syntax,info Checked,stateSize,id,producer β)
+ §●== -1||stateSize==0&&¬producer&&0<=●&&●<100000&&0<=id&&id<λtree.nodes
+{
+ △ producer||stateSize!=0||id<0||id>=λtree.nodes{→ -1}
+ node←tree.nodes[id]
+ △ node.kind!="for"&&node.kind!="each"{→ -1}
+ mark←regionIndex(node.kind=="for"?info.slots:info.bindings,id)
+ △ mark<=0||mark>100000{→ -1}
+ analysis←regionStrings(tree,info,id,mark,512)
+ analysis.fresh&&analysis.slot>=0?analysis.slot: -1
+}

@@ -1,0 +1,26 @@
+Ђ "std/platform/plistbinary"
+Ђ "std/platform/plistxml"
+
+// Decoding inspects the binary magic. Encoding is explicit, so UID and
+// null values can never be silently converted to strings or dictionaries.
+○ plistLoads(data ß)Plist
+ § plistHeader(●)&&(¬●.ok||1<=λdata&&λdata<=4194304)
+{
+ △აdata"bplist"{→ plistReadBinary(data)}
+ plistReadXML(data)
+}
+
+○ plistDumps(p Plist,binary β)Θ
+ § plistWire(●)&&(¬●.ok||p.ok)
+ §¬●.ok||¬binary||λ●.data>=41
+{
+ △ binary{→ plistWriteBinary(p)}
+ plistWriteXML(p)
+}
+
+Ж plistFormats{
+ n←plistInt(42)
+ ✔ plistEqual(n,plistLoads(plistDumps(n,□).data))
+ ✔ plistEqual(n,plistLoads(plistDumps(n,■).data))
+ ✔¬plistLoads("bplist01").ok&&¬plistLoads("").ok
+}

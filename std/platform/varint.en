@@ -1,0 +1,120 @@
+Ђ "std/py/textbinary"
+Ђ "std/result"
+
+// Canonical encodings use the existing Go-compatible integer kernel.
+// need=true reports an incomplete prefix, distinct from malformed data.
+Varint{ok β,need β,value,width,error ß}
+VarintStep{ok β,done β,value,used,pending ß,error ß}
+VarintList{ok β,items []ი,error ß}
+
+☆ varintBad(why ß)Varint{Varint(□,□,0,0,why)}
+☆ varintMissing()Varint{Varint(□,■,0,0,"")}
+☆ varintShape(r Varint)β{
+ r.ok?¬r.need&&1<=r.width&&r.width<=10&&r.error=="":
+ r.value==0&&r.width==0&&r.need==(r.error=="")
+}
+☆ varintPrefix(pending ß)β{λ(pending)<10&&∀(j,0,λ(pending),pending[j]>=128)}
+☆ varintStepError(why ß)VarintStep{VarintStep(□,□,0,0,"",why)}
+☆ varintStepOK(x VarintStep)β{
+ x.ok?x.error==""&&varintPrefix(x.pending)&&(x.done?x.pending==""&&1<=x.used&&x.used<=10:x.value==0&&0<=x.used&&x.used<=9):
+ ¬x.done&&x.value==0&&x.used==0&&x.pending==""&&x.error!=""
+}
+
+○ varintRead(data ß,offset,signed β)Varint
+ § varintShape(●)
+ § ¬●.ok||0<=offset&&offset<=λ(data)-●.width&&data[offset+●.width-1]<128
+ § ¬●.ok||∀(k,0,●.width-1,data[offset+k]>=128)
+ § ¬●.need||0<=offset&&offset<=λ(data)&&λ(data)-offset<10
+{
+ △ offset<0||offset>λ(data){→ varintBad("invalid varint offset")}
+ word←signed?textReadVarint(data,offset):textReadUvarint(data,offset)
+ △ word.width==0&&λ(data)-offset<10{→ varintMissing()}
+ △ word.width<=0{→ varintBad("varint overflow")}
+ canonical←signed?textVarint(word.value):textUvarint(word.value)
+ △ data[offset:offset+word.width]!=canonical{→ varintBad("non-minimal varint")}
+ △ ¬∀(k,0,word.width-1,data[offset+k]>=128){→ varintBad("invalid continuation")}
+ Varint(■,□,word.value,word.width,"")
+}
+
+// Stop after one word. The caller retains chunk[used:] so the incremental
+// path never has to copy an arbitrarily large suffix into an internal buffer.
+○ varintFeed(pending ß,chunk ß,signed β)VarintStep
+ § varintStepOK(●)&&●.used<=λ(chunk)
+ § ¬●.ok||●.done||●.used==λ(chunk)&&●.pending==pending+chunk
+ § ¬●.ok||¬●.done||λ(pending)+●.used<=10
+{
+ △ ¬varintPrefix(pending){→ varintStepError("invalid varint prefix")}
+ room←10-λ(pending)
+ take←λ(chunk)<room?λ(chunk):room
+ raw←pending+chunk[0:take]
+ r←varintRead(raw,0,signed)
+ △ r.need{
+  △ take!=λ(chunk)||¬varintPrefix(raw){→ varintStepError("invalid partial varint")}
+  → VarintStep(■,□,0,take,raw,"")
+ }
+ △ ¬r.ok{→ varintStepError(r.error)}
+ △ r.width<=λ(pending){→ varintStepError("completed prefix supplied")}
+ VarintStep(■,■,r.value,r.width-λ(pending),"","")
+}
+
+○ varintAppend(data ß,value,signed β)Θ
+ § validOutcome(●)
+ § ¬●.ok||λ(data)<λ(●.data)&&λ(●.data)<=λ(data)+10&&●.data[0:λ(data)]==data
+ § ¬●.ok||λ(●.data)<=4194304
+{
+ △ λ(data)>=4194304{→ failure("varint output limit")}
+ encoded←signed?textVarint(value):textUvarint(value)
+ △ λ(data)+λ(encoded)>4194304{→ failure("varint output limit")}
+ success(data+encoded)
+}
+
+○ varintsPack(items []ი,signed β)Θ
+ § validOutcome(●)&&(¬●.ok||λ(items)<=65536&&λ(items)<=λ(●.data)&&λ(●.data)<=10×λ(items))
+{
+ △ λ(items)>65536{→ failure("integer count limit")}
+ parts←║(ß)
+ size←0
+ ტ j,x ε items ¶ λ(parts)==j&&j<=size&&size<=10×j{
+  part←signed?textVarint(x):textUvarint(x)
+  parts←Ψ(parts,part)
+  size←size+λ(part)
+ }
+ data←ჯ(parts,"")
+ △ λ(data)!=size{→ failure("varint assembly failed")}
+ success(data)
+}
+
+○ varintsUnpack(data ß,signed β)VarintList
+ § ●.ok?●.error==""&&λ(●.items)<=65536&&λ(●.items)<=λ(data)&&λ(data)<=10×λ(●.items):
+  ●.error!=""&&λ(●.items)==0
+{
+ △ λ(data)>655360{→ VarintList(□,║(ი),"integer input limit")}
+ items←║(ი)
+ ი←0
+ ტ ი<λ(data)
+  ¶ λ(items)<=65536&&λ(items)<=ი&&ი<=10×λ(items)&&ი<=λ(data)
+  ▼ λ(data)-ი{
+  △ λ(items)==65536{→ VarintList(□,║(ი),"integer count limit")}
+  r←varintRead(data,ი,signed)
+  △ ¬r.ok{→ VarintList(□,║(ი),r.need?"truncated varint":r.error)}
+  items←Ψ(items,r.value)
+  ი←ი+r.width
+ }
+ VarintList(■,items,"")
+}
+
+Ж canonicalVarints{
+ ✔ varintRead("\xac\x02",0,□).value==300
+ ✔ varintRead("!\x01",1,■).value== -1
+ ✔ ¬varintRead("\x80\x00",0,□).ok&&¬varintRead("\x80\x00",0,□).need
+ ✔ varintRead("\xac",0,□).need&&¬varintRead("\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff",0,□).need
+ one←varintFeed("","\xac",□)
+ two←varintFeed(one.pending,"\x02rest",□)
+ ✔ one.ok&&¬one.done&&one.used==1&&two.done&&two.used==1&&two.value==300
+ ✔ varintAppend("a",300,□).data=="a\xac\x02"
+ values←Ψ(Ψ(Ψ(║(ი),-9223372036854775808),0),9223372036854775807)
+ ტ mode ε [■,□]{
+  restored←varintsUnpack(varintsPack(values,mode).data,mode)
+  ✔ restored.ok&&λ(restored.items)==3&&∀(j,0,3,restored.items[j]==values[j])
+ }
+}

@@ -1,0 +1,89 @@
+Ђ "std/actorpid"
+
+// PIDs identify the owning node and a never-reused slot. A stream is identified
+// by its source PID and session. Serial numbers increase within each stream.
+DistMail{realm,source PID,session,serial,to PID,tag,value,body ß}
+DistReply{status,pid PID,value,version,ა,credit,body ß}
+DistRequest{ok β,mail DistMail}
+DistAnswer{ok β,replayed β,reply DistReply}
+DistSite{node,address ß,port}
+DistNet{sites []DistSite,timeout,attempts,backoff}
+
+☆ distAddress(p PID)β{p.node>0&& -1<=p.slot&&p.slot<1024}
+☆ distSamePID(a PID,β PID)β{a.node==β.node&&a.slot==β.slot}
+☆ distSameStream(a DistMail,β DistMail)β{
+ a.realm==β.realm&&distSamePID(a.source,β.source)&&a.session==β.session
+}
+☆ distIdentical(a DistMail,β DistMail)β{
+ distSameStream(a,β)&&a.serial==β.serial&&distSamePID(a.to,β.to)&&a.tag==β.tag&&
+ a.value==β.value&&a.body==β.body
+}
+☆ distMailOK(m DistMail)β{
+ m.realm>0&&distAddress(m.source)&&m.session>0&&m.serial>0&&distAddress(m.to)&&
+ m.tag>= -4&&λ(m.body)<=4096
+}
+☆ distReplyOK(r DistReply)β{
+ 0<=r.status&&r.status<=9&&distAddress(r.pid)&&0<=r.version&&r.version<=1000000&&
+ 0<=r.starts&&r.starts<=r.version&&0<=r.credit&&r.credit<=1000000&&λ(r.body)<=4096
+}
+☆ distBlank()DistMail{DistMail(0,PID(0,-1),0,0,PID(0,-1),0,0,"")}
+☆ distNoAnswer()DistAnswer{DistAnswer(□,□,DistReply(-1,PID(0,-1),0,0,0,0,""))}
+☆ distNetworkOK(net DistNet)β{
+ 1<=net.timeout&&net.timeout<=60000&&1<=net.attempts&&net.attempts<=9&&0<=net.backoff&&net.backoff<=60000
+}
+
+// EDM2 || realm, source node/slot, session, serial, target node/slot,
+// signed tag, signed value, payload length || opaque payload.
+○ distPacket(m DistMail)ß
+ † λ(m.body)<=4096
+ § λ(●)==84+λ(m.body)
+{
+ "EDM2"+ლ(m.realm,8)+ლ(m.source.node,8)+ლ(m.source.slot,8)+
+ ლ(m.session,8)+ლ(m.serial,8)+ლ(m.to.node,8)+ლ(m.to.slot,8)+
+ ლ(m.tag,8)+ლ(m.value,8)+ლ(λ(m.body),8)+m.body
+}
+
+○ distReadPacket(raw ß)DistRequest
+ § ¬●.ok||distMailOK(●.mail)&&84<=λ(raw)&&λ(raw)==84+λ(●.mail.body)
+ § ¬●.ok||●.mail.realm==ყ(raw,4,8)&&●.mail.serial==ყ(raw,36,8)&&
+  ●.mail.to.node==ყ(raw,44,8)&&●.mail.to.slot==ყ(raw,52,8)&&●.mail.body==raw[84:λ(raw)]
+{
+ n←λ(raw)
+ bad←DistRequest(□,distBlank())
+ △ n<84||n>4180||raw[0:4]!="EDM2"||ყ(raw,76,8)!=n-84{→ bad}
+ source←PID(ყ(raw,12,8),ყ(raw,20,8))
+ dest←PID(ყ(raw,44,8),ყ(raw,52,8))
+ m←DistMail(ყ(raw,4,8),source,ყ(raw,28,8),ყ(raw,36,8),
+  dest,ყ(raw,60,8),ყ(raw,68,8),raw[84:n])
+ △ ¬distMailOK(m){→ bad}
+ DistRequest(■,m)
+}
+
+// EDR2 || echoed request || replay flag, status, PID, value, version,
+// restart count, supervisor credits, payload length || payload.
+○ distReplyPacket(request ß,replayed β,r DistReply)ß
+ † λ(request)<=4180&&λ(r.body)<=4096
+ § λ(●)==76+λ(request)+λ(r.body)
+{
+ "EDR2"+request+ლ(replayed?1:0,8)+ლ(r.status,8)+ლ(r.pid.node,8)+
+ ლ(r.pid.slot,8)+ლ(r.value,8)+ლ(r.version,8)+ლ(r.ა,8)+
+ ლ(r.credit,8)+ლ(λ(r.body),8)+r.body
+}
+
+○ distReadReply(request ß,raw ß)DistAnswer
+ § ¬●.ok||distReplyOK(●.reply)&&λ(request)<=4180&&
+  λ(raw)==76+λ(request)+λ(●.reply.body)
+ § ¬●.ok||raw[4:4+λ(request)]==request&&raw[0:4]=="EDR2"
+{
+ n←λ(raw)
+ k←4+λ(request)
+ bad←distNoAnswer()
+ △ k>4184||n<k+72||n>k+4168||raw[0:4]!="EDR2"||raw[4:k]!=request{→ bad}
+ copy←ყ(raw,k,8)
+ △ copy<0||copy>1||ყ(raw,k+64,8)!=n-k-72{→ bad}
+ pid←PID(ყ(raw,k+16,8),ყ(raw,k+24,8))
+ r←DistReply(ყ(raw,k+8,8),pid,ყ(raw,k+32,8),ყ(raw,k+40,8),
+  ყ(raw,k+48,8),ყ(raw,k+56,8),raw[k+72:n])
+ △ ¬distReplyOK(r){→ bad}
+ DistAnswer(■,copy==1,r)
+}

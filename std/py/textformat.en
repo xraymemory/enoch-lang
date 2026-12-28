@@ -1,0 +1,270 @@
+Ђ "std/py/textnumber"
+Ђ "std/py/stringtemplate"
+Ђ "std/py/bytespad"
+Ђ "std/py/utf8"
+
+// Python format mini-language for integer and string values. Numeric codes
+// in TextFormat are ASCII spellings. Zero marks an omitted option.
+TextFormat{ok β,pad ß,alignment,sign,alternate β,zero β,width,group,precision,kind}
+☆ textAlignment(c)β{c==60||c==62||c==94||c==61}
+☆ textSignOption(c)β{c==43||c==45||c==32}
+☆ textFormatState(f TextFormat)β{
+ λf.pad==1&&(f.alignment==0||textAlignment(f.alignment))&&
+ (f.sign==0||textSignOption(f.sign))&&
+ 0<=f.width&&f.width<=2147483647&&
+ (f.group==0||f.group==44||f.group==95)&&
+ -1<=f.precision&&f.precision<=2147483647&&0<=f.kind&&f.kind<128
+}
+
+textParseFormat(format ß)TextFormat
+ §¬●.ok||textFormatState(●)
+ §λformat!=0||●.ok&&●.width==0&&●.precision== -1&&●.kind==0
+{
+ fail←TextFormat(□," ",0,0,□,□,0,0,-1,0)
+ n←λformat
+ △ n==0{→ TextFormat(■," ",0,0,□,□,0,0,-1,0)}
+ pad←" "
+ alignment←0
+ ი←0
+ explicit←n>=2&&textAlignment(format[1])
+ △ explicit{
+  △ format[0]>127{→ fail}
+  pad←format[0:1]
+  alignment←format[1]
+  ი←2
+ }▽△ textAlignment(format[0]){alignment←format[0];ი←1}
+ sign←0
+ △ი<n&&textSignOption(format[ი]){sign←format[ი];ი←ი+1}
+ alternate←ი<n&&format[ი]==35
+ △ alternate{ი←ი+1}
+ zero←ი<n&&format[ი]==48
+ △ zero{
+  △¬explicit{pad←"0"}
+  ი←ი+1
+ }
+ start←ი
+ ტ ი<n&&textDigitByte(format[ი]) ¶ start<=ი&&ი<=n ▼ n-ი{ი←ი+1}
+ width←ი==start?0:№format[start:ი]-1
+ △ width<0||width>2147483647{→ fail}
+ group←0
+ △ი<n&&(format[ი]==44||format[ი]==95){group←format[ი];ი←ი+1}
+ precision←-1
+ △ი<n&&format[ი]==46{
+  ი←ი+1
+  start←ი
+  ტ ი<n&&textDigitByte(format[ი]) ¶ start<=ი&&ი<=n ▼ n-ი{ი←ი+1}
+  precision←№format[start:ი]-1
+  △ precision<0||precision>2147483647{→ fail}
+ }
+ △ი+1<n{→ fail}
+ kind←ი<n?format[ი]:0
+ △ kind>=128||ი<n&&kind==0{→ fail}
+ TextFormat(■,pad,alignment,sign,alternate,zero,width,group,precision,kind)
+}
+
+☆ textExtra(width,head ß,units){
+ width>λhead+units?width-λhead-units:0
+}
+textLayout(head ß,value ß,units,pad ß,width,alignment)TextResult
+ †λpad==1&&0<=width&&width<=2147483647&&0<=units&&units<=λvalue
+ §●.ok==(λhead+λvalue+textExtra(width,head,units)<=2147483647)
+ §¬●.ok?●.value=="":λ●.value==λhead+λvalue+textExtra(width,head,units)
+{
+ extra←textExtra(width,head,units)
+ △ extra+λhead+λvalue>2147483647{→ TextResult(□,"")}
+ △ alignment==61{→ TextResult(■,head+textPadding(pad,extra)+value)}
+ left←alignment==60?0:alignment==94?extra/2:extra
+ TextResult(■,textPadding(pad,left)+head+value+textPadding(pad,extra-left))
+}
+
+☆ textFormatRadix(kind){
+ kind==98?2:kind==111?8:kind==120||kind==88?16:kind==0||kind==100||kind==110?10:0
+}
+☆ textRadixPrefix(kind)ß{
+ kind==98?"0b":kind==111?"0o":kind==120?"0x":kind==88?"0X":""
+}
+☆ textSignPrefix(value,sign)ß{
+ value<0?"-":sign==43?"+":sign==32?" ":""
+}
+
+// Each output group except the first has exactly size digits.
+textGroupDigits(digits ß,marker,size)TextResult
+ † (marker==44||marker==95)&&(size==3||size==4)
+ §●.ok||●.value==""
+ §λdigits>size||●.ok&&●.value==digits
+{
+ n←λdigits
+ △ n<=size{→ TextResult(■,digits)}
+ groups←║(ß)
+ ი←0
+ ტ ი<n ¶λgroups<=ი&&ი<=n ▼ n-ი{
+  ▷←ი==0&&n%size!=0?n%size:size
+  next←ი+▷>n?n:ი+▷
+  groups←Ψgroups digits[ი:next]
+  ი←next
+ }
+ textJoin(groups,ბmarker)
+}
+
+textFormatInt(value,format ß)TextResult
+ §●.ok||●.value==""
+ §λformat!=0||●.ok&&●.value==ςvalue
+{
+ △λformat==0{→ TextResult(■,ςvalue)}
+ fail←TextResult(□,"")
+ f←textParseFormat(format)
+ △¬f.ok||f.precision>=0{→ fail}
+ align←f.alignment==0?(f.zero?61:62):f.alignment
+ △ f.kind==99{
+  △¬utf8Scalar(value)||f.alternate||f.sign!=0||f.group!=0{→ fail}
+  → textLayout("",utf8EncodeRune(value),1,f.pad,f.width,align)
+ }
+ ▬←textFormatRadix(f.kind)
+ △▬==0||f.group==44&&▬!=10||f.kind==110&&f.group!=0{→ fail}
+ sign←textSignPrefix(value,f.sign)
+ prefix←f.alternate?textRadixPrefix(f.kind):""
+ head←sign+prefix
+ digits←textIntegerDigits(value,▬,f.kind==88)
+ △ f.group!=0{
+  size←▬==10?3:4
+  width←f.width-λhead
+  △ align==61&&f.pad=="0"&&width>0{
+   // Solve digits + floor((digits-1)/size) >= width for the least digits.
+   ◎←width-(width-1)/(size+1)
+   △◎>λdigits{digits←textPadding("0",◎-λdigits)+digits}
+  }
+  grouped←textGroupDigits(digits,f.group,size)
+  △¬grouped.ok{→ fail}
+  digits←grouped.value
+ }
+ textLayout(head,digits,λdigits,f.pad,f.width,align)
+}
+
+textFormatString(value ß,format ß)TextResult
+ §●.ok||●.value==""
+ §λformat!=0||●.ok&&●.value==value
+{
+ △λformat==0{→ TextResult(■,value)}
+ f←textParseFormat(format)
+ △¬f.ok||f.alignment==61||f.sign!=0||f.alternate||f.group!=0||f.kind!=0&&f.kind!=115{
+  → TextResult(□,"")
+ }
+ units←0
+ ი←0
+ ტ ი<λvalue&&(f.precision<0||units<f.precision)
+  ¶ 0<=units&&units<=ი&&ი<=λvalue
+  ▼λvalue-ი{
+  r←utf8At(value,ი)
+  units←units+1
+  ი←ი+r.width
+ }
+ textLayout("",value[0:ი],units,f.pad,f.width,f.alignment==0?60:f.alignment)
+}
+
+// Split a replacement field into its lookup key and optional format string.
+// String values accept an explicit !s conversion or no conversion.
+TextField{ok β,name ß,format ß}
+textParseField(field ß)TextField
+ §¬●.ok||λ●.name+λ●.format<=λfield
+ §λfield!=0||●.ok&&λ●.name==0&&λ●.format==0
+{
+ △λfield==0{→ TextField(■,"","")}
+ n←λfield
+ k←φfield":"
+ bound←k<0?n:k
+ fmt←k<0?"":field[k+1:n]
+ name←field[0:bound]
+ mark←φname"!"
+ △ mark>=0{
+  △ mark+2!=bound||name[mark+1]!=115{→ TextField(□,"","")}
+  name←name[0:mark]
+ }
+ TextField(■,name,fmt)
+}
+
+// Format positional and named string fields. Numeric and automatic field
+// numbers cannot be mixed. Doubling either brace produces one literal brace.
+textVFormat(pattern ß,args []ß,names []ß,values []ß)TextResult
+ †λnames==λvalues
+ §●.ok||●.value==""
+ §λpattern!=0||●.ok&&●.value==""
+{
+ fail←TextResult(□,"")
+ △λpattern==0{→ TextResult(■,"")}
+ cursor←0
+ numbered←□
+ out←║(ß)
+ start←0
+ ი←0
+ n←λpattern
+ ტ ი<n
+  ¶λout<=start&&start<=ი&&ი<=n
+  ¶ 0<=cursor&&cursor<=ი
+  ▼ n-ი{
+  c←pattern[ი]
+  △ c!=123&&c!=125{ი←ი+1}▽{
+   △ start<ი{out←Ψout pattern[start:ი]}
+   △ი+1<n&&pattern[ი+1]==c{
+    out←Ψoutბc
+    ი←ი+2
+   }▽{
+    △ c!=123{→ fail}
+    rest←pattern[ი+1:n]
+    k←φrest"}"
+    △ k<0{→ fail}
+    part←textParseField(rest[0:k])
+    △¬part.ok{→ fail}
+    value←""
+    △λpart.name==0{
+     △ numbered||cursor>=λargs{→ fail}
+     value←args[cursor]
+     cursor←cursor+1
+    }▽△ textIsDigit(part.name){
+     △ cursor>0{→ fail}
+     numbered←■
+     j←№part.name-1
+     △ j<0||j>=λargs{→ fail}
+     value←args[j]
+    }▽{
+     j←textLookup(names,part.name)
+     △ j<0{→ fail}
+     value←values[j]
+    }
+    field←textFormatString(value,part.format)
+    △¬field.ok{→ fail}
+    out←Ψout field.value
+    ი←ი+k+2
+   }
+   start←ი
+  }
+ }
+ △ start<n{out←Ψout pattern[start:n]}
+ textJoin(out,"")
+}
+
+textFormat(pattern ß,args []ß)TextResult
+ §●.ok||●.value==""
+ §λpattern!=0||●.ok&&●.value==""
+{textVFormat(pattern,args,║(ß),║(ß))}
+textFormatMap(pattern ß,names []ß,values []ß)TextResult
+ †λnames==λvalues
+ §●.ok||●.value==""
+ §λpattern!=0||●.ok&&●.value==""
+{textVFormat(pattern,║(ß),names,values)}
+
+Ж textFormatExamples{
+ ✔ textFormatInt(-255,"+#08x").value=="-0x000ff"
+ ✔ textFormatInt(21,"#b").value=="0b10101"
+ ✔ textFormatInt(123,"08,d").value=="0,000,123"
+ ✔ textFormatInt(65535,"#_X").value=="0XFFFF"
+ ✔ textFormatInt(17,"*>+5").value=="**+17"
+ ✔ textFormatInt(29483,"^3c").value==" 猫 "
+ ✔¬textFormatInt(1234,".2f").ok&&¬textFormatInt(9,",x").ok
+ ✔ textFormatString("猫abc","*^6.2s").value=="**猫a**"
+ ✔ textFormatString("cat","05s").value=="cat00"
+ args←ΨΨ║(ß)"One""Two"
+ ✔ textFormat("{1} {{ {0:>5s} }}",args).value=="Two {   One }"
+ ✔ textFormat("{}+{}",args).value=="One+Two"
+ ✔¬textFormat("{} {0}",args).ok&&¬textFormat("{",args).ok
+ ✔ textFormatMap("{animal!s:^5}",Ψ║(ß)"animal",Ψ║(ß)"cat").value==" cat "
+}

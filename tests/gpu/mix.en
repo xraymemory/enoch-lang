@@ -1,0 +1,26 @@
+// No heap traffic in this loop. Both the branch and the shift counts depend
+// on earlier iterations. In Enoch the machine masks *all* shift counts by 63.
+○ mixWords(start,salt,steps)
+ † 0<=steps&&steps<=1024
+ § steps>0||●==start
+{
+ x←start
+ y←salt
+ k←0
+ ტ k<steps ¶ 0<=k&&k<=steps ¶ k>0||x==start&&y==salt ▼ steps-k{
+  p←(x<<y)^(y>>(x-k))
+  q←(x×6364136223846793005+y)^(y>>17)
+  z←(p+q)× -7046029254386353131
+  △ x<y{
+   x←(q<<11)-(~p|z)
+   y←(y^z)+x/97
+  }▽{
+   x←(q>>13)+(p&z)
+   y← -y-x%257+z
+  }
+  y←(y<<9)^(y>>23)^q
+  x←(x+(y>> -7)+k)^(y×2862933555777941757)
+  k←k+1
+ }
+ x
+}

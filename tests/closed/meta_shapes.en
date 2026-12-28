@@ -1,0 +1,106 @@
+Ж tcMetaSpellings{
+ huge←ჯძ257║(ი)║(ß)"abcdefghijklmnop"""
+ ✔ metaName("_item2")&&metaName("café")&&¬metaName("a+b")
+ ✔¬metaName("")&&¬metaName(huge)&&¬metaName("a\xff")&&¬metaName("result")
+ ✔ metaType("[]Cell")&&metaType("[2][]f64")
+ ✔¬metaType("")&&¬metaType(huge)&&¬metaType("\xff")&&¬metaType("[0]i")
+ ✔¬metaType("[02]i")&&¬metaType("i s")&&¬metaType("[] i")
+ ✔ metaInteger("0x7fffffffffffffff",□)&&metaInteger("9223372036854775808",■)
+ ✔¬metaInteger("",□)&&¬metaInteger("-1",■)&&¬metaInteger("1.0",□)
+ ✔¬metaInteger("0x8000000000000001",■)&&¬metaInteger("0x8000000000000000",□)
+}
+
+Ж tcMetaCallArities{
+ // These are syntax descriptors only. They must not invoke the named operations.
+ t←frontInvalid("no children needed for fixed arity")
+ none←║(ი)
+ one←frontOne(0)
+ two←frontTwo(0,1)
+ three←frontThree(0,1,2)
+ four←frontFour(0,1,2,3)
+ ტ op ε ["quote","splice","main","a.b"]{✔¬metaCall(t,Node("call",op,0,none))}
+ ✔ metaCall(t,Node("call","userFunction",0,four))
+ ტ op ε ["target","argc","argv"]{
+  ✔ metaCall(t,Node("call",op,0,none))&&¬metaCall(t,Node("call",op,0,one))
+ }
+ ტ op ε ["len","str","byte","trim","lower","read","solve","print","arg","square","cube","real","integer","isNan","finite","indices","sum","product","reversed"]{
+  ✔ metaCall(t,Node("call",op,0,one))&&¬metaCall(t,Node("call",op,0,none))
+ }
+ ტ op ε ["find","starts","ends","number","sameReal","little","join","push"]{
+  ✔ metaCall(t,Node("call",op,0,two))&&¬metaCall(t,Node("call",op,0,one))
+ }
+ ტ op ε ["Frame","Outcome","setAt","save","unlittle"]{
+  ✔ metaCall(t,Node("call",op,0,three))&&¬metaCall(t,Node("call",op,0,two))
+ }
+ ტ op ε ["scatterI","scatterS"]{
+  ✔ metaCall(t,Node("call",op,0,four))&&¬metaCall(t,Node("call",op,0,three))
+ }
+ ✔¬metaCall(t,Node("call","i",0,four))
+}
+
+Ж tcMetaSpecialArguments{
+ nodes←Ψ║(Node)Node("id","item",1,║(ი))
+ nodes←Ψnodes Node("s","a+",2,║(ი))
+ nodes←Ψnodes Node("type","[]i",3,║(ი))
+ nodes←Ψnodes Node("id","for",4,║(ი))
+ t←Syntax(■,"",nodes,3)
+ ✔ metaCall(t,Node("call","matches",0,frontTwo(1,0)))
+ ✔¬metaCall(t,Node("call","matches",0,frontTwo(0,1)))&&¬metaCall(t,Node("call","matches",0,frontOne(1)))
+ ✔ metaCall(t,Node("call","vec",0,frontOne(2)))&&metaCall(t,Node("call","vec",0,frontOne(0)))
+ ✔¬metaCall(t,Node("call","vec",0,frontOne(1)))&&¬metaCall(t,Node("call","vec",0,frontOne(3)))
+ ✔¬metaCall(t,Node("call","vec",0,║(ი)))
+ ტ op ε ["all","any"]{
+  ✔ metaCall(t,Node("call",op,0,frontFour(0,1,2,3)))
+  ✔¬metaCall(t,Node("call",op,0,frontFour(1,0,2,3)))&&¬metaCall(t,Node("call",op,0,frontFour(3,1,2,0)))
+  ✔¬metaCall(t,Node("call",op,0,frontThree(0,1,2)))
+ }
+ ტ op ε ["map","filter"]{✔ metaCall(t,Node("call",op,0,frontTwo(0,1)))}
+ ტ op ε ["fold","scan","zipWith"]{✔ metaCall(t,Node("call",op,0,frontThree(0,1,2)))}
+ ✔¬metaCall(t,Node("call","map",0,frontOne(0)))
+ ✔¬metaCall(t,Node("call","filter",0,frontTwo(1,0)))&&¬metaCall(t,Node("call","map",0,frontTwo(3,0)))
+ serveCall←Node("call","serve",0,frontFour(1,2,3,0))
+ actorCall←Node("call","actors",0,ΨΨfrontFour(1,2,3,1)2 0)
+ ✔ metaCall(t,serveCall)&&metaCall(t,actorCall)
+ ✔¬metaLocal(serveCall,3)&&metaLocal(serveCall,0)&&¬metaLocal(actorCall,5)
+ ✔¬metaLocal(Node("call","map",0,frontTwo(0,1)),0)&&¬metaLocal(Node("call","vec",0,frontOne(0)),0)
+ ✔ metaLocal(Node("call","foo",0,frontOne(0)),0)
+}
+
+Ж tcMetaExpressionArities{
+ none←║(ი)
+ one←frontOne(0)
+ two←frontTwo(0,1)
+ three←frontThree(0,1,2)
+ nodes←Ψ║(Node)Node("id","x",0,none)
+ nodes←Ψnodes Node("i","3",1,none)
+ nodes←Ψnodes Node("call","job",2,none)
+ nodes←Ψnodes Node("i","0",3,none)
+ t←Syntax(■,"",nodes,3)
+ outside←Node("","",0,none)
+ ✔¬metaShape(t,outside,outside,0)
+ ✔ metaShape(t,Node("id","result",0,none),outside,0)&&¬metaShape(t,Node("id","x",0,one),outside,0)
+ ✔ metaShape(t,Node("i","9223372036854775808",0,none),Node("unary","-",0,one),0)
+ ✔¬metaShape(t,Node("i","1",0,one),outside,0)
+ ✔¬metaShape(t,Node("i","9223372036854775808",0,none),Node("unary","~",0,one),0)
+ ✔ metaShape(t,Node("f64","1.25",0,none),outside,0)&&¬metaShape(t,Node("f64","1.25",0,one),outside,0)
+ ✔ metaShape(t,Node("b","true",0,none),outside,0)&&metaShape(t,Node("b","false",0,none),outside,0)
+ ✔¬metaShape(t,Node("b","True",0,none),outside,0)&&¬metaShape(t,Node("b","true",0,one),outside,0)
+ ✔ metaShape(t,Node("s","a\x00",0,none),outside,0)&&¬metaShape(t,Node("s","x",0,one),outside,0)
+ ty←Node("type","[]i",0,none)
+ vecCall←Node("call","vec",0,one)
+ ✔ metaShape(t,ty,vecCall,0)&&¬metaShape(t,ty,vecCall,1)&&¬metaShape(t,ty,outside,0)
+ ✔¬metaShape(t,ty,nodes[2],0)&&¬metaShape(t,Node("type","i",0,one),vecCall,0)
+ ✔ metaShape(t,Node("get","a",0,one),outside,0)&&¬metaShape(t,Node("get","a",0,two),outside,0)
+ ✔ metaShape(t,Node("call","len",0,one),outside,0)&&¬metaShape(t,Node("binary","+",0,one),outside,0)
+ ტ op ε ["-","!","~"]{✔ metaShape(t,Node("unary",op,0,one),outside,0)}
+ ✔¬metaShape(t,Node("unary","+",0,one),outside,0)&&¬metaShape(t,Node("unary","-",0,two),outside,0)
+ ✔ metaShape(t,Node("unary","async",0,frontOne(2)),outside,0)&&¬metaShape(t,Node("unary","async",0,one),outside,0)
+ ✔ metaShape(t,Node("unary","await",0,one),outside,0)&&¬metaShape(t,Node("unary","await",0,frontOne(2)),outside,0)
+ ✔ metaShape(t,Node("repeat","",0,two),outside,0)&&¬metaShape(t,Node("repeat","",0,one),outside,0)
+ ✔¬metaShape(t,Node("repeat","",0,frontTwo(1,0)),outside,0)&&¬metaShape(t,Node("repeat","",0,frontTwo(0,3)),outside,0)
+ ✔ metaShape(t,Node("array","",0,two),outside,0)&&¬metaShape(t,Node("array","",0,none),outside,0)
+ ✔¬metaShape(t,Node("array","tag",0,two),outside,0)
+ ✔ metaShape(t,Node("index","",0,two),outside,0)&&¬metaShape(t,Node("index","",0,three),outside,0)
+ ✔ metaShape(t,Node("slice","",0,three),outside,0)&&metaShape(t,Node("?:","",0,three),outside,0)
+ ✔¬metaShape(t,Node("slice","",0,two),outside,0)&&¬metaShape(t,Node("other","",0,three),outside,0)
+}

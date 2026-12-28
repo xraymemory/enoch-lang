@@ -1,0 +1,56 @@
+Ђ "certcall.en"
+Ђ "certjobshape.en"
+
+// Task events compare the lexical callee, every already-evaluated
+// argument, and the exact destination and workspace. A joined result
+// can only come from a handle in the same local, with the declared type.
+// The fresh completion word can contain every 64-bit payload.
+cjOpen(t Syntax,z CertState,id,◎,slot,area,args []ß)CertState
+ § certExprState(●)
+ § certFailed(●)||λ●.events==λz.events+1
+{
+ △ z.error!=""{→ z}
+ k←λz.events
+ typ←checkData(z.annotations,id)
+ handle←cjHandle(typ,slot)
+ node←checkNode(t,id)
+ f←checkNode(t,◎)
+ params←checkParams(t,f)
+ △ k>=8192||¬cjAsync(node)||¬certCallSignature(t,f)||checkReturn(t,f)!=typ||
+  slot<0||slot>=z.taskSlots||area<z.taskSlots×2||area>8192||handle==""||λargs>8192||
+  λparams.args!=λargs||z.path==""{→ certFault(z,"invalid task launch")}
+ ტ ი,v ε args{
+  arg←certWord(v)
+  △¬certArgument(arg.term)||¬certAccepts(გ,certLayoutOf(checkParameterType(t,params,ი))){
+   → certFault(z,"invalid task argument")
+  }
+ }
+ request←ΨΨΨargs certBV(◎)certBV(slot)certBV(area)
+ out←certWith(certPath(z,vcAnd(z.path,certCallSuccess(k))),certTag(handle,certCallValue(k)))
+ △ out.error!=""{→ out}
+ out.events←Ψz.events CertEvent(cjAction(id,□),z.path,request)
+ out
+}
+
+cjClose(t Syntax,z CertState,id,slot,area,raw ß)CertState
+ § certExprState(●)
+ § certFailed(●)||λ●.events==λz.events+1
+{
+ △ z.error!=""{→ z}
+ k←λz.events
+ typ←checkData(z.annotations,id)
+ handle←certWord(raw)
+ tag←cjHandle(typ,slot)
+ △ k>=8192||¬cjJoin(checkNode(t,id))||slot<0||slot>=z.taskSlots||
+  area<0||area>8192||tag==""||handle.layout!=tag||¬certArgument(handle.term)||z.path==""{
+  → certFault(z,"invalid task join")
+ }
+ // Returning an immutable reference is always inline. There is no
+ // shared allocation, wait syscall or native result spill in that case.
+ saved←cjWidth(typ)?area:0
+ request←ΨΨΨ║(ß)certBV(slot)certBV(saved)raw
+ out←certWith(certPath(z,vcAnd(z.path,certCallSuccess(k))),certTypedWord(typ,handle.term))
+ △ out.error!=""{→ out}
+ out.events←Ψz.events CertEvent(cjAction(id,■),z.path,request)
+ out
+}

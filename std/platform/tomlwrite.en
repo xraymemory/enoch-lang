@@ -1,0 +1,187 @@
+Ђ "std/platform/tomlread"
+
+☆ tomlHexChar(n){n<10?48+n:87+n}
+○ tomlEscapedByte(c)ß
+ † 0<=c&&c<=255
+ § 1<=λ(●)&&λ(●)<=6
+ § c!=34&&c!=92||λ(●)==2
+ § c<32||c==127||c==34||c==92||●==ბ(c)
+{
+ △ c==34||c==92{→ "\\"+ბ(c)}
+ △ c==9{→ "\\t"}
+ △ c==10{→ "\\n"}
+ △ c==13{→ "\\r"}
+ △ c<32||c==127{→ "\\u00"+ბ(tomlHexChar(c/16))+ბ(tomlHexChar(c%16))}
+ ბ(c)
+}
+
+○ tomlQuote(text ß)Θ
+ § validOutcome(●)&&(¬●.ok||λ(text)<=262144&&λ(text)+2<=λ(●.data)&&λ(●.data)<=262144)
+{
+ △ λ(text)>262144||¬utf8Valid(text){→ failure("invalid TOML string")}
+ pieces←Ψ(║(ß),"\"")
+ size←2
+ start←0
+ ტ j,c ε text
+  ¶ 0<=start&&start<=j&&start+2<=size&&size<=262144&&λ(pieces)<=8193{
+  △ c==34||c==92||c<32||c==127{
+   escape←tomlEscapedByte(c)
+   size←size+j-start+λ(escape)
+   △ size>262144||λ(pieces)>8191{→ failure("TOML string escape limit")}
+   pieces←Ψ(Ψ(pieces,text[start:j]),escape)
+   start←j+1
+  }
+ }
+ △ size+λ(text)-start>262144{→ failure("TOML output limit")}
+ encoded←ჯ(Ψ(Ψ(pieces,text[start:λ(text)]),"\""),"")
+ △ λ(encoded)!=size+λ(text)-start{→ failure("TOML quote length mismatch")}
+ success(encoded)
+}
+
+// A caller can construct records directly. Before writing, also check the
+// data not guaranteed by the shape predicate, including every scalar's
+// original spelling and the uniqueness of each decoded table key.
+○ tomlWritable(t TomlDocument)β
+ § ¬●||t.ok&&tomlDocumentOK(t)
+{
+ △ ¬t.ok||¬tomlDocumentOK(t){→ □}
+ ტ id,n ε t.nodes{
+  △ n.at<0||n.at>t.at||¬utf8Valid(n.key){→ □}
+  △ id>0{
+   △ n.parent<0||n.parent>=id{→ □}
+   parent←t.nodes[n.parent].kind
+   △ tomlTableKind(parent)&&tomlFind(t.nodes,n.parent,n.key)!=id{→ □}
+   △ parent=="tables"&&n.kind!="table"{→ □}
+  }
+  △ tomlScalarType(n.kind){
+   △ n.kind=="string"{
+    △ n.word!=0||λ(n.text)>262144||¬utf8Valid(n.text){→ □}
+   }▽{
+    readback←tomlScalar(n.text)
+    △ n.kind!=readback.kind||n.word!=readback.word||n.text!=readback.text{→ □}
+   }
+  }▽{
+   △ n.text!=""||n.word!=0{→ □}
+   △ n.kind=="tables"&&tomlFind(t.nodes,id,"")<0{→ □}
+  }
+ }
+ ■
+}
+
+○ tomlRenderGroup(nodes []TomlNode,id,parts []ß)Θ
+ † 0<=id&&id<λ(nodes)&&λ(nodes)<=2048&&λ(parts)==λ(nodes)-id-1
+ § validOutcome(●)&&(¬●.ok||λ(●.data)<=262144)
+{
+ table←tomlTableKind(nodes[id].kind)
+ pieces←║(ß)
+ size←id==0?0:2
+ j←id+1
+ ტ j<λ(nodes)
+  ¶ id<j&&j<=λ(nodes)&&λ(pieces)<=j-id-1&&0<=size&&size<=262144
+  ▼ λ(nodes)-j{
+  △ nodes[j].parent==id{
+   text←parts[λ(nodes)-1-j]
+   △ λ(text)>262144{→ failure("TOML output limit")}
+   △ table{
+    key←tomlQuote(nodes[j].key)
+    △ ¬key.ok{→ key}
+    text←key.data+" = "+text
+   }
+   size←size+λ(text)+(λ(pieces)==0?0:id==0?1:2)
+   △ size>262144{→ failure("TOML output limit")}
+   pieces←Ψ(pieces,text)
+  }
+  j←j+1
+ }
+ joined←ჯ(pieces,id==0?"\n":", ")
+ △ λ(joined)>262144{→ failure("TOML output limit")}
+ △ id!=0{joined←table?"{"+joined+"}":"["+joined+"]"}
+ △ λ(joined)!=size{→ failure("TOML group length mismatch")}
+ success(joined)
+}
+
+○ tomlRender(t TomlDocument)Θ
+ § validOutcome(●)&&(¬●.ok||t.ok&&λ(●.data)<=262144)
+{
+ △ ¬tomlWritable(t){→ failure("invalid TOML tree")}
+ parts←║(ß)
+ ი←λ(t.nodes)
+ work←0
+ ტ ი>0 ¶ 0<=ი&&ი<=λ(t.nodes)&&λ(parts)==λ(t.nodes)-ი&&0<=work&&work<=4194304 ▼ ი{
+  ი←ი-1
+  node←t.nodes[ი]
+  raw←node.text
+  △ node.kind=="string"{
+   literal←tomlQuote(node.text)
+   △ ¬literal.ok{→ literal}
+   raw←literal.data
+  }▽ △ tomlTableKind(node.kind)||tomlArrayKind(node.kind){
+   group←tomlRenderGroup(t.nodes,ი,parts)
+   △ ¬group.ok{→ group}
+   raw←group.data
+  }
+  △ λ(raw)>262144||work+λ(raw)>4194304{→ failure("TOML rendering budget")}
+  work←work+λ(raw)
+  parts←Ψ(parts,raw)
+ }
+ △ λ(parts)==0||λ(parts[λ(parts)-1])>262144{→ failure("missing TOML root")}
+ success(parts[λ(parts)-1])
+}
+
+// Root and object keys are compared by name. Array positions stay ordered.
+// Compare scalar spelling too so precision, offsets and fractional digits
+// survive serialization.
+○ tomlNodeEqual(a TomlDocument,β TomlDocument,left,right,remaining)β
+ † 0<=left&&left<λ(a.nodes)&&0<=right&&right<λ(β.nodes)
+ † 0<=remaining&&remaining<=32
+ § ¬●||tomlKind(a,left)==tomlKind(β,right)&&a.nodes[left].word==β.nodes[right].word&&a.nodes[left].text==β.nodes[right].text
+ ▼ remaining
+{
+ x←a.nodes[left]
+ y←β.nodes[right]
+ kind←tomlKind(a,left)
+ △ kind!=tomlKind(β,right)||x.word!=y.word||x.text!=y.text{→ □}
+ △ tomlScalarType(kind){→ ■}
+ first←tomlChildren(a,left)
+ second←tomlChildren(β,right)
+ △ λ(first)!=λ(second){→ □}
+ ტ j,id ε first{
+  other←kind=="table"?tomlFind(β.nodes,right,a.nodes[id].key):second[j]
+  △ other<0||remaining==0{→ □}
+  △ ¬tomlNodeEqual(a,β,id,other,remaining-1){→ □}
+ }
+ ■
+}
+
+○ tomlEqual(a TomlDocument,β TomlDocument)β
+ § ¬●||a.ok&&β.ok&&0<λ(a.nodes)&&λ(a.nodes)==λ(β.nodes)
+{
+ △ ¬tomlWritable(a)||¬tomlWritable(β)||λ(a.nodes)!=λ(β.nodes){→ □}
+ tomlNodeEqual(a,β,0,0,32)
+}
+
+○ tomlDumps(t TomlDocument)Θ
+ § validOutcome(●)&&(¬●.ok||t.ok&&λ(●.data)<=262144)
+{
+ text←tomlRender(t)
+ △ ¬text.ok{→ text}
+ parsed←tomlParse(text.data)
+ △ ¬tomlEqual(t,parsed){→ failure("TOML round trip or nesting limit")}
+ text
+}
+
+Ж tomlRoundTrips{
+ source←"title='π'\nhex=0xAbCd\n\"a.b\"=[\"x\\n\",true,1e+8]\n[[items]]\nname='first'\n[[items]]\nname=\"second\""
+ doc←tomlParse(source)
+ encoded←tomlDumps(doc)
+ ✔ encoded.ok&&tomlEqual(doc,tomlParse(encoded.data))
+ ✔ tomlDumps(tomlParse(encoded.data)).data==encoded.data
+ ✔ tomlDumps(tomlParse("")).ok&&tomlDumps(tomlParse("")).data==""
+ ✔ ¬tomlDumps(tomlParse("k=[")).ok
+ raw←"\"\\\t\n\r\x00\x7f🙂"
+ q←tomlQuote(raw)
+ ✔ q.ok&&tomlString(tomlParse("key = "+q.data),"key","")==raw
+ ✔ ¬tomlQuote("\xff").ok
+ invalid←tomlAppend(tomlRoot(),TomlNode(0,"bad","integer","not an integer",0,0))
+ ✔ ¬tomlWritable(invalid)&&¬tomlDumps(invalid).ok
+}

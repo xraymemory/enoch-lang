@@ -1,0 +1,96 @@
+Ж tcStringOperationEvents{
+ src←"☆ sameValue(xß)ß{ςx}☆ fromBool(xβ)ß{ςx}☆ letter(x)ß{ბx}"+
+  "☆ both(xß,yß)ß{x+y}☆ packed(n,k)ß{ლn k}☆ small(xß)ß{цx}"+
+  "☆ part(xß,l,h)ß{x[l:h]}☆ formatInt(n)ß{ςn}☆ cleaned(xß)ß{ჭx}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ t.ok&&c.ok
+ scope←certCallScope(t,c)
+ ტ j,name ε ["sameValue","fromBool","letter","both","packed","small","part","formatInt","cleaned"]{
+  id←checkGlobal(t,name)
+  f←t.nodes[id]
+  value←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+  kind←cfreshKind(t,c.types,value)
+  ✔ kind==[1,11,12,13,25,26,48,52,55][j]
+  ✔ certIncluded(scope,id)&&certReason(t,c,scope,id)==""
+  source←certSource(t,c,f,║(ß))
+  ✔ source.error==""&&λ(source.events)==(j==0?0:1)
+  △ j>0{
+   e←source.events[0]
+   ✔ cfreshNative(kind)&&cfreshEffect(e.◎)&&cfreshNode(e.◎)==value
+   ✔ λ(e.args)==cfreshArity(kind)
+   active←certStart(║(ß))
+   active.annotations←c.types
+   active.words←ძ(36,frontThree(0,1,2),e.args,"held")
+   actual←cfreshDispatch(t,active,source.events,kind)
+   ✔ actual.error==""&&λ(actual.events)==1&&actual.events[0].◎==e.◎
+   ✔ certWord(actual.value).layout=="s"&&actual.words[0]==actual.value
+   ✔ actual.words[1]==""&&actual.words[30]==""&&actual.words[32]=="held"
+   ტ ი,operand ε e.args{
+    ✔ certWord(operand).layout==cfreshExpected(kind,ი)
+    ✔ certFailed(cfreshRecord(t,active,value,Δ(e.args,ი,"@"),□))
+    ✔ certFailed(cfreshRecord(t,active,value,Δ(e.args,ი,"$P:object"),■))
+   }
+   ✔ certFailed(cfreshRecord(t,active,value,║(ß),□))
+   ✔ certFailed(cfreshRecord(t,active,-1,e.args,□))
+   ✔ cfreshRecord(t,certFault(active,"prior"),value,e.args,□).error=="prior"
+   ✔ certFailed(cfreshDispatch(t,active,║(CertEvent),kind))
+   ✔ certFailed(cfreshDispatch(t,certStart(║(ß)),source.events,kind))
+   ✔ certFailed(cfreshDispatch(t,active,source.events,0))
+   ✔ certFailed(cfreshDispatch(t,active,source.events,kind==12?11:12))
+   fake←Ψ(║(CertEvent),CertEvent(42,"p",e.args))
+   ✔ certFailed(cfreshDispatch(t,active,fake,kind))
+   active.words←Δ(active.words,0,"@")
+   ✔ certFailed(cfreshDispatch(t,active,source.events,kind))
+  }
+ }
+ ✔ ¬cfreshEffect(-17999999999)&&¬cfreshEffect(-20147483648)
+ ✔ ¬cfreshNative(0)&&cfreshArity(48)==3&&cfreshArity(25)==2
+ ✔ φ(cfreshReplay(),"made_bad")>0
+ ტ sample ε ["☆ unsupported(xф)ß{ςx}","☆ unsupported(x []ß)ß{ჯx\"\"}"]{
+  tree←bootParse(sample)
+  checked←bootCheck(tree)
+  f←tree.nodes[checkGlobal(tree,"unsupported")]
+  op←checkArg(checkChild(tree,checkChild(tree,f,3),0),0)
+  ✔ checked.ok&&cfreshKind(tree,checked.types,op)==0
+ }
+}
+
+Ж tcStringRelocationLaw{
+ ✔ crSpace(0)==24&&crSpace(1)==32&&crSpace(8)==32&&crSpace(9)==40
+ first←CRRoom(16,56)
+ second←CRRoom(128,256)
+ extra←CRRoom(512,4096)
+ ✔ crDestination(first,second,extra,□,16).▬==16
+ ✔ crDestination(first,second,extra,□,17).▬==128
+ ✔ crDestination(first,second,extra,■,17).▬==512
+ ✔ crDestination(first,second,extra,□,129).▬==512
+ ✔ ¬crRoomValid(CRRoom(-8,20))&&¬crRoomValid(CRRoom(32,24))&&¬crRoomValid(CRRoom(1,2))
+ blocks←Ψ(Ψ(║(CertSlab),CertSlab(1000,2000)),CertSlab(16,100))
+ ტ k ε [0,15,16,63,64,99,100,999,1000,1999,2000]{
+  ✔ crNew(blocks,64,k)==(k>=64&&k<100||k>=1000&&k<2000)
+  ✔ crScanHit(blocks[0],64,k)==(k>=1000&&k<2000)
+  ✔ crScanHit(blocks[1],64,k)==(k>=64&&k<100)
+  ✔ crScanHit(blocks[1],150,k)==(16<=k&&k<100)
+ }
+ chain←Ψ(Ψ(Ψ(║(CRLink),CRLink(500,700,200,450)),CRLink(200,450,40,120)),CRLink(40,120,0,0))
+ ✔ crRelease(chain,40,120)==1&&crRelease(chain[1:3],40,120)==0
+ ✔ crCopyWindow(100,98,19,4,8)&&crCopyWindow(100,200,30,29,1)
+ ტ size ε [0,1,7,8,9,15,16,17]{
+  ტ k ε ↑(size+1){
+   copied←crTransfer(size,k)
+   ✔ copied.read==size&&copied.written==size&&copied.observed==(k==size?-1:k)
+  }
+ }
+ text←"A\x00z\xff"
+ ტ k ε ↑(λ(text)){
+  ✔ crConcatAt(text,"",k)==text[k]&&crConcatAt("",text,k)==text[k]
+  ✔ crConcatAt(text[0:2],text[2:4],k)==text[k]
+  ✔ crLowerAt(text,k)==ц(text)[k]
+ }
+ ✔ crSpaceByte(32)&&crSpaceByte(9)&&¬crSpaceByte(10)
+ ტ raw ε [""," ","a","\t\t"," x ","\tlower \t","\n"]{
+  bounds←crTrimBounds(raw)
+  ✔ raw[bounds.first:bounds.past]==ჭ(raw)
+ }
+}

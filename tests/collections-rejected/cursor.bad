@@ -1,0 +1,7 @@
+Ђ "std/iter"
+
+Still{n}
+☆ remaining_Still(ß Still){ß.n<0?0:ß.n}
+// This terminates, but loses more than one item on longer cursors.
+☆ advance_Still(ß Still)Still{Still(0)}
+►() §●==0{ტ state ε iterate::[Still](Still(0)){★state.n};0}

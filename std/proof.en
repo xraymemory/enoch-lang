@@ -1,0 +1,211 @@
+// An equational proof kernel. A term names its children by earlier indices;
+// variables are distinct by index. An int node holds its literal in a.
+ProofTerm{op ß,a,β}
+ProofEq{left,right}
+ProofStep{out ProofEq,rule ß,p,q}
+ProofGoal{terms []ProofTerm,given []ProofEq,want ProofEq}
+
+☆ proofIndex(k,n)β{0<=k&&k<n}
+☆ proofOp(op ß)β{op=="+"||op=="-"||op=="*"}
+☆ proofForm(t ProofTerm,k)β{
+ t.op=="var"?t.a==0&&t.β==0:t.op=="int"?t.β==0:
+ proofOp(t.op)&&proofIndex(t.a,k)&&proofIndex(t.β,k)
+}
+☆ proofPair(e ProofEq,n)β{proofIndex(e.left,n)&&proofIndex(e.right,n)}
+☆ proofSame(x ProofEq,y ProofEq)β{x.left==y.left&&x.right==y.right}
+☆ proofStatement(g ProofGoal)β{
+ proofPair(g.want,λg.terms)&&∀k 0λg.terms proofForm(g.terms[k],k)&&
+ ∀k 0λg.given proofPair(g.given[k],λg.terms)
+}
+
+// No partial operations. The empty op is never a well-formed term.
+☆ proofNode(t []ProofTerm,k)ProofTerm{proofIndex(k,λt)?t[k]:ProofTerm("",0,0)}
+☆ proofApply(op ß,a,β){op=="+"?a+β:op=="-"?a-β:a×β}
+☆ proofLiteral(t ProofTerm,x)β{t.op=="int"&&t.a==x}
+☆ proofRewrite(e ProofEq,rule ß,l ProofTerm,r ProofTerm,a ProofTerm,β ProofTerm)β{
+ rule=="refl"?e.left==e.right:
+ rule=="comm"?(l.op=="+"||l.op=="*")&&r.op==l.op&&l.a==r.β&&l.β==r.a:
+ rule=="unit"?proofOp(l.op)&&l.a==e.right&&proofLiteral(β,l.op=="*"?1:0):
+ rule=="zero"?proofLiteral(r,0)&&(l.op=="-"&&l.a==l.β||l.op=="*"&&proofLiteral(β,0)):
+ rule=="cancel"?l.op=="-"&&a.op=="+"&&a.a==e.right&&a.β==l.β:
+ rule=="compute"&&proofOp(l.op)&&a.op=="int"&&β.op=="int"&&proofLiteral(r,proofApply(l.op,a.a,β.a))
+}
+// The two product rules match actual child indices on both sides. A
+// commuted or unrelated subterm needs its own equality proof.
+☆ proofRing(rule ß,l ProofTerm,r ProofTerm,a ProofTerm,β ProofTerm,c ProofTerm,d ProofTerm)β{
+ rule=="assoc"?(l.op=="+"||l.op=="*")&&r.op==l.op&&a.op==l.op&&d.op==l.op&&
+  a.a==r.a&&a.β==d.a&&l.β==d.β:
+ rule=="dist"&&l.op=="*"&&β.op=="+"&&r.op=="+"&&c.op=="*"&&d.op=="*"&&
+  c.a==l.a&&d.a==l.a&&c.β==β.a&&d.β==β.β
+}
+☆ proofLaw(t []ProofTerm,e ProofEq,rule ß,l ProofTerm,r ProofTerm)β{
+ proofRewrite(e,rule,l,r,proofNode(t,l.a),proofNode(t,l.β))||
+ proofRing(rule,l,r,proofNode(t,l.a),proofNode(t,l.β),proofNode(t,r.a),proofNode(t,r.β))
+}
+☆ proofCombine(rule ß,e ProofEq,l ProofTerm,r ProofTerm,x ProofEq,y ProofEq)β{
+ rule=="trans"?x.left==e.left&&x.right==y.left&&y.right==e.right:
+ rule=="cong"&&proofOp(l.op)&&r.op==l.op&&
+ proofSame(x,ProofEq(l.a,r.a))&&proofSame(y,ProofEq(l.β,r.β))
+}
+☆ proofRule(g ProofGoal,steps []ProofStep,k,x ProofStep)β{
+ proofPair(x.out,λg.terms)&&proofIndex(k,λsteps)&&
+ (x.rule=="hyp"?proofIndex(x.p,λg.given)&&x.q== -1&&proofSame(x.out,g.given[x.p]):
+  x.rule=="sym"?proofIndex(x.p,k)&&x.q== -1&&proofSame(steps[x.p].out,ProofEq(x.out.right,x.out.left)):
+  x.p== -1&&x.q== -1?proofLaw(g.terms,x.out,x.rule,g.terms[x.out.left],g.terms[x.out.right]):
+  proofIndex(x.p,k)&&proofIndex(x.q,k)&&
+  proofCombine(x.rule,x.out,g.terms[x.out.left],g.terms[x.out.right],steps[x.p].out,steps[x.q].out))
+}
+
+// This is the executable decision procedure used by the command-line checker.
+☆ proofAccept(g ProofGoal,steps []ProofStep)β{
+ proofStatement(g)&&λsteps>0&&proofSame(g.want,steps[λsteps-1].out)&&
+ ∀k 0λsteps proofRule(g,steps,k,steps[k])
+}
+
+// Semantics and soundness; not needed at replay. v gives a word per term.
+☆ proofValue(v []ი,k){proofIndex(k,λv)?v[k]:0}
+☆ proofDenotes(n ProofTerm,k,v []ი)β{
+ proofIndex(k,λv)&&proofForm(n,k)&&
+ (n.op=="var"||v[k]==(n.op=="int"?n.a:proofApply(n.op,v[n.a],v[n.β])))
+}
+☆ proofTrue(e ProofEq,v []ი)β{proofPair(e,λv)&&v[e.left]==v[e.right]}
+☆ proofModel(g ProofGoal,v []ი)β{
+ λv==λg.terms&&∀k 0λg.terms proofDenotes(g.terms[k],k,v)&&
+ ∀k 0λg.given proofTrue(g.given[k],v)
+}
+
+○ proofCancel(a,β)β
+ §●&&(a+β)-β==a
+{(a+β)-β==a}
+
+// These are universally quantified identities in the signed word model.
+// Every multiplication and addition wraps at the source operation.
+○ proofAssocPlus(a,β,c)β §●&&(a+β)+c==a+(β+c){■}
+○ proofAssocTimes(a,β,c)β §●&&(a×β)×c==a×(β×c){■}
+○ proofDistTimes(a,β,c)β §●&&a×(β+c)==a×β+a×c{■}
+
+○ proofRingSound(t []ProofTerm,e ProofEq,rule ß,v []ი)β
+ †λt==λv&&proofPair(e,λt)
+ † proofDenotes(t[e.left],e.left,v)&&proofDenotes(t[e.right],e.right,v)
+ †¬proofOp(t[e.left].op)||proofDenotes(t[t[e.left].a],t[e.left].a,v)&&proofDenotes(t[t[e.left].β],t[e.left].β,v)
+ †¬proofOp(t[e.right].op)||proofDenotes(t[t[e.right].a],t[e.right].a,v)&&proofDenotes(t[t[e.right].β],t[e.right].β,v)
+ §●&&(¬proofRing(rule,t[e.left],t[e.right],proofNode(t,t[e.left].a),proofNode(t,t[e.left].β),proofNode(t,t[e.right].a),proofNode(t,t[e.right].β))||proofTrue(e,v))
+{
+ l←t[e.left]
+ r←t[e.right]
+ △¬proofRing(rule,l,r,proofNode(t,l.a),proofNode(t,l.β),proofNode(t,r.a),proofNode(t,r.β)){→■}
+ △ rule=="assoc"{
+  a←t[l.a]
+  x←v[a.a]
+  y←v[a.β]
+  z←v[l.β]
+  △ l.op=="+"{
+   ✔ v[l.a]==x+y&&v[r.β]==y+z
+   ✔ v[e.left]==(x+y)+z&&v[e.right]==x+(y+z)
+   ✔ proofAssocPlus(x,y,z)
+   ✔ proofTrue(e,v)
+  }▽{
+   ✔ l.op=="*"&&r.op=="*"&&r.a==a.a
+   ✔ v[l.a]==x×y&&v[r.β]==y×z
+   ✔ v[e.left]==v[l.a]×v[l.β]
+   ✔ v[e.right]==v[r.a]×v[r.β]
+   ✔ v[e.left]==(x×y)×z
+   ✔ v[e.right]==x×(y×z)
+   ✔ proofAssocTimes(x,y,z)
+   ✔ proofTrue(e,v)
+  }
+ }
+ △ rule=="dist"{
+  β←t[l.β]
+  x←v[l.a]
+  y←v[β.a]
+  z←v[β.β]
+  ✔ v[l.β]==y+z
+  ✔ v[r.a]==x×y&&v[r.β]==x×z
+  ✔ v[e.left]==x×(y+z)&&v[e.right]==x×y+x×z
+  ✔ proofDistTimes(x,y,z)
+  ✔ proofTrue(e,v)
+ }
+ proofTrue(e,v)
+}
+
+○ proofLawSound(t []ProofTerm,e ProofEq,rule ß,v []ი)β
+ †λt==λv&&proofPair(e,λt)
+ † proofDenotes(t[e.left],e.left,v)&&proofDenotes(t[e.right],e.right,v)
+ †¬proofOp(t[e.left].op)||proofDenotes(t[t[e.left].a],t[e.left].a,v)&&proofDenotes(t[t[e.left].β],t[e.left].β,v)
+ †¬proofOp(t[e.right].op)||proofDenotes(t[t[e.right].a],t[e.right].a,v)&&proofDenotes(t[t[e.right].β],t[e.right].β,v)
+ §●&&(¬proofLaw(t,e,rule,t[e.left],t[e.right])||proofTrue(e,v))
+{
+ l←t[e.left]
+ r←t[e.right]
+ △¬proofLaw(t,e,rule,l,r){→■}
+ △ rule=="comm"{✔ proofTrue(e,v)}
+ △ rule=="unit"{✔ proofTrue(e,v)}
+ △ rule=="zero"{✔ proofTrue(e,v)}
+ △ rule=="cancel"{
+  ✔ proofCancel(v[e.right],v[l.β])
+  ✔ proofTrue(e,v)
+ }
+ △ rule=="compute"{✔ proofTrue(e,v)}
+ △ rule=="assoc"||rule=="dist"{
+  ✔ proofRingSound(t,e,rule,v)
+ }
+ proofTrue(e,v)
+}
+
+○ proofStepSound(g ProofGoal,steps []ProofStep,k,v []ი)β
+ † proofIndex(k,λsteps)&&proofModel(g,v)
+ †∀j 0 k proofTrue(steps[j].out,v)
+ §●==proofRule(g,steps,k,steps[k])
+ §¬●||proofTrue(steps[k].out,v)
+{
+ x←steps[k]
+ △¬proofRule(g,steps,k,x){→□}
+ △ x.rule=="hyp"{
+  ✔ proofTrue(g.given[x.p],v)
+  ✔ proofTrue(x.out,v)
+ }▽△ x.rule=="sym"{
+  ✔ proofTrue(steps[x.p].out,v)
+  ✔ proofTrue(x.out,v)
+ }▽△ x.p== -1&&x.q== -1{
+  ✔ proofLawSound(g.terms,x.out,x.rule,v)
+  ✔ proofTrue(x.out,v)
+ }▽{
+  ✔ proofTrue(steps[x.p].out,v)&&proofTrue(steps[x.q].out,v)
+  ✔ proofDenotes(g.terms[x.out.left],x.out.left,v)&&proofDenotes(g.terms[x.out.right],x.out.right,v)
+  ✔ proofTrue(x.out,v)
+ }
+ proofTrue(x.out,v)
+}
+
+// The first rejected step is a counterexample to acceptance. Otherwise
+// all conclusions, including the last, hold in the supplied model.
+○ proofPrefix(g ProofGoal,steps []ProofStep,v []ი)
+ † proofModel(g,v)
+ § 0<=●&&●<=λsteps
+ §●==λsteps||¬proofRule(g,steps,●,steps[●])
+ §∀j 0●proofTrue(steps[j].out,v)
+{
+ ტ k,x ε steps ¶∀j 0 k proofTrue(steps[j].out,v){
+  △¬proofStepSound(g,steps,k,v){→ k}
+  ✔ proofTrue(x.out,v)
+ }
+ λsteps
+}
+
+○ proofAcceptanceAt(g ProofGoal,steps []ProofStep,k)β
+ † proofIndex(k,λsteps)
+ §●&&(¬proofAccept(g,steps)||proofRule(g,steps,k,steps[k]))
+{■}
+
+○ proofSound(g ProofGoal,steps []ProofStep,v []ი)β
+ † proofModel(g,v)
+ §●&&(¬proofAccept(g,steps)||proofTrue(g.want,v))
+{
+ checked←proofPrefix(g,steps,v)
+ △ checked<λsteps{
+  ✔ proofAcceptanceAt(g,steps,checked)
+  →■
+ }
+ λsteps==0||¬proofSame(g.want,steps[λsteps-1].out)||proofTrue(g.want,v)
+}

@@ -1,0 +1,11 @@
+Γ[T]ე Option{None
+Some(T)}
+Γ[T,E]ე Result{Ok(T)
+Err(E)}
+Γ[T]☆ valueOr(value Option::[T],fallback T)T{╗ value{Some::[T](item)←>item
+None::[T]←>fallback}
+}
+Ж firstInstances{✔ valueOr::[ი](None::[ი](),4)==4
+✔ valueOr::[ი](Some::[ი](6),4)==6
+✔ isErr::[ი,ß](Err::[ი,ß]("no value"))
+}

@@ -1,0 +1,149 @@
+Ђ "../bootstrap/verify.en"
+
+// Rebuild in postorder and run the *real checker* again. No symbols, slots,
+// effects, contracts or input assumptions are added. The original IDs stay
+// the coverage keys; only this private copy has relocated AST references.
+ReachCopy{tree Syntax,ids []ი}
+☆ reachBadCopy()ReachCopy{ReachCopy(frontInvalid("invalid reachability tree"),║(ი))}
+
+// Probe g by evaluating g ? true : false. On a requested arm spell its
+// Boolean constant as (0 % 1 == 0) or (0 % 1 != 0). This total expression
+// creates a named, trivially valid nonzero-divisor VC *on that arm*. Only
+// its % node has a negative byte offset, encoding the original coverage key.
+reachArm(nodes []Node,key,yes β,probe β)[]Node
+ † λ(nodes)<=2147483642
+ § λ(●)==λ(nodes)+(probe?5:1)
+{
+ △ ¬probe{→ Ψ(nodes,Node("b",yes?"true":"false",0,║(ი)))}
+ n←λ(nodes)
+ out←Ψ(nodes,Node("i","0",0,║(ი)))
+ out←Ψ(out,Node("i","1",0,║(ი)))
+ out←Ψ(out,Node("binary","%",-key,frontTwo(n,n+1)))
+ out←Ψ(out,Node("i","0",0,║(ი)))
+ Ψ(out,Node("binary",yes?"==":"!=",0,frontTwo(n+2,n+3)))
+}
+
+reachCopy(t Syntax,wanted []ი)ReachCopy
+ § ¬●.tree.ok||λ(●.ids)==λ(t.nodes)
+{
+ △ λ(t.nodes)>1000000||t.root<0||t.root>=λ(t.nodes){→ reachBadCopy()}
+ nodes←║(Node)
+ ids←║(ი)
+ ტ id,n ε t.nodes ¶ λ(ids)==id&&λ(nodes)<=20000000{
+  △ n.at<0||λ(n.args)>1000000{→ reachBadCopy()}
+  args←║(ი)
+  ტ j,child ε n.args ¶ λ(args)<=2×j&&λ(nodes)<=20000000{
+   △ child<0||child>=λ(ids){→ reachBadCopy()}
+   args←Ψ(args,ids[child])
+   // Normal exhaustion runs the next statement. A return in the
+   // consumer never does. The inserted assertion is identically true.
+   △ n.kind=="block"&&child<λ(t.nodes)&&t.nodes[child].kind=="each"&&coverageSeen(wanted,3×child+2){
+    △ λ(nodes)>19999994{→ reachBadCopy()}
+    nodes←reachArm(nodes,3×child+2,■,■)
+    args←Ψ(args,λ(nodes))
+    nodes←Ψ(nodes,Node("assert","",n.at,frontOne(λ(nodes)-1)))
+   }
+  }
+  △ λ(nodes)>19999988{→ reachBadCopy()}
+  key←3×id
+  yes←coverageSeen(wanted,key+1)
+  no←coverageSeen(wanted,key+2)
+  △ n.kind=="each"{
+   // The true edge is taken on entry to the loop body, with the
+   // generator's yield facts or the collection's cursor in scope.
+   △ yes{
+    △ λ(args)<3||args[2]<0||args[2]>=λ(nodes){→ reachBadCopy()}
+    old←nodes[args[2]]
+    △ old.kind!="block"||λ(old.args)>2000000{→ reachBadCopy()}
+    nodes←reachArm(nodes,key+1,■,■)
+    body←frontOne(λ(nodes))
+    nodes←Ψ(nodes,Node("assert","",n.at,frontOne(λ(nodes)-1)))
+    ტ j,stmt ε old.args ¶ λ(body)==j+1{body←Ψ(body,stmt)}
+    args←Δ(args,2,λ(nodes))
+    nodes←Ψ(nodes,Node("block","",old.at,body))
+   }
+  }▽ △ yes||no{
+   △ λ(args)==0||¬(n.kind=="if"||n.kind=="for"||reduceChoice(n.kind,n.text)){→ reachBadCopy()}
+   nodes←reachArm(nodes,key+1,■,yes)
+   left←λ(nodes)-1
+   nodes←reachArm(nodes,key+2,□,no)
+   nodes←Ψ(nodes,Node("?:","",n.at,frontThree(args[0],left,λ(nodes)-1)))
+   args←Δ(args,0,λ(nodes)-1)
+  }
+  ids←Ψ(ids,λ(nodes))
+  nodes←Ψ(nodes,Node(n.kind,n.text,n.at,args))
+ }
+ ReachCopy(Syntax(■,"",nodes,ids[t.root]),ids)
+}
+
+// vcAssert checks not (forall binders. path => claim). Replace only the
+// final literal claim of the marker, never any predicate in the path. The
+// resulting additional query asks whether *some* binding takes this edge.
+reachAssertion(line ß)ß
+ § λ(●)<=λ(line)
+{
+ △ line=="(assert (not (distinct 1 0)))"{→ "(assert true)"}
+ tail←")))"
+ △ ა(line,"(assert (not (forall (("){tail←"))))"}
+ ▽ △ ¬ა(line,"(assert (not (=> "){→ ""}
+ suffix←"(distinct 1 0)"+tail
+ k←λ(line)-λ(suffix)
+ △ k<1||line[k:λ(line)]!=suffix{→ ""}
+ line[0:k]+"false"+tail
+}
+
+// Positive keys are probes; -1 and -2 require sat and unsat respectively.
+ReachScript{lines []ß,keys []ი}
+☆ reachBadScript()ReachScript{ReachScript(║(ß),║(ი))}
+
+reachScript(z VCState,owner []ი,fn,restrict β,selected []ი)ReachScript
+ § λ(●.lines)<=8×λ(z.lines)
+{
+ △ λ(z.lines)>1000000{→ reachBadScript()}
+ lines←║(ß)
+ keys←║(ი)
+ extra←""
+ key←0
+ goal←0
+ ტ ი,line ε z.lines ¶ λ(lines)<=8×ი&&λ(keys)<=2×ი&&0<=goal&&goal<=ი{
+  lines←Ψ(lines,line)
+  △ λ(extra)>0{
+   // The original query asserted a contradiction: never nest our probe
+   // inside that scope. Require its pop before opening a fresh scope.
+   △ line!="(pop 1)"{→ reachBadScript()}
+   lines←Ψ(lines,"; reachability probe for coverage key "+ς(key))
+   // Probe timeouts classify a site as unknown. Give the smaller replay
+   // containing only candidate contradictions the full verifier budget.
+   lines←Ψ(lines,restrict?"(set-option :timeout 5000)":"(set-option :timeout 1500)")
+   lines←Ψ(Ψ(Ψ(Ψ(lines,"(push 1)"),extra),"(check-sat)"),"(pop 1)")
+   lines←Ψ(lines,"(set-option :timeout 5000)")
+   keys←Ψ(keys,key)
+   extra←""
+  }
+  △ line=="(check-sat)"{
+   △ goal>=λ(z.goals){→ reachBadScript()}
+   g←z.goals[goal]
+   goal←goal+1
+   keys←Ψ(keys,g.sat?-1:-2)
+   △ g.at<0{
+    key← -g.at
+    △ key<=0||key>=λ(owner)||g.sat||g.reason!="nonzero divisor"{→ reachBadScript()}
+    // Inlined specs can also produce markers. Only a routine's own
+    // general proof, never a narrower caller, establishes impossibility.
+    △ owner[key]==fn&&(¬restrict||Э(j,0,λ(selected),selected[j]==key)){
+     △ ი<3||z.lines[ი-3]!="(push 1)"{→ reachBadScript()}
+     extra←reachAssertion(z.lines[ი-2])
+     △ λ(extra)==0{→ reachBadScript()}
+    }
+   }
+  }
+ }
+ △ goal!=λ(z.goals)||λ(extra)>0{→ reachBadScript()}
+ ReachScript(lines,keys)
+}
+
+Ж reachScopes{
+ ✔ reachAssertion("(assert (not (=> z80 (distinct 1 0))))")=="(assert (not (=> z80 false)))"
+ ✔ reachAssertion("(assert (not (forall ((q0 Int)) (=> (and a b) (distinct 1 0)))))")=="(assert (not (forall ((q0 Int)) (=> (and a b) false))))"
+ ✔ reachAssertion("(assert (not (=> (distinct 1 0) bad)))")==""
+}

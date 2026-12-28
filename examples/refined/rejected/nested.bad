@@ -1,0 +1,6 @@
+√ Positive(x ი)←x>0
+√ Reading(xs[]Positive)←λxs>0
+○ count(rows[]Reading)§ ●==λrows{λrows}
+►()§ ●==0{sample←Ψ║(ი)0
+count(Ψ║([]ი)sample)
+0;}

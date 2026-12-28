@@ -1,0 +1,115 @@
+Ђ "questproof.en"
+Ђ "../std/platform/digest256.en"
+Ђ "../std/platform/signature.en"
+Ђ "../std/py/byteshex.en"
+
+// A receipt says which body met which contract, who submitted it and what was
+// proved. Each line hashes the line before it, and a key can sign each line.
+// A signature shows which key was used. It does not say who holds the key.
+○ questHash(data ß)ß
+ § λ(●)==64||●==""
+{
+ h←digestHex(sha256(data))
+ λ(h)==64?h:""
+}
+
+○ questAgent(name ß)β
+ § ¬●||1<=λ(name)&&λ(name)<=64
+{
+ △ λ(name)<1||λ(name)>64{→ □}
+ ტ c ε name{
+  △ ¬(c>=65&&c<=90||c>=97&&c<=122||c>=48&&c<=57||c==45||c==46||c==95||c==64){→ □}
+ }
+ ■
+}
+
+// Receipts are written by this tool in one fixed layout, so a field is found
+// by its exact name. Values never contain a quote.
+○ questField(line ß,name ß)ß
+ § λ(●)<=λ(line)
+{
+ △ λ(name)>32{→ ""}
+ key←"\""+name+"\":\""
+ at←φ(line,key)
+ △ at<0||at+λ(key)>=λ(line){→ ""}
+ rest←line[at+λ(key):λ(line)]
+ stop←φ(rest,"\"")
+ stop<0||stop>λ(rest)?"":rest[0:stop]
+}
+
+○ questUnhex(x ß)ß
+ § λ(●)==0||2×λ(●)==λ(x)
+{
+ △ λ(x)==0||λ(x)%2!=0||λ(x)>4096{→ ""}
+ out←║(ß)
+ ტ k ε ↑(λ(x)/2){
+  △ k<0||2×k+1>=λ(x)||λ(out)>4096{→ ""}
+  a←frontHex(x[2×k])
+  c←frontHex(x[2×k+1])
+  △ a<0||c<0{→ ""}
+  out←Ψ(out,ბ((a×16+c)&255))
+ }
+ text←ჯ(out,"")
+ 2×λ(text)==λ(x)?text:""
+}
+
+○ questLast(log ß)ß
+ § λ(●)<=λ(log)
+{
+ n←λ(log)
+ △ n==0||log[n-1]!=10{→ ""}
+ at←0
+ ტ ი,c ε log ¶ 0<=at&&at<=ი{△ c==10&&ი+1<n{at←ი+1}}
+ at<=n-1?log[at:n-1]:""
+}
+
+QuestEntry{task ß,agent ß,contract ß,body ß,proof ß,goals}
+questReceipt(log ß,e QuestEntry,seed ß)Θ
+ § validOutcome(●)
+{
+ last←questLast(log)
+ △ λ(log)>0&&last==""{→ failure("the ledger does not end with a complete line")}
+ previous←last==""?"":questHash(last)
+ △ λ(e.task)>1000||¬questAgent(e.agent)||λ(e.contract)!=64||λ(e.body)!=64||λ(e.proof)!=64{→ failure("invalid receipt")}
+ text←"{\"receipt\":\"1\",\"previous\":\""+previous+"\",\"quest\":\""+e.task+"\",\"agent\":\""+e.agent
+ text←text+"\",\"contract\":\""+e.contract+"\",\"body\":\""+e.body+"\",\"proof\":\""+e.proof+"\",\"obligations\":\""+ς(e.goals)+"\""
+ △ seed!=""{
+  key←signingPublic(seed)
+  △ ¬key.ok{→ failure(key.error)}
+  text←questCat(text,",\"key\":\"",questCat(digestHex(key.data),"\"",""))
+  made←sign(seed,text)
+  △ ¬made.ok{→ failure(made.error)}
+  text←questCat(text,",\"signature\":\"",questCat(digestHex(made.data),"\"",""))
+ }
+ success(questCat(text,"}\n",""))
+}
+
+// Check one line against the line before it. The signature covers every byte
+// that comes before the signature field.
+○ questReceiptProblem(line ß,previous ß,trusted ß)ß
+ § λ(●)<=64
+{
+ △ ¬ა(line,"{\"receipt\":\"1\",\"previous\":\"")||¬ჰ(line,"}"){→ "not a receipt"}
+ △ questField(line,"previous")!=(previous==""?"":questHash(previous)){→ "broken chain"}
+ key←questField(line,"key")
+ △ key==""{→ trusted==""?"":"unsigned"}
+ △ trusted!=""&&key!=trusted{→ "signed by another key"}
+ cut←φ(line,",\"signature\":\"")
+ △ cut<0||cut>λ(line){→ "missing signature"}
+ body←line[0:cut]
+ proof←questUnhex(questField(line,"signature"))
+ public←questUnhex(key)
+ △ line!=questCat(body,",\"signature\":\"",questCat(questField(line,"signature"),"\"}","")){→ "malformed signature"}
+ verifySignature(public,body,proof)?"":"bad signature"
+}
+
+Ж questChain{
+ a←"0000000000000000000000000000000000000000000000000000000000000000"
+ one←questReceipt("",QuestEntry("best","agent-1",a,a,a,4),"")
+ ✔ one.ok&&questReceiptProblem(questLast(one.data),"","")==""
+ two←questReceipt(one.data,QuestEntry("clean","agent-2",a,a,a,5),"")
+ ✔ two.ok&&questReceiptProblem(questLast(two.data),questLast(one.data),"")==""
+ ✔ questReceiptProblem(questLast(two.data),"","")=="broken chain"
+ ✔ questReceiptProblem(questLast(one.data),"","ab")=="unsigned"
+ ✔ questField(questLast(two.data),"agent")=="agent-2"&&¬questAgent("a\"b")&&questUnhex("0aFf")=="\x0a\xff"
+}

@@ -1,0 +1,144 @@
+Ђ "coverage_world.en"
+
+// No files are touched here. The read key includes the expected sibling
+// path. Both metadata observations identify the fs.lstat operation.
+☆ assetTapeStat(kind,n,stamp)WorldCall{
+ WorldCall("osCall","fs.lstat",Θ(■,ლ(kind,8)+ლ(n,8)+ლ(stamp,8)+
+  ლ(1,8)+ლ(2,8)+ლ(3,8),""))
+}
+☆ assetTapeMissing()WorldCall{WorldCall("osCall","fs.lstat",Θ(□,"","not found"))}
+☆ assetTapeData(data ß)WorldCall{WorldCall("read","root/data.bin",Θ(■,data,""))}
+
+virtualAssetRead(v VirtualSession,scenario)
+ † 0<=scenario&&scenario<=8
+ § ●==0||●==1
+{
+ bytes←"A\x00B"
+ stat←assetTapeStat(33188,3,41)
+ tape←║(WorldCall)
+ △ scenario>0{
+  before←scenario==1?assetTapeMissing():scenario==2?assetTapeStat(40960,3,41):
+   scenario==3?assetTapeStat(33188,1048577,41):stat
+  tape←Ψ(tape,before)
+ }
+ △ scenario>=4{
+  data←scenario==4?WorldCall("read","root/data.bin",Θ(□,"","gone")):
+   assetTapeData(scenario==5?"AB":bytes)
+  tape←Ψ(tape,data)
+ }
+ △ scenario>=6{
+  tape←Ψ(tape,scenario==6?assetTapeMissing():scenario==7?assetTapeStat(33188,3,42):stat)
+ }
+ start←reduceInitial(50000000)
+ start.hits←frontOne(-1)
+ start.world←simulated(║(ß),tape)
+ name←scenario==0?"../data.bin":"data.bin"
+ args←virtualTwo(reduceString("root/app.en"),reduceString(name))
+ st←virtualCall(v.ctx,start,"assetRead",args)
+ △ st.error!=""{→ virtualError(st.error)}
+ △ st.world.cursor!=λ(tape)||λ(st.world.output)!=0||st.value.tag!=6{
+  → virtualError("incomplete file observation")
+ }
+ expected←scenario==0?"invalid embedded data name":scenario<=3?"expected a regular data file up to 1 MiB":
+  scenario<=5?"failed to read embedded data":scenario<=7?"embedded data changed during read":""
+ △ reduceTrue(virtualField(st,st.value,0))!=(scenario==8)||
+    virtualField(st,st.value,1).data!=(scenario==8?bytes:"")||virtualField(st,st.value,2).data!=expected{
+  → virtualError("unexpected embedded data result")
+ }
+ △ ¬virtualRecord(v,st.hits){→ virtualError("invalid asset trace")}
+ 0
+}
+
+virtualAssetModule(v VirtualSession,scenario)
+ † 0<=scenario&&scenario<=4
+ § ●==0||●==1
+{
+ root←"root/app.en"
+ source←"☆ data()ß{ҧ(\"data.bin\")+ҧ`data.bin`}"
+ △ scenario==1{source←"☆ data()ß{ҧ(\"../data.bin\")}"}
+ △ scenario==3{source←"Ђ \"lib.en\"\n►()§●==0{0}"}
+ bytes←"raw\x00a+b // data"
+ △ scenario==2{
+  block←ჯ(ძ(1024,║(ი),║(ß),"x"),"")
+  chunk←ჯ(ძ(512,║(ი),║(ß),block),"")
+  △ λ(chunk)!=524288{→ 1}
+  bytes←chunk+"!"
+ }
+ tape←Ψ(║(WorldCall),WorldCall("read",root,Θ(■,source,"")))
+ want←""
+ △ scenario==0||scenario==2{
+  // Both syntax forms must share exactly one physical snapshot.
+  stat←assetTapeStat(33188,λ(bytes),37)
+  tape←Ψ(Ψ(Ψ(tape,stat),assetTapeData(bytes)),stat)
+  △ scenario==2{want←"embedded data exceeds 1 MiB"}
+ }▽ △ scenario==1{want←"expected schema with a data filename beside the root module"}
+ ▽ △ scenario==3{
+  tape←Ψ(tape,WorldCall("read","root/lib.en",Θ(■,"☆ data()ß{ҧ`data.bin`}","")))
+  want←"expected a literal macro in a file module"
+ }▽{
+  tape←Ψ(tape,assetTapeMissing())
+  want←"cannot read regular embedded file data.bin"
+ }
+ start←reduceInitial(50000000)
+ start.world←simulated(║(ß),tape)
+ start.hits←frontOne(-1)
+ st←virtualCall(v.ctx,start,"bootLoad",virtualOne(reduceString(root)))
+ △ st.error!=""{→ virtualError(st.error)}
+ △ st.world.cursor!=λ(tape)||λ(st.world.output)!=0||st.value.tag!=6{
+  → virtualError("incomplete module snapshot")
+ }
+ tree←virtualField(st,st.value,0)
+ ok←reduceTrue(virtualField(st,tree,0))
+ error←virtualField(st,tree,1).data
+ △ ok!=(scenario==0)||¬ok&&φ(error,want)<0{
+  △ λ(error)<=256{★(error)}
+  → virtualError("unexpected embedded module result")
+ }
+ △ ok{
+  count←0
+  nodes←virtualField(st,tree,2)
+  ტ j,x ε nodes.items ¶ 0<=count&&count<=j{
+   n←reduceLookup(st.pool,x)
+   △ virtualField(st,n,0).data=="s"&&virtualField(st,n,1).data==bytes{count←count+1}
+  }
+  △ count!=2{→ virtualError("embedded bytes were changed or reinterpreted")}
+ }
+ △ ¬virtualRecord(v,st.hits){→ virtualError("invalid module trace")}
+ 0
+}
+
+// A denied publication must stop before consuming any asset payload.
+// Test both equal paths and distinct spellings with matching metadata.
+virtualAssetClash(v VirtualSession,scenario)
+ † 0<=scenario&&scenario<=5
+ § ●==0||●==1
+{
+ path←"root/data.bin"
+ dest←scenario==0?"":scenario==1?path:"output.bin"
+ source←"►()§ ●==0{★(ҧ`data.bin`);0}"
+ tape←║(WorldCall)
+ △ scenario==1||scenario==5{
+  tape←Ψ(tape,WorldCall("read","root/app.en",Θ(■,source,"")))
+ }
+ △ scenario>=2{tape←Ψ(tape,scenario==2?assetTapeMissing():assetTapeStat(33188,2,99))}
+ △ scenario>=3{tape←Ψ(tape,scenario==3?assetTapeMissing():assetTapeStat(33188,2,scenario==4?100:99))}
+ start←reduceInitial(50000000)
+ start.hits←frontOne(-1)
+ start.world←simulated(║(ß),tape)
+ △ scenario==1||scenario==5{
+  result1←virtualCall(v.ctx,start,"bootLoadInto",virtualTwo(reduceString("root/app.en"),reduceString(dest)))
+  △ result1.error!=""{→ virtualError(result1.error)}
+  tree←virtualField(result1,result1.value,0)
+  why←virtualField(result1,tree,1).data
+  △ reduceTrue(virtualField(result1,tree,0))||φ(why,"output would replace embedded input data.bin")<0||
+     λ(result1.world.output)!=0||result1.world.cursor!=λ(tape){→ virtualError("output replaced embedded source")}
+  △ ¬virtualRecord(v,result1.hits){→ virtualError("invalid protected output trace")}
+ }▽{
+  result1←virtualCall(v.ctx,start,"assetClash",virtualTwo(reduceString(path),reduceString(dest)))
+  △ result1.error!=""{→ virtualError(result1.error)}
+  △ result1.value.tag!=2||reduceTrue(result1.value)||result1.world.cursor!=λ(tape)||
+     λ(result1.world.output)!=0{→ virtualError("false asset conflict")}
+  △ ¬virtualRecord(v,result1.hits){→ virtualError("invalid nonconflicting trace")}
+ }
+ 0
+}

@@ -1,0 +1,107 @@
+Ђ "lowerbase.en"
+
+// Each generator instance owns a resume token, the last yield, parameter
+// and local words, and a pair of spill words per collection loop. A nested
+// producer pointer is just another saved loop source. Transient expression
+// arguments are never live at a yield and remain in the native frame.
+irGeneratorSize(t Syntax,c Checked,id)
+ §●== -1||16<=●&&●<=2400016&&●%8==0
+ §●== -1||●>=16+8×irNth(c.slots,id)
+{
+ decl←checkNode(t,id)
+ start←checkArg(decl,0)
+ n←irNth(c.slots,id)
+ △ decl.kind!="gen"||n<0||n>100000||start<0||start>=id||id>=λt.nodes||id-start>100000{→ -1}
+ size←16+8×n
+ j←start
+ ტ j<id
+  ¶ start<=j&&j<=id
+  ¶ 16+8×n<=size&&size<=16+8×n+16×(j-start)&&size%8==0
+  ▼ id-j{
+  △ t.nodes[j].kind=="each"{size←size+16}
+  j←j+1
+ }
+ size
+}
+
+// A normal local is frame-relative. A generator saves its instance pointer
+// at SP+0 on every entry; R6 is scratch for persistent accesses. Reject any
+// offset which could overlap the two header words or exceed the allocation.
+irStorage(k Lower,input IR,op,r,slot)IR
+ † op==8||op==12
+ § irStep(input,●)
+ §●.error!=""||k.stateSize==0||0<=slot&&slot%8==0&&slot+24<=k.stateSize
+{
+ △ k.stateSize==0{→ ir(input,op,r,9,0,slot)}
+ △ r==6||k.stateSize<24||slot<0||slot%8!=0||slot>k.stateSize-24{
+  → irBad(input,"invalid generator slot")
+ }
+ ir(irGet(input,6,0),op,r,6,0,16+slot)
+}
+
+irRead(k Lower,a IR,r,slot)IR § irStep(a,●){irStorage(k,a,8,r,slot)}
+irWrite(k Lower,a IR,r,slot)IR § irStep(a,●){irStorage(k,a,12,r,slot)}
+
+// Generator calls are legal only as iteration sources. The ordinary call
+// argument block is evaluated once, then copied into a fresh instance.
+irNewGenerator(k Lower,node Node,decl,area,input IR)IR
+ § irStep(input,●)
+{
+ size←irGeneratorSize(k.tree,k.checked,decl)
+ params←checkParams(k.tree,checkNode(k.tree,decl))
+ △ size<16||λparams.args!=λnode.args||8×λnode.args>size-16{
+  → irBad(input,"invalid generator arguments")
+ }
+ a←irRuntime(irI(input,0,size),"alloc")
+ a←irI(a,1,0)
+ a←ir(a,12,1,0,0,0)
+ ტ j,argId ε node.args ¶ irStep(input,a){
+  a←irGet(a,1,area+8×j)
+  a←ir(a,12,1,0,0,16+8×j)
+ }
+ a
+}
+
+// Zero starts the producer. A positive token is a particular yield's
+// continuation label, never an unvalidated indirect branch address.
+irResume(t Syntax,start,id,input IR)IR
+ † 0<=start&&start<id&&id<λt.nodes
+ § irStep(input,●)
+{
+ a←irPut(input,0,0)
+ a←ir(a,8,1,0,0,0)
+ j←start
+ ტ j<id ¶ start<=j&&j<=id ¶ irStep(input,a) ▼ id-j{
+  △ t.nodes[j].kind=="yield"{
+   a←irConst(a,27,2,1,irLabel(j))
+   a←irJump(a,36,2,irLabel(j))
+  }
+  j←j+1
+ }
+ irJump(a,36,1,3)
+}
+
+// Return one to the consumer, leaving the value in the instance. The next
+// call jumps just after this return. A bare return or fallthrough returns 0.
+irSuspend(k Lower,input IR,label)IR
+ § irStep(input,●)
+{
+ △ k.stateSize<16{→ irBad(input,"yield outside generator")}
+ a←irGet(input,1,0)
+ a←ir(a,12,0,1,0,8)
+ a←irI(a,2,label)
+ a←ir(a,12,2,1,0,0)
+ a←irJump(irI(a,0,1),34,0,k.exit)
+ irHere(a,label)
+}
+
+Ж generatorStorage{
+ empty←IR(║(Instruction),"")
+ k←Lower(frontInvalid("fixture"),checkRejected("fixture"),║(ი),║(ი),1,32,"darwin-arm64",0)
+ store←irWrite(k,empty,0,8)
+ ✔ store.error==""&&λstore.ops==2
+ ✔ store.ops[0].op==8&&store.ops[0].a==6&&store.ops[0].β==9
+ ✔ store.ops[1].op==12&&store.ops[1].β==6&&store.ops[1].imm==24
+ ✔ irRead(k,empty,0,-8).error!=""&&irWrite(k,empty,1,16).error!=""
+ ✔ irWrite(k,empty,6,0).error!=""
+}

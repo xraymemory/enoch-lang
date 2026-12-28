@@ -1,0 +1,7 @@
+var x
+var offset
+forward = offset + x
+reverse = x + offset
+shifted = forward - offset
+restored = reverse - offset
+goal shifted = offset

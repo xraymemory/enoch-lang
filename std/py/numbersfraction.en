@@ -1,0 +1,162 @@
+Ђ "std/py/numbers"
+Ђ "std/py/mathgcd"
+
+// Positive denominator with exact integer components.
+// This bound admits the sum of both cross-products in signed 64 bits.
+☆ numSmall(r NumRatio)β{
+ -2147483647<=r.numerator&&r.numerator<=2147483647&&
+ 0<r.denominator&&r.denominator<=2147483647
+}
+
+numRatioCompare(a NumRatio,β NumRatio)
+ † numSmall(a)&&numSmall(β)
+ § (●==0)==(a.numerator×β.denominator==β.numerator×a.denominator)
+ § (●<0)==(a.numerator×β.denominator<β.numerator×a.denominator)
+ § -1<=●&&●<=1
+{
+ x←a.numerator×β.denominator
+ y←β.numerator×a.denominator
+ x==y?0:x<y?-1:1
+}
+
+numRatioNeg(a NumRatio)NumRatio
+ † numSmall(a)
+ §●.numerator==-a.numerator&&●.denominator==a.denominator
+{NumRatio(-a.numerator,a.denominator)}
+
+numRatioAbs(a NumRatio)NumRatio
+ † numSmall(a)
+ §●.numerator==mathNatural(a.numerator)&&●.denominator==a.denominator
+{NumRatio(mathNatural(a.numerator),a.denominator)}
+
+numRatioAdd(a NumRatio,β NumRatio)NumRatio
+ † numSmall(a)&&numSmall(β)
+ §●.numerator==a.numerator×β.denominator+β.numerator×a.denominator
+ §●.denominator==a.denominator×β.denominator&&●.denominator>0
+{NumRatio(a.numerator×β.denominator+β.numerator×a.denominator,a.denominator×β.denominator)}
+
+numRatioSub(a NumRatio,β NumRatio)NumRatio
+ † numSmall(a)&&numSmall(β)
+ §●.numerator==a.numerator×β.denominator-β.numerator×a.denominator
+ §●.denominator==a.denominator×β.denominator&&●.denominator>0
+{NumRatio(a.numerator×β.denominator-β.numerator×a.denominator,a.denominator×β.denominator)}
+
+numRatioMul(a NumRatio,β NumRatio)NumRatio
+ † numSmall(a)&&numSmall(β)
+ §●.numerator==a.numerator×β.numerator
+ §●.denominator==a.denominator×β.denominator&&●.denominator>0
+{NumRatio(a.numerator×β.numerator,a.denominator×β.denominator)}
+
+numRatioReciprocal(a NumRatio)NumRatio
+ † numSmall(a)&&a.numerator!=0
+ § numSmall(●)
+ §●.numerator==(a.numerator<0?-a.denominator:a.denominator)
+ §●.denominator==mathNatural(a.numerator)
+{numTrueDiv(a.denominator,a.numerator)}
+
+numRatioDiv(a NumRatio,β NumRatio)NumRatio
+ † numSmall(a)&&numSmall(β)&&β.numerator!=0
+ §●.numerator==a.numerator×(β.numerator<0?-β.denominator:β.denominator)
+ §●.denominator==a.denominator×mathNatural(β.numerator)&&●.denominator>0
+{numRatioMul(a,numRatioReciprocal(β))}
+
+numRatioFloor(a NumRatio)
+ † a.denominator>0
+ §●==numFloorQ(a.numerator,a.denominator)
+{numFloorDiv(a.numerator,a.denominator)}
+
+numRatioCeil(a NumRatio)
+ † a.denominator>0
+ §●==a.numerator/a.denominator+(a.numerator%a.denominator>0?1:0)
+{
+ q←a.numerator/a.denominator
+ a.numerator%a.denominator>0?q+1:q
+}
+
+☆ numNearest(n,d){
+ d<=0?0:
+ 2×mathNatural(n%d)<d||2×mathNatural(n%d)==d&&(n/d)%2==0?
+ n/d:n/d+(n<0?-1:1)
+}
+
+numRatioRound(a NumRatio)
+ † numSmall(a)
+ §●==numNearest(a.numerator,a.denominator)
+{
+ n←a.numerator
+ d←a.denominator
+ q←n/d
+ r←2×mathNatural(n%d)
+ △ r<d||r==d&&q%2==0{→ q}
+ n<0?q-1:q+1
+}
+
+numRatioText(a NumRatio)ß
+ † a.denominator>0
+ §●==(a.denominator==1?ςa.numerator:ςa.numerator+"/"+ςa.denominator)
+ §λ●>0&&λ●<=41
+{a.denominator==1?ςa.numerator:ςa.numerator+"/"+ςa.denominator}
+
+numDivideComponents(a NumRatio,d)NumRatio
+ † numSmall(a)&&1<=d&&d<=a.denominator
+ § numSmall(●)
+ §●.numerator==a.numerator/d&&●.denominator==a.denominator/d
+ § a.numerator!=0||●.numerator==0
+{NumRatio(a.numerator/d,a.denominator/d)}
+
+NumReduced{value NumRatio,divisor,steps []MathStep}
+numReduce(a NumRatio)NumReduced
+ † numSmall(a)
+ § mathIsGcd(mathNatural(a.numerator),a.denominator,●.steps,●.divisor)
+ §●.divisor>0&&●.divisor<=a.denominator
+ § numSmall(●.value)
+ §●.value.numerator==a.numerator/●.divisor
+ §●.value.denominator==a.denominator/●.divisor
+ § a.numerator!=0||●.value.numerator==0
+{
+ g←mathDivisors(a.numerator,a.denominator)
+ v←numDivideComponents(a,g.greatest)
+ NumReduced(v,g.greatest,g.steps)
+}
+
+numFraction(n,d)NumRatio
+ † mathBound(mathNatural(n))&&mathBound(mathNatural(d))&&d!=0
+ § numSmall(●)
+ § n!=0||●.numerator==0
+{
+ x←numTrueDiv(n,d)
+ proof←numReduce(x)
+ ✔ mathIsGcd(mathNatural(x.numerator),x.denominator,proof.steps,proof.divisor)
+ proof.value
+}
+
+numRatioFloorDiv(a NumRatio,β NumRatio)
+ † numSmall(a)&&numSmall(β)&&β.numerator!=0
+ §●==numFloorQ(a.numerator×β.denominator,β.numerator×a.denominator)
+{numFloorDiv(a.numerator×β.denominator,β.numerator×a.denominator)}
+
+numRatioMod(a NumRatio,β NumRatio)NumRatio
+ † numSmall(a)&&numSmall(β)&&β.numerator!=0
+ §●.numerator==numFloorR(a.numerator×β.denominator,β.numerator×a.denominator)
+ §●.denominator==a.denominator×β.denominator&&●.denominator>0
+{
+ r←numMod(a.numerator×β.denominator,β.numerator×a.denominator)
+ NumRatio(r,a.denominator×β.denominator)
+}
+
+Ж numFractionCases{
+ a←numFraction(12,-18)
+ β←numFraction(9,12)
+ ✔ a.numerator==-2&&a.denominator==3&&numRatioText(a)=="-2/3"
+ ✔ numRatioCompare(a,β)==-1&&numRatioCompare(a,NumRatio(-4,6))==0
+ ✔ numRatioCompare(numRatioAdd(a,β),NumRatio(1,12))==0
+ ✔ numRatioCompare(numRatioSub(a,β),NumRatio(-17,12))==0
+ ✔ numRatioCompare(numRatioMul(a,β),NumRatio(-1,2))==0
+ ✔ numRatioCompare(numRatioDiv(a,β),NumRatio(-8,9))==0
+ ✔ numRatioFloorDiv(a,β)==-1
+ ✔ numRatioCompare(numRatioMod(a,β),NumRatio(1,12))==0
+ ✔ numRatioFloor(a)==-1&&numRatioCeil(a)==0
+ ✔ numRatioRound(NumRatio(3,2))==2&&numRatioRound(NumRatio(-5,2))==-2
+ z←numFraction(0,2147483647)
+ ✔ numRatioText(z)=="0"
+}

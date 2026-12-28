@@ -1,0 +1,22 @@
+Ђ "std/platform/digest"
+
+// The standard million-a examples exercise padding across many blocks.
+// A separate 123456789 string is short enough to use the bit-at-a-time path.
+►() §●==0||●==1{
+ message←ჯძ1000000║(ი)║(ß)"a"""
+ △λmessage!=1000000{→ 1}
+ a←digestHex(sha256(message))
+ β←digestHex(sha512(message))
+ △ a!="cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"{
+  ★a
+  → 1
+ }
+ △β!="e718483d0ce769644e2e42c7bc15b4638e1f98b13b2044285632a803afa973ebde0ff244877ea60a4cb0432ce577c31beb009c5c2c49aa2e4eadb217ad8cc09b"{
+  ★β
+  → 1
+ }
+ first←crc32IEEEWord(message[0:500000])
+ △ crc32Extend(first,message[500000:1000000],crcIEEEPolynomial())!=crc32IEEEWord(message){→ 1}
+ △ digestHex(crc32IEEE("123456789"))!="cbf43926"{→ 1}
+ ★"ok million-byte SHA-2 and incremental and one-shot CRC"
+}

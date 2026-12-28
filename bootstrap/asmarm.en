@@ -1,0 +1,210 @@
+Ђ "asmcore.en"
+
+// The private scratch register x9 never aliases a user register.
+☆ asmALength(n)β{n==4||n==8||n==12||n==16||n==20||n==24}
+☆ asmAR(r){r==9?31:r==8?19:r}
+asmAK(rd,x,part)ß
+ §λ●==0||λ●==4
+{
+ ((x>>(part×16))&65535)==0?"":asmWord(0xf2800000|(part<<21)|(((x>>(part×16))&65535)<<5)|rd)
+}
+asmALiteral(rd,x)ß
+ §λ●==4||λ●==8||λ●==12||λ●==16
+{
+ x<0&&x>=-65536?asmWord(0x92800000|((~x)<<5)|rd):
+ asmWord(0xd2800000|((x&65535)<<5)|rd)+asmAK(rd,x,1)+asmAK(rd,x,2)+asmAK(rd,x,3)
+}
+
+asmAFrame(n,enter β)ß
+ § asmALength(λ●)
+{
+ prefix←enter?asmWord(0xa9bf7bf3):""
+ suffix←enter?"":asmWord(0xa8c17bf3)
+ △ n>=16777216{
+  → prefix+asmALiteral(9,n)+asmWord(enter?0xcb2963ff:0x8b2963ff)+suffix
+ }
+ ▬←enter?0xd10003ff:0x910003ff
+ upper←n>>12
+ low←n&4095
+ highWord←upper==0?"":asmWord(▬|0x400000|(upper<<10))
+ lowWord←low==0?"":asmWord(▬|(low<<10))
+ prefix+highWord+lowWord+suffix
+}
+
+// Choose a scaled unsigned offset, an unscaled signed offset, or a full
+// register offset. The latter also covers large unaligned frame slots.
+asmAMemory(x Instruction)ß
+ † 8<=x.op&&x.op<=15
+ § asmALength(λ●)&&λ●<=20
+{
+ size←3-(x.op-8)%4
+ unit←size==3?8:size==2?4:size==1?2:1
+ ▬←(size<<30)|0x38000000|(asmAR(x.β)<<5)|asmAR(x.a)|(x.op<12?0x400000:0)
+ off←x.imm
+ △ 0<=off&&off<4096×unit&&off%unit==0{
+  → asmWord(▬|0x1000000|((off>>size)<<10))
+ }
+ △ -256<=off&&off<=255{→ asmWord(▬|((off&511)<<12))}
+ asmALiteral(9,off)+asmWord(▬|0x296800)
+}
+
+☆ asmABinary(op){
+ op==16?0x8b000000:op==17?0xcb000000:op==18?0x9b007c00:op==19?0x9ac00c00:
+ op==21?0x8a000000:op==22?0xaa000000:op==23?0xca000000:
+ op==24?0x9ac02000:op==25?0x9ac02800:0x9ac02400
+}
+☆ asmACond(op){op==27?0:op==28?1:op==29?11:op==30?13:op==31?12:op==32?10:op==34?2:3}
+asmASet(a,cond)ß §λ●==4{asmWord(0x9a9f07e0|((cond^1)<<12)|a)}
+
+asmAInteger(x Instruction)ß
+ † 16<=x.op&&x.op<=33
+ §λ●==(x.op==20||x.op>=27?8:4)
+{
+ a←asmAR(x.a)
+ β←asmAR(x.β)
+ c←asmAR(x.c)
+ △ x.op==20{
+  → asmWord(0x9ac00c09|(c<<16)|(β<<5))+asmWord(0x9b008120|(c<<16)|(β<<10)|a)
+ }
+ △ x.op<27{→ asmWord(asmABinary(x.op)|(c<<16)|(β<<5)|a)}
+ asmWord(0xeb00001f|(c<<16)|(β<<5))+asmASet(a,asmACond(x.op))
+}
+
+asmAFloat(x Instruction)ß
+ † 40<=x.op&&x.op<=48
+ §λ●==(x.op>=47?8:16)
+{
+ a←asmAR(x.a)
+ β←asmAR(x.β)
+ c←asmAR(x.c)
+ op←x.op
+ put←asmWord(0x9e660000|a)
+ left←asmWord(0x9e670000|(β<<5))
+ △ op==47{→ asmWord(0x9e620000|(β<<5))+put}
+ △ op==48{→ left+asmWord(0x9e780000|a)}
+ pair←left+asmWord(0x9e670001|(c<<5))
+ △ op<=43{
+  word←op==40?0x1e612800:op==41?0x1e613800:op==42?0x1e610800:0x1e611800
+  → pair+asmWord(word)+put
+ }
+ pair+asmWord(0x1e612000)+asmASet(a,op==44?0:op==45?4:9)
+}
+
+asmASyscall(n,darwin β)ß
+ § asmALength(λ●)&&λ●>=8
+{
+ △¬darwin{→ asmALiteral(8,n)+asmWord(0xd4000001)}
+ △ n==2{
+  → asmWord(0xd2800050)+asmWord(0xd4001001)+asmWord(0xda803400)+
+   asmWord(0x54000062)+asmWord(0xb4000041)+asmWord(0xd2800000)
+ }
+ asmALiteral(16,n)+asmWord(0xd4001001)+asmWord(0xda803400)
+}
+
+// delta is measured from the ADR or B instruction itself. For a
+// conditional branch the inverted test precedes B by exactly one word.
+asmAReference(x Instruction,delta)ß
+ §λ●==asmRefWidth(x.op,□)
+{
+ a←asmAR(x.a)
+ △ x.op==56{
+  → asmWord(0xeb00001f|(asmAR(x.c)<<16)|(a<<5))+
+   asmWord(0x54000000|(((delta/4)&0x7ffff)<<5)|asmACond(x.β))
+ }
+ △ x.op==6||x.op==7{
+  lo←delta%1048576
+  hi←delta/1048576
+  adr←0x10000000|((lo&3)<<29)|(((lo>>2)&0x7ffff)<<5)|a
+  mov←0xd2800009|((hi<0?-hi:hi)<<5)
+  adjust←(hi<0?0xcb095000:0x8b095000)|(a<<5)|a
+  → asmWord(adr)+asmWord(mov)+asmWord(adjust)
+ }
+ branch←asmWord((x.op==37?0x94000000:0x14000000)|((delta/4)&0x3ffffff))
+ △ x.op==35||x.op==36{
+  → asmWord((x.op==35?0xb5000040:0xb4000040)|a)+branch
+ }
+ branch
+}
+
+asmASelected(x Instruction)ß
+ † 49<=x.op&&x.op<=59&&x.op!=56
+ §λ●==4
+{
+ dst←(asmAR(x.β)<<5)|asmAR(x.a)
+ △ x.op==49||x.op==55{
+  → asmWord((x.op==49?0x9b000000:0x1b000000)|(asmAR(x.c)<<16)|(asmAR(x.imm)<<10)|dst)
+ }
+ △ x.op==50||x.op==57||x.op==58||x.op==59{
+  ▬←x.op==50?0xca800000:x.op==57?0x8b800000:x.op==59?0x8b000000:0xcb800000
+  → asmWord(▬|(asmAR(x.c)<<16)|(x.imm<<10)|dst)
+ }
+ △ x.op<=52{→ asmWord((x.op==51?0x91000000:0xd1000000)|(x.imm<<10)|dst)}
+ △ x.op==53{→ asmWord(0x92400000|((x.imm-1)<<10)|dst)}
+ asmWord(0x9340fc00|(x.imm<<16)|dst)
+}
+
+asmArm(x Instruction,darwin β)ß
+ † 0<x.op&&x.op<=64
+ § asmALength(λ●)
+ §¬asmRef(x.op)||λ●==asmRefWidth(x.op,□)
+{
+ a←asmAR(x.a)
+ op←x.op
+ △ op<=2{→ asmAFrame(x.imm,op==1)}
+ △ op==3{→ asmWord(0xd65f03c0)}
+ △ op==4{→ asmALiteral(a,x.imm)}
+ △ op==5{→ asmWord((x.β==9?0x910003e0:0xaa0003e0|(asmAR(x.β)<<16))|a)}
+ △ asmRef(op){→ asmAReference(x,0)}
+ △ op<=15{→ asmAMemory(x)}
+ △ op<=33{→ asmAInteger(x)}
+ △ op==38{→ asmWord(0xd63f0000|(a<<5))}
+ △ op==39{→ asmASyscall(x.imm,darwin)}
+ △ op==60||op==61{→ asmWord((op==60?0xc8dffc00:0xc89ffc00)|(asmAR(x.β)<<5)|a)}
+ △ op==62{
+  cmp←0xeb00001f|(asmAR(x.c)<<16)|(asmAR(x.β)<<5)
+  yes←asmAR((x.imm>>6)&31)
+  no←asmAR(x.imm>>11)
+  cond←asmACond(x.imm&63)
+  → asmWord(cmp)+asmWord(0x9a800000|(no<<16)|(cond<<12)|(yes<<5)|a)
+ }
+ △ op==63||op==64{
+  ▬←op==63?0xa9400000:0xa9000000
+  → asmWord(▬|((x.imm>>3)<<15)|(asmAR(x.c)<<10)|(asmAR(x.β)<<5)|a)
+ }
+ △ op>48{→ asmASelected(x)}
+ asmAFloat(x)
+}
+
+Ж armPairAndSelect{
+ zero←Instruction(56,13,30,31,8)
+ ✔ asmValid(zero)&&asmAReference(zero,4)==ლ0xeb1f01bf 4+ლ0x5400002d 4
+ pick←Instruction(62,3,1,2,29+(4<<6)+(5<<11))
+ ✔ asmValid(pick)&&asmArm(pick,□)==ლ0xeb02003f 4+ლ0x9a85b083 4
+ ✔ asmArm(Instruction(63,2,20,4,16),■)==ლ0xa9411282 4
+ ✔ asmArm(Instruction(64,2,20,4,16),□)==ლ0xa9011282 4
+ ✔¬asmValid(Instruction(63,2,20,2,16))&&asmValid(Instruction(64,2,20,2,16))
+ ✔¬asmValid(Instruction(64,1,20,2,15))&&¬asmValid(Instruction(63,1,20,2,512))
+ ✔¬asmValid(Instruction(62,1,31,2,26))&&¬asmValid(Instruction(62,1,31,2,65536+28))
+}
+
+Ж armEncoding{
+ ✔ asmArm(Instruction(60,2,3,0,0),□)==ლ0xc8dffc62 4
+ ✔ asmArm(Instruction(61,7,5,0,0),■)==ლ0xc89ffca7 4
+ ✔ asmArm(Instruction(3,0,0,0,0),□)==ლ0xd65f03c0 4
+ ✔ asmALiteral(19,-1)==ლ0x92800013 4
+ ✔ asmAMemory(Instruction(8,0,9,0,32))==ლ0xf94013e0 4
+ ✔ asmAMemory(Instruction(8,0,9,0,17))==ლ0xf84113e0 4
+ ✔ asmAInteger(Instruction(20,0,1,2,0))==ლ0x9ac20c29 4+ლ0x9b028520 4
+ ✔ asmAFloat(Instruction(40,3,1,2,0))==ლ0x9e670020 4+ლ0x9e670041 4+ლ0x1e612800 4+ლ0x9e660003 4
+}
+
+
+Ж armSelection{
+ ✔ asmASelected(Instruction(49,1,2,3,4))==ლ0x9b031041 4
+ ✔ asmASelected(Instruction(55,1,2,3,4))==ლ0x1b031041 4
+ ✔ asmASelected(Instruction(50,1,2,3,17))==ლ0xca834441 4
+ ✔ asmASelected(Instruction(53,1,2,0,13))==ლ0x92403041 4
+ ✔ asmASelected(Instruction(54,1,2,0,63))==ლ0x937ffc41 4
+ ✔¬asmValid(Instruction(49,1,2,3,9))&&¬asmValid(Instruction(50,1,2,3,64))
+ ✔¬asmValid(Instruction(53,1,2,0,0))&&¬asmValid(Instruction(51,1,2,0,4096))
+}

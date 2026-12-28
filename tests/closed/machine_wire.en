@@ -1,0 +1,64 @@
+// The emitter produces instructions as values. No test opens a socket.
+Ж tcMeshClientServer{
+ empty←IR(║(Instruction),"")
+ wire←wireRuntime("linux-arm64",empty)
+ ✔ wire.error==""&&wireEntry(wire,0,901000)
+ ✔Эj 0λwire.ops wireEntry(wire,j,901001)
+ ✔Эj 0λwire.ops wireEntry(wire,j,901002)
+ ✔ wire.ops[λwire.ops-1].op==3
+ ✔ wireRuntime("other",empty).error=="unsupported wire target"
+ ✔ wireSys("linux-amd64",empty,"undefined").error=="missing wire syscall"
+ ✔ wireKernel("darwin-arm64","clock_gettime")== -1
+ ✔ wireKernel("linux-amd64","clock_gettime")==228&&wireKernel("linux-arm64","clock_gettime")==113
+ ტ k,key ε ["connect","getsockopt","shutdown"]{
+  ✔ wireKernel("darwin-arm64",key)==[98,118,134][k]
+  ✔ wireKernel("linux-amd64",key)==[42,55,48][k]
+  ✔ wireKernel("linux-arm64",key)==[203,209,210][k]
+ }
+}
+
+Ж tcMeshMacABI{
+ a←IR(║(Instruction),"")
+ client←wireExchange("darwin-arm64",a)
+ ✔ client.error==""&&wireEntry(client,0,901000)
+ ✔ client.ops[1].imm==128&&client.ops[λclient.ops-1].op==3
+ pause←wirePause("darwin-arm64",a)
+ ✔ pause.error==""&&wireEntry(pause,0,901001)&&pause.ops[1].imm==16
+ server←wireServer("darwin-arm64",a)
+ ✔ server.error==""&&wireEntry(server,0,901002)
+ ✔ server.ops[1].imm==160&&server.ops[λserver.ops-1].op==3
+}
+
+Ж tcMeshAMD64ABI{
+ a←IR(║(Instruction),"")
+ client←wireExchange("linux-amd64",a)
+ ✔ client.error==""&&wireEntry(client,0,901000)
+ ✔ client.ops[1].imm==128&&client.ops[λclient.ops-1].op==3
+ pause←wirePause("linux-amd64",a)
+ ✔ pause.error==""&&wireEntry(pause,0,901001)&&pause.ops[1].imm==16
+ server←wireServer("linux-amd64",a)
+ ✔ server.error==""&&wireEntry(server,0,901002)
+ ✔ server.ops[1].imm==160&&server.ops[λserver.ops-1].op==3
+}
+
+Ж tcMeshInstructionValidation{
+ ✔ wireLocal(901010)&&wireLocal(901999)&&¬wireLocal(901009)&&¬wireLocal(902000)
+ a←irHere(IR(║(Instruction),""),901002)
+ ✔¬wireEntry(a,-1,0)&&¬wireEntry(a,1,0)&&¬wireEntry(a,0,3)
+ ✔¬wireEntry(irI(a,0,901002),1,901002)
+ ✔¬wireSafe(Instruction(-1,0,0,0,0),16)
+ ტ op ε [6,7,38]{✔¬wireSafe(Instruction(op,0,0,0,0),128)}
+ ტ ◎ ε [7,57]{
+  ✔ wireSafe(Instruction(37,0,0,0,◎),128)
+  ✔¬wireSafe(Instruction(37,0,0,0,◎),16)
+ }
+ ✔¬wireSafe(Instruction(37,0,0,0,8),128)
+ ✔¬wireSafe(Instruction(8,0,9,0,-1),128)
+ ✔¬wireSafe(Instruction(1,0,0,0,32),128)
+ ✔ irUsesWire(Node("call","exchange",0,║(ი)))
+ ✔ irUsesWire(Node("call","pauseMillis",0,║(ი)))
+ ✔¬irUsesWire(Node("id","exchange",0,║(ი)))&&¬irUsesWire(Node("call","other",0,║(ი)))
+ ✔ irRuntime(a,"exchange").ops[1].imm==901000
+ ✔ irRuntime(a,"pauseMillis").ops[1].imm==901001
+ ✔ irRuntime(a,"meshSocket").ops[1].imm==901002
+}

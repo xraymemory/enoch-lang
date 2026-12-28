@@ -1,0 +1,528 @@
+Ђ "certiofilelaw.en"
+Ђ "certproofbatchlaw.en"
+Ђ "certioreadlaw.en"
+Ђ "certarenashare.en"
+Ђ "certarenacensus.en"
+
+// The active chain is ordered from root to top. A link may own a cached
+// block only while it is the live top. In particular, a detached chain
+// cannot overwrite a live ancestor's cache when a successor is adopted.
+☆ hrFresh(nodes []HRNode,fresh HRRange)β{
+ hrValid(fresh)&&∀(k,0,λ(nodes),hrDisjoint(fresh,nodes[k].area))
+}
+☆ hrOwned(nodes []HRNode)β{
+ hrChain(nodes)&&hrApart(nodes)&&
+ (nodes[λ(nodes)-1].spare.first==0||hrFresh(nodes,nodes[λ(nodes)-1].spare))
+}
+☆ hrPrefix(before []HRNode,after []HRNode,n)β{
+ n>=0&&n<=λ(before)&&n<=λ(after)&&
+ ∀(k,0,n,hrSame(before[k].area,after[k].area)&&hrSame(before[k].previous,after[k].previous))
+}
+
+// A released or reused cache cannot still be owned by its predecessor.
+// Its stale end word is irrelevant after the authoritative address clears.
+○ hrAppend(nodes []HRNode,fresh HRRange)[]HRNode
+ † hrOwned(nodes)&&hrFresh(nodes,fresh)&&λ(nodes)<2147483647
+ § λ(●)==λ(nodes)+1&&hrOwned(●)
+ § hrPrefix(nodes,●,λ(nodes))
+ § hrSame(●[λ(nodes)].area,fresh)
+ § ●[λ(nodes)-1].spare.first==0&&●[λ(nodes)].spare.first==0
+{
+ top←λ(nodes)-1
+ old←nodes[top]
+ detached←HRNode(old.area,old.previous,HRRange(0,old.spare.past))
+ child←hrPromoted(old,fresh)
+ Ψ(Δ(nodes,top,detached),child)
+}
+
+// Reconcile a saved allocation boundary. Keep all active payloads at or
+// below it. Only the immediate successor can become a detached cache.
+○ hrShorten(nodes []HRNode,home,mark)[]HRNode
+ † hrOwned(nodes)&&hrMark(nodes,home,mark)
+ § hrOwned(●)&&λ(●)==home+1&&hrPrefix(nodes,●,home+1)
+ § home+1==λ(nodes)?hrSame(●[home].spare,nodes[home].spare):
+  hrSmall(nodes[home+1].area)?hrSame(●[home].spare,nodes[home+1].area):●[home].spare.first==0
+{
+ △ home+1==λ(nodes){→ nodes}
+ parent←nodes[home]
+ reserve←nodes[home+1].area
+ spare←hrSmall(reserve)?reserve:HRRange(0,0)
+ next←HRNode(parent.area,parent.previous,spare)
+ Ψ(nodes[0:home],next)
+}
+
+// Live values in the marked payload end before the cursor. Older values
+// occupy disjoint blocks. No portion of the next allocation can overlap
+// the protected interval in either case.
+HRView{owner,first,extent}
+☆ hrProtected(nodes []HRNode,home,mark,v HRView)β{
+ 0<=v.owner&&v.owner<=home&&home<λ(nodes)&&v.extent>=0&&
+ nodes[v.owner].area.first<=v.first&&v.first<=nodes[v.owner].area.past&&
+ v.extent<=(v.owner==home?mark:nodes[v.owner].area.past)-v.first
+}
+○ hrSurvives(before []HRNode,after []HRNode,home,mark,v HRView)β
+ † hrProtected(before,home,mark,v)&&hrPrefix(before,after,home+1)
+ § ●&&hrProtected(after,home,mark,v)
+{hrProtected(after,home,mark,v)}
+
+○ hrExcludes(nodes []HRNode,home,mark,v HRView,size)β
+ † hrOwned(nodes)&&hrMark(nodes,home,mark)&&hrProtected(nodes,home,mark,v)
+ † 0<=size&&size<=nodes[home].area.past-mark
+ § ●&&mark+size<=nodes[home].area.past
+ § v.first+v.extent<=mark||mark+size<=v.first
+{
+ △ v.owner<home{✔ hrDisjoint(nodes[home].area,nodes[v.owner].area)}
+ v.first+v.extent<=mark||mark+size<=v.first
+}
+
+Ж hrOwnership{
+ nil←HRRange(0,0)
+ root←HRNode(HRRange(32,1024),nil,nil)
+ a←Ψ(║(HRNode),root)
+ β←hrAppend(a,HRRange(4128,8192))
+ c←hrAppend(β,HRRange(12320,16384))
+ shortened←hrShorten(c,0,128)
+ ✔ hrSame(shortened[0].spare,β[1].area)
+ reused←hrAppend(shortened,shortened[0].spare)
+ ✔ hrOwned(reused)&&reused[0].spare.first==0
+ ✔ hrSurvives(c,shortened,0,128,HRView(0,32,96))
+ ✔ hrExcludes(c,0,128,HRView(0,32,96),896)
+ ✔ hrExcludes(c,1,8192,HRView(0,32,96),0)
+ ✔ ¬hrFresh(c,HRRange(16,2048))
+}
+
+// The step-by-step retire loop must choose exactly the predecessor
+// prefix described by the chain transition, including the new cache.
+HRBoundary{chain []HRNode,cache,watched}
+○ hrNormalized(nodes []HRNode,home,mark,watch)HRBoundary
+ † hrOwned(nodes)&&hrMark(nodes,home,mark)&&0<=watch&&watch<λ(nodes)
+ § hrOwned(●.chain)&&λ(●.chain)==home+1&&hrPrefix(nodes,●.chain,home+1)
+ § ●.cache==●.chain[home].spare.first
+ § ●.watched==0?watch<=home:watch>home&&
+  ●.watched==(●.cache==nodes[watch].area.first?1:2)
+{
+ ▷←hrRetire(nodes,home,mark,watch)
+ chain←hrShorten(nodes,home,mark)
+ cache←chain[home].spare.first
+ △ watch>home&&cache!=0{
+  ✔ home+1<λ(nodes)&&hrSmall(nodes[home+1].area)
+  △ watch>home+1{
+   ✔ hrDisjoint(nodes[watch].area,nodes[home+1].area)
+   ✔ cache!=nodes[watch].area.first
+  }
+ }
+ HRBoundary(chain,cache,▷.disposition)
+}
+
+// A reused spare is disjoint from every live payload. The old top can no
+// longer own it, and the entire request fits before the new upper limit.
+○ hrAdoptSpare(nodes []HRNode,needed)[]HRNode
+ † hrOwned(nodes)&&λ(nodes)<2147483647
+ † nodes[λ(nodes)-1].spare.first!=0&&0<=needed&&
+  needed<=nodes[λ(nodes)-1].spare.past-nodes[λ(nodes)-1].spare.first
+ § hrOwned(●)&&λ(●)==λ(nodes)+1&&hrPrefix(nodes,●,λ(nodes))
+ § ●[λ(nodes)-1].spare.first==0&&
+  hrSame(●[λ(nodes)].area,nodes[λ(nodes)-1].spare)
+ § ●[λ(nodes)].area.first+needed<=●[λ(nodes)].area.past
+{
+ fresh←nodes[λ(nodes)-1].spare
+ hrAppend(nodes,fresh)
+}
+
+// The trim syscall executes before the two clear stores. A failed call
+// retains the original cache, while success leaves every active node and
+// every predecessor edge unchanged.
+○ hrTrimmed(nodes []HRNode,failed β)[]HRNode
+ † hrOwned(nodes)
+ § hrOwned(●)&&λ(●)==λ(nodes)&&hrPrefix(nodes,●,λ(nodes))
+ § failed?hrSame(●[λ(nodes)-1].spare,nodes[λ(nodes)-1].spare):
+  ●[λ(nodes)-1].spare.first==0
+{
+ △ failed{→ nodes}
+ last←λ(nodes)-1
+ old←nodes[last]
+ Δ(nodes,last,HRNode(old.area,old.previous,HRRange(0,0)))
+}
+
+Ж hrRetainOwnership{
+ zero←HRRange(0,0)
+ root←HRNode(HRRange(32,1024),zero,zero)
+ a←Ψ(║(HRNode),root)
+ β←hrAppend(a,HRRange(4128,8192))
+ c←hrAppend(β,HRRange(12320,16384))
+ kept←hrNormalized(c,0,1024,1)
+ ✔ kept.watched==1&&kept.cache==4128
+ ✔ hrNormalized(c,0,1024,2).watched==2
+ ✔ hrAdoptSpare(kept.chain,4064)[1].area.past==8192
+ ✔ hrTrimmed(kept.chain,■)[0].spare.first==4128
+ ✔ hrTrimmed(kept.chain,□)[0].spare.first==0
+}
+
+// Update only the cached slot of the live top. No predecessor address
+// or active payload moves.
+○ hrSetSpare(nodes []HRNode,reserve HRRange)[]HRNode
+ † hrOwned(nodes)&&hrSpare(reserve)&&(reserve.first==0||hrFresh(nodes,reserve))
+ § λ(●)==λ(nodes)&&hrPrefix(nodes,●,λ(nodes))
+ § hrOwned(●)
+ § hrSame(●[λ(nodes)-1].spare,reserve)
+{
+ k←λ(nodes)-1
+ top←nodes[k]
+ Δ(nodes,k,HRNode(top.area,top.previous,reserve))
+}
+
+// If a returned byte string lives in its own slab, retain keeps that slab
+// and links it directly to the saved ancestor. The intervening slabs cannot
+// own a spare. No cache handle disappears when those slabs are retired.
+○ hrKeepTop(nodes []HRNode,home)[]HRNode
+ † hrOwned(nodes)&&0<=home&&home<λ(nodes)-1
+ § hrOwned(●)&&λ(●)==home+2&&hrPrefix(nodes,●,home+1)
+ § hrSame(●[home+1].area,nodes[λ(nodes)-1].area)
+ § hrSame(●[home+1].spare,nodes[λ(nodes)-1].spare)
+ § ∀(k,home+1,λ(nodes)-1,nodes[k].spare.first==0)
+{
+ top←nodes[λ(nodes)-1]
+ △ home+1==λ(nodes)-1{→ nodes}
+ prefix←hrShorten(nodes,home,nodes[home].area.first)
+ ✔ hrFresh(prefix,top.area)
+ shifted←hrAppend(prefix,top.area)
+ △ top.spare.first!=0{✔ hrFresh(shifted,top.spare)}
+ hrSetSpare(shifted,top.spare)
+}
+
+// Snapshot both alternative outcomes of isolate. Every block past the
+// common ancestor in the discarded graph must be disjoint from the live
+// side. The discarded side is always chosen after the result is known.
+☆ hrExcludesSlot(kept []HRNode,x HRRange)β{
+ λ(kept)>0&&hrFresh(kept,x)&&
+ (kept[λ(kept)-1].spare.first==0||hrDisjoint(x,kept[λ(kept)-1].spare))
+}
+☆ hrSeparated(kept []HRNode,discard []HRNode,home)β{
+ 0<=home&&home<λ(kept)&&home<λ(discard)&&hrPrefix(kept,discard,home+1)&&
+ ∀(k,home+1,λ(discard),hrExcludesSlot(kept,discard[k].area))&&
+ (home+1==λ(discard)||discard[λ(discard)-1].spare.first==0||
+  hrExcludesSlot(kept,discard[λ(discard)-1].spare))
+}
+
+○ hrSafeRelease(kept []HRNode,discard []HRNode,home,k,live)β
+ † hrSeparated(kept,discard,home)&&home<k&&k<λ(discard)&&live>=0&&live<λ(kept)
+ § ●&&hrDisjoint(discard[k].area,kept[live].area)
+ § kept[λ(kept)-1].spare.first==0||hrDisjoint(discard[k].area,kept[λ(kept)-1].spare)
+ § discard[λ(discard)-1].spare.first==0||hrDisjoint(discard[λ(discard)-1].spare,kept[live].area)
+{hrDisjoint(discard[k].area,kept[live].area)}
+
+HRPick{cache,freed,watched}
+○ hrPickSpare(nodes []HRNode,home,empty β,watch)HRPick
+ † hrChain(nodes)&&0<=home&&home<λ(nodes)&&0<=watch&&watch<λ(nodes)
+ § ●.cache== -1||empty&&home<●.cache&&●.cache<λ(nodes)&&hrSmall(nodes[●.cache].area)
+ § ¬empty||∀(k,●.cache<0?home+1:●.cache+1,λ(nodes),¬hrSmall(nodes[k].area))
+ § ●.freed==λ(nodes)-1-home-(●.cache<0?0:1)&&●.freed>=0
+ § ●.watched==(watch<=home?0:watch==●.cache?1:2)
+{
+ k←λ(nodes)
+ cache← -1
+ free←0
+ observation←0
+ ტ k>home+1
+  ¶ home+1<=k&&k<=λ(nodes)
+  ¶ cache== -1||empty&&k<=cache&&cache<λ(nodes)&&hrSmall(nodes[cache].area)
+  ¶ ¬empty||∀(j,cache<0?k:cache+1,λ(nodes),¬hrSmall(nodes[j].area))
+  ¶ 0<=free&&free+(cache<0?0:1)==λ(nodes)-k
+  ¶ observation==(watch<k?0:watch==cache?1:2)
+  ▼ k-home-1{
+  k←k-1
+  △ empty&&cache<0&&hrSmall(nodes[k].area){cache←k}
+  ▽{free←free+1}
+  △ k==watch{observation←k==cache?1:2}
+ }
+ HRPick(cache,free,observation)
+}
+
+// A detached cache belongs only to the chosen live top. It cannot be
+// reachable as a payload through any older link. The same rule applies
+// after a successful relocation and after a failed copy is rolled back.
+○ hrAttach(kept []HRNode,discard []HRNode,home)[]HRNode
+ † hrOwned(kept)&&hrChain(discard)&&0<=home&&home<λ(discard)
+ † ∀(k,home+1,λ(discard),hrFresh(kept,discard[k].area))
+ § hrOwned(●)&&λ(●)==λ(kept)&&hrPrefix(kept,●,λ(kept))
+ § kept[λ(kept)-1].spare.first==0||hrSame(●[λ(kept)-1].spare,kept[λ(kept)-1].spare)
+{
+ last←λ(kept)-1
+ top←kept[last]
+ choice←hrPickSpare(discard,home,top.spare.first==0,home)
+ △ choice.cache<0{→ kept}
+ cached←discard[choice.cache].area
+ ✔ hrFresh(kept,cached)&&hrSmall(cached)
+ hrSetSpare(kept,cached)
+}
+
+Ж hrExitChoices{
+ none←HRRange(0,0)
+ root←Ψ(║(HRNode),HRNode(HRRange(32,1024),none,none))
+ small←hrAppend(root,HRRange(4128,8192))
+ newer←hrAppend(small,HRRange(12320,16384))
+ large←hrAppend(newer,HRRange(65568,196608))
+ held←hrKeepTop(large,0)
+ ✔ λ(held)==2&&held[1].previous.first==32
+ ✔ hrPickSpare(large,0,■,1).cache==2
+ ✔ hrPickSpare(large,0,■,1).watched==2
+ ✔ hrPickSpare(large,0,■,2).watched==1
+ ✔ hrPickSpare(large,0,□,2).freed==3
+ alternate←hrAppend(root,HRRange(24608,28672))
+ ✔ hrSafeRelease(alternate,large,0,3,1)
+ switched←hrAttach(alternate,large,0)
+ ✔ hrSame(switched[1].spare,newer[2].area)
+ ✔ hrSame(hrAttach(large,alternate,0)[3].spare,alternate[1].area)
+}
+
+// A nonempty immutable view lies on one side of a live mark. Its owner
+// is an index in the active chain. The proof never sorts those addresses.
+☆ hrReadable(nodes []HRNode,v HRView)β{
+ 0<=v.owner&&v.owner<λ(nodes)&&v.extent>0&&v.extent<=2147483647&&
+ nodes[v.owner].area.first<=v.first&&v.first<nodes[v.owner].area.past&&
+ v.extent<=nodes[v.owner].area.past-v.first
+}
+☆ hrAfterMark(v HRView,home,mark)β{
+ v.owner>home||v.owner==home&&v.first>=mark
+}
+☆ hrDivision(v HRView,home,mark)β{
+ v.owner!=home||v.first>=mark||v.first+v.extent<=mark
+}
+
+// For each visited slab there is just one possible hit, independent of
+// the order of the physical addresses in the list.
+○ hrScanStep(nodes []HRNode,home,mark,v HRView,k)β
+ † hrOwned(nodes)&&hrMark(nodes,home,mark)&&hrReadable(nodes,v)
+ † home<=k&&k<λ(nodes)
+ § ●==(k==v.owner&&hrAfterMark(v,home,mark))
+{
+ x←nodes[k].area
+ △ k!=home{✔ hrForeign(x,nodes[home].area,mark)}
+ △ k>v.owner{✔ hrDisjoint(x,nodes[v.owner].area)}
+ △ k<v.owner{✔ hrDisjoint(nodes[v.owner].area,x)}
+ low←hrContains(x,mark)?mark:x.first
+ low<=v.first&&v.first<x.past
+}
+
+○ hrScanLive(nodes []HRNode,home,mark,v HRView)β
+ † hrOwned(nodes)&&hrMark(nodes,home,mark)&&hrReadable(nodes,v)&&hrDivision(v,home,mark)
+ § ●==hrAfterMark(v,home,mark)
+ § (¬●)==hrProtected(nodes,home,mark,v)
+{
+ found←□
+ k←λ(nodes)
+ ტ k>home
+  ¶ home<=k&&k<=λ(nodes)
+  ¶ found==(k<=v.owner&&hrAfterMark(v,home,mark))
+  ▼ k-home{
+  k←k-1
+  △ hrScanStep(nodes,home,mark,v,k){found←■}
+ }
+ found
+}
+
+// The destination slab is either the marked tail, the youngest active
+// payload or a disjoint successor supplied by reserve. In the shared
+// slab case a forward copy always moves toward lower addresses.
+☆ hrWidth(n){8×((n+7)/8)+24}
+HRLocation{▬,past}
+○ hrBounds(▬,limit,n,size)HRLocation
+ † 0<=▬&&▬<=limit&&▬%8==0
+ † 1<=n&&n<=2147483647&&n+24<=size&&size<=n+31&&size%8==0
+ † size<=limit-▬
+ § ●.▬==▬&&●.past<=limit
+ § ●.past%8==0&&●.past==▬+size
+ § ▬+n<=●.past-24&&●.past>▬
+{HRLocation(▬,▬+size)}
+
+○ hrRetainRoom(nodes []HRNode,home,mark,v HRView,growth HRRange)HRLocation
+ † hrOwned(nodes)&&hrMark(nodes,home,mark)&&mark%8==0
+ † hrReadable(nodes,v)&&hrAfterMark(v,home,mark)
+ † hrFresh(nodes,growth)&&hrWidth(v.extent)<=growth.past-growth.first
+ § ●.▬>=0&&●.▬%8==0
+ § ●.▬<=v.first||●.▬>=v.first+v.extent
+ § ●.past%8==0&&●.past==●.▬+hrWidth(v.extent)
+ § ●.▬+v.extent<=●.past-24&&●.past>●.▬
+ § ●.▬==mark?●.past<=nodes[home].area.past:
+  ●.▬==growth.first?●.past<=growth.past:
+  ●.▬==nodes[λ(nodes)-1].area.first&&●.past<=nodes[λ(nodes)-1].area.past
+{
+ last←λ(nodes)-1
+ current←nodes[last].area
+ parent←nodes[home].area
+ n←v.extent
+ size←hrWidth(n)
+ ✔ n+24<=size&&size<=n+31&&size%8==0
+ ✔ hrDisjoint(growth,parent)&&hrDisjoint(growth,nodes[v.owner].area)
+ △ last>home{✔ hrDisjoint(current,parent)}
+ △ v.owner>home{✔ hrDisjoint(nodes[v.owner].area,parent)}
+ △ v.owner<last{✔ hrDisjoint(current,nodes[v.owner].area)}
+ △ size<=parent.past-mark{→ hrBounds(mark,parent.past,n,size)}
+ △ last!=home&&size<=current.past-current.first{→ hrBounds(current.first,current.past,n,size)}
+ hrBounds(growth.first,growth.past,n,size)
+}
+
+// All reads in a word or tail-byte transfer precede that transfer's
+// writes. A prior transfer cannot touch the unread suffix.
+○ hrUnread(src,dst,n,k,width)β
+ † 0<=src&&0<=dst&&0<n&&n<68719476736
+ † src<=9223372036854775807-n&&dst<=9223372036854775807-n
+ † dst<=src||dst>=src+n
+ † 0<=k&&k<n&&(width==1||width==8)&&width<=n-k
+ § ●&&src+k+width<=src+n&&dst+k+width<=dst+n
+ § dst+k+width<=src+k+width||dst+k>=src+n
+{■}
+
+Ж hrReturnLocations{
+ nil←HRRange(0,0)
+ root←Ψ(║(HRNode),HRNode(HRRange(8224,12288),nil,nil))
+ a←hrAppend(root,HRRange(4128,8192))
+ β←hrAppend(a,HRRange(16416,20480))
+ more←HRRange(12320,16384)
+ bytes←HRView(1,4208,128)
+ ✔ hrScanLive(β,0,12288,bytes)
+ ✔ ¬hrScanLive(β,1,4336,bytes)
+ ✔ ¬hrScanLive(β,2,16416,bytes)
+ ✔ hrScanLive(β,1,4208,bytes)
+ toHome←hrRetainRoom(β,0,8224,bytes,more)
+ toLast←hrRetainRoom(β,0,12288,bytes,more)
+ down←hrRetainRoom(a,0,12288,bytes,more)
+ ✔ toHome.▬==8224&&toLast.▬==16416&&down.▬==4128
+ ✔ hrUnread(4208,toHome.▬,128,0,8)&&hrUnread(4208,down.▬,128,120,8)
+ wide←HRView(1,4128,4064)
+ extra←HRRange(24608,32768)
+ ✔ hrRetainRoom(a,0,12288,wide,extra).▬==24608
+}
+
+// The word loop hands a strict remainder below eight to the byte loop.
+// Induct over their combined progress and observe one arbitrary byte.
+// No completed write can touch a future source byte.
+HRTrace{done,რ,write,width}
+○ hrTransfer(src,dst,n,watch)HRTrace
+ † 0<=n&&n<68719476736&&0<=watch&&watch<=n
+ † 0<=src&&0<=dst&&src<=9223372036854775807-n&&dst<=9223372036854775807-n
+ † dst<=src||dst>=src+n
+ § ●.done==n
+ § ●.read==(watch<n?src+watch:-1)&&●.write==(watch<n?dst+watch:-1)
+ § watch==n?●.width==0:●.width==8||●.width==1
+{
+ ი←0
+ read← -1
+ write← -1
+ seen←0
+ ტ ი<n
+  ¶ 0<=ი&&ი<=n
+  ¶ read==(watch<ი?src+watch:-1)&&write==(watch<ი?dst+watch:-1)
+  ¶ watch>=ი?seen==0:seen==8||seen==1
+  ¶ dst+ი<=src+ი||dst>=src+n
+  ▼ n-ი{
+  width←n-ი<8?1:8
+  ✔ hrUnread(src,dst,n,ი,width)
+  △ ი<=watch&&watch<ი+width{
+   read←src+ი+(watch-ი)
+   write←dst+ი+(watch-ი)
+   seen←width
+  }
+  ი←ი+width
+ }
+ HRTrace(ი,რ,write,seen)
+}
+
+Ж hrByteTraffic{
+ ✔ hrTransfer(100,98,10,8).width==1
+ ✔ hrTransfer(100,110,10,7).width==8
+ ✔ hrTransfer(100,100,10,9).write==109
+ ✔ hrTransfer(100,120,16,16).width==0
+ ✔ hrTransfer(0,0,0,0).read== -1
+}
+
+// readAll keeps at most one full scratch slab above the original cursor.
+// A reservation first appends its successor. After copying the prefix the
+// old scratch can be removed without changing any older active payload.
+☆ iyBuffer(nodes []HRNode,home,mark,buffer)β{
+ hrMark(nodes,home,mark)&&
+ (home==λ(nodes)-1?buffer==mark:home==λ(nodes)-2&&buffer==nodes[λ(nodes)-1].area.first)
+}
+
+○ iyPrefixPass(a []HRNode,β []HRNode,c []HRNode,n)β
+ † hrPrefix(a,β,λ(a))&&hrPrefix(β,c,n)&&n<=λ(a)
+ § ●&&hrPrefix(a,c,n)
+{■}
+
+○ iyNextBuffer(nodes []HRNode,home,mark,buffer,used,child HRRange)[]HRNode
+ † hrOwned(nodes)&&iyBuffer(nodes,home,mark,buffer)&&λ(nodes)<2147483647
+ † 0<=used&&used<=33554432&&used==nodes[λ(nodes)-1].area.past-buffer
+ † hrFresh(nodes,child)&&iySmaller(used+used+1,33554433)<=child.past-child.first
+ § hrOwned(●)&&λ(●)==home+2&&hrPrefix(nodes,●,home+1)
+ § hrSame(●[home+1].area,child)&&hrSame(●[home+1].previous,nodes[home].area)
+ § ●[home+1].spare.first==0&&iyBuffer(●,home,mark,child.first)
+ § child.past-child.first>used&&child.first+used<=child.past
+ § buffer+used<=child.first||child.past<=buffer
+{
+ old←nodes[λ(nodes)-1].area
+ ✔ hrContains(old,buffer)&&hrDisjoint(child,old)
+ plan←iyPlan(used,used)
+ ✔ plan.grow&&used<plan.amount&&plan.amount<=child.past-child.first
+ added←hrAppend(nodes,child)
+ after←hrKeepTop(added,home)
+ ✔ iyPrefixPass(nodes,added,after,home+1)
+ ✔ hrDisjoint(child,nodes[home].area)
+ after
+}
+
+// The old full prefix is still live throughout the transfer. The
+// successor starts after the old bytes or in a disjoint lower interval.
+○ iyTransferBuffer(old HRRange,buffer,child HRRange,n,watch)HRTrace
+ † hrValid(old)&&hrContains(old,buffer)&&hrValid(child)&&hrDisjoint(child,old)
+ † 0<=n&&n<=33554432&&buffer+n==old.past&&n<child.past-child.first&&0<=watch&&watch<=n
+ § ●.done==n&&●.read==(watch<n?buffer+watch:-1)
+ § ●.write==(watch<n?child.first+watch:-1)
+{
+ ✔ buffer<=9223372036854775807-n
+ ✔ child.first<=buffer||child.first>=buffer+n
+ hrTransfer(buffer,child.first,n,watch)
+}
+
+// Commit the current payload only at EOF. Even if its view descriptor
+// also fits in this slab, that descriptor cannot touch the committed bytes.
+○ iyFinished(nodes []HRNode,home,mark,buffer,n)
+ † hrOwned(nodes)&&iyBuffer(nodes,home,mark,buffer)&&buffer%8==0
+ † 0<=n&&n<=33554432&&n<=nodes[λ(nodes)-1].area.past-buffer
+ § buffer+n<=●&&●<=nodes[λ(nodes)-1].area.past&&●%8==0
+ § hrProtected(nodes,λ(nodes)-1,●,HRView(λ(nodes)-1,buffer,n))
+ § nodes[λ(nodes)-1].area.past-●>=24?●+24<=nodes[λ(nodes)-1].area.past:■
+{
+ last←λ(nodes)-1
+ slab←nodes[last].area
+ ✔ hrContains(slab,buffer)
+ next←iyCommit(slab,buffer,n)
+ view←HRView(last,buffer,n)
+ ✔ hrProtected(nodes,last,next,view)
+ △ slab.past-next>=24{✔ hrExcludes(nodes,last,next,view,24)}
+ next
+}
+
+// A failed read never publishes a partial payload. Returning its error
+// after restoring the original cursor preserves every caller observation.
+○ iyRollback(nodes []HRNode,home,mark,buffer,v HRView)HRBoundary
+ † hrOwned(nodes)&&iyBuffer(nodes,home,mark,buffer)&&hrProtected(nodes,home,mark,v)
+ § hrOwned(●.chain)&&λ(●.chain)==home+1&&hrPrefix(nodes,●.chain,home+1)
+ § hrProtected(●.chain,home,mark,v)&&●.watched==0
+{
+ old←hrNormalized(nodes,home,mark,v.owner)
+ ✔ hrSurvives(nodes,old.chain,home,mark,v)
+ old
+}
+
+Ж iyScratchChain{
+ none←HRRange(0,0)
+ root←Ψ(║(HRNode),HRNode(HRRange(32,1024),none,none))
+ a←HRRange(4128,8192)
+ β←HRRange(16416,28672)
+ one←iyNextBuffer(root,0,1024,1024,0,a)
+ two←iyNextBuffer(one,0,1024,a.first,4064,β)
+ ✔ λ(two)==2&&two[1].previous.first==32
+ ✔ iyTransferBuffer(a,a.first,β,4064,4055).write==β.first+4055
+ ✔ iyFinished(two,0,1024,β.first,4101)==β.first+4104
+ ✔ λ(iyRollback(two,0,1024,β.first,HRView(0,40,984)).chain)==1
+}

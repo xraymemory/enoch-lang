@@ -1,0 +1,90 @@
+Ђ "certshape.en"
+
+// Only the checked syntax supplies the nominal type. Distinct constructors
+// have distinct event IDs even when their representations have equal size.
+☆ cgEventID(id){-1000000-id}
+☆ cgPacked(event)β{event<= -1000000&&event>= -2148483647}
+☆ cgSourceID(event){-1000000-event}
+☆ cgArray(n Node)β{n.kind=="array"}
+☆ cgPush(n Node)β{n.kind=="call"&&n.text=="push"&&λn.args==2}
+☆ cgEmpty(n Node)β{n.kind=="call"&&n.text=="vec"&&λn.args==1}
+☆ cgSingle(t Syntax,id)β{
+ cgPush(checkNode(t,id))&&cgEmpty(checkChild(t,checkNode(t,id),0))
+}
+
+cgRecord(t Syntax,types []ß,id)β
+ §¬●||0<=id&&id<λt.nodes&&t.nodes[id].kind=="call"&&λt.nodes[id].args>0
+{
+ △ id<0||id>=λt.nodes{→□}
+ n←t.nodes[id]
+ △ n.kind!="call"||n.text!=checkData(types,id)||λn.args==0{→□}
+ △ checkPrimitiveRecord(n.text){→λn.args==3}
+ record←checkNode(t,checkGlobal(t,n.text))
+ record.kind=="record"&&λrecord.args==λn.args
+}
+
+// A directly nested run of pushes has one observable vector value. The
+// temporary empty prefix cannot escape. A push on an existing value is a
+// separate operation and cannot receive this certificate.
+cgItems(t Syntax,id)[]ი
+ §λ●<=32
+{
+ items←║(ი)
+ node←checkNode(t,id)
+ ტ cgPush(node)&&λitems<32 ¶λitems<=32 ▼ 32-λitems{
+  items←Ψitems checkArg(node,1)
+  node←checkChild(t,node,0)
+ }
+ cgEmpty(node)?Яitems:║(ი)
+}
+
+// A singleton vector constructed directly in a record field has no prior
+// observer. Its sole element is the event payload. The target must build
+// its 24-byte descriptor plus one element in that record's allocation.
+cgOperands(t Syntax,id,record β)[]ი
+ § record?λ●==λcheckNode(t,id).args:λ●<=λcheckNode(t,id).args||λ●<=32
+{
+ n←checkNode(t,id)
+ △¬record{→ cgPush(n)?cgItems(t,id):n.args}
+ out←║(ი)
+ ტ j,child ε n.args ¶λout==j{
+  value←cgSingle(t,child)?checkArg(checkNode(t,child),1):child
+  out←Ψout value
+ }
+ out
+}
+
+cgEmbedded(t Syntax,n Node)
+ § 0<=●&&●<=λn.args
+{
+ extra←0
+ ტ j,field ε n.args ¶ 0<=extra&&extra<=j{
+  △ cgSingle(t,field){extra←extra+1}
+ }
+ extra
+}
+
+Ж cgNestedItems{
+ t←bootParse("☆ build()[]ი{ΨΨ║(ი)11 22}")
+ ✔ t.ok
+ f←checkNode(t,checkGlobal(t,"build"))
+ expr←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+ items←cgItems(t,expr)
+ ✔λitems==2&&checkNode(t,items[0]).text=="11"&&checkNode(t,items[1]).text=="22"
+ ✔λcgItems(t,-1)==0
+}
+
+// Dynamic updates have a different ABI from a completely fresh chain.
+☆ cvPrimitive(op)β{op==39||op==47||op==49}
+☆ cvCallID(id){-12000000000-id}
+☆ cvNodeID(event){-12000000000-event}
+☆ cvEffect(event)β{-14147483647<=event&&event<= -12000000000}
+cvAction(t Syntax,types []ß,id)
+ §●==0||cvPrimitive(●)
+{
+ n←checkNode(t,id)
+ △ n.kind!="slice"&&n.kind!="call"||¬checkVec(checkData(types,id)){→ 0}
+ △ n.kind=="slice"&&λn.args==3{→ 49}
+ △ n.text=="setAt"&&λn.args==3{→ 47}
+ cgPush(n)&&λcgItems(t,id)==0?39:0
+}

@@ -1,0 +1,45 @@
+Ђ "std/platform/databind"
+Ђ "std/platform/tomlread"
+
+○ dataTOMLAt(doc TomlDocument,id,depth)Syntax
+ † 0<=depth&&depth<=32
+ § syntaxBuilt(●)
+ § ¬●.ok||doc.ok&&0<=id&&id<λ(doc.nodes)&&depth>0
+ ▼ depth
+{
+ △ ¬doc.ok||id<0||id>=λ(doc.nodes)||depth==0{→ syntaxError("invalid or deeply nested TOML")}
+ kind←tomlKind(doc,id)
+ △ kind=="integer"||kind=="float"||kind=="boolean"||kind=="string"{
+  → dataNode(kind,doc.nodes[id].text)
+ }
+ △ kind!="array"&&kind!="table"{→ syntaxError("expected a typed TOML value")}
+ values←║(Syntax)
+ ტ k ε tomlChildren(doc,id) ¶ λ(values)<=256{
+  △ k<0||k>=λ(doc.nodes)||λ(values)>=256{→ syntaxError("invalid TOML child")}
+  child←dataTOMLAt(doc,k,depth-1)
+  △ ¬child.ok{→ child}
+  values←Ψ(values,kind=="array"?child:dataProperty(doc.nodes[k].key,child))
+ }
+ syntaxForm(kind=="array"?"array":"object","",0,values)
+}
+
+○ dataTOML(layout Syntax,text Syntax)Syntax
+ § syntaxBuilt(●)
+ § ¬●.ok||syntaxValid(layout)&&syntaxKind(text)=="s"&&λ(syntaxText(text))<=8192
+ § ¬●.ok||¬dataRecordLayout(layout)||syntaxKind(●)=="call"&&syntaxText(●)==syntaxText(layout)
+{
+ raw←syntaxText(text)
+ △ syntaxKind(text)!="s"||λ(raw)>8192{→ syntaxError("expected a TOML literal up to 8 KiB")}
+ doc←tomlParse(raw)
+ △ ¬doc.ok{→ syntaxError("invalid or duplicate TOML")}
+ dataBind(layout,dataTOMLAt(doc,0,32))
+}
+
+Ж compileTOML{
+ layout←«(Page(points(many(Point(x(ი),y(ф)))),name(ß)))
+ good←dataTOML(layout,syntaxString("name='chart'\n[[points]]\ny=2.0\nx=0x0a\n"))
+ ✔ good.ok&&syntaxOperand(good,0).text=="push"&&syntaxOperand(good,1).text=="chart"
+ ✔ ¬dataTOML(«(X(x(ი))),syntaxString("x=1\nx=2")).ok
+ ✔ ¬dataTOML(«(X(x(ф))),syntaxString("x=inf")).ok
+ ✔ ¬dataTOML(«(X(x(ß))),syntaxString("x=2000-12-12")).ok
+}

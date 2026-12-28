@@ -1,0 +1,129 @@
+Ђ "certarenascan.en"
+
+☆ hrMoveBytes()ß{hrAlign(hrAddress("heap_length",24),8)}
+☆ hrMoved()ß{hrEnd("heap_dst",hrMoveBytes())}
+
+// The result may fit in the marked tail. Otherwise select the current
+// younger block if its whole payload is large enough or reserve a new
+// successor. Each path must reach the same private result slot.
+hrChoose(ops []Instruction,z HRBlock,β)HRBlock
+ § hrGood(●)
+{
+ a←hrFixed(ops,z,0,β+8)
+ a←hrLive(a,"","heap_length","heap_home","heap_home_end","heap_mark","","","")
+ a←hrStore(ops,a,"heap_sp",48,"heap_home")
+ a←hrStore(ops,a,"heap_sp",56,"heap_home_end")
+ a←hrMath(ops,a,4)
+ size←hrMoveBytes()
+ a←hrStore(ops,a,"heap_sp",64,size)
+ a←hrMath(ops,a,2)
+ a←hrReg(hrReg(a,1,size),2,"heap_home")
+ a←hrBranch(ops,a,β+9,hrShort(size,"heap_home_end","heap_mark"))
+ a←hrStore(ops,a,"heap_sp",72,"heap_mark")
+ a←hrFixed(ops,a,34,β+11)
+ a←hrFixed(ops,a,0,β+9)
+ a←hrLive(a,"",size,"heap_home","","","","","")
+ a←hrLoad(ops,a,"heap_ctx",120,"heap_start")
+ a←hrMath(ops,a,1)
+ a←hrReg(a,1,size)
+ a←hrBranch(ops,a,β+10,vcEqual("heap_start","heap_home"))
+ a←hrLoad(ops,a,"heap_ctx",8,"heap_limit")
+ a←hrMath(ops,a,2)
+ a←hrReg(hrReg(a,0,"heap_start"),1,size)
+ a←hrBranch(ops,a,β+12,vcNot(hrShort(size,"heap_limit","heap_start")))
+ a←hrFixed(ops,a,0,β+10)
+ a←hrLive(a,"",size,"","","","","","")
+ a←hrMath(ops,a,1)
+ a←hrFixed(ops,hrReg(a,0,size),37,59)
+ a←hrLive(a,"","","","","","","","")
+ a←hrLoad(ops,a,"heap_ctx",120,"heap_fresh")
+ a←hrReg(a,0,"heap_fresh")
+ a←hrFixed(ops,a,0,β+12)
+ a←hrLive(a,"heap_selected","","","","","","","")
+ hrStore(ops,a,"heap_sp",72,"heap_selected")
+}
+
+// copy returns its destination. The equal-base case skips the transfer
+// and must preserve the same pointer. The descriptor occupies the final
+// three words of the charged extent.
+hrMove(ops []Instruction,z HRBlock,β)HRBlock
+ § hrGood(●)
+{
+ a←hrFixed(ops,z,0,β+11)
+ a←hrLive(a,"","","","","","","","")
+ a←hrLoad(ops,a,"heap_sp",72,"heap_dst")
+ a←hrLoad(ops,a,"heap_sp",24,"heap_data")
+ a←hrLoad(ops,a,"heap_sp",16,"heap_length")
+ a←hrMath(ops,a,1)
+ a←hrReg(a,0,"heap_dst")
+ a←hrBranch(ops,a,β+13,vcEqual("heap_dst","heap_data"))
+ a←hrFixed(ops,hrReg(hrReg(a,1,"heap_data"),2,"heap_length"),37,14)
+ a←hrFixed(ops,a,0,β+13)
+ a←hrLive(a,"heap_dst","","","","","","","")
+ a←hrLoad(ops,a,"heap_sp",64,hrMoveBytes())
+ a←hrMath(ops,a,1)
+ a←hrStore(ops,a,"heap_ctx",0,hrMoved())
+ a←hrLoad(ops,a,"heap_sp",16,"heap_length")
+ a←hrStore(ops,a,hrMoved(),-24,"heap_length")
+ a←hrStore(ops,a,hrMoved(),-16,"heap_dst")
+ a←hrMath(ops,a,1)
+ a←hrStore(ops,a,hrMoved(),-8,hrZero())
+ a←hrLoad(ops,a,"heap_sp",0,"heap_mark")
+ a←hrMath(ops,a,1)
+ a←hrBranch(ops,a,β+16,vcEqual("heap_dst","heap_mark"))
+ a←hrLoad(ops,a,"heap_dst",-32,"heap_parent")
+ a←hrLoad(ops,a,"heap_dst",-24,"heap_parent_end")
+ hrReg(hrReg(a,3,"heap_parent"),4,"heap_parent_end")
+}
+
+// Read both predecessor words before the exact unmap. The retired
+// intermediate is never a top with a spare (hrKeepTop).
+hrUnlink(ops []Instruction,z HRBlock,β,arch ß)HRBlock
+ § hrGood(●)
+{
+ a←hrFixed(ops,z,0,β+14)
+ a←hrLive(a,"","","","heap_walk","heap_walk_end","","","")
+ a←hrLoad(ops,a,"heap_sp",48,"heap_home")
+ a←hrMath(ops,a,1)
+ a←hrReg(a,1,"heap_home")
+ a←hrBranch(ops,a,β+15,vcEqual("heap_walk","heap_home"))
+ a←hrBranch(ops,a,3,certZero("heap_walk"))
+ a←hrLoad(ops,a,"heap_walk",-32,"heap_parent")
+ a←hrStore(ops,a,"heap_sp",80,"heap_parent")
+ a←hrLoad(ops,a,"heap_walk",-24,"heap_parent_end")
+ a←hrStore(ops,a,"heap_sp",88,"heap_parent_end")
+ a←hrRelease(ops,a,"heap_walk","heap_walk_end","heap_return_rc",arch)
+ a←hrLoad(ops,a,"heap_sp",80,"heap_parent")
+ a←hrLoad(ops,a,"heap_sp",88,"heap_parent_end")
+ a←hrFixed(ops,hrReg(hrReg(a,3,"heap_parent"),4,"heap_parent_end"),34,β+14)
+ a←hrFixed(ops,a,0,β+15)
+ a←hrLive(a,"","heap_home","","","","","","")
+ a←hrLoad(ops,a,"heap_sp",72,"heap_dst")
+ a←hrStore(ops,a,"heap_dst",-32,"heap_home")
+ a←hrLoad(ops,a,"heap_sp",56,"heap_home_end")
+ a←hrStore(ops,a,"heap_dst",-24,"heap_home_end")
+ a←hrFixed(ops,a,0,β+16)
+ a←hrLive(a,"","","","","","","","")
+ a←hrLoad(ops,a,"heap_ctx",0,hrMoved())
+ a←hrMath(ops,a,2)
+ a←hrReg(a,0,hrAddress(hrMoved(),-24))
+ a←hrFixed(ops,a,0,β)
+ a←hrFixed(ops,a,2,96)
+ hrFixed(ops,a,3,0)
+}
+
+hrReturnCode(ops []Instruction,k,arch ß)HRBlock
+ § hrGood(●)
+ §●.error!=""||●.pc==k+139
+{
+ △¬certTarget(arch)||k<0||k>λops-139{→ hrFault(hrStart(k),"missing retain body")}
+ β←ops[k+15].imm-1
+ △¬ctLocalValid(β)||¬hrClosed(ops,k,k+139,60,β,18){→ hrFault(hrStart(k),"invalid retain edge")}
+ a←hrScan(ops,k,β)
+ a←hrBorrow(ops,a,β)
+ a←hrChoose(ops,a,β)
+ a←hrMove(ops,a,β)
+ a←hrUnlink(ops,a,β,arch)
+ △ a.pc!=k+139&&a.error==""{→ hrFault(a,"incomplete retain transition")}
+ a
+}

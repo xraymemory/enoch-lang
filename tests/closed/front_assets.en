@@ -1,0 +1,89 @@
+// Explicit schema syntax is recognized while the root still has token
+// spans. File names never go through identifier or path normalization.
+Ж tcAssetNameBounds{
+ prefix←ჯძ236║(ი)║(ß)"a"""
+ name←prefix+".bin"
+ ✔λname==240&&assetName(name)&&¬assetName("z"+name)
+ ტ good ε ["a.b.csv","0.sql","_ok.json","safe-2.html","a..txt"]{
+  ✔ assetName(good)&&assetPath("root/main.en",good)=="root/"+good
+ }
+ ტ bad ε [".x.txt","-x.json","x.JSON","x\t.txt","x\n.txt","µ.xml","x?y.bin","x/.csv","x//f.txt","../x.md","x\\y.md"]{
+  ✔¬assetName(bad)&&assetPath("root/main.en",bad)==""
+ }
+ folder←ჯძ3854║(ი)║(ß)"q"""+"/"
+ ✔λassetPath(folder+"f.en",name)==4095
+ ✔ assetPath("x"+folder+"f.en",name)==""
+ ✔ assetPath(ჯძ4096║(ი)║(ß)"a""",name)==""
+ cache←ΨΨ║(Asset)Asset("first.bin","a\x00b")Asset("first.bin","shadow")
+ ✔ assetFind(cache,"first.bin")==0&&assetFind(cache,"absent.bin")== -1
+ ✔ assetFind(║(Asset),"")== -1
+}
+
+Ж tcAssetStatShape{
+ rest←ლ2 8+ლ3 8+ლ4 8+ლ5 8
+ ტ n ε [-1,0,1,1048576,1048577]{
+  stat←ლ33188 8+ლn 8+rest
+  ✔λstat==48
+  ✔ assetRegular(Θ(■,stat,""))==(0<=n&&n<=1048576)
+  ✔¬assetRegular(Θ(■,stat[0:47],""))
+  ✔¬assetRegular(Θ(■,stat+"x",""))
+ }
+ ტ mode ε [0,4096,8192,16384,24576,40960,49152]{
+  ✔¬assetRegular(Θ(■,ლmode 8+ლ1 8+rest,""))
+ }
+}
+
+Ж tcAssetLiteralShape{
+ ტ src ε ["ҧ`x.txt`","ҧ(\"x.txt\")"]{
+  tokens←bootLex("n←"+src+"+1").tokens
+  item←assetLiteral(tokens,2)
+  ✔ item.ok&&item.name=="x.txt"&&item.next==(src[2]==96?4:6)
+  ✔ tokens[item.next].kind=="+"
+ }
+ ტ src ε ["ҧ","ҧ()","ҧ(1)","ҧ(\"x.txt\",1)","ҧ(\"x.txt\"",
+  "ҧ(\"./x.txt\")","ҧ`x.en`","ҧ + \"x.txt\"","other`x.txt`"]{
+  words←bootLex(src)
+  ✔ words.ok&&λwords.tokens>0
+  item←assetLiteral(words.tokens,0)
+  ✔¬item.ok&&item.name==""&&item.next== -1
+ }
+ ტ kind ε ["Ђ","მ","ҩ"]{
+  tokens←bootLex(kind+" ҧ(\"x.txt\")").tokens
+  ✔¬assetLiteral(tokens,1).ok
+ }
+ ✔¬frontExpr(bootLex("ҧ`asset.txt`").tokens,0,║(Node),0,64).ok
+}
+
+Ж tcLiteralMacroExpansion{
+ lib←bootParse("Node{kindß,textß,at,args []ი}Syntax{okβ,errorß,nodes []Node,root}☆ keep(x Syntax)Syntax{x}")
+ checked←bootCheck(lib)
+ gate←metaLibrary(lib,checked)
+ ✔ checked.ok&&gate.enabled
+ raw←"q\\n+x // literal\n\"quoted\""
+ text←"მ \"m.en\"\n☆ value()ß{keep¬(keep`"+raw+"`)}"
+ input←bootParse(text)
+ ✔ input.ok&&metaPending(input)
+ expanded←bootExpand(input,lib,checked)
+ ✔ expanded.ok&&¬metaPending(expanded)&&bootCheck(expanded).ok
+ id←checkGlobal(expanded,"value")
+ body←checkChild(expanded,expanded.nodes[id],3)
+ value←checkChild(expanded,checkChild(expanded,body,0),0)
+ ✔ value.kind=="s"&&value.text==raw
+ naked←bootParse("☆ value()ß{keep`abc`}")
+ ✔ naked.ok&&metaPending(naked)
+ tag← -1
+ ტ j,n ε naked.nodes{△ n.kind=="tag"{tag←j}}
+ ✔ tag>=0&&naked.nodes[tag].text=="keep"&&λnaked.nodes[tag].args==1
+ literal←naked.nodes[tag].args[0]
+ ✔ naked.nodes[literal].kind=="s"&&naked.nodes[literal].text=="abc"
+ ტ args ε [║(ი),frontOne(tag),frontTwo(literal,literal)]{
+  broken←naked
+  node←naked.nodes[tag]
+  node.args←args
+  broken.nodes←Δnaked.nodes tag node
+  out←metaWalk(broken,gate,metaStart(100000),tag,║(ß),32,□,"")
+  ✔¬out.tree.ok&&φout.tree.error"expected a tagged literal">=0
+ }
+ regex←bootParse("☆ digit(tß)β{re`[0-9]`(t)}")
+ ✔ regex.ok&&¬metaPending(regex)
+}

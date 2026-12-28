@@ -1,0 +1,153 @@
+Ж tcRepeatedMachine{
+ code←"☆ tiny(v)[1]ი{[v;1]}☆ tags(vß)[3]ß{[v;3]}☆ large(v)[65536]ი{[v;0x10000]}"+
+  "☆ calls(v){v}☆ once(v)[19]ი{[calls(v);19]}"
+ t←bootParse(code)
+ c←bootCheck(t)
+ ✔ c.ok
+ scope←certCallScope(t,c)
+ ტ j,name ε ["tiny","tags","large","once"]{
+  fn←checkGlobal(t,name)
+  f←t.nodes[fn]
+  id←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+  n←t.nodes[id]
+  count←cfillCount(t,n)
+  ✔ cfillNode(n)&&count==[1,3,65536,19][j]
+  ✔ certIncluded(scope,fn)&&certUse(t,c,║(ი),id,□,8)==4
+  ✔ certOutside(t,c,scope,id,64)==""
+  src←certSource(t,c,f,║(ß))
+  ✔ src.error==""&&λ(src.events)==(j==3?2:1)
+  event←src.events[λ(src.events)-1]
+  ✔ cfillTag(event.◎)&&cfillSite(event.◎)==id&&event.args[2]==certBV(count)
+  △ j==3{✔ src.events[0].◎==checkGlobal(t,"calls")}
+  arch←j%2==0?"linux-arm64":"linux-amd64"
+  out←irFunction(t,c,fn,║(ი),frontOne(-2),IR(║(Instruction),""),arch)
+  ✔ out.error==""
+  ops←out.ops
+  labels←║(AsmSymbol)
+  ტ k,x ε ops{△ x.op==0{labels←Ψ(labels,AsmSymbol(x.imm,k))}}
+  labels←asmSort(labels)
+  index←║(ი)
+  ტ x ε labels{index←Ψ(index,cbTarget(ops,x.name))}
+  stop←cbTarget(ops,irLabel(fn)+1)
+  ✔ cfillClosed(t,ops)
+  machine←certMachinePool(t,f,ops,labels,index,0,stop,src.lines,■,src.cuts,
+   certNoMap(),certLiteralIDs(t),c.types,c.bindings,src.events)
+  ✔ machine.error==""&&λ(machine.events)==λ(src.events)
+ }
+ ✔ φ(cfillReplay(),"fill_bad")>0
+}
+
+Ж tcRepeatedMutations{
+ t←bootParse("☆ repeatX(x)[9]ი{[x;9]}")
+ c←bootCheck(t)
+ fn←checkGlobal(t,"repeatX")
+ f←t.nodes[fn]
+ id←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+ tag←certLabelFor(id)
+ ops←irFunction(t,c,fn,║(ი),║(ი),IR(║(Instruction),""),"linux-amd64").ops
+ pc←cbTarget(ops,tag)-4
+ slot←ops[pc+2].imm
+ pos←32+slot/8
+ z←certStart(║(ß))
+ z.words←ძ(pos+1,frontTwo(0,pos),Ψ(Ψ(║(ß),certBV(9)),"x"),"prior")
+ z.annotations←c.types
+ events←certSource(t,c,f,║(ß)).events
+ end←pc+11
+ good←cfillMachine(t,z,ops,pc,end,events)
+ ✔ good.state.error==""&&good.next==end
+ ✔ good.state.words[0]==good.state.value&&good.state.words[1]==""&&good.state.words[pos]=="x"
+ ტ j ε ↑(12){
+  broken←Δ(ops,pc-1+j,cbConst(5,444))
+  ✔ cfillMachine(t,z,broken,pc,end,events).state.error=="wrong repeated array allocation or fill"
+ }
+ ტ off ε [-1,65537,3,slot+8]{
+  damaged←Δ(ops,pc+2,cbLoad(2,9,off))
+  ✔ cfillMachine(t,z,damaged,pc,end,events).state.error=="wrong repeated array allocation or fill"
+ }
+ ტ j ε ↑(11){
+  st←z
+  ev←events
+  start←pc
+  limit←end
+  △ j==0{ev←║(CertEvent)}
+  △ j==1{ev←Δ(events,0,CertEvent(-7,"true",║(ß)))}
+  △ j==2{start←0}
+  △ j==3{limit←11}
+  △ j==4{limit←λ(ops)+1}
+  △ j==5{start←pc+1}
+  △ j==6{st.words←║(ß)}
+  △ j==7{ev←Δ(events,0,CertEvent(cfillEvent(t.root),"true",║(ß)))}
+  △ j==8{st.words←Δ(st.words,0,"wrong")}
+  △ j==9{st.words←Δ(st.words,pos,"@")}
+  △ j==10{st.words←Δ(st.words,pos,"$s:w")}
+  failed←cfillMachine(t,st,ops,start,limit,ev)
+  ✔ failed.state.error==(j<7?"missing repeated array event":
+   j<9?"wrong repeated array allocation or fill":"bad repeated array operand")
+ }
+ ტ bad ε [cbJumpTo(34,0,tag),cbJumpTo(36,1,tag),cbJumpTo(36,3,tag),cxCall(tag),cxEdge(7,0,tag)]{
+  ✔ ¬cfillClosed(t,Δ(ops,0,bad))
+ }
+ ✔ ¬cfillClosed(t,Δ(ops,pc+4,cxLabel(1)))
+ ✔ ¬cfillAllowed(t,ops,-1)&&¬cfillAllowed(t,ops,λ(ops))
+ ✔ cfillAllowed(t,Δ(ops,0,cbJumpTo(34,0,tag+1)),0)
+ ✔ cfillAllowed(t,Δ(ops,0,cbJumpTo(34,0,irLabel(fn))),0)
+ n←t.nodes[id]
+ ტ key ε ["-1","0","65537","x"]{
+  broken←t
+  broken.nodes←Δ(t.nodes,n.args[1],Node("i",key,0,║(ი)))
+  ✔ cfillCount(broken,n)==0
+ }
+ ✔ cfillCount(t,Node("repeat","",0,frontTwo(0,0)))==0
+ ✔ cfillRecord(t,certFault(z,"prior"),id,1,"x").error=="prior"
+ ✔ cfillRecord(t,z,-1,0,"x").error=="invalid repeated element"
+ ტ area ε [-1,8193]{✔ cfillRecord(t,z,id,area,"x").error=="invalid repeated element"}
+ z.annotations←Δ(c.types,id,"i")
+ ✔ cfillRecord(t,z,id,1,"x").error=="invalid repeated element"
+ z.annotations←c.types
+ z.path←""
+ ✔ cfillRecord(t,z,id,1,"x").error=="invalid repeated element"
+}
+
+Ж tcNumericKernelBindings{
+ ტ key ε ["abs","signBit","copySign","maxReal","atan2","hypot","cos","sin","sqrt","log","log10","exp","cosh","sinh"]{
+  value←"math."+key
+  ✔ cfillKernel(value)!=""&&cfillKernel(value)==checkHostMath(value)
+ }
+ t←bootParse("○ rkMaxReal(x ф,y ф)ф § ≈(●,x>y?x:y){x>y?x:y}"+
+  "○ rkSignBit(xф)β§●==(x<0.0){x<0.0}"+
+  "☆ greater(xф,yф)ф{ћ(\"math.maxReal\",x,y)}☆ sign(xф)β{ћ(\"math.signBit\",x)}")
+ c←bootCheck(t)
+ ✔ c.ok
+ scope←certCallScope(t,c)
+ ტ j,name ε ["greater","sign"]{
+  id←checkGlobal(t,name)
+  f←t.nodes[id]
+  call←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+  n←t.nodes[call]
+  kernel←checkGlobal(t,j==0?"rkMaxReal":"rkSignBit")
+  ✔ cfillHost(n,c.types[call])&&cfillTarget(t,n)==kernel&&certIncluded(scope,id)
+  ✔ certOutside(t,c,scope,call,6)==""
+  src←certSource(t,c,f,║(ß))
+  ✔ src.error==""&&λ(src.events)==1&&src.events[0].◎==kernel
+  ✔ λ(src.events[0].args)==(j==0?2:1)
+  bad←c
+  bad.bindings←Δ(c.bindings,call,-1)
+  ✔ ¬certDependencies(t,bad,scope,call,8)&&¬certIncluded(certCallScope(t,bad),id)
+  ✔ certOutside(t,bad,scope,call,6)=="excluded numeric kernel"
+  ✔ certOutside(t,c,║(ი),call,6)=="excluded numeric kernel"
+  corrupt←t
+  corrupt.nodes←Δ(t.nodes,n.args[0],Node("s","math.other",0,║(ი)))
+  ✔ cfillTarget(corrupt,n)== -1
+  ✔ ¬certDependencies(corrupt,c,scope,call,8)&&certOutside(corrupt,c,scope,call,8)=="excluded numeric kernel"
+  ✔ certSource(corrupt,c,f,║(ß)).error=="numeric kernel binding"
+  corrupt.nodes←Δ(t.nodes,n.args[0],Node("id","math.abs",0,║(ი)))
+  ✔ cfillTarget(corrupt,n)== -1
+ }
+ ტ prefix ε ["","☆ rkAbs(xф)ф{x}","○ rkAbs(xф)β§●{■}",
+  "○ rkAbs(xф,yф)ф§≈●x{x}","○ rkAbs(x)ф§≈●0.0{0.0}"]{
+  malformed←bootParse(prefix+"☆ site(xф)ф{ћ(\"math.abs\",x)}")
+  def←malformed.nodes[checkGlobal(malformed,"site")]
+  n←checkChild(malformed,checkChild(malformed,checkChild(malformed,def,3),0),0)
+  ✔ n.kind=="call"&&cfillTarget(malformed,n)== -1
+ }
+}

@@ -1,0 +1,17 @@
+Ђ "std/platform/config"
+Ђ "std/platform/tomlreal"
+
+○ configReal(c Config,path ß,fallback ф)ф
+ § c.ok||≈●fallback
+{
+ entry←configGet(c,path)
+ △ entry.kind!="float"{→ fallback}
+ △ entry.text=="-nan"||entry.text=="+nan"{→ rkNaN()}
+ parseReal(entry.text,fallback)
+}
+
+Ж configRealCases{
+ fields←Ψ║(ConfigField)configField("gain","gain","GAIN","float","1.0")
+ c←configParse(fields,"gain=1.25",Ψ║(ß)"GAIN=2.5",Ψ║(ß)"--gain=3.75")
+ ✔ c.ok&&configReal(c,"gain",0.0)==3.75&&configReal(c,"missing",1.0)==1.0
+}

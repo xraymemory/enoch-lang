@@ -1,0 +1,47 @@
+// A successful packing must preserve the entire native image, not only
+// the example's printed result. The two model tables are input data.
+☆ packCommand(mode ß,file ß,output ß)[]ß{Ψ(Ψ(Ψ(Ψ(║(ß),mode),file),"-o"),output)}
+☆ packCount(vocab ß,file ß)[]ß{Ψ(Ψ(Ψ(║(ß),"count"),vocab),file)}
+☆ packSame(a Θ,β Θ)β{a.ok&&β.ok&&a.data==β.data&&λ(a.data)>0}
+
+packTrial(dir ß,file ß,serial)β
+ † 0<λ(dir)&&λ(dir)<4000
+ § ¬●||serial>=0
+{
+ △ serial<0{→ □}
+ compiler←გ(1)
+ tool←გ(2)
+ image←dir+"/original"
+ output←dir+"/fresh"
+ △ ¬ც(compiler,packCommand("build",file,image)).ok{→ □}
+ old←რ(image)
+ △ ¬old.ok{→ □}
+ ტ k ε [4,5]{
+  ranks←გ(k)
+  dest←dir+"/unit"+ς(serial)+"-"+ς(k)+".en"
+  cmd←Ψ(Ψ(Ψ(Ψ(Ψ(║(ß),"pack"),ranks),file),"-o"),dest)
+  r←ც(tool,cmd)
+  △ ¬r.ok{→ □}
+  △ k==4&&serial==0&&ც(tool,cmd).ok{→ □}
+  a←ც(tool,packCount(ranks,file))
+  β←ც(tool,packCount(ranks,dest))
+  △ ¬a.ok||¬β.ok||¬ჰ(a.data,"\n")||¬ჰ(β.data,"\n")||λ(a.data)<2||λ(β.data)<2{→ □}
+  prior←№(a.data[0:λ(a.data)-1],-1)
+  current←№(β.data[0:λ(β.data)-1],-1)
+  △ prior<=0||current<=0||current>prior{→ □}
+  △ ¬ც(compiler,packCommand("build",dest,output)).ok||¬packSame(old,რ(output)){→ □}
+  △ λ(file)>128{→ □}
+  ★(file+"\t"+ς(k-3)+"\t"+ς(prior)+"\t"+ς(current))
+ }
+ ■
+}
+
+►() § ●==0||●==1{
+ dir←გ(3)
+ △ ღ()!=5||λ(dir)<1||λ(dir)>=4000{→ 1}
+ ტ k,file ε ["examples/hello.en","examples/compose.en","examples/web.en","examples/parallel.en",
+   "examples/actors/router.en","examples/terms/algebra.en","examples/refined/chained.en"]{
+  △ ¬packTrial(dir,file,k){★(file);→ 1}
+ }
+ ★("ok 14 measured packings and byte-identical native programs")
+}

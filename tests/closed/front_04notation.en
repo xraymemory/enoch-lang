@@ -1,0 +1,93 @@
+Ж tcFrontPhraseContracts{
+ none←║(BootToken)
+ absent←frontAtom(none,0,none,□,0)
+ ✔ absent.error=="missing spell operand at byte 0"&&frontAdvanced(absent,0,0)
+ ✔¬frontAdvanced(FrontPhrase("",none,0),0,1)&&¬frontAdvanced(FrontPhrase("",none,2),0,1)
+ atom←frontAtom(bootLex("-1.5").tokens,0,none,□,1)
+ ✔ atom.error==""&&frontAdvanced(atom,0,2)&&atom.tokens[1].kind=="float"
+ ✔ frontPhraseToken(none,-1).kind==""&&frontPhraseToken(none,0).kind==""
+ ტ count ε [0,7]{
+  raw←Ψnone BootToken("prefix","print",2,5,count)
+  ✔ frontAtom(raw,0,none,□,1).error=="invalid spell arity at byte 2"
+ }
+ glyph←frontGlyph("★",0)
+ ✔ frontAtom(Ψnone glyph,0,none,□,0).error=="spell nesting limit at byte 0"
+ ✔ frontAtom(bootLex("¬x").tokens,0,none,□,0).error=="spell nesting limit at byte 0"
+ group←ΨΨnone BootToken("(","(",0,1,0)frontGlyph("(★",1)
+ ✔ frontAtom(group,0,none,□,0).error=="spell nesting limit at byte 1"
+ ✔ frontAtom(group,0,none,□,1).error=="spell nesting limit at byte 1"
+ ✔ frontAtom(group,0,none,□,2).error=="missing spell operand at byte 4"
+ ✔აbootLex("★}").error"expected a spell operand"
+ ✔აbootLex("★f(²)").error"expected a spell operand"
+}
+
+Ж tcFrontPrefixOperands{
+ short←["★~x.a[0]","★¬flag","★-2.5","★f((1+[2][0]),²3)","★[1,(2)]","შ1 2 3 handler","ქa β c d e ▷","∀k 0 3 ok","Эk 0 3 ok","ωadd 0 xs","Юadd xs ys","♀pred xs"]
+ full←["★~x.a[0]","★¬flag","★-2.5","★f((1+[2][0]),²3)","★[1,(2)]","შ(1,2,3,handler)","ქaβc d e▷","∀k 0 3 ok","Эk 0 3 ok","ω(add,0,xs)","Ю(add,xs,ys)","♀(pred,xs)"]
+ ტ k,src ε short{
+  tokens←bootLex(src)
+  ✔ tokens.ok&&notationSame(tokens.tokens,bootLex(full[k]).tokens)
+ }
+ ✔აbootLex("შ1 2 3 4").error"expected a function or binder name"
+ ✔აbootLex("ქa β c d e 0").error"expected a function or binder name"
+ ✔¬frontNameOperand("actors",0)&&¬frontNameOperand("serve",5)
+}
+
+Ж tcFrontNotationOutcomes{
+ ✔ notationResult(Θ(■,"ok",""))&&¬notationResult(Θ(■,"ok","reason"))
+ ✔ notationResult(notationError(""))&&notationError("").error=="notation translation failed"
+ ✔¬notationResult(Θ(□,"",""))&&¬notationResult(Θ(□,"partial","error"))
+ t←bootLex("abc").tokens
+ ✔¬notationSame(t,║(BootToken))&&¬notationSame(t,bootLex("def").tokens)
+ ✔¬notationSame(t,bootLex("\"abc\"").tokens)
+ ✔ notationSpace("a","b",■,■)&&notationSpace("<","=",□,□)
+ ✔ notationSpace("/","/",□,□)&&¬notationSpace("/","",□,□)
+ ✔¬notationSpace("aa","=",□,□)&&¬notationSpace("+","-",□,□)
+}
+
+Ж tcFrontNotationPublication{
+ ✔ notationLine(NotationRow("sum","※","🜟",1),□)=="sum\t※\t🜟\t1"
+ ✔ notationLine(NotationRow("main","►","🜀",0),■)=="{\"Name\":\"main\",\"Spell\":\"►\",\"Alchemy\":\"🜀\",\"Arity\":0}"
+ ტ field ε ["","\n","bad\"","\\",frontSpellTable()]{✔¬notationField(field)}
+ ✔¬notationField("012345678901234567890123456789012")&&notationField("01234567890123456789012345678901")
+ ✔ notationLine(NotationRow("a","","c",0),■)==""&&notationLine(NotationRow("a","b","\t",0),□)==""
+ ✔ notationLine(NotationRow("a","b","c",-1),■)==""&&notationLine(NotationRow("a","b","c",7),■)==""
+ tsv←notationTable(□)
+ ✔აtsv"Name\tSpell\tAlchemy\tArity\nmain\t►\t🜀\t0\n"
+ ✔φtsv"\n+\t+\t🝀\t0\n">=0&&φtsv"\nactors\tქ\t🝥\t6\n">=0
+ ✔φtsv"\nwallMicros\tµ\t🝧\t0">=0
+ rows←notationRows()
+ ✔λrows>0&&ჰtsv notationLine(rows[λrows-1],□)
+}
+
+Ж tcFrontNotationFallback{
+ rows←notationRows()
+ prefix←BootToken("name","print",0,5,0)
+ ✔ notationAlias(rows,prefix,";","spell")=="print"&&notationAlias(rows,prefix,",","spell")=="★"
+ ✔ notationAlias(rows,BootToken("string","print",0,7,0),"(","spell")=="print"
+ broken←Ψ║(NotationRow)NotationRow("print","",frontSpellTable(),1)
+ ✔ notationAlias(broken,prefix,"(","spell")=="print"&&notationAlias(broken,prefix,"(","alchemy")=="print"
+ ✔ notationTranslate("★()","spell").data=="★()"
+ ✔ notationTranslate("★(1,2)","spell").data=="★(1,2)"
+ ✔ notationTranslate("Ωadd 0 [1,2]","spell").data=="Ωadd 0 [1,2]"
+ ✔ notationTranslate("x🝃// keep\ny","spell").data=="x/ // keep\ny"
+ ✔ notationTranslate("x🝃// tail","spell").data=="x/ // tail"
+ flat←"x\ny // tail"
+ ✔ notationRender(flat,bootLex(flat).tokens,rows,"plain",■).data=="x;y"
+}
+
+Ж tcFrontNotationSpans{
+ rows←║(NotationRow)
+ ტ tok ε [BootToken("name","x",-1,1,0),BootToken("name","x",1,1,0),BootToken("name","x",1,3,0)]{
+  rendered←notationRender("xy",Ψ║(BootToken)tok,rows,"plain",□)
+  ✔¬rendered.ok&&rendered.error=="invalid token span"
+ }
+ initial←Ψ║(BootToken)BootToken("name","x",0,1,0)
+ ტ bad ε [BootToken("(","(",0,2,0),BootToken("name","x",0,1,0)]{
+  ✔ notationRender("xy",Ψinitial bad,rows,"plain",□).error=="invalid prefix punctuation"
+ }
+ open←BootToken("(","(",0,1,0)
+ stack←║(BootToken)
+ ტ tok ε [open;256]{stack←Ψstack tok}
+ ✔λnotationOmit(stack,rows)==256&&λnotationOmit(Ψstack open,rows)==0
+}

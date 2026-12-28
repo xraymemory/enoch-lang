@@ -1,0 +1,281 @@
+Ђ "std/platform/archivebase"
+Ђ "std/platform/compressdeflate"
+Ђ "std/platform/digest32"
+
+// Classic single-disk ZIP. Validate the central directory and its matching
+// local records before reading a member. Descriptor-based writers may omit
+// the three local sizes until the optional signed or unsigned descriptor.
+ZipDirectory{ok β,count,first,end}
+ZipMember{name ß,method,checksum,start,packed,size}
+ZipRecord{ok β,next,member ZipMember}
+ZipIndex{ok β,members []ZipMember,error ß}
+
+☆ zipEmptyMember()ZipMember{ZipMember("",0,0,0,0,0)}
+☆ zipInvalidRecord()ZipRecord{ZipRecord(□,0,zipEmptyMember())}
+☆ zipInvalidIndex(why ß)ZipIndex{ZipIndex(□,║(ZipMember),why)}
+☆ zipMethod(n)β{n==0||n==8}
+☆ zipFits(m ZipMember,n)β{
+ archiveName(m.name)&&zipMethod(m.method)&&word32(m.checksum)&&0<=m.size&&m.size<=4294967295&&
+ 0<=m.start&&m.start<=n&&0<=m.packed&&m.packed<=n-m.start&&(m.method!=0||m.packed==m.size)
+}
+☆ zipReady(r ZipIndex)β{r.ok?r.error==""&&λ(r.members)<=archiveCount():λ(r.members)==0&&r.error!=""}
+
+○ zipDirectory(data ß)ZipDirectory
+ § ¬●.ok||0<=●.count&&●.count<=archiveCount()&&
+  0<=●.first&&●.first<=●.end&&●.end<=λ(data)&&
+  ●.first+46×●.count<=●.end&&●.end+22<=λ(data)
+{
+ bad←ZipDirectory(□,0,0,0)
+ n←λ(data)
+ △ n<22{→ bad}
+ low←n>65557?n-65557:0
+ at←n-22
+ ტ at>=low ¶ low-1<=at&&at<=n-22 ▼ at-low+1{
+  △ ყ(data,at,4)==0x06054b50&&ყ(data,at+20,2)==n-at-22{
+   count←ყ(data,at+10,2)
+   first←ყ(data,at+16,4)
+   bytes←ყ(data,at+12,4)
+   △ ყ(data,at+4,4)==0&&ყ(data,at+8,2)==count&&count<=archiveCount()&&
+     first+bytes==at&&46×count<=bytes{→ ZipDirectory(■,count,first,at)}
+  }
+  at←at-1
+ }
+ bad
+}
+
+☆ zipSizes(data ß,at,m ZipMember)β{
+ ყ(data,at,4)==m.checksum&&ყ(data,at+4,4)==m.packed&&ყ(data,at+8,4)==m.size
+}
+○ zipDescriptor(data ß,m ZipMember,end)β
+ † 0<=end&&end<=λ(data)&&zipFits(m,end)
+ § ¬●||m.start+m.packed+12<=end
+{
+ k←m.start+m.packed
+ △ k+12>end{→ □}
+ △ zipSizes(data,k,m){→ ■}
+ k+16<=end&&ყ(data,k,4)==0x08074b50&&zipSizes(data,k+4,m)
+}
+
+○ zipRecord(data ß,k,first,end)ZipRecord
+ † 0<=first&&first<=k&&k<=end&&end<=λ(data)
+ § ¬●.ok||k+46<=●.next&&●.next<=end&&zipFits(●.member,first)
+{
+ bad←zipInvalidRecord()
+ △ k+46>end||ყ(data,k,4)!=0x02014b50{→ bad}
+ flags←ყ(data,k+8,2)
+ method←ყ(data,k+10,2)
+ checksum←ყ(data,k+16,4)
+ packed←ყ(data,k+20,4)
+ size←ყ(data,k+24,4)
+ width←ყ(data,k+28,2)
+ extra←ყ(data,k+30,2)
+ note←ყ(data,k+32,2)
+ local←ყ(data,k+42,4)
+ next←k+46+width+extra+note
+ △ next>end||width==0||local+30>first||ყ(data,k+34,2)!=0{→ bad}
+ △ (flags&0xf7f1)!=0||¬zipMethod(method)||size==4294967295{→ bad}
+ △ method==0&&(flags&6)!=0{→ bad}
+ name←data[k+46:k+46+width]
+ △ ¬archiveName(name)||((flags&2048)!=0&&¬utf8Valid(name)){→ bad}
+ △ ყ(data,local,4)!=0x04034b50||ყ(data,local+6,2)!=flags||
+    ყ(data,local+8,2)!=method||ყ(data,local+26,2)!=width{→ bad}
+ start←local+30+width+ყ(data,local+28,2)
+ △ start>first||data[local+30:local+30+width]!=name{→ bad}
+ member←ZipMember(name,method,checksum,start,packed,size)
+ △ ¬zipFits(member,first){→ bad}
+ △ (flags&8)==0{
+  △ ¬zipSizes(data,local+14,member){→ bad}
+ }▽{
+  △ ¬zipDescriptor(data,member,first){→ bad}
+  crc←ყ(data,local+14,4)
+  stored←ყ(data,local+18,4)
+  length←ყ(data,local+22,4)
+  △ crc!=0&&crc!=checksum||stored!=0&&stored!=packed||length!=0&&length!=size{→ bad}
+ }
+ ZipRecord(■,next,member)
+}
+
+○ zipIndex(data ß)ZipIndex
+ § zipReady(●)
+ § ∀(j,0,λ(●.members),zipFits(●.members[j],λ(data)))
+{
+ dir←zipDirectory(data)
+ △ ¬dir.ok{→ zipInvalidIndex("invalid or unsupported ZIP directory")}
+ at←dir.first
+ entries←║(ZipMember)
+ ტ λ(entries)<dir.count
+  ¶ λ(entries)<=dir.count&&dir.first<=at&&at<=dir.end
+  ¶ ∀(j,0,λ(entries),zipFits(entries[j],λ(data)))
+  ▼ dir.count-λ(entries){
+  next←zipRecord(data,at,dir.first,dir.end)
+  △ ¬next.ok{→ zipInvalidIndex("invalid or unsupported ZIP member")}
+  entries←Ψ(entries,next.member)
+  at←next.next
+ }
+ △ at!=dir.end{→ zipInvalidIndex("incorrect ZIP directory extent")}
+ ZipIndex(■,entries,"")
+}
+
+○ zipExtract(data ß,m ZipMember,limit)Θ
+ § validOutcome(●)
+ § ¬●.ok||λ(●.data)==m.size&&λ(●.data)<=limit
+{
+ △ ¬zipFits(m,λ(data))||m.size>limit||limit<0||limit>archiveLimit(){
+  → archiveFailure("invalid ZIP range or output limit")
+ }
+ payload←data[m.start:m.start+m.packed]
+ decoded←m.method==0?archiveValue(payload):deflateUnpackLimit(payload,m.size)
+ △ ¬decoded.ok||λ(decoded.data)!=m.size{→ archiveFailure("invalid ZIP data size or compressed stream")}
+ △ crc32IEEEWord(decoded.data)!=m.checksum{→ archiveFailure("ZIP CRC-32 mismatch")}
+ decoded
+}
+
+○ zipRead(data ß,name ß)Θ § validOutcome(●){
+ idx←zipIndex(data)
+ △ ¬idx.ok{→ archiveFailure(idx.error)}
+ ტ m ε idx.members{
+  △ m.name==name{→ zipExtract(data,m,archiveLimit())}
+ }
+ archiveFailure("archive member not found")
+}
+
+○ zipList(data ß)ArchiveList
+ § archiveListed(●)
+{
+ idx←zipIndex(data)
+ △ ¬idx.ok{→ archiveNoList(idx.error)}
+ names←║(ß)
+ ტ ი,m ε idx.members ¶ λ(names)==ი{names←Ψ(names,m.name)}
+ ArchiveList(■,names,"")
+}
+
+○ zipNames(data ß)Θ § validOutcome(●){archiveNamesJSON(zipList(data))}
+
+○ zipUnpackLimit(data ß,limit)ArchiveEntries
+ § archiveValid(●)
+ § ¬●.ok||0<=limit&&limit<=archiveLimit()
+{
+ △ limit<0||limit>archiveLimit(){→ archiveNoEntries("invalid ZIP limit")}
+ idx←zipIndex(data)
+ △ ¬idx.ok{→ archiveNoEntries(idx.error)}
+ entries←║(ArchiveEntry)
+ left←limit
+ ტ ი,m ε idx.members ¶ λ(entries)==ი&&0<=left&&left<=limit{
+  file←zipExtract(data,m,left)
+  △ ¬file.ok{→ archiveNoEntries(file.error)}
+  entries←Ψ(entries,ArchiveEntry(m.name,file.data))
+  left←left-λ(file.data)
+ }
+ ArchiveEntries(■,entries,"")
+}
+○ zipUnpack(data ß)ArchiveEntries § archiveValid(●){zipUnpackLimit(data,archiveLimit())}
+
+// Deterministic, seek-free records. All sizes are known when writing the
+// local header. Preserve a byte name, setting bit 11 only for valid UTF-8.
+○ zipFileFields(name ß,method,crc,packed,size)ß
+ § λ(●)==26
+{
+ flag←utf8Valid(name)?2048:0
+ ლ(20,2)+ლ(flag,2)+ლ(method,2)+ლ(0,2)+ლ(33,2)+ლ(crc,4)+
+ ლ(packed,4)+ლ(size,4)+ლ(λ(name),2)+ლ(0,2)
+}
+
+○ zipEnd(count,offset,size)ß
+ § λ(●)==22
+{
+ "PK\x05\x06"+ლ(0,4)+ლ(count,2)+ლ(count,2)+ლ(size,4)+ლ(offset,4)+ლ(0,2)
+}
+
+○ zipPackEntries(entries []ArchiveEntry)Θ
+ § validOutcome(●)
+ § ¬●.ok||λ(entries)<=archiveCount()&&λ(●.data)>=22
+{
+ △ λ(entries)>archiveCount(){→ archiveFailure("too many ZIP members")}
+ local←║(ß)
+ central←║(ß)
+ offset←0
+ size←0
+ total←0
+ ტ ი,file ε entries
+  ¶ λ(local)==ი&&λ(central)==ი
+  ¶ 0<=offset&&offset<=archiveLimit()&&0<=size&&size<=archiveLimit()
+  ¶ offset+size<=archiveLimit()-22&&0<=total&&total<=archiveLimit(){
+  name←file.name
+  source←file.data
+  folder←ჰ(name,"/")
+  △ ¬archiveName(name)||folder&&λ(source)>0{→ archiveFailure("invalid ZIP name or directory")}
+  △ λ(source)>archiveLimit()-total{→ archiveFailure("ZIP input exceeds 32 MiB")}
+  total←total+λ(source)
+  compressed←deflatePack(source)
+  useDeflate←compressed.ok&&λ(compressed.data)<λ(source)
+  payload←useDeflate?compressed.data:source
+  localSize←30+λ(name)+λ(payload)
+  centerSize←46+λ(name)
+  △ offset+size+localSize+centerSize>archiveLimit()-22{→ archiveFailure("ZIP output exceeds 32 MiB")}
+  fields←zipFileFields(name,useDeflate?8:0,crc32IEEEWord(source),λ(payload),λ(source))
+  attributes←folder?0x41ed0010:0x81800000
+  directory←"PK\x01\x02"+ლ(0x0314,2)+fields+ლ(0,4)+ლ(0,2)+ლ(attributes,4)+ლ(offset,4)+name
+  local←Ψ(local,"PK\x03\x04"+fields+name+payload)
+  central←Ψ(central,directory)
+  offset←offset+localSize
+  size←size+centerSize
+ }
+ body←ჯ(local,"")
+ table←ჯ(central,"")
+ △ λ(body)!=offset||λ(table)!=size{→ archiveFailure("ZIP assembly failed")}
+ archiveValue(body+table+zipEnd(λ(entries),offset,size))
+}
+○ zipPack(names []ß,contents []ß)Θ
+ § validOutcome(●)&&(¬●.ok||λ(names)==λ(contents))
+{
+ files←archiveEntries(names,contents)
+ △ ¬files.ok{→ archiveFailure(files.error)}
+ zipPackEntries(files.entries)
+}
+
+Ж zipBasicCases{
+ names←Ψ(Ψ(Ψ(║(ß),"dir/"),"dir/a.txt"),"日本語.txt")
+ values←Ψ(Ψ(Ψ(║(ß),""),"abcabcabcabcabc"),"a\x00b")
+ file←zipPack(names,values)
+ ✔ file.ok&&file.data[0:4]=="PK\x03\x04"
+ idx←zipIndex(file.data)
+ ✔ idx.ok&&λ(idx.members)==3&&idx.members[1].method==8&&idx.members[2].method==0
+ ✔ zipNames(file.data).data=="[\"dir/\",\"dir/a.txt\",\"日本語.txt\"]"
+ ✔ zipRead(file.data,"dir/a.txt").data==values[1]
+ ✔ zipRead(file.data,names[2]).data==values[2]
+ ✔ ¬zipRead(file.data,"missing").ok
+ ✔ ¬zipUnpackLimit(file.data,17).ok&&zipUnpackLimit(file.data,18).ok
+ ✔ ¬zipPack(names,║(ß)).ok&&¬zipPack(names,Δ(values,0,"oops")).ok
+ ✔ ¬zipIndex(file.data[0:λ(file.data)-1]).ok
+ damaged←file.data[0:idx.members[2].start]+"X"+file.data[idx.members[2].start+1:λ(file.data)]
+ ✔ ¬zipRead(damaged,names[2]).ok
+}
+
+Ж zipEmptyAndComment{
+ empty←zipPack(║(ß),║(ß))
+ ✔ empty.ok&&λ(empty.data)==22&&zipNames(empty.data).data=="[]"
+ comment←empty.data[0:20]+ლ(3,2)+"zip"
+ ✔ zipIndex(comment).ok&&λ(zipList(comment).names)==0
+ ✔ ¬zipIndex("").ok&&¬zipIndex(empty.data+"trailing").ok
+}
+
+Ж zipDescriptors{
+ // Bit 3 permits zeroed local lengths. Both the optional signature and
+ // the matching CRC and lengths are accounted for before the directory.
+ fields←zipFileFields("x",8,0x3610a686,7,5)
+ raw←fields[0:2]+ლ(8,2)+fields[4:26]
+ central←"PK\x01\x02"+ლ(20,2)+raw+ლ(0,8)+ლ(0,4)+ლ(0,2)+"x"
+ local←"PK\x03\x04"+raw[0:10]+ლ(0,8)+ლ(0,4)+raw[22:26]+"x"
+ body←local+"\xcb\x48\xcd\xc9\xc9\x07\x00"
+ ტ signature ε ["","PK\x07\x08"]{
+  descriptor←signature+raw[10:22]
+  end←zipEnd(1,λ(body)+λ(descriptor),λ(central))
+  stream←body+descriptor+central+end
+  ✔ zipRead(stream,"x").data=="hello"
+  corrupt←body+signature+"!"+raw[11:22]+central+end
+  ✔ ¬zipIndex(corrupt).ok
+  ✔ ¬zipIndex("X"+stream[1:λ(stream)]).ok
+  ✔ ¬zipIndex(stream[0:6]+ლ(9,2)+stream[8:λ(stream)]).ok
+  ✔ ¬zipIndex(stream[0:30]+"y"+stream[31:λ(stream)]).ok
+ }
+}

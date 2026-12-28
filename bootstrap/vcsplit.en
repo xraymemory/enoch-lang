@@ -1,0 +1,106 @@
+Ђ "provebase.en"
+
+// Record symbols in generated terms are R<id>, mk<id> and field<id>_<k>.
+// Match conservatively on the last letter before a decimal ID. A spurious
+// hit only adds an unused declaration. No SMT command is edited or removed.
+vcSortRefs(text ß)[]ი
+ § λ(●)<=λ(text)
+{
+ ids←║(ი)
+ ტ ი,c ε text ¶ λ(ids)<=ი{
+  △ c==82||c==107||c==100{
+   end←ი+1
+   ტ end<λ(text)&&48<=text[end]&&text[end]<=57
+    ¶ ი<end&&end<=λ(text) ▼ λ(text)-end{end←end+1}
+   △ end>ი+1{
+    id←№(text[ი+1:end],-1)
+    // The two built-in products live in the permanent prelude.
+    △ 0<=id&&id<2147483647&&¬Э(k,0,λ(ids),ids[k]==id){ids←Ψ(ids,id)}
+   }
+  }
+ }
+ ids
+}
+
+VCProduct{id,name ß,definition ß,refs []ი}
+VCProducts{error ß,items []VCProduct}
+
+// Validate every field and encode each declaration once, even for records
+// not used by any function. The references include nested array elements.
+vcRecordSorts(tree Syntax)VCProducts
+ § λ(●.items)<=λ(checkNode(tree,tree.root).args)
+{
+ root←checkNode(tree,tree.root)
+ out←║(VCProduct)
+ ტ ი,id ε root.args ¶ λ(out)<=ი{
+  n←checkNode(tree,id)
+  △ n.kind=="record"{
+   fields←║(ß)
+   ტ k,f ε n.args ¶ λ(fields)==k{
+    field←checkNode(tree,f)
+    typ←checkChild(tree,field,0).text
+    sort←vcSort(tree,typ)
+    △ field.kind!="field"||λ(sort)==0{→ VCProducts("unsupported record field at byte "+ς(field.at),out)}
+    fields←Ψ(fields,vc5("(",vcSelector(id,k)," ",sort,")"))
+   }
+   members←ჯ(fields," ")
+   △ λ(members)==0||λ(members)>262144{→ VCProducts("invalid record declaration at byte "+ς(n.at),out)}
+   name←vc3("(",vcRecord(id)," 0)")
+   def←vc5("((",vcConstructor(id)," ",members,"))")
+   out←Ψ(out,VCProduct(id,name,def,vcSortRefs(members)))
+  }
+ }
+ VCProducts("",out)
+}
+
+// Chase dependencies from the actual generated terms, including those in
+// inlined specs, call summaries and actor laws. Each reachable product adds
+// at most one new ID to the queue. Emit the group in declaration order.
+vcRecordGroup(records []VCProduct,section ß)ß
+ § λ(●)<=1048576
+{
+ ids←vcSortRefs(section)
+ limit←λ(records)+λ(ids)
+ p←0
+ ტ p<λ(ids) ¶ 0<=p&&p<=λ(ids)&&p<=limit ▼ limit-p{
+  △ p>=limit{→ ""}
+  wanted←ids[p]
+  ტ r ε records ¶ p<λ(ids){
+   △ r.id==wanted{
+    ტ dep ε r.refs ¶ p<λ(ids){
+     △ ¬Э(k,0,λ(ids),ids[k]==dep){
+      △ λ(ids)>=2147483647{→ ""}
+      ids←Ψ(ids,dep)
+     }
+    }
+   }
+  }
+  p←p+1
+ }
+ names←║(ß)
+ definitions←║(ß)
+ ტ ი,r ε records ¶ λ(names)<=ი&&λ(names)==λ(definitions){
+  △ Э(k,0,λ(ids),ids[k]==r.id){
+   names←Ψ(names,r.name)
+   definitions←Ψ(definitions,r.definition)
+  }
+ }
+ △ λ(names)==0{→ "; no user records"}
+ a←ჯ(names," ")
+ β←ჯ(definitions," ")
+ △ λ(a)==0||λ(β)==0{→ ""}
+ group←vc5("(declare-datatypes (",a,") (",β,"))")
+ λ(group)>1048576?"":group
+}
+
+Ж scopedDeclarations{
+ tree←bootParse("Outer{a []Inner} Other{x} Inner{β [3]Leaf} Leaf{y}")
+ records←vcRecordSorts(tree)
+ ✔ tree.ok&&records.error==""&&λ(records.items)==4
+ term←vcConstructor(checkGlobal(tree,"Outer"))
+ group←vcRecordGroup(records.items,term)
+ ✔ φ(group,records.items[0].name)>=0&&φ(group,records.items[1].name)<0
+ ✔ φ(group,records.items[2].name)>=0&&φ(group,records.items[3].name)>=0
+ ✔ vcRecordGroup(records.items,"(declare-const x Int)")=="; no user records"
+ ✔ λ(vcSortRefs("(R2 (mk2 (field3_0 (field2147483647_1 z1))))"))==2
+}

@@ -1,0 +1,201 @@
+Ђ "std/platform/mailproto"
+
+ImapFrame{ok β,done β,error ß,tag ß,status ß,segments []ß,literals []ß,next}
+ImapFeatures{ok β,values []MailFeature}
+
+☆ imapBad(at,why ß)ImapFrame{ImapFrame(□,□,why,"","",║(ß),║(ß),at)}
+☆ imapNeed(at)ImapFrame{ImapFrame(■,□,"","","",║(ß),║(ß),at)}
+☆ imapFrameOK(f ImapFrame,start,n)β{
+ f.done?f.ok&&f.error==""&&start<f.next&&f.next<=n&&0<λ(f.tag)&&λ(f.tag)<=64&&
+  0<λ(f.status)&&λ(f.status)<=64&&λ(f.literals)<=16&&λ(f.segments)==λ(f.literals)+1:
+ f.next==start&&λ(f.segments)==0&&λ(f.literals)==0&&f.ok==(f.error=="")
+}
+☆ imapTag(tag ß)β{
+ 1<=λ(tag)&&λ(tag)<=64&&∀(j,0,λ(tag),mailWireDigit(tag[j])||mailWireLetter(tag[j])||
+  tag[j]==45||tag[j]==46||tag[j]==95)
+}
+☆ imapMayContainLiteral(status ß)β{
+ status=="fetch"||status=="list"||status=="lsub"||status=="status"||status=="namespace"||
+ status=="id"||status=="metadata"
+}
+
+○ imapWordEnd(line ß,at)
+ † 0<=at&&at<=λ(line)
+ § at<=●&&●<=λ(line)
+ § at==λ(line)||line[at]==32||line[at]==9||●>at
+{
+ ი←at
+ ტ ი<λ(line)&&line[ი]!=32&&line[ი]!=9 ¶ at<=ი&&ი<=λ(line) ▼ λ(line)-ი{ი←ი+1}
+ ი
+}
+
+☆ imapLiteralBound(n)β{0<=n&&n<=1048576}
+
+// -1 denotes an ordinary line and -2 an invalid or oversized literal.
+// Literal octets are consumed by count before looking for another CRLF.
+○ imapLiteralLength(line ß)
+ § -2<=●&&●<=1048576
+ § ●<0||λ(line)>=3&&line[λ(line)-1]==125
+{
+ n←λ(line)
+ △ n<3||line[n-1]!=125{→ -1}
+ end←line[n-2]==43?n-2:n-1
+ ი←end
+ ტ ი>0&&mailWireDigit(line[ი-1]) ¶ 0<=ი&&ი<=end ▼ ი{ი←ი-1}
+ △ ი==0||line[ი-1]!=123||ი==end||end-ი>7{→ -2}
+ size←№(line[ი:end],-1)
+ imapLiteralBound(size)?size:-2
+}
+
+○ imapFrame(raw ß,at)ImapFrame
+ † 0<=at&&at<=λ(raw)
+ § imapFrameOK(●,at,λ(raw))
+{
+ n←λ(raw)
+ △ n>1048576{→ imapBad(at,"IMAP frame exceeds 1 MiB")}
+ first←mailReadLine(raw,at,8190)
+ △ ¬first.ok{→ imapBad(at,"invalid IMAP line")}
+ △ ¬first.done{→ imapNeed(at)}
+ line←first.text
+ k←imapWordEnd(line,0)
+ tag←line[0:k]
+ △ tag=="+"{→ ImapFrame(■,■,"","+","continue",Ψ(║(ß),line),║(ß),first.next)}
+ △ tag!="*"&&¬imapTag(tag)||k>=λ(line)||line[k]!=32{→ imapBad(at,"invalid IMAP response tag")}
+ start←k+1
+ end←imapWordEnd(line,start)
+ △ tag=="*"&&start<end&&∀(j,start,end,mailWireDigit(line[j])){
+  △ end>=λ(line)||line[end]!=32{→ imapBad(at,"missing IMAP numeric response type")}
+  start←end+1
+  end←imapWordEnd(line,start)
+ }
+ △ start==end||end-start>64{→ imapBad(at,"invalid IMAP status")}
+ status←ц(line[start:end])
+ △ tag!="*"&&status!="ok"&&status!="no"&&status!="bad"{→ imapBad(at,"invalid IMAP tagged status")}
+ segments←Ψ(║(ß),line)
+ literals←║(ß)
+ next←first.next
+ △ tag=="*"&&imapMayContainLiteral(status){
+  width←imapLiteralLength(line)
+  ტ width>=0
+   ¶ at<next&&next<=n&& -2<=width&&width<=1048576
+   ¶ λ(segments)==λ(literals)+1&&λ(literals)<=16
+   ▼ n-next{
+   △ λ(literals)==16{→ imapBad(at,"IMAP literal count limit")}
+   △ next+width>n{→ imapNeed(at)}
+   continuation←mailReadLine(raw,next+width,8190)
+   △ ¬continuation.ok{→ imapBad(at,"invalid line after IMAP literal")}
+   △ ¬continuation.done{→ imapNeed(at)}
+   literals←Ψ(literals,raw[next:next+width])
+   segments←Ψ(segments,continuation.text)
+   next←continuation.next
+   width←imapLiteralLength(continuation.text)
+  }
+  △ width== -2{→ imapBad(at,"invalid literal byte count")}
+ }
+ ImapFrame(■,■,"",tag,status,segments,literals,next)
+}
+
+○ imapFeatureText(line ß,status ß)ß
+ § λ(●)<=λ(line)
+{
+ △ ა(ц(line),"* capability ")&&λ(line)>=13{→ line[13:λ(line)]}
+ △ status!="ok"&&status!="preauth"{→ ""}
+ ი←imapWordEnd(line,0)
+ △ ი>=λ(line){→ ""}
+ j←imapWordEnd(line,ი+1)
+ △ j>=λ(line){→ ""}
+ body←line[j+1:λ(line)]
+ △ ¬ა(ц(body),"[capability ")||λ(body)<12{→ ""}
+ end←φ(body,"]")
+ △ end<12{→ ""}
+ body[12:end]
+}
+
+○ imapAddFeatures(before []MailFeature,text ß)ImapFeatures
+ † λ(before)<=256
+ § λ(●.values)<=256
+{
+ out←before
+ ი←0
+ n←λ(text)
+ ტ ი<n ¶ 0<=ი&&ი<=n&&λ(out)<=256 ▼ n-ი{
+  △ text[ი]==32||text[ი]==9{ი←ი+1}▽{
+   end←imapWordEnd(text,ი)
+   △ λ(out)==256{→ ImapFeatures(□,║(MailFeature))}
+   item←mailFeature(text[ი:end],■)
+   △ item.name==""{→ ImapFeatures(□,║(MailFeature))}
+   out←Ψ(out,item)
+   ი←end
+  }
+ }
+ ImapFeatures(■,out)
+}
+
+// An empty expected tag selects greeting mode. Logout waits for the tagged
+// completion following BYE. A continuation is outside the metadata commands.
+○ imapReply(raw ß,expected ß,logout β)MailReply
+ § mailReplyShape(●,λ(raw))
+ § ¬●.done||λ(●.lines)>0
+{
+ n←λ(raw)
+ △ n>1048576{→ mailBadReply("IMAP reply exceeds 1 MiB")}
+ greeting←expected==""
+ △ ¬greeting&&¬imapTag(expected){→ mailBadReply("invalid expected IMAP tag")}
+ lines←║(ß)
+ features←║(MailFeature)
+ literals←║(ß)
+ bye←□
+ ი←0
+ ტ ი<n
+  ¶ 0<=ი&&ი<=n&&λ(lines)<=256&&λ(features)<=256&&λ(literals)<=64
+  ▼ n-ი{
+  △ λ(lines)==256{→ mailBadReply("IMAP response count limit")}
+  frame←imapFrame(raw,ი)
+  △ ¬frame.ok{→ mailBadReply(frame.error)}
+  △ ¬frame.done{→ mailNeedReply()}
+  △ frame.tag=="+"{→ mailBadReply("unexpected IMAP continuation")}
+  △ λ(frame.literals)+λ(literals)>64{→ mailBadReply("IMAP literal budget")}
+  prior←λ(literals)
+  ტ j,item ε frame.literals ¶ λ(literals)==prior+j{literals←Ψ(literals,item)}
+  first←frame.segments[0]
+  lines←Ψ(lines,first)
+  capabilities←imapAddFeatures(features,imapFeatureText(first,frame.status))
+  △ ¬capabilities.ok{→ mailBadReply("invalid IMAP capability list")}
+  features←capabilities.values
+  ი←frame.next
+  code←frame.status
+  △ greeting{
+   △ frame.tag!="*"||code!="ok"&&code!="preauth"&&code!="bye"{→ mailBadReply("invalid IMAP greeting")}
+   → MailReply(■,■,code!="bye",code=="bye",code,lines,features,literals,ი,"")
+  }
+  △ frame.tag=="*"{
+   △ code=="bye"{
+    bye←■
+    △ ¬logout{→ MailReply(■,■,□,■,code,lines,features,literals,ი,"")}
+   }
+  }▽{
+   △ frame.tag!=expected{→ mailBadReply("unexpected IMAP completion tag")}
+   △ logout&&code=="ok"&&¬bye{→ mailBadReply("missing IMAP BYE before logout completion")}
+   → MailReply(■,■,code=="ok",bye,code,lines,features,literals,ი,"")
+  }
+ }
+ mailNeedReply()
+}
+
+Ж imapFraming{
+ hello←imapReply("* OK [CAPABILITY IMAP4rev1 IDLE UTF8=ACCEPT] hello\r\n","",□)
+ ✔ hello.positive&&mailCapability(hello.features,"utf8").data=="ACCEPT"
+ text←"* 2 FETCH (BODY[] {9}\r\nA1 OK\r\n\x00x)\r\nA1 OK done\r\n"
+ reply←imapReply(text,"A1",□)
+ ✔ reply.ok&&reply.done&&reply.positive&&reply.used==λ(text)
+ ✔ λ(reply.literals)==1&&reply.literals[0]=="A1 OK\r\n\x00x"
+ ✔ ¬imapReply(text[0:24],"A1",□).done
+ ✔ ¬imapReply(text,"a1",□).ok
+ ✔ ¬imapReply("* 2 FETCH (BODY[] {99999999}\r\n","A1",□).ok
+ ✔ imapFrame("+ challenge\r\n",0).status=="continue"&&¬imapReply("+ challenge\r\n","A1",□).ok
+ caps←imapReply("* CAPABILITY IMAP4rev2 STARTTLS\r\n* 3 EXISTS\r\nT4 OK done\r\n","T4",□)
+ ✔ caps.positive&&mailHasCapability(caps.features,"starttls")
+ ✔ ¬imapReply("A NO not available\r\n","A",□).positive
+ ✔ imapReply("* BYE exit\r\nA OK logout\r\n","A",■).closing
+ ✔ ¬imapReply("A OK logout\r\n","A",■).ok
+}

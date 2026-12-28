@@ -1,0 +1,119 @@
+// Exercise the checked actor ABI and the two copies of its AArch64 kernel.
+Ж tcBatchReceiver{
+ abi←"Mail{to,from,tag,value} Turn{state,action,out []Mail} ActorReport{status,workers,rounds,delivered,sent,dropped,restarts,pending,states []ი}"
+ source←abi+"☆ adjust(x,y){x×3+y}"+
+  "☆▷(me,state,m Mail,n)Turn{Turn(adjust(state,m.value),0,Ψ║(Mail)Mail(me,me,m.tag,m.value+1))}"+
+  "►()§●==0{r←ქ║(ი)║(Mail)1 2 3▷;ქ║(ი)║(Mail)1 2 3▷;0}"
+ t←bootParse(source)
+ c←bootCheck(t)
+ ✔ c.ok&&checkActorABI(t)
+ id←checkGlobal(t,"step")
+ ✔ id>=0&&c.slots[id]==4
+ f←FlatEnv(t,c,-1,4,5000,║(ი))
+ plan←flatPlan(f,id)
+ ✔ plan.valid&&¬plan.prior&&plan.prefix==0
+ body←flatScalarBody(f,id,plan)
+ ✔ body.error==""&&λ(body.ops)>0
+ fast←flatKernel(t,c,id)
+ ✔ λ(fast)>0&&fast[0].imm==irLabel(id)+24
+ ✔ ∀(ი,0,λ(fast),flatAllowed(fast[ი])&&asmValid(fast[ი]))
+ init←IR(║(Instruction),"")
+ arm←irBatches(t,c,init,■)
+ ✔ arm.code.error==""&&λ(arm.code.ops)==λ(fast)&&λ(arm.table)==λ(t.nodes)
+ ✔ arm.table[id]==id&&arm.table[checkGlobal(t,"main")]== -1
+ ტ current,node ε t.nodes{
+  △ node.kind=="call"&&node.text=="actors"{
+   ტ style ε ↑(3){
+    table←style==0?arm.table:style==1?║(ი):frontOne(-2)
+    env←Lower(t,c,║(ი),table,0,0,"linux-arm64",0)
+    call←irInvoke(env,current,32,init)
+    ✔ call.error==""&&λ(call.ops)==8&&cbOp(call.ops[5],7,5,0,0,irLabel(id))
+    △ style==0{✔ cbOp(call.ops[6],7,6,0,0,irLabel(id)+24)}
+    ▽{✔ cbOp(call.ops[6],4,6,0,0,0)}
+   }
+  }
+ }
+ x86←irBatches(t,c,init,□)
+ ✔ λ(x86.table)==0&&λ(x86.code.ops)==0
+ ✔ ¬flatPlan(f,checkGlobal(t,"main")).valid
+ ✔ ¬flatPlan(f,checkGlobal(t,"adjust")).valid
+ ✔ λ(flatKernel(t,c,-1))==0&&λ(flatKernel(t,c,λ(t.nodes)))==0
+ ✔ λ(flatKernel(frontInvalid("broken"),c,id))==0
+ ✔ λ(flatKernel(t,checkRejected("broken"),id))==0
+}
+
+Ж tcBatchOrderAndLoops{
+ abi←"Mail{to,from,tag,value}Turn{state,action,out []Mail}ActorReport{status,workers,rounds,delivered,sent,dropped,restarts,pending,states []ი}"
+ source←abi+"bump(x)§●==x+1{y←x+1;→ y} "+
+  "▷(me,state,m Mail,n)Turn§●.action==0{"+
+  "x←state;ტ x<n▼ n-x{x←x+1}"+
+  "v←Mail(m.to,me,m.tag==0?m.from:m.tag,bump(x));→ Turn(x,0,Ψ║(Mail)v)}"
+ t←bootParse(source)
+ c←bootCheck(t)
+ ✔ c.ok
+ id←checkGlobal(t,"step")
+ f←FlatEnv(t,c,-1,c.slots[id],8000,║(ი))
+ plan←flatPlan(f,id)
+ ✔ plan.valid&&plan.prior&&plan.prefix==2
+ out←flatScalarBody(f,id,plan)
+ ✔ out.error==""
+ ✔ Э(k,0,λ(out.ops),out.ops[k].op==34)
+ ✔ λ(flatKernel(t,c,id))>0
+ ✔ flatScalarBody(f,id,FlatPlan(□,0,0,0,□)).error=="batch receiver slots"
+ f.slots←3
+ ✔ flatScalarBody(f,id,plan).error=="batch receiver slots"
+ f.slots←11
+ ✔ flatScalarBody(f,id,plan).error=="batch receiver slots"
+}
+
+Ж tcBatchScalarGuards{
+ empty←IR(║(Instruction),"")
+ t←bootParse("☆ choice(x,y)β{¬(x<y)}☆ value(x,y){x<y? -x:~(x-y)}☆ neg(){-7} "+
+  "☆ left(xβ)β{x&&□}☆ truth()β{■}☆ divided(x){x/2}☆ modulo(x){x%3}")
+ c←bootCheck(t)
+ ✔ c.ok
+ f←FlatEnv(t,c,1,2,3000,Ψ(Ψ(║(ი),27),24))
+ ტ name ε ["choice","value","neg","truth","left","divided","modulo"]{
+  id←checkGlobal(t,name)
+  body←checkArg(checkNode(t,id),3)
+  a←flatEmit(f,body,2,3,empty,64)
+  △ name=="left"||name=="divided"||name=="modulo"{
+   ✔ a.error=="unsupported binary"
+  }▽{✔ a.error==""&&λ(a.ops)>0}
+ }
+ ✔ flatNumber("9223372036854775808")== -9223372036854775808
+ ✔ flatNumber("0x1a")==26&&flatWord("b")&&¬flatWord("s")
+ ✔ flatWritable(0)&&flatWritable(7)&&flatWritable(10)&&flatWritable(13)
+ ✔ ¬flatWritable(9)&&¬flatWritable(14)&&¬flatWritable(-1)
+ ✔ flatEmit(f,-1,0,0,empty,0).error=="batch budget"
+ ✔ flatEmit(f,-1,0,-1,empty,1).error=="batch budget"
+ ✔ flatEmit(f,-1,0,13,empty,1).error=="batch budget"
+ ✔ flatEmit(f,-1,9,0,empty,1).error=="unsupported batch statement"
+ ✔ flatEmit(f,-1,2,0,empty,1).error=="not a scalar value"
+ ✔ flatEmit(f,-1,2,0,irBad(empty,"existing"),1).error=="existing"
+}
+
+Ж tcBatchCommitMasks{
+ ტ op ε [0,3,4,5,16,17,18,21,23,36,49,51,58]{
+  ✔ flatAllowed(Instruction(op,0,0,0,0))
+ }
+ ტ op ε [1,2,6,7,9,10,11,13,14,15,19,20,37,38,48,59]{
+  ✔ ¬flatAllowed(Instruction(op,0,0,0,0))
+ }
+ ✔ ¬flatAllowed(Instruction(5,0,9,0,0))
+ ✔ flatAllowed(Instruction(8,0,0,0,48))&&¬flatAllowed(Instruction(8,0,0,0,49))
+ ✔ flatAllowed(Instruction(8,0,20,0,16))&&¬flatAllowed(Instruction(8,0,20,0,-1))
+ ✔ flatAllowed(Instruction(8,0,28,0,8))&&¬flatAllowed(Instruction(8,0,28,0,7))
+ ✔ flatAllowed(Instruction(12,0,0,0,24))&&¬flatAllowed(Instruction(12,0,0,0,25))
+ ✔ flatAllowed(Instruction(12,0,28,0,8))&&¬flatAllowed(Instruction(12,0,28,0,0))
+ ტ field ε [8,16,24]{
+  item←Instruction(8,1,20,0,field)
+  pair←Ψ(Ψ(║(Instruction),item),item)
+  ✔ flatCommon(pair)==field
+  ✔ flatCommon(Ψ(pair,Instruction(5,1,13,0,0)))==0
+  ✔ flatCommon(Ψ(pair,Instruction(23,1,2,13,0)))==0
+ }
+ literals←Ψ(Ψ(Ψ(║(Instruction),Instruction(4,1,0,0,-9000)),Instruction(4,0,0,0,-9000)),Instruction(4,0,0,0,4192))
+ pool←flatLiterals(literals)
+ ✔ λ(pool)==2&&pool[0]== -9000&&pool[1]==4192
+}

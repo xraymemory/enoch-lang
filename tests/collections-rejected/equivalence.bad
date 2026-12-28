@@ -1,0 +1,5 @@
+Ђ "std/equal"
+
+BrokenKey{id}
+☆ same_BrokenKey(x BrokenKey,y BrokenKey)β{x.id!=y.id}
+►() §●==0{seqHas::[BrokenKey](║(BrokenKey),BrokenKey(1));0}

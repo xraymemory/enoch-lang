@@ -1,0 +1,210 @@
+Ђ "frontexpr.en"
+
+☆ frontClauseName(name ß,loop β)β{
+ name=="dec"||(loop?name=="inv":name=="pre"||name=="post"||name=="emits")
+}
+frontContractList(t []BootToken,start,nodes []Node,loop β,pureFn β,script β)Front
+ † 0<=start&&start<=λt
+ § frontDone(●,λt)&&(¬●.ok||start<=●.next)
+{
+ n←λt
+ ი←frontSkip(t,start)
+ arena←nodes
+ clauses←║(ი)
+ △ pureFn{
+  theorem←start>0&&t[start-1].arity== -3
+  marker←frontStore(arena,"pure",theorem?"lemma":"",frontAt(t,start),║(ი),start)
+  △¬marker.ok{→ marker}
+  clauses←Ψclauses marker.id
+  arena←marker.nodes
+ }
+ measured←□
+ ტ ი<n&&frontClauseName(frontWord(t,ი),loop)
+  ¶ start<=ი&&ი<=n
+  ▼ n-ი{
+  token←t[ი]
+  △ script&&token.text!="post"&&token.text!="emits"{→ frontFail(token.at,"expected a script post or emits clause")}
+  △ loop&&measured&&token.text=="inv"{→ frontFail(token.at,"invariants must precede dec")}
+  △ token.text=="dec"{
+   △ measured{→ frontFail(token.at,"duplicate termination measure")}
+   measured←■
+  }
+  term←frontExpr(t,ი+1,arena,0,128)
+  △¬term.ok{→ term}
+  △ script&&frontKind(t,term.next)!=";"{→ frontFail(frontAt(t,term.next),"expected separator after script contract")}
+  clause←frontStore(term.nodes,token.text,"",token.at,frontOne(term.id),term.next)
+  △¬clause.ok{→ clause}
+  △λclauses==2147483647{→ frontFail(token.at,"too many contracts")}
+  clauses←Ψclauses clause.id
+  arena←clause.nodes
+  ი←frontSkip(t,term.next)
+ }
+ frontStore(arena,"contracts","",frontAt(t,start),clauses,ი)
+}
+
+frontContracts(t []BootToken,start,nodes []Node,loop β,pureFn β)Front
+ † 0<=start&&start<=λt
+ § frontDone(●,λt)&&(¬●.ok||start<=●.next)
+{
+ frontContractList(t,start,nodes,loop,pureFn,□)
+}
+
+frontSimple(t []BootToken,start,nodes []Node)Front
+ † 0<=start&&start<λt
+ § frontMoved(●,start,λt)
+{
+ at←t[start].at
+ n←λt
+ word←frontWord(t,start)
+ △ word=="do"&&frontIdentifier(t,start+1)&&frontKind(t,start+2)=="!"{
+  invocation←frontExpr(t,start+1,nodes,0,128)
+  △¬invocation.ok{→ invocation}
+  call←invocation.nodes[invocation.id]
+  △ call.kind!="expand"||invocation.id+1!=λinvocation.nodes{
+   → frontFail(at,"expected a single block macro invocation")
+  }
+  → frontStore(invocation.nodes[0:invocation.id],"inject",call.text,at,call.args,invocation.next)
+ }
+ △ word=="return"||word=="assert"||word=="yield"{
+  ი←start+1
+  △ word=="return"&&(ი==n||t[ი].kind==";"||t[ი].kind=="}"){
+   → frontStore(nodes,"return","",at,║(ი),ი)
+  }
+  value←frontExpr(t,ი,nodes,0,128)
+  △¬value.ok{→ value}
+  marker←word=="assert"&&t[start].arity== -2?"apply":""
+  → frontStore(value.nodes,word,marker,at,frontOne(value.id),value.next)
+ }
+ lhs←frontExpr(t,start,nodes,0,128)
+ △¬lhs.ok{→ lhs}
+ △ lhs.next<n&&t[lhs.next].kind=="="{
+  rhs←frontExpr(t,lhs.next+1,lhs.nodes,0,128)
+  △¬rhs.ok{→ rhs}
+  → frontStore(rhs.nodes,"assign","",at,frontTwo(lhs.id,rhs.id),rhs.next)
+ }
+ frontStore(lhs.nodes,"expr","",at,frontOne(lhs.id),lhs.next)
+}
+
+// Recursing over both statement and block eliminates a mutually recursive
+// parser cycle. Every child is bounded by a strictly smaller depth.
+frontStatement(t []BootToken,start,nodes []Node,depth)Front
+ † 0<=start&&start<=λt&&0<=depth&&depth<=128
+ § frontMoved(●,start,λt)
+ ▼ depth
+{
+ n←λt
+ △ depth==0{→ frontFail(frontAt(t,start),"statement nesting limit")}
+ △ start==n{→ frontFail(frontAt(t,start),"expected statement")}
+ at←t[start].at
+ word←frontWord(t,start)
+ // A quoted block may be a tail expression, a returned value or the right
+ // side of a local binding. Reuse the ordinary statement parser, then let
+ // the quotation pass turn the entire block into a typed Syntax value.
+ returned←word=="return"
+ assigned←t[start].kind=="name"&&¬frontKeyword(word)&&frontKind(t,start+1)=="="
+ q←returned?start+1:assigned?start+2:start
+ △ frontWord(t,q)=="quote"&&frontKind(t,q+1)=="{"&&q+1<n{
+  arena←nodes
+  left← -1
+  △ assigned{
+   ◎←frontStore(arena,"id",word,at,║(ი),start)
+   △¬◎.ok{→◎}
+   arena←◎.nodes
+   left←◎.id
+  }
+  template←frontStatement(t,q+1,arena,depth-1)
+  △¬template.ok{→ template}
+  value←frontStore(template.nodes,"call","quote",t[q].at,frontOne(template.id),template.next)
+  △¬value.ok{→ value}
+  △ assigned{→ frontStore(value.nodes,"assign","",at,frontTwo(left,value.id),value.next)}
+  → frontStore(value.nodes,returned?"return":"expr","",at,frontOne(value.id),value.next)
+ }
+ △ t[start].kind=="{"{
+  arena←nodes
+  statements←║(ი)
+  ი←frontSkip(t,start+1)
+  ტ ი<n&&t[ი].kind!="}"
+   ¶ start<ი&&ი<=n&&λstatements<ი-start
+   ▼ n-ი{
+   head←frontWord(t,ი)
+   △ t[ი].kind=="{"{→ frontFail(t[ი].at,"unexpected block")}
+   statement←frontStatement(t,ი,arena,depth-1)
+   △¬statement.ok{→ statement}
+   arena←statement.nodes
+   statements←Ψstatements statement.id
+   ი←statement.next
+   △ head!="if"&&head!="for"&&ი<n&&t[ი].kind!=";"&&t[ი].kind!="}"{
+    → frontFail(t[ი].at,"expected statement separator")
+   }
+   ი←frontSkip(t,ი)
+  }
+  △ი==n{→ frontFail(at,"unterminated block")}
+  → frontStore(arena,"block","",at,statements,ი+1)
+ }
+ △ word=="if"{
+  cond←frontExpr(t,start+1,nodes,0,128)
+  △¬cond.ok{→ cond}
+  ი←frontSkip(t,cond.next)
+  △ frontKind(t,ი)!="{"{→ frontFail(frontAt(t,ი),"expected block after if")}
+  yes←frontStatement(t,ი,cond.nodes,depth-1)
+  △¬yes.ok{→ yes}
+  ი←frontSkip(t,yes.next)
+  no←Front(□,"",yes.nodes,ი,-1)
+  △ი<n&&frontWord(t,ი)=="else"{
+   branch←frontSkip(t,ი+1)
+   nested←frontWord(t,branch)=="if"
+   △¬nested&&frontKind(t,branch)!="{"{→ frontFail(frontAt(t,branch),"expected else block")}
+   no←frontStatement(t,branch,yes.nodes,depth-1)
+   △¬no.ok{→ no}
+   △ nested{no←frontStore(no.nodes,"block","",frontAt(t,branch),frontOne(no.id),no.next)}
+  }▽{
+   no←frontStore(yes.nodes,"block","",frontAt(t,ი),║(ი),yes.next)
+  }
+  △¬no.ok{→ no}
+  → frontStore(no.nodes,"if","",at,frontThree(cond.id,yes.id,no.id),no.next)
+ }
+ △ word=="for"{
+  ი←start+1
+  arena←nodes
+  binder←""
+  index← -1
+  △ი+1<n&&frontIdentifier(t,ი)&&(frontWord(t,ი+1)=="in"||t[ი+1].kind==","){
+   △ frontKeyword(t[ი].text){→ frontFail(t[ი].at,"expected a binder")}
+   △ t[ი+1].kind==","{
+    △ი+3>=n||¬frontIdentifier(t,ი+2)||frontKeyword(t[ი+2].text)||frontWord(t,ი+3)!="in"{
+     → frontFail(t[ი].at,"expected a second binder and in")
+    }
+    cursor←frontStore(arena,"id",t[ი].text,t[ი].at,║(ი),ი+2)
+    △¬cursor.ok{→ cursor}
+    arena←cursor.nodes
+    index←cursor.id
+    ი←ი+2
+   }
+   binder←t[ი].text
+   ი←ი+2
+  }
+  source←frontExpr(t,ი,arena,0,128)
+  △¬source.ok{→ source}
+  contracts←frontContracts(t,source.next,source.nodes,■,□)
+  △¬contracts.ok{→ contracts}
+  △ frontKind(t,contracts.next)!="{"{→ frontFail(frontAt(t,contracts.next),"expected loop body")}
+  body←frontStatement(t,contracts.next,contracts.nodes,depth-1)
+  △¬body.ok{→ body}
+  args←frontThree(source.id,contracts.id,body.id)
+  △ index>=0{args←Ψargs index}
+  → frontStore(body.nodes,λbinder==0?"for":"each",binder,at,args,body.next)
+ }
+ frontSimple(t,start,nodes)
+}
+
+Ж frontStatementCases{
+ t←bootLex("{x←0;ტ k,yε a¶ x>=0{△ y>0{x←x+k}▽△ y<0{→ 1}}→ x}").tokens
+ p←frontStatement(t,0,║(Node),128)
+ ✔ p.ok&&p.next==λt
+ top←p.nodes[p.id]
+ ✔ top.kind=="block"&&λtop.args==3
+ iteration←p.nodes[top.args[1]]
+ ✔ iteration.kind=="each"&&iteration.text=="y"&&λiteration.args==4
+ ✔ p.nodes[iteration.args[3]].text=="k"
+ ✔¬frontStatement(bootLex("{x←0 y←1}").tokens,0,║(Node),128).ok
+}

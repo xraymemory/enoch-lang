@@ -1,0 +1,251 @@
+// Pure scheduling model for successful single-reply batches, not native code.
+Ђ "std/actors"
+
+// One proposal per input index, not per actor. Every representable response
+// has action zero and exactly one send. Its recipient may change arbitrarily.
+BatchReply{state,mail Mail}
+☆ batchTurn(t BatchReply)Turn{Turn(t.state,0,Ψ(║(Mail),t.mail))}
+☆ batchLegal(n,me,t BatchReply)β{
+ 0<=me&&me<n&&t.mail.from==me&&0<=t.mail.to&&t.mail.to<n
+}
+☆ batchRow(n,q []Mail,row []BatchReply)β{
+ λ(q)==λ(row)&&(λ(q)==0||∀(k,0,λ(q),batchLegal(n,q[k].to,row[k])))
+}
+
+○ batchPack(n,me,t Turn)BatchReply
+ † 0<=me&&me<n&&turnOK(me,n,t)&&t.action==0&&λ(t.out)==1
+ § batchLegal(n,me,●)&&●.state==t.state&&sameMail(●.mail,t.out[0])
+{BatchReply(t.state,t.out[0])}
+
+// A single worker may overwrite a slot after reading it. The suffix is still
+// the original queue, and the replaced prefix is exactly the stable merge.
+BatchMerge{flat []Mail,ordered []Mail}
+○ batchStable(n,q []Mail,row []BatchReply)BatchMerge
+ † 1<=n&&n<=1048576&&λ(q)<=1048576
+ † batchRow(n,q,row)
+ § λ(●.flat)==λ(q)&&λ(●.ordered)==λ(q)&&actorSent(n,●.flat)
+ § ∀(k,0,λ(q),sameMail(●.flat[k],●.ordered[k])&&sameMail(●.flat[k],row[k].mail))
+{
+ flat←q
+ ordered←║(Mail)
+ ტ k,m ε q
+  ¶ λ(flat)==λ(q)&&λ(ordered)==k&&actorSent(n,ordered)
+  ¶ ∀(j,0,k,sameMail(flat[j],ordered[j])&&sameMail(flat[j],row[j].mail))
+  ¶ ∀(j,k,λ(q),sameMail(flat[j],q[j])){
+  ✔ sameMail(flat[k],m)
+  ordered←actorMerge(ordered,m.to,n,batchTurn(row[k]))
+  flat←Δ(flat,k,row[k].mail)
+ }
+ BatchMerge(flat,ordered)
+}
+
+// A lane owns actor IDs, not a slice of the queue. Keep the exact floor
+// arithmetic for the full range of actor counts and up to four active lanes.
+☆ batchShape(n,lanes)β{1<=n&&n<=1048576&&1<=lanes&&lanes<=n&&lanes<=4}
+☆ batchCut(n,lanes,j){lanes>0?j×n/lanes:0}
+☆ batchOwn(n,lanes,j,me)β{
+ 0<=j&&j<lanes&&batchCut(n,lanes,j)<=me&&me<batchCut(n,lanes,j+1)
+}
+
+○ batchLanes(n,workers)
+ † 1<=n&&n<=1048576&&1<=workers&&workers<=4
+ § batchShape(n,●)&&●==(workers<n?workers:n)
+{workers<n?workers:n}
+
+// Strictly increasing boundaries from zero to n: each span is nonempty.
+○ batchCuts(n,lanes,a,β)β
+ † batchShape(n,lanes)&&0<=a&&a<β&&β<=lanes
+ § ●&&batchCut(n,lanes,0)==0&&batchCut(n,lanes,lanes)==n
+ § 0<=batchCut(n,lanes,a)&&batchCut(n,lanes,a)<batchCut(n,lanes,β)&&batchCut(n,lanes,β)<=n
+{batchCut(n,lanes,a)<batchCut(n,lanes,β)}
+
+// A constructive witness for every actor, including uneven splits.
+○ batchOwner(n,lanes,me)
+ † batchShape(n,lanes)&&0<=me&&me<n
+ § batchOwn(n,lanes,●,me)
+{
+ ✔ batchCuts(n,lanes,0,lanes)
+ j←0
+ ტ me>=batchCut(n,lanes,j+1)
+  ¶ 0<=j&&j<lanes&&batchCut(n,lanes,j)<=me
+  ▼ lanes-j{
+  j←j+1
+ }
+ j
+}
+
+○ batchDisjoint(n,lanes,left,right,x,y)β
+ † batchShape(n,lanes)&&left!=right
+ † batchOwn(n,lanes,left,x)&&batchOwn(n,lanes,right,y)
+ § ●&&x!=y
+{
+ △ left+1<right{✔ batchCuts(n,lanes,left+1,right)}
+ △ right+1<left{✔ batchCuts(n,lanes,right+1,left)}
+ x!=y
+}
+
+// Two lanes cannot update the same actor cell or reply slot. Even if both
+// replies target one actor, the slots are indexed by the consumed inputs.
+○ batchWrites(n,lanes,left,right,q []Mail,ი,j)β
+ † batchShape(n,lanes)&&left!=right&&λ(q)<=1048576
+ † 0<=ი&&ი<λ(q)&&0<=j&&j<λ(q)
+ † 0<=q[ი].to&&q[ი].to<n&&0<=q[j].to&&q[j].to<n
+ † batchOwn(n,lanes,left,q[ი].to)&&batchOwn(n,lanes,right,q[j].to)
+ § ●&&ი!=j&&q[ი].to!=q[j].to
+ § 32×ი+32<=32×j||32×j+32<=32×ი
+ § 32×q[ი].to+32<=32×q[j].to||32×q[j].to+32<=32×q[ი].to
+{
+ ✔ batchDisjoint(n,lanes,left,right,q[ი].to,q[j].to)
+ ი!=j
+}
+
+// Byte offsets from bank zero, not machine pointers. Each bank reserves
+// space for eight 32-byte envelopes per capacity slot in the generic layout.
+BatchBank{first,end,delta}
+☆ batchBank(width,cap,workers,second β)BatchBank{
+ workers==1?BatchBank(0,32×width,0):
+ second?BatchBank(256×cap,256×cap+32×width,-256×cap):BatchBank(0,32×width,256×cap)
+}
+
+○ batchSwap(width,cap,workers,second β)BatchBank
+ † 1<=width&&width<=cap&&cap<=1048576&&1<=workers&&workers<=4
+ § ●.first==batchBank(width,cap,workers,¬second).first
+ § ●.end==batchBank(width,cap,workers,¬second).end
+ § ●.delta==batchBank(width,cap,workers,¬second).delta
+ § 0<=●.first&&●.end==●.first+32×width&&●.end<=512×cap
+ § workers==1?●.delta==0:●.end<=●.first+●.delta||●.end+●.delta<=●.first
+{
+ x←batchBank(width,cap,workers,second)
+ BatchBank(x.first+x.delta,x.end+x.delta,-x.delta)
+}
+
+// Compare one lane's increasing-index scan against a full actorApply fold.
+// The relation holds at every prefix, including repeat deliveries to one ID.
+// The caller may supply any prior contents of a separate destination bank.
+BatchScan{states []ი,bank []Mail,serial ActorCells}
+☆ batchInside(first,past,id)β{first<=id&&id<past}
+○ batchScan(old ActorCells,q []Mail,row []BatchReply,bank []Mail,first,past)BatchScan
+ † 0<=first&&first<past&&past<=λ(old.states)
+ † λ(old.stopped)==λ(old.states)&&∀(j,0,λ(old.stopped),¬old.stopped[j])
+ † batchRow(λ(old.states),q,row)&&λ(bank)==λ(q)
+ § λ(●.states)==λ(old.states)&&λ(●.bank)==λ(q)
+ § λ(●.serial.states)==λ(old.states)&&λ(●.serial.stopped)==λ(old.states)
+ § ∀(j,0,λ(old.states),¬●.serial.stopped[j]&&
+  ●.states[j]==(batchInside(first,past,j)?●.serial.states[j]:old.states[j]))
+ § ∀(j,0,λ(q),sameMail(●.bank[j],batchInside(first,past,q[j].to)?row[j].mail:bank[j]))
+{
+ n←λ(old.states)
+ states←old.states
+ output←bank
+ serial←old
+ ტ k,m ε q
+  ¶ λ(states)==n&&λ(output)==λ(q)&&λ(serial.states)==n&&λ(serial.stopped)==n
+  ¶ ∀(j,0,n,¬serial.stopped[j]&&states[j]==(batchInside(first,past,j)?serial.states[j]:old.states[j]))
+  ¶ ∀(j,0,k,sameMail(output[j],batchInside(first,past,q[j].to)?row[j].mail:bank[j]))
+  ¶ ∀(j,k,λ(q),sameMail(output[j],bank[j])){
+  me←m.to
+  t←row[k]
+  △ batchInside(first,past,me){
+   ✔ states[me]==serial.states[me]
+   states←Δ(states,me,t.state)
+   output←Δ(output,k,t.mail)
+  }
+  serial←actorApply(old.states,serial,me,batchTurn(t))
+ }
+ BatchScan(states,output,serial)
+}
+
+// Given a fixed positive width, replay the generic accounting step for every
+// epoch, not just the final one. Caller-supplied states are not predicted.
+○ batchReport(states []ი,workers,width,cap,limit)ActorReport
+ † 1<=λ(states)&&λ(states)<=1048576&&1<=workers&&workers<=4
+ † 1<=width&&width<=cap&&cap<=1048576&&1<=limit&&limit<=1000000
+ § actorFinished(width,cap,limit,●)&&●.status==2&&●.workers==workers
+ § ●.rounds==limit&&●.delivered==limit×width&&●.sent==limit×width
+ § ●.delivered<=1048576000000&&●.restarts==0&&●.dropped==0&&●.pending==width
+ § λ(●.states)==λ(states)&&∀(k,0,λ(states),●.states[k]==states[k])
+{
+ r←ActorReport(-1,workers,0,0,0,0,0,width,states)
+ ტ r.rounds<limit
+  ¶ actorAccounting(width,cap,r)&&r.rounds<=limit&&r.workers==workers
+  ¶ r.pending==width&&r.delivered==r.rounds×width&&r.sent==r.delivered
+  ¶ r.dropped==0&&r.restarts==0&&r.status==(r.rounds==limit?2:-1)
+  ¶ λ(r.states)==λ(states)&&∀(k,0,λ(states),r.states[k]==states[k])
+  ▼ limit-r.rounds{
+  r←actorCharge(width,cap,limit,r,states,width,0,width)
+ }
+ r
+}
+
+// Compose disjoint writes in lane order without concatenating lane outputs.
+// Covered actors' slots already contain their final envelopes. At the
+// last boundary every slot agrees with the input-order actorMerge fold.
+○ batchJoin(old ActorCells,lanes,q []Mail,row []BatchReply,bank []Mail)BatchMerge
+ † batchShape(λ(old.states),lanes)&&λ(q)<=1048576
+ † λ(old.stopped)==λ(old.states)&&∀(j,0,λ(old.stopped),¬old.stopped[j])
+ † batchRow(λ(old.states),q,row)&&λ(bank)==λ(q)
+ § λ(●.flat)==λ(q)&&λ(●.ordered)==λ(q)&&actorSent(λ(old.states),●.flat)
+ § ∀(k,0,λ(q),sameMail(●.flat[k],●.ordered[k])&&sameMail(●.flat[k],row[k].mail))
+{
+ n←λ(old.states)
+ ✔ batchCuts(n,lanes,0,lanes)
+ output←bank
+ lane←0
+ covered←0
+ ტ lane<lanes
+  ¶ 0<=lane&&lane<=lanes&&covered==batchCut(n,lanes,lane)
+  ¶ λ(output)==λ(q)
+  ¶ ∀(j,0,λ(q),sameMail(output[j],q[j].to<covered?row[j].mail:bank[j]))
+  ▼ lanes-lane{
+  ✔ batchCuts(n,lanes,lane,lane+1)
+  past←batchCut(n,lanes,lane+1)
+  scan←batchScan(old,q,row,output,covered,past)
+  covered←past
+  output←scan.bank
+  lane←lane+1
+ }
+ ✔ covered==n
+ ordered←batchStable(n,q,row).ordered
+ BatchMerge(output,ordered)
+}
+
+Ж batchUnevenLanes{
+ ✔ batchLanes(2,4)==2&&batchLanes(7,3)==3
+ ✔ batchCuts(7,3,1,2)&&batchCut(7,3,1)==2&&batchCut(7,3,2)==4
+ ✔ batchOwner(7,3,1)==0&&batchOwner(7,3,2)==1&&batchOwner(7,3,4)==2
+ ✔ batchOwner(1048576,4,1048575)==3&&batchOwner(1,1,0)==0
+ ✔ batchSwap(4,4,1,□).delta==0
+ next←batchSwap(4,4,2,□)
+ ✔ next.first==1024&&next.end==1152&&next.delta== -1024
+ ✔ batchSwap(4,4,2,■).first==0
+ // The bank mode is based on requested workers, even if only one is active.
+ ✔ batchLanes(1,3)==1&&batchSwap(1,1,3,■).delta==256
+}
+
+Ж batchInterleaved{
+ initial←Ψ(Ψ(Ψ(Ψ(║(ი),10),20),30),40)
+ q←Ψ(Ψ(║(Mail),initialMail(3,1,1)),initialMail(0,1,1))
+ q←Ψ(Ψ(q,initialMail(3,1,1)),initialMail(1,1,5))
+ start←actorOpen(initial,q,2,4,1)
+ old←ActorCells(initial,start.stopped)
+ // Both lanes address actor zero. The two visits to actor three straddle
+ // another lane's input, so lane-order concatenation would give a wrong log.
+ a←batchPack(4,3,sendMail(stay(41),3,4,0,101,7))
+ row←Ψ(Ψ(║(BatchReply),a),BatchReply(11,Mail(0,0,102,8)))
+ row←Ψ(Ψ(row,BatchReply(42,Mail(0,3,103,9))),BatchReply(25,Mail(0,1,104,10)))
+ ✔ batchWrites(4,2,1,0,q,0,1)
+ ✔ ¬batchRow(4,q,Δ(row,3,BatchReply(25,Mail(0,3,104,10))))
+ left←batchScan(old,q,row,q,0,2)
+ right←batchScan(old,q,row,q,2,4)
+ ✔ left.states[0]==11&&left.states[3]==40&&right.states[3]==42
+ ✔ sameMail(left.bank[0],q[0])&&sameMail(right.bank[1],q[1])
+ joined←batchJoin(old,2,q,row,q)
+ ✔ ∀(k,0,4,joined.flat[k].tag==101+k)
+ turns←║(Turn)
+ ტ r ε row{turns←Ψ(turns,batchTurn(r))}
+ serial←actorDrain(initial,4,4,1,start,turns)
+ ✔ ∀(k,0,4,sameMail(serial.inbox[k],joined.flat[k]))
+ ✔ ∀(k,0,4,serial.report.states[k]==(k<2?left.states[k]:right.states[k]))
+ r←batchReport(serial.report.states,2,4,4,3)
+ ✔ r.status==2&&r.delivered==12&&r.sent==12&&r.pending==4
+}

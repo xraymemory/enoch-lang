@@ -1,0 +1,128 @@
+Ђ "frontbase.en"
+
+// The input stream includes all modules in dependency order. The generated
+// constructors and recognizers are ordinary checked spec declarations.
+SumCase{name ß,at,types []ß}
+SumDecl{error ß,start,next,name ß,at,cases []SumCase}
+SumList{error ß,next,names []ß}
+
+☆ sumHead(t []BootToken,k,word ß)β{
+ frontWord(t,k)==word&&frontIdentifier(t,k+1)&&frontKind(t,k+2)=="{"
+}
+☆ sumScalar(typ ß)β{typ=="i"||typ=="b"||typ=="s"||typ=="f64"}
+☆ sumName(name ß)β{
+ 0<λname&&(λname<=128||აname"__poly_"&&λname<=1200)&&
+ ¬frontKeyword(name)&&name!="quote"&&name!="splice"
+}
+
+// Find an actual top-level record or enum definition. A declaration's
+// result type immediately before a block is not a record declaration.
+sumTypeIndex(t []BootToken,name ß)
+ § -1<=●&&●<λt
+ §●<0||frontWord(t,●)==name&&frontKind(t,●+1)=="{"
+{
+ level←0
+ ტ ი,x ε t ¶ 0<=level&&level<=ი{
+  △ level==0&&frontWord(t,ი)==name&&frontKind(t,ი+1)=="{"{
+   before←frontKind(t,ი-1)
+   △ი==0||before==";"||before=="}"||before=="string"||frontWord(t,ი-1)=="enum"{→ი}
+  }
+  △ x.kind=="{"{level←level+1}
+  △ x.kind=="}"&&level>0{level←level-1}
+ }
+ -1
+}
+
+sumIndex(cases []SumCase,name ß)
+ § -1<=●&&●<λcases
+ §●<0||cases[●].name==name
+{
+ ტ j,c ε cases{△ c.name==name{→ j}}
+ -1
+}
+
+sumFind(names []ß,name ß)
+ § -1<=●&&●<λnames
+ §●<0||names[●]==name
+{
+ ტ k,x ε names{△ x==name{→ k}}
+ -1
+}
+
+// Both declarations and patterns accept a bare nullary variant or V().
+sumList(t []BootToken,start,types β)SumList
+ † 0<=start&&start<=λt
+ §λ●.error>0||start<=●.next&&●.next<=λt&&λ●.names<=16
+{
+ names←║(ß)
+ △ frontKind(t,start)!="("{→ SumList("",start,names)}
+ △ start==λt{→ SumList("expected (",start,names)}
+ k←start+1
+ △ k<λt&&t[k].kind==")"{→ SumList("",k+1,names)}
+ ტ k<λt ¶ start<k&&k<=λt&&λnames<=16 ▼λt-k{
+  x←frontWord(t,k)
+  next←k+1
+  △λnames>=16{→ SumList("enum payload limit",k,names)}
+  △ types{
+   ty←frontReadType(t,k,║(Node),□)
+   △¬ty.ok{→ SumList("expected an enum payload type",k,names)}
+   leaf←frontWord(t,ty.next-1)
+   △¬sumScalar(leaf)&&leaf!="Frame"&&leaf!="Outcome"&&sumTypeIndex(t,leaf)<0{
+    → SumList("unknown enum payload type",k,names)
+   }
+   x←ty.nodes[ty.id].text
+   next←ty.next
+  }▽{
+   △¬sumName(x){→ SumList("expected a pattern binder",k,names)}
+   △ sumFind(names,x)>=0{→ SumList("duplicate pattern binder",k,names)}
+  }
+  names←Ψnames x
+  k←next
+  △ k<λt&&t[k].kind==")"{→ SumList("",k+1,names)}
+  △ k>=λt||t[k].kind!=","{→ SumList("expected , or ) in enum payload",k,names)}
+  k←k+1
+ }
+ SumList("unterminated enum payload",k,names)
+}
+
+☆ sumDeclError(k,message ß)SumDecl{SumDecl(message,0,k,"",0,║(SumCase))}
+
+sumRead(t []BootToken,start)SumDecl
+ † 0<=start&&start<λt
+ §λ●.error>0||●.start==start&&start<●.next&&●.next<=λt&&
+  0<λ●.name&&λ●.name<=1200&&2<=λ●.cases&&λ●.cases<=32
+{
+ name←frontWord(t,start+1)
+ △¬sumHead(t,start,"enum")||¬sumName(name)||start+3>λt{→ sumDeclError(start,"invalid enum name or header")}
+ cases←║(SumCase)
+ k←frontSkip(t,start+3)
+ ტ k<λt&&t[k].kind!="}"
+  ¶ start<k&&k<=λt&&λcases<=32
+  ▼λt-k{
+  variant←frontWord(t,k)
+  △¬sumName(variant)||variant==name{→ sumDeclError(k,"invalid enum variant name")}
+  △λcases==32{→ sumDeclError(k,"enum variant limit")}
+  △ sumIndex(cases,variant)>=0{→ sumDeclError(k,"duplicate enum variant")}
+  args←sumList(t,k+1,■)
+  △ args.error!=""{→ sumDeclError(args.next,args.error)}
+  cases←Ψcases SumCase(variant,t[k].at,args.names)
+  k←args.next
+  △ k<λt&&t[k].kind!="}"{
+   △ t[k].kind!=","&&t[k].kind!=";"{→ sumDeclError(k,"expected an enum variant separator")}
+   k←frontSkip(t,k+1)
+  }
+ }
+ △ k==λt{→ sumDeclError(k,"unterminated enum")}
+ △λcases<2{→ sumDeclError(k,"enum needs at least two variants")}
+ SumDecl("",start,k+1,name,t[start+1].at,cases)
+}
+
+Ж sumDeclarationCases{
+ d←sumRead(bootLex("ე Item { Empty; Full(ი,β,ß,ф), Error() }").tokens,0)
+ ✔ d.error==""&&λd.cases==3&&λd.cases[1].types==4
+ ✔ d.cases[1].types[2]=="s"&&sumIndex(d.cases,"Empty")==0
+ ✔ sumRead(bootLex("ე Item{ A; A(ი) }").tokens,0).error!=""
+ ✔ sumRead(bootLex("ე Item{ A(B); C }").tokens,0).error!=""
+ ✔ sumRead(bootLex("ე Item{ A; B(ი,) }").tokens,0).error!=""
+ ✔ sumRead(bootLex("ე Item{ A; B ").tokens,0).error!=""
+}

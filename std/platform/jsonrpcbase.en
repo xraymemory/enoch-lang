@@ -1,0 +1,191 @@
+Ђ "std/py/json"
+Ђ "std/result"
+
+// IDs retain their type. Missing and explicit null are different on v2.
+// An empty params or data string denotes an absent member. Every other
+// payload is the exact JSON token, including the four bytes of null.
+RPCID{kind ß,value ß}
+RPCRequest{ok β,legacy β,id RPCID,method ß,params ß}
+RPCError{code,message ß,data ß}
+RPCResponse{ok β,legacy β,id RPCID,failed β,payload ß,error RPCError}
+
+☆ rpcAbsentID()RPCID{RPCID("missing","")}
+☆ rpcNullID()RPCID{RPCID("null","")}
+☆ rpcIntID(x)RPCID{RPCID("integer",ς(x))}
+☆ rpcStringID(value ß)RPCID{RPCID("string",value)}
+☆ rpcBadID()RPCID{RPCID("","")}
+☆ rpcEmptyError()RPCError{RPCError(0,"","")}
+☆ rpcInvalidRequest()RPCRequest{RPCRequest(□,□,rpcBadID(),"","")}
+☆ rpcInvalidResponse()RPCResponse{RPCResponse(□,□,rpcBadID(),□,"",rpcEmptyError())}
+☆ rpcNotification(r RPCRequest)β{
+ r.ok&&(r.legacy?r.id.kind=="null":r.id.kind=="missing")
+}
+☆ rpcIntegerText(text ß)β{
+ 1<=λ(text)&&λ(text)<=128&&
+ (text[0]==45?λ(text)>1&&(text[1]!=48||λ(text)==2)&&∀(ი,1,λ(text),jsonDigit(text[ი])):
+  (text[0]!=48||λ(text)==1)&&∀(ი,0,λ(text),jsonDigit(text[ი])))
+}
+☆ rpcIDOK(id RPCID)β{
+ id.kind=="null"?id.value=="":id.kind=="integer"?rpcIntegerText(id.value):
+ id.kind=="string"&&λ(id.value)<=256
+}
+☆ rpcSameID(a RPCID,β RPCID)β{
+ a.kind==β.kind&&(a.value==β.value||a.kind=="integer"&&
+  (a.value=="0"||a.value=="-0")&&(β.value=="0"||β.value=="-0"))
+}
+☆ rpcMethodOK(name ß)β{
+ 0<λ(name)&&λ(name)<=256&&∀(j,0,λ(name),name[j]>=32&&name[j]!=127)
+}
+☆ rpcReserved(name ß)β{ა(name,"rpc.")}
+☆ rpcRequestShape(r RPCRequest)β{
+ rpcMethodOK(r.method)&&λ(r.params)<=8192&&
+ (rpcIDOK(r.id)||¬r.legacy&&r.id.kind=="missing"&&r.id.value=="")&&
+ (r.legacy?λ(r.params)>0&&r.params[0]==91:
+   r.params==""||λ(r.params)>0&&(r.params[0]==91||r.params[0]==123))
+}
+☆ rpcResponseShape(r RPCResponse)β{
+ rpcIDOK(r.id)&&(¬r.legacy||r.id.kind!="null")&&
+ (r.failed?r.payload==""&& -2147483648<=r.error.code&&r.error.code<=2147483647&&
+   0<λ(r.error.message)&&λ(r.error.message)<=1024&&λ(r.error.data)<=8192&&(¬r.legacy||r.error.data==""):
+  0<λ(r.payload)&&λ(r.payload)<=8192&&r.error.code==0&&r.error.message==""&&r.error.data=="")
+}
+
+// The base JSON reader tolerates unpaired UTF-16 escapes for compatibility.
+// RPC envelopes require Unicode scalar values throughout the payload.
+○ rpcUnicode(raw ß)β
+ § ¬●||λ(raw)<=8192
+{
+ n←λ(raw)
+ △ n>8192{→ □}
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n ▼ n-ი{
+  △ raw[ი]!=92{ი←ი+1}
+  ▽{
+   △ ი+1>=n{→ □}
+   △ raw[ი+1]!=117{ი←ი+2}
+   ▽{
+    △ ი+6>n{→ □}
+    high←jsonHex4(raw,ი+2)
+    △ high<0||56320<=high&&high<=57343{→ □}
+    △ 55296<=high&&high<=56319{
+     △ ი+12>n||raw[ი+6]!=92||raw[ი+7]!=117{→ □}
+     low←jsonHex4(raw,ი+8)
+     △ low<56320||low>57343{→ □}
+     ი←ი+12
+    }▽{ი←ი+6}
+   }
+  }
+ }
+ ■
+}
+
+// Duplicate decoded object keys are rejected at every nesting level.
+○ rpcUnique(raw ß,depth)β
+ † 1<=λ(raw)&&λ(raw)<=8192&&0<=depth&&depth<=32
+ § ¬●||depth>0||raw[0]!=123&&raw[0]!=91
+ ▼ depth
+{
+ △ raw[0]!=123&&raw[0]!=91{→ ■}
+ △ depth==0{→ □}
+ △ raw[0]==123{
+  names←║(ß)
+  ტ m ε jsonMembers(raw) ¶ λ(names)<=128{
+   △ λ(names)==128||Э(k,0,λ(names),names[k]==m.key){→ □}
+   names←Ψ(names,m.key)
+   △ ¬rpcUnique(m.value.raw,depth-1){→ □}
+  }
+ }▽{
+  count←0
+  ტ item ε jsonElements(raw) ¶ 0<=count&&count<=256{
+   △ count==256||¬rpcUnique(item.raw,depth-1){→ □}
+   count←count+1
+  }
+ }
+ ■
+}
+
+☆ rpcMissing()JSONValue{JSONValue(□,"missing","",0,0)}
+○ rpcValue(raw ß)JSONValue
+ § ●.ok?λ(raw)<=8192&&jsonSpan(raw,●):●.kind=="missing"&&●.raw==""
+{
+ △ λ(raw)==0||λ(raw)>8192||¬rpcUnicode(raw){→ rpcMissing()}
+ value←jsonLoads(raw)
+ △ ¬value.ok||¬rpcUnique(value.raw,32){→ rpcMissing()}
+ value
+}
+
+○ rpcReadID(v JSONValue)RPCID
+ § ●.kind==""||●.kind=="missing"||rpcIDOK(●)
+ § v.ok||●.kind=="missing"
+{
+ △ ¬v.ok{→ rpcAbsentID()}
+ △ v.kind=="null"{→ rpcNullID()}
+ △ v.kind=="number"&&rpcIntegerText(v.raw){→ RPCID("integer",v.raw)}
+ △ v.kind=="string"&&λ(v.raw)<=8192{
+  text←jsonString(v.raw,0)
+  △ text.ok&&text.stop==λ(v.raw)&&λ(text.text)<=256{→ rpcStringID(text.text)}
+ }
+ rpcBadID()
+}
+
+○ rpcIDText(id RPCID)Θ
+ § validOutcome(●)&&(¬●.ok||rpcIDOK(id)&&1<=λ(●.data)&&λ(●.data)<=3074)
+ § ¬●.ok||id.kind!="integer"||●.data==id.value
+{
+ △ ¬rpcIDOK(id){→ failure("invalid RPC id")}
+ △ id.kind=="null"{→ success("null")}
+ △ id.kind=="integer"{→ success(id.value)}
+ △ ¬utf8Valid(id.value){→ failure("invalid RPC id encoding")}
+ success(jsonQuote(id.value,□,□))
+}
+
+☆ rpcKeyAllowed(key ß,kind ß,legacy β)β{
+ kind=="error"?key=="code"||key=="message"||key=="data":
+ key=="id"||¬legacy&&key=="jsonrpc"||
+ (kind=="call"?key=="method"||key=="params":key=="result"||key=="error")
+}
+
+// One validated member pass captures at most four fields. Nested values
+// get their own duplicate checks when decoded as params, result or data.
+RPCEnvelope{ok β,fields []JSONMember}
+☆ rpcNoEnvelope()RPCEnvelope{RPCEnvelope(□,║(JSONMember))}
+○ rpcEnvelope(raw ß,kind ß,legacy β)RPCEnvelope
+ § ¬●.ok||2<=λ(raw)&&λ(raw)<=8192&&1<=λ(●.fields)&&λ(●.fields)<=4
+ § ¬●.ok||∀(ი,0,λ(●.fields),rpcKeyAllowed(●.fields[ი].key,kind,legacy))
+{
+ △ λ(raw)<2||λ(raw)>8192||¬rpcUnicode(raw){→ rpcNoEnvelope()}
+ version←□
+ fields←║(JSONMember)
+ ტ field ε jsonMembers(raw)
+  ¶ λ(fields)<=4&&∀(ი,0,λ(fields),rpcKeyAllowed(fields[ი].key,kind,legacy)){
+  △ ¬rpcKeyAllowed(field.key,kind,legacy)||λ(fields)==4||Э(ი,0,λ(fields),fields[ი].key==field.key){
+   → rpcNoEnvelope()
+  }
+  fields←Ψ(fields,field)
+  △ field.key=="jsonrpc"{version←jsonAsString(field.value,"")=="2.0"}
+ }
+ △ λ(fields)==0||kind!="error"&&¬legacy&&¬version{→ rpcNoEnvelope()}
+ RPCEnvelope(■,fields)
+}
+
+○ rpcMember(e RPCEnvelope,key ß)JSONValue
+ § λ(●.raw)<=8192
+ § ¬●.ok||e.ok&&Э(ი,0,λ(e.fields),e.fields[ი].key==key&&e.fields[ი].value.raw==●.raw)
+{
+ △ ¬e.ok{→ rpcMissing()}
+ ტ item ε e.fields{
+  △ item.key==key&&λ(item.value.raw)<=8192{→ item.value}
+ }
+ rpcMissing()
+}
+
+Ж rpcStrictValues{
+ ✔ rpcValue("{\"items\":[1,true,null,\"\\ud83d\\ude00\"]}").ok
+ ✔ rpcValue("\"\\\\ud800\"").ok&&¬rpcValue("\"\\ud800\"").ok
+ ✔ ¬rpcValue("\"\\ud800\\u1234\"").ok&&¬rpcValue("\"\\udc00\"").ok
+ ✔ ¬rpcValue("{\"x\":1,\"\\u0078\":2}").ok&&¬rpcValue("[{\"x\":1,\"x\":2}]").ok
+ ✔ rpcIDText(rpcIntID(-7)).data=="-7"&&rpcIDText(rpcStringID("α")).data=="\"α\""
+ ✔ rpcIDText(rpcNullID()).data=="null"&&¬rpcIDText(rpcAbsentID()).ok
+ ✔ ¬rpcIDText(RPCID("integer","-01")).ok&&¬rpcIDText(RPCID("integer","1.2")).ok
+ ✔ rpcSameID(rpcIntID(0),RPCID("integer","-0"))&&¬rpcSameID(rpcIntID(1),rpcStringID("1"))
+}

@@ -1,0 +1,17 @@
+// An application supplies route(path s)Page.
+Ђ "std/http"
+
+☆ text(body ß)Page{Page("200 OK","text/plain",body)}
+
+handle(data ß)▓
+ §●.used>=0&&●.used<=λdata&&λ●.out<=1048576
+ §●.used>0||●.close||λ●.out==0&&λdata<8192&&φdata"\r\n\r\n"<0
+ §●.used==0||λ●.out>0&&●.used==φdata"\r\n\r\n"+4
+{
+ req←parse(data)
+ △ req.error!=0{→ reject(req.error)}
+ △ req.used==0{→▓(0,"",□)}
+ respond(req,route(req.path))
+}
+
+http(port,workers) §●==0||●==1{შport workers 8192 handle}

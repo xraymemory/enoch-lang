@@ -1,0 +1,184 @@
+Ђ "std/platform/compresshuffman"
+
+// BZip2 fields are read high bit first. A window of at most seven bytes
+// suffices for every field, including a nonaligned 48-bit marker.
+○ bzBits(data ß,bit,width)
+ § ●== -1||0<=●&&●<=281474976710655&&
+  0<=bit&&bit<=8×λ(data)&&0<=width&&width<=48&&bit+width<=8×λ(data)
+{
+ △ width<0||width>48||bit<0||bit>8×λ(data)||bit+width>8×λ(data){→ -1}
+ △ width==0{→ 0}
+ k←bit/8
+ end←(bit+width+7)/8
+ △ k<0||k>=end||end>λ(data){→ -1}
+ x←0
+ ტ k<end ¶ 0<=k&&k<=end ▼ end-k{
+  x←(x<<8)|data[k]
+  k←k+1
+ }
+ v←(x>>(end×8-bit-width))&codecMask(width)
+ v<0||v>281474976710655?-1:v
+}
+
+○ bzMoveFront(data ß,k)ß
+ † 0<=k&&k<λ(data)
+ § λ(●)==λ(data)
+ § k==0?●==data:●==data[k:k+1]+data[0:k]+data[k+1:λ(data)]
+{
+ △ k==0{→ data}
+ data[k:k+1]+data[0:k]+data[k+1:λ(data)]
+}
+
+BzSection{ok β,next,value ß}
+BzCodes{ok β,next,tree DzTree}
+BzTables{ok β,next,alphabet ß,selectors ß,books []DzTree}
+☆ bzNoSection()BzSection{BzSection(□,0,"")}
+☆ bzNoCodes()BzCodes{BzCodes(□,0,dzNoTree())}
+☆ bzNoTables()BzTables{BzTables(□,0,"","",║(DzTree))}
+☆ bzShape(t BzTables)β{
+ t.ok&&1<=λ(t.alphabet)&&λ(t.alphabet)<=256&&1<=λ(t.selectors)&&
+ λ(t.selectors)<=18002&&2<=λ(t.books)&&λ(t.books)<=6
+}
+
+○ bzAlphabet(data ß,bit)BzSection
+ † 0<=bit&&bit<=λ(data)×8
+ § ¬●.ok||bit<●.next&&●.next<=8×λ(data)&&1<=λ(●.value)&&λ(●.value)<=256
+{
+ groups←bzBits(data,bit,16)
+ △ groups<=0{→ bzNoSection()}
+ pos←bit+16
+ text←""
+ ტ ი,ignored ε ↑(16)
+  ¶ bit+16<=pos&&pos<=λ(data)×8&&λ(text)<=16×ი{
+  △ (groups&(32768>>ი))!=0{
+   flags←bzBits(data,pos,16)
+   △ flags<0{→ bzNoSection()}
+   pos←pos+16
+   ტ j,unused ε ↑(16) ¶ λ(text)<=16×ი+j{
+    △ (flags&(32768>>j))!=0{text←text+ბ(ი×16+j)}
+   }
+  }
+ }
+ △ λ(text)==0{→ bzNoSection()}
+ BzSection(■,pos,text)
+}
+
+// Unary selector ranks refer to a move-to-front list of Huffman trees.
+○ bzSelectors(data ß,bit,groups,n)BzSection
+ † 0<=bit&&bit<=8×λ(data)&&2<=groups&&groups<=6&&1<=n&&n<=18002
+ § ¬●.ok||bit<●.next&&●.next<=8×λ(data)&&λ(●.value)==n
+{
+ order←"\x00\x01\x02\x03\x04\x05"[0:groups]
+ parts←║(ß)
+ pos←bit
+ ტ λ(parts)<n
+  ¶ λ(parts)<=n&&λ(order)==groups&&bit+λ(parts)<=pos&&pos<=8×λ(data)
+  ▼ n-λ(parts){
+  rank←0
+  ტ rank<groups&&bzBits(data,pos,1)==1
+   ¶ 0<=rank&&rank<=groups&&bit+λ(parts)<=pos&&pos<=8×λ(data)
+   ▼ groups-rank{
+   rank←rank+1
+   pos←pos+1
+  }
+  △ rank>=groups||pos>=8×λ(data){→ bzNoSection()}
+  pos←pos+1
+  order←bzMoveFront(order,rank)
+  parts←Ψ(parts,order[0:1])
+ }
+ bytes←ჯ(parts,"")
+ △ λ(bytes)!=n{→ bzNoSection()}
+ BzSection(■,pos,bytes)
+}
+
+○ bzBook(data ß,bit,size)BzCodes
+ † 0<=bit&&bit<=8×λ(data)&&3<=size&&size<=258
+ § ¬●.ok||bit<●.next&&●.next<=8×λ(data)&&codecTreeShape(●.tree,20)
+{
+ width←bzBits(data,bit,5)
+ △ width<1||width>20{→ bzNoCodes()}
+ pos←bit+5
+ lengths←║(ი)
+ ტ λ(lengths)<size&&pos<8×λ(data)
+  ¶ λ(lengths)<=size&&bit+5<=pos&&pos<=8×λ(data)&&1<=width&&width<=20
+  ▼ 8×λ(data)-pos{
+  adjust←bzBits(data,pos,1)
+  △ adjust<0{→ bzNoCodes()}
+  pos←pos+1
+  △ adjust==0{lengths←Ψ(lengths,width)}
+  ▽{
+   direction←bzBits(data,pos,1)
+   △ direction<0{→ bzNoCodes()}
+   pos←pos+1
+   width←direction==0?width+1:width-1
+   △ width<1||width>20{→ bzNoCodes()}
+  }
+ }
+ △ λ(lengths)!=size{→ bzNoCodes()}
+ tree←codecTree(lengths,□,□,20)
+ △ ¬tree.ok{→ bzNoCodes()}
+ BzCodes(■,pos,tree)
+}
+
+○ bzTables(data ß,bit)BzTables
+ † 0<=bit&&bit<=8×λ(data)
+ § ¬●.ok||bzShape(●)&&bit<●.next&&●.next<=8×λ(data)
+{
+ letters←bzAlphabet(data,bit)
+ △ ¬letters.ok{→ bzNoTables()}
+ groups←bzBits(data,letters.next,3)
+ count←bzBits(data,letters.next+3,15)
+ △ groups<2||groups>6||count<1||count>18002{→ bzNoTables()}
+ choice←bzSelectors(data,letters.next+18,groups,count)
+ △ ¬choice.ok{→ bzNoTables()}
+ books←║(DzTree)
+ pos←choice.next
+ ტ λ(books)<groups ¶ λ(books)<=groups&&bit<pos&&pos<=8×λ(data) ▼ groups-λ(books){
+  book←bzBook(data,pos,λ(letters.value)+2)
+  △ ¬book.ok{→ bzNoTables()}
+  books←Ψ(books,book.tree)
+  pos←book.next
+ }
+ BzTables(■,pos,letters.value,choice.value,books)
+}
+
+○ bzCodeWord(sym,width)
+ † 0<=sym&&sym<=257&&1<=width&&width<=20
+ § ●>=0&&●/32==sym&&●%32==width
+{sym×32+width}
+
+// At least the trailer follows the last symbol, so the bounded lookahead
+// never needs synthetic padding. Return symbol*32 plus the code width.
+○ bzSymbol(data ß,bit,tree DzTree)
+ † 0<=bit&&bit<=8×λ(data)
+ § ●== -1||0<=●&&●/32<=257&&1<=●%32&&●%32<=20&&bit+●%32<=8×λ(data)
+{
+ △ ¬codecTreeShape(tree,20){→ -1}
+ raw←bzBits(data,bit,20)
+ △ raw<0{→ -1}
+ width←1
+ ტ width<=tree.maximum ¶ 1<=width&&width<=21 ▼ 21-width{
+  code←raw>>(20-width)
+  d←code-tree.first[width]
+  △ 0<=d&&d<tree.count[width]{
+   index←tree.offset[width]+d
+   △ index<0||index>=λ(tree.symbols){→ -1}
+   sym←tree.symbols[index]
+   △ sym<0||sym>257{→ -1}
+   → bzCodeWord(sym,width)
+  }
+  width←width+1
+ }
+ -1
+}
+
+Ж bzTableBoundary{
+ ✔ bzBits("\x80\x7f",0,1)==1&&bzBits("\x80\x7f",1,8)==0
+ ✔ bzBits("\x01\x02\x03",4,12)==258
+ ✔ bzBits("",0,0)==0&&bzBits("",0,1)== -1&&bzBits("abc",0,49)== -1
+ ✔ bzBits("1AY&SY",0,48)==0x314159265359
+ ✔ bzMoveFront("abcdef",3)=="dabcef"
+ ✔ ¬bzBook("\x00",0,3).ok&&¬bzBook("\xff",0,3).ok
+ ✔ ¬bzSelectors("\xff",0,2,1).ok
+ ✔ bzSelectors("\x80",0,2,3).value=="\x01\x01\x01"
+}

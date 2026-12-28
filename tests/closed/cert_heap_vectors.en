@@ -1,0 +1,123 @@
+// Decode the ABI entries independently, including the complete append
+// and byte-copy loops. The validator must observe both allocation paths.
+Ж tcVectorHeapProof{
+ arch←"linux-amd64"
+ table←waTable(arch)
+ labels←║(AsmSymbol)
+ offsets←║(ი)
+ code←║(Instruction)
+ ტ key ε [7,14,30,39,47,49,57,59]{
+  labels←Ψlabels AsmSymbol(key,λcode)
+  offsets←Ψoffsetsλcode
+  p←waLookup(table,key)
+  ✔ p>0
+  ტ p<λtable&&table[p]!=126 ¶ 0<=p&&p<=λtable ▼λtable-p{
+   h←waDigit(table[p])×4096+waDigit(table[p+1])×64+waDigit(table[p+2])
+   num←waSigned(table,p+3)
+   ✔ num.end>p
+   code←Ψcode Instruction(h/4096,(h/256)%16,(h/16)%16,h%16,num.value)
+   p←num.end
+  }
+ }
+ ტ j,expected ε [23,32,20,56,27,17,12]{
+  ✔ offsets[j+1]-offsets[j]==expected
+ }
+ traffic←hvStorage(code,labels,offsets)
+ ✔ traffic.error==""&&hrGood(traffic)&&λtraffic.faults>0
+ request←hrProof(arch,code,labels,offsets)
+ ✔ request.ok&&φrequest.data"(define-fun heap_storage_bad () Bool (or ">=0
+ ტ term ε ["heap_width","heap_room_ok","heap_append_ok","heap_copy_ok"]{
+  ✔φrequest.data term>0
+ }
+ // The complete descriptor table requires alloc, copy, newV and view.
+ ტ j ε [0,1,2,6]{
+  missing←Δoffsets j-1
+  why←hvStorage(code,labels,missing).error
+  ✔ why!=""
+  △ j==0{✔აwhy"missing descriptor allocator"}
+  △ j==1||j==2{✔აwhy"missing vector storage dependency"}
+  △ j==6{✔აwhy"missing vector view dependency"}
+ }
+ mismatch←Δoffsets 0-1
+ ✔აhrProof(arch,code,labels,mismatch).error"missing descriptor allocator"
+}
+
+Ж tcHeapStorageRejections{
+ ops←║(Instruction)
+ ტ k ε [-1,0]{
+  ✔აhvNew(ops,k).error"missing owner construction"
+  ✔აhvView(ops,k).error"missing view construction"
+  ✔აhvReplace(ops,k).error"missing vector update"
+  ✔აhvSlice(ops,k).error"missing vector slice"
+  ✔აhvCopy(ops,k).error"missing byte transfer"
+  ✔აhvAppend(ops,k).error"missing append"
+ }
+ fake←Я[cbSymbol(0);60]
+ ✔აhvNew(fake,0).error"invalid owner edge"
+ ✔აhvView(fake,0).error"invalid view edge"
+ ✔აhvReplace(fake,0).error"invalid vector update edge"
+ ✔აhvSlice(fake,0).error"invalid vector slice edge"
+ ✔აhvCopy(fake,0).error"invalid byte transfer edge"
+ ✔აhvAppend(fake,0).error"invalid append edge"
+ ტ key ε [30,39,47,49,57]{
+  bad←hvStorage(fake,Ψ║(AsmSymbol)AsmSymbol(key,0),frontOne(0))
+  ✔ bad.error!=""
+ }
+ plain←hrStart(0)
+ oops←hrFault(plain,"damaged")
+ ✔ hvMerge(oops,plain).error==oops.error&&hvMerge(plain,oops).error==oops.error
+ ✔ hvMerge(plain,plain).error!=""
+ full←plain
+ full.faults←ძ1024║(ი)║(ß)"false"
+ ✔λhvMerge(plain,full).faults==1024&&hvMerge(full,full).error!=""
+ invalid←plain
+ invalid.words←║(ß)
+ ✔ hvMerge(invalid,full).error!=""&&hvMerge(full,invalid).error!=""
+ ✔ hvOctet(ops,oops).error==oops.error
+ ✔აhvOctet(ops,plain).error"expected copy byte read"
+ ✔აhvOctet(fake,plain).error"expected copy byte read"
+ live←hrLive(plain,"heap_to","heap_from","heap_remaining","heap_origin","","","","")
+ readByte←Instruction(11,4,1,0,0)
+ writeByte←Instruction(15,4,0,0,0)
+ reads←Ψops readByte
+ ✔აhvOctet(reads,live).error"expected copy byte write"
+ ✔აhvOctet(Ψreads cbConst(1,0),live).error"expected copy byte write"
+ copied←hvOctet(Ψreads writeByte,live)
+ ✔ copied.error==""&&copied.pc==2&&λcopied.faults==3
+}
+
+Ж tcHeapVectorTransitions{
+ table←waTable("linux-arm64")
+ ტ key ε [30,39,47,49,57,14]{
+  ops←║(Instruction)
+  pos←waLookup(table,key)
+  ✔ pos>0
+  ტ pos<λtable&&table[pos]!=126 ¶ 0<=pos&&pos<=λtable ▼λtable-pos{
+   h←waDigit(table[pos])×4096+waDigit(table[pos+1])×64+waDigit(table[pos+2])
+   arg←waSigned(table,pos+3)
+   ✔ arg.end>pos
+   ops←Ψops Instruction(h/4096,(h/256)%16,(h/16)%16,h%16,arg.value)
+   pos←arg.end
+  }
+  n←λops
+  △ key==14{✔ cqCopyCode(ops,0)&&¬cqCopyCode(ops[0:n-1],0)}
+  △ key==39{✔ cqAppendCode(ops,0)&&¬cqAppendCode(ops[0:n-1],0)}
+  ტ j ε [-1,1,n-2]{
+   trial←ops
+   △ j>=0{trial←Δops j cbConst(1,0)}
+   result1←key==30?hvNew(trial,0):key==39?hvAppend(trial,0):key==47?hvReplace(trial,0):
+    key==49?hvSlice(trial,0):key==57?hvView(trial,0):hvCopy(trial,0)
+   ✔ hrGood(result1)&&(result1.error=="")==(j<0)
+   △ j<0{✔ result1.pc==n&&λresult1.faults>0}
+  }
+ }
+}
+
+Ж tcBareVectorAllocation{
+ // No caller-owned register survives in this minimal allocation check.
+ state←hrLive(hrStart(0),"size","","","","","","","")
+ code←Ψ║(Instruction)ctRuntimeCall(7)
+ z←hvAlloc(code,state,"size","","","")
+ ✔ z.error==""&&z.pc==1&&hrRead(z,0)=="heap_fresh"
+ ✔λz.faults>0&&hvAlloc(║(Instruction),state,"size","","","").error!=""
+}

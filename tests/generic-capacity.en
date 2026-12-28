@@ -1,0 +1,50 @@
+// Generate boundary programs once. Verify both inclusive limits and
+// fail-closed behavior one definition or one specialization past them.
+☆ expandedSlot(j)ß{
+ "generic[T] Box"+ς(j)+"{item T}\n"+
+ "spec intBox"+ς(j)+"(n)Box"+ς(j)+"::[i]{Box"+ς(j)+"::[i](n)}\n"+
+ "spec textBox"+ς(j)+"(wordß)Box"+ς(j)+"::[s]{Box"+ς(j)+"::[s](word)}\n"
+}
+☆ enumSlot(j)ß{"enum Choice"+ς(j)+"{Alpha"+ς(j)+";Beta"+ς(j)+"}\n"}
+
+limitsProgram(enumMode β)ß § λ(●)<1048576{
+ lines←║(ß)
+ ტ j,k ε ↑(256) ¶ λ(lines)==j{lines←Ψ(lines,enumMode?enumSlot(k):expandedSlot(k))}
+ entry←enumMode?"►()§●==0{★isAlpha255(Alpha255())}":
+  "►()§●==0{★intBox255(42).item;★textBox255(\"ok\").item}"
+ joined←ჯ(lines,"")
+ △ λ(joined)==0||λ(joined)>1048000||λ(entry)>=256{→ ""}
+ joined+entry+"\n"
+}
+
+limitsCase(cc ß,dir ß,enumMode β)β
+ † 1<=λ(dir)&&λ(dir)<=2048
+ § ¬●||λ(cc)>0
+{
+ △ λ(cc)==0{→ □}
+ file←dir+"/capacity.en"
+ dest←dir+"/capacity"
+ body←limitsProgram(enumMode)
+ △ λ(body)==0||¬ს(file,body,384).ok{→ □}
+ args←Ψ(Ψ(Ψ(Ψ(Ψ(Ψ(║(ß),"build"),file),"--keep-all"),"--require-equivalence"),"-o"),dest)
+ △ ¬ც(cc,args).ok{→ □}
+ artifact←რ(dest)
+ △ ¬artifact.ok||λ(artifact.data)==0{→ □}
+ output←ც(dest,║(ß))
+ △ ¬output.ok||output.data!=(enumMode?"true\n":"42\nok\n"){→ □}
+ extra←enumMode?enumSlot(256):"Γ[T] Box256{item T}\n"
+ ტ change ε [extra,"☆ oneMore(xβ)Box0::[β]{Box0::[β](x)}\n"]{
+  △ λ(change)>512||¬ს(file,body+change,384).ok||ც(cc,args).ok{→ □}
+  retained←რ(dest)
+  △ ¬retained.ok||retained.data!=artifact.data{→ □}
+  △ enumMode{→ ■}
+ }
+ ■
+}
+►() § ●==0||●==1{
+ dir←გ(2)
+ △ λ(dir)<1||λ(dir)>2048{→ 1}
+ △ ¬limitsCase(გ(1),dir,□){★("generic boundary");→ 1}
+ △ ¬limitsCase(გ(1),dir,■){★("enum boundary");→ 1}
+ ★("ok 256 definitions, 512 specializations, 256 enums and three refusals")
+}

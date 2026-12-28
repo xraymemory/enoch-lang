@@ -1,0 +1,681 @@
+Ђ "std/py/utf8"
+
+// A JSON value preserves the exact bytes of the selected token or container.
+// Offsets address the caller's byte string and stop is exclusive.
+JSONValue{ok β,kind ß,raw ß,start,stop}
+JSONCursor{ok β,kind ß,stop}
+JSONString{ok β,text ß,stop}
+JSONMember{key ß,value JSONValue}
+JSONOutput{ok β,text ß}
+
+☆ jsonWhitespace(c)β{c==32||c==9||c==13||c==10}
+☆ jsonDigit(c)β{48<=c&&c<=57}
+☆ jsonIsKind(kind ß)β{
+ kind=="null"||kind=="boolean"||kind=="number"||
+ kind=="string"||kind=="array"||kind=="object"
+}
+
+jsonSkip(raw ß,start)
+ † 0<=start&&start<=λ(raw)
+ § start<=●&&●<=λ(raw)
+ § ∀(j,start,●,jsonWhitespace(raw[j]))
+ § ●==λ(raw)||¬jsonWhitespace(raw[●])
+{
+ k←start
+ ტ k<λ(raw)&&jsonWhitespace(raw[k])
+ ¶ start<=k&&k<=λ(raw)
+ ¶ ∀(j,start,k,jsonWhitespace(raw[j]))
+ ▼ λ(raw)-k{k←k+1}
+ k
+}
+
+jsonDigits(raw ß,start)
+ † 0<=start&&start<=λ(raw)
+ § start<=●&&●<=λ(raw)
+ § ∀(j,start,●,jsonDigit(raw[j]))
+ § ●==λ(raw)||¬jsonDigit(raw[●])
+{
+ k←start
+ ტ k<λ(raw)&&jsonDigit(raw[k])
+ ¶ start<=k&&k<=λ(raw)
+ ¶ ∀(j,start,k,jsonDigit(raw[j]))
+ ▼ λ(raw)-k{k←k+1}
+ k
+}
+
+// JSON numbers are kept lexically, so large integers and exponents stay exact.
+jsonNumber(raw ß,start)JSONCursor
+ † 0<=start&&start<=λ(raw)
+ § start<=●.stop&&●.stop<=λ(raw)
+ § ¬●.ok||●.kind=="number"&&●.stop>start&&(raw[start]==45||jsonDigit(raw[start]))
+{
+ n←λ(raw)
+ k←start
+ △ k<n&&raw[k]==45{k←k+1}
+ △ k==n||¬jsonDigit(raw[k]){→ JSONCursor(□,"number",k)}
+ △ raw[k]==48{k←k+1}▽{k←jsonDigits(raw,k)}
+ △ k<n&&raw[k]==46{
+  k←k+1
+  △ k==n||¬jsonDigit(raw[k]){→ JSONCursor(□,"number",k)}
+  k←jsonDigits(raw,k)
+ }
+ △ k<n&&(raw[k]==69||raw[k]==101){
+  k←k+1
+  △ k<n&&(raw[k]==43||raw[k]==45){k←k+1}
+  △ k==n||¬jsonDigit(raw[k]){→ JSONCursor(□,"number",k)}
+  k←jsonDigits(raw,k)
+ }
+ JSONCursor(■,"number",k)
+}
+
+☆ jsonNibble(c){
+ jsonDigit(c)?c-48:65<=c&&c<=70?c-55:97<=c&&c<=102?c-87:-1
+}
+
+☆ jsonQuad(a,β,c,d){
+ a<0||β<0||c<0||d<0?-1:4096×a+256×β+16×c+d
+}
+
+jsonHex4(raw ß,k)
+ † 0<=k&&k<=λ(raw)-4
+ § -1<=●&&●<65536
+ § ●==jsonQuad(jsonNibble(raw[k]),jsonNibble(raw[k+1]),jsonNibble(raw[k+2]),jsonNibble(raw[k+3]))
+{
+ a←jsonNibble(raw[k])
+ β←jsonNibble(raw[k+1])
+ c←jsonNibble(raw[k+2])
+ d←jsonNibble(raw[k+3])
+ jsonQuad(a,β,c,d)
+}
+
+☆ jsonUnescape(c){
+ c==34||c==47||c==92?c:c==98?8:c==102?12:c==110?10:c==114?13:c==116?9:-1
+}
+
+jsonEscapeAt(raw ß,start)JSONString
+ † 0<=start&&start<λ(raw)&&raw[start]==92
+ § start<=●.stop&&●.stop<=λ(raw)
+ § ●.ok?●.stop>=start+2&&1<=λ(●.text)&&λ(●.text)<=4&&λ(●.text)<=●.stop-start:●.text==""
+ § ¬●.ok||raw[start+1]==117||●.stop==start+2&&λ(●.text)==1&&●.text[0]==jsonUnescape(raw[start+1])
+{
+ n←λ(raw)
+ △ start+1==n{→ JSONString(□,"",n)}
+ c←raw[start+1]
+ △ c!=117{
+  code←jsonUnescape(c)
+  △ code<0{→ JSONString(□,"",start+1)}
+  → JSONString(■,ბ(code),start+2)
+ }
+ △ start+6>n{→ JSONString(□,"",n)}
+ high←jsonHex4(raw,start+2)
+ △ high<0{→ JSONString(□,"",start+2)}
+ △ 55296<=high&&high<=56319&&start+12<=n&&raw[start+6]==92&&raw[start+7]==117{
+  low←jsonHex4(raw,start+8)
+  △ 56320<=low&&low<=57343{
+   rune←65536+(high-55296)×1024+low-56320
+   → JSONString(■,utf8EncodeRune(rune),start+12)
+  }
+ }
+ JSONString(■,utf8EncodeRune(high),start+6)
+}
+
+// A scan returns the position just after the closing quote. On failure
+// -(offset+1) preserves the diagnostic byte, including position zero.
+// Scanning keys and skipped values never builds decoded strings.
+jsonStringEnd(raw ß,start)
+ † 0<=start&&start<=λ(raw)
+ § ●<0?-●-1>=start&&-●-1<=λ(raw):
+  ●>=start+2&&●<=λ(raw)&&raw[start]==34&&raw[●-1]==34
+ § ●!=0
+{
+ n←λ(raw)
+ △ start==n||raw[start]!=34{→ -start-1}
+ ი←start+1
+ ტ ი<n ¶ start<ი&&ი<=n ▼ n-ი{
+  c←raw[ი]
+  △ c==34{→ ი+1}
+  △ c<32{→ -ი-1}
+  △ c!=92{ი←ი+1}
+  ▽{
+   △ ი+1==n{→ -n-1}
+   next←raw[ი+1]
+   △ next==117{
+    △ ი+6>n{→ -n-1}
+    △ jsonHex4(raw,ი+2)<0{→ -ი-3}
+    ი←ი+6
+   }▽{
+    △ jsonUnescape(next)<0{→ -ი-2}
+    ი←ი+2
+   }
+  }
+ }
+ -n-1
+}
+
+// Decode at most 512 escapes at once so even a long run of escaped
+// control characters can release its scratch buffers as it progresses.
+jsonDecodeBlock(raw ß,lo,hi)JSONString
+ † 0<=lo&&lo<hi&&hi<=λ(raw)&&hi-lo<=16777216
+ § lo<=●.stop&&●.stop<=hi
+ § ●.ok?●.stop>lo&&λ(●.text)<=●.stop-lo:●.text==""
+{
+ parts←║(ß)
+ anchor←lo
+ ი←lo
+ size←0
+ ტ ი<hi&&λ(parts)<512
+  ¶ lo<=anchor&&anchor<=ი&&ი<=hi&&0<=size&&size<=anchor-lo&&λ(parts)<=512&&λ(parts)<=anchor-lo
+  ▼ hi-ი{
+  △ raw[ი]==92{
+   r←jsonEscapeAt(raw,ი)
+   △ ¬r.ok||r.stop>hi{→ JSONString(□,"",ი)}
+   parts←Ψ(parts,raw[anchor:ი]+r.text)
+   size←size+ი-anchor+λ(r.text)
+   anchor←r.stop
+   ი←r.stop
+  }▽{ი←ი+1}
+ }
+ △ λ(parts)==0{→ JSONString(■,raw[lo:ი],ი)}
+ data←ჯ(Ψ(parts,raw[anchor:ი]),"")
+ △ λ(data)!=size+ი-anchor{→ JSONString(□,"",ი)}
+ JSONString(■,data,ი)
+}
+
+jsonString(raw ß,start)JSONString
+ † λ(raw)<=16777216&&0<=start&&start<=λ(raw)
+ § start<=●.stop&&●.stop<=λ(raw)
+ § ●.ok?●.stop>=start+2&&raw[start]==34&&raw[●.stop-1]==34&&λ(●.text)<=●.stop-start-2:●.text==""
+{
+ end←jsonStringEnd(raw,start)
+ △ end<0{→ JSONString(□,"",-end-1)}
+ k←start+1
+ hi←end-1
+ △ φ(raw[k:hi],"\\")<0{→ JSONString(■,raw[k:hi],end)}
+ parts←║(ß)
+ size←0
+ ტ k<hi
+ ¶ start<k&&k<=hi&&λ(parts)<=k-start-1&&0<=size&&size<=k-start-1
+ ▼ hi-k{
+  item←¤(jsonDecodeBlock(raw,k,hi))
+  △ ¬item.ok{→ JSONString(□,"",item.stop)}
+  size←size+λ(item.text)
+  parts←Ψ(parts,item.text)
+  k←item.stop
+ }
+ out←ჯ(parts,"")
+ △ λ(out)!=size{→ JSONString(□,"",hi)}
+ JSONString(■,out,end)
+}
+
+// Recursive descent with an explicit container budget. Calls descend only
+// after the opening delimiter and every loop consumes a complete member.
+jsonScan(raw ß,start,depth)JSONCursor
+ † λ(raw)<=16777216&&0<=start&&start<=λ(raw)&&0<=depth&&depth<=128
+ § start<=●.stop&&●.stop<=λ(raw)
+ § ¬●.ok||●.stop>start&&jsonIsKind(●.kind)
+ § ¬●.ok||●.kind!="array"||raw[start]==91&&raw[●.stop-1]==93
+ § ¬●.ok||●.kind!="object"||raw[start]==123&&raw[●.stop-1]==125
+ § ¬●.ok||●.kind!="string"||raw[start]==34&&raw[●.stop-1]==34
+ ▼ 128-depth
+{
+ n←λ(raw)
+ △ start==n{→ JSONCursor(□,"end",n)}
+ c←raw[start]
+ △ c==34{
+  stop←jsonStringEnd(raw,start)
+  → JSONCursor(stop>0,"string",stop>0?stop:-stop-1)
+ }
+ △ c==45||jsonDigit(c){→ jsonNumber(raw,start)}
+ △ c==110&&ა(raw[start:n],"null"){→ JSONCursor(■,"null",start+4)}
+ △ c==116&&ა(raw[start:n],"true"){→ JSONCursor(■,"boolean",start+4)}
+ △ c==102&&ა(raw[start:n],"false"){→ JSONCursor(■,"boolean",start+5)}
+ △ c!=91&&c!=123{→ JSONCursor(□,"value",start)}
+ △ depth==128{→ JSONCursor(□,"depth",start)}
+ object←c==123
+ kind←object?"object":"array"
+ close←object?125:93
+ ი←jsonSkip(raw,start+1)
+ △ ი<n&&raw[ი]==close{→ JSONCursor(■,kind,ი+1)}
+ ტ ი<n ¶ start<ი&&ი<=n ▼ n-ი{
+  △ object{
+   key←jsonStringEnd(raw,ი)
+   △ key<0{→ JSONCursor(□,"key",-key-1)}
+   ი←jsonSkip(raw,key)
+   △ ი==n||raw[ი]!=58{→ JSONCursor(□,"colon",ი)}
+   ი←jsonSkip(raw,ი+1)
+  }
+  item←jsonScan(raw,ი,depth+1)
+  △ ¬item.ok{→ item}
+  ი←jsonSkip(raw,item.stop)
+  △ ი==n{→ JSONCursor(□,"end",n)}
+  △ raw[ი]==close{→ JSONCursor(■,kind,ი+1)}
+  △ raw[ი]!=44{→ JSONCursor(□,"comma",ი)}
+  ი←jsonSkip(raw,ი+1)
+ }
+ JSONCursor(□,"end",n)
+}
+
+jsonRawDecode(raw ß,start)JSONValue
+ † λ(raw)<=16777216&&0<=start&&start<=λ(raw)
+ § ●.start==start&&start<=●.stop&&●.stop<=λ(raw)
+ § ●.ok?●.stop>start&&jsonIsKind(●.kind)&&●.raw==raw[start:●.stop]&&λ(●.raw)==●.stop-start:●.raw==""
+{
+ tok←jsonScan(raw,start,0)
+ JSONValue(tok.ok,tok.kind,tok.ok?raw[start:tok.stop]:"",start,tok.stop)
+}
+
+jsonLoads(raw ß)JSONValue
+ † λ(raw)<=16777216
+ § 0<=●.start&&●.start<=●.stop&&●.stop<=λ(raw)
+ § ●.ok?jsonIsKind(●.kind)&&●.stop>●.start&&●.raw==raw[●.start:●.stop]&&λ(●.raw)==●.stop-●.start:●.raw==""
+ § ¬●.ok||∀(j,0,●.start,jsonWhitespace(raw[j]))&&∀(j,●.stop,λ(raw),jsonWhitespace(raw[j]))
+{
+ △ ¬utf8Valid(raw){→ JSONValue(□,"utf8","",0,0)}
+ start←jsonSkip(raw,0)
+ value←jsonRawDecode(raw,start)
+ △ ¬value.ok{→ value}
+ end←jsonSkip(raw,value.stop)
+ △ end!=λ(raw){→ JSONValue(□,"trailing","",start,end)}
+ value
+}
+
+goJSONValid(raw ß)β
+ † λ(raw)<=16777216
+ § ¬●||λ(raw)>0
+{
+ start←jsonSkip(raw,0)
+ tok←jsonScan(raw,start,0)
+ tok.ok&&jsonSkip(raw,tok.stop)==λ(raw)
+}
+
+Ж jsonReading{
+ doc←" \t{\"a\":[true,false,null,1234567890123456789012,-2.3e-4],\"b\":{\"x\":\"猫\"}} \n"
+ parsed←jsonLoads(doc)
+ ✔ parsed.ok&&parsed.kind=="object"&&parsed.start==2
+ ✔ jsonLoads("[[]]").ok
+ ✔ jsonRawDecode(" 123x",1).raw=="123"
+ ✔ jsonLoads("\"text\"").kind=="string"
+ ✔ jsonString("\"a\\tb\\u732b\\ud83d\\udc08\"",0).text=="a\tb猫🐈"
+ ✔ jsonString("\"\\uD800\"",0).text=="�"
+ ✔ ¬jsonLoads("[1,]").ok
+ ✔ ¬jsonLoads("{\"x\" 1}").ok
+ ✔ ¬jsonLoads("{1:2}").ok
+ ✔ ¬jsonLoads("true false").ok
+ ✔ ¬jsonLoads("01").ok&&¬jsonLoads("-1e+").ok
+ ✔ ¬jsonLoads("\"\n\"").ok&&¬jsonLoads("\"\\q\"").ok
+ ✔ ¬jsonLoads("\"\xff\"").ok
+ ✔ ¬goJSONValid("NaN")&&¬goJSONValid("[")
+ ✔ goJSONValid(" { } ")
+}
+
+// Traverse validated containers without allocating a tree. Object members
+// retain their input order and duplicates. jsonGet selects the final occurrence.
+☆ jsonSpan(raw ß,v JSONValue)β{
+ 0<=v.start&&v.start<v.stop&&v.stop<=λ(raw)&&v.ok&&jsonIsKind(v.kind)&&
+ v.raw==raw[v.start:v.stop]&&λ(v.raw)==v.stop-v.start
+}
+
+Ξ jsonElements(raw ß)JSONValue
+ † λ(raw)<=16777216
+ § jsonSpan(raw,●)
+{
+ doc←jsonLoads(raw)
+ △ ¬doc.ok||doc.kind!="array"{→}
+ ი←jsonSkip(raw,doc.start+1)
+ ტ ი<doc.stop-1 ¶ 0<=ი&&ი<=λ(raw) ▼ λ(raw)-ი{
+  v←jsonRawDecode(raw,ი)
+  △ ¬v.ok{→}
+  ↓ v
+  k←jsonSkip(raw,v.stop)
+  △ k>=doc.stop-1{→}
+  ი←jsonSkip(raw,k+1)
+ }
+}
+
+Ξ jsonMembers(raw ß)JSONMember
+ † λ(raw)<=16777216
+ § jsonSpan(raw,●.value)&&λ(●.key)<=λ(raw)
+{
+ doc←jsonLoads(raw)
+ △ ¬doc.ok||doc.kind!="object"{→}
+ ი←jsonSkip(raw,doc.start+1)
+ ტ ი<doc.stop-1 ¶ 0<=ი&&ი<=λ(raw) ▼ λ(raw)-ი{
+  key←jsonString(raw,ი)
+  △ ¬key.ok{→}
+  colon←jsonSkip(raw,key.stop)
+  △ colon>=doc.stop-1{→}
+  v←jsonRawDecode(raw,jsonSkip(raw,colon+1))
+  △ ¬v.ok{→}
+  ↓ JSONMember(key.text,v)
+  k←jsonSkip(raw,v.stop)
+  △ k>=doc.stop-1{→}
+  ი←jsonSkip(raw,k+1)
+ }
+}
+
+// Select by byte offset. Building a generator frame for every skipped
+// value retains too much state on a large array. Validate the complete
+// document before selecting so trailing errors cannot hide behind a hit.
+jsonPosition(raw ß,key ß,index,object β)
+ † λ(raw)<=16777216
+ § -1<=●&&●<λ(raw)
+ § ●<0||object||index>=0
+{
+ △ ¬object&&index<0{→ -1}
+ doc←jsonLoads(raw)
+ △ ¬doc.ok||doc.kind!=(object?"object":"array"){→ -1}
+ ი←jsonSkip(raw,doc.start+1)
+ found← -1
+ count←0
+ ტ ი<doc.stop-1
+  ¶ 0<=ი&&ი<=λ(raw)&&-1<=found&&found<λ(raw)&&0<=count&&count<=ი
+  ▼ λ(raw)-ი{
+  here←ი
+  △ object{
+   name←jsonString(raw,ი)
+   △ ¬name.ok{→ -1}
+   colon←jsonSkip(raw,name.stop)
+   △ colon>=doc.stop-1{→ -1}
+   here←jsonSkip(raw,colon+1)
+   △ here>=λ(raw){→ -1}
+   △ name.text==key{found←here}
+  }▽ △ count==index{→ ი}
+  item←jsonScan(raw,here,0)
+  △ ¬item.ok{→ -1}
+  k←jsonSkip(raw,item.stop)
+  △ k>=doc.stop-1{→ found}
+  ი←jsonSkip(raw,k+1)
+  count←count+1
+ }
+ found
+}
+
+jsonGet(raw ß,key ß)JSONValue
+ † λ(raw)<=16777216
+ § ●.ok?jsonSpan(raw,●):●.kind=="missing"
+{
+ ი←jsonPosition(raw,key,0,■)
+ △ ი>=0{
+  item←jsonRawDecode(raw,ი)
+  △ item.ok{→ item}
+ }
+ JSONValue(□,"missing","",0,0)
+}
+
+jsonAt(raw ß,index)JSONValue
+ † λ(raw)<=16777216
+ § ●.ok?index>=0&&jsonSpan(raw,●):●.kind=="missing"
+{
+ ი←jsonPosition(raw,"",index,□)
+ △ ი>=0{
+  item←jsonRawDecode(raw,ი)
+  △ item.ok{→ item}
+ }
+ JSONValue(□,"missing","",0,0)
+}
+
+Ж jsonSelections{
+ raw←" \t{\"a\":0,\"\\u0061\":1,\"b\":[{},3]} "
+ ✔ jsonAsInt(jsonGet(raw,"a"),-1)==1
+ ✔ jsonAt(jsonGet(raw,"b").raw,0).kind=="object"
+ ✔ ¬jsonAt("[true,false,]",0).ok&&¬jsonGet("{\"a\":1,\"b\":}","a").ok
+ ✔ ¬jsonAt("[0]",1).ok&&¬jsonAt("[0]",-1).ok&&¬jsonAt("{}",0).ok
+ ✔ ¬jsonGet("[]","x").ok&&¬jsonGet("{\"\":\"z\"}","x").ok
+ ✔ jsonStringEnd("\"\"",0)==2&&jsonStringEnd("",0)== -1
+ ✔ jsonStringEnd("\"x\\u01ab\"",0)==9&&jsonStringEnd("\"\\q\"",0)<0
+ ✔ jsonStringEnd("\"\\u00z0\"",0)<0&&jsonStringEnd("\"\\u0",0)<0
+ ✔ jsonStringEnd("\"\x03\"",0)<0&&jsonStringEnd("\"a\\",0)<0
+}
+
+jsonAsInt(value JSONValue,fallback)
+ § ●==(value.ok&&value.kind=="number"?№(value.raw,fallback):fallback)
+{value.ok&&value.kind=="number"?№(value.raw,fallback):fallback}
+
+jsonAsBool(value JSONValue,fallback β)β
+ § ●==(value.ok&&value.kind=="boolean"?value.raw=="true":fallback)
+{value.ok&&value.kind=="boolean"?value.raw=="true":fallback}
+
+jsonAsString(value JSONValue,fallback ß)ß
+ † λ(value.raw)<=16777216
+ § ●==fallback||value.ok&&value.kind=="string"&&λ(●)<=λ(value.raw)
+{
+ △ ¬value.ok||value.kind!="string"{→ fallback}
+ v←jsonString(value.raw,0)
+ v.ok&&v.stop==λ(value.raw)?v.text:fallback
+}
+
+☆ jsonHexDigit(d){d<10?48+d:87+d}
+
+jsonHexEscape(code)ß
+ † 0<=code&&code<=65535
+ § λ(●)==6
+ § ●=="\\u"+ბ(jsonHexDigit(code/4096))+ბ(jsonHexDigit(code/256%16))+ბ(jsonHexDigit(code/16%16))+ბ(jsonHexDigit(code%16))
+{
+ "\\u"+ბ(jsonHexDigit(code/4096))+ბ(jsonHexDigit(code/256%16))+ბ(jsonHexDigit(code/16%16))+ბ(jsonHexDigit(code%16))
+}
+
+// The html switch follows Go's HTML-sensitive escaping rules.
+jsonEscapeRune(code,ascii β,html β)ß
+ † utf8Scalar(code)
+ § 1<=λ(●)&&λ(●)<=12
+ § code!=34||●=="\\\""
+ § code!=92||●=="\\\\"
+ § ¬ascii||code<65536||λ(●)==12
+{
+ △ code==34{→ "\\\""}
+ △ code==92{→ "\\\\"}
+ △ code==8{→ "\\b"}
+ △ code==9{→ "\\t"}
+ △ code==10{→ "\\n"}
+ △ code==12{→ "\\f"}
+ △ code==13{→ "\\r"}
+ △ code<32||html&&(code==38||code==60||code==62||code==8232||code==8233){
+  → jsonHexEscape(code)
+ }
+ △ ascii&&code>=127{
+  △ code<65536{→ jsonHexEscape(code)}
+  x←code-65536
+  → jsonHexEscape(55296+x/1024)+jsonHexEscape(56320+x%1024)
+ }
+ utf8EncodeRune(code)
+}
+
+jsonQuote(text ß,ascii β,html β)ß
+ † λ(text)<=8192
+ § 2<=λ(●)&&λ(●)<=12×λ(text)+2
+ § ∀(j,0,2,●[j==0?0:λ(●)-1]==34)
+{
+ n←λ(text)
+ ი←0
+ out←""
+ chunk←""
+ ტ ი<n
+ ¶ 0<=ი&&ი<=n&&λ(out)+λ(chunk)<=12×ი
+ ▼ n-ი{
+  r←utf8At(text,ი)
+  chunk←chunk+jsonEscapeRune(r.code,ascii,html)
+  △ λ(chunk)>=512{out←out+chunk;chunk←""}
+  ი←ი+r.width
+ }
+ ბ(34)+out+chunk+ბ(34)
+}
+
+jsonDumps(text ß)ß
+ † λ(text)<=8192
+ § 2<=λ(●)&&λ(●)<=12×λ(text)+2
+ § ●[0]==34&&●[λ(●)-1]==34
+{jsonQuote(text,■,□)}
+
+goJSONMarshalString(text ß)ß
+ † λ(text)<=8192
+ § 2<=λ(●)&&λ(●)<=12×λ(text)+2
+ § ●[0]==34&&●[λ(●)-1]==34
+{jsonQuote(text,□,■)}
+
+jsonDumpsInt(value)ß § ●==ς(value){ς(value)}
+jsonDumpsBool(value β)ß § ●==(value?"true":"false"){value?"true":"false"}
+jsonDumpsNull()ß § ●=="null"{"null"}
+
+// Array elements are already serialized JSON values. Validate each one before
+// copying the exact token bytes into the output, with Python's default separators.
+jsonDumpsArray(values []ß)JSONOutput
+ † λ(values)<=128&&∀(j,0,λ(values),λ(values[j])<=8192)
+ § ●.ok?2<=λ(●.text)&&λ(●.text)<=8194×λ(values)+2:●.text==""
+{
+ out←"["
+ ტ ი,item ε values ¶ 1<=λ(out)&&λ(out)<=8194×ი+1{
+  v←jsonLoads(item)
+  △ ¬v.ok{→ JSONOutput(□,"")}
+  out←out+(ი==0?"":", ")+v.raw
+ }
+ JSONOutput(■,out+"]")
+}
+
+jsonDumpsObject(keys []ß,values []ß)JSONOutput
+ † λ(keys)==λ(values)&&λ(keys)<=128
+ † ∀(j,0,λ(keys),λ(keys[j])<=1024&&λ(values[j])<=8192)
+ § ●.ok?2<=λ(●.text)&&λ(●.text)<=20486×λ(keys)+2:●.text==""
+{
+ out←"{"
+ ტ ი,key ε keys ¶ 1<=λ(out)&&λ(out)<=20486×ი+1{
+  v←jsonLoads(values[ი])
+  △ ¬v.ok{→ JSONOutput(□,"")}
+  out←out+(ი==0?"":", ")+jsonDumps(key)+": "+v.raw
+ }
+ JSONOutput(■,out+"}")
+}
+
+Ж jsonValues{
+ source←"{\"a\": 3,\"a\": [null,true,\"hi\\n\"],\"b\":-99}"
+ list←jsonGet(source,"a")
+ ✔ list.kind=="array"&&jsonAt(list.raw,0).kind=="null"
+ ✔ jsonAsBool(jsonAt(list.raw,1),□)
+ ✔ jsonAsString(jsonAt(list.raw,2),"")=="hi\n"
+ ✔ jsonAsInt(jsonGet(source,"b"),0)== -99
+ ✔ ¬jsonGet(source,"missing").ok&&¬jsonAt("[]",0).ok
+ ✔ jsonDumps("猫🐈")=="\"\\u732b\\ud83d\\udc08\""
+ ✔ jsonDumps("x\x00\"\\")=="\"x\\u0000\\\"\\\\\""
+ ✔ goJSONMarshalString("<a>猫&")=="\"\\u003ca\\u003e猫\\u0026\""
+ vals←Ψ(Ψ(║(ß),jsonDumpsInt(-9)),jsonDumpsBool(■))
+ ✔ jsonDumpsArray(vals).text=="[-9, true]"
+ keys←Ψ(Ψ(║(ß),"x"),"flag")
+ ✔ jsonDumpsObject(keys,vals).text=="{\"x\": -9, \"flag\": true}"
+ ✔ ¬jsonDumpsArray(Ψ(║(ß),"[bad")).ok
+ ✔ jsonDumpsNull()=="null"
+}
+
+// Preserve raw number and string tokens while changing layout.
+goJSONCompact(raw ß)JSONOutput
+ † λ(raw)<=8192
+ § ●.ok?0<λ(●.text)&&λ(●.text)<=λ(raw):●.text==""
+{
+ △ ¬goJSONValid(raw){→ JSONOutput(□,"")}
+ out←""
+ chunk←""
+ ი←0
+ n←λ(raw)
+ ტ ი<n
+ ¶ 0<=ი&&ი<=n&&λ(out)+λ(chunk)<=ი
+ ▼ n-ი{
+  c←raw[ი]
+  △ c==34{
+   v←jsonString(raw,ი)
+   △ ¬v.ok{→ JSONOutput(□,"")}
+   chunk←chunk+raw[ი:v.stop]
+   ი←v.stop
+  }▽{
+   △ ¬jsonWhitespace(c){chunk←chunk+ბ(c)}
+   ი←ი+1
+  }
+  △ λ(chunk)>=512{out←out+chunk;chunk←""}
+ }
+ text←out+chunk
+ △ λ(text)==0{→ JSONOutput(□,"")}
+ JSONOutput(■,text)
+}
+
+goJSONHTMLEscape(raw ß)ß
+ † λ(raw)<=8192
+ § λ(raw)<=λ(●)&&λ(●)<=6×λ(raw)
+{
+ out←""
+ chunk←""
+ ი←0
+ n←λ(raw)
+ ტ ი<n
+ ¶ 0<=ი&&ი<=n&&ი<=λ(out)+λ(chunk)&&λ(out)+λ(chunk)<=6×ი
+ ▼ n-ი{
+  c←raw[ი]
+  △ c==38||c==60||c==62{
+   chunk←chunk+jsonHexEscape(c)
+   ი←ი+1
+  }▽ △ c==226&&ი+2<n&&raw[ი+1]==128&&(raw[ი+2]==168||raw[ი+2]==169){
+   chunk←chunk+(raw[ი+2]==168?"\\u2028":"\\u2029")
+   ი←ი+3
+  }▽{
+   chunk←chunk+ბ(c)
+   ი←ი+1
+  }
+  △ λ(chunk)>=512{out←out+chunk;chunk←""}
+ }
+ out+chunk
+}
+
+☆ jsonOpen(c)β{c==91||c==123}
+☆ jsonClose(c)β{c==93||c==125}
+
+goJSONIndent(raw ß,prefix ß,indent ß)JSONOutput
+ † λ(raw)<=8192&&λ(prefix)<=32&&λ(indent)<=8
+ § ●.ok?0<λ(●.text)&&λ(●.text)<=1058×λ(raw):●.text==""
+{
+ △ ¬goJSONValid(raw){→ JSONOutput(□,"")}
+ ი←0
+ n←λ(raw)
+ prev←0
+ pad←""
+ end←0
+ out←""
+ chunk←""
+ ტ ი<n
+ ¶ 0<=ი&&ი<=n&&0<=end&&end<=ი&&λ(pad)<=1024
+ ¶ λ(out)+λ(chunk)<=1058×end
+ ▼ n-ი{
+  c←raw[ი]
+  △ jsonWhitespace(c){
+   ი←ი+1
+  }▽{
+   △ jsonClose(c)&&λ(pad)>=λ(indent){pad←pad[0:λ(pad)-λ(indent)]}
+   △ jsonClose(c)?¬jsonOpen(prev):jsonOpen(prev)||prev==44{
+    chunk←chunk+"\n"+prefix+pad
+   }▽ △ prev==58{chunk←chunk+" "}
+   △ c==34{
+    v←jsonString(raw,ი)
+    △ ¬v.ok{→ JSONOutput(□,"")}
+    chunk←chunk+raw[ი:v.stop]
+    ი←v.stop
+   }▽{
+    chunk←chunk+ბ(c)
+    ი←ი+1
+   }
+   △ jsonOpen(c){
+    △ λ(pad)+λ(indent)>1024{→ JSONOutput(□,"")}
+    pad←pad+indent
+   }
+   prev←c
+   end←ი
+   △ λ(chunk)>=2048{out←out+chunk;chunk←""}
+  }
+ }
+ text←out+chunk+raw[end:n]
+ △ λ(text)==0{→ JSONOutput(□,"")}
+ JSONOutput(■,text)
+}
+
+Ж jsonLayout{
+ raw←" { \"q\" : [ \"a b\", 2, [] ], \"z\" : {} }\r\n"
+ ✔ goJSONCompact(raw).text=="{\"q\":[\"a b\",2,[]],\"z\":{}}"
+ ✔ goJSONIndent(raw,"","  ").text=="{\n  \"q\": [\n    \"a b\",\n    2,\n    []\n  ],\n  \"z\": {}\n}\r\n"
+ ✔ goJSONHTMLEscape("\"<>&\u2028\"")=="\"\\u003c\\u003e\\u0026\\u2028\""
+ ✔ ¬goJSONCompact("{").ok
+ ✔ ¬goJSONIndent("oops","","").ok
+}

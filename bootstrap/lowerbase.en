@@ -1,0 +1,266 @@
+Ђ "checkbase.en"
+Ђ "asm.en"
+Ђ "image.en"
+Ђ "system.en"
+
+// Static lowering uses an immutable instruction stream. Every successful step
+// extends the stream. A failed step cannot become a success later in a chain.
+IR{ops []Instruction,error ß}
+Lower{tree Syntax,checked Checked,offsets []ი,batches []ი,exit,stateSize,platform ß,taskBase}
+Pool{valid β,data ß,offsets []ი,start,count}
+
+☆ irStep(a IR,β IR)β{λ(β.ops)>=λ(a.ops)&&(a.error==""||a.error==β.error)}
+☆ irBad(a IR,problem ß)IR{IR(a.ops,a.error==""?problem:a.error)}
+☆ irNth(v []ი,id){id>=0&&id<λ(v)?v[id]:-1}
+☆ irKind(k Lower,id)ß{checkNode(k.tree,id).kind}
+☆ irType(k Lower,id)ß{checkData(k.checked.types,id)}
+☆ irSlot(k Lower,id){8×irNth(k.checked.bindings,id)}
+☆ irLabel(id){1000000+id×32}
+
+ir(a IR,op,d,ß,t,n)IR
+ § irStep(a,●)
+ § ●.error!=""||λ(●.ops)==λ(a.ops)+1
+{
+ △ a.error!=""{→ a}
+ △ λ(a.ops)==2147483647{→ irBad(a,"native instruction limit")}
+ IR(Ψ(a.ops,Instruction(op,d,ß,t,n)),"")
+}
+irI(a IR,d,n)IR § irStep(a,●){ir(a,4,d,0,0,n)}
+irM(a IR,d,ß)IR § irStep(a,●){ir(a,5,d,ß,0,0)}
+irGet(a IR,d,k)IR § irStep(a,●){ir(a,8,d,9,0,k)}
+irPut(a IR,d,k)IR § irStep(a,●){ir(a,12,d,9,0,k)}
+irOp(a IR,op,d,ß,t)IR § irStep(a,●){ir(a,op,d,ß,t,0)}
+irJump(a IR,op,d,n)IR § irStep(a,●){ir(a,op,d,0,0,n)}
+irHere(a IR,n)IR § irStep(a,●){ir(a,0,0,0,0,n)}
+irCall(a IR,n)IR § irStep(a,●){ir(a,37,0,0,0,n)}
+irConst(a IR,op,d,ß,n)IR § irStep(a,●){
+ irOp(irI(a,7,n),op,d,ß,7)
+}
+irPtr(a IR,d,x)IR § irStep(a,●){
+ irConst(irM(a,d,9),16,d,d,x)
+}
+
+irRuntime(a IR,name ß)IR
+ § irStep(a,●)
+{
+ △ name=="capture"||name=="host"{→ irCall(a,900000)}
+ △ name=="wallMicros"{→ irCall(a,900001)}
+ △ name=="exchange"{→ irCall(a,901000)}
+ △ name=="meshSocket"{→ irCall(a,901002)}
+ △ name=="pauseMillis"{→ irCall(a,901001)}
+ label←systemCallLabel(name)
+ △ label<0{→ irBad(a,"no machine implementation for builtin")}
+ irCall(a,label)
+}
+
+irLiteralNumber(ß ß)
+ § ა(ß,"0x")||●==№(ß,0)
+{
+ △ ¬ა(ß,"0x"){→ №(ß,0)}
+ x←0
+ ტ ი,c ε ß{
+  △ ი>=2{x←x×16+frontHex(c)}
+ }
+ x
+}
+
+// Enoch owns the platform program, including syscall selection and data.
+// Decode its readable assembly into the same typed IR as user routines.
+irPlatform(t ß)IR
+ § λ(●.ops)>0||●.error!=""
+ § ∀(k,0,λ(●.ops),asmKernel(t,●.ops[k]))
+{
+ ops←systemProgram(t)
+ IR(ops,λ(ops)==0?"missing or malformed native runtime":"")
+}
+
+// The pool contains data, never code. Each literal is stored as a byte
+// length followed by its contents (no terminator, no embedded address).
+// Offsets index a table of 24-byte string descriptors, not the raw bytes.
+irPool(t ß,tree Syntax,patterns []ß)Pool
+ § ¬●.valid||λ(●.offsets)==λ(tree.nodes)
+ § ¬●.valid||0<=●.count&&●.count<=λ(tree.nodes)&&
+  0<=●.start&&●.start+8×●.count<=λ(●.data)
+ § ¬●.valid||∀(k,0,λ(●.offsets),●.offsets[k]== -1||
+  0<=●.offsets[k]&&●.offsets[k]%24==0&&●.offsets[k]<24×●.count)
+{
+ native←systemData(t)
+ △ λ(native)==0{→ Pool(□,"",║(ი),0,0)}
+ offsets←║(ი)
+ data←Ψ(║(ß),native)
+ n←λ(native)
+ count←0
+ ტ ი,node ε tree.nodes
+  ¶ λ(offsets)==ი&&0<=count&&count<=ი
+  ¶ λ(native)+8×count<=n&&n<=2147483647
+  ¶ ∀(k,0,λ(offsets),offsets[k]== -1||0<=offsets[k]&&offsets[k]%24==0&&offsets[k]<24×count){
+  △ node.kind=="s"{
+   dfa←checkData(patterns,ი)
+   raw←λ(dfa)>0?dfa:node.text
+   △ λ(data)==2147483647||n+8+λ(raw)>2147483647{→ Pool(□,"",offsets,0,0)}
+   offsets←Ψ(offsets,24×count)
+   data←Ψ(data,ლ(λ(raw),8)+raw)
+   n←n+8+λ(raw)
+   count←count+1
+  }▽{offsets←Ψ(offsets,-1)}
+ }
+ pool←ჯ(data,"")
+ Pool(λ(pool)==n,pool,offsets,λ(native),count)
+}
+
+// A normal batch table consists solely of node IDs and -1. A separate
+// traced build uses this singleton instead, with fusion disabled.
+☆ irTracing(k Lower)β{λ(k.batches)==1&&k.batches[0]== -2}
+
+// Probe points have no live values in scratch R6/R7. A negative guard is
+// routine entry. Otherwise choose +1 for true, +2 for false, independently
+// of which way the branch jumps. Only collection exhaustion tests invert the
+// guard. Compare to zero rather than adding an unchecked value to a pointer.
+// The store cannot clear a hit, even with several processes sharing the map.
+irObserve(k Lower,input IR,id,guard,invert β)IR
+ § irStep(input,●)
+ § ¬irTracing(k)?λ(●.ops)==λ(input.ops):●.error!=""||0<=id&&id<λ(k.tree.nodes)
+{
+ △ ¬irTracing(k){→ input}
+ △ id<0||id>=λ(k.tree.nodes)||λ(k.tree.nodes)>1000000||guard< -1||guard>5{
+  → irBad(input,"invalid native trace point")
+ }
+ a←ir(input,8,6,8,0,112)
+ ▬←3×id
+ △ guard>=0{
+  a←irOp(irI(a,7,0),invert?28:27,7,guard,7)
+  a←irOp(a,16,6,6,7)
+  ▬←▬+1
+ }
+ ✔ 0<=▬&&▬+(guard>=0?1:0)<3×λ(k.tree.nodes)
+ ir(irI(a,7,1),15,7,6,0,▬)
+}
+
+// A separate anonymous, zero-filled map survives fork and arena rewinds.
+// Main sees the unmodified argv and user literals. On return, build string
+// descriptors for the path and bitmap at SP+0 and SP+24. Use the runtime's
+// temporary-file + rename protocol and restore main's result from SP+48.
+irTraceMain(input IR,entry,platform ß,trace ß,offset,n)IR
+ § irStep(input,●)
+{
+ △ n<1||n>1000000||entry<0||entry>=n||λ(trace)==0||λ(trace)>4095||φ(trace,"\x00")>=0{
+  → irBad(input,"invalid native trace configuration")
+ }
+ a←ir(input,1,0,0,0,64)
+ a←irI(a,0,0)
+ a←irI(a,1,3×n)
+ a←irI(a,2,3)
+ a←irI(a,3,platform=="darwin-arm64"?0x1001:33)
+ a←irI(a,4,-1)
+ a←irI(a,5,0)
+ a←ir(a,39,0,0,0,sysKernel(platform,"mmap"))
+ a←irJump(irConst(a,29,1,0,0),36,1,4)
+ a←ir(a,12,0,8,0,112)
+ a←irCall(a,irLabel(entry))
+ a←irPut(a,0,48)
+ a←irPut(irI(a,0,λ(trace)),0,0)
+ a←irPut(ir(a,6,0,0,0,offset),0,8)
+ a←irPut(irI(a,0,0),0,16)
+ a←irPut(a,0,40)
+ a←irPut(irI(a,0,3×n),0,24)
+ a←irPut(ir(a,8,0,8,0,112),0,32)
+ a←irM(a,0,9)
+ a←irPtr(a,1,24)
+ a←irRuntime(irI(a,2,384),"save")
+ a←irJump(ir(a,8,0,0,0,0),35,0,3)
+ a←irGet(a,0,48)
+ a←ir(a,2,0,0,0,64)
+ ir(a,3,0,0,0,0)
+}
+
+irStartup(input IR,entry,pool Pool)IR
+ † pool.valid&&0<=pool.count&&pool.count<=2147483647
+ § irStep(input,●)
+{irStartupTrace(input,entry,pool,"","",0)}
+
+// Called exactly once from the platform entry. CTX+48 is the heap mark
+// after the runtime's own literals. Allocate the user table there before
+// main, preserving the platform return address across the allocator call.
+// Lengths are unaligned loads, supported on all three targets.
+irStartupTrace(input IR,entry,pool Pool,platform ß,trace ß,n)IR
+ † pool.valid&&0<=pool.count&&pool.count<=2147483647
+ § irStep(input,●)
+{
+ a←irHere(input,1)
+ // Context bytes 72..95 hold one read-only empty vector for all element
+ // types. A zero owner forces the normal append helper to clone its prefix.
+ a←irI(a,0,0)
+ a←ir(a,12,0,8,0,72)
+ a←ir(a,12,0,8,0,80)
+ a←ir(a,12,0,8,0,88)
+ // Optional mesh descriptors, stored as OS fd plus one.
+ a←ir(a,12,0,8,0,96)
+ a←ir(a,12,0,8,0,104)
+ △ pool.count>0{
+  a←ir(a,1,0,0,0,0)
+  a←irRuntime(irI(a,0,24×pool.count),"alloc")
+  a←ir(a,2,0,0,0,0)
+  a←ir(a,12,0,8,0,48)
+  a←ir(a,6,1,0,0,pool.start)
+  a←irI(a,2,pool.count)
+  a←irI(a,3,0)
+  loop←irLabel(entry)+2
+  a←irHere(a,loop)
+  a←ir(a,8,4,1,0,0)
+  a←irConst(a,16,1,1,8)
+  a←ir(a,12,4,0,0,0)
+  a←ir(a,12,1,0,0,8)
+  a←ir(a,12,3,0,0,16)
+  a←irOp(a,16,1,1,4)
+  a←irConst(a,16,0,0,24)
+  a←irConst(a,17,2,2,1)
+  a←irJump(a,36,2,loop)
+ }
+ △ trace!=""{→ irTraceMain(a,entry,platform,trace,λ(pool.data),n)}
+ irJump(a,34,0,irLabel(entry))
+}
+
+☆ irBinary(op ß){
+ op=="+"?16:op=="-"?17:op=="*"?18:op=="/"?19:op=="%"?20:
+ op=="&"?21:op=="|"?22:op=="^"?23:op=="<<"?24:op==">>"?25:
+ op=="=="?27:op=="!="?28:op=="<"?29:op=="<="?30:op==">"?31:op==">="?32:-1
+}
+
+irIndex(input IR,bytes β)IR
+ § irStep(input,●)
+{
+ // R0 = collection, R1 = index. Verify the unsigned condition before access.
+ a←ir(input,8,2,0,0,0)
+ a←irOp(a,33,3,1,2)
+ a←irJump(a,35,3,3)
+ a←ir(a,8,0,0,0,8)
+ △ ¬bytes{a←irConst(a,24,1,1,3)}
+ a←irOp(a,16,0,0,1)
+ ir(a,bytes?11:8,0,0,0,0)
+}
+
+// The common allocator preserves R1..R4 across both fast and slow paths.
+irFixed(input IR,words)IR
+ † 0<words&&words<=10737418235
+ § irStep(input,●)
+{
+ irCall(irI(input,0,8×words),7)
+}
+
+irArray(input IR,area,n)IR
+ † 0<=n&&n<=2147483647
+ § irStep(input,●)
+{
+ a←irFixed(input,n+3)
+ a←ir(irI(a,2,n),12,2,0,0,0)
+ a←irConst(a,16,1,0,24)
+ a←ir(a,12,1,0,0,8)
+ a←ir(irI(a,2,0),12,2,0,0,16)
+ j←0
+ ტ j<n ¶ 0<=j&&j<=n ¶ irStep(input,a) ▼ n-j{
+  a←irGet(a,2,area+8×j)
+  a←ir(a,12,2,1,0,8×j)
+  j←j+1
+ }
+ a
+}

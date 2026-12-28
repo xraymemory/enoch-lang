@@ -1,0 +1,48 @@
+// Exact reductions of small sequences must agree with callback evaluation.
+// A symbolic map is still a lambda even if its argument has a known length.
+Ж tcProofSequenceCallbacks{
+ code←"☆ plus(x,y){x+y}☆ pos(x)β{x>0}☆ neg(x){-x}"+
+  "run()§●==7{a←[-1,2,3];β←♀pos a;c←ωplus 1 a;d←Юplus a [3,2];"+
+  "✔λβ==2&&β[0]==2;✔ c[0]==0&&c[2]==5;✔λd==2&&d[1]==4;"+
+  "✔ ☴(neg,a)[1]== -2;Ω(plus,3,a)}Ж seq{✔ run()==7}"
+ t←bootParse(code)
+ c←bootCheck(t)
+ ✔ c.ok
+ p←vcPlan(t,c,□)
+ ✔ p.error==""&&p.functions==4&&bootTests(t,c).ok
+ ✔φp.script"exact reduction length">=0&&φp.script"(lambda ((si0 Int))">=0
+ ✔φp.script"(ite (< 3 2) 3 2)">=0&&φp.script"(store (vdata ">=0
+}
+
+Ж tcProofSequenceIntrinsics{
+ code←"run()§●==10{a←↑4;β←Яa;✔β[0]==3;"+
+  "✔※☴²a==14;✔Π☴³ [1,2]==8;"+
+  "✔※║(ი)==0&&Π║(ი)==1;※[1,2,3,4]}Ж seq{✔ run()==10}"
+ t←bootParse(code)
+ c←bootCheck(t)
+ ✔ c.ok
+ p←vcPlan(t,c,□)
+ ✔ p.error==""&&bootTests(t,c).ok
+ ✔ p.goals[0].reason=="valid index count"&&φp.script"(- (vlen ">=0
+ ✔φp.script"(wrap (* (wrap (* ">=0&&φp.script"(= (vlen ">=0
+}
+
+Ж tcProofSequenceFallback{
+ code←"☆ add(a,x){a+x}☆ keep(x)β{x>0}"+
+  "f(xs []ი)§●==※xs{a←ωadd 1 xs;β←♀keep xs;"+
+  "✔λa==λxs&&λβ<=λxs;✔Ωadd 0 xs==※xs;"+
+  "✔Π[1;33]==1;※xs}"
+ t←bootParse(code)
+ c←bootCheck(t)
+ ✔ c.ok
+ p←vcPlan(t,c,□)
+ ✔ p.error==""&&φp.script"exact reduction length"<0
+ ✔φp.script" ((Vec Int) Int) (Vec Int))">=0&&φp.script" ((Vec Int) Int) Int)">=0
+ ✔φp.script" ((Array Int Int)) Int)">=0
+ // Unknown reduction lengths must not silently turn into zero iterations.
+ ctx←VCContext(t,c,checkGlobal(t,"f"))
+ state←vcFunction(ctx,vcStart(║(ß)),□)
+ ✔ state.error==""&&λstate.ops==5
+ ✔აstate.ops[0].key"scan/"&&აstate.ops[1].key"filter/"&&აstate.ops[2].key"fold/"
+ ✔ state.ops[3].key=="sum/-1/[]i/i"&&state.ops[4].key=="product/-1/[33]i/i"
+}

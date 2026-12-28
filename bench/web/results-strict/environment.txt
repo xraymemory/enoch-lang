@@ -1,0 +1,13 @@
+ProductName:		macOS
+ProductVersion:		14.2.1
+BuildVersion:		23C71
+arm64
+Apple M1 Pro
+d64efc294c394ea04d4fbfc91b3d386f7a7387445314a33596827f340f33a183  bin/enochc
+d80e900377e4755f9a550940045bb78b50c2c89ce6ff3f58b064e987a659a6ae  examples/web.en
+068d9a393e97ea6d4d1b29958bc3383446bca64859ac2d3bac300170964d2f6b  std/web.en
+eaaf8ca9bf7162f9205afe753df7aa3d418cf8f5176f6d9585d2e4c7186e0af6  std/http.en
+f68caf711f849a2a7d34cf261e6d4c950f386a74635a13bea6e2252fbd7606f4  bench/web/client.en
+e9cd75e59bcefe26f7405271ba5ec4beb5d2860e2ed1bc3ae0c2d1716891c06d  bench/web/run.sh
+fca57f8f6001a2bdc5ddeb9b0b189a200beb36f247553a0dc66026af4a10cb2b  build/web-test/web
+4cadf740168e7b2dc9a473a7c971204f0c52f366a6d73f6a9c4586e609316079  build/web-test/client

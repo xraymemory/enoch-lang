@@ -1,0 +1,175 @@
+Ђ "std/py/textjoin"
+
+// Binary words in explicit byte order. An i also carries an unsigned 64-bit
+// bit pattern, using a negative value when bit 63 is set.
+☆ textWordWidth(width)β{width==1||width==2||width==4||width==8}
+☆ textWordModulus(width){width==1?256:width==2?65536:width==4?4294967296:0}
+☆ textWordFits(value,width,signed β)β{
+ width==8?signed||value>=0:
+ signed?-(textWordModulus(width)/2)<=value&&value<textWordModulus(width)/2:
+ 0<=value&&value<textWordModulus(width)
+}
+☆ textBytePlace(index){
+ index==0?1:index==1?256:index==2?65536:index==3?16777216:
+ index==4?4294967296:index==5?1099511627776:index==6?281474976710656:72057594037927936
+}
+☆ textOctet(value,scale){
+ scale<=0?0:value>=0?(value/scale)%256:255-((-1-value)/scale)%256
+}
+☆ textPackedByte(value,width,little β,index){
+ textOctet(value,textBytePlace(little?index:width-1-index))
+}
+
+textPutWord(value,width,little β)ß
+ † textWordWidth(width)
+ § λ(●)==width
+ § ∀(j,0,width,●[j]==textPackedByte(value,width,ლ,j))
+{
+ out←""
+ ი←0
+ ტ ი<width
+  ¶ 0<=ი&&ი<=width&&λ(out)==ი
+  ¶ ∀(j,0,ი,out[j]==textPackedByte(value,width,ლ,j))
+  ▼ width-ი{
+  out←out+ბ(textPackedByte(value,width,ლ,ი))
+  ი←ი+1
+ }
+ out
+}
+
+textPackInteger(value,width,little β,signed β)TextResult
+ † textWordWidth(width)
+ § ●.ok==textWordFits(value,width,signed)
+ § ●.ok?
+  λ(●.value)==width&&∀(j,0,width,●.value[j]==textPackedByte(value,width,ლ,j)):
+  ●.value==""
+{
+ △ ¬textWordFits(value,width,signed){→ TextResult(□,"")}
+ TextResult(■,textPutWord(value,width,little))
+}
+
+// Each subword uses the requested byte order. The top combine on a 64-bit
+// word wraps modulo 2^64, preserving the complete bit pattern.
+☆ textWord16(data ß,offset,little β){
+ offset<0||offset>λ(data)-2?0:
+ little?data[offset]+256×data[offset+1]:data[offset]×256+data[offset+1]
+}
+☆ textWord32(data ß,offset,little β){
+ offset<0||offset>λ(data)-4?0:
+ little?textWord16(data,offset,■)+65536×textWord16(data,offset+2,■):
+ textWord16(data,offset,□)×65536+textWord16(data,offset+2,□)
+}
+☆ textWord64(data ß,offset,little β){
+ offset<0||offset>λ(data)-8?0:
+ little?textWord32(data,offset,■)+4294967296×textWord32(data,offset+4,■):
+ textWord32(data,offset,□)×4294967296+textWord32(data,offset+4,□)
+}
+☆ textWordRaw(data ß,offset,width,little β){
+ offset<0||offset>=λ(data)?0:
+ width==1?data[offset]:width==2?textWord16(data,offset,little):
+ width==4?textWord32(data,offset,little):textWord64(data,offset,little)
+}
+☆ textSignExtend(value,width,signed β){
+ signed&&width<8&&value>=textWordModulus(width)/2?value-textWordModulus(width):value
+}
+textUnpackInteger(data ß,offset,width,little β,signed β)
+ † textWordWidth(width)&&0<=offset&&offset<=λ(data)-width
+ § ●==textSignExtend(textWordRaw(data,offset,width,little),width,signed)
+ § width==8||textWordFits(●,width,signed)
+{
+ value←textWordRaw(data,offset,width,little)
+ textSignExtend(value,width,signed)
+}
+
+☆ textZigZag(n){n<0? -2×n-1:n×2}
+☆ textLogicalHalf(n){n<0?(n>>1)-(-9223372036854775808):n>>1}
+☆ textUnzigZag(n){n%2==0?textLogicalHalf(n): -textLogicalHalf(n)-1}
+☆ textLowSeven(n){n%128<0?n%128+128:n%128}
+☆ textAdvanceSeven(n){n<0?(n>>7)+144115188075855872:n>>7}
+
+textUvarint(value)ß
+ § 1<=λ(●)&&λ(●)<=10
+ § ●[λ(●)-1]<128&&∀(j,0,λ(●)-1,●[j]>=128)
+ § ●[0]%128==textLowSeven(value)
+{
+ rest←value
+ out←""
+ ტ (rest<0||rest>=128)&&λ(out)<9
+  ¶ λ(out)<=9
+  ¶ ∀(j,0,λ(out),out[j]>=128)
+  ¶ λ(out)==0?rest==value:out[0]%128==textLowSeven(value)
+  ▼ 9-λ(out){
+  out←out+ბ(128+textLowSeven(rest))
+  rest←textAdvanceSeven(rest)
+ }
+ out+ბ(textLowSeven(rest))
+}
+
+textVarint(value)ß
+ § 1<=λ(●)&&λ(●)<=10
+ § ●[λ(●)-1]<128&&∀(j,0,λ(●)-1,●[j]>=128)
+ § ●[0]%128==textLowSeven(textZigZag(value))
+{textUvarint(textZigZag(value))}
+
+// Like Go encoding/binary, width is zero for incomplete input, negative
+// for overflow and positive for the number of consumed bytes on success.
+TextVarint{value,width}
+textReadUvarint(data ß,offset)TextVarint
+ † 0<=offset&&offset<=λ(data)
+ § ●.width<=10&&●.width>= -11
+ § ●.width>0?offset+●.width<=λ(data)&&data[offset+●.width-1]<128:
+  ●.value==0
+ § ●.width!=0||λ(data)-offset<=10
+{
+ value←0
+ factor←1
+ ი←0
+ ტ ი<10&&offset+ი<λ(data)
+  ¶ 0<=ი&&ი<=10&&offset+ი<=λ(data)
+  ▼ 10-ი{
+  c←data[offset+ი]
+  △ c<128{
+   △ ი==9&&c>1{→ TextVarint(0,-10)}
+   → TextVarint(value+c×factor,ი+1)
+  }
+  value←value+(c-128)×factor
+  factor←factor×128
+  ი←ი+1
+ }
+ △ ი==10&&offset+ი<λ(data){→ TextVarint(0,-11)}
+ TextVarint(0,0)
+}
+
+textReadVarint(data ß,offset)TextVarint
+ † 0<=offset&&offset<=λ(data)
+ § ●.width<=10&&●.width>= -11
+ § ●.width>0?offset+●.width<=λ(data)&&data[offset+●.width-1]<128:
+  ●.value==0
+ § ●.width!=0||λ(data)-offset<=10
+{
+ word←textReadUvarint(data,offset)
+ TextVarint(textUnzigZag(word.value),word.width)
+}
+
+Ж textBinaryWords{
+ ✔ textPutWord(0x1234,2,■)=="\x34\x12"
+ ✔ textPutWord(0x12345678,4,□)=="\x12\x34\x56\x78"
+ ✔ textPutWord(-1,1,■)=="\xff"
+ ✔ ¬textPackInteger(256,1,□,□).ok&&¬textPackInteger(-1,1,■,□).ok
+ ✔ textPackInteger(-128,1,□,■).value=="\x80"
+ ✔ textUnpackInteger("!\x80\x00",1,2,□,■)== -32768
+ ✔ textUnpackInteger("!\x80\x00",1,2,■,■)==128
+ ✔ textUnpackInteger(textPutWord(-9223372036854775808,8,■),0,8,■,■)== -9223372036854775808
+ ✔ textUnpackInteger(textPutWord(-1,8,□),0,8,□,□)== -1
+}
+
+Ж textVarints{
+ ✔ textUvarint(0)=="\x00"&&textUvarint(128)=="\x80\x01"
+ ✔ textUvarint(300)=="\xac\x02"
+ ✔ textVarint(-1)=="\x01"&&textVarint(1)=="\x02"
+ ✔ textReadUvarint("\xac\x02",0).value==300
+ ✔ textReadUvarint("\x81",0).width==0
+ ✔ textReadUvarint("\xff\xff\xff\xff\xff\xff\xff\xff\xff\x02",0).width== -10
+ ✔ textReadVarint(textVarint(-9223372036854775808),0).value== -9223372036854775808
+ ✔ textReadVarint(textVarint(9223372036854775807),0).value==9223372036854775807
+}

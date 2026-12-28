@@ -1,0 +1,5 @@
+○ endOffset(start,blocks)
+† start>=2&&1<=blocks&&blocks<=2097152
+† start+blocks<=4294967296
+§ ●>=start&&●<=4294967296
+{start+blocks}

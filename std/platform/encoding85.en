@@ -1,0 +1,138 @@
+Ђ "std/result"
+Ђ "std/py/base64"
+
+// Four bytes in network order become five base-85 digits, '!' through 'u'.
+// The inverse equation is independent of the streaming encoder and decoder.
+☆ ascii85Word(a,β,c,d){a×16777216+β×65536+c×256+d}
+☆ ascii85Value(a,β,c,d,e){((((a-33)×85+β-33)×85+c-33)×85+d-33)×85+e-33}
+
+○ ascii85Tuple(a,β,c,d,e)ß
+ † 0<=a&&a<85&&0<=β&&β<85&&0<=c&&c<85&&0<=d&&d<85&&0<=e&&e<85
+ § λ(●)==5&&●[0]==a+33&&●[1]==β+33&&●[2]==c+33&&●[3]==d+33&&●[4]==e+33
+ § ∀(j,0,5,33<=●[j]&&●[j]<=117)
+{ბ(a+33)+ბ(β+33)+ბ(c+33)+ბ(d+33)+ბ(e+33)}
+
+○ ascii85Digits(word)ß
+ † 0<=word&&word<=4294967295
+ § λ(●)==5
+ § ascii85Value(●[0],●[1],●[2],●[3],●[4])==word
+{
+ w←word/85
+ x←w/85
+ y←x/85
+ z←y/85
+ ✔ word==w×85+word%85
+ ✔ w==x×85+w%85
+ ✔ x==y×85+x%85
+ ✔ y==z×85+y%85
+ ascii85Tuple(z,y%85,x%85,w%85,word%85)
+}
+
+○ ascii85Bytes(word)ß
+ † 0<=word&&word<=4294967295
+ § λ(●)==4&&ascii85Word(●[0],●[1],●[2],●[3])==word
+ § ∀(j,0,4,●[j]==word/(j==0?16777216:j==1?65536:j==2?256:1)%256)
+{ბ(word/16777216)+ბ(word/65536%256)+ბ(word/256%256)+ბ(word%256)}
+
+○ ascii85Chunk(data ß,index)ß
+ † 0<=index&&index<λ(data)
+ § 1<=λ(●)&&λ(●)<=5
+ § index+4<=λ(data)||λ(●)==λ(data)-index+1
+ § index+4>λ(data)||λ(●)==5||●=="z"
+{
+ value←ascii85Word(data[index],baseRead(data,index+1),baseRead(data,index+2),baseRead(data,index+3))
+ △ value==0&&index+4<=λ(data){→ "z"}
+ digits←ascii85Digits(value)
+ index+4<=λ(data)?digits:digits[0:λ(data)-index+1]
+}
+
+○ ascii85Range(data ß,lo,hi)ß
+ † λ(data)<=26843544&&0<=lo&&lo<=hi&&hi<=(λ(data)+3)/4
+ § hi-lo<=λ(●)&&λ(●)<=5×(hi-lo)
+ ▼ hi-lo
+{
+ △ hi-lo>32{
+  mid←(lo+hi)/2
+  → ascii85Range(data,lo,mid)+ascii85Range(data,mid,hi)
+ }
+ j←lo
+ out←""
+ ტ j<hi ¶ lo<=j&&j<=hi&&j-lo<=λ(out)&&λ(out)<=5×(j-lo) ▼ hi-j{
+  out←out+ascii85Chunk(data,j×4)
+  j←j+1
+ }
+ out
+}
+
+○ ascii85Encode(data ß)Θ
+ § validOutcome(●)
+ § ●.ok==(λ(data)<=26843544)
+ § ¬●.ok||λ(●.data)<=(λ(data)+3)/4×5&&λ(●.data)>=(λ(data)+3)/4
+{
+ △ λ(data)>26843544{→ failure("Ascii85 input exceeds 26843544 bytes")}
+ success(ascii85Range(data,0,(λ(data)+3)/4))
+}
+
+○ ascii85Decode(text ß)Θ
+ § validOutcome(●)
+ § ¬●.ok||λ(●.data)<=4×λ(text)
+ § λ(text)!=0||●.ok&&●.data==""
+{
+ △ λ(text)==0{→ success("")}
+ parts←║(ß)
+ current←""
+ count←0
+ phase←0
+ word←0
+ ტ j,c ε text
+  ¶ λ(parts)<=count&&count<=33554432&&count<=4×j&&λ(current)<256
+  ¶ 0<=phase&&phase<5&&0<=word&&word<52200625{
+  △ c>32{
+   △ c==122&&phase==0{
+    current←current+"\x00\x00\x00\x00"
+    count←count+4
+   }▽{
+    △ c<33||c>117{→ failure("invalid Ascii85 digit")}
+    next←word×85+c-33
+    △ phase==4{
+     △ next>4294967295{→ failure("Ascii85 word overflow")}
+     current←current+ascii85Bytes(next)
+     count←count+4
+     word←0
+     phase←0
+    }▽{
+     △ next>=52200625{→ failure("Ascii85 prefix overflow")}
+     word←next
+     phase←phase+1
+    }
+   }
+   △ count>33554432{→ failure("decoded Ascii85 exceeds 32 MiB")}
+   △ λ(current)>=256{parts←Ψ(parts,current);current←""}
+  }
+ }
+ △ phase==1{→ failure("a final Ascii85 group needs at least two digits")}
+ △ phase>1{
+  scale←phase==2?614125:phase==3?7225:85
+  next←(word+1)×scale-1
+  △ next>4294967295{→ failure("Ascii85 tail overflow")}
+  current←current+ascii85Bytes(next)[0:phase-1]
+  count←count+phase-1
+ }
+ △ count>33554432||count>λ(text)×4{→ failure("decoded Ascii85 exceeds 32 MiB")}
+ out←ჯ(Ψ(parts,current),"")
+ λ(out)==count?success(out):failure("Ascii85 assembly failure")
+}
+
+Ж ascii85Vectors{
+ ✔ ascii85Digits(0)=="!!!!!"&&ascii85Digits(4294967295)=="s8W-!"
+ ✔ ascii85Encode("\x00\x00\x00\x00").data=="z"
+ ✔ ascii85Encode("Hello, world!").data=="87cURD_*#TDfTZ)+T"
+ ✔ ascii85Decode("87cUR\nD_*#TDfTZ)+T").data=="Hello, world!"
+ ტ text ε ["","a","ab","abc","abcd","abcde","\x00\x00\x00\x00\x00","\xff\xff\xff"]{
+  out←ascii85Encode(text)
+  decoded←ascii85Decode(out.data)
+  ✔ out.ok&&decoded.ok&&decoded.data==text
+ }
+ ✔ ¬ascii85Decode("!").ok&&¬ascii85Decode("!z").ok&&¬ascii85Decode("uuuuu").ok
+ ✔ ¬ascii85Decode("uu").ok&&¬ascii85Decode("~").ok
+}

@@ -1,0 +1,128 @@
+// Linux worker layout. The downward-growing stack starts below its
+// bootstrap word. Every checked frame plus its call/return record fits
+// the guard width. Accessible operands end before the unbacked region.
+☆ ctrPageSize(page)β{page==4096||page==16384||page==65536}
+○ ctrLayout(page,arity,frame,slot,total)
+ † ctrPageSize(page)&&0<=arity&&arity<=8192&&0<=frame&&frame<=65536
+ † 0<=slot&&slot<=arity&&393216<=total&&total<=8650752&&total%65536==0
+ § ●==1280+8×slot&&●>=1280&&●<=131072&&●%8==0
+ § 131072%page==0&&262144%page==0&&total%page==0&&(total-16)%16==0
+ § 131072<=total-262144&&total-262144<=8388608&&262144-(frame+32)>131072
+ § 288-32>=200&&1280-256==1024&&total-16>262144
+{1280+8×slot}
+
+// A captured aggregate is immutable. Its owner can only append at or
+// after the captured prefix. The child is a protected reader, so push
+// must copy before consulting or advancing a mutable owner frontier.
+○ ctrReadOnly(captured,frontier,index,slot)
+ † 0<=captured&&captured<=frontier&&frontier<=2147483647
+ † 0<=index&&index<captured&&frontier<=slot&&slot<=2147483647
+ § ●==8×index&&●+8<=8×slot
+ § ●<8×frontier&&●+8<=8×captured
+{8×index}
+
+CTRLaunch{live β,discard β,restore β,budget}
+○ ctrChoose(actor β,active,mapOK β,guardOK β,masked β,cloned β)CTRLaunch
+ † 0<=active&&active<=8
+ § ●.live==(¬actor&&active<8&&mapOK&&guardOK&&masked&&cloned)
+ § ●.restore==(¬actor&&active<8&&mapOK&&guardOK&&masked)
+ § ●.discard==(¬actor&&active<8&&mapOK&&¬●.live)
+ § ¬●.live||●.restore&&¬●.discard
+ § ●.budget==active+(●.live?1:0)&&●.budget<=8
+{
+ △ actor||active==8||¬mapOK{→ CTRLaunch(□,□,□,active)}
+ △ ¬guardOK||¬masked{→ CTRLaunch(□,■,□,active)}
+ △ ¬cloned{→ CTRLaunch(□,■,■,active)}
+ CTRLaunch(■,□,■,active+1)
+}
+
+// Kernel TID zero is the sole ownership transfer for stack cleanup.
+// A futex success, signal, race or timeout can only cause another sample.
+// A zero status represents an abnormal exit. In that case free the
+// mapping and fail without making a scalar answer visible.
+CTRJoin{finished β,release β,ok β,used,value}
+○ ctrWaitModel(tids []ი,committed β,value)CTRJoin
+ § 0<=●.used&&●.used<=λ(tids)
+ § ●.release==●.finished&&●.ok==(●.finished&&committed)
+ § ●.finished?(●.used>0&&tids[●.used-1]==0):●.used==λ(tids)
+ § ∀(k,0,●.used-(●.finished?1:0),tids[k]!=0)
+ § ●.value==(●.ok?value:0)
+{
+ ტ ი,tid ε tids ¶ ∀(k,0,ი,tids[k]!=0){
+  △ tid==0{→ CTRJoin(■,■,committed,ი+1,committed?value:0)}
+ }
+ CTRJoin(□,□,□,λ(tids),0)
+}
+
+// On the successful path reserve reconciles descendants to the private
+// root. At most the last detached small slab can remain as a spare.
+CTRReclaim{active,freed,spare}
+○ ctrDrain(cacheable []β,rootCached β)CTRReclaim
+ † ¬rootCached||λ(cacheable)==0
+ § ●.active==0&&●.freed==λ(cacheable)+(rootCached?1:0)
+ § ●.spare==(rootCached||λ(cacheable)>0&&cacheable[λ(cacheable)-1]?1:0)
+{
+ free←0
+ spare←rootCached?1:0
+ ტ ი,small ε cacheable
+  ¶ 0<=free&&free<=ი&&free+spare==ი+(rootCached?1:0)
+  ¶ spare==(rootCached||ი==λ(cacheable)&&ი>0&&cacheable[ი-1]?1:0){
+  △ ი+1==λ(cacheable)&&small{spare←1}▽{free←free+1}
+ }
+ CTRReclaim(0,free+spare,spare)
+}
+
+Ж ctrThreadBoundaries{
+ ტ page ε [4096,16384,65536]{
+  ✔ ctrLayout(page,8192,65536,8192,393216)==66816
+ }
+ ✔ ctrReadOnly(23,23,22,23)==176
+ ✔ ¬ctrChoose(■,1,■,■,■,■).live
+ ✔ ¬ctrChoose(□,8,■,■,■,■).live
+ ✔ ctrChoose(□,7,■,■,■,■).budget==8
+ ✔ ctrChoose(□,0,■,□,□,□).discard
+ ✔ ctrChoose(□,0,■,■,■,□).restore
+ ids←Ψ(Ψ(║(ი),42),42)
+ ✔ ¬ctrWaitModel(ids,■,12).release
+ stopped←Ψ(ids,0)
+ ✔ ctrWaitModel(stopped,■,-1).value== -1
+ ✔ ctrWaitModel(stopped,□,12).release&&¬ctrWaitModel(stopped,□,12).ok
+ ✔ ctrDrain(Ψ(Ψ(║(β),□),■),□).freed==2
+ ✔ ctrDrain(║(β),■).freed==1
+}
+
+// The launch copies each argument word before the parent can reuse its
+// temporary frame. A later write in the caller cannot change any captured
+// position, including when the overwritten and observed positions match.
+CTRArgument{child,parent}
+○ ctrSnapshot(args []ი,index,changed,value)CTRArgument
+ † 0<=index&&index<λ(args)&&λ(args)<=8192&&0<=changed&&changed<λ(args)
+ § ●.child==args[index]&&●.parent==(changed==index?value:args[index])
+{
+ captured←0
+ ტ j,x ε args ¶ j<=index||captured==args[index]{
+  △ j==index{captured←x}
+ }
+ caller←Δ(args,changed,value)
+ CTRArgument(captured,caller[index])
+}
+
+// An append owner can never expose a worker's writable frontier. With a
+// protected context, even a fresh-looking owner must take the copy branch.
+○ ctrAppendUse(existing β,protected β,frontier,committed,capacity)β
+ † 0<=committed&&committed<=frontier&&frontier<=capacity&&capacity<=2147483647
+ § ●==(existing&&¬protected&&frontier==committed&&committed<capacity)
+ § ¬●||¬protected&&committed+1<=capacity
+{
+ △ ¬existing||protected{→ □}
+ △ frontier!=committed{→ □}
+ committed<capacity
+}
+
+Ж ctrBorrowCases{
+ words←Ψ(Ψ(║(ი),-1),99)
+ copies←ctrSnapshot(words,1,1,2026)
+ ✔ copies.child==99&&copies.parent==2026
+ ✔ ctrAppendUse(■,□,2,2,4)&&¬ctrAppendUse(■,■,2,2,4)
+ ✔ ¬ctrAppendUse(■,□,3,2,4)&&¬ctrAppendUse(■,□,2,2,2)
+}

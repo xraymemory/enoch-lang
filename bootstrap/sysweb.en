@@ -1,0 +1,175 @@
+// netClient runs serially per worker. The shared input area and a 16 KiB
+// output batch are temporary. Only a partial request or a stalled write
+// longer than 16 bytes owns private pages. No arena pointer is stored
+// in the descriptor table.
+// Entry r0 fd, r1 descriptor, r2 handler, r3 input cap, r4 shared input.
+sysWebClient(mac β)ß § 0<=λ●&&λ●<=16384{
+ parts←[
+  "label netClient; enter 160; store r0 sp 0; store r1 sp 8; store r2 sp 16; store r3 sp 24;",
+  "load r5 ctx 0; store r5 sp 32; store r4 sp 40; add r4 r4 r3; store r4 sp 48; store r4 sp 120;",
+  "imm r0 1; store r0 sp 64; imm r0 0; store r0 sp 152; load r2 r1 0; load r3 r1 8;",
+  "add r5 r2 r3; jz r5 L1; load r5 r1 40; jnz r5 L19; imm r7 48; add r5 r1 r7; label L19;",
+  // Recover the buffered prefix, leaving any already pending output
+  // in place. A blocked writer can resume repeatedly without re-saving.
+  "load r0 sp 40; load r2 r1 0; mov r1 r5; call copy;",
+  "load r3 sp 8; load r0 r3 40; load r1 r3 0; load r2 r3 8; jz r2 L12;",
+  "jnz r0 L20; imm r7 48; add r0 r3 r7; label L20; add r0 r0 r1; store r0 sp 48;",
+  "imm r2 1; store r2 sp 152; jmp L5;",
+  "label L12; jz r0 L1; syscall munmap; jnz r0 L9; load r3 sp 8; store r0 r3 40;",
+  "label L1; load r0 sp 0; load r1 sp 8; load r3 r1 0; load r1 sp 40; add r1 r1 r3;",
+  "load r2 sp 24; sub r2 r2 r3; jz r2 L9; syscall read;",
+  mac?"imm r7 -35;":"imm r7 -11;",
+  "eq r1 r0 r7; jnz r1 L7; imm r7 -4; eq r1 r0 r7; jnz r1 L1; imm r7 0; le r1 r0 r7;",
+  "jnz r1 L9; load r1 sp 8; load r2 r1 0; add r2 r2 r0; store r2 r1 0;",
+  "label L2; imm r0 0; store r0 sp 56; store r0 sp 64; store r0 sp 104; mov r0 sp;",
+  "imm r7 88; add r0 r0 r7; store r0 sp 112;",
+  "label L3; load r1 sp 8; load r2 r1 0; load r3 sp 56; sub r2 r2 r3; jz r2 L4;",
+  "store r2 sp 88; load r1 sp 40; add r1 r1 r3; store r1 sp 96; load r1 sp 16; mov r0 sp;",
+  "imm r7 112; add r0 r0 r7; callreg r1; load r1 r0 0; store r1 sp 72; load r2 sp 88;",
+  "ult r3 r2 r1; jnz r3 L9; load r2 r0 16; load r3 sp 8; store r2 r3 24; load r1 r0 8;",
+  "load r2 r1 0; store r2 sp 80; imm r7 1048577; ult r4 r2 r7; jz r4 L9; load r1 r1 8;",
+  // At this point fewer than 16384 bytes are staged. If a complete
+  // frame would cross the end, acquire a temporary exact-size batch
+  // and flush it before the next invocation of the handler.
+  "load r4 r3 8; add r5 r4 r2; imm r7 16384; le r6 r5 r7; jnz r6 L14;",
+  "store r1 sp 128; mov r0 r5; call alloc; load r1 sp 48; load r2 sp 8; load r2 r2 8;",
+  "call copy; store r0 sp 48; load r1 sp 128; load r2 sp 80; load r4 sp 8; load r4 r4 8;",
+  "add r0 r0 r4; call copy; jmp L15;",
+  "label L14; load r0 sp 48; add r0 r0 r4; call copy; load r1 sp 32; store r1 ctx 0;",
+  "label L15;",
+  "load r1 sp 8; load r2 r1 8; load r3 sp 80; add r2 r2 r3; store r2 r1 8; load r3 r1 24;",
+  "jnz r3 L4; load r3 sp 72; jz r3 L4; load r4 sp 56; add r4 r4 r3; store r4 sp 56;",
+  "imm r7 16384; lt r3 r2 r7; jnz r3 L3; imm r3 1; store r3 sp 64;",
+  "label L4; load r3 sp 56; jz r3 L5; load r1 sp 8; load r2 r1 0; sub r2 r2 r3;",
+  "store r2 r1 0; jz r2 L5; load r0 sp 40; add r1 r0 r3; call copy;",
+  "label L5; load r4 sp 8; load r2 r4 8; load r3 r4 16; sub r2 r2 r3; jz r2 L11;",
+  "label L6; load r1 sp 48; add r1 r1 r3; load r0 sp 0;",
+  mac?"syscall write; imm r7 -35;":
+    "imm r3 16384; imm r4 0; imm r5 0; syscall sendto; imm r7 -11;",
+  "eq r1 r0 r7; jnz r1 L8; imm r7 -4; eq r1 r0 r7; jnz r1 L5; imm r7 0; le r1 r0 r7;",
+  "jnz r1 L9; load r4 sp 8; load r1 r4 16; add r0 r0 r1; store r0 r4 16; load r1 r4 8;",
+  "ne r2 r0 r1; jnz r2 L8;",
+  // A completed write retires the saved prefix and output together.
+  "label L11; load r4 sp 8; load r0 r4 40; jz r0 L16; load r1 r4 0; load r2 r4 8; add r1 r1 r2;",
+  "syscall munmap; jnz r0 L9; load r4 sp 8;",
+  "label L16; imm r1 0; store r1 r4 40; store r1 r4 16; store r1 r4 8; store r1 sp 152;",
+  "load r1 sp 32; store r1 ctx 0; load r1 sp 120; store r1 sp 48;",
+  "load r1 r4 24; jnz r1 L9; load r1 r4 0; jz r1 L7; load r2 sp 64; jnz r2 L10;",
+  "load r2 sp 24; ge r3 r1 r2; jnz r3 L9;",
+  "label L7; imm r0 1; jmp L17;",
+  "label L8; imm r0 4;",
+  // Copy just the unread input and unsent output. A fully drained
+  // socket returns to poll without mapping or copying any private data.
+  "label L17; store r0 sp 144; load r4 sp 8; load r3 sp 152; jnz r3 L0;",
+  "load r1 r4 0; load r2 r4 8; load r3 r4 16; sub r2 r2 r3; add r1 r1 r2; jz r1 L0;",
+  "store r1 sp 128; store r2 r4 8; imm r0 0; store r0 r4 16;",
+  "load r2 sp 48; add r2 r2 r3; store r2 sp 136; imm r2 3;",
+  // Small tails live inside the descriptor. Its address must never be
+  // persisted because the poll table can move before this socket wakes.
+  "imm r7 16; le r3 r1 r7; jz r3 L21; imm r7 48; add r0 r4 r7; jmp L22;",
+  "label L21;",mac?"imm r3 4098;":"imm r3 34;",
+  "imm r4 -1; imm r5 0; syscall mmap; imm r7 0; lt r6 r0 r7; jnz r6 L9; jz r0 L18;",
+  "load r4 sp 8; store r0 r4 40; label L22; load r1 sp 40; load r2 r4 0; call copy;",
+  "load r4 sp 8; load r3 r4 0; add r0 r0 r3; load r1 sp 136; load r2 r4 8; call copy;",
+  "load r0 sp 144; jmp L0;",
+  "label L18; load r1 sp 128; syscall munmap;",
+  "label L9; imm r0 0; jmp L0;",
+  "label L10; jmp L2;",
+  "label L0; leave 160; ret;"
+ ]
+ out←║(ß)
+ ტ ი,p ε parts ¶λout==ი{out←Ψout p}
+ text←ჯout""
+ λtext<=16384?text:""
+}
+
+// The first 16 entries, input and staging output share one mapping.
+// Grow before accepting a descriptor into a full table. Shrink only
+// when at most a quarter of the entries remain. The listener uses slot 0.
+sysWebLoop(mac β,x86 β)ß §λ●<=16384{
+ parts←[
+  "label netLoop; enter 192; store r0 sp 0; store r1 sp 8; store r2 sp 16; store r3 sp 24;",
+  "load r0 ctx 0; store r0 sp 64; imm r0 0; store r0 sp 144; store r0 sp 48; store r0 sp 160;",
+  "imm r0 16; store r0 sp 152; jmp L14;",
+  "label L17; load r0 sp 32; load r1 sp 0; imm r2 4294967296; or r1 r1 r2; store r1 r0 0;",
+  "imm r0 1; store r0 sp 48;",
+  "label L1; load r0 sp 24; jz r0 L2; syscall getppid; load r1 sp 24; ne r1 r0 r1;",
+  "jnz r1 L0;",
+  "label L2; load r0 sp 32; load r1 sp 48;",
+  mac||x86?"imm r2 250;":
+    "imm r2 0; store r2 sp 112; imm r2 250000000; store r2 sp 120; mov r2 sp; imm r7 112;"+
+    "add r2 r2 r7; imm r3 0; imm r4 8;",
+  "syscall poll; imm r7 -4; eq r1 r0 r7; jnz r1 L1; imm r7 0; lt r6 r0 r7; jnz r6 L0;",
+  "call netSeconds; store r0 sp 72; load r0 sp 32; load16 r1 r0 6; jz r1 L3;",
+  "label L4; load r0 sp 0; imm r1 0; imm r2 0; syscall accept; imm r7 0; lt r6 r0 r7;",
+  "jnz r6 L3; store r0 sp 80; load r1 sp 48; imm r7 4096; ge r2 r1 r7; jnz r2 L9;",
+  "load r0 sp 80; imm r1 4;",
+  mac?"imm r2 4;":"imm r2 2048;",
+  "syscall fcntl; imm r7 0; lt r6 r0 r7; jnz r6 L9; imm r0 1; store r0 sp 128;",
+  "load r0 sp 80; imm r1 6; imm r2 1; mov r3 sp; imm r7 128; add r3 r3 r7; imm r4 4;",
+  "syscall setsockopt;",
+  mac?"imm r0 1; store r0 sp 136; load r0 sp 80; imm r1 65535; imm r2 4130; mov r3 sp;"+
+    "imm r7 136; add r3 r3 r7; imm r4 4; syscall setsockopt;":
+    "",
+  "load r1 sp 48; load r2 sp 144; lt r3 r1 r2; jnz r3 L18;",
+  "add r2 r2 r2; store r2 sp 152; imm r0 1; store r0 sp 160; jmp L14;",
+  // A fresh descriptor owns neither private pages nor unread bytes.
+  "label L18; load r1 sp 48; imm r7 3; shl r2 r1 r7; load r3 sp 32; add r3 r3 r2;",
+  "load r4 sp 80; imm r7 4294967296; or r4 r4 r7; store r4 r3 0;",
+  "imm r7 6; shl r2 r1 r7; load r3 sp 40; add r3 r3 r2; imm r0 0;",
+  "store r0 r3 0; store r0 r3 8; store r0 r3 16; store r0 r3 24; store r0 r3 40;",
+  "store r0 r3 48; store r0 r3 56; load r2 sp 72; store r2 r3 32;",
+  "imm r7 1; add r1 r1 r7; store r1 sp 48; jmp L3;",
+  "label L9; load r0 sp 80; syscall close;",
+  "label L3; imm r0 1; store r0 sp 104;",
+  "label L6; load r0 sp 104; load r1 sp 48; ge r1 r0 r1; jnz r1 L1; imm r7 3; shl r0 r0 r7;",
+  "load r1 sp 40; imm r7 3; shl r3 r0 r7; add r1 r1 r3; store r1 sp 88; load r2 sp 32; add r2 r2 r0;",
+  "store r2 sp 96; load32 r0 r2 0; store r0 sp 80; load16 r3 r2 6; jnz r3 L5; load r3 r1 32;",
+  "load r4 sp 72; sub r3 r4 r3; imm r7 15; ge r3 r3 r7; jnz r3 L8; jmp L7;",
+  "label L5; load r4 sp 72; store r4 r1 32; load r2 sp 16; load r3 sp 8; load r4 sp 56; call netClient;",
+  "load r1 sp 64; store r1 ctx 0; jz r0 L8; load r2 sp 96; store16 r0 r2 4;",
+  "label L7; load r0 sp 104; imm r7 1; add r0 r0 r7; store r0 sp 104; jmp L6;",
+  // Close or timeout. Only a nonzero pointer owns pages. Move the final
+  // live poll record and descriptor together and visit it immediately.
+  "label L8; load r0 sp 80; syscall close; load r3 sp 88; load r0 r3 40; jz r0 L11;",
+  "load r1 r3 0; load r2 r3 8; add r1 r1 r2; syscall munmap; jnz r0 oom;",
+  "label L11; load r1 sp 48; imm r7 -1; add r1 r1 r7; store r1 sp 48; imm r7 3; shl r1 r1 r7;",
+  "load r0 sp 104; imm r7 3; shl r0 r0 r7; eq r4 r0 r1; jnz r4 L10;",
+  "load r2 sp 32; add r3 r2 r1; load r3 r3 0; add r2 r2 r0; store r3 r2 0;",
+  "load r2 sp 40; imm r7 3; shl r1 r1 r7; shl r0 r0 r7; add r1 r2 r1; add r0 r2 r0;",
+  "imm r2 64; call copy;",
+  "label L10; load r1 sp 144; imm r7 16; le r2 r1 r7; jnz r2 L6; load r2 sp 48;",
+  "imm r7 2; shl r2 r2 r7; gt r2 r2 r1; jnz r2 L6; imm r7 1; ushr r1 r1 r7;",
+  "store r1 sp 152; imm r0 2; store r0 sp 160; jmp L14;",
+  // A poll failure or a worker whose parent has exited must also release
+  // any saved connections. The caller still owns the listener at index 0.
+  "label L0; load r1 sp 48; imm r7 1; le r2 r1 r7; jnz r2 L12;",
+  "sub r1 r1 r7; store r1 sp 48; imm r7 3; shl r2 r1 r7; load r0 sp 32; add r0 r0 r2;",
+  "load32 r0 r0 0; syscall close; load r1 sp 48; imm r7 6; shl r2 r1 r7;",
+  "load r3 sp 40; add r3 r3 r2; load r0 r3 40; jz r0 L0;",
+  "load r1 r3 0; load r2 r3 8; add r1 r1 r2; syscall munmap; jnz r0 oom; jmp L0;",
+  "label L12; load r0 sp 32; load r1 sp 144; imm r7 72; mul r1 r1 r7; load r2 sp 8; add r1 r1 r2;",
+  "imm r7 16384; add r1 r1 r7; syscall munmap; jnz r0 oom; jmp L13;",
+  // Resize off to the side. A failed grow rejects the accepted fd and
+  // a failed shrink preserves the original table. Only live rows move.
+  "label L14; load r1 sp 152; imm r7 72; mul r1 r1 r7; load r2 sp 8; add r1 r1 r2;",
+  "imm r7 16384; add r1 r1 r7; store r1 sp 184; imm r0 0; imm r2 3;",
+  mac?"imm r3 4098;":"imm r3 34;",
+  "imm r4 -1; imm r5 0; syscall mmap; imm r7 0; lt r6 r0 r7; jnz r6 L15; jz r0 L19;",
+  "store r0 sp 168; load r1 sp 152; imm r7 3; shl r1 r1 r7; add r2 r0 r1; store r2 sp 176;",
+  "load r2 sp 48; jz r2 L20; shl r2 r2 r7; load r1 sp 32; call copy;",
+  "load r0 sp 176; load r1 sp 40; load r2 sp 48; imm r7 6; shl r2 r2 r7; call copy;",
+  "load r0 sp 32; load r1 sp 144; imm r7 72; mul r1 r1 r7; load r2 sp 8; add r1 r1 r2;",
+  "imm r7 16384; add r1 r1 r7; syscall munmap; jnz r0 oom;",
+  "label L20; load r0 sp 168; store r0 sp 32; load r1 sp 176; store r1 sp 40;",
+  "load r2 sp 152; store r2 sp 144; imm r7 6; shl r2 r2 r7; add r1 r1 r2; store r1 sp 56;",
+  "load r0 sp 160; jz r0 L17; imm r7 1; eq r1 r0 r7; jnz r1 L18; jmp L6;",
+  "label L19; load r1 sp 184; syscall munmap;",
+  "label L15; load r0 sp 160; jz r0 L13; imm r7 1; eq r1 r0 r7; jnz r1 L9; jmp L6;",
+  "label L13; leave 192; ret;"
+ ]
+ out←║(ß)
+ ტ ი,p ε parts ¶λout==ი{out←Ψout p}
+ text←ჯout""
+ λtext<=16384?text:""
+}

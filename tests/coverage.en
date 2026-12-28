@@ -1,0 +1,28 @@
+// Both decisions at every site must be observed by real closed tests.
+○ signOf(x)
+ §●==(x<0 ? -1 : x==0 ? 0 : 1)
+{
+ △ x<0{→ -1}
+ x==0 ? 0 : 1
+}
+
+○ countDown(n)
+ † n>=0
+ §●==0
+{
+ k←n
+ ტ k>0 ¶ k>=0 ▼ k{k←k-1}
+ k
+}
+
+○ inWindow(n)β
+ §●==(0<=n&&n<10)
+{0<=n&&n<10}
+
+Ж bothArms{
+ ✔ signOf(-1)== -1
+ ✔ signOf(0)==0
+ ✔ signOf(7)==1
+ ✔ countDown(2)==0
+ ✔¬inWindow(-2)&&inWindow(5)&&¬inWindow(10)
+}

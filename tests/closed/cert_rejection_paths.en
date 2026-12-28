@@ -1,0 +1,73 @@
+Ж tcIsolateCallOverlap{
+ t←bootParse("walk(xs []ი)§●==0{ტ xε xs{x}0}")
+ ✔ bootCheck(t).ok
+ labels←║(AsmSymbol)
+ index←║(ი)
+ mark←CertMark(2,9,40)
+ body←Я[cbConst(0,0);14]
+ body←Δbody 4 cbALU(5,0,9,0)
+ body←Δbody 6 cbALU(16,0,0,7)
+ body←Δbody 7 cxCall(94)
+ // Mark at offset 64. A complete 64-byte isolation descriptor ending at
+ // that mark is disjoint. Moving it by one word into the mark is unsafe.
+ ტ j,off ε [-8,65544,0,8,56,64,72,128]{
+  code←Δbody 5 cbConst(7,off)
+  ✔ cmIsolated(t,code,labels,index,0,13,mark)==(j==2||j>=6)
+ }
+ fn←t.nodes[checkGlobal(t,"walk")]
+ loop←checkArg(checkChild(t,fn,3),0)
+ code←ΔЯ[cbConst(0,0);14]2 cbSymbol(certLabelFor(loop))
+ ✔ cmIteration(t,code,2)
+ mark.latch←11
+ ✔ cmIsolated(t,code,labels,index,0,13,mark)
+ ✔¬cmIsolated(t,Δcode 11 cbALU(5,0,9,0),labels,index,0,13,mark)
+}
+
+Ж tcBadMachineSections{
+ arch←"linux-amd64"
+ t←bootParse("☆ unit(){42}")
+ c←bootCheck(t)
+ blank←║(ß)
+ none←║(ი)
+ ops←║(Instruction)
+ labels←║(AsmSymbol)
+ flags←Ψblank"v0"
+ lines←ΨΨblank"(set-logic QF_BV)""(define-fun v0 () Bool false)"
+ kernel←certFinalize(arch,t,c,ops,labels,none,frontOne(0),lines,flags,blank,0,none,1)
+ ✔ kernel.proof.error=="missing specialized actor"
+ missing←certFinalize(arch,t,c,ops,labels,none,none,blank,flags,blank,0,none,1)
+ ✔ missing.proof.error=="missing backend prelude"
+ bad←certFinalize(arch,t,c,ops,labels,none,none,lines,flags,Ψblank"",0,none,1)
+ ✔ bad.proof.error=="bad parameter declarations"
+ split←certFinalize(arch,t,c,ops,labels,none,none,lines,flags,blank,0,frontOne(0),1)
+ ✔ split.proof.error=="backend proof size limit"
+ hugeFlags←ძ100001 none blank"v0"
+ many←certFinalize(arch,t,c,ops,labels,none,none,lines,hugeFlags,blank,0,none,1)
+ ✔ many.proof.error=="backend proof size limit"
+ hugeRows←ძ1000000 none blank"r"
+ excess←certFinalize(arch,t,c,ops,labels,none,none,hugeRows,flags,blank,0,none,1)
+ ✔ excess.proof.error=="backend proof size limit"
+}
+
+Ж tcMachineByteLimits{
+ arch←"linux-arm64"
+ t←bootParse("☆ plain(){42}")
+ c←bootCheck(t)
+ blank←║(ß)
+ none←║(ი)
+ ops←║(Instruction)
+ labels←║(AsmSymbol)
+ chunk←ჯძ32768 none blank"x"""
+ full←ჯძ1024 none blank chunk""
+ ✔λfull==33554432
+ lines←ΨΨblank full"body"
+ flags←Ψblank"v0"
+ ✔ certGroupText(full,Ψblank"x",flags,□)==""
+ ✔ certGroupText(full+"!",Ψblank"x",flags,■)==""
+ params←certFinalize(arch,t,c,ops,labels,none,none,lines,flags,Ψblank"p",0,none,1)
+ ✔ params.proof.error=="bad parameter declarations"
+ symbols←certFinalize(arch,t,c,ops,labels,none,none,lines,flags,blank,1,none,1)
+ ✔ symbols.proof.error=="bad scalar symbol declarations"
+ rows←CertRows("",lines,flags,none,□,0,0)
+ ✔ certCompact(rows,1,1,■).rows.error=="invalid machine group text"
+}

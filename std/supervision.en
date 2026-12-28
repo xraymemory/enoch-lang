@@ -1,0 +1,128 @@
+Ђ "std/distributedwire"
+
+// An actor retains its PID across supervised restarts. A stopped slot is
+// never reused. Parent links must point at strictly older slots.
+DistActor{parent,kind,initial,state,version,ა,credit,policy,stopped β}
+DistOptions{kind,credit,policy}
+DistFix{actors []DistActor,sponsor,restarted}
+
+☆ distOptionsOK(o DistOptions)β{
+ 0<=o.kind&&o.kind<=65535&&0<=o.credit&&o.credit<=1000000&&0<=o.policy&&o.policy<=2
+}
+☆ distActorOK(a DistActor,id,revision)β{
+ -1<=a.parent&&a.parent<id&&distOptionsOK(DistOptions(a.kind,a.credit,a.policy))&&
+ 0<=a.starts&&a.starts<=a.version&&a.version<=revision
+}
+☆ distTable(cells []DistActor,revision)β{
+ 0<=revision&&revision<=1000000&&λ(cells)<=1024&&∀(ი,0,λ(cells),distActorOK(cells[ი],ი,revision))
+}
+☆ distSameActor(a DistActor,β DistActor)β{
+ a.parent==β.parent&&a.kind==β.kind&&a.initial==β.initial&&a.state==β.state&&
+ a.version==β.version&&a.starts==β.starts&&a.credit==β.credit&&a.policy==β.policy&&a.stopped==β.stopped
+}
+☆ distCell(parent,value,options DistOptions)DistActor{
+ DistActor(parent,options.kind,value,value,0,0,options.credit,options.policy,□)
+}
+☆ distChild(kind,credit,policy)ß{ლ(kind,8)+ლ(credit,8)+ლ(policy,8)}
+☆ distSettings(body ß)DistOptions{
+ DistOptions(ყ(body,0,8),ყ(body,8,8),ყ(body,16,8))
+}
+
+○ distLive(a []DistActor,id)β
+ § ¬●||0<=id&&id<λ(a)&&¬a[id].stopped
+{
+ △ id<0||id>=λ(a)||a[id].stopped{→ □}
+ k←id
+ ტ k>0 ¶ 0<=k&&k<=id ▼ k{
+  up←a[k].parent
+  △ up== -1{→ ■}
+  △ up<0||up>=k||a[up].stopped{→ □}
+  k←up
+ }
+ a[0].parent== -1
+}
+
+// Membership follows actual ancestry, not a contiguous interval of slots.
+○ distDescendant(a []DistActor,id,parent)β
+ § ¬●||0<=parent&&parent<id&&id<λ(a)
+{
+ △ parent<0||id<=parent||id>=λ(a){→ □}
+ k←id
+ ტ k>parent ¶ 0<=k&&k<=id ▼ k{
+  up←a[k].parent
+  △ up<0||up>=k{→ □}
+  k←up
+ }
+ k==parent
+}
+
+○ distSponsor(a []DistActor,id)
+ † 0<=id&&id<λ(a)
+ § -1<=●&&●<id
+ § ●<0||¬a[●].stopped&&a[●].credit>0
+{
+ k←id
+ ტ k>0 ¶ 0<=k&&k<=id ▼ k{
+  next←a[k].parent
+  △ next<0||next>=k||a[next].stopped{→ -1}
+  △ a[next].credit>0{→ next}
+  k←next
+ }
+ -1
+}
+
+// Policy 0 restarts the failed actor only. Policy 1 restarts the entire
+// live descendant group. Policy 2 limits the group to the failed slot and
+// newer descendants of this supervisor. One failure spends one credit.
+○ distAffected(a []DistActor,id,sponsor,k)β
+ † 0<=id&&id<λ(a)&&0<=sponsor&&sponsor<id&&0<=k&&k<λ(a)
+ § k!=id||●
+ § ¬●||k==id||k>sponsor&&¬a[k].stopped&&a[sponsor].policy!=0
+{
+ △ k==id{→ ■}
+ △ k<=sponsor||a[k].stopped{→ □}
+ strategy←a[sponsor].policy
+ △ strategy==0||strategy==2&&k<id{→ □}
+ distDescendant(a,k,sponsor)&&distLive(a,k)
+}
+
+☆ distRecovered(old DistActor,now DistActor,k,id,sponsor)β{
+ old.parent==now.parent&&old.initial==now.initial&&old.kind==now.kind&&old.policy==now.policy&&
+ now.credit==old.credit-(k==sponsor?1:0)&&
+ now.stopped==(old.stopped||sponsor<0&&k==id)&&
+ (now.starts==old.starts||sponsor>=0&&k>sponsor&&¬old.stopped&&now.starts==old.starts+1)&&
+ now.state==(now.starts==old.starts?old.state:old.initial)&&
+ now.version==old.version+(now.starts!=old.starts||sponsor<0&&k==id?1:0)
+}
+
+○ distRepair(a []DistActor,id,revision)DistFix
+ † distTable(a,revision)&&revision<1000000&&0<=id&&id<λ(a)&&¬a[id].stopped
+ § λ(●.actors)==λ(a)&&distTable(●.ქ,revision+1)
+ § -1<=●.sponsor&&●.sponsor<id&&0<=●.restarted&&●.restarted<=λ(a)
+ § ●.sponsor<0?●.restarted==0:●.restarted>0&&a[●.sponsor].credit>0
+ § ●.actors[id].version==a[id].version+1&&●.actors[id].stopped==(●.sponsor<0)
+ § ●.actors[id].starts==a[id].starts+(●.sponsor<0?0:1)
+ § ∀(k,0,λ(a),distRecovered(a[k],●.actors[k],k,id,●.sponsor))
+{
+ sponsor←distSponsor(a,id)
+ out←║(DistActor)
+ count←0
+ ტ ი,cell ε a
+  ¶ λ(out)==ი&&0<=count&&count<=ი
+  ¶ sponsor<0?count==0:ი<=id||count>0
+  ¶ ∀(k,0,ი,distActorOK(out[k],k,revision+1)&&distRecovered(a[k],out[k],k,id,sponsor))
+  ¶ ი<=id||out[id].starts==a[id].starts+(sponsor<0?0:1){
+  next←cell
+  △ ი==sponsor{next.credit←cell.credit-1}
+  △ sponsor<0{
+   △ ი==id{next.stopped←■;next.version←cell.version+1}
+  }▽ △ distAffected(a,id,sponsor,ი){
+   next.state←cell.initial
+   next.starts←cell.starts+1
+   next.version←cell.version+1
+   count←count+1
+  }
+  out←Ψ(out,next)
+ }
+ DistFix(out,sponsor,count)
+}

@@ -1,0 +1,45 @@
+// Pure checks of the interpreter for a finite tape. These never apply a
+// simulation to the coverage target or invoke a syscall in a closed test.
+Ж tcCoverageTapeGuards{
+ empty←║(ReduceValue)
+ ok←Θ(■,"42","")
+ bad←Θ(□,"","failed")
+ values←Ψempty reduceString("key")
+ wall←WorldCall("wallMicros","",ok)
+ ✔ worldEmpty(wall)&&worldMatches(wall,"wallMicros",empty)
+ ✔¬worldEmpty(WorldCall("wallMicros","not empty",ok))
+ ✔¬worldMatches(wall,"wallMicros",values)&&¬worldMatches(wall,"read",empty)
+ ✔¬worldMatches(WorldCall("wallMicros","",bad),"wallMicros",empty)
+ ✔¬worldMatches(WorldCall("wallMicros","",Θ(■,"yesterday","")),"wallMicros",empty)
+ ტ key ε ["read","save","capture","host","solve","exchange"]{
+  call←WorldCall(key,"key",ok)
+  ✔ worldABI(key)&&worldMatches(call,key,values)
+  ✔¬worldMatches(call,key,Ψempty reduceInt(1))
+  ✔¬worldMatches(call,key,Ψempty reduceString("another"))
+ }
+ ტ reply ε ["0","1","2"]{
+  pause←WorldCall("pauseMillis","7",Θ(■,reply,""))
+  ✔ worldMatches(pause,"pauseMillis",Ψempty reduceInt(7))==(reply!="2")
+  ✔¬worldMatches(pause,"pauseMillis",empty)
+  ✔¬worldMatches(pause,"pauseMillis",values)
+  ✔¬worldMatches(pause,"pauseMillis",Ψempty reduceInt(8))
+ }
+ ✔¬worldMatches(WorldCall("pauseMillis","7",bad),"pauseMillis",Ψempty reduceInt(7))
+ ✔¬worldResponse(Θ(■,"value","bad"))&&¬worldResponse(Θ(□,"",""))
+ ✔¬worldResponse(Θ(□,"",ჯძ4097║(ი)║(ß)"x"""))
+ st←reduceInitial(100000)
+ st.world←simulated(Ψ║(ß)"sample",Ψ║(WorldCall)wall)
+ readArg←Node("call","arg",0,║(ი))
+ ✔ worldObserve(st,readArg,Ψempty reduceInt(1)).value.data=="sample"
+ ✔ worldObserve(st,readArg,Ψempty reduceInt(0)).value.data==""
+ ✔ worldObserve(st,readArg,Ψempty reduceInt(2)).value.data==""
+ ✔ worldObserve(st,readArg,values).error!=""
+ ✔ worldObserve(st,Node("call","print",0,║(ი)),empty).error!=""
+ ✔ worldObserve(st,Node("call","argc",0,║(ი)),values).error!=""
+ ✔ worldObserve(st,Node("call","argv",0,║(ი)),values).error!=""
+ clock←worldObserve(st,Node("call","wallMicros",0,║(ი)),empty)
+ ✔ clock.error==""&&clock.value.word==42&&clock.world.cursor==1
+ st.world←simulated(║(ß),Ψ║(WorldCall)WorldCall("pauseMillis","0",Θ(■,"1","")))
+ delay←worldObserve(st,Node("call","pauseMillis",0,║(ი)),Ψempty reduceInt(0))
+ ✔ delay.error==""&&delay.value.word==1&&delay.world.cursor==1
+}

@@ -1,0 +1,27 @@
+// The immutable bytes surface. For Unicode use std/py/utf8 or std/unicode.
+Ђ "std/py/stringcase"
+Ђ "std/py/bytesedit"
+Ђ "std/py/byteshex"
+Ђ "std/py/utf8"
+
+textDecodeUtf8(data ß)TextResult
+ §●.ok==∀j 0λdata utf8Covered(data,j)
+ §●.value==(●.ok?data:"")
+{
+ ok←utf8Valid(data)
+ TextResult(ok,ok?data:"")
+}
+
+textDecodeAscii(data ß)TextResult
+ §●.ok==textIsAscii(data)
+ §●.value==(●.ok?data:"")
+{
+ ok←textIsAscii(data)
+ TextResult(ok,ok?data:"")
+}
+
+Ж textStrictDecoding{
+ ✔ textDecodeUtf8("猫🎈").value=="猫🎈"
+ ✔¬textDecodeUtf8("\x80").ok
+ ✔ textDecodeAscii("Hi!").ok&&¬textDecodeAscii("é").ok
+}

@@ -1,0 +1,180 @@
+Ђ "std/platform/xmlreader"
+
+// A writer returns one encoded piece per accepted event. The caller can
+// forward that piece to a sink without collecting a complete document.
+XmlWriter{scope XmlScope,offset,prolog β,error ß}
+XmlWritten{writer XmlWriter,data ß}
+
+☆ xmlWriter()XmlWriter{XmlWriter(xmlInitialScope(),0,■,"")}
+☆ xmlWriterBounded(w XmlWriter)β{
+ xmlScopeBounded(w.scope)&&0<=w.offset&&w.offset<=2147483647&&λ(w.error)<=4096
+}
+☆ xmlWritten(w XmlWriter,out XmlWritten)β{
+ xmlWriterBounded(out.writer)&&λ(out.data)<=33554432&&
+ (out.writer.error==""?out.writer.offset==w.offset+λ(out.data):out.data=="")
+}
+☆ xmlWriteFailed(w XmlWriter,why ß)XmlWritten{
+ XmlWritten(XmlWriter(w.scope,w.offset,w.prolog,λ(why)==0||λ(why)>4096?"invalid XML event":why),"")
+}
+☆ xmlStart(name XmlName,attrs []XmlAttribute)XmlEvent{
+ XmlEvent("start",name,attrs,"",0,0,0,□)
+}
+☆ xmlEmpty(name XmlName,attrs []XmlAttribute)XmlEvent{
+ XmlEvent("empty",name,attrs,"",0,0,0,■)
+}
+☆ xmlEnd(name XmlName)XmlEvent{XmlEvent("end",name,║(XmlAttribute),"",0,0,0,□)}
+☆ xmlTextEvent(text ß)XmlEvent{xmlSimple("text",text,0,0,0)}
+☆ xmlVersion10()XmlEvent{xmlSimple("declaration","xml version=\"1.0\" encoding=\"UTF-8\"",0,0,0)}
+
+○ xmlOpening(e XmlEvent)Θ
+ § validOutcome(●)&&λ(●.data)<=65536
+ § ¬●.ok||1<=λ(e.name.local)&&λ(e.attributes)<=256
+{
+ label←xmlQName(e.name)
+ △ λ(label)==0||λ(e.attributes)>256||e.text!=""{→ failure("invalid opening XML element")}
+ tail←e.kind=="empty"?"/>":">"
+ total←1+λ(label)+λ(tail)
+ parts←Ψ(║(ß),"<"+label)
+ ტ j,attr ε e.attributes ¶ λ(parts)==j+1&&0<=total&&total<=65536{
+  key←xmlQName(attr.name)
+  △ λ(key)==0||λ(attr.value)>65536{→ failure("invalid XML attribute")}
+  escaped←xmlEscapeAttribute(attr.value)
+  △ ¬escaped.ok{→ escaped}
+  part←" "+key+"=\""+escaped.data+"\""
+  total←total+λ(part)
+  △ total>65536{→ failure("XML start tag exceeds 65536 bytes")}
+  parts←Ψ(parts,part)
+ }
+ out←ჯ(Ψ(parts,tail),"")
+ λ(out)==total?success(out):failure("XML start tag assembly failed")
+}
+
+○ xmlMarkup(e XmlEvent)Θ
+ § validOutcome(●)&&λ(●.data)<=65536
+{
+ △ e.kind=="start"||e.kind=="empty"{→ xmlOpening(e)}
+ △ λ(e.attributes)>0||λ(e.text)>65536{→ failure("invalid XML event payload")}
+ △ e.kind=="end"{
+  label←xmlQName(e.name)
+  △ λ(label)==0||e.text!=""{→ failure("invalid XML end tag")}
+  → success("</"+label+">")
+ }
+ △ e.kind=="bom"&&e.text==""{→ success("\xef\xbb\xbf")}
+ △ e.kind=="declaration"&&λ(e.text)<=65532{→ success("<?"+e.text+"?>")}
+ △ e.kind=="instruction"{
+  ◎←e.name.local
+  △ ¬xmlNCName(◎)||e.name.prefix!=""||e.name.uri!=""||λ(◎)+λ(e.text)+5>65536{
+   → failure("invalid XML processing instruction")
+  }
+  → success("<?"+◎+(e.text==""?"":" ")+e.text+"?>")
+ }
+ △ e.kind=="comment"&&λ(e.text)<=65529{→ success("<!--"+e.text+"-->")}
+ △ e.kind=="cdata"&&λ(e.text)<=65524{→ success("<![CDATA["+e.text+"]]>")}
+ failure("unsupported or oversized XML event")
+}
+
+// Prefixes and namespace URIs supplied to the writer must agree with the
+// scope that a reader will see. Compare expanded attributes in source order.
+○ xmlSameMarkup(wanted XmlEvent,actual XmlEvent)β
+ § ¬●||wanted.text==actual.text&&λ(wanted.attributes)==λ(actual.attributes)
+{
+ △ wanted.kind=="empty"{
+  △ actual.kind!="start"||¬actual.empty{→ □}
+ }▽ △ wanted.kind!=actual.kind{→ □}
+ △ wanted.text!=actual.text||λ(wanted.attributes)!=λ(actual.attributes){→ □}
+ △ ¬xmlSameQName(wanted.name,actual.name)||wanted.name.uri!=actual.name.uri{→ □}
+ ტ j,attr ε wanted.attributes{
+  item←actual.attributes[j]
+  △ ¬xmlSameQName(attr.name,item.name)||attr.name.uri!=item.name.uri||attr.value!=item.value{→ □}
+ }
+ ■
+}
+
+○ xmlWrite(w XmlWriter,e XmlEvent)XmlWritten
+ † xmlWriterBounded(w)
+ § xmlWritten(w,●)
+ § w.error==""||λ(●.writer.error)>0
+{
+ △ w.error!=""{→ xmlWriteFailed(w,w.error)}
+ △ e.kind=="text"{
+  △ λ(e.attributes)>0||e.name.local!=""||λ(e.text)>33554432{→ xmlWriteFailed(w,"invalid XML text")}
+  raw←e.text
+  △ λ(w.scope.stack)==0{
+   △ ¬xmlSpaces(raw){→ xmlWriteFailed(w,"text outside XML root")}
+  }▽{
+   encoded←xmlEscape(raw)
+   △ ¬encoded.ok{→ xmlWriteFailed(w,encoded.error)}
+   raw←encoded.data
+  }
+  △ w.offset+λ(raw)>2147483647{→ xmlWriteFailed(w,"XML stream offset limit")}
+  → XmlWritten(XmlWriter(w.scope,w.offset+λ(raw),□,""),raw)
+ }
+ bytes←xmlMarkup(e)
+ △ ¬bytes.ok{→ xmlWriteFailed(w,bytes.error)}
+ end←w.offset+λ(bytes.data)
+ △ end>2147483647{→ xmlWriteFailed(w,"XML stream offset limit")}
+ token←xmlToken(bytes.data,■,w.offset==0)
+ △ token.kind=="error"||token.count!=λ(bytes.data){→ xmlWriteFailed(w,"expected one XML markup event")}
+ ▷←xmlInterpret(w.scope,token.kind,bytes.data,w.offset,w.prolog)
+ △ ▷.event.kind=="error"{→ xmlWriteFailed(w,▷.event.text)}
+ △ ¬xmlSameMarkup(e,▷.event){→ xmlWriteFailed(w,"XML event changes on parsing")}
+ next←▷.scope
+ △ e.kind=="empty"{
+  pop←xmlCloseScope(next,xmlNone(),■,end,end)
+  △ pop.event.kind=="error"{→ xmlWriteFailed(w,pop.event.text)}
+  next←pop.scope
+ }
+ XmlWritten(XmlWriter(next,end,token.kind=="bom",""),bytes.data)
+}
+
+○ xmlFinish(w XmlWriter)Θ
+ † xmlWriterBounded(w)
+ § validOutcome(●)&&●.data==""
+ § ●.ok==(w.error==""&&w.scope.seen&&λ(w.scope.stack)==0)
+{
+ △ w.error!=""{→ failure(w.error)}
+ △ ¬w.scope.seen{→ failure("missing XML root")}
+ △ λ(w.scope.stack)!=0{→ failure("unclosed XML element")}
+ success("")
+}
+
+○ xmlEncode(events []XmlEvent)Θ
+ § validOutcome(●)
+ § ¬●.ok||1<=λ(events)&&λ(events)<=65536
+{
+ △ λ(events)==0||λ(events)>65536{→ failure("XML event count outside 1..65536")}
+ writer←xmlWriter()
+ parts←║(ß)
+ ტ j,event ε events
+  ¶ λ(parts)==j&&xmlWriterBounded(writer)&&writer.offset<=33554432&&writer.error==""{
+  ▷←xmlWrite(writer,event)
+  writer←▷.writer
+  △ writer.error!=""{→ failure(writer.error)}
+  △ writer.offset>33554432{→ failure("XML document exceeds 32 MiB")}
+  parts←Ψ(parts,▷.data)
+ }
+ check←xmlFinish(writer)
+ △ ¬check.ok{→ check}
+ out←ჯ(parts,"")
+ λ(out)==writer.offset?success(out):failure("XML document assembly failed")
+}
+
+Ж xmlWriterCases{
+ attrs←Ψ(║(XmlAttribute),xmlNamespace("p","urn:book"))
+ attrs←Ψ(attrs,xmlPlainAttribute("id","a&b\"\t"))
+ name←XmlName("p","book","urn:book")
+ start←xmlStart(name,attrs)
+ steps←Ψ(Ψ(║(XmlEvent),xmlVersion10()),start)
+ steps←Ψ(steps,xmlTextEvent("<title>\r"))
+ steps←Ψ(steps,xmlEmpty(xmlLocal("next"),║(XmlAttribute)))
+ doc←xmlEncode(Ψ(steps,xmlEnd(name)))
+ ✔ doc.ok&&xmlValid(doc.data)
+ ✔ φ(doc.data,"id=\"a&amp;b&quot;&#9;\"")>=0&&φ(doc.data,"&lt;title&gt;&#13;<next/>")>=0
+ ✔ ¬xmlEncode(steps).ok
+ bad←xmlWrite(xmlWriter(),xmlStart(XmlName("p","book","wrong"),attrs))
+ ✔ bad.writer.error!=""&&bad.data==""&&¬xmlFinish(bad.writer).ok
+ ✔ ¬xmlEncode(Ψ(║(XmlEvent),xmlEmpty(xmlLocal("x><bad"),║(XmlAttribute)))).ok
+ ✔ xmlWrite(xmlWriter(),xmlSimple("comment","bad-->x",0,0,0)).writer.error!=""
+ ✔ xmlWrite(xmlWriter(),xmlSimple("instruction","bad",0,0,0)).writer.error!=""
+ ✔ xmlWrite(xmlWriter(),xmlSimple("declaration","xml version='1.0'?><?a",0,0,0)).writer.error!=""
+}

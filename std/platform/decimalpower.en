@@ -1,0 +1,151 @@
+Ђ "std/platform/decimaldivide"
+
+// Bound the working coefficient before any squaring. The exponent and
+// sign are tracked independently of the arbitrary-precision magnitude.
+○ decimalPositivePower(x Decimal,n)Decimal
+ † decimalValid(x)&&1<=n&&n<=4096
+ § decimalSane(●)
+ §¬●.ok||●.exponent==x.exponent×n&&●.negative==(x.negative&&n%2==1)
+{
+ △λx.digits×n>8192||¬decimalExponent(x.exponent×n){→ decimalBad()}
+ factor←bigRead(x.digits)
+ acc←bigOne()
+ k←n
+ ტ k>0
+  ¶ 0<=k&&k<=4096&&bigSane(acc)&&bigSane(factor)
+  ▼ k{
+  △ k%2==1{acc←bigProduct(acc,factor)}
+  k←k/2
+  △ k>0{factor←bigProduct(factor,factor)}
+ }
+ raw←decimalFromBig(bigMagnitude(acc),x.exponent×n,□)
+ △¬raw.ok{→ decimalBad()}
+ Decimal(■,x.negative&&n%2==1,raw.digits,raw.exponent)
+}
+
+// Round a reciprocal, when requested, only at the final division.
+○ decimalPowInt(text ß,power,c DecimalContext)DecimalResult
+ § decimalReady(●,c)
+ §¬●.ok||1<=λtext&&λtext<=4096&& -4096<=power&&power<=4096
+ §¬●.ok||power!=0||¬●.value.negative
+{
+ x←decimalParse(text)
+ △¬x.ok||¬decimalContextOK(c)||power< -4096||power>4096{→ decimalInvalidValue()}
+ one←Decimal(■,□,"1",0)
+ △ power==0{
+  △ x.digits=="0"{→ decimalInvalidValue()}
+  → decimalApply(one,c,□,0,□)
+ }
+ △ power<0&&x.digits=="0"{→ decimalDivisorError(one)}
+ raw←decimalPositivePower(x,power<0?-power:power)
+ △¬raw.ok{→ decimalInvalidValue()}
+ △ power<0{→ decimalDivideValues(one,raw,c)}
+ decimalApply(raw,c,□,0,□)
+}
+
+// Integer Newton iteration starts above the root. A result is accepted
+// only when two adjacent integer squares bracket the radicand.
+DecimalRoot{ok β,digits ß,exact β}
+☆ decimalNoRoot()DecimalRoot{DecimalRoot(□,"",□)}
+○ decimalCheckRoot(n BigValue,guess BigValue)DecimalRoot
+ † bigSane(n)&&bigSane(guess)&&¬n.negative&&¬guess.negative
+ §¬●.ok||n.ok&&guess.ok&&decimalDigits(●.digits)&&●.digits[0]!=48
+{
+ △¬n.ok||¬guess.ok{→ decimalNoRoot()}
+ square←bigProduct(guess,guess)
+ higher←bigSum(guess,bigOne())
+ nextSquare←bigProduct(higher,higher)
+ △¬square.ok||¬nextSquare.ok{→ decimalNoRoot()}
+ cmp←bigWordCompare(square.d,n.d)
+ △ cmp>0||bigWordCompare(n.d,nextSquare.d)>=0{→ decimalNoRoot()}
+ digits←bigRender(guess).data
+ △¬decimalDigits(digits)||digits[0]==48{→ decimalNoRoot()}
+ DecimalRoot(■,digits,cmp==0)
+}
+
+○ decimalIntegerRoot(digits ß)DecimalRoot
+ † decimalDigits(digits)&&λdigits<=1026&&digits[0]!=48
+ §¬●.ok||decimalDigits(●.digits)&&●.digits[0]!=48
+{
+ n←bigRead(digits)
+ guess←bigRead("1"+bigPad((λdigits+1)/2))
+ two←bigRead("2")
+ remaining←64
+ ტ remaining>0
+  ¶ 0<=remaining&&remaining<=64&&bigSane(guess)
+  ▼ remaining{
+  △¬guess.ok||guess.negative||λguess.d==0{→ decimalNoRoot()}
+  ▷←bigDivide(n,guess)
+  △¬▷.ok{→ decimalNoRoot()}
+  △ bigWordCompare(▷.quotient.d,guess.d)>=0{
+   → decimalCheckRoot(bigMagnitude(n),guess)
+  }
+  below←bigDivide(bigSum(guess,▷.quotient),two)
+  △¬below.ok||bigWordCompare(below.quotient.d,guess.d)>=0{→ decimalNoRoot()}
+  guess←below.quotient
+  remaining←remaining-1
+ }
+ decimalNoRoot()
+}
+
+// As in Decimal.sqrt, use nearest with ties to even for the last digit.
+// Keep exact trailing zeros up to the ideal exponent floor(input.e/2).
+○ decimalSqrt(text ß,c DecimalContext)DecimalResult
+ § decimalReady(●,c)
+ §¬●.ok||1<=λtext&&λtext<=4096&&c.precision<=512
+ §¬●.ok||●.value.digits=="0"||¬●.value.negative
+{
+ x←decimalParse(text)
+ △¬decimalContextOK(c)||c.precision>512||¬x.ok||λx.digits>1024{→ decimalInvalidValue()}
+ parity←x.exponent%2==0?0:1
+ preferred←(x.exponent-parity)/2
+ △ x.digits=="0"{→ decimalApply(decimalZero(x.negative,preferred),c,□,0,□)}
+ △ x.negative{→ decimalInvalidValue()}
+ need←c.precision+1-(λx.digits+parity+1)/2
+ extra←need<0?0:need
+ zeros←parity+2×extra
+ △ zeros<0||zeros+λx.digits>1026{→ decimalInvalidValue()}
+ d←x.digits+decimalZeros(zeros)
+ △¬decimalDigits(d)||d[0]==48{→ decimalInvalidValue()}
+ root←decimalIntegerRoot(d)
+ △¬root.ok||λroot.digits<=c.precision{→ decimalInvalidValue()}
+ raw←Decimal(■,□,root.digits,preferred-extra)
+ △ root.exact{raw←decimalTrim(raw,preferred)}
+ nearest←DecimalContext(c.precision,"ROUND_HALF_EVEN",c.emin,c.emax,c.clamp,c.traps)
+ decimalApply(raw,nearest,□,0,¬root.exact)
+}
+
+○ decimalSum(items []ß,c DecimalContext)DecimalResult
+ § decimalReady(●,c)&&(¬●.ok||λitems<=1024)
+{
+ △¬decimalContextOK(c)||λitems>1024{→ decimalInvalidValue()}
+ total←decimalZero(□,0)
+ bytes←0
+ ტ j,text ε items
+  ¶ decimalValid(total)&&0<=bytes&&bytes<=65536{
+  △ bytes+λtext>65536{→ decimalInvalidValue()}
+  x←decimalParse(text)
+  △¬x.ok{→ decimalInvalidValue()}
+  △ j==0{total←x}▽{total←¤decimalExactSum(total,x,c.rounding=="ROUND_FLOOR")}
+  △¬total.ok{→ decimalInvalidValue()}
+  bytes←bytes+λtext
+ }
+ decimalApply(total,c,□,0,□)
+}
+
+Ж decimalPowerCases{
+ c←decimalContext(8,"ROUND_HALF_UP")
+ ✔ decimalPowInt("-2.0",3,c).value.digits=="8000"&&decimalPowInt("-2.0",3,c).value.negative
+ ✔ decimalPowInt("2",-3,c).value.digits=="125"&&decimalPowInt("2",-3,c).value.exponent== -3
+ ✔ decimalPowInt("1.123",0,c).value.digits=="1"
+ ✔¬decimalPowInt("0",0,c).ok&&decimalPowInt("-0",-1,c).flags==2
+ root←decimalSqrt("2",c)
+ ✔ root.value.digits=="14142136"&&root.value.exponent== -7&&root.flags==96
+ money←decimalSqrt("2.2500",c)
+ ✔ money.value.digits=="150"&&money.value.exponent== -2&&money.flags==0
+ ✔ decimalSqrt("1e-6",c).value.exponent== -3&&decimalSqrt("-.000",c).value.negative
+ ✔¬decimalSqrt("-2",c).ok&&¬decimalSqrt("4",decimalContext(513,"ROUND_HALF_EVEN")).ok
+ amounts←ΨΨΨ║(ß)"1.005""2.005""-1"
+ total←decimalSum(amounts,decimalContext(3,"ROUND_HALF_EVEN"))
+ ✔ total.value.digits=="201"&&total.value.exponent== -2
+}

@@ -1,0 +1,136 @@
+Ђ "std/py/stringbase"
+
+// Base 2..36 formatting and parsing over signed 64-bit values. Keep the
+// accumulator nonpositive so -9223372036854775808 never needs to be negated.
+TextInteger{ok β,value}
+TextBool{ok β,value β}
+☆ textDigitValue(c){
+ 48<=c&&c<=57?c-48:65<=c&&c<=90?c-55:97<=c&&c<=122?c-87:-1
+}
+☆ textDigitChar(n,upper β){n<10?48+n:(upper?55:87)+n}
+☆ textLowDigit(n,▬){
+ ▬<2||▬>36?0:n<0?-(n%▬):n%▬
+}
+
+textIntegerDigits(value,▬,upper β)ß
+ † 2<=▬&&▬<=36
+ § 1<=λ(●)&&λ(●)<=64
+ § ●[λ(●)-1]==textDigitChar(textLowDigit(value,▬),upper)
+ § ∀(j,0,λ(●),0<=textDigitValue(●[j])&&textDigitValue(●[j])<▬)
+{
+ first←textDigitChar(textLowDigit(value,▬),upper)
+ digits←ბ(first)
+ n←(value>0?-value:value)/▬
+ ტ n<0&&λ(digits)<64
+  ¶ 1<=λ(digits)&&λ(digits)<=64
+  ¶ digits[λ(digits)-1]==first
+  ¶ ∀(j,0,λ(digits),0<=textDigitValue(digits[j])&&textDigitValue(digits[j])<▬)
+  ▼ 64-λ(digits){
+  next←textDigitChar(textLowDigit(n,▬),upper)
+  digits←ბ(next)+digits
+  n←n/▬
+ }
+ digits
+}
+
+textFormatBase(value,▬)ß
+ † 2<=▬&&▬<=36
+ § 1<=λ(●)&&λ(●)<=65
+ § (value<0)==(●[0]==45)
+ § ●[λ(●)-1]==textDigitChar(textLowDigit(value,▬),□)
+ § ∀(j,value<0?1:0,λ(●),0<=textDigitValue(●[j])&&textDigitValue(●[j])<▬)
+{
+ digits←textIntegerDigits(value,▬,□)
+ value<0?"-"+digits:digits
+}
+
+☆ textFormatBool(value β)ß{value?"true":"false"}
+☆ textTrueSpelling(x ß)β{x=="1"||x=="t"||x=="T"||x=="true"||x=="TRUE"||x=="True"}
+☆ textFalseSpelling(x ß)β{x=="0"||x=="f"||x=="F"||x=="false"||x=="FALSE"||x=="False"}
+textParseBool(x ß)TextBool
+ § ●.ok==(textTrueSpelling(x)||textFalseSpelling(x))
+ § ●.value==textTrueSpelling(x)
+{TextBool(textTrueSpelling(x)||textFalseSpelling(x),textTrueSpelling(x))}
+
+☆ textPrefixBase(c){
+ c==88||c==120?16:c==79||c==111?8:c==66||c==98?2:0
+}
+
+// base=0 recognizes explicit base prefixes. Python style allows underscores
+// in every base and strips surrounding ASCII whitespace. Go style additionally
+// accepts legacy octal, rejects whitespace and restricts separators to base=0.
+textParseInteger(x ß,▬,goStyle β)TextInteger
+ † ▬==0||2<=▬&&▬<=36
+ § ●.ok||●.value==0
+ § λ(x)!=0||¬●.ok
+ § ●.value>=0||Э(j,0,λ(x),x[j]==45)
+{
+ bad←TextInteger(□,0)
+ start←0
+ end←λ(x)
+ △ ¬goStyle{
+  ტ start<end&&textSpaceByte(x[start])
+   ¶ 0<=start&&start<=end ▼ end-start{start←start+1}
+  ტ end>start&&textSpaceByte(x[end-1])
+   ¶ start<=end&&end<=λ(x) ▼ end-start{end←end-1}
+ }
+ △ start==end{→ bad}
+ negative←x[start]==45
+ ი←negative||x[start]==43?start+1:start
+ △ ი==end{→ bad}
+ radix←▬==0?10:▬
+ prefix←□
+ leadingZero←▬==0&&x[ი]==48
+ △ x[ი]==48&&ი+1<end{
+  marker←textPrefixBase(x[ი+1])
+  △ marker!=0&&(▬==0||¬goStyle&&▬==marker){
+   radix←marker
+   prefix←■
+   ი←ი+2
+  }▽ △ goStyle&&▬==0{radix←8}
+ }
+ △ ი==end{→ bad}
+ rejectNonzero←¬goStyle&&leadingZero&&¬prefix
+ limit←negative?-9223372036854775808:-9223372036854775807
+ value←0
+ canSeparate←prefix
+ ტ ი<end
+  ¶ 0<=ი&&ი<=end
+  ¶ limit<=value&&value<=0
+  ▼ end-ი{
+  c←x[ი]
+  △ c==95{
+   △ ¬canSeparate||goStyle&&▬!=0{→ bad}
+   canSeparate←□
+  }▽{
+   d←textDigitValue(c)
+   △ d<0||d>=radix||rejectNonzero&&d!=0{→ bad}
+   △ value<limit/radix||value==limit/radix&&d> -(limit%radix){→ bad}
+   value←value×radix-d
+   canSeparate←■
+  }
+  ი←ი+1
+ }
+ △ ¬canSeparate{→ bad}
+ TextInteger(■,negative?value:-value)
+}
+
+Ж textBaseCases{
+ ✔ textFormatBase(0,2)=="0"
+ ✔ textFormatBase(255,16)=="ff"
+ ✔ textFormatBase(-123,10)=="-123"
+ ✔ textFormatBase(-9223372036854775808,16)=="-8000000000000000"
+ ✔ λ(textFormatBase(-9223372036854775808,2))==65
+ ✔ textIntegerDigits(1295,36,■)=="ZZ"
+ ✔ textParseInteger(" -0x_80\t",0,□).value==-128
+ ✔ textParseInteger("0o377",0,□).value==255
+ ✔ textParseInteger("9223372036854775807",10,□).value==9223372036854775807
+ ✔ textParseInteger("-9223372036854775808",10,□).value==-9223372036854775808
+ ✔ ¬textParseInteger("9223372036854775808",10,□).ok
+ ✔ ¬textParseInteger("-9223372036854775809",10,□).ok
+ ✔ ¬textParseInteger("1__2",10,□).ok&&¬textParseInteger("1_",10,□).ok
+ ✔ ¬textParseInteger("070",0,□).ok&&textParseInteger("070",0,■).value==56
+ ✔ textParseInteger("0_0",0,□).value==0
+ ✔ textParseInteger("z_z",36,□).value==1295&&¬textParseInteger("z_z",36,■).ok
+ ✔ textParseBool("TRUE").value&&textParseBool("f").ok&&¬textParseBool("yes").ok
+}

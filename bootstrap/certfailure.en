@@ -1,0 +1,61 @@
+Ђ "certcallscope.en"
+Ђ "certparts.en"
+
+// Diagnostics use the independently counted declaration order. No solver
+// output or name becomes an instruction, file path or additional premise.
+certSubject(t Syntax,c Checked,rank)ß
+ § 0<λ(●)&&λ(●)<=150
+{
+ mask←certCallScope(t,c)
+ n←0
+ ტ j,id ε checkNode(t,t.root).args ¶ 0<=n&&n<=j{
+  △ certIncluded(mask,id){
+   △ n==rank{
+    name←checkNode(t,id).text
+    △ λ(name)>0&&λ(name)<=128{→ "routine "+name}
+    → "declaration "+ς(id)
+   }
+   n←n+1
+  }
+ }
+ "shared obligation "+ς(rank-n+1)
+}
+
+certFailure(t Syntax,c Checked,arch ß,reply Θ,wanted []ß,status,▬)ß
+ § 0<λ(●)&&λ(●)<=256
+{
+ ◎←λ(arch)>0&&λ(arch)<=24?arch:"unknown target"
+ △ ¬reply.ok{→ "machine proof solver failed on "+◎}
+ lines←vcTranscript(reply.data)
+ △ λ(lines)!=λ(wanted)||λ(lines)==0{→ "wrong machine proof response count or format on "+◎}
+ △ ▬<0||▬>100000{→ "invalid machine diagnostic position on "+◎}
+ rank←▬
+ ტ j,line ε lines ¶ ▬<=rank&&rank<=▬+j{
+  △ wanted[j]=="sat\n"{
+   △ line=="unknown\n"{→ "unknown machine consistency result on "+◎+" at response "+ς(j+1)}
+   △ line!="sat\n"{→ "inconsistent machine proof context on "+◎+" at response "+ς(j+1)}
+  }▽{
+   △ line=="sat\n"{→ "counterexample to machine equivalence on "+◎+" in "+certSubject(t,c,rank)}
+   △ line=="unknown\n"&&status!=2{
+    → "machine solver returned unknown after retry on "+◎+" in "+certSubject(t,c,rank)
+   }
+   rank←rank+1
+  }
+ }
+ "unexpected machine proof transcript on "+◎
+}
+
+Ж certNamesFailures{
+ t←bootParse("☆ zero(){0}☆ next(x){x+1}")
+ c←bootCheck(t)
+ answers←certAnswers(2)
+ ✔ c.ok&&certSubject(t,c,0)=="routine zero"&&certSubject(t,c,1)=="routine next"
+ ✔ certFailure(t,c,"linux-arm64",Θ(■,"sat\nunsat\nsat\n",""),answers,2,0)==
+  "counterexample to machine equivalence on linux-arm64 in routine next"
+ ✔ certFailure(t,c,"linux-amd64",Θ(■,"sat\nunknown\nunsat\n",""),answers,3,0)==
+  "machine solver returned unknown after retry on linux-amd64 in routine zero"
+ ✔ certFailure(t,c,"linux-arm64",Θ(■,"sat\nsat\n",""),certAnswers(1),2,1)==
+  "counterexample to machine equivalence on linux-arm64 in routine next"
+ ✔ ა(certFailure(t,c,"darwin-arm64",Θ(■,"sat\n",""),answers,3,0),"wrong machine proof response")
+ ✔ ა(certFailure(t,c,"darwin-arm64",Θ(□,"","missing"),answers,3,0),"machine proof solver failed")
+}

@@ -1,0 +1,129 @@
+// Enoch builds Enoch. Work is a new private directory containing a frozen
+// src/ copy of bootstrap/*.en. The caller publishes only on a zero exit.
+☆ rebuildPath(ß ß)β{0<λ(ß)&&λ(ß)<=2048}
+☆ sameImage(a Θ,β Θ)β{
+ a.ok&&β.ok&&λ(a.data)>0&&a.data==β.data
+}
+☆ rebuildBudget(jobs)β{1<=jobs&&jobs<=4}
+☆ rebuildOptions(jobs)[]ß{
+ jobs==1?║(ß):Ψ(Ψ(║(ß),"--jobs"),ς(jobs))
+}
+
+rebuildFail(problem ß)
+ § ●==1
+{★(problem);1}
+
+rebuildOne(compiler ß,source ß,out ß,strict β,jobs)β
+ † rebuildBudget(jobs)
+ § ¬●||rebuildPath(compiler)&&rebuildPath(source)&&rebuildPath(out)
+{
+ △ ¬rebuildPath(compiler)||¬rebuildPath(source)||¬rebuildPath(out){→ □}
+ command←Ψ(Ψ(rebuildOptions(jobs),"build"),source)
+ △ strict{command←Ψ(command,"--require-equivalence")}
+ compiled←ც(compiler,Ψ(Ψ(command,"-o"),out))
+ compiled.ok&&compiled.data==""
+}
+
+rebuildEvidence(compiler ß,source ß,work ß,jobs)β
+ † rebuildPath(work)&&rebuildBudget(jobs)
+ § ¬●||rebuildPath(compiler)&&rebuildPath(source)
+{
+ △ ¬rebuildPath(compiler)||¬rebuildPath(source){→ □}
+ image←work+"/machine.smt2"
+ check←Ψ(Ψ(Ψ(Ψ(rebuildOptions(jobs),"certificate"),source),"-o"),image)
+ audit←ც(compiler,check)
+ △ ¬audit.ok||φ(audit.data,"source-to-machine equivalence: ")<0||
+  φ(audit.data,"outside equivalence fragment")>=0{→ □}
+ record←რ(image)
+ △ ¬record.ok||¬ა(record.data,"; Enoch machine replay")||¬ჰ(record.data,"(exit)\n"){→ □}
+ summary←ს(work+"/machine.txt",audit.data,420)
+ △ ¬summary.ok{→ □}
+ lines←0
+ ტ ი,β ε audit.data ¶ 0<=lines&&lines<=2{
+  △ β==10{
+   △ lines==2{★(audit.data[0:ი]);→ ■}
+   lines←lines+1
+  }
+ }
+ □
+}
+
+// Each link in the chain is a new process. No cached proof or executable
+// is provided to any compiler as input in place of its Enoch sources.
+// Allocator and I/O laws, and ISA field and register laws, each have an
+// independent root. Run both with stage 3 against the same frozen inputs.
+rebuildLaws(compiler ß,work ß,isa β,jobs)β
+ † rebuildPath(work)&&rebuildBudget(jobs)
+ § ¬●||rebuildPath(compiler)
+{
+ △ ¬rebuildPath(compiler){→ □}
+ source←work+(isa?"/src/certisalaw.en":"/src/certarenaownership.en")
+ ▬←work+(isa?"/isa":"/ownership")
+ replay←▬+".smt2"
+ check←Ψ(Ψ(Ψ(Ψ(rebuildOptions(jobs),"verify"),source),"-o"),replay)
+ report←ც(compiler,check)
+ △ ¬report.ok||λ(report.data)>512||¬ა(report.data,"verified ")||
+  ¬ჰ(report.data," closed tests\n")||ჰ(report.data," 0 closed tests\n"){→ □}
+ proof←რ(replay)
+ △ ¬proof.ok||λ(proof.data)==0||¬ჰ(proof.data,"(exit)")||φ(proof.data,"; expect unsat: ")<0{→ □}
+ saved←ს(▬+".txt",report.data,420)
+ △ ¬saved.ok{→ □}
+ △ λ(report.data)>0{★((isa?"architecture laws ":"arena ownership ")+report.data[0:λ(report.data)-1])}
+ ■
+}
+
+rebuild(seed ß,work ß,jobs)
+ † rebuildPath(seed)&&rebuildPath(work)&&rebuildBudget(jobs)
+ § ●==0||●==1
+{
+ source←work+"/src/main.en"
+ first←work+"/stage1"
+ second←work+"/stage2"
+ third←work+"/stage3"
+ ★("1/3  "+seed+" -> stage1")
+ // The supplied seed can predate this checker's extended coverage.
+ // Neither of the two images used to establish the fixed point can.
+ △ ¬rebuildOne(seed,source,first,□,jobs){→ rebuildFail("stage 1 failed to build from the supplied seed")}
+ ★("2/3  stage1 -> stage2")
+ △ ¬rebuildOne(first,source,second,■,jobs){→ rebuildFail("stage 2 failed strict compilation with stage 1")}
+ ★("3/3  stage2 -> stage3")
+ △ ¬rebuildOne(second,source,third,■,jobs){→ rebuildFail("stage 3 failed strict compilation with stage 2")}
+ left←რ(second)
+ right←რ(third)
+ △ ¬sameImage(left,right){→ rebuildFail("stage 2 and stage 3 are missing, empty or different")}
+ ✔ left.ok&&right.ok&&left.data==right.data
+ replay←work+"/compiler.smt2"
+ check←Ψ(Ψ(Ψ(Ψ(rebuildOptions(jobs),"verify"),source),"-o"),replay)
+ verified←ც(third,check)
+ △ ¬verified.ok||¬ა(verified.data,"verified "){→ rebuildFail("last stage did not verify its own source")}
+ n←λ(verified.data)
+ ★(n>0&&verified.data[n-1]==10?verified.data[0:n-1]:verified.data)
+ △ ¬rebuildLaws(third,work,□,jobs){→ rebuildFail("last stage did not verify arena ownership")}
+ △ ¬rebuildLaws(third,work,■,jobs){→ rebuildFail("last stage did not verify architecture laws")}
+ △ ¬rebuildEvidence(third,source,work,jobs){→ rebuildFail("last stage did not reproduce machine evidence")}
+ hello←work+"/hello"
+ △ ¬rebuildOne(third,"examples/hello.en",hello,■,jobs){→ rebuildFail("last stage did not compile Hello")}
+ output←ც(hello,║(ß))
+ △ ¬output.ok||output.data!="Hello, world!\n"{→ rebuildFail("wrong result from the generated executable")}
+ ★("Enoch fixed point: stages 2 and 3 match.")
+ 0
+}
+
+►() § ●==0||●==1{
+ seed←გ(1)
+ work←გ(2)
+ jobs←ღ()==2?1:№(გ(3),0)
+ △ (ღ()!=2&&ღ()!=3)||¬rebuildPath(seed)||¬rebuildPath(work){→ rebuildFail("expected an Enoch seed and a private build directory")}
+ △ ¬rebuildBudget(jobs)||ღ()==3&&ς(jobs)!=გ(3){→ rebuildFail("expected 1 through 4 proof workers")}
+ rebuild(seed,work,jobs)
+}
+
+Ж comparison{
+ ✔ λ(rebuildOptions(1))==0&&ჯ(rebuildOptions(3)," ")=="--jobs 3"
+ ✔ ¬rebuildBudget(0)&&¬rebuildBudget(5)
+ a←Θ(■,"abcd","")
+ ✔ sameImage(a,a)
+ ✔ ¬sameImage(a,Θ(■,"abcde",""))
+ ✔ ¬sameImage(a,Θ(□,"abcd","failure"))
+ ✔ ¬sameImage(Θ(■,"",""),Θ(■,"",""))
+}

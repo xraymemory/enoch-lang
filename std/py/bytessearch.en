@@ -1,0 +1,146 @@
+Ђ "std/py/stringbase"
+
+// Unit-stride Python slicing. A start beyond len(x) is special for find("",...).
+☆ textBound(x ß,k){
+ k<0?(k< -λ(x)?0:λ(x)+k):(k>λ(x)?λ(x):k)
+}
+☆ textSlice(x ß,start,stop)ß{
+ textBound(x,start)>=textBound(x,stop)?"":x[textBound(x,start):textBound(x,stop)]
+}
+☆ textAt(x ß,y ß,k)β{
+ 0<=k&&k<=λ(x)-λ(y)&&x[k:k+λ(y)]==y
+}
+☆ textContains(x ß,y ß)β{φ(x,y)>=0}
+☆ textStartsWith(x ß,y ß)β{ა(x,y)}
+☆ textEndsWith(x ß,y ß)β{ჰ(x,y)}
+☆ textFind(x ß,y ß){φ(x,y)}
+textIndex(x ß,y ß)
+ † φ(x,y)>=0
+ § ●==φ(x,y)&&0<=●&&●<=λ(x)-λ(y)
+{φ(x,y)}
+
+textFindRange(x ß,y ß,start,stop)
+ § ●==-1||textBound(x,start)<=●&&●<=textBound(x,stop)-λ(y)
+ § start<=λ(x)&&textBound(x,start)<=textBound(x,stop)||●==-1
+{
+ lo←textBound(x,start)
+ hi←textBound(x,stop)
+ △ start>λ(x)||lo>hi{→ -1}
+ k←φ(x[lo:hi],y)
+ k<0?-1:k+lo
+}
+
+textRFind(x ß,y ß)
+ § ●==-1||textAt(x,y,●)
+ § ∀(k,●+1,λ(x)-λ(y)+1,¬textAt(x,y,k))
+{
+ last←λ(x)-λ(y)
+ △ last<0{→ -1}
+ ი←last
+ ტ ი>=0
+  ¶ -1<=ი&&ი<=last
+  ¶ ∀(k,ი+1,last+1,¬textAt(x,y,k))
+  ▼ ი{
+  △ textAt(x,y,ი){→ ი}
+  ი←ი-1
+ }
+ -1
+}
+
+textRIndex(x ß,y ß)
+ † Э(k,0,λ(x)-λ(y)+1,textAt(x,y,k))
+ § textAt(x,y,●)&&∀(k,●+1,λ(x)-λ(y)+1,¬textAt(x,y,k))
+{textRFind(x,y)}
+
+textRFindRange(x ß,y ß,start,stop)
+ § ●==-1||textBound(x,start)<=●&&●<=textBound(x,stop)-λ(y)
+ § start<=λ(x)&&textBound(x,start)<=textBound(x,stop)||●==-1
+{
+ lo←textBound(x,start)
+ hi←textBound(x,stop)
+ △ start>λ(x)||lo>hi{→ -1}
+ k←textRFind(x[lo:hi],y)
+ k<0?-1:k+lo
+}
+
+textCount(x ß,y ß)
+ § 0<=●&&●<=λ(x)+1
+ § λ(y)!=0||●==λ(x)+1
+ § (●==0)==(φ(x,y)<0)
+{
+ n←λ(x)
+ m←λ(y)
+ △ m==0{→ n+1}
+ k←φ(x,y)
+ △ k<0{→ 0}
+ hits←1
+ ი←k+m
+ ტ ი<n ¶ 1<=hits&&hits<=ი&&ი<=n ▼ n-ი{
+  next←φ(x[ი:n],y)
+  △ next<0{→ hits}
+  hits←hits+1
+  ი←ი+next+m
+ }
+ hits
+}
+
+textCountRange(x ß,y ß,start,stop)
+ § 0<=●&&●<=λ(x)+1
+ § start<=λ(x)&&textBound(x,start)<=textBound(x,stop)||●==0
+{
+ lo←textBound(x,start)
+ hi←textBound(x,stop)
+ start>λ(x)||lo>hi?0:textCount(x[lo:hi],y)
+}
+
+☆ textRemovePrefix(x ß,prefix ß)ß{ა(x,prefix)?x[λ(prefix):λ(x)]:x}
+☆ textRemoveSuffix(x ß,suffix ß)ß{ჰ(x,suffix)?x[0:λ(x)-λ(suffix)]:x}
+
+TextPartition{head ß,sep ß,tail ß}
+
+textPartition(x ß,sep ß)TextPartition
+ † λ(sep)>0
+ § λ(●.head)+λ(●.sep)+λ(●.tail)==λ(x)
+ § φ(x,sep)<0?
+  ●.head==x&&●.sep==""&&●.tail=="":
+  ●.head==x[0:φ(x,sep)]&&●.sep==sep&&●.tail==x[φ(x,sep)+λ(sep):λ(x)]
+{
+ k←φ(x,sep)
+ △ k<0{→ TextPartition(x,"","")}
+ TextPartition(x[0:k],sep,x[k+λ(sep):λ(x)])
+}
+
+textRPartition(x ß,sep ß)TextPartition
+ † λ(sep)>0
+ § λ(●.head)+λ(●.sep)+λ(●.tail)==λ(x)
+ § ●.sep==""?●.head==""&&●.tail==x:
+  ●.sep==sep&&textAt(x,sep,λ(●.head))&&●.head==x[0:λ(●.head)]&&●.tail==x[λ(●.head)+λ(sep):λ(x)]
+ § ∀(k,●.sep==""?0:λ(●.head)+1,λ(x)-λ(sep)+1,¬textAt(x,sep,k))
+{
+ k←textRFind(x,sep)
+ △ k<0{→ TextPartition("","",x)}
+ TextPartition(x[0:k],sep,x[k+λ(sep):λ(x)])
+}
+
+Ж textSearchCases{
+ ✔ textSlice("hello",-4,-1)=="ell"
+ ✔ textSlice("abc",-9223372036854775808,9223372036854775807)=="abc"
+ ✔ textFindRange("abcabc","b",2,6)==4
+ ✔ textRFindRange("abcabc","b",0,-2)==1
+ ✔ textFindRange("abc","",4,7)==-1
+ ✔ textRFind("abc","")==3
+ ✔ textRFind("aaa","aa")==1
+ ✔ textRFind("","a")==-1
+ ✔ textIndex("aabb","b")==2
+ ✔ textRIndex("aabb","b")==3
+ ✔ textCount("aaaaa","aa")==2
+ ✔ textCount("abc","")==4
+ ✔ textCountRange("abc","",3,5)==1
+ ✔ textCountRange("abc","",4,5)==0
+ ✔ textRemovePrefix("abba","ab")=="ba"
+ ✔ textRemoveSuffix("abba","ba")=="ab"
+ ✔ textRemoveSuffix("abc","")=="abc"
+ ✔ textPartition("a-b-c","-").tail=="b-c"
+ ✔ textRPartition("a-b-c","-").head=="a-b"
+ ✔ textRPartition("a","b").tail=="a"
+}

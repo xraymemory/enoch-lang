@@ -1,0 +1,238 @@
+// Go path and the Unix filepath spelling rules, without host filesystem access.
+Ђ "std/py/path"
+Ђ "std/py/utf8"
+
+☆ goPathRoot(p ß){λ(p)>0&&p[0]==47?1:0}
+
+goPathIsAbs(p ß)β § ●==(goPathRoot(p)==1){goPathRoot(p)==1}
+
+goPathClean(p ß)ß
+ † λ(p)<=4096
+ § λ(●)>0&&λ(●)<=λ(p)+1
+ § λ(p)!=0||●=="."
+ § λ(p)==0||λ(●)<=λ(p)
+ § goPathRoot(p)==0||●[0:1]==p[0:1]
+{pathReduce(p,goPathRoot(p))}
+
+goPathSplit(p ß)PathSplit
+ § λ(●.head)+λ(●.tail)==λ(p)
+ § pathTailAt(p,λ(●.head))
+ § ●.head==p[0:λ(●.head)]&&●.tail==p[λ(●.head):λ(p)]
+{
+ k←pathTailOffset(p)
+ PathSplit(p[0:k],p[k:λ(p)])
+}
+
+goPathDir(p ß)ß
+ † λ(p)<=4096
+ § λ(●)>0&&λ(●)<=λ(p)+1
+ § λ(p)!=0||●=="."
+{
+ d←goPathSplit(p)
+ goPathClean(d.head)
+}
+
+goPathBase(p ß)ß
+ § λ(p)==0?●==".":0<λ(●)&&λ(●)<=λ(p)
+ § λ(p)==0||¬∀(j,0,λ(p),p[j]==47)||●=="/"
+{
+ △ λ(p)==0{→ "."}
+ h←λ(p)
+ ტ h>0&&p[h-1]==47 ¶ 0<=h&&h<=λ(p) ¶ ∀(j,h,λ(p),p[j]==47) ▼ h{
+  h←h-1
+ }
+ △ h==0{→ "/"}
+ k←h
+ ტ k>0&&p[k-1]!=47 ¶ 0<=k&&k<=h ¶ k<h||p[h-1]!=47 ▼ k{
+  k←k-1
+ }
+ p[k:h]
+}
+
+goPathExt(p ß)ß
+ § λ(●)<=λ(p)&&●==p[λ(p)-λ(●):λ(p)]
+ § λ(●)==0||p[λ(p)-λ(●)]==46&&∀(j,λ(p)-λ(●)+1,λ(p),p[j]!=46&&p[j]!=47)
+{
+ k←pathTailOffset(p)
+ dot←pathLastDot(p,k)
+ p[dot:λ(p)]
+}
+
+// Go's variadic join specialized to two paths. A later slash does not reset a.
+goPathJoin(a ß,β ß)ß
+ † λ(a)+λ(β)<=4095
+ § λ(●)<=λ(a)+λ(β)+1
+ § λ(a)+λ(β)==0?●=="":λ(●)>0
+{
+ △ λ(a)==0{→ λ(β)==0?"":goPathClean(β)}
+ goPathClean(a+"/"+β)
+}
+
+goFilepathIsLocal(p ß)β
+ † λ(p)<=4096
+ § ¬●||λ(p)>0&&p[0]!=47
+{
+ △ λ(p)==0||p[0]==47{→ □}
+ clean←goPathClean(p)
+ clean!=".."&&¬ა(clean,"../")
+}
+
+goFilepathFromSlash(p ß)ß § ●==p{p}
+goFilepathToSlash(p ß)ß § ●==p{p}
+goFilepathVolumeName(p ß)ß § ●==""{""}
+
+Ж goPathExamples{
+ ✔ goPathBase("")=="."
+ ✔ goPathBase("//")=="/"
+ ✔ goPathBase("a/b///")=="b"
+ ✔ goPathDir("file")=="."
+ ✔ goPathDir("a/b/")=="a/b"
+ ✔ goPathSplit("x//y").head=="x//"
+ ✔ goPathClean("//x/./a/../b/")=="/x/b"
+ ✔ goPathJoin("a","/b")=="a/b"
+ ✔ goPathJoin("","")==""
+ ✔ goPathJoin("","b")=="b"
+ ✔ goPathJoin("a/","")=="a"
+ ✔ goPathExt("dir/.env")==".env"
+ ✔ goPathExt("a.b/c")==""
+ ✔ goFilepathIsLocal(".")
+ ✔ goFilepathIsLocal("a/../b")
+ ✔ ¬goFilepathIsLocal("a/../..")
+ ✔ goFilepathVolumeName("D:/x")==""
+ ✔ goFilepathToSlash("A\\B")=="A\\B"
+}
+
+// Go pattern matching over UTF-8 names. '*' and '?' never span a slash.
+// A backslash quotes one literal. Character classes can include a slash.
+PathMatch{matched β,error β}
+PathAtom{matched β,error β,next}
+PathRange{ok β,code,next}
+
+goPathRange(pattern ß,start)PathRange
+ † 0<=start&&start<=λ(pattern)
+ § start<=●.next&&●.next<=λ(pattern)
+ § ¬●.ok||●.next>start&&utf8Scalar(●.code)
+{
+ n←λ(pattern)
+ △ start>=n||pattern[start]==45||pattern[start]==93{→ PathRange(□,0,start)}
+ k←pattern[start]==92?start+1:start
+ △ k>=n{→ PathRange(□,0,k)}
+ r←utf8At(pattern,k)
+ PathRange(r.ok,r.code,k+r.width)
+}
+
+goPathClass(pattern ß,start,◎)PathAtom
+ † 0<=start&&start<λ(pattern)&&pattern[start]==91
+ § start<●.next&&●.next<=λ(pattern)
+ § ¬●.error||¬●.matched
+{
+ n←λ(pattern)
+ ი←start+1
+ negate←ი<n&&pattern[ი]==94
+ △ negate{ი←ი+1}
+ seen←□
+ found←□
+ ტ ი<n ¶ start<ი&&ი<=n ▼ n-ი{
+  △ pattern[ი]==93&&seen{→ PathAtom(found!=negate,□,ი+1)}
+  a←goPathRange(pattern,ი)
+  △ ¬a.ok{→ PathAtom(□,■,a.next)}
+  ი←a.next
+  high←a.code
+  △ ი<n&&pattern[ი]==45{
+   z←goPathRange(pattern,ი+1)
+   △ ¬z.ok{→ PathAtom(□,■,z.next)}
+   ი←z.next
+   high←z.code
+  }
+  △ a.code<=◎&&◎<=high{found←■}
+  seen←■
+ }
+ PathAtom(□,■,n)
+}
+
+goPathAtom(pattern ß,start,◎)PathAtom
+ † 0<=start&&start<λ(pattern)
+ § start<●.next&&●.next<=λ(pattern)
+ § ¬●.error||¬●.matched
+ § pattern[start]!=63||¬●.error&&●.next==start+1&&●.matched==(◎!=47)
+{
+ c←pattern[start]
+ △ c==91{→ goPathClass(pattern,start,◎)}
+ △ c==63{→ PathAtom(◎!=47,□,start+1)}
+ k←c==92?start+1:start
+ △ k==λ(pattern){→ PathAtom(□,■,k)}
+ r←utf8At(pattern,k)
+ PathAtom(r.ok&&r.code==◎,¬r.ok,k+r.width)
+}
+
+☆ goPathLiteral(pattern ß)β{
+ φ(pattern,"*")<0&&φ(pattern,"?")<0&&φ(pattern,"[")<0&&φ(pattern,"\\")<0
+}
+
+goPathPattern(pattern ß)β
+ § λ(pattern)>0||●
+{
+ k←0
+ ტ k<λ(pattern) ¶ 0<=k&&k<=λ(pattern) ▼ λ(pattern)-k{
+  atom←goPathAtom(pattern,k,0)
+  △ atom.error{→ □}
+  k←atom.next
+ }
+ ■
+}
+
+goPathMatch(pattern ß,name ß)PathMatch
+ § ¬●.error||¬●.matched
+ § ¬goPathLiteral(pattern)||¬●.error&&●.matched==(pattern==name)
+{
+ △ goPathLiteral(pattern){→ PathMatch(pattern==name,□)}
+ △ ¬goPathPattern(pattern){→ PathMatch(□,■)}
+ n←λ(pattern)
+ m←λ(name)
+ ი←0
+ j←0
+ saved← -1
+ retry←0
+ ტ ი<n||j<m
+ ¶ 0<=ი&&ი<=n&&0<=j&&j<=m&&0<=retry&&retry<=j
+ ¶ -1<=saved&&saved<=n
+ ▼ (m-retry)×2147483648+n-ი{
+  △ ი<n&&pattern[ი]==42{
+   ი←ი+1
+   saved←ი
+   retry←j
+  }▽{
+   advanced←□
+   △ ი<n&&j<m{
+    r←utf8At(name,j)
+    atom←goPathAtom(pattern,ი,r.code)
+    △ atom.matched{
+     ი←atom.next
+     j←j+r.width
+     advanced←■
+    }
+   }
+   △ ¬advanced{
+    △ saved<0||retry>=m||name[retry]==47{→ PathMatch(□,□)}
+    r←utf8At(name,retry)
+    retry←retry+r.width
+    j←retry
+    ი←saved
+   }
+  }
+ }
+ PathMatch(■,□)
+}
+
+Ж goPathGlobs{
+ ✔ goPathMatch("foo/*.en","foo/bar.en").matched
+ ✔ ¬goPathMatch("foo/*.en","foo/b/bar.en").matched
+ ✔ goPathMatch("[α-ω]?","λ猫").matched
+ ✔ goPathMatch("[^a-c]x","dx").matched
+ ✔ goPathMatch("[/]","/").matched
+ ✔ goPathMatch("a\\*b","a*b").matched
+ ✔ goPathMatch("a*b*c","aaabbc").matched
+ ✔ goPathMatch("[a-]","a").error
+ ✔ goPathMatch("foo\\","").error
+ ✔ ¬goPathMatch("?","/").matched
+}

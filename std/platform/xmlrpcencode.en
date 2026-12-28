@@ -1,0 +1,129 @@
+Ђ "std/platform/xmlrpcvalues"
+Ђ "std/platform/encoding"
+Ђ "std/platform/mathformat"
+
+☆ xmlRpcResult(r Θ)β{validOutcome(r)&&λr.data<=16777216}
+
+○ xmlRpcScalar(n XmlRpcNode)ß
+ §λ●<=16777216
+ §λ●==0||n.kind!="array"&&n.kind!="struct"
+{
+ △¬xmlRpcNodeValid(n)||n.kind=="array"||n.kind=="struct"{→ ""}
+ text←""
+ △ n.kind=="string"{
+  escaped←xmlEscape(n.text)
+  △¬escaped.ok{→ ""}
+  text←escaped.data
+ }▽△ n.kind=="base64"{text←standard64Encode(n.text)}
+ ▽△ n.kind=="dateTime.iso8601"{text←n.text}
+ ▽△ n.kind=="double"{
+  text←formatFixed(n.value,-1)
+  △λtext==0{→ ""}
+  △φtext"."<0{text←text+".0"}
+ }▽{text←ςn.word}
+ △λtext>16777160{→ ""}
+ "<value><"+n.kind+">"+text+"</"+n.kind+"></value>"
+}
+
+○ xmlRpcRender(v XmlRpcValue,id,depth)ß
+ † 0<=depth&&depth<=32
+ §λ●<=16777216
+ §λ●==0||v.ok&&0<=id&&id<λv.nodes
+ ▼ depth
+{
+ △ depth==0||¬v.ok||id<0||id>=λv.nodes{→ ""}
+ n←v.nodes[id]
+ △ n.kind!="array"&&n.kind!="struct"{→ xmlRpcScalar(n)}
+ △¬xmlRpcNodeValid(n){→ ""}
+ record←n.kind=="struct"
+ open←record?"<value><struct>":"<value><array><data>"
+ close←record?"</struct></value>":"</data></array></value>"
+ parts←Ψ║(ß)open
+ total←λopen+λclose
+ ტ j,child ε n.children
+  ¶λparts==j+1&&0<=total&&total<=16777216{
+  △ child<0||child>=id{→ ""}
+  body←xmlRpcRender(v,child,depth-1)
+  △λbody==0{→ ""}
+  △ record{
+   key←xmlEscape(n.keys[j])
+   △¬key.ok{→ ""}
+   body←"<member><name>"+key.data+"</name>"+body+"</member>"
+  }
+  total←total+λbody
+  △ total>16777216{→ ""}
+  parts←Ψparts body
+ }
+ out←ჯΨparts close""
+ λout==total?out:""
+}
+
+○ xmlRpcEncodeValue(value XmlRpcValue)Θ
+ § xmlRpcResult(●)
+ §¬●.ok||value.ok&&xmlRpcHeader(value)&&λ●.data>0
+{
+ △¬xmlRpcValid(value){→ failure("invalid XML-RPC value tree")}
+ raw←xmlRpcRender(value,value.root,32)
+ λraw==0?failure("unencodable or oversized XML-RPC value"):success(raw)
+}
+
+☆ xmlRpcDeclaration()ß{"<?xml version=\"1.0\" encoding=\"UTF-8\"?>"}
+
+○ xmlRpcCall(method ß,params []XmlRpcValue)Θ
+ § xmlRpcResult(●)
+ §¬●.ok||xmlRpcMethod(method)&&λparams<=256
+{
+ △¬xmlRpcMethod(method){→ failure("invalid XML-RPC method name")}
+ △λparams>256{→ failure("too many XML-RPC parameters")}
+ open←xmlRpcDeclaration()+"<methodCall><methodName>"+method+"</methodName><params>"
+ close←"</params></methodCall>"
+ total←λopen+λclose
+ nodes←0
+ parts←Ψ║(ß)open
+ ტ j,param ε params
+  ¶λparts==j+1&&0<=nodes&&nodes<=4096&&0<=total&&total<=16777216{
+  △ nodes+λparam.nodes>4096{→ failure("XML-RPC value limit")}
+  nodes←nodes+λparam.nodes
+  value←xmlRpcEncodeValue(param)
+  △¬value.ok{→ value}
+  part←"<param>"+value.data+"</param>"
+  total←total+λpart
+  △ total>16777216{→ failure("XML-RPC message exceeds 16 MiB")}
+  parts←Ψparts part
+ }
+ out←ჯΨparts close""
+ λout==total?success(out):failure("XML-RPC message assembly failed")
+}
+
+○ xmlRpcResponse(value XmlRpcValue)Θ
+ § xmlRpcResult(●)&&(¬●.ok||value.ok)
+{
+ encoded←xmlRpcEncodeValue(value)
+ △¬encoded.ok{→ encoded}
+ out←xmlRpcDeclaration()+"<methodResponse><params><param>"+encoded.data+"</param></params></methodResponse>"
+ λout>16777216?failure("XML-RPC response exceeds 16 MiB"):success(out)
+}
+
+○ xmlRpcFault(code,message ß)Θ
+ § xmlRpcResult(●)&&(¬●.ok||xmlRpcWord(code))
+{
+ △¬xmlRpcWord(code){→ failure("invalid XML-RPC fault code")}
+ names←ΨΨ║(ß)"faultCode""faultString"
+ items←ΨΨ║(XmlRpcValue)xmlRpcInt(code)xmlRpcString(message)
+ encoded←xmlRpcEncodeValue(xmlRpcStruct(names,items))
+ △¬encoded.ok{→ encoded}
+ out←xmlRpcDeclaration()+"<methodResponse><fault>"+encoded.data+"</fault></methodResponse>"
+ λout>16777216?failure("XML-RPC fault exceeds 16 MiB"):success(out)
+}
+
+Ж xmlRpcWriting{
+ data←ΨΨ║(XmlRpcValue)xmlRpcInt(-12)xmlRpcString("a<&")
+ call←xmlRpcCall("example.test",data)
+ ✔ call.ok&&xmlValid(call.data)&&φcall.data"<string>a&lt;&amp;</string>">=0
+ ✔ xmlRpcEncodeValue(xmlRpcBool(□)).data=="<value><boolean>0</boolean></value>"
+ ✔ xmlRpcEncodeValue(xmlRpcDouble(1.5)).data=="<value><double>1.5</double></value>"
+ ✔ xmlRpcEncodeValue(xmlRpcBytes("\x00\xff")).data=="<value><base64>AP8=</base64></value>"
+ ✔ xmlRpcResponse(xmlRpcArray(data)).ok&&xmlRpcFault(42,"not & found").ok
+ ✔¬xmlRpcCall("bad name",data).ok&&¬xmlRpcCall("<inject/>",data).ok
+ ✔¬xmlRpcResponse(xmlRpcString("\x00")).ok&&¬xmlRpcFault(2147483648,"bad").ok
+}

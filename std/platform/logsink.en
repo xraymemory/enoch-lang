@@ -1,0 +1,26 @@
+Ђ "std/platform/logging"
+Ђ "std/platform/io"
+Ђ "std/platform/fsbase"
+
+// Formatting and delivery are separate. A suppressed event does no I/O.
+logToStderr(line Θ)Θ
+ § validOutcome(●)&&(¬●.ok||line.ok&&logRendered(line))
+ §●.data==""
+{
+ △¬line.ok||¬logRendered(line){→ failure("unrendered log line")}
+ △ line.data==""{→ success("")}
+ sent←writeStderr(line.data+"\n")
+ △¬sent.ok{→ sent}
+ success("")
+}
+
+logToFile(path ß,line Θ)Θ
+ § validOutcome(●)&&(¬●.ok||line.ok&&logRendered(line))
+ §●.data==""
+{
+ △¬line.ok||¬logRendered(line){→ failure("unrendered log line")}
+ △ line.data==""{→ success("")}
+ saved←appendFile(path,line.data+"\n")
+ △¬saved.ok{→ saved}
+ success("")
+}

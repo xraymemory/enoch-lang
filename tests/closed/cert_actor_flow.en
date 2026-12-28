@@ -1,0 +1,87 @@
+// A backwards edge makes the liveness of its destination relevant.
+// The previous branch is a separate input only for the paired test
+// immediately preceding a rotated loop header.
+Ж tcBatchPredecessor{
+ ტ ◎ ε [101,102]{
+  whole←║(Instruction)
+  ტ x ε [Instruction(56,6,27,7,◎),cbSymbol(100),cbJumpTo(34,0,100),
+   cbSymbol(101),cbSymbol(102)]{
+   whole←Ψwhole x
+  }
+  full←cbNullCopy()
+  full.first←0
+  full.stop←λwhole
+  hints←cbHints(whole,BatchShell("",full,cbNullCopy(),║(ი)))
+  ✔ hints.error==""&&λhints.heads==1&&hints.heads[0]==100
+  ტ reg ε [6,7]{✔ cbLiveAt(hints,0,reg)==(◎==101)}
+  ✔¬cbLiveAt(hints,0,0)
+ }
+}
+
+Ж tcBatchLivenessBudget{
+ // Each unconditional jump imports one more predecessor mask per pass.
+ // Refuse a graph with no fixed point inside the 64-sweep allowance.
+ ops←ΨΨ║(Instruction)cbSymbol(100)cbALU(5,0,1,0)
+ ტ j ε ↑65{
+  ops←Ψops cbSymbol(101+j)
+  ops←Ψops cbJumpTo(34,0,100+j)
+ }
+ front←cbNullCopy()
+ front.first←0
+ front.stop←λops
+ ✔ cbHints(ops,BatchShell("",front,cbNullCopy(),║(ი))).error=="invalid private batch graph"
+ front.stop←8
+ h←cbHints(ops,BatchShell("",front,cbNullCopy(),║(ი)))
+ ✔ h.error==""&&λh.heads==3&&∀j 0 3 cbLiveAt(h,j,1)
+}
+
+Ж tcBatchMissingScheduler{
+ abi←"Mail{to,from,tag,value}Turn{state,action,out []Mail}ActorReport{status,workers,rounds,delivered,sent,dropped,restarts,pending,states []ი}"
+ src←abi+"☆▷(me,state,m Mail,n)Turn{Turn(me,0,Ψ║(Mail)Mail(me,me,n,me))}"+
+  "►()§●==0{ქ║(ი)║(Mail)2 4 1▷;0}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ref←checkGlobal(t,"step")
+ ✔ c.ok&&ref>=0
+ text←sysActorArm("linux-arm64")
+ k←φtext"label L1;"
+ ✔ k>0
+ ops←sysAssemble("linux-arm64",text[0:k]+"label L1; label L0;")
+ ops←Ψops Instruction(7,5,0,0,certLabelFor(ref))
+ ops←Ψops cbConst(6,0)
+ ops←Ψops cxCall(6)
+ labels←Ψ║(AsmSymbol)AsmSymbol(5,0)
+ ✔ cbCarrier(ops,0)&&cbDispatch(ops,labels,frontOne(0),frontOne(ref),■,□).error==""
+ result1←cbResolve("linux-arm64",t,c,ops,labels,frontOne(0),□)
+ ✔ result1.error=="bad actor scheduler layout, selection or bank transfer"&&λresult1.ids==0
+}
+
+Ж tcBatchAgreementIsInsufficient{
+ abi←"Mail{to,from,tag,value}Turn{state,action,out []Mail}ActorReport{status,workers,rounds,delivered,sent,dropped,restarts,pending,states []ი}"
+ src←abi+"☆▷(me,state,m Mail,n)Turn{Turn(state+1,0,Ψ║(Mail)Mail(me,me,m.tag,m.value+2))}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ id←checkGlobal(t,"step")
+ kernel←flatKernel(t,c,id)
+ shell←cbShell(kernel,0,id)
+ ✔ c.ok&&shell.error==""&&shell.full.first<shell.full.stop
+ ✔ cbInstance(t,c,kernel,║(AsmSymbol),║(ი),id,0,║(ß)).error==""
+ // The copies still correspond to one another after each substitution.
+ // First use an unresolved destination in the permitted private range.
+ ◎←1000000000000+16384×id+3900
+ wrong←Δkernel shell.full.first cbJumpTo(34,0,◎)
+ wrong←Δwrong shell.lane.first cbJumpTo(34,0,◎+4096)
+ ✔ cbShell(wrong,0,id).error==""
+ ✔ cbInstance(t,c,wrong,║(AsmSymbol),║(ი),id,0,║(ß)).error=="invalid private batch graph"
+ // Reading an uninitialized register fails before reaching the commit.
+ unread←cbALU(5,0,12,0)
+ wrong←ΔΔkernel shell.full.first unread shell.lane.first unread
+ ✔ cbShell(wrong,0,id).error==""
+ x←cbInstance(t,c,wrong,║(AsmSymbol),║(ი),id,0,║(ß))
+ ✔ x.error!=""
+ // Selecting an uninitialized state register in the commit itself is
+ // invalid even when both scalar calculations remain intact.
+ wrong←Δkernel shell.full.store cbStore(12,28,8)
+ ✔ cbShell(wrong,0,id).error==""
+ ✔ cbInstance(t,c,wrong,║(AsmSymbol),║(ი),id,0,║(ß)).error=="incomplete batch relation"
+}

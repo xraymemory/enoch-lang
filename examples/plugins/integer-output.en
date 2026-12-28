@@ -1,0 +1,19 @@
+Ђ"std/syntax"
+○ inspect(tree Syntax,types[]ß,bindings[]ი)ß
+§ ●==""||●=="invalid annotations"||●=="only integer output is permitted"
+{n←λtree.nodes
+△¬tree.ok||λtypes!=n||λbindings!=n{→"invalid annotations"}
+ტ j,node ε tree.nodes{△ node.kind=="call"&&node.text=="print"{△ bindings[j]!=-1||λnode.args!=1{→"invalid annotations"}
+item←node.args[0]
+△ item<0||item>=j{→"invalid annotations"}
+△ types[item]!="i"{→"only integer output is permitted"}
+}
+}
+"";}
+Ж integerRule{n←Node("s","hello",0,║(ი))
+nodes←ΨΨ║(Node)n Node("call","print",0,Ψ║(ი)0)
+tree←Syntax(■,"",nodes,1)
+binding←ΨΨ║(ი)-1-1
+✔ inspect(tree,ΨΨ║(ß)"s""i",binding)=="only integer output is permitted"
+✔ inspect(tree,ΨΨ║(ß)"i""i",binding)==""
+✔ inspect(tree,║(ß),binding)=="invalid annotations";}

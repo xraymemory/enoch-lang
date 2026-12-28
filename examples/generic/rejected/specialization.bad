@@ -1,0 +1,4 @@
+Ђ"../shared/outcomes.en"
+☆ needsInteger(o Option::[ი]){valueOr::[ი](o,0)}
+►()§ ●==0{needsInteger(Some::[ß]("text"))
+0}

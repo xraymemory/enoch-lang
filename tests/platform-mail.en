@@ -1,0 +1,67 @@
+Ђ "std/platform/mail"
+Ђ "std/platform/mailsession"
+
+○ mailFixtureBytes()ß
+ § λ(●)==256&&∀(k,0,256,●[k]==k)
+{
+ out←""
+ ტ j,c ε ↑(256)
+  ¶ λ(out)==j&&∀(ი,0,j,out[ი]==ი){
+  out←out+ბ(j)
+ }
+ out
+}
+
+►() § ●==0||●==1{
+ bytes←mailFixtureBytes()
+ plain←mimeText("雪 & tea\nsecond line",□)
+ html←mimeText("<p>雪 &amp; tea</p>",■)
+ alt←mimeMultipart("alternative","enoch-alternate",Ψ(Ψ(║(MailMessage),plain),html))
+ filename←"添付文書-一二三四五六七八九十-一二三四五六七八九十.bin"
+ binary←mimeAttachment(filename,"application/octet-stream",bytes)
+ mixed←mimeMultipart("mixed","enoch-mixed",Ψ(Ψ(║(MailMessage),alt),binary))
+ subject←"A long subject: 東京, café, naïve, 東京 and a complete UTF-8 emoji 🚀"
+ stamp←mailParseDate("Fri, 21 Nov 1997 09:55:06 -0600")
+ message←mailBuild("雪 <reader@example.test>","\"A, B\" <a@example.test>, b@example.test",subject,stamp,mixed)
+ encoded←mailRender(message)
+ △ ¬encoded.ok||φ(encoded.data,"filename×0×←")<0||φ(encoded.data,"filename×1×←")<0{
+  ★("multipart generation failed");→ 1
+ }
+ envelope←mailReadEnvelope(encoded.data)
+ △ ¬envelope.ok||envelope.from.name!="雪"||λ(envelope.to.items)!=2||
+    envelope.subject!=subject||envelope.date.offset!= -360{★("header round trip failed");→ 1}
+ doc←mimeReadMessage(envelope.message)
+ △ ¬doc.ok||λ(doc.nodes)!=5||λ(mimeChildren(doc,0))!=2||λ(mimeChildren(doc,1))!=2{
+  ★("multipart structure failed");→ 1
+ }
+ △ mimeFilename(doc.nodes[2])!=filename||doc.nodes[2].content!=bytes||
+    mimeDecodedText(doc.nodes[3]).data!="雪 & tea\r\nsecond line"||
+    mimeDecodedText(doc.nodes[4]).data!="<p>雪 &amp; tea</p>"{★("leaf content mismatch");→ 1}
+ △ mailCompose("a@example.test","b@example.test","x\r\nBcc: injected@example.test",stamp,"x").ok||
+    mimeDecodeHeader("=?UTF-8?Q?x=0D=0ABcc=3A_bad?=").ok{★("header injection accepted");→ 1}
+ △ mimeMultipart("mixed","duplicate",Ψ(║(MailMessage),mailMake(║(TextHeader),"--duplicate\r\n"))).ok{
+  ★("boundary collision accepted");→ 1
+ }
+ ტ malformed ε [
+  "Content-Type: multipart/mixed; boundary=empty\r\n\r\n--empty--\r\n",
+  "Content-Type: text/plain\r\nContent-Type: application/json\r\n\r\nx",
+  "Content-Type: multipart/mixed; boundary=q\r\n\r\n--q\r\n\r\nno end",
+  "Content-Disposition: attachment; filename*0*=utf-8''sample; filename*2=txt\r\n\r\n",
+  "Content-Transfer-Encoding: base64\r\n\r\nbad!",
+  "Content-Transfer-Encoding: quoted-printable\r\n\r\n=GG"]{
+  △ mimeRead(malformed).ok{★("malformed MIME accepted");→ 1}
+ }
+ wire←"* 2 FETCH (BODY[] {14}\r\nT1 OK fake\r\n\x00x BODY[1] {3}\r\nxyz)\r\nT1 OK complete\r\n"
+ ტ j,c ε wire{
+  prefix←imapReply(wire[0:j],"T1",□)
+  △ ¬prefix.ok||prefix.done{★("premature completion inside IMAP literal");→ 1}
+ }
+ reply←imapReply(wire,"T1",□)
+ △ ¬reply.positive||λ(reply.literals)!=2||reply.literals[0]!="T1 OK fake\r\n\x00x"||reply.literals[1]!="xyz"{
+  ★("IMAP literal mismatch");→ 1
+ }
+ △ mailFeed(mailSession("smtp"),"220 hello\r\n250 extra\r\n",□).ok||
+    popCapabilities("+OK hello\r\n..injected\r\n.\r\n").ok||
+    imapReply("T0 OK stray\r\n","T1",□).ok{★("smuggled protocol response accepted");→ 1}
+ ★("ok: MIME alternatives, all octets, RFC 2231 continuations, controls, literal framing and invalid input")
+}

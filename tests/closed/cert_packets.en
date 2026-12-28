@@ -1,0 +1,97 @@
+// Compose independent instruction-boundary validation and image checks.
+Ж tcCertPacketTable{
+ labels←ΨΨ║(AsmSymbol)AsmSymbol(2,4)AsmSymbol(5,8)
+ ✔ certTable(labels,8,■)&&¬certTable(labels,7,□)
+ ✔ certLocate(labels,2)==0&&certLocate(labels,5)==1
+ ✔ certLocate(labels,3)== -1&&certLocate(labels,6)== -1&&certLocate(║(AsmSymbol),0)== -1
+ ✔ certPC(labels,2)==4&&certPC(labels,5)==8&&certPC(labels,9)== -1
+ ✔¬certTable(Ψlabels AsmSymbol(5,8),9,□)
+ ✔¬certTable(Ψlabels AsmSymbol(-1,0),9,□)
+ ✔¬certTable(Ψlabels AsmSymbol(6,3),9,■)
+ ტ p ε [-1,2147483648]{✔ certPC(Ψ║(AsmSymbol)AsmSymbol(0,p),0)== -1}
+ ✔ certMapShape(certMapError("fail"),0)&&¬certMapShape(certMapError(""),0)
+ ✔¬certMapShape(CertMap(■,"error",║(ი)),0)
+ ✔ certTarget("linux-amd64")&&certTarget("linux-arm64")&&certTarget("darwin-arm64")&&¬certTarget("other")
+ ტ ◎ ε ["linux-amd64","linux-arm64","darwin-arm64"]{
+  ops←sysAssemble(◎,"label L0; data r6 1; address ctx L0; jz r1 L0; jnz r1 L0; call L0; ret;")
+  plan←asmLayout(◎,ops)
+  ✔ plan.ok
+  resolved←encodeNative(◎,ops,imageDisplacement(◎,plan.size))
+  ✔ resolved.ok
+  table←certPackets(◎,ops,plan.pieces,plan.labels,resolved.data,1)
+  ✔ table.ok&&certMapShape(table,1)&&table.opAt[0]==0
+  ✔¬certPackets(◎,ops,plan.pieces,plan.labels,resolved.data,0).ok
+ }
+}
+
+Ж tcCertPacketErrors{
+ arch←"linux-amd64"
+ ops←ΨΨ║(Instruction)Instruction(0,0,0,0,7)Instruction(3,0,0,0,0)
+ hints←ΨΨ║(ß)"""\xc3"
+ labels←Ψ║(AsmSymbol)AsmSymbol(7,0)
+ valid←certPackets(arch,ops,hints,labels,"\xc3",0)
+ ✔ valid.ok&&valid.opAt[0]==0
+ ტ n ε [-1,2100000001]{✔¬certPackets(arch,ops,hints,labels,"\xc3",n).ok}
+ ✔¬certPackets("none",ops,hints,labels,"\xc3",0).ok
+ ✔¬certPackets(arch,ops,║(ß),labels,"",0).ok
+ ✔¬certPackets(arch,ops,hints,Ψlabels AsmSymbol(7,0),"\xc3",0).ok
+ ✔¬certPackets(arch,ops,hints,║(AsmSymbol),"\xc3",0).ok
+ ✔¬certPackets(arch,ops,hints,Ψ║(AsmSymbol)AsmSymbol(7,1),"\xc3",0).ok
+ ✔¬certPackets(arch,ops,hints,Ψlabels AsmSymbol(8,1),"\xc3",0).ok
+ ✔¬certPackets(arch,ops,hints,labels,"\xc3\x00",0).ok
+ ✔¬certPackets(arch,ops,hints,labels,"",0).ok
+ ✔¬certPackets(arch,ops,hints,labels,"\x00",0).ok
+ ✔¬certPackets(arch,ops,Δhints 0"a",labels,"\xc3",0).ok
+ ✔¬certPackets(arch,ops,Δhints 1"",labels,"\xc3",0).ok
+ ✔¬certPackets(arch,ops,Δhints 1"123456789012345678901234567",labels,"",0).ok
+ jump←Δops 1 Instruction(34,0,0,0,42)
+ ✔ certPackets(arch,jump,hints,labels,"\xc3",0).error=="invalid code target"
+}
+
+Ж tcCertImageShape{
+ ✔ certPage(0)==0&&certPage(1)==16384&&certPage(16384)==16384&&certPage(16385)==32768
+ ✔ certZeros("",0,0)&&certZeros("X\x00\x00Y",1,3)
+ ✔¬certZeros("X",0,1)&&¬certZeros("",0,1)&&¬certZeros("",-1,0)&&¬certZeros("",1,0)
+ ✔¬certImage("none","","x","")&&¬certImage("linux-amd64","","","")
+ ✔¬certELF("",1,0,□)&&¬certMach("",4,0)
+ ✔¬certMachSeal("",0,0,0,0,0,0)
+ ✔¬certName("",0,"name")&&¬certName("name",-1,"name")&&¬certName("",0,"12345678901234567")
+ ✔ certBE("\x01\x02\x03\x04",0)==0x01020304
+ ✔ certStatus(certErr("fault"))&&¬certStatus(certErr(""))&&certStatus(Θ(■,"",""))
+ ✔¬certStatus(Θ(■,"","wrong"))&&¬certStatus(Θ(□,"oops","wrong"))
+}
+
+Ж tcCertELF64{
+ text←"\xc3"
+ arch←"linux-amd64"
+ v←imageELF(62,text,"")
+ ops←Ψ║(Instruction)Instruction(3,0,0,0,0)
+ plan←asmLayout(arch,ops)
+ ✔ plan.ok
+ mapResult←certInspect(arch,ops,plan,plan.labels,text,"",v)
+ ✔ mapResult.ok&&λmapResult.opAt==0
+ ✔¬certImage(arch,v,"\x00","")&&¬certImage(arch,v,text,"extra")
+ ✔¬certImage("linux-arm64",v,text,"")
+ ✔¬certELF(v,1,0,■)&&¬certELF(v,1,3,□)
+ ✔¬certInspect(arch,ops,plan,plan.labels,"\xc3\xc3","",v).ok
+ plan.ok←□
+ ✔¬certInspect(arch,ops,plan,plan.labels,text,"",v).ok
+}
+
+Ж tcCertMachCommands{
+ n←4
+ data←5
+ entry←16384
+ end←32768
+ signature←49152
+ span←128+12×32
+ header←imageMachHeader(n,data,end,signature,span,"0123456789abcdef")
+ ✔ certSegment(header,32,"__PAGEZERO",0,4294967296,0,0,0,0)
+ ✔ certSection(header,176,"__TEXT","__text",entry,n,2,0x80000400)
+ ✔¬certSection(header,176,"__TEXT","__text",entry,n+1,2,0x80000400)
+ ✔¬certSegment(header,32,"__PAGEZERO",0,4294967296,0,0,1,0)
+ ✔¬certMachCommands(header,480,signature,span+1)
+ ✔ certMachCommands(header,480,signature,span)
+ ✔¬certLoad(header,32,0,0)&&certLoad(header,32,0x19,72)
+ ✔¬certImage("darwin-arm64",header+"\x00\x00\x00\x00","1234","")
+}

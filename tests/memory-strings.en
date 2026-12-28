@@ -1,0 +1,59 @@
+// A linked slab may be detached when returning a byte string. Check fresh
+// byte strings, caller-owned slices, aliases and non-aligned moves.
+☆ slabString(n)ß{ჯძn║(ი)║(ß)"x"""}
+
+○ suffixView(parent ß,n)ß
+ †λparent>0&&0<=n&&n<=λparent
+ §●==parent[n:λparent]
+{
+ waste←slabString(8193)
+ △λwaste==0{→ parent[n:λparent]}
+ parent[n:λparent]
+}
+
+○ movedText(prefix ß,n)ß
+ † 0<=n&&n<=1048576&&λprefix<128
+ §λ●==n||λ●==0
+{
+ x←slabString(n)
+ △λx!=n{→ ""}
+ text←prefix+x
+ text[λprefix:λtext]
+}
+
+○ tempBeforeOlder(parent ß)ß
+ §●==parent
+{
+ x←slabString(196613)
+ y←slabString(65535)
+ △λx==λy{→ parent}
+ parent
+}
+
+checkCompact(n)
+ † 0<=n&&n<=1048576
+ §●==0||●==1
+{
+ x←slabString(n)
+ kept←movedText("odd",n)
+ caller←"start/end"
+ view←suffixView(caller,6)
+ held←tempBeforeOlder(x)
+ empty←suffixView(caller,λcaller)
+ △ kept!=x||held!=x||λkept!=n||view!="end"||empty!=""{→ 1}
+ after←movedText("",n)
+ △ kept!=after||held!=after||view!="end"||caller!="start/end"{→ 1}
+ 0
+}
+►() §●==0||●==1{
+ ტ n ε [0,1,3,7,8,9,31,127,511,991,1024,4095,4096,4097,16385,65537,1048576]{
+  △ checkCompact(n)!=0{★n;→ 1}
+ }
+ ★"ok borrowed and overlapping string returns across slabs"
+}
+
+Ж compactInputs{
+ ✔ suffixView("abc",1)=="bc"
+ ✔ suffixView("abc",3)==""
+ ✔ movedText("!",17)=="xxxxxxxxxxxxxxxxx"
+}

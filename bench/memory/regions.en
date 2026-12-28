@@ -1,0 +1,44 @@
+Ђ "std/platform/memory"
+
+// Preserve one small slice from each temporary byte string. The checksum
+// is read after every producing region has completed, in reverse order.
+MemorySlice{order,payload ß}
+○ produceSlice(ი,size,kept)MemorySlice
+ † 0<=ი&&ი<=1024&&1<=size&&size<=4194304&&0<=kept&&kept<=size
+ § ●.order==ი&&λ(●.payload)<=kept
+{
+ scratch←ჯ(ძ(size,║(ი),║(ß),ბ(ი&255)),"")
+ △ λ(scratch)!=size{→ MemorySlice(ი,"")}
+ MemorySlice(ი,scratch[size-kept:size])
+}
+
+regionProfile(n,size,kept) § ●==0||●==1{
+ △ n<=0||n>256||size<1||size>4194304||kept<=0||kept>size||kept>131072{→ 1}
+ values←║(MemorySlice)
+ start←µ()
+ j←0
+ ტ j<n ¶ 0<=j&&j<=n&&λ(values)==j ▼ n-j{
+  value←¤(produceSlice(j,size,kept))
+  values←Ψ(values,value)
+  j←j+1
+ }
+ end←µ()
+ usage←memoryUsage()
+ △ start<0||end<start||¬usage.ok{→ 1}
+ ი←n
+ sum←0
+ ტ ი>0 ¶ 0<=ი&&ი<=n ▼ ი{
+  ი←ი-1
+  v←values[ი]
+  △ λ(v.payload)!=kept||v.order!=ი||v.payload[0]!=ი||v.payload[kept-1]!=ი{→ 1}
+  sum←sum×31+v.payload[kept-1]
+ }
+ ★(ς(n)+"\t"+ς(size)+"\t"+ς(kept)+"\t"+ς(sum)+"\t"+ς(end-start)+"\t"+
+  ς(usage.peakResidentBytes)+"\t"+ς(usage.activeHeapBytes)+"\t"+ς(usage.activeBlocks)+"\t"+ς(usage.cachedHeapBytes))
+}
+►() § ●==0||●==1{
+ regionProfile(№(გ(1),128),№(გ(2),2097152),№(გ(3),128))
+}
+Ж sliceDefinition{
+ ✔ produceSlice(11,12,5).payload=="\x0b\x0b\x0b\x0b\x0b"
+}

@@ -1,0 +1,24 @@
+Ђ "std/result"
+
+// An optional provider is an explicit application decision. The compiler
+// never links a provider or searches PATH. A configured executable and its
+// environment are trusted by the application, outside the proof system.
+☆ providerPath(path ß)β{
+ 1<λpath&&λpath<=4095&&აpath"/"&&φpath"\x00"<0
+}
+configuredProvider()ß §●==""||providerPath(●){
+ r←█"os.env""ENOCH_OPENSSL"""0
+ r.ok&&providerPath(r.data)?r.data:""
+}
+providerRun(path ß,args []ß,input ß,timeoutMs)Θ
+ § validOutcome(●)
+ §¬●.ok||providerPath(path)&&λargs>0&&λargs<=64&&λinput<=33554432&&1<=timeoutMs&&timeoutMs<=60000
+{
+ △¬providerPath(path){→ failure("absolute provider path required")}
+ △λargs==0||λargs>64||λinput>33554432||timeoutMs<1||timeoutMs>60000{→ failure("invalid provider budget")}
+ ћ(path,args,input,timeoutMs,□)
+}
+
+Ж providerPolicy{
+ ✔ providerPath("/bin/test")&&¬providerPath("test")&&¬providerPath("/")&&¬providerPath("/tmp/a\x00b")
+}

@@ -1,0 +1,25 @@
+☆ macroCommand(modeß,fileß)[]ß{ΨΨ║(ß)mode file}
+macroFailure(whyß,nameß)§ ●==1{★why
+★name
+1}
+►()§ ●==0||●==1{cc←გ1
+△ λcc==0{→ macroFailure("expected a compiler path","")}
+dir←"examples/declarations/"
+ტი,name ε["demo","blocks","sequence"]{file←dir+name+".en"
+expected←["42\n","42\n1\n","3\n4\n5\n"][ი]
+run←ცcc macroCommand("run",file)
+△¬run.ok||run.data!=expected{→ macroFailure("unexpected generated code result",file)}
+source←ცcc macroCommand("expand",file)
+△¬source.ok||φsource.data"derive ">=0||φsource.data"do ">=0{→ macroFailure("expected ordinary source after expansion",file);}
+replay←ცcc macroCommand("-e",source.data)
+△¬replay.ok||replay.data!=expected{→ macroFailure("expanded program changed behavior",file)}
+}
+ტ name ε["ambient","apply","assignment","duplicate","escape","field","hidden","malformed","position","post","punctuation","rank","recursive","theorem","trial"]{file←dir+"rejected/"+name+".bad"
+△ ც(cc,macroCommand("verify",file)).ok{→ macroFailure("accepted invalid expansion",file)}
+}
+ტ name ε["division","emits","proof","stalled"]{file←dir+"rejected/"+name+".bad"
+plan←ცcc macroCommand("smt",file)
+△¬plan.ok||φplan.data"check-sat"<0||ც(cc,macroCommand("verify",file)).ok{→ macroFailure("expected type-correct generated code to fail verification",file);}
+}
+★"ok: 3 native expansions and replays, 19 rejected declaration or block fixtures"
+}

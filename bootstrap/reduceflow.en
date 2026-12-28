@@ -1,0 +1,81 @@
+Ђ "reduceops.en"
+
+☆ reduceInitial(fuel)ReduceState{
+ ReduceState("",fuel,║(ReduceValue),║(ReduceValue),reduceEmpty(),□,║(ReduceConsumer),║(ReduceStep),║(ი),closedWorld())
+}
+// Callers retain their local slots and any suspended consumers. Only the
+// returned value, error, pool and fuel cross a normal call boundary.
+☆ reduceCallee(st ReduceState,args []ReduceValue)ReduceState{
+ ReduceState(st.error,st.fuel,st.pool,args,st.value,□,st.consumers,║(ReduceStep),st.hits,st.world)
+}
+☆ reduceDeliver(caller ReduceState,callee ReduceState)ReduceState{
+ ReduceState(callee.error,callee.fuel,callee.pool,caller.slots,callee.value,□,caller.consumers,caller.steps,callee.hits,callee.world)
+}
+
+// Descend through a return expression until a recursive call is ready. The
+// first step records all its arguments. Further steps are pushed inside out,
+// each with only the operands evaluated before reaching that child.
+reduceDefer(st ReduceState,id,args []ReduceValue,at)ReduceState
+ § reduceBudget(st.fuel,●.fuel)&&¬●.done
+ §λ●.error>0||λ●.steps==λst.steps+1&&●.steps[λst.steps].expr==id
+{
+ △λst.steps>=1024{→ reduceFault(st,at,"return expression too deep")}
+ cur←reduceSpend(st,24+2×λargs,at)
+ △λcur.error>0{→ cur}
+ cur.steps←Ψst.steps ReduceStep(id,args)
+ cur
+}
+
+// A single pending step restores one operation with the returned value in
+// the next argument position. No preceding operand has to be evaluated again.
+☆ reduceContinue(st ReduceState,▷ ReduceStep)ReduceState{
+ ReduceState(st.error,st.fuel,st.pool,st.slots,st.value,□,st.consumers,Ψ║(ReduceStep)▷,st.hits,st.world)
+}
+☆ reduceChoice(kind ß,op ß)β{kind=="?:"||kind=="binary"&&(op=="&&"||op=="||")}
+☆ reduceStrict(kind ß)β{
+ kind=="call"||kind=="array"||kind=="get"||kind=="index"||kind=="slice"||kind=="repeat"||kind=="unary"||kind=="binary"
+}
+
+// A generator directly invokes the consumer at each yield: no eager list of
+// future yields. Suspend a snapshot of the consumer when starting or resuming
+// the producer. A nested consumer is itself allowed to be a generator.
+reduceSuspend(st ReduceState,ctx ReduceContext,loop,producer []ReduceValue,at)ReduceState
+ § reduceBudget(st.fuel,●.fuel)&&¬●.done
+ §λ●.error>0||λ●.consumers==λst.consumers+1&&λ●.slots==λproducer
+{
+ n←λst.consumers
+ △ n>=1024{→ reduceFault(st,at,"test generator nesting limit")}
+ cur←reduceSpend(st,2×n+16,at)
+ △λcur.error>0{→ cur}
+ frames←Ψst.consumers ReduceConsumer(ctx.fn,ctx.rank,loop,st.slots)
+ ReduceState(st.error,cur.fuel,st.pool,producer,st.value,□,frames,st.steps,st.hits,st.world)
+}
+
+reduceResume(st ReduceState,at)ReduceState
+ §●.fuel==st.fuel&&¬●.done
+ §λ●.error>0||λ●.consumers+1==λst.consumers
+{
+ n←λst.consumers
+ △ n==0{→ reduceFault(st,at,"missing generator consumer")}
+ owner←st.consumers[n-1]
+ ReduceState(st.error,st.fuel,st.pool,owner.slots,st.value,□,st.consumers[0:n-1],st.steps,st.hits,st.world)
+}
+
+// Argument zero of a higher-order primitive is a resolved function name,
+// not a local. The other arguments are evaluated once, in source order.
+☆ reduceFolding(op ß)β{op=="fold"||op=="scan"}
+☆ reduceSource(op ß,first ReduceValue,second ReduceValue)ReduceValue{
+ reduceFolding(op)?second:first
+}
+reduceExtent(op ß,source ReduceValue,second ReduceValue)
+ § -1<=●&&●<=2147483647
+ §●==(op=="zipWith"&&reduceSize(second)<reduceSize(source)?reduceSize(second):reduceSize(source))
+{
+ n←reduceSize(source)
+ m←reduceSize(second)
+ op=="zipWith"&&m<n?m:n
+}
+☆ reduceCallbackArgs(op ß,elem ReduceValue,acc ReduceValue,other ReduceValue)[]ReduceValue{
+ reduceFolding(op)?ΨΨ║(ReduceValue)acc elem:
+ op=="zipWith"?ΨΨ║(ReduceValue)elem other:Ψ║(ReduceValue)elem
+}

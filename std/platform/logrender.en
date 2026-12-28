@@ -1,0 +1,145 @@
+Ђ "std/platform/logcontext"
+Ђ "std/platform/clockduration"
+
+☆ logRendered(out Θ)β{
+ validOutcome(out)&&λout.data<=65536&&φout.data"\n"<0&&φout.data"\r"<0
+}
+
+○ logAttrText(a LogAttr,hidden β,json β)Θ
+ § validOutcome(●)&&(¬●.ok||1<=λ●.data&&λ●.data<=98306)
+ §¬hidden&&a.kind!="secret"||●.ok&&●.data=="\"[REDACTED]\""
+{
+ △ hidden||a.kind=="secret"{→ success("\"[REDACTED]\"")}
+ △¬logAttrValid(a){→ failure("invalid log attribute")}
+ △ a.kind=="string"{→ success(jsonDumps(a.text))}
+ △ a.kind=="bool"{→ success(a.word==1?"true":"false")}
+ △ a.kind=="null"{→ success("null")}
+ △ a.kind=="real"{
+  number←ςa.value
+  △λnumber==0||λnumber>128{→ failure("invalid real formatting")}
+  → success(number)
+ }
+ △ a.kind=="duration"&&¬json{
+  text←formatDuration(a.word)
+  △λtext==0||λtext>128{→ failure("invalid duration formatting")}
+  → success(text)
+ }
+ success(ςa.word)
+}
+
+○ logBindings(l Logger)Θ
+ § validOutcome(●)&&(¬●.ok||loggerReady(l)&&λ●.data<=65536)
+{
+ △¬loggerChecked(l){→ failure("invalid logger context")}
+ json←l.style=="json"
+ pieces←║(ß)
+ size←json?2:0
+ depth←0
+ comma←□
+ path←""
+ ტ ი,binding ε l.bound
+  ¶λpieces<=ი+depth&&0<=depth&&depth<=λl.groups&&λpath<=65×depth
+  ¶ 0<=size&&size<=65536{
+  △ binding.depth<depth||binding.depth>λl.groups{→ failure("invalid group depth")}
+  ტ depth<binding.depth
+   ¶ 0<=depth&&depth<=binding.depth&&λpieces<=ი+depth&&λpath<=65×depth
+   ¶ 0<=size&&size<=65536
+   ▼ binding.depth-depth{
+   label←l.groups[depth]
+   △¬logKey(label){→ failure("invalid log group")}
+   △ json{
+    open←(comma?",":"")+"\""+label+"\":{"
+    size←size+λopen+1
+    △ size>65536{→ failure("log group limit")}
+    pieces←Ψpieces open
+    comma←□
+   }▽{path←path+label+"."}
+   depth←depth+1
+  }
+  a←binding.attr
+  △¬logKey(a.key){→ failure("invalid log key")}
+  value←logAttrText(a,loggerHidden(l,a.key),json)
+  △¬value.ok{→ value}
+  field←json?(comma?",":"")+"\""+a.key+"\":"+value.data:" "+path+a.key+"="+value.data
+  size←size+λfield
+  △ size>65536{→ failure("log attribute byte limit")}
+  pieces←Ψpieces field
+  comma←■
+ }
+ body←ჯpieces""
+ △λbody>65536{→ failure("log attribute size limit")}
+ △ json{body←"{"+body+textRepeat("}",depth+1)}
+ △λbody!=size{→ failure("log assembly failed")}
+ success(body)
+}
+
+○ logMetadata(record LogRecord,json β)Θ
+ § validOutcome(●)&&(¬●.ok||1<=λ●.data&&λ●.data<=65536)
+{
+ △λrecord.name>256||λrecord.message>8192||λrecord.path>4096||λrecord.function>256||
+  λrecord.time>128||record.line<0{→ failure("invalid log metadata length")}
+ △¬utf8Valid(record.name)||¬utf8Valid(record.message)||¬utf8Valid(record.path)||¬utf8Valid(record.time)||
+  ¬utf8Valid(record.function){→ failure("invalid log metadata UTF-8")}
+ △ json{
+  ▬←logJson(record)
+  n←λ▬
+  △ n>65520{→ failure("log metadata size limit")}
+  → success(▬[0:n-1]+",\"attrs\":")
+ }
+ text←"time="+jsonDumps(record.time)+" level="+jsonDumps(logLevelName(record.level))+
+  " name="+jsonDumps(record.name)+" message="+jsonDumps(record.message)
+ △ record.path!=""||record.line!=0||record.function!=""{
+  text←text+" path="+jsonDumps(record.path)+" line="+ςrecord.line+" function="+jsonDumps(record.function)
+ }
+ △λtext>65536{→ failure("log metadata size limit")}
+ success(text)
+}
+
+// The empty successful output denotes suppression by the level filter.
+// Actual records always occupy one physical line without its final LF.
+○ loggerRender(l Logger,record LogRecord,attrs []LogAttr)Θ
+ § logRendered(●)
+ §¬●.ok||loggerReady(l)&&(λ●.data>0)==loggerEnabled(l,record.level)
+{
+ △¬loggerChecked(l){→ failure("invalid logger")}
+ △¬loggerEnabled(l,record.level){→ success("")}
+ full←loggerWith(l,attrs)
+ △¬full.ok{→ failure("invalid bound attributes")}
+ values←logBindings(full)
+ △¬values.ok{→ values}
+ meta←record
+ △ meta.name==""{meta.name←l.name}
+ json←l.style=="json"
+ prefix←logMetadata(meta,json)
+ △¬prefix.ok{→ prefix}
+ text←prefix.data+values.data+(json?"}":"")
+ △λtext>65536||φtext"\r">=0||φtext"\n">=0{→ failure("invalid or oversized log line")}
+ △ json{
+  doc←jsonLoads(text)
+  △¬doc.ok||doc.kind!="object"{→ failure("invalid structured log JSON")}
+ }
+ success(text)
+}
+
+○ loggerLine(l Logger,level,message ß,attrs []LogAttr)Θ
+ § logRendered(●)&&(¬●.ok||(λ●.data>0)==loggerEnabled(l,level))
+{loggerRender(l,logNew(level,l.name,message),attrs)}
+
+Ж logFormatCases{
+ root←loggerWith(logger("worker",logInfo(),"json"),Ψ║(LogAttr)logInteger("pid",123))
+ log←loggerHide(loggerGroup(root,"payload"),"token")
+ attrs←ΨΨ║(LogAttr)logBoolean("ok",■)logString("Token","sensitive")
+ line←loggerLine(log,logWarning(),"one\ntwo",attrs)
+ ✔ line.ok&&φline.data"sensitive"<0&&φline.data"\n"<0
+ ✔φline.data"\"attrs\":{\"pid\":123,\"payload\":{\"ok\":true,\"Token\":\"[REDACTED]\"}}">=0
+ ✔ jsonAsString(jsonGet(line.data,"message"),"")=="one\ntwo"
+ ✔ loggerLine(log,logDebug(),"filtered",attrs).data==""
+}
+Ж logTextCases{
+ l←loggerGroup(logger("web",0,"text"),"request")
+ attrs←ΨΨ║(LogAttr)logDuration("elapsed",1250000)logString("name","a b")
+ out←loggerLine(l,20,"ok",attrs)
+ ✔ out.ok&&ჰout.data"request.elapsed=1.25ms request.name=\"a b\""
+ ✔¬loggerLine(l,20,"bad",Ψattrs logString("name","duplicate")).ok
+ ✔¬loggerLine(l,20,"bad",Ψattrs logFloat("invalid",1e308×1e308)).ok
+}

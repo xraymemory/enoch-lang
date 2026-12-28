@@ -1,0 +1,42 @@
+Ђ "coverage_scope.en"
+
+// A necessary condition on closed-test reachability, not a sufficiency
+// argument. Even a pure function may contain impossible branch outcomes.
+►() § ●==0||●==1{
+ t←bootLoad(გ(1)).tree
+ △ ¬t.ok{★(t.error);→ 1}
+ checked←bootCheck(t)
+ △ ¬checked.ok{★(checked.error);→ 1}
+ domain←covDomain(t)
+ △ λ(domain.error)>0{★(domain.error);→ 1}
+ boundary←covScope(t)
+ △ λ(boundary.error)>0{★(boundary.error);→ 1}
+ name←""
+ mode←0
+ functions←0
+ edges←0
+ blocked←0
+ blockedEdges←0
+ count←0
+ ტ j,site ε domain.sites
+  ¶ 0<=functions&&functions<=j&&0<=edges&&edges<=2×j
+  ¶ 0<=blocked&&blocked<=functions&&0<=blockedEdges&&blockedEdges<=edges
+  ¶ 0<=count&&count<=2×j&&λ(name)<=512{
+  △ site.kind=="function"{
+   △ mode!=0{★((mode==2?"entry":"external")+"\t"+name+"\t"+ς(count))}
+   mode←covPermission(boundary.flags,site.id)
+   △ mode<0||λ(site.name)>512{→ 1}
+   name←site.name
+   count←0
+   functions←functions+1
+   △ mode!=0{blocked←blocked+1}
+  }▽{
+   edges←edges+2
+   count←count+2
+   △ mode!=0{blockedEdges←blockedEdges+2}
+  }
+ }
+ △ mode!=0{★((mode==2?"entry":"external")+"\t"+name+"\t"+ς(count))}
+ ★("closed ceiling from effects and main alone: functions "+ς(functions-blocked)+"/"+ς(functions)+", branches "+ς(edges-blockedEdges)+"/"+ς(edges))
+ 0
+}

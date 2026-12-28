@@ -1,0 +1,290 @@
+Ђ "std/proof"
+
+// Scalar machine certificates. Each row replaces exactly one word.
+// Register numbers and spill slots use a single frame. An initial -2
+// identifies the argument pointer, -1 an unconstrained entry word.
+// A nonnegative mark names a term in the equational kernel.
+WordEvent{op ß,dst,x,y,term}
+WordTrace{ღ,ops []WordEvent,marks [][]ი}
+☆ wordMark(m []ი,k){proofIndex(k,λ(m))?m[k]:-3}
+☆ wordEqval(v []ი,m,▬){m== -2?▬:proofValue(v,m)}
+☆ wordKnown(t []ProofTerm,m)β{m== -2||proofIndex(m,λ(t))}
+☆ wordLinks(m []ი,r []ი,v []ი,▬)β{
+ λ(m)==λ(r)&&∀(j,0,λ(m),m[j]== -1||r[j]==wordEqval(v,m[j],▬))
+}
+☆ wordUpdated(a []ი,β []ი,d,z)β{
+ λ(a)==λ(β)&&proofIndex(d,λ(a))&&β[d]==z&&
+ ∀(j,0,λ(a),j==d||β[j]==a[j])
+}
+☆ wordInitial(m []ი)β{
+ λ(m)>0&&m[0]== -2&&∀(j,1,λ(m),m[j]== -1)
+}
+☆ wordALU(t ProofTerm,e WordEvent,m []ი)β{
+ t.op==e.op&&proofOp(e.op)&&t.a==wordMark(m,e.x)&&t.β==wordMark(m,e.y)
+}
+☆ wordAction(t []ProofTerm,n,e WordEvent,m []ი)β{
+ proofIndex(e.dst,λ(m))&&(
+  e.op=="mov"?proofIndex(e.x,λ(m))&&wordKnown(t,e.term)&&m[e.x]==e.term:
+  proofIndex(e.term,λ(t))&&(
+   e.op=="arg"?proofIndex(e.x,λ(m))&&m[e.x]== -2&&proofIndex(e.y,n)&&e.term==e.y&&t[e.term].op=="var":
+   e.op=="int"?proofLiteral(t[e.term],e.x):
+   proofIndex(e.x,λ(m))&&proofIndex(e.y,λ(m))&&proofIndex(m[e.x],λ(t))&&proofIndex(m[e.y],λ(t))&&
+   wordALU(t[e.term],e,m)))
+}
+☆ wordCheckedEdges(g ProofGoal,z WordTrace)β{
+ λ(z.marks)==λ(z.ops)+1&&wordInitial(z.marks[0])&&
+ ∀(j,0,λ(z.ops),wordAction(g.terms,z.ღ,z.ops[j],z.marks[j])&&
+  wordUpdated(z.marks[j],z.marks[j+1],z.ops[j].dst,z.ops[j].term))
+}
+☆ wordAccepted(g ProofGoal,z WordTrace)β{
+ proofStatement(g)&&0<=z.ღ&&z.ღ<=λ(g.terms)&&
+ ∀(j,0,λ(g.terms),(j<z.ღ)==(g.terms[j].op=="var"))&&
+ wordCheckedEdges(g,z)&&wordMark(z.marks[λ(z.ops)],0)==g.want.left
+}
+
+// Concrete arithmetic knows nothing about the proposed term numbers.
+// Loads read immutable arguments from the entry input area. Scratch words
+// may contain arbitrary data. An uninitialized read cannot be certified.
+☆ wordValue(e WordEvent,r []ი,v []ი){
+ e.op=="mov"?proofValue(r,e.x):e.op=="arg"?proofValue(v,e.y):
+ e.op=="int"?e.x:proofApply(e.op,proofValue(r,e.x),proofValue(r,e.y))
+}
+☆ wordExecution(z WordTrace,states [][]ი,v []ი,▬)β{
+ λ(states)==λ(z.ops)+1&&λ(z.marks)>0&&λ(states[0])==λ(z.marks[0])&&
+ λ(states[0])>0&&states[0][0]==▬&&
+ ∀(j,0,λ(z.ops),wordUpdated(states[j],states[j+1],z.ops[j].dst,wordValue(z.ops[j],states[j],v)))
+}
+
+○ wordValueSound(t []ProofTerm,n,e WordEvent,m []ი,r []ი,v []ი,▬)β
+ † λ(t)==λ(v)&&∀(k,0,λ(t),proofDenotes(t[k],k,v))
+ † wordLinks(m,r,v,▬)&&wordAction(t,n,e,m)
+ § ●&&wordValue(e,r,v)==wordEqval(v,e.term,▬)
+ § e.op!="arg"||proofIndex(e.x,λ(r))&&r[e.x]==▬&&proofIndex(e.y,n)
+{
+ △ e.op=="mov"{
+  ✔ m[e.x]!= -1
+  ✔ r[e.x]==wordEqval(v,e.term,▬)
+  → ■
+ }
+ id←e.term
+ ✔ proofDenotes(t[id],id,v)
+ △ e.op=="arg"{
+  ✔ r[e.x]==▬&&id==e.y
+  → ■
+ }
+ △ e.op=="int"{→ ■}
+ ✔ t[id].a==m[e.x]&&t[id].β==m[e.y]
+ ✔ r[e.x]==v[t[id].a]&&r[e.y]==v[t[id].β]
+ ✔ v[id]==proofApply(e.op,r[e.x],r[e.y])
+ ■
+}
+
+☆ wordLoad(e WordEvent,r []ი,n,▬)β{
+ e.op!="arg"||proofIndex(e.x,λ(r))&&r[e.x]==▬&&proofIndex(e.y,n)
+}
+☆ wordTransition(t []ProofTerm,n,e WordEvent,m []ი,r []ი,m1 []ი,r1 []ი,v []ი,▬)β{
+ λ(t)==λ(v)&&∀(k,0,λ(t),proofDenotes(t[k],k,v))&&
+ wordLinks(m,r,v,▬)&&wordAction(t,n,e,m)&&
+ wordUpdated(m,m1,e.dst,e.term)&&wordUpdated(r,r1,e.dst,wordValue(e,r,v))
+}
+
+○ wordEdgeSound(t []ProofTerm,n,e WordEvent,m []ი,r []ი,m1 []ი,r1 []ი,v []ი,▬)β
+ § ●&&(¬wordTransition(t,n,e,m,r,m1,r1,v,▬)||wordLinks(m1,r1,v,▬)&&wordLoad(e,r,n,▬))
+{
+ △ ¬wordTransition(t,n,e,m,r,m1,r1,v,▬){→ ■}
+ ✔ wordValueSound(t,n,e,m,r,v,▬)
+ ✔ r1[e.dst]==wordEqval(v,m1[e.dst],▬)
+ ✔ ∀(j,0,λ(m),j==e.dst||r1[j]==r[j]&&m1[j]==m[j])
+ ■
+}
+
+// Isolate the prefix induction from the nonlinear data-path proof.
+// Each load in the old prefix keeps its original state and argument base.
+○ wordLoadPrefix(actions []WordEvent,states [][]ი,k,n,▬)β
+ † 0<=k&&k<λ(actions)&&λ(states)==λ(actions)+1
+ † ∀(j,0,k,wordLoad(actions[j],states[j],n,▬))
+ † wordLoad(actions[k],states[k],n,▬)
+ § ●&&∀(j,0,k+1,wordLoad(actions[j],states[j],n,▬))
+{■}
+
+○ wordTraceSound(g ProofGoal,z WordTrace,states [][]ი,v []ი,▬)β
+ † proofModel(g,v)&&wordCheckedEdges(g,z)&&wordExecution(z,states,v,▬)
+ § ●&&wordLinks(z.marks[λ(z.ops)],states[λ(z.ops)],v,▬)
+ § ∀(j,0,λ(z.ops),wordLoad(z.ops[j],states[j],z.ღ,▬))
+{
+ ✔ wordLinks(z.marks[0],states[0],v,▬)
+ ტ k,e ε z.ops
+  ¶ wordLinks(z.marks[k],states[k],v,▬)
+  ¶ ∀(j,0,k,wordLoad(z.ops[j],states[j],z.ღ,▬)){
+  ✔ wordAction(g.terms,z.ღ,e,z.marks[k])
+  ✔ wordUpdated(z.marks[k],z.marks[k+1],e.dst,e.term)
+  ✔ wordUpdated(states[k],states[k+1],e.dst,wordValue(e,states[k],v))
+  ✔ wordTransition(g.terms,z.ღ,e,z.marks[k],states[k],z.marks[k+1],states[k+1],v,▬)
+  ✔ wordEdgeSound(g.terms,z.ღ,e,z.marks[k],states[k],z.marks[k+1],states[k+1],v,▬)
+  ✔ wordLoad(z.ops[k],states[k],z.ღ,▬)
+  ✔ wordLoadPrefix(z.ops,states,k,z.ღ,▬)
+  ✔ wordLinks(z.marks[k+1],states[k+1],v,▬)
+ }
+ ■
+}
+
+☆ wordSource(g ProofGoal,contract)ProofGoal{
+ ProofGoal(g.terms,g.given,ProofEq(g.want.right,contract))
+}
+☆ wordClaims(g ProofGoal,contract,translation []ProofStep,source []ProofStep)β{
+ proofAccept(g,translation)&&proofAccept(wordSource(g,contract),source)
+}
+☆ wordAccept(g ProofGoal,contract,z WordTrace,translation []ProofStep,source []ProofStep)β{
+ wordAccepted(g,z)&&wordClaims(g,contract,translation,source)
+}
+
+// Both sides are quantified over the same word valuation and hypotheses.
+// No precomputed answer is an input to either proof.
+○ wordClaim(g ProofGoal,contract,translation []ProofStep,source []ProofStep,v []ი)β
+ † proofModel(g,v)
+ § ●&&(¬wordClaims(g,contract,translation,source)||
+  proofTrue(g.want,v)&&proofTrue(ProofEq(g.want.right,contract),v))
+{
+ ✔ proofSound(g,translation,v)
+ second←wordSource(g,contract)
+ ✔ proofModel(second,v)
+ ✔ proofSound(second,source,v)
+ ■
+}
+
+○ wordSound(g ProofGoal,contract,z WordTrace,translation []ProofStep,source []ProofStep,
+ states [][]ი,v []ი,▬)β
+ † proofModel(g,v)&&wordCheckedEdges(g,z)&&wordExecution(z,states,v,▬)
+ § ●&&(wordMark(z.marks[λ(z.ops)],0)!=g.want.left||¬wordClaims(g,contract,translation,source)||
+  λ(states[λ(z.ops)])>0&&proofIndex(contract,λ(v))&&
+  states[λ(z.ops)][0]==v[g.want.right]&&states[λ(z.ops)][0]==v[contract])
+{
+ ✔ wordTraceSound(g,z,states,v,▬)
+ ✔ wordClaim(g,contract,translation,source,v)
+ last←λ(z.ops)
+ △ wordMark(z.marks[last],0)!=g.want.left||¬wordClaims(g,contract,translation,source){→ ■}
+ ✔ wordLinks(z.marks[last],states[last],v,▬)
+ ✔ proofTrue(g.want,v)&&proofTrue(ProofEq(g.want.right,contract),v)
+ ✔ λ(z.marks[last])>0&&z.marks[last][0]==g.want.left
+ ✔ states[last][0]==v[g.want.left]
+ ■
+}
+
+// Execute directly from arbitrary input and scratch cells. The induction
+// relates the current concrete state to each intermediate mark without
+// allocating a history or assuming that a terminating run already exists.
+○ wordRun(g ProofGoal,z WordTrace,start []ი,v []ი)[]ი
+ † proofModel(g,v)&&wordCheckedEdges(g,z)&&λ(start)>0&&λ(start)==λ(z.marks[0])
+ § wordLinks(z.marks[λ(z.ops)],●,v,start[0])&&λ(●)==λ(start)
+{
+ state←start
+ ✔ wordLinks(z.marks[0],state,v,start[0])
+ ტ j,e ε z.ops
+  ¶ wordLinks(z.marks[j],state,v,start[0])&&λ(state)==λ(start){
+  ✔ wordAction(g.terms,z.ღ,e,z.marks[j])
+  ✔ wordUpdated(z.marks[j],z.marks[j+1],e.dst,e.term)
+  a←wordValue(e,state,v)
+  next←Δ(state,e.dst,a)
+  ✔ wordUpdated(state,next,e.dst,a)
+  ✔ wordTransition(g.terms,z.ღ,e,z.marks[j],state,z.marks[j+1],next,v,start[0])
+  ✔ wordEdgeSound(g.terms,z.ღ,e,z.marks[j],state,z.marks[j+1],next,v,start[0])
+  ✔ wordLinks(z.marks[j+1],next,v,start[0])
+  state←next
+ }
+ state
+}
+
+☆ wordForm(terms []ProofTerm,n)β{
+ 0<=n&&n<=λ(terms)&&λ(terms)<=32&&
+ ∀(k,0,λ(terms),proofForm(terms[k],k)&&(k<n)==(terms[k].op=="var"))
+}
+☆ wordTermValue(t ProofTerm,k,inputs []ი,v []ი){
+ t.op=="var"?proofValue(inputs,k):t.op=="int"?t.a:proofApply(t.op,proofValue(v,t.a),proofValue(v,t.β))
+}
+
+// Arbitrary parameter values extend to a model of the term equations.
+// Preconditions are additional equalities between those parameters.
+○ wordValues(t []ProofTerm,inputs []ი)[]ი
+ † wordForm(t,λ(inputs))
+ § λ(●)==λ(t)&&∀(k,0,λ(t),proofDenotes(t[k],k,●))
+ § ∀(k,0,λ(inputs),●[k]==inputs[k])
+{
+ v←║(ი)
+ ტ j,item ε t
+  ¶ λ(v)==j&&∀(k,0,j,proofDenotes(t[k],k,v))
+  ¶ ∀(k,0,j,k>=λ(inputs)||v[k]==inputs[k]){
+  value←wordTermValue(item,j,inputs,v)
+  v←Ψ(v,value)
+  ✔ proofDenotes(item,j,v)
+ }
+ v
+}
+
+
+○ wordInstance(g ProofGoal,inputs []ი)[]ი
+ † wordForm(g.terms,λ(inputs))&&∀(k,0,λ(g.given),proofTrue(g.given[k],inputs))
+ § proofModel(g,●)&&∀(k,0,λ(inputs),●[k]==inputs[k])
+{
+ v←wordValues(g.terms,inputs)
+ ✔ ∀(k,0,λ(g.given),proofTrue(g.given[k],v))
+ v
+}
+
+// Execute the machine updates even when no external execution trace
+// has been supplied. The outcome meets both checked equalities for any
+// argument tuple satisfying the source hypotheses.
+WordConclusion{verified β,value,body,specified}
+○ wordCompute(g ProofGoal,contract,z WordTrace,translation []ProofStep,source []ProofStep,
+ inputs []ი,start []ი)WordConclusion
+ † wordForm(g.terms,λ(inputs))&&∀(k,0,λ(g.given),proofTrue(g.given[k],inputs))
+ † λ(inputs)==z.ღ&&wordCheckedEdges(g,z)&&λ(start)>0&&λ(start)==λ(z.marks[0])
+ § ●.verified==(wordMark(z.marks[λ(z.ops)],0)==g.want.left&&wordClaims(g,contract,translation,source))
+ § ¬●.verified||●.value==●.body&&●.value==●.specified
+{
+ v←wordInstance(g,inputs)
+ out←wordRun(g,z,start,v)
+ final←wordMark(z.marks[λ(z.ops)],0)
+ △ final!=g.want.left||¬wordClaims(g,contract,translation,source){→ WordConclusion(□,0,0,0)}
+ ✔ wordClaim(g,contract,translation,source,v)
+ ✔ proofTrue(g.want,v)&&proofTrue(ProofEq(g.want.right,contract),v)
+ ✔ out[0]==v[g.want.left]&&out[0]==v[g.want.right]&&out[0]==v[contract]
+ WordConclusion(■,out[0],v[g.want.right],v[contract])
+}
+
+☆ wordTriple(x,y,z)[]ი{Ψ(Ψ(Ψ(║(ი),x),y),z)}
+Ж wordWitness{
+ terms←Ψ(Ψ(Ψ(Ψ(║(ProofTerm),ProofTerm("var",0,0)),ProofTerm("var",0,0)),
+  ProofTerm("+",0,1)),ProofTerm("-",2,1))
+ g←ProofGoal(terms,║(ProofEq),ProofEq(3,0))
+ trace←Ψ(Ψ(Ψ(Ψ(║(WordEvent),WordEvent("arg",1,0,0,0)),WordEvent("arg",2,0,1,1)),
+  WordEvent("+",1,1,2,2)),WordEvent("-",0,1,2,3))
+ initial←wordTriple(-2,-1,-1)
+ marks←Ψ(Ψ(Ψ(Ψ(Ψ(║([]ი),initial),wordTriple(-2,0,-1)),wordTriple(-2,0,1)),wordTriple(-2,2,1)),wordTriple(3,2,1))
+ z←WordTrace(2,trace,marks)
+ code←Ψ(║(ProofStep),ProofStep(g.want,"cancel",-1,-1))
+ src←Ψ(║(ProofStep),ProofStep(ProofEq(0,0),"refl",-1,-1))
+ ✔ wordAccept(g,0,z,code,src)
+ args←Ψ(Ψ(║(ი),9223372036854775807),1)
+ v←wordValues(terms,args)
+ ✔ proofModel(g,v)&&v[2]== -9223372036854775808
+ entry←wordTriple(123,42,71)
+ concrete←wordCompute(g,0,z,code,src,args,entry)
+ ✔ concrete.verified&&concrete.value==9223372036854775807&&concrete.value==concrete.specified
+ ✔ ¬wordCompute(g,1,z,code,src,args,entry).verified
+ out←wordRun(g,z,entry,v)
+ ✔ out[0]==9223372036854775807
+ first←wordTriple(123,v[0],71)
+ second←wordTriple(123,v[0],1)
+ third←wordTriple(123,v[2],1)
+ states←Ψ(Ψ(Ψ(Ψ(Ψ(║([]ი),entry),first),second),third),out)
+ ✔ wordExecution(z,states,v,123)&&wordSound(g,0,z,code,src,states,v,123)
+ ✔ states[4][0]==9223372036854775807
+ ✔ ¬wordAccept(g,1,z,code,src)
+ corrupt←Δ(trace,2,WordEvent("-",1,1,2,2))
+ ✔ ¬wordAccepted(g,WordTrace(2,corrupt,marks))
+ ✔ ¬wordAccepted(g,WordTrace(2,Δ(trace,0,WordEvent("arg",1,2,0,0)),marks))
+ ✔ ¬wordAccepted(g,WordTrace(2,Δ(trace,1,WordEvent("arg",2,0,3,1)),marks))
+ ✔ ¬wordAccepted(g,WordTrace(2,trace,Δ(marks,1,wordTriple(-2,0,0))))
+ ✔ ¬wordAccepted(g,WordTrace(2,trace,Δ(marks,0,wordTriple(-2,0,-1))))
+ ✔ ¬wordExecution(z,Δ(states,2,wordTriple(123,7,8)),v,123)
+}

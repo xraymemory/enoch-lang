@@ -1,0 +1,152 @@
+Ђ "certjobcode.en"
+Ђ "certjobevent.en"
+Ђ "certmark.en"
+
+// Local offsets are words in this reader. A generator stores persistent
+// locals after two header words. Its native flag area still lives on SP.
+cjLocal(ops []Instruction,k,store β,generator β)
+ § ●== -1||0<=●&&●<8192
+{
+ op←store?12:8
+ x←cxRead(ops,k)
+ △ ¬cxSame(ops,k,Instruction(op,0,generator?6:9,0,x.imm)){→ -1}
+ △ generator&&¬cxSame(ops,k-1,cxLoad(6,9,0)){→ -1}
+ ▬←generator?16:0
+ △ x.imm<▬||x.imm>=▬+65536||x.imm%8!=0{→ -1}
+ (x.imm-▬)/8
+}
+
+☆ cjPrivate(t Syntax,label)β{
+ label>=1000000&&label<1000000+32×λ(t.nodes)&&
+ (cjAsync(checkNode(t,(label-1000000)/32))||cjJoin(checkNode(t,(label-1000000)/32)))
+}
+☆ cjInFlags(x Instruction,n)β{
+ 8<=x.op&&x.op<=15&&x.β==9&&8×n<=x.imm&&x.imm<16×n
+}
+
+// A task handle and its flag may never be separated by a transfer into
+// the launch or cleanup sequence. Every use of a flag falls within one
+// exact packet. A pointer passed to an ordinary call must be beyond them.
+cjGuard(t Syntax,ops []Instruction,labels []AsmSymbol,index []ი,lo,hi,n)β
+ § ¬●||0<=lo&&lo<hi&&hi<λ(ops)&&0<n&&n<=4096
+{
+ △ lo<0||lo>=hi||hi>=λ(ops)||n<1||n>4096{→ □}
+ k←lo
+ after←lo
+ ტ k<hi ¶ lo<=k&&k<=hi&&lo<=after&&after<=hi ▼ hi-k{
+  x←ops[k]
+  △ x.op==0&&cjMarker(x.imm,λ(t.nodes)){
+   end←certPosition(labels,index,x.imm+1)
+   △ k<after||end<=k||end>=hi{→ □}
+   after←end+1
+  }
+  △ k>=after{
+   △ cjInFlags(x,n){→ □}
+   △ x.op==5&&x.β==9&&(x.a==0||x.a==1){
+    off←cxRead(ops,k+1)
+    △ ¬cxSame(ops,k+1,cxNumber(7,off.imm))||off.imm<16×n{→ □}
+   }
+   △ certRef(x.op)&&(cjPrivate(t,x.imm)||x.imm>=cjBase(0)){→ □}
+  }
+  k←k+1
+ }
+ ■
+}
+
+☆ cjExtent(z CertState,slot,byteOffset,arity)β{
+ 0<=slot&&slot<z.taskSlots&&z.taskSlots<=4096&&
+ 0<=arity&&arity<=8192&&0<=byteOffset&&byteOffset<=65536&&byteOffset%8==0&&
+ 16×z.taskSlots<=byteOffset&&byteOffset/8+arity<z.nativeWords&&z.nativeWords<=8192&&
+ 32+z.nativeWords<=λ(z.words)
+}
+
+// Calls clobber every volatile register. Native spills from the argument
+// block onwards are dead. A suspended generator's persistent values are
+// stored after the native words in the symbolic frame.
+cjReset(z CertState,cut)CertState
+ § certExprState(●)
+ § certFailed(●)||λ(●.words)==λ(z.words)&&λ(z.words)>=32&&●.words[0]==●.value
+{
+ △ ¬certExprState(z)||λ(z.words)<32||z.nativeWords<0||z.nativeWords>λ(z.words)-32||
+  cut<0||cut>z.nativeWords{→ certFault(z,"bad task workspace")}
+ △ z.error!=""{→ z}
+ kept←Ψ(║(ß),z.value)
+ ტ j,x ε z.words ¶ λ(kept)==(j==0?1:j)&&kept[0]==z.value{
+  △ j>0{
+   live←j>=32&&(j<32+cut||j>=32+z.nativeWords)
+   kept←Ψ(kept,live?x:"")
+  }
+ }
+ out←z
+ out.words←kept
+ out
+}
+
+cjReadLaunch(t Syntax,z CertState,ops []Instruction,pc,end,id,arch ß)CertState
+ § certExprState(●)
+{
+ node←checkNode(t,id)
+ typ←checkData(z.annotations,id)
+ scalar←cjWidth(typ)
+ △ ¬cjAsync(node)||typ==""||pc<0||pc>=λ(ops)||end!=pc+(scalar?72:11)||end>=λ(ops){
+  → certFault(z,"invalid task launch extent")
+ }
+ slot←cjLocal(ops,end+(z.generator?2:1),■,z.generator)
+ area←cxRead(ops,pc+(scalar?43:6)).imm
+ ◎←cxRead(ops,pc+(scalar?45:8)).imm
+ function←(◎-1000000)/32
+ arity←λ(checkChild(t,node,0).args)
+ △ ¬cjExtent(z,slot,area,arity)||function<0||function>=λ(t.nodes)||◎!=certLabelFor(function){
+  → certFault(z,"invalid task frame or target")
+ }
+ saved←area+arity×8
+ flag←8×(z.taskSlots+slot)
+ △ scalar{
+  △ ¬cjParallel(ops,pc+1,arch,certLabelFor(id),◎,flag,area,saved){
+   → certFault(z,"invalid child process launch")
+  }
+ }▽ △ ¬cjInline(ops,pc+1,◎,area,saved){→ certFault(z,"invalid synchronous launch")}
+ △ z.path=="false"{→ certWith(z,certBV(0))}
+ first←32+area/8
+ args←z.words[first:first+arity]
+ out←cjOpen(t,z,id,function,slot,area/8,args)
+ cjReset(out,area/8)
+}
+
+cjReadJoin(t Syntax,z CertState,ops []Instruction,pc,end,id,arch ß)CertState
+ § certExprState(●)
+{
+ typ←checkData(z.annotations,id)
+ scalar←cjWidth(typ)
+ △ ¬cjJoin(checkNode(t,id))||typ==""||pc<1||pc>=λ(ops)||end!=pc+(scalar?15:1)||end>=λ(ops)||
+  λ(z.words)<32{→ certFault(z,"invalid task join extent")}
+ slot←cjLocal(ops,pc-1,□,z.generator)
+ area←scalar?cxRead(ops,pc+3).imm:z.nativeWords×8
+ △ slot<0||slot>=z.taskSlots{→ certFault(z,"invalid task result slot")}
+ △ scalar{
+  flag←8×(z.taskSlots+slot)
+  △ ¬cjExtent(z,slot,area,0)||¬cjWait(ops,pc+1,arch,certLabelFor(id),flag,area){
+   → certFault(z,"invalid task wait or release")
+  }
+ }
+ △ z.path=="false"{→ certWith(z,certBV(0))}
+ out←cjClose(t,z,id,slot,area/8,z.words[0])
+ cjReset(out,area/8)
+}
+
+cjRun(t Syntax,z CertState,ops []Instruction,labels []AsmSymbol,index []ი,pc,stop)CertPackStep
+ § cgStep(●,pc,stop)
+{
+ △ pc<0||pc>=stop||stop>=λ(ops)||¬cjMarker(ops[pc].imm,λ(t.nodes)){
+  → cgFail(z,"invalid task marker")
+ }
+ label←ops[pc].imm
+ id←cjIndex(label)
+ end←certPosition(labels,index,label+1)
+ platform←cjPlatform(ops)
+ △ end<=pc||end>=stop||¬cxSame(ops,end,cxLabel(label+1))||platform==""{
+  → cgFail(z,"missing task boundary")
+ }
+ △ cjPhase(label)==2{→ CertPackStep(cjReadJoin(t,z,ops,pc,end,id,platform),end+1)}
+ CertPackStep(cjReadLaunch(t,z,ops,pc,end,id,platform),end+1)
+}

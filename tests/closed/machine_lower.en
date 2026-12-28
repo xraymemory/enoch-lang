@@ -1,0 +1,86 @@
+// Hand source to the normal parser and checker in the closed world. Inspect
+// the same instruction stream that the executable linker would consume.
+Ж tcLowerControlAndAggregates{
+ t←bootParse("Pair{x,y} Box{p Pair,items [2]ი} Bag{head,more []ი}"+
+  "exercise(n)§●>=0{p←Pair(2,3);β←Box(p,[0;2]);β.p.y←5;β.items[1]←β.p.x;"+
+  "a←Bag(1,Ψ(║(ი),n+1));v←Ψ(Ψ(║(ი),4),5);v←Ψ(v,6);q←v[0:2];"+
+  "z← -n;ტი,xε q{z←z+x+ი}ტ xε \"AZ\"{z←z+x}"+
+  "ტ z<0▼ -z{z←z+1}"+
+  "△ z<n&&n>0||n==0{→ z}✔ z>=0;z+λa.more}")
+ c←bootCheck(t)
+ ✔ c.ok
+ pool←irPool("linux-amd64",t,c.patterns)
+ ✔ pool.valid
+ empty←IR(║(Instruction),"")
+ fn←checkGlobal(t,"exercise")
+ lowered←irFunction(t,c,fn,pool.offsets,║(ი),empty,"linux-amd64")
+ ✔ lowered.error==""&&λlowered.ops>100
+ ✔ lowered.ops[0].op==0&&lowered.ops[0].imm==irLabel(fn)
+ ✔ lowered.ops[1].op==1&&lowered.ops[λlowered.ops-1].op==3
+ foundCopy←□
+ foundUpdate←□
+ ტ op ε lowered.ops{
+  △ op.op==37&&op.imm==systemCallLabel("copy"){foundCopy←■}
+  △ op.op==37&&op.imm==systemCallLabel("setAt"){foundUpdate←■}
+ }
+ ✔ foundCopy&&foundUpdate
+ ✔ irFunction(t,c,-1,pool.offsets,║(ი),empty,"linux-amd64").error=="invalid function frame"
+ ✔ irFunction(t,c,fn,║(ი),║(ი),empty,"linux-amd64").error=="missing literal offset"
+ bad←irBad(empty,"unrelated failure")
+ ✔ irFunction(t,c,fn,pool.offsets,║(ი),bad,"linux-amd64").error==bad.error
+}
+
+Ж tcLowerArrayAndRange{
+ src←"☆ first(p [2]ი){p[0]}☆ valid(p [2]ი)β{∀(k,0,2,p[k]>=0)}"+
+  "☆ contains(p [2]ი)β{Э(k,0,2,p[k]==3)}"+
+  "☆ pick(n){n>0?first([n,~n]): -n}"+
+  "☆ inverse(nф)ф{-n}☆ branch(flagβ)β{¬flag||□}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ empty←IR(║(Instruction),"")
+ ტ name ε ["first","valid","contains","pick","inverse","branch"]{
+  id←checkGlobal(t,name)
+  body←irFunction(t,c,id,║(ი),║(ი),empty,"linux-arm64")
+  ✔ body.error==""&&λbody.ops>=6
+  ✔ body.ops[0].imm==irLabel(id)
+  ✔ body.ops[λbody.ops-2].op==2
+ }
+ k←Lower(t,c,║(ი),║(ი),99,0,"linux-arm64",0)
+ ✔ irRepeat(empty,0,1,0).error=="invalid repeat length"
+ ✔ irRepeat(empty,65537,1,0).error=="invalid repeat length"
+ ✔ irExpression(k,-1,0,empty,0).error=="expression nesting limit"
+ ✔ irStatement(k,-1,0,□,empty,0).error=="statement nesting limit"
+ ✔ irStatement(k,-1,0,□,empty,2).error=="unsupported statement"
+ ✔ irExpression(k,-1,0,empty,2).error=="unsupported expression"
+ ✔ irAssignment(k,-1,-1,0,empty).error=="missing mutable root"
+ ✔ irPath(t,-1).root== -1
+ ✔ irPath(t,checkGlobal(t,"first")).root== -1
+ ✔ irMaterialize(k,Node("call","Pair",0,║(ი)),0,0,empty).error=="empty record"
+ ✔ irSuspend(k,empty,12).error=="yield outside generator"
+}
+
+Ж tcLowerCoroutines{
+ src←"Ξ once()§●>0{↓ 1;→} "+
+  "Ξ values(n)§●>=0{ტ xε [1,2]{↓ x+n}} "+
+  "Ξ relay(n)§●>=0{ტ yε values(n){↓ y}} "+
+  "consumer(n)§●>=0{total←0;ტ xε relay(n){total←total+x}total}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ empty←IR(║(Instruction),"")
+ once←checkGlobal(t,"once")
+ values←checkGlobal(t,"values")
+ ✔ irGeneratorSize(t,c,once)==16
+ ✔ irGeneratorSize(t,c,values)==16+8×c.slots[values]+16
+ ✔ irGeneratorSize(t,c,checkGlobal(t,"consumer"))== -1
+ ტ name ε ["once","values","relay","consumer"]{
+  fn←checkGlobal(t,name)
+  code←irFunction(t,c,fn,║(ი),║(ი),empty,"linux-amd64")
+  ✔ code.error==""&&λcode.ops>5
+ }
+ k←Lower(t,c,║(ი),║(ი),1,0,"linux-amd64",0)
+ ✔ irNewGenerator(k,Node("call","bad",0,║(ი)),values,0,empty).error=="invalid generator arguments"
+ ✔ irNewGenerator(k,Node("call","once",0,║(ი)),once,0,empty).error==""
+ ✔ irNewGenerator(k,Node("call","none",0,║(ი)),-1,0,empty).error=="invalid generator arguments"
+}

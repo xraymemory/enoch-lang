@@ -1,0 +1,212 @@
+Ђ "certbatchschedule.en"
+
+// Independent startup and byte-table validation. These tests inspect the
+// decoded instruction operands and the actual mapped data. No serializer,
+// literal pool builder, or assembler syntax is called by this checker.
+☆ ctMmap(arch ß){arch=="darwin-arm64"?197:arch=="linux-arm64"?222:9}
+☆ ctExit(arch ß){arch=="darwin-arm64"?1:arch=="linux-arm64"?93:60}
+☆ ctFrame(op,size)Instruction{Instruction(op,0,0,0,size)}
+☆ ctRuntimeCall(◎)Instruction{Instruction(37,0,0,0,◎)}
+☆ ctDataPtr(reg,offset)Instruction{Instruction(6,reg,0,0,offset)}
+
+ctEntry(arch ß,ops []Instruction)β
+ § ¬●||λ(ops)>=26
+{
+ △ λ(ops)<26||¬cbMatch(ops,0,cbALU(5,6,9,0))||
+  ¬cbMatch(ops,1,ctFrame(1,128))||¬cbMatch(ops,2,cbALU(5,8,9,0)){→ □}
+ start←3
+ △ arch!="darwin-arm64"{
+  ტ j,x ε [
+   cbLoad(0,6,0),cbConst(7,8),cbALU(16,1,6,7),cbConst(7,3),
+   cbALU(24,2,0,7),cbALU(16,2,1,2),cbConst(7,8),cbALU(16,2,2,7)
+  ]{△ ¬cbMatch(ops,start+j,x){→ □}}
+  start←11
+ }
+ ტ j,x ε [
+  cbConst(5,0),cbStore(5,8,56),cbStore(5,8,64),cbStore(0,8,16),cbStore(1,8,24),
+  cbStore(2,8,32),ctFrame(1,1024),cbALU(5,5,9,0),cbConst(0,0),
+  cbStore(0,5,0),cbStore(0,5,8),cbStore(0,5,16),cbStore(0,5,24),
+  cbConst(7,1024),cbALU(16,1,5,7),cbStore(1,8,8),cbConst(7,32),cbALU(16,5,5,7),
+  cbStore(5,8,120),cbStore(5,8,0),ctRuntimeCall(2),ctRuntimeCall(1),ctFrame(39,ctExit(arch))
+ ]{△ ¬cbMatch(ops,start+j,x){→ □}}
+ ■
+}
+
+// The first runtime slots are empty, true and false. Follow all twenty
+// descriptor constructors to find the first program byte. Each entry here
+// is NUL terminated. Program literals below need no terminator.
+ctNativeEnd(ops []Instruction,k,data ß)
+ § ●== -1||59<=●&&●<=λ(data)&&data[58]==10
+{
+ △ λ(data)<59||data[58]!=10||k<0||k+108>=λ(ops){→ -1}
+ ტ ი,x ε [cbSymbol(2),cbLoad(0,8,0),cbStore(0,8,40),cbConst(2,0)]{
+  △ ¬cbMatch(ops,k+ი,x){→ -1}
+ }
+ offset←cbAt(ops,k+6).imm
+ △ offset<59||offset>=λ(data){→ -1}
+ j←0
+ ტ j<20 ¶ 0<=j&&j<=20&&59<=offset&&offset<=λ(data) ▼ 20-j{
+  at←k+4+5×j
+  n←cbAt(ops,at).imm
+  △ n<0||n>65535||offset+n>=λ(data)||data[offset+n]!=0{→ -1}
+  △ j<3&&data[offset:offset+n]!=(j==0?"":j==1?"true":"false"){→ -1}
+  △ j>=7&&j<=11{
+   expected←j==7?"nan":j==8?"inf":j==9?"-inf":j==10?"0":"-0"
+   △ data[offset:offset+n]!=expected{→ -1}
+  }
+  ტ ი,x ε [cbConst(1,n),cbStore(1,0,24×j),ctDataPtr(1,offset),
+   cbStore(1,0,24×j+8),cbStore(2,0,24×j+16)]{
+   △ ¬cbMatch(ops,at+ი,x){→ -1}
+  }
+  offset←offset+n+1
+  j←j+1
+ }
+ ტ ი,x ε [cbConst(7,480),cbALU(16,0,0,7),cbStore(0,8,0),cbStore(0,8,48),ctFrame(3,0)]{
+  △ ¬cbMatch(ops,k+104+ი,x){→ -1}
+ }
+ offset
+}
+
+☆ ctPayload(t Syntax,c Checked,id)ß{
+ checkData(c.patterns,id)==""?checkNode(t,id).text:checkData(c.patterns,id)
+}
+☆ ctRecord(data ß,at,raw ß)β{
+ at>=0&&at<=λ(data)&&at+8+λ(raw)<=λ(data)&&ყ(data,at,8)==λ(raw)&&
+ data[at+8:at+8+λ(raw)]==raw
+}
+
+// Offsets are a machine-checkable witness for every program payload. The
+// initial offset and all successors are determined by the byte stream.
+CertBytes{offsets []ი,past}
+☆ ctNoBytes()CertBytes{CertBytes(║(ი),-1)}
+ctContents(t Syntax,c Checked,ids []ი)[]ß
+ § λ(●)==λ(ids)
+ § ∀(k,0,λ(ids),●[k]==ctPayload(t,c,ids[k]))
+{
+ records←║(ß)
+ ტ ი,id ε ids ¶ λ(records)==ი&&∀(k,0,ი,records[k]==ctPayload(t,c,ids[k])){
+  records←Ψ(records,ctPayload(t,c,id))
+ }
+ records
+}
+
+ctWalk(records []ß,data ß,start)CertBytes
+ § ●.past== -1||start>=0&&start<=●.past&&●.past<=λ(data)&&λ(●.offsets)==λ(records)
+ § ●.past== -1||∀(k,0,λ(records),ctRecord(data,●.offsets[k],records[k]))
+ § ●.past== -1||∀(k,0,λ(records),●.offsets[k]==(k==0?start:
+  ●.offsets[k-1]+8+λ(records[k-1])))
+ § ●.past== -1||●.past==(λ(records)==0?start:
+  ●.offsets[λ(records)-1]+8+λ(records[λ(records)-1]))
+{
+ △ start<0||start>λ(data){→ ctNoBytes()}
+ pos←start
+ offsets←║(ი)
+ ტ j,raw ε records
+  ¶ start<=pos&&pos<=λ(data)&&λ(offsets)==j
+  ¶ ∀(k,0,j,offsets[k]==(k==0?start:offsets[k-1]+8+λ(records[k-1])))
+  ¶ pos==(j==0?start:offsets[j-1]+8+λ(records[j-1])){
+  △ pos+8+λ(raw)>λ(data){→ ctNoBytes()}
+  offsets←Ψ(offsets,pos)
+  pos←pos+8+λ(raw)
+ }
+ // Derive offsets from the source lengths before reading any candidate
+ // length word. Even corrupt lengths cannot influence another boundary.
+ △ ¬∀(k,0,λ(records),ctRecord(data,offsets[k],records[k])){→ ctNoBytes()}
+ CertBytes(offsets,pos)
+}
+
+// The startup loop consumes one [u64 size][bytes] record and writes a
+// consecutive {length, bytes, zero owner} triple for every iteration.
+ctStartup(ops []Instruction,k,label,start,count)
+ § ●== -1||0<=k&&●==k+(count==0?7:28)&&●<=λ(ops)
+{
+ △ k<0||k+7>λ(ops)||label<1000000||count<0||count>178956970{→ -1}
+ ტ ი,x ε [cbSymbol(1),cbConst(0,0),cbStore(0,8,72),cbStore(0,8,80),cbStore(0,8,88),
+  cbStore(0,8,96),cbStore(0,8,104)]{
+  △ ¬cbMatch(ops,k+ი,x){→ -1}
+ }
+ △ count==0{→ k+7}
+ △ k+28>λ(ops){→ -1}
+ ტ ი,x ε [
+  ctFrame(1,0),cbConst(0,24×count),ctRuntimeCall(7),ctFrame(2,0),cbStore(0,8,48),
+  ctDataPtr(1,start),cbConst(2,count),cbConst(3,0),cbSymbol(label+2),cbLoad(4,1,0),
+  cbConst(7,8),cbALU(16,1,1,7),cbStore(4,0,0),cbStore(1,0,8),cbStore(3,0,16),
+  cbALU(16,1,1,4),cbConst(7,24),cbALU(16,0,0,7),cbConst(7,1),cbALU(17,2,2,7),
+  cbJumpTo(36,2,label+2)
+ ]{△ ¬cbMatch(ops,k+7+ი,x){→ -1}}
+ k+28
+}
+
+ctInvoke(arch ß,ops []Instruction,k,label,n,trace β,data ß,past)β
+ § ¬●||0<=past&&past<=λ(data)&&0<=k&&k<λ(ops)
+{
+ △ past<0||past>λ(data)||k<0||k>=λ(ops){→ □}
+ △ ¬trace{→ past==λ(data)&&cbMatch(ops,k,cbJumpTo(34,0,label))}
+ bytes←λ(data)-past
+ △ n<1||n>1000000||bytes<1||bytes>4095||φ(data[past:λ(data)],"\x00")>=0{→ □}
+ ტ ი,x ε [
+  ctFrame(1,64),cbConst(0,0),cbConst(1,3×n),cbConst(2,3),
+  cbConst(3,arch=="darwin-arm64"?4097:33),cbConst(4,-1),cbConst(5,0),
+  ctFrame(39,ctMmap(arch)),cbConst(7,0),cbALU(29,1,0,7),cbJumpTo(36,1,4),
+  cbStore(0,8,112),ctRuntimeCall(label),cbStore(0,9,48),cbConst(0,bytes),
+  cbStore(0,9,0),ctDataPtr(0,past),cbStore(0,9,8),cbConst(0,0),cbStore(0,9,16),
+  cbStore(0,9,40),cbConst(0,3×n),cbStore(0,9,24),cbLoad(0,8,112),cbStore(0,9,32),
+  cbALU(5,0,9,0),cbALU(5,1,9,0),cbConst(7,24),cbALU(16,1,1,7),
+  cbConst(2,384),ctRuntimeCall(42),cbLoad(0,0,0),cbJumpTo(35,0,3),cbLoad(0,9,48),
+  ctFrame(2,64),ctFrame(3,0)
+ ]{△ ¬cbMatch(ops,k+ი,x){→ □}}
+ ■
+}
+
+// A failed guard ends in a diagnostic write attempt and a nonreturning
+// exit. Verify both the branch target and the bound physical bytes. The
+// linker may omit an unreachable routine with no references to its label.
+ctFatal(arch ß,ops []Instruction,k,id,data ß)β
+ § ¬●||k== -1||0<=k&&k+6<λ(ops)&&λ(data)>=58
+{
+ △ k== -1{→ ■}
+ △ k<0||k+6>=λ(ops)||λ(data)<58||id!=3&&id!=4{→ □}
+ offset←id==3?30:0
+ text←id==3?"enoch: runtime check failed\n":"enoch: native arena exhausted\n"
+ △ offset+λ(text)>λ(data)||data[offset:offset+λ(text)]!=text{→ □}
+ write←arch=="darwin-arm64"?4:arch=="linux-arm64"?64:1
+ ტ j,x ε [
+  cbSymbol(id),cbConst(0,2),ctDataPtr(1,offset),cbConst(2,λ(text)),
+  ctFrame(39,write),cbConst(0,70),ctFrame(39,ctExit(arch))
+ ]{△ ¬cbMatch(ops,k+j,x){→ □}}
+ ■
+}
+
+ctImage(arch ß,t Syntax,c Checked,ops []Instruction,labels []AsmSymbol,index []ი,data ß,traced β)ß
+ § λ(●)<=128
+{
+ entry←checkGlobal(t,"main")
+ ids←certLiteralIDs(t)
+ k←certPosition(labels,index,1)
+ // Unit tests can link a standalone scalar routine without process startup.
+ △ entry<0&&k<0&&λ(ids)==0{→ ""}
+ △ entry<0||k<0||¬ctEntry(arch,ops){→ "invalid process entry or startup edge"}
+ △ ¬ctFatal(arch,ops,certPosition(labels,index,3),3,data)||
+  ¬ctFatal(arch,ops,certPosition(labels,index,4),4,data){→ "invalid fatal check handler"}
+ start←ctNativeEnd(ops,certPosition(labels,index,2),data)
+ △ start<0{→ "invalid runtime literal table"}
+ last←certPosition(labels,index,2)+99
+ △ start<=λ(arch)||¬cbMatch(ops,last,cbConst(1,λ(arch)))||
+  data[start-λ(arch)-1:start-1]!=arch{→ "embedded target disagrees with image"}
+ payload←ctWalk(ctContents(t,c,ids),data,start)
+ △ payload.past<0{→ "literal payload, order or length disagrees with source"}
+ label←certLabelFor(entry)
+ next←ctStartup(ops,k,label,start,λ(ids))
+ △ next<0{→ "invalid program literal descriptor construction"}
+ △ ¬ctInvoke(arch,ops,next,label,λ(t.nodes),traced,data,payload.past){
+  → "invalid transfer to main or trailing literal data"
+ }
+ ""
+}
+
+Ж ctLiteralPayload{
+ data←ლ(3,8)+"A\x00B"+ლ(0,8)
+ ✔ ctRecord(data,0,"A\x00B")&&ctRecord(data,11,"")
+ ✔ ¬ctRecord(data,0,"A")&&¬ctRecord(data,11,"x")&&¬ctRecord(data,12,"")
+ ✔ ¬ctRecord(data,-1,"")&&¬ctRecord(ლ(-1,8),0,"")
+}

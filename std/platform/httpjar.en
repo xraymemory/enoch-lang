@@ -1,0 +1,179 @@
+Ђ "std/platform/httpcookie"
+Ђ "std/platform/httpform"
+
+HTTPJar{ok β,error ß,cookies []HTTPCookie}
+☆ httpJarNew()HTTPJar{HTTPJar(■,"",║(HTTPCookie))}
+☆ httpJarError(message ß)HTTPJar{HTTPJar(□,message,║(HTTPCookie))}
+☆ httpJarStatus(jar HTTPJar)β{
+ jar.ok?jar.error==""&&λ(jar.cookies)<=128:jar.error!=""&&λ(jar.cookies)==0
+}
+☆ httpSameCookie(a HTTPCookie,β HTTPCookie)β{a.name==β.name&&a.domain==β.domain&&a.path==β.path}
+☆ httpCookieLive(c HTTPCookie,now)β{c.expires<0||c.expires>now}
+☆ httpCookieMatches(c HTTPCookie,site HTTPCookieOrigin,now,crossSite β,safeTopLevel β,script β)β{
+ httpCookieLive(c,now)&&(¬c.secure||site.secure)&&(¬c.httpOnly||¬script)&&
+ (c.hostOnly?site.ћ==c.domain:httpCookieDomainMatch(site.ћ,c.domain))&&
+ httpCookiePathMatch(site.path,c.path)&&
+ (¬crossSite||c.sameSite=="none"||c.sameSite=="lax"&&safeTopLevel)
+}
+
+○ httpJarValid(jar HTTPJar)β
+ § ¬●||jar.ok&&httpJarStatus(jar)
+{
+ △ ¬jar.ok||¬httpJarStatus(jar){→ □}
+ ტ ი,cookie ε jar.cookies{
+  △ ¬httpCookieShape(cookie)||Э(j,0,ი,httpSameCookie(cookie,jar.cookies[j])){→ □}
+ }
+ ■
+}
+
+// A failed update returns an error. The caller's previous immutable jar
+// remains available. Preserve the creation position on replacement.
+○ httpJarStore(jar HTTPJar,url ß,setCookie ß,now,domains []ß)HTTPJar
+ § httpJarStatus(●)
+ § ¬●.ok||jar.ok&&httpCookieTime(now)&&λ(●.cookies)<=λ(jar.cookies)+1
+ § ¬●.ok||∀(ი,0,λ(●.cookies),httpCookieLive(●.cookies[ი],now))
+{
+ △ ¬httpJarValid(jar)||¬httpCookieTime(now){→ httpJarError("invalid jar or time")}
+ site←httpCookieOrigin(url)
+ fresh←httpParseCookie(site,setCookie,now,domains)
+ △ ¬fresh.ok{→ httpJarError("rejected Set-Cookie field")}
+ values←║(HTTPCookie)
+ replaced←□
+ ტ ი,c ε jar.cookies
+  ¶ λ(values)<=ი&&∀(k,0,λ(values),httpCookieLive(values[k],now)){
+  △ httpCookieLive(c,now){
+   △ c.secure&&¬site.secure&&c.name==fresh.name&&
+    (httpCookieDomainMatch(c.domain,fresh.domain)||httpCookieDomainMatch(fresh.domain,c.domain))&&
+    (httpCookiePathMatch(c.path,fresh.path)||httpCookiePathMatch(fresh.path,c.path)){
+    → httpJarError("insecure replacement of a secure cookie")
+   }
+   △ httpSameCookie(c,fresh){
+    replaced←■
+    △ httpCookieLive(fresh,now){values←Ψ(values,fresh)}
+   }▽{values←Ψ(values,c)}
+  }
+ }
+ △ ¬replaced&&httpCookieLive(fresh,now){
+  △ λ(values)==128{→ httpJarError("cookie jar limit")}
+  values←Ψ(values,fresh)
+ }
+ HTTPJar(■,"",values)
+}
+
+○ httpJarSet(jar HTTPJar,url ß,setCookie ß,now)HTTPJar
+ § httpJarStatus(●)
+ § ¬●.ok||jar.ok&&httpCookieTime(now)&&λ(●.cookies)<=λ(jar.cookies)+1
+{httpJarStore(jar,url,setCookie,now,║(ß))}
+
+○ httpJarResponse(jar HTTPJar,url ß,response HTTPResponse,now,domains []ß)HTTPJar
+ § httpJarStatus(●)&&(¬●.ok||jar.ok&&response.ok&&httpCookieTime(now))
+{
+ △ ¬httpJarValid(jar)||¬response.ok||λ(response.fields)>256||¬httpCookieTime(now){→ httpJarError("invalid cookie response")}
+ out←jar
+ ტ h ε response.fields ¶ httpJarStatus(out){
+  △ ц(h.name)=="set-cookie"{
+   out←httpJarStore(out,url,h.value,now,domains)
+   △ ¬out.ok{→ out}
+  }
+ }
+ out
+}
+
+☆ httpByPath(items []HTTPCookie)β{
+ ∀(ი,1,λ(items),λ(items[ი-1].path)>=λ(items[ი].path))
+}
+
+○ httpInsertCookie(items []HTTPCookie,cookie HTTPCookie)[]HTTPCookie
+ † λ(items)<128&&httpByPath(items)
+ § λ(●)==λ(items)+1&&httpByPath(●)
+{
+ n←λ(items)
+ ი←n
+ out←Ψ(items,cookie)
+ ტ ი>0&&λ(out[ი-1].path)<λ(cookie.path)
+  ¶ 0<=ი&&ი<=n&&λ(out)==n+1
+  ¶ ∀(j,0,ი,λ(out[j].path)==λ(items[j].path))
+  ¶ ∀(j,ი+1,n+1,λ(out[j].path)==λ(items[j-1].path)&&λ(out[j].path)<λ(cookie.path))
+  ▼ ი{
+  out←Δ(out,ი,out[ი-1])
+  ი←ი-1
+ }
+ Δ(out,ი,cookie)
+}
+
+○ httpCookieHeader(jar HTTPJar,url ß,now,crossSite β,safeTopLevel β,script β)Θ
+ § validOutcome(●)&&(¬●.ok||jar.ok&&httpCookieTime(now)&&λ(●.data)<=8192)
+ § ¬●.ok||httpOctets(●.data)
+{
+ △ ¬httpJarValid(jar)||¬httpCookieTime(now){→ failure("invalid cookie jar or time")}
+ site←httpCookieOrigin(url)
+ △ ¬site.ok{→ failure("invalid cookie URL")}
+ selected←║(HTTPCookie)
+ ტ ი,cookie ε jar.cookies ¶ λ(selected)<=ი&&httpByPath(selected){
+  △ httpCookieMatches(cookie,site,now,crossSite,safeTopLevel,script){selected←httpInsertCookie(selected,cookie)}
+ }
+ pairs←║(ß)
+ size←0
+ ტ ი,c ε selected
+  ¶ λ(pairs)==ი&&0<=size&&size<=8192{
+  △ ¬httpCookieShape(c)||¬httpCookieMatches(c,site,now,crossSite,safeTopLevel,script){→ failure("cookie scope mismatch")}
+  size←size+λ(c.name)+1+λ(c.value)+(ი==0?0:2)
+  △ size>8192{→ failure("Cookie field limit")}
+  pairs←Ψ(pairs,c.name+"="+c.value)
+ }
+ raw←ჯ(pairs,"; ")
+ △ λ(raw)!=size||¬httpOctets(raw){→ failure("cookie assembly failed")}
+ success(raw)
+}
+
+// Incoming Cookie fields preserve duplicate names and their wire order.
+○ httpRequestCookies(request HTTPIncoming)HTTPValues
+ § httpValuesOK(●)&&(¬●.ok||request.ok)
+{
+ △ ¬request.ok||λ(request.fields)>128{→ httpValuesBad("invalid request")}
+ pairs←║(URLPair)
+ ტ h ε request.fields ¶ λ(pairs)<=256{
+  △ h.name=="cookie"{
+   △ λ(h.value)==0||λ(h.value)>8192{→ httpValuesBad("invalid Cookie field length")}
+   remaining←h.value
+   ტ λ(remaining)>0 ¶ λ(remaining)<=8192&&λ(pairs)<=256 ▼ λ(remaining){
+    split←urlCut(remaining,";")
+    pair←httpCookiePair(ჭ(split.left))
+    △ ¬pair.ok||λ(pairs)==256{→ httpValuesBad("invalid cookie pair")}
+    pairs←Ψ(pairs,URLPair(pair.name,pair.value))
+    remaining←split.right
+   }
+  }
+ }
+ HTTPValues(■,"",pairs)
+}
+
+Ж httpJarCases{
+ root←"https://example.test/"
+ page←"https://example.test/doc/one"
+ ▬←httpJarSet(httpJarNew(),root,"base=a; Path=/; Max-Age=20",100)
+ scoped←httpJarSet(▬,page,"session=b; Secure; HttpOnly; SameSite=Strict",100)
+ ✔ scoped.ok&&λ(scoped.cookies)==2&&λ(▬.cookies)==1
+ ✔ httpCookieHeader(scoped,page,101,□,□,□).data=="session=b; base=a"
+ ✔ httpCookieHeader(scoped,page,101,□,□,■).data=="base=a"
+ ✔ httpCookieHeader(scoped,page,101,■,□,□).data==""
+ ✔ httpCookieHeader(scoped,page,101,■,■,□).data=="base=a"
+ ✔ httpCookieHeader(scoped,"http://example.test/doc/one",101,□,□,□).data=="base=a"
+ ✔ httpCookieHeader(scoped,"https://sub.example.test/doc/one",101,□,□,□).data==""
+ ✔ httpCookieHeader(scoped,page,120,□,□,□).data=="session=b"
+ ✔ ¬httpJarSet(scoped,"http://example.test/doc/one","session=other",101).ok
+ replaced←httpJarSet(scoped,root,"base=changed",101)
+ ✔ replaced.cookies[0].value=="changed"&&replaced.cookies[1].value=="b"
+ gone←httpJarSet(replaced,root,"base=; Max-Age=0; Expires=Fri, 01 Jan 2021 00:00:00 GMT",101)
+ ✔ gone.ok&&λ(gone.cookies)==1&&gone.cookies[0].name=="session"
+}
+
+Ж httpJarDomains{
+ domains←Ψ(║(ß),"example.test")
+ shared←httpJarStore(httpJarNew(),"https://shop.example.test/","shop=1; Secure; SameSite=None; Domain=example.test",0,domains)
+ ✔ shared.ok&&httpCookieHeader(shared,"https://news.example.test/",1,■,□,□).data=="shop=1"
+ ✔ httpCookieHeader(shared,"https://badexample.test/",1,□,□,□).data==""
+ incoming←httpIncoming("GET / HTTP/1.1\r\nHost: example.test\r\nCookie: x=a; x=b\r\nCookie: y=c\r\n\r\n")
+ cookies←httpRequestCookies(incoming)
+ ✔ λ(cookies.pairs)==3&&httpValuesAll(cookies,"x")[1]=="b"
+}

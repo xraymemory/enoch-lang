@@ -1,0 +1,220 @@
+Ђ "std/platform/imagebmpheader"
+
+○ bmpIndex(row ß,x,depth)
+ † 0<=x&&x<8192&&(depth==1||depth==4||depth==8)
+ § -1<=●&&●<=255
+{
+ k←x×depth/8
+ △ k<0||k>=λ(row){→ -1}
+ c←row[k]
+ △ depth==1{→ (c>>(7-x%8))&1}
+ △ depth==4{→ x%2==0?c/16:c%16}
+ c
+}
+
+○ bmpRun(data ß,at,count,depth,encoded β)ß
+ † 0<=at&&at<λ(data)&&1<=count&&count<=255&&(depth==4||depth==8)
+ § λ(●)==0||λ(●)==count
+{
+ △ encoded{
+  c←data[at]
+  △ depth==8{→ imageRepeat(ბ(c),count)}
+  hi←ბ(c/16)
+  → imageRepeat(hi+ბ(c%16),count/2)+(count%2==1?hi:"")
+ }
+ bytes←depth==8?count:(count+1)/2
+ △ at+bytes>λ(data){→ ""}
+ △ depth==8{→ data[at:at+bytes]}
+ pieces←║(ß)
+ ტ j,unused ε ↑(count) ¶ λ(pieces)==j{
+  v←data[at+j/2]
+  pieces←Ψ(pieces,ბ(j%2==0?v/16:v%16))
+ }
+ raw←ჯ(pieces,"")
+ λ(raw)==count?raw:""
+}
+
+// RLE4 and RLE8 write palette indices in bottom-up order. Unwritten
+// pixels skipped by an EOL, a delta or an early EOB use palette index zero.
+○ bmpUnpack(data ß,w,h,depth)Θ
+ † imageSized(w,h)&&(depth==4||depth==8)
+ § validOutcome(●)&&(¬●.ok||λ(●.data)==w×h)
+{
+ area←w×h
+ △ area<1||area>8294400{→ failure("BMP RLE dimensions")}
+ parts←║(ß)
+ ი←0
+ x←0
+ written←0
+ n←λ(data)
+ ტ ი<n
+  ¶ 0<=ი&&ი<=n&&0<=x&&x<=w&&0<=written&&written<=area&&λ(parts)<=262144
+  ▼ n-ი{
+  △ ი+2>n||λ(parts)==262144{→ failure("truncated or oversized BMP RLE program")}
+  count←data[ი]
+  op←data[ი+1]
+  ი←ი+2
+  △ count==0&&op==1{
+   △ ი!=n{→ failure("bytes after BMP RLE end")}
+   out←ჯ(Ψ(parts,imageRepeat("\x00",area-written)),"")
+   → λ(out)==area?success(out):failure("BMP RLE size mismatch")
+  }
+  △ count==0&&(op==0||op==2){
+   skip←w-x
+   after←0
+   △ op==2{
+    △ ი+2>n||x+data[ი]>w{→ failure("invalid BMP RLE delta")}
+    skip←data[ი+1]×w+data[ი]
+    after←x+data[ი]
+    ი←ი+2
+   }
+   △ skip<0||skip>area-written{→ failure("BMP RLE skipped past image")}
+   parts←Ψ(parts,imageRepeat("\x00",skip))
+   x←after
+   written←written+skip
+  }▽{
+   encoded←count!=0
+   size←encoded?count:op
+   △ size<1||x+size>w||written+size>area{→ failure("BMP RLE run exceeds scanline")}
+   unit←ი-1
+   △ ¬encoded{
+    bytes←depth==8?size:(size+1)/2
+    padded←bytes+bytes%2
+    △ ი+padded>n||ი>=n{→ failure("truncated absolute BMP RLE run")}
+    unit←ი
+    ი←ი+padded
+   }
+   piece←bmpRun(data,unit,size,depth,encoded)
+   △ λ(piece)!=size{→ failure("invalid BMP RLE run")}
+   parts←Ψ(parts,piece)
+   written←written+size
+   x←x+size
+  }
+ }
+ failure("missing BMP RLE end marker")
+}
+
+○ bmpRow(row ß,w,depth,palette ß,channels BmpChannels)ß
+ † imageDimension(w)&&imageBMPDepth(depth)
+ § λ(●)==0||λ(●)==4×w
+{
+ pieces←║(ß)
+ ტ x,unused ε ↑(w) ¶ λ(pieces)==x{
+  pixel←""
+  △ depth<=8{
+   index←bmpIndex(row,x,depth)
+   △ index<0||index×4+4>λ(palette){→ ""}
+   pixel←palette[index×4:index×4+4]
+  }▽{
+   bytes←depth/8
+   k←x×bytes
+   △ k<0||k+bytes>λ(row){→ ""}
+   △ depth==16||depth==32&&channels.valid{
+    △ ¬channels.valid{→ ""}
+    word←ყ(row,k,bytes)
+    r←bmpMasked(word,channels.r,0)
+    g←bmpMasked(word,channels.g,0)
+    β←bmpMasked(word,channels.β,0)
+    a←bmpMasked(word,channels.a,255)
+    pixel←ბ(r)+ბ(g)+ბ(β)+ბ(a)
+   }▽{
+    △ k+3>λ(row){→ ""}
+    pixel←ბ(row[k+2])+ბ(row[k+1])+ბ(row[k])+"\xff"
+   }
+  }
+  pieces←Ψ(pieces,pixel)
+ }
+ out←ჯ(pieces,"")
+ λ(out)==4×w?out:""
+}
+
+○ bmpDecode(raw ß)Image
+ § imageResult(●)
+ § ¬●.ok||26<=λ(raw)&&λ(raw)<=33554432
+{
+ △ λ(raw)<26||λ(raw)>33554432{→ imageError("BMP input size")}
+ layout←bmpLayout(raw)
+ △ ¬layout.ok{→ imageError("invalid or unsupported BMP layout")}
+ data←raw[layout.offset:layout.end]
+ stride←layout.stride
+ depth←layout.depth
+ w←layout.width
+ h←layout.height
+ △ layout.method==1||layout.method==2{
+  △ depth!=4&&depth!=8{→ imageError("invalid BMP RLE depth")}
+  decoded←bmpUnpack(data,w,h,depth)
+  △ ¬decoded.ok{→ imageError(decoded.error)}
+  data←decoded.data
+  stride←w
+  depth←8
+ }
+ rows←║(ß)
+ ტ y,unused ε ↑(h) ¶ λ(rows)==y{
+  index←layout.top?y:h-y-1
+  k←index×stride
+  △ k<0||k>λ(data)-stride{→ imageError("truncated BMP pixels")}
+  row←bmpRow(data[k:k+stride],w,depth,layout.palette,layout.channels)
+  △ λ(row)!=4×w{→ imageError("invalid BMP pixel or palette index")}
+  rows←Ψ(rows,row)
+ }
+ imageFromRGBA(w,h,ჯ(rows,""))
+}
+
+// 32-bit output uses a V4 header with explicit RGBA masks and sRGB color
+// space. 24-bit output uses BITMAPINFOHEADER and padded bottom-up BGR rows.
+○ bmpWrite(img Image,alpha β)Θ
+ § imageBytesResult(●)
+ § ¬●.ok||imageReady(img)&&λ(●.data)>=(alpha?122:54)
+{
+ △ ¬imageReady(img){→ failure("invalid BMP source")}
+ w←img.width
+ h←img.height
+ depth←alpha?32:24
+ offset←alpha?122:54
+ stride←((w×depth+31)/32)×4
+ size←h×stride
+ pad←stride-w×(alpha?4:3)
+ △ pad<0||pad>3||size<1||size>33554432-offset{→ failure("BMP image size limit")}
+ header←"BM"+ლ(size+offset,4)+ლ(0,4)+ლ(offset,4)
+ header←header+ლ(offset-14,4)+ლ(w,4)+ლ(h,4)+ლ(1,2)+ლ(depth,2)
+ header←header+ლ(alpha?3:0,4)+ლ(size,4)+ლ(2835,4)+ლ(2835,4)+ლ(0,8)
+ △ alpha{
+  header←header+ლ(0xff0000,4)+ლ(0xff00,4)+ლ(255,4)+ლ(0xff000000,4)
+  header←header+ლ(0x73524742,4)+imageRepeat("\x00",48)
+ }
+ △ λ(header)!=offset{→ failure("BMP header mismatch")}
+ padding←imageRepeat("\x00",pad)
+ parts←Ψ(║(ß),header)
+ ტ j,unused ε ↑(h) ¶ λ(parts)==j+1{
+  at←(h-1-j)×(4×w)
+  △ at<0||at>λ(img.pixels)-4×w{→ failure("invalid source scanline")}
+  row←imagePackedRow(img.pixels[at:at+4×w],■,alpha)
+  △ λ(row)+pad!=stride{→ failure("BMP row conversion failed")}
+  parts←Ψ(parts,row+padding)
+ }
+ raw←ჯ(parts,"")
+ λ(raw)==size+offset?success(raw):failure("BMP assembly failed")
+}
+
+○ bmpEncode(img Image)Θ
+ § imageBytesResult(●)&&(¬●.ok||imageReady(img)&&λ(●.data)>=122)
+{bmpWrite(img,■)}
+
+○ bmpEncode24(img Image)Θ
+ § imageBytesResult(●)&&(¬●.ok||imageReady(img)&&λ(●.data)>=54)
+{bmpWrite(img,□)}
+
+Ж bmpRoundTrip{
+ img←imageFromRGBA(2,2,"\x01\x02\x03\xff\x04\x05\x06\x00\xfd\xfe\xff\x88\x09\x08\x07\x01")
+ encoded←bmpEncode(img)
+ again←bmpDecode(encoded.data)
+ ✔ encoded.ok&&again.ok&&again.width==2&&again.height==2&&again.pixels==img.pixels
+ plain←imageFromRGB(3,1,"abcdefghi")
+ data←bmpEncode24(plain)
+ ✔ data.ok&&λ(data.data)==66&&bmpDecode(data.data).pixels==plain.pixels
+ ✔ ¬bmpDecode(data.data[0:65]).ok&&¬bmpEncode(imageError("bad")).ok
+ ✔ bmpUnpack("\x04\x12\x00\x01",4,1,4).data=="\x01\x02\x01\x02"
+ ✔ bmpUnpack("\x00\x03abc\x00\x00\x01",3,1,8).data=="abc"
+ ✔ bmpUnpack("\x00\x02\x01\x01\x02x\x00\x01",3,2,8).data=="\x00\x00\x00\x00xx"
+ ✔ ¬bmpUnpack("\x05\x01\x00\x01",4,1,8).ok&&¬bmpUnpack("\x04\x01",4,1,8).ok
+}

@@ -1,0 +1,169 @@
+Ђ "flatpair.en"
+Ђ "flatchoice.en"
+Ђ "flatscalar.en"
+Ђ "checkactors.en"
+
+FlatPlan{valid β,prefix,state,mail,prior β}
+
+// Only a genuine constructor in the checked actor ABI counts. A named
+// Mail must be constructed immediately before the terminal Turn; all other
+// statements (including the entire prefix) still have to lower successfully.
+flatPlan(f FlatEnv,ref)FlatPlan
+ § ¬●.valid||●.prefix>=0&&●.state>=0&&●.mail>=0
+{
+ bad←FlatPlan(□,0,0,0,□)
+ t←f.tree
+ decl←checkNode(t,ref)
+ p←checkParams(t,decl)
+ △ decl.kind!="fn"&&decl.kind!="spec"||λ(p.args)!=4||checkReturn(t,decl)!="Turn"||
+  checkParameterType(t,p,0)!="i"||checkParameterType(t,p,1)!="i"||
+  checkParameterType(t,p,2)!="Mail"||checkParameterType(t,p,3)!="i"{→ bad}
+ block←checkChild(t,decl,3)
+ k←λ(block.args)-1
+ △ block.kind!="block"||k<0{→ bad}
+ tail←checkChild(t,block,k)
+ turn←checkChild(t,tail,0)
+ action←checkChild(t,turn,1)
+ replies←checkChild(t,turn,2)
+ empty←checkChild(t,replies,0)
+ △ tail.kind!="return"&&tail.kind!="expr"||turn.kind!="call"||turn.text!="Turn"||λ(turn.args)!=3||
+  action.kind!="i"||flatNumber(action.text)!=0||replies.kind!="call"||replies.text!="push"||
+  λ(replies.args)!=2||empty.kind!="call"||empty.text!="vec"||flatType(f,checkArg(replies,0))!="[]Mail"{→ bad}
+ state←checkArg(turn,0)
+ mail←checkArg(replies,1)
+ prior←checkNode(t,mail).kind=="id"
+ △ prior{
+  △ k==0{→ bad}
+  k←k-1
+  assign←checkChild(t,block,k)
+  ◎←checkArg(assign,0)
+  △ assign.kind!="assign"||checkNode(t,◎).kind!="id"||flatSlot(f,◎)<4||
+   flatSlot(f,◎)!=flatSlot(f,mail){→ bad}
+  mail←checkArg(assign,1)
+ }
+ value←checkNode(t,mail)
+ △ mail<0||state<0||value.kind!="call"||value.text!="Mail"||λ(value.args)!=4{→ bad}
+ FlatPlan(■,k,state,mail,prior)
+}
+
+// Output ranks form a fresh consecutive window. Preserve the source order
+// between the new state and the fields even when Mail was a local binding.
+flatScalarBody(f FlatEnv,ref,plan FlatPlan)IR
+ § ●.error!=""||λ(●.ops)<=1024
+{
+ a←IR(║(Instruction),"")
+ ▬←f.slots-3
+ △ ¬plan.valid||▬<1||▬>7{→ irBad(a,"batch receiver slots")}
+ block←checkChild(f.tree,checkNode(f.tree,ref),3)
+ ტ ი,child ε block.args{
+  △ ი<plan.prefix{a←flatEmit(f,child,-1,▬,a,64)}
+ }
+ △ ¬plan.prior{a←flatEmit(f,plan.state,flatReg(▬),▬+1,a,64)}
+ first←plan.prior?▬:▬+1
+ ტ j,id ε checkNode(f.tree,plan.mail).args{
+  a←flatEmit(f,id,flatReg(first+j),first+j+1,a,64)
+ }
+ △ plan.prior{a←flatEmit(f,plan.state,flatReg(▬+4),▬+5,a,64)}
+ △ λ(a.ops)>1024{→ irBad(a,"batch instruction limit")}
+ a
+}
+
+// Only the reserved registers are written by this preheader. This lets
+// inner scalar loops use invariant word literals without stack or reloads.
+flatLiterals(ops []Instruction)[]ი
+ § λ(●)<=2
+{
+ pool←║(ი)
+ ტ x ε ops ¶ λ(pool)<=2{
+  △ x.op==4&&(x.imm< -4095||x.imm>4095)&&λ(pool)<2&&optConstant(pool,x.imm)==λ(pool){
+   pool←Ψ(pool,x.imm)
+  }
+ }
+ pool
+}
+
+// The source envelope is immutable for the duration of this turn. When a
+// scratch word is free, keep its most frequently used field across joins.
+flatCommon(ops []Instruction)
+ § ●==0||●==8||●==16||●==24
+{
+ a←0
+ β←0
+ c←0
+ ტ x ε ops{
+  △ x.a==13||x.β==13||x.c==13{→ 0}
+  △ x.op==8&&x.β==20{
+   △ x.imm==8{a←a+1}
+   △ x.imm==16{β←β+1}
+   △ x.imm==24{c←c+1}
+  }
+ }
+ a>1&&a>=β&&a>=c?8:β>1&&β>=c?16:c>1?24:0
+}
+
+// An independent immutable-envelope load can precede an adjacent product
+// or shift, leaving its consumer adjacent for MADD / shifted-operand folding.
+// Never cross a control-flow edge, change load order, or overwrite an input.
+☆ flatCanLift(x Instruction,y Instruction)β{
+ (x.op==18||x.op==54)&&y.op==8&&y.β==20&&x.a!=y.β&&x.a!=y.a&&
+ (optReads(x)&optBit(y.a))==0
+}
+flatSchedule(ops []Instruction)[]Instruction
+ § λ(●)==λ(ops)
+{
+ out←║(Instruction)
+ ტ j,x ε ops ¶ λ(out)==j{
+  △ j>0&&flatCanLift(ops[j-1],x){out←Ψ(out,ops[j-1])}
+  ▽ △ j+1<λ(ops)&&flatCanLift(x,ops[j+1]){out←Ψ(out,ops[j+1])}
+  ▽{out←Ψ(out,x)}
+ }
+ out
+}
+
+// Terminal moves can feed the checked commit directly if their source is
+// still live and unchanged on this straight-line suffix. X0 is reserved for
+// the output bank address. Keep the five actual uses live through selection,
+// then strip their non-writing markers before emitting any real stores.
+FlatCode{body []Instruction,out []ი,keep}
+flatSelect(ops []Instruction,pool []ი,▬)FlatCode
+ † λ(ops)<=1024&&λ(pool)<=2&&1<=▬&&▬<=7
+ § λ(●.body)<=λ(ops)+1
+ § λ(●.out)==0||λ(●.out)==5&&∀(k,0,5,●.out[k]!=0)
+{
+ bad←FlatCode(║(Instruction),║(ი),0)
+ body←║(Instruction)
+ keep←flatCommon(ops)
+ △ keep!=0{body←Ψ(body,Instruction(8,13,20,0,keep))}
+ ტ j,x ε ops ¶ λ(body)==j+(keep==0?0:1){
+  k←optConstant(pool,x.imm)
+  △ x.op==8&&x.β==20&&keep!=0&&x.imm==keep{
+   body←Ψ(body,Instruction(5,x.a,13,0,0))
+  }▽ △ x.op==56{
+   body←Ψ(body,Instruction(56,optAlias(body,x.a),x.β,optAlias(body,x.c),x.imm))
+  }▽{body←Ψ(body,x.op==4&&k<λ(pool)?Instruction(5,x.a,14+k,0,0):x)}
+ }
+ body←flatSchedule(optCopies(body))
+ out←║(ი)
+ j←0
+ ტ j<5 ¶ 0<=j&&j<=5&&λ(out)==j ¶ ∀(k,0,j,out[k]!=0) ▼ 5-j{
+  dst←flatReg(▬+j)
+  src←optAlias(body,dst)
+  out←Ψ(out,src==0?dst:src)
+  j←j+1
+ }
+ body←Ψ(body,Instruction(35,out[0],0,0,-1))
+ body←Ψ(body,Instruction(56,out[1],27,out[2],-1))
+ body←Ψ(body,Instruction(56,out[3],27,out[4],-1))
+ live←optJoin(body,-1,0)
+ △ optJoin(body,-1,live)!=live{→ bad}
+ body←optSweep(body,-1,live,■)
+ body←optSweep(optCopies(body),-1,live,■)
+ n←λ(body)
+ △ n<3||body[n-3].op!=35||body[n-2].op!=56||body[n-1].op!=56||
+  body[n-3].imm!= -1||body[n-2].imm!= -1||body[n-1].imm!= -1{→ bad}
+ clean←flatTighten(optRotate(body[0:n-3]),out)
+ shared←flatCoalesce(clean,out)
+ picked←flatChoose(shared.body)
+ finalBody←flatTighten(picked,shared.out)
+ FlatCode(flatPairs(finalBody),shared.out,keep)
+}

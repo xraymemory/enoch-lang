@@ -1,0 +1,116 @@
+Ж tcEvidenceSourceIdentity{
+ n←Node("call","x\x00y",17,frontTwo(0,2147483647))
+ expected←ლ4 4+"call"+ლ3 4+"x\x00y"+ლ17 8+ლ2 4+ლ0 4+ლ2147483647 4
+ ✔ evNode(n)==expected
+ ✔ evChunk(Ψ║(Node)n)==sha256Bytes(expected)
+ wide←ჯძ1025║(ი)║(ß)"k"""
+ ტ damaged ε [Node(wide,"",0,║(ი)),Node("id","a",0,frontOne(-1)),Node("id","b",0,frontOne(2147483648))]{
+  ✔ evNode(damaged)==""&&evChunk(Ψ║(Node)damaged)==""
+ }
+ ✔ evChunk(Я[n;1025])==""
+ tooMany←წ1048577║(ი)║(ი)0
+ ✔ evNode(Node("list","",0,tooMany))==""
+ rows←Я[Node(wide,"",0,║(ი));1024]
+ oversized←Syntax(■,"",Ψrows Node("module","",0,║(ი)),1024)
+ ✔ evStamp(oversized)==""&&evStamp(frontInvalid("missing"))==""
+ t←bootParse("►()§●==0{0}")
+ c←bootCheck(t)
+ stamp←evStamp(t)
+ ✔λstamp==32
+ shifted←t
+ first←t.nodes[0]
+ first.at←first.at+1
+ shifted.nodes←Δt.nodes 0 first
+ ✔ evStamp(shifted)!=stamp
+ sample←EVSource("",t,c,stamp,1,1,1,0)
+ ✔ evSourceOK(sample)&&¬evSourceOK(evFailed("missing"))&&evFailed("").error=="invalid source evidence"
+ ტ ი ε ↑11{
+  changed←sample
+  bad←c
+  △ი==0{changed.t←frontInvalid("no source")}
+  △ი==1{bad.ok←□}
+  △ი==2{changed.digest←""}
+  △ი==3{bad.types←║(ß)}
+  △ი==4{bad.bindings←║(ი)}
+  △ი==5{bad.slots←║(ი)}
+  △ი==6{bad.patterns←║(ß)}
+  △ი==7{changed.emitted←0}
+  △ი==8{changed.total←0}
+  △ი==9{changed.proofs← -1}
+  △ი==10{changed.tests← -1}
+  changed.c←bad
+  ✔¬evSourceOK(changed)
+ }
+}
+
+Ж tcEvidenceSections{
+ ✔ evReadSection("abc",1,2)=="bc"&&evReadSection("abc",0,3)=="abc"
+ ✔ evReadSection("abc",-1,1)==""&&evReadSection("abc",1,-1)==""
+ ✔ evReadSection("abc",0,4)==""&&evReadSection("abc",1,3)==""
+ ✔ evConstantOffset("unknown",1)== -1&&evConstantOffset("darwin-arm64",0)== -1
+ ✔ evConstantOffset("linux-amd64",33554433)== -1&&evConstantOffset("linux-arm64",33554432)== -1
+ ტ j,arch ε ["darwin-arm64","linux-arm64","linux-amd64"]{
+  start←[16384,256,256][j]
+  page←j==2?4096:16384
+  ✔ evConstantOffset(arch,1)==(j==0?32768:page)
+  ✔ evConstantOffset(arch,page-start+1)==2×page
+ }
+}
+
+// evCover assigns contiguous, nonoverlapping instruction intervals to the
+// declarations. Instruction semantics and byte layouts are checked later.
+Ж tcEvidenceCoverage{
+ t←bootParse("P{x}►()§●==0{0}")
+ id←checkGlobal(t,"main")
+ begin←certLabelFor(id)
+ ops←Ψ║(Instruction)cbSymbol(1)
+ ტ j ε ↑7{ops←Ψops cbConst(0,j)}
+ ტ x ε [cbSymbol(begin),ctFrame(1,0),cbConst(0,0),cbSymbol(begin+1),ctFrame(2,0),ctFrame(3,0)]{
+  ops←Ψops x
+ }
+ labels←ΨΨΨ║(AsmSymbol)AsmSymbol(1,0)AsmSymbol(begin,0)AsmSymbol(begin+1,0)
+ index←frontThree(0,8,11)
+ ✔ evCover(t,ops,labels,index)
+ ✔¬evCover(frontInvalid("missing"),ops,labels,index)&&¬evCover(t,║(Instruction),labels,index)
+ ტ bad ε [frontThree(-1,8,11),frontThree(14,8,11),frontThree(0,7,11),frontThree(0,8,9),frontThree(0,8,12)]{
+  ✔¬evCover(t,ops,labels,bad)
+ }
+ ✔¬evCover(t,ops[0:8],labels,index)
+ ✔¬evCover(t,Ψops ctFrame(3,0),labels,index)
+ ✔¬evCover(t,Δops 8 cbSymbol(begin+24),labels,index)
+ ✔¬evCover(t,Δops 8 cbConst(1,0),labels,frontThree(0,9,11))
+ ✔¬evCover(t,Δops 13 ctFrame(2,0),labels,index)
+ long←ops[0:12]
+ ტ x ε [cbLoad(6,9,0),cbStore(6,8,0),ctFrame(2,16),ctFrame(3,0)]{long←Ψlong x}
+ ✔ evCover(t,long,labels,index)&&¬evCover(t,Δlong 15 ctFrame(2,0),labels,index)
+ literal←bootParse("►()§●==0{★\"x\";0}")
+ ✔¬evCover(literal,ops,labels,index)
+}
+
+Ж tcEvidenceRuntime{
+ arch←"linux-amd64"
+ table←waTable(arch)
+ ops←║(Instruction)
+ index←frontTwo(0,0)
+ ტ key ε [0,2]{
+  △ key==2{index←Δindex 1λops}
+  pos←waLookup(table,key)
+  ✔ pos>0
+  ტ pos<λtable&&table[pos]!=126 ¶ 0<=pos&&pos<=λtable ▼λtable-pos{
+   h←waDigit(table[pos])×4096+waDigit(table[pos+1])×64+waDigit(table[pos+2])
+   num←waSigned(table,pos+3)
+   op←Instruction(h/4096,(h/256)%16,(h/16)%16,h%16,num.value)
+   ✔ num.end>pos&&waMatch(table,pos,op)==num.end
+   ops←Ψops op
+   pos←num.end
+  }
+ }
+ index←Δindex 0λops
+ ops←Ψops cbSymbol(1)
+ labels←ΨΨ║(AsmSymbol)AsmSymbol(1,index[0])AsmSymbol(2,index[1])
+ p←EVPlan(■,ops,ძλops║(ი)║(ß)"",labels)
+ data←waStrings(arch)
+ ✔ evKnownRuntime(arch,p,index,data)
+ ✔¬evKnownRuntime(arch,p,index,"")&&¬evKnownRuntime(arch,p,index,"!"+data[1:λdata])
+ ✔¬evKnownRuntime(arch,p,║(ი),data)&&¬evKnownRuntime(arch,evNoPlan(),index,data)
+}

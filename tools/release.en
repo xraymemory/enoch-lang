@@ -1,0 +1,172 @@
+Ђ "std/platform/archivetar"
+Ђ "std/platform/compresswrap"
+Ђ "std/platform/compressbzpack"
+Ђ "std/platform/digest256"
+Ђ "std/platform/fs"
+
+// Build from an immutable source tree. The only writable path is the
+// final explicit archive destination. Timestamps, owners, permissions,
+// names and ordering do not depend on checkout metadata.
+☆ releaseSeed(path ß)β{
+ path=="bootstrap/seeds/enochc-darwin-arm64"||path=="bootstrap/seeds/enochc-linux-arm64"||
+ path=="bootstrap/seeds/enochc-linux-amd64"
+}
+☆ releaseSafe(path ß)β{
+ filePathOK(path)&&λ(path)<=3800&&¬ა(path,".")&&¬ა(path,"/")&&¬ჰ(path,"/")&&
+ φ(path,"/.")<0&&φ(path,"//")<0&&Щ("[A-Za-z_0-9.+/-]+",path)
+}
+☆ releaseMode(path ß){releaseSeed(path)||ჰ(path,".sh")?493:420}
+// The historical driver still uses these fixtures. Their standalone
+// Enoch equivalents live beside them under the native.en entry points.
+☆ releaseSource(path ß)β{
+ (path=="Makefile"||path=="README.md"||path=="LICENSE"||path=="enoch.png"||ჰ(path,".js")||path=="packaging/homebrew/enoch.rb.in"||
+ path=="packaging/homebrew/Formula/enoch.rb"||releaseSeed(path)||ჰ(path,".en")||ჰ(path,".ens")||
+ ჰ(path,".md")||ჰ(path,".bad")||ჰ(path,".body")||ჰ(path,".txt")||ჰ(path,".sh")||ჰ(path,".rs")||
+ ჰ(path,".proof")||ჰ(path,".goal")||ჰ(path,".sha256")||ჰ(path,".tsv")||
+ ჰ(path,".ebnf")||ჰ(path,".csv")||ჰ(path,".toml")||ჰ(path,".json")||
+ ჰ(path,".sql")||ჰ(path,".reject"))
+}
+☆ releaseEvidence(path ß)β{
+ ჰ(path,".tsv")||ჰ(path,".txt")||ჰ(path,".log")||ჰ(path,".md")||
+ ჰ(path,".ewt")||ჰ(path,".proof")||ჰ(path,".json")||ჰ(path,".sha256")
+}
+☆ releaseBase(evidence β)ß{evidence?"build/release/evidence/":""}
+☆ releasePrefix(evidence β)ß{evidence?"enoch-0.6-evidence/":"enoch-0.6-native/"}
+
+releasePaths(evidence β)DirNames
+ § validDirectory(●)
+ § ¬●.ok||λ(●.names)>0&&λ(●.names)<archiveCount()
+{
+ ▬←releaseBase(evidence)
+ paths←║(ß)
+ ტ root ε ["bootstrap","std","tools","examples","tests","docs","bench","plugins","packaging","editors","README.md","enoch.png","LICENSE","Makefile","build/release/evidence"]
+  ¶ λ(paths)<archiveCount(){
+  △ evidence==(root=="build/release/evidence"){
+   tree←walkNames(root)
+   △ ¬tree.ok{→ dirFailure("cannot enumerate "+root)}
+   ტ name ε tree.names ¶ λ(paths)<archiveCount(){
+    △ ¬filePathOK(name){→ dirFailure("invalid walk result")}
+    info←statLink(name)
+    △ ¬info.ok||(¬isDirectory(info)&&¬isRegularFile(info)){→ dirFailure("invalid source kind at "+name)}
+    △ isRegularFile(info){
+     △ ¬ა(name,▬)||λ(name)<=λ(▬){→ dirFailure("invalid member root")}
+     path←name[λ(▬):λ(name)]
+     △ evidence?releaseEvidence(path):releaseSource(path){
+      △ ¬releaseSafe(path)||λ(paths)>=archiveCount()-1{→ dirFailure("invalid member "+path)}
+      paths←Ψ(paths,path)
+     }
+    }
+   }
+  }
+ }
+ △ λ(paths)==0{→ dirFailure("no bundle members")}
+ DirNames(■,lineSort(paths),"")
+}
+
+○ releaseManifest(path ß,data ß)ß
+ † λ(path)<=4095
+ § λ(●)==0||λ(●)==λ(path)+67
+{
+ row←digestHex(sha256(data))+"  "+path+"\n"
+ λ(row)==λ(path)+67?row:""
+}
+
+○ releaseCheck(members []ArchiveEntry,tar ß)β
+ § ¬●||λ(tar)%512==0
+{
+ decoded←tarUnpack(tar)
+ △ ¬decoded.ok||λ(decoded.entries)!=λ(members){→ □}
+ ტ j,e ε members{
+  △ decoded.entries[j].name!=e.name||decoded.entries[j].data!=e.data{→ □}
+ }
+ ■
+}
+
+releaseTar(paths []ß,evidence β)Θ
+ § validOutcome(●)
+ § ¬●.ok||0<λ(paths)&&λ(paths)<archiveCount()&&λ(●.data)%512==0
+{
+ △ λ(paths)==0||λ(paths)>=archiveCount(){→ failure("invalid release member count")}
+ ▬←releaseBase(evidence)
+ prefix←releasePrefix(evidence)
+ members←║(ArchiveEntry)
+ index←║(ß)
+ modes←║(ი)
+ bytes←0
+ seeds←0
+ ტ k,path ε paths
+  ¶ λ(members)==k&&λ(index)==k&&λ(modes)==k
+  ¶ 0<=bytes&&bytes<=archiveLimit()&&0<=seeds&&seeds<=k{
+  △ ¬releaseSafe(path)||k>0&&textCompare(paths[k-1],path)>=0{→ failure("invalid release order or path")}
+  △ evidence?¬releaseEvidence(path):¬releaseSource(path){→ failure("disallowed member "+path)}
+  src←▬+path
+  info←statLink(src)
+  △ ¬isRegularFile(info)||info.size<0||info.size>archiveLimit()-bytes{→ failure("invalid source "+src)}
+  file←რ(src)
+  △ ¬file.ok||λ(file.data)!=info.size{→ failure("cannot read "+src)}
+  △ ¬evidence&&ჰ(path,".sha256")&&ა(path,"bootstrap/seeds/"){
+   △ k==0||¬releaseSeed(paths[k-1])||path!=paths[k-1]+".sha256"||file.data!=index[k-1]{
+    → failure("seed checksum mismatch in "+path)
+   }
+   seeds←seeds+1
+  }
+  row←¤(releaseManifest(path,file.data))
+  △ λ(row)==0{→ failure("cannot encode checksum for "+path)}
+  bytes←bytes+λ(file.data)
+  index←Ψ(index,row)
+  members←Ψ(members,ArchiveEntry(prefix+path,file.data))
+  modes←Ψ(modes,releaseMode(path))
+ }
+ △ ¬evidence&&seeds!=3{→ failure("expected three checked bootstrap seeds")}
+ members←Ψ(members,ArchiveEntry(prefix+"SHA256SUMS",ჯ(index,"")))
+ modes←Ψ(modes,420)
+ tar←¤(tarPackModes(members,modes))
+ △ ¬tar.ok{→ tar}
+ △ ¬¤(releaseCheck(members,tar.data)){→ failure("TAR self-check failed")}
+ tar
+}
+
+○ releaseInflates(data ß,tar ß)β
+ § ¬●||λ(tar)<=codecLimit()
+{
+ decoded←gzipUnpackLimit(data,λ(tar))
+ decoded.ok&&decoded.data==tar
+}
+
+releaseError(why ß) § ●==1{★(why);1}
+►() § ●==0||●==1{
+ out←გ(1)
+ evidence←ღ()==2&&გ(2)=="--evidence"
+ small←ჰ(out,".tar.bz2")
+ △ ¬(ღ()==1||evidence)||¬(small||ჰ(out,".tar.gz"))||λ(out)>4000{
+  → releaseError("usage: enoch-release OUTPUT.tar.gz|OUTPUT.tar.bz2 [--evidence]")
+ }
+ paths←¤(releasePaths(evidence))
+ △ ¬paths.ok{→ releaseError(paths.error)}
+ tar←¤(releaseTar(paths.names,evidence))
+ △ ¬tar.ok{→ releaseError(tar.error)}
+ // The BZip2 encoder already runs an independent inverse check on every block.
+ data←small?¤(bzip2PackBlocks(tar.data,32768)):¤(gzipPack(tar.data))
+ △ ¬data.ok{→ releaseError(data.error)}
+ △ ¬small&&¬¤(releaseInflates(data.data,tar.data)){→ releaseError("gzip self-check failed")}
+ resultFile←ს(out,data.data,420)
+ △ ¬resultFile.ok{→ releaseError(resultFile.error)}
+ ★("checked "+ς(λ(paths.names))+" files, "+ς(λ(tar.data))+" TAR bytes, "+ς(λ(data.data))+(small?" BZip2 bytes":" gzip bytes"))
+ ★(digestHex(sha256(data.data))+"  "+out)
+ 0
+}
+
+Ж releaseRules{
+ ✔ releaseSeed("bootstrap/seeds/enochc-linux-amd64")
+ ✔ ¬releaseSeed("bootstrap/seeds/enochc-linux-amd64.sha256")
+ ✔ releaseMode("bootstrap/seeds/enochc-darwin-arm64")==493&&releaseMode("bootstrap/rebuild.sh")==493
+ ✔ releaseMode("std/result.en")==420&&releaseSafe("docs/BACKEND-PROOF.md")
+ ✔ ¬releaseSafe("../what")&&¬releaseSafe("std/../bad")&&¬releaseSafe("a//b")&&¬releaseSafe("/etc/x")
+ ✔ ¬releaseSource("tools/x.py")&&¬releaseSource("x.en.orig")&&¬releaseEvidence("note.en")
+ ✔ releaseSource("plugins/data/native.en")&&releaseSource("LICENSE")&&releaseSource("enoch.png")&&releaseSource("editors/vscode/extension.js")
+ ✔ releaseManifest("empty","")=="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  empty\n"
+ entry←Ψ(║(ArchiveEntry),ArchiveEntry("x","A\x00B"))
+ good←tarPackModes(entry,Ψ(║(ი),493))
+ ✔ good.ok&&releaseCheck(entry,good.data)
+ ✔ ¬releaseCheck(entry,"")&&¬releaseCheck(Ψ(║(ArchiveEntry),ArchiveEntry("x","A")),good.data)
+}

@@ -1,0 +1,101 @@
+Ж tcVectorMutationWitnesses{
+ src←"☆ add(xs []ი,x)[]ი{Ψxs x}☆ replace(xs []ი,j,x)[]ი{Δxs j x} "+
+  "☆ view(xs []ი,lo,hi)[]ი{xs[lo:hi]}☆ fixed(xs []ი)[]ი{xs[1:2]} "+
+  "☆ helper(n){n}☆ unsupported(xs []ი,n)[]ი{Ψxs helper(n)}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ ტ k,n ε t.nodes{△ n.kind=="call"&&n.text=="helper"{c.bindings←Δ(c.bindings,k,-1)}}
+ scope←certCallScope(t,c)
+ ✔ ¬certIncluded(scope,checkGlobal(t,"unsupported"))
+ ✔ certReason(t,c,scope,checkGlobal(t,"unsupported"))=="non-direct call helper"
+ ტ j,name ε ["add","replace","view","fixed"]{
+  fn←checkGlobal(t,name)
+  f←t.nodes[fn]
+  id←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+  op←cvAction(t,c.types,id)
+  ✔ op==[39,47,49,49][j]&&cvPrimitive(op)
+  ✔ certIncluded(scope,fn)&&certOutside(t,c,scope,id,64)==""
+  ✔ certUse(t,c,║(ი),id,□,20)==4
+  ✔ cvEffect(cvCallID(id))&&cvNodeID(cvCallID(id))==id
+  source←certSource(t,c,f,║(ß))
+  ✔ source.error==""&&λ(source.events)==1&&source.events[0].◎==cvCallID(id)
+  args←source.events[0].args
+  st←certStart(║(ß))
+  st.annotations←c.types
+  st.words←ძ(40,frontThree(0,1,2),args,"prior")
+  direct←cvDispatch(t,st,op,source.events)
+  ✔ direct.error==""&&direct.words[0]==direct.value&&direct.words[1]==""&&direct.words[32]=="prior"
+  ✔ direct.events[0].◎==source.events[0].◎&&λ(direct.events[0].args)==λ(args)
+  ✔ cvDispatch(t,st,op,║(CertEvent)).error=="missing vector update witness"
+  ✔ cvDispatch(t,st,999,source.events).error=="missing vector update witness"
+  ✔ cvDispatch(t,st,op==39?47:39,source.events).error=="wrong vector update target"
+  ✔ certFailed(cvDispatch(t,certStart(║(ß)),op,source.events))
+  ✔ certFailed(cvDispatch(t,st,op,Ψ(║(CertEvent),CertEvent(777,"p",args))))
+  ✔ cvObserve(t,certFault(st,"old"),id,args,□).error=="old"
+  ✔ certFailed(cvObserve(t,st,id,║(ß),■))
+  ✔ certFailed(cvObserve(t,st,-1,args,□))&&certFailed(cvObserve(t,st,t.root,args,□))
+  ✔ certFailed(cvObserve(t,st,λ(t.nodes),args,□))
+  st.words←Δ(st.words,0,"@")
+  ✔ certFailed(cvDispatch(t,st,op,source.events))
+  ტ k ε ↑(λ(args)){
+   ✔ certFailed(cvObserve(t,st,id,Δ(args,k,"@"),■))
+   ✔ certFailed(cvObserve(t,st,id,Δ(args,k,"$P:v"),□))
+  }
+ }
+ ✔ ¬cvEffect(-11999999999)&&¬cvEffect(-14147483648)
+ ✔ cvGuard(9,"length","a","b",■)==""&&φ(cvReplay(),"vector_bad")>0
+}
+
+Ж tcVectorObservations{
+ source←frontThree(3,4,5)
+ ტ ი ε ↑(4){✔ cvAppendAt(source,17,ი)==[3,4,5,17][ი]}
+ ტ ი ε ↑(3){✔ cvSetAt(source,1,17,ი)==[3,17,5][ი]}
+ ტ k ε ↑(2){✔ cvViewAt(source,1,3,k)==k+4}
+ ✔ cvViewEnd(0,0,0,0,0)==0&&cvViewEnd(1,7,3,7,8)==8
+ ტ owned ε [■,□]{
+  ტ protected ε [■,□]{
+   ტ frontier ε [3,4]{
+    resultWord←cvChoose(3,frontier,8,owned,protected,frontier)
+    ✔ resultWord.copy==(¬owned||protected||frontier==4)
+    ✔ resultWord.slot==24&&resultWord.newLength==4&&resultWord.newFrontier==4
+    ✔ resultWord.newCapacity==(resultWord.copy?10:8)
+   }
+  }
+ }
+}
+
+Ж tcUpdateInstructionWindows{
+ arch←"linux-amd64"
+ text←sysCommon(arch)
+ ops←║(Instruction)
+ ტ j,name ε ["setAt","sliceV","view"]{
+  first←φ(text,"label "+name+";")
+  ✔ first>0
+  end←first+φ(text[first:λ(text)],"ret;")+4
+  part←text[first:end]
+  start←0
+  ტ ი,c ε part{
+   △ c==59{
+    x←sysInstruction(arch,part[start:ი],sysLocalBase()+64×j)
+    ✔ asmKernel(arch,x)
+    ops←Ψ(ops,x)
+    start←ი+1
+   }
+  }
+ }
+ setter←cbTarget(ops,47)
+ slice←cbTarget(ops,49)
+ view←cbTarget(ops,57)
+ ✔ setter==0&&slice==27&&view==44
+ ✔ cvSetAtCode(ops,setter)&&cvSliceCode(ops,slice,view)
+ ✔ ¬cvSetAtCode(ops,-1)&&¬cvSetAtCode(ops[0:26],0)
+ ტ bad ε [-1,λ(ops)]{
+  ✔ ¬cvSliceCode(ops,bad,view)&&¬cvSliceCode(ops,slice,bad)
+ }
+ ტ ი ε ↑(λ(ops)){
+  damaged←Δ(ops,ი,cbConst(3,888))
+  △ ი<slice{✔ ¬cvSetAtCode(damaged,setter)}
+  ▽{✔ ¬cvSliceCode(damaged,slice,view)}
+ }
+}

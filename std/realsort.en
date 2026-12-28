@@ -1,0 +1,49 @@
+Ђ "std/sorting"
+Ђ "std/platform/dbfloat"
+
+// Use the integer permutation engine for binary64. Both signed zeros have
+// rank zero. Finite magnitudes use the positive binary64 bit pattern,
+// infinities bracket finite values and all NaNs share the final rank.
+FloatOrder{keys []ი,indices []ი}
+
+○ realOrderKey(x ф)
+ §øx?●==9223372036854775807: -0x7ff0000000000000<=●&&●<=0x7ff0000000000000
+ § x!=0.0||●==0
+ §¬(x<0.0)||●<=0
+ §¬(x>0.0)||●>=0
+{
+ △øx{→ 9223372036854775807}
+ △ x==0.0{→ 0}
+ magnitude←0x7ff0000000000000
+ △Фx{magnitude←dbRealMagnitude(dbRealBits(x))}
+ x<0.0?-magnitude:magnitude
+}
+
+○ realOrder(items []ф)FloatOrder
+ §λ●.keys==λitems&&orderedIndices::[ი](●.keys,●.↑,0,λitems)
+{
+ keys←║(ი)
+ ტ j,x ε items ¶λkeys==j{keys←Ψkeys realOrderKey(x)}
+ FloatOrder(keys,sortIndices::[ი](keys))
+}
+
+○ sortedReals(items []ф)[]ф
+ §λ●==λitems
+ §λitems!=1||≈●[0]items[0]
+{
+ △λitems<2{→ items}
+ order←realOrder(items)
+ out←║(ф)
+ ტ k,id ε order.indices ¶λout==k{out←Ψout items[id]}
+ out
+}
+
+Ж floatOrdering{
+ infinity←1e308×1e308
+ nan←infinity-infinity
+ input←Я[0.0,5e-324,-0.0,-5e-324,infinity,-infinity,1.5,nan]
+ output←sortedReals(input)
+ ✔ isSorted::[ф](output)&&λoutput==8
+ ✔ output[0]== -infinity&&output[1]== -5e-324&&≈output[2]-0.0&&≈output[3]0.0
+ ✔ output[4]==5e-324&&output[5]==1.5&&output[6]==infinity&&øoutput[7]
+}

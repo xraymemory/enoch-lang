@@ -1,0 +1,29 @@
+Ђ "std/distributedstate"
+
+// Default application vocabulary. Applications may replace this file by
+// importing std/distributednode and supplying their own pure distReceive.
+// Tag 1 adds, 2 assigns, 3 multiplies. Tag 4 sends to a PID encoded in body.
+☆ distRelayBody(to PID,tag)ß{ლto.node 8+ლto.slot 8+ლtag 8}
+
+○ distReceive(actor DistActor,m DistMail)DistTurn
+ § distTurnOK(●)
+ § m.tag!=1||●.state==actor.state+m.value
+ § m.tag!=2||●.state==m.value
+ § m.tag!=3||●.state==actor.state×m.value
+ §¬●.send||m.tag==4&&●.state==actor.state&&●.value==m.value
+{
+ △ m.tag==1{→ distChange(actor.state+m.value,"")}
+ △ m.tag==2{→ distChange(m.value,"")}
+ △ m.tag==3{→ distChange(actor.state×m.value,"")}
+ △ m.tag==4{
+  △λm.body<24||λm.body>4120{→ distFault()}
+  ◎←PID(ყm.body 0 8,ყm.body 8 8)
+  tag←ყm.body 16 8
+  △¬distAddress(◎)||tag< -4{→ distFault()}
+  → distForward(actor.state,"queued",◎,tag,m.value,m.body[24:λm.body])
+ }
+ △ m.tag==5{→ distStop(actor.state,"done")}
+ △ m.tag==6{→ distFault()}
+ △λm.body>4096{→ distFault()}
+ distChange(actor.state,m.body)
+}

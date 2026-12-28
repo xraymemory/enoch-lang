@@ -1,0 +1,115 @@
+Ђ "certstreamlaw.en"
+Ђ "certstartup.en"
+
+// filter begins with an unpublished empty vector. Each accepted callback
+// appends exactly one value. This checker follows the owner reuse and the
+// independent copy path while retaining the original element order.
+cqAppendCode(ops []Instruction,k)β
+ §¬●||0<=k&&k+55<λops
+{
+ △ k<0||k+55>=λops{→□}
+ ▬←cbAt(ops,k+10).imm-1
+ △▬<60||▬>=999900{→□}
+ ტ ი,x ε [
+  cbSymbol(39),ctFrame(1,32),cbStore(0,9,0),cbStore(1,9,8),cbLoad(2,0,0),cbStore(2,9,16),
+  cbConst(7,2147483647),cbALU(32,3,2,7),cbJumpTo(36,3,3),cbLoad(3,0,16),cbJumpTo(35,3,▬+1),
+  cbLoad(4,8,56),cbJumpTo(36,4,▬+1),cbLoad(4,3,0),cbALU(28,4,2,4),cbJumpTo(36,4,▬+1),
+  cbLoad(4,3,8),cbALU(32,4,2,4),cbJumpTo(36,4,▬+1),cbLoad(2,0,8),cbJumpTo(34,0,▬+2),
+  cbSymbol(▬+1),cbConst(7,1),cbALU(24,0,2,7),cbConst(7,4),cbALU(16,0,0,7),
+  ctRuntimeCall(30),cbStore(0,9,24),cbLoad(0,0,8),cbLoad(1,9,0),cbLoad(1,1,8),
+  cbLoad(2,9,16),cbConst(7,3),cbALU(24,2,2,7),ctRuntimeCall(14),
+  cbLoad(4,9,24),cbLoad(2,4,8),cbLoad(3,4,16),
+  cbSymbol(▬+2),cbLoad(1,9,16),cbConst(7,3),cbALU(24,4,1,7),cbALU(16,4,4,2),
+  cbLoad(0,9,8),cbStore(0,4,0),cbConst(7,1),cbALU(16,1,1,7),cbStore(1,3,0),
+  cbConst(0,24),ctRuntimeCall(7),cbStore(1,0,0),cbStore(2,0,8),cbStore(3,0,16),
+  cbSymbol(▬),ctFrame(2,32),ctFrame(3,0)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ ■
+}
+
+cqCopyCode(ops []Instruction,k)β
+ §¬●||0<=k&&k+31<λops
+{
+ △ k<0||k+31>=λops{→□}
+ ▬←cbAt(ops,k+3).imm-1
+ △▬<60||▬>=999900{→□}
+ ტ ი,x ε [
+  cbSymbol(14),ctFrame(1,0),cbALU(5,3,0,0),
+  cbSymbol(▬+1),cbConst(7,8),cbALU(29,4,2,7),cbJumpTo(36,4,▬+2),
+  cbLoad(4,1,0),cbStore(4,0,0),cbConst(7,8),cbALU(16,1,1,7),cbConst(7,8),
+  cbALU(16,0,0,7),cbConst(7,-8),cbALU(16,2,2,7),cbJumpTo(34,0,▬+1),
+  cbSymbol(▬+2),cbJumpTo(35,2,▬+3),Instruction(11,4,1,0,0),Instruction(15,4,0,0,0),
+  cbConst(7,1),cbALU(16,1,1,7),cbConst(7,1),cbALU(16,0,0,7),
+  cbConst(7,-1),cbALU(16,2,2,7),cbJumpTo(34,0,▬+2),
+  cbSymbol(▬+3),cbALU(5,0,3,0),cbSymbol(▬),ctFrame(2,0),ctFrame(3,0)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ ■
+}
+
+// All machine byte counts involved in one successful append fit signed
+// words. A full owner or a protected process context forces a fresh copy.
+CQAppend{fresh β,written,length,capacity}
+○ cqAppend(size,capacity,protected β)CQAppend
+ † 0<=size&&size<2147483647&&size<=capacity&&capacity<=4294967296
+ §●.fresh==(protected||size==capacity)
+ §●.length==size+1&&●.written==8×size&&●.written+8<=8×●.capacity
+ §●.capacity==(●.fresh?2×size+4:capacity)
+ §●.length<=●.capacity&&●.capacity<=4294967296
+{
+ fresh←protected||size>=capacity
+ available←fresh?2×size+4:capacity
+ CQAppend(fresh,8×size,size+1,available)
+}
+
+// The copy loop transfers exactly the selected whole words. There is no
+// byte tail. At exit every observed position strictly before n was copied.
+CQCopy{consumed,produced,position}
+○ cqCopy(n,watch)CQCopy
+ † 0<=n&&n<=2147483647&&0<=watch&&watch<=n
+ §●.consumed==8×n&&●.produced==8×n
+ §●.position==(watch<n?8×watch:-1)
+{
+ left←8×n
+ read←0
+ write←0
+ seen← -1
+ ტ left>=8
+  ¶ 0<=left&&left<=8×n&&left%8==0
+  ¶ read==write&&read==8×n-left
+  ¶ seen==(8×watch<read?8×watch:-1)
+  ▼ left{
+  △ write==8×watch{seen←read}
+  read←read+8
+  write←write+8
+  left←left-8
+ }
+ CQCopy(რ,write,seen)
+}
+
+Ж cqAppendStorage{
+ ✔ cqCopy(3,1).position==8&&cqCopy(0,0).position== -1
+ ✔ cqAppend(0,0,□).capacity==4&&cqAppend(3,4,□).capacity==4
+ ✔ cqAppend(3,4,■).fresh&&cqAppend(2147483646,2147483646,□).capacity==4294967296
+}
+
+☆ cqReplay()ß{
+ "; The two descriptor lengths and the index are arbitrary.\n"+
+ "(declare-const stream_n W)\n"+
+ "(declare-const stream_m W)\n"+
+ "(declare-const stream_k W)\n"+
+ "(declare-const stream_used W)\n"+
+ "(define-fun stream_len () W (ite (bvsge stream_m stream_n) stream_n stream_m))\n"+
+ "(define-fun stream_valid () Bool (and (bvule stream_n (_ bv2147483647 64))\n"+
+ " (bvule stream_m (_ bv2147483647 64))))\n"+
+ "(define-fun stream_step () Bool (and\n"+
+ " (bvult stream_k stream_n) (bvult stream_k stream_m)\n"+
+ " (bvule (bvadd stream_k (_ bv1 64)) stream_len)\n"+
+ " (bvule (bvshl (bvadd stream_k (_ bv1 64)) (_ bv3 64)) (bvshl stream_len (_ bv3 64)))\n"+
+ " (=> (bvule stream_used stream_k)\n"+
+ "  (and (bvult stream_used (_ bv2147483647 64))\n"+
+ "       (bvult stream_used (bvadd (bvshl stream_used (_ bv1 64)) (_ bv4 64)))\n"+
+ "       (bvule (bvadd (bvshl stream_used (_ bv1 64)) (_ bv4 64)) (_ bv4294967296 64))))))\n"+
+ "(define-fun stream_bad () Bool (and stream_valid (or\n"+
+ " (distinct stream_len (ite (bvule stream_n stream_m) stream_n stream_m))\n"+
+ " (and (bvult stream_k stream_len) (not stream_step)))))"
+}

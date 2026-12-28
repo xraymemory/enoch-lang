@@ -1,0 +1,108 @@
+Ђ "std/platform/recordfields"
+
+// The scalar IDs are defined by the gob protocol. This bounded profile
+// admits booleans, signed and unsigned words, binary64, bytes and strings.
+☆ gobCode(kind ß){kind=="b"?1:kind=="i"?2:kind=="u"?3:kind=="f"?4:kind=="bytes"?5:kind=="s"?6:0}
+☆ gobKind(code)ß{code==1?"b":code==2?"i":code==3?"u":code==4?"f":code==5?"bytes":code==6?"s":""}
+☆ gobScalarCode(code)β{1<=code&&code<=6}
+☆ gobField(code)WireField{
+ code==1?wireBoolean("_"):code==2?wireVar("_",■):code==3?wireVar("_",□):
+ code==4?wireDouble("_",□):code==5?wireBlob("_",1048576):wireText("_",1048576)
+}
+☆ gobZero(code)WireValue{WireValue(gobKind(code),0,0.0,"")}
+☆ gobIsZero(x WireValue)β{x.word==0&&≈(x.realValue,0.0)&&x.data==""}
+
+○ gobUnsigned(value)ß
+ § 1<=λ(●)&&λ(●)<=9
+ § value<0||value>=128||λ(●)==1&&●[0]==value
+ § 0<=value&&value<128||λ(●)>1&&●[0]==257-λ(●)
+{
+ △ 0<=value&&value<128{→ ბ(value)}
+ full←textPutWord(value,8,□)
+ ი←0
+ ტ ი<7&&full[ი]==0 ¶ 0<=ი&&ი<=7 ▼ 7-ი{ი←ი+1}
+ ბ(248+ი)+full[ი:8]
+}
+
+○ gobSigned(value)ß
+ § 1<=λ(●)&&λ(●)<=9
+ § value!=0||●==ბ(0)
+{
+ △ value==0{→ ბ(0)}
+ gobUnsigned(textZigZag(value))
+}
+
+○ gobReadNumber(data ß,offset,signed β)Varint
+ § varintShape(●)
+ § ¬●.ok||0<=offset&&offset<=λ(data)-●.width&&●.width<=9
+ § ¬●.need||0<=offset&&offset<=λ(data)&&λ(data)-offset<9
+{
+ n←λ(data)
+ △ offset<0||offset>n{→ varintBad("invalid gob offset")}
+ △ offset==n{→ varintMissing()}
+ c←data[offset]
+ value←c
+ width←1
+ △ c>=128{
+  △ c<248{→ varintBad("gob integer wider than 64 bits")}
+  width←257-c
+  △ width>n-offset{→ varintMissing()}
+  △ data[offset+1]==0||width==2&&data[offset+1]<128{→ varintBad("non-minimal gob integer")}
+  value←0
+  ტ nbyte ε data[offset+1:offset+width]{value←value×256+nbyte}
+ }
+ Varint(■,□,signed?textUnzigZag(value):value,width,"")
+}
+
+○ gobReverseWord(bits)
+ § bits!=0||●==0
+{
+ △ bits==0{→ 0}
+ textWord64(textPutWord(bits,8,■),0,□)
+}
+
+○ gobEncodeScalar(code,x WireValue)Θ
+ § wireEncoded(●)&&(¬●.ok||gobScalarCode(code)&&gobKind(code)==x.kind)
+{
+ △ ¬gobScalarCode(code)||gobKind(code)!=x.kind||¬wireFits(gobField(code),x){→ failure("invalid gob value")}
+ △ code==1||code==3{→ success(gobUnsigned(x.word))}
+ △ code==2{→ success(gobSigned(x.word))}
+ △ code==4{→ success(gobUnsigned(gobReverseWord(dbRealBits(x.realValue))))}
+ △ λ(x.data)>1048576{→ failure("gob string size")}
+ success(gobUnsigned(λ(x.data))+x.data)
+}
+
+○ gobDecodeScalar(code,data ß,offset)WireCell
+ § ●.ok?gobScalarCode(code)&&0<=offset&&1<=●.used&&●.used<=1048585&&
+  offset<=λ(data)-●.used&&●.value.kind==gobKind(code):●.used==0
+{
+ △ ¬gobScalarCode(code){→ wireCellError("unknown gob scalar type")}
+ num←gobReadNumber(data,offset,code==2)
+ △ ¬num.ok{→ num.need?wireCellMore():wireCellError(num.error)}
+ k←num.value
+ △ code==5||code==6{
+  △ k<0||k>1048576{→ wireCellError("gob string size")}
+  at←offset+num.width
+  △ k>λ(data)-at{→ wireCellMore()}
+  bytes←data[at:at+k]
+  △ code==6&&¬utf8Valid(bytes){→ wireCellError("invalid UTF-8 string")}
+  → WireCell(■,□,WireValue(gobKind(code),0,0.0,bytes),num.width+k,"")
+ }
+ △ code==4{
+  x←dbRealFromBits(gobReverseWord(k))
+  △ ¬Ф(x){→ wireCellError("nonfinite gob float")}
+  → WireCell(■,□,wireF(x),num.width,"")
+ }
+ △ code==1&&k!=0&&k!=1{→ wireCellError("invalid gob boolean")}
+ WireCell(■,□,WireValue(gobKind(code),k,0.0,""),num.width,"")
+}
+
+Ж gobScalarCases{
+ ✔ gobUnsigned(7)=="\x07"&&gobUnsigned(256)=="\xfe\x01\x00"
+ ✔ gobSigned(-129)=="\xfe\x01\x01"
+ ✔ gobReadNumber(gobSigned(-9223372036854775808),0,■).value== -9223372036854775808
+ ✔ gobReadNumber("\xfe\x01",0,□).need&&¬gobReadNumber("\xff\x01",0,□).ok
+ ✔ gobEncodeScalar(4,wireF(17.0)).data=="\xfe\x31\x40"
+ ✔ gobDecodeScalar(4,"\xfe\x31\x40",0).value.realValue==17.0
+ ✔ gobDecodeScalar(5,"\x02\x00\xff",0).value.data=="\x00\xff"
+}

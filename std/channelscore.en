@@ -1,0 +1,101 @@
+Ђ "std/cancel"
+Ђ "std/option"
+Ђ "std/equal"
+
+// One scheduler owns each evolving channel value. Every transition returns
+// the next snapshot. A zero capacity requires a paired rendezvous.
+Γ[T] Channel{capacity,closed β,items []T}
+Γ[T] ChannelStep{status ß,channel Channel::[T],item Option::[T]}
+Γ[T] ChannelCase{lane,offer Option::[T]}
+
+Γ[T] ☆ channelOK(c Channel::[T])β{
+ 0<=c.capacity&&c.capacity<=65536&&λ(c.items)<=c.capacity
+}
+Γ[T] ○ channelNew(capacity)Channel::[T]
+ † 0<=capacity&&capacity<=65536
+ § channelOK::[T](●)&&¬●.closed&&●.capacity==capacity&&λ(●.items)==0
+{Channel::[T](capacity,□,║(T))}
+
+Γ[T] ☆ channelSendCase(lane,value T)ChannelCase::[T]{
+ ChannelCase::[T](lane,Option::[T]::Some(value))
+}
+Γ[T] ☆ channelReceiveCase(lane)ChannelCase::[T]{
+ ChannelCase::[T](lane,Option::[T]::None())
+}
+Γ[T] ☆ channelSending(offer Option::[T])β{Option::[T]::isSome(offer)}
+Γ[T] ☆ channelReady(c Channel::[T],offer Option::[T])β{
+ channelOK::[T](c)&&(c.closed||(channelSending::[T](offer)?λ(c.items)<c.capacity:λ(c.items)>0))
+}
+
+Γ[T] ☆ channelUnchanged(c Channel::[T],status ß)ChannelStep::[T]{
+ ChannelStep::[T](status,c,Option::[T]::None())
+}
+
+// These equations are transparent even for record and enum payloads.
+// Closed channels reject new sends while their buffered prefix can drain.
+Γ[T] ☆ channelSend(c Channel::[T],value T)ChannelStep::[T]{
+ ¬channelOK::[T](c)?channelUnchanged::[T](c,"invalid"):
+ c.closed?channelUnchanged::[T](c,"closed"):
+ λ(c.items)>=c.capacity?channelUnchanged::[T](c,"blocked"):
+ channelUnchanged::[T](Channel::[T](c.capacity,□,Ψ(c.items,value)),"sent")
+}
+Γ[T] ☆ channelReceive(c Channel::[T])ChannelStep::[T]{
+ ¬channelOK::[T](c)?channelUnchanged::[T](c,"invalid"):
+ λ(c.items)==0?channelUnchanged::[T](c,c.closed?"closed":"blocked"):
+ ChannelStep::[T]("received",Channel::[T](c.capacity,c.closed,c.items[1:λ(c.items)]),Option::[T]::Some(c.items[0]))
+}
+Γ[T] ☆ channelClose(c Channel::[T])ChannelStep::[T]{
+ ¬channelOK::[T](c)?channelUnchanged::[T](c,"invalid"):
+ c.closed?channelUnchanged::[T](c,"already closed"):
+ channelUnchanged::[T](Channel::[T](c.capacity,■,c.items),"closed")
+}
+Γ[T] ☆ channelTry(c Channel::[T],offer Option::[T],view CancelView)ChannelStep::[T]{
+ ¬cancelActive(view)?channelUnchanged::[T](c,cancelCode(view)):
+ ╗ offer{
+  Option::[T]::Some(value)←>channelSend::[T](c,value)
+  Option::[T]::None←>channelReceive::[T](c)
+ }
+}
+
+// The checked operation exposes capacity, status, cardinality and closure
+// facts to callers. channelTry exposes the exact payload equations as well.
+Γ[T] ○ channelStep(c Channel::[T],offer Option::[T],view CancelView)ChannelStep::[T]
+ † channelOK::[T](c)
+ § channelOK::[T](●.channel)&&●.channel.capacity==c.capacity&&●.channel.closed==c.closed
+ § cancelActive(view)||●.status==cancelCode(view)
+ § ¬cancelActive(view)||((●.status!="blocked")==channelReady::[T](c,offer))
+ § (●.status=="sent")==(cancelActive(view)&&channelSending::[T](offer)&&¬c.closed&&λ(c.items)<c.capacity)
+ § (●.status=="received")==(cancelActive(view)&&¬channelSending::[T](offer)&&λ(c.items)>0)
+ § (●.status=="closed")==(cancelActive(view)&&c.closed&&(channelSending::[T](offer)||λ(c.items)==0))
+ § Option::[T]::isSome(●.item)==(●.status=="received")
+ § λ(●.channel.items)==λ(c.items)+(●.status=="sent"?1:●.status=="received"?-1:0)
+{channelTry::[T](c,offer,view)}
+
+Γ[T:Equatable] Ξ channelValues(c Channel::[T])T
+ † channelOK::[T](c)
+ § Э(ი,0,λ(c.items),T::same(●,c.items[ი]))
+{ტ item ε c.items{↓ item}}
+
+Ж typedChannelCases{
+ empty←channelNew::[ი](2)
+ one←channelSend::[ი](empty,7)
+ two←channelSend::[ი](one.channel,9)
+ ✔ one.status=="sent"&&two.status=="sent"&&λ(empty.items)==0&&λ(two.channel.items)==2
+ full←channelStep::[ი](two.channel,Option::[ი]::Some(12),cancelNone())
+ ✔ full.status=="blocked"&&λ(full.channel.items)==2
+ closed←channelClose::[ი](two.channel)
+ ✔ channelClose::[ი](closed.channel).status=="already closed"
+ ✔ channelSend::[ი](closed.channel,3).status=="closed"
+ first←channelReceive::[ი](closed.channel)
+ second←channelReceive::[ი](first.channel)
+ ✔ optionOr::[ი](first.item,0)==7&&optionOr::[ი](second.item,0)==9
+ ✔ second.channel.closed&&channelReceive::[ი](second.channel).status=="closed"
+ ✔ channelReceive::[ი](empty).status=="blocked"
+ ✔ channelSend::[ი](channelNew::[ი](0),1).status=="blocked"
+ sum←0
+ ტ value ε channelValues::[ი](closed.channel){sum←sum+value}
+ ✔ sum==16
+ expired←cancelView(cancelRoot(0,0),0)
+ ✔ channelTry::[ი](two.channel,Option::[ი]::None(),expired).status=="timeout"
+ ✔ channelSendCase::[ი](3,2).lane==3&&Option::[ი]::isNone(channelReceiveCase::[ი](0).offer)
+}

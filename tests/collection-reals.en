@@ -1,0 +1,26 @@
+Ђ "std/realsort"
+
+►() §●==0||●==1{
+ last←0
+ ტ j,unused ε ↑2098{
+  x←rkScale(1.0,j-1074)
+  key←realOrderKey(x)
+  △ key<=last||realOrderKey(-x)!= -key{→ 1}
+  last←key
+ }
+ values←ΨΨΨ║(ф)rkNaN()-0.0 0.0
+ ტ j,unused ε ↑128 ¶λvalues==j+3{
+  sign←j%2==0?-1.0:1.0
+  x←sign×rkScale(1.75,(j×101)%2097-1074)
+  values←Ψvalues x
+ }
+ values←ΨΨvalues rkInfinity()-rkInfinity()
+ order←realOrder(values)
+ sortedValues←sortedReals(values)
+ △¬orderedIndices::[ი](order.keys,order.↑,0,λvalues){→ 1}
+ △¬isSorted::[ф](sortedValues)||λsortedValues!=λorder.indices{→ 1}
+ ტ j,index ε order.indices{
+  △ index<0||index>=λvalues||¬≈sortedValues[j]values[index]{→ 1}
+ }
+ ★"ok: every binary exponent, stable signed zeros, NaNs, infinities and a binary64 permutation"
+}

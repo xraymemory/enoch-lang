@@ -1,0 +1,67 @@
+Ђ "certcall.en"
+Ђ "certcollection.en"
+
+cvGuard(op,length ß,x ß,y ß,machine β)ß
+ § cvPrimitive(op)||●==""
+{
+ △ op==39{
+  limit←certBV(2147483647)
+  → machine?vcNot(vcTwo("bvsge",length,limit)):vcTwo("bvult",length,limit)
+ }
+ △ op==47{
+  △ machine{→ vcTwo("bvult",x,length)}
+  → vcAnd(vcTwo("bvsge",x,certBV(0)),vcTwo("bvslt",x,length))
+ }
+ △ op!=49{→ ""}
+ △ machine{→ vcAnd(vcNot(vcTwo("bvult",length,y)),vcNot(vcTwo("bvult",y,x)))}
+ vcThree("and",vcTwo("bvsge",x,certBV(0)),vcTwo("bvsle",x,y),vcTwo("bvsle",y,length))
+}
+
+cvObserve(t Syntax,st CertState,id,args []ß,machine β)CertState
+ § certExprState(●)
+ § certFailed(●)||λ●.events==λst.events+1
+{
+ △ st.error!=""{→ st}
+ op←cvAction(t,st.annotations,id)
+ typ←checkData(st.annotations,id)
+ index←λst.events
+ △ id<0||id>=λt.nodes||¬cvPrimitive(op)||index>=8192||λargs!=(op==39?2:3){
+  → certFault(st,"unknown vector operation")
+ }
+ ტ j,arg ε args{
+  field←j==0?typ:op==39||op==47&&j==2?checkElement(typ):"i"
+  word←certWord(arg)
+  △¬certWordType(field)||¬certAccepts(word,certLayoutOf(field))||¬certArgument(word.term){
+   → certFault(st,"wrong vector argument layout")
+  }
+ }
+ length←certLengthOf(certWord(args[0]))
+ guard←cvGuard(op,length,args[1],checkData(args,2),machine)
+ △ guard==""||length==""{→ certFault(st,"missing vector access guard")}
+ z←certPath(st,vcAnd(st.path,guard))
+ out←certWith(z,certTag(typ,certCallValue(index)))
+ out.events←Ψst.events CertEvent(cvCallID(id),st.path,args)
+ out
+}
+
+cvDispatch(t Syntax,z CertState,op,events []CertEvent)CertState
+ § certExprState(●)
+ § certFailed(●)||λ●.words==λz.words&&λ●.words>=32&&●.words[0]==●.value
+{
+ ი←λz.events
+ △ი>=λevents||λz.words<32||¬cvEffect(events[ი].◎)||¬cvPrimitive(op){
+  → certFault(z,"missing vector update witness")
+ }
+ id←cvNodeID(events[ი].◎)
+ △ cvAction(t,z.annotations,id)!=op{→ certFault(z,"wrong vector update target")}
+ out←cvObserve(t,z,id,z.words[0:op==39?2:3],■)
+ △ out.error!=""{→ out}
+ words←z.words
+ j←1
+ ტ j<32 ¶ 1<=j&&j<=32&&λwords==λz.words ▼ 32-j{
+  words←Δwords j""
+  j←j+1
+ }
+ out.words←Δwords 0 out.value
+ out
+}

@@ -1,0 +1,175 @@
+Ђ "checkexpr.en"
+
+checkClauses(ctx CheckContext,st CheckState,id,loop β)CheckState
+ § checkStamped(●,id)
+{
+ t←ctx.tree
+ clauses←checkNode(t,id)
+ △ clauses.kind!="contracts"{→ checkError(st,clauses.at,"expected contracts")}
+ out←st
+ ტ child ε clauses.args{
+  clause←checkNode(t,child)
+  name←clause.kind
+  △¬loop&&name=="pure"{
+   out←checkStamp(out,child,"",-1,0)
+  }▽{
+   △¬frontClauseName(name,loop)||λclause.args!=1{→ checkError(st,clause.at,"invalid contract")}
+   described←out.mentions
+   out←checkExpr(ctx,out,clause.args[0],■,name=="post"||name=="emits",0,256)
+   △λout.error>0{→ out}
+   △ name=="emits"{out.mentions←described}
+   △ name=="dec"{
+    △ out.typ!="i"{→ checkError(st,clause.at,"termination measure must be i")}
+   }▽△ name=="emits"{
+    △¬checkCore(out.typ)||ctx.kind=="gen"||ctx.kind=="test"{→ checkError(st,clause.at,"invalid emits clause")}
+   }▽△ out.typ!="b"{→ checkError(st,clause.at,"predicate must be b")}
+   out←checkStamp(out,child,out.typ,-1,0)
+  }
+  △λout.error>0{→ out}
+ }
+ checkStamp(out,id,"",-1,0)
+}
+
+checkAssignment(ctx CheckContext,st CheckState,id)CheckState
+ § checkStamped(●,id)
+{
+ t←ctx.tree
+ node←checkNode(t,id)
+ △λnode.args!=2{→ checkError(st,node.at,"bad assignment")}
+ lhs←node.args[0]
+ rhs←node.args[1]
+ ◎←checkNode(t,lhs)
+ value←checkNode(t,rhs)
+ △◎.kind=="id"&&checkLocal(st.locals,◎.text)<0{
+  right←checkExpr(ctx,st,rhs,□,□,3,256)
+  △λright.error>0{→ right}
+  task←value.kind=="unary"&&value.text=="async"
+  introduced←checkIntroduce(right,◎.text,right.typ,lhs,◎.at,ctx.level,task,task)
+  △λintroduced.error>0{→ introduced}
+  → checkStamp(introduced,id,right.typ,introduced.bind,0)
+ }
+ left←checkExpr(ctx,st,lhs,□,□,1,256)
+ △λleft.error>0{→ left}
+ right←checkExpr(ctx,left,rhs,□,□,5,256)
+ △λright.error>0{→ right}
+ △ left.typ!=right.typ{→ checkError(st,node.at,"assignment type mismatch")}
+ checkStamp(right,id,left.typ,left.bind,0)
+}
+
+checkSimple(ctx CheckContext,st CheckState,id,tail β)CheckState
+ § checkStamped(●,id)
+{
+ node←checkNode(ctx.tree,id)
+ kind←node.kind
+ generator←ctx.kind=="gen"
+ testing←ctx.kind=="test"
+ specification←ctx.kind=="spec"
+ △ specification&&kind!="return"&&kind!="expr"{→ checkError(st,node.at,"spec body must be a single expression")}
+ △ kind=="assign"{→ checkAssignment(ctx,st,id)}
+ △ kind!="expr"&&kind!="return"&&kind!="assert"&&kind!="yield"{→ checkError(st,node.at,"unsupported statement")}
+ △ kind=="expr"&&tail&&¬generator&&¬testing{kind←"return"}
+ △ testing&&(kind=="return"||kind=="yield"){→ checkError(st,node.at,"test cannot return or yield")}
+ △ kind=="yield"&&¬generator{→ checkError(st,node.at,"yield outside generator")}
+ out←st
+ typ←""
+ △ generator&&kind=="return"{
+  △λnode.args!=0{→ checkError(st,node.at,"generator return cannot take a value")}
+ }▽{
+  △λnode.args!=1{→ checkError(st,node.at,"missing statement operand")}
+  out←checkExpr(ctx,st,node.args[0],specification,□,kind=="assert"?0:5,256)
+  △λout.error>0{→ out}
+  typ←out.typ
+  △ kind=="assert"&&typ!="b"{→ checkError(st,node.at,"assertion must be b")}
+  △ (kind=="yield"||kind=="return")&&typ!=ctx.output{→ checkError(st,node.at,"result type mismatch")}
+ }
+ △ (kind=="yield"||kind=="return")&&checkPending(out.locals,0){→ checkError(st,node.at,"unjoined task on exit")}
+ stamped←checkStamp(out,id,typ,-1,0)
+ stamped.stops←kind=="return"
+ stamped
+}
+
+checkLoopHead(ctx CheckContext,st CheckState,id)CheckState
+ § checkStamped(●,id)
+{
+ t←ctx.tree
+ node←checkNode(t,id)
+ loop←node.kind=="for"
+ △λnode.args!=3&&(loop||λnode.args!=4){→ checkError(st,node.at,"invalid loop")}
+ cond←checkExpr(ctx,st,node.args[0],□,□,loop?0:2,256)
+ △λcond.error>0{→ cond}
+ clauses←checkChild(t,node,1)
+ ranked←checkHasClause(t,clauses,"dec")
+ △ loop{
+  △ cond.typ!="b"||¬ranked{→ checkError(st,node.at,"condition loop needs b guard and dec")}
+  checked←checkClauses(ctx,cond,node.args[1],■)
+  // Slots below this index existed before the condition and its body.
+  → checkStamp(checked,id,"",-1,st.slots)
+ }
+ △ ranked{→ checkError(st,node.at,"finite iteration cannot have dec")}
+ source←checkChild(t,node,0)
+ generator←source.kind=="call"&&checkNode(t,cond.bind).kind=="gen"
+ elem←generator?cond.typ:checkElement(cond.typ)
+ △ elem==""{→ checkError(st,node.at,"expected an iterable value")}
+ cur←cond
+ △λnode.args==4{
+  cursor←checkChild(t,node,3)
+  △ generator||cursor.kind!="id"{→ checkError(st,node.at,"invalid loop index")}
+  cur←checkIntroduce(cond,cursor.text,"i",node.args[3],cursor.at,ctx.level,■,□)
+  △λcur.error>0{→ cur}
+ }
+ checked←checkClauses(ctx,cur,node.args[1],■)
+ △λchecked.error>0{→ checked}
+ checkIntroduce(checked,node.text,elem,id,node.at,ctx.level,■,□)
+}
+
+checkBlock(ctx CheckContext,st CheckState,id,outer β,depth)CheckState
+ † 0<=depth&&depth<=128
+ § checkStamped(●,id)
+ ▼ depth
+{
+ t←ctx.tree
+ node←checkNode(t,id)
+ △ depth==0||node.kind!="block"{→ checkError(st,node.at,"invalid block or nesting limit")}
+ △ ctx.kind=="spec"&&λnode.args!=1{→ checkError(st,node.at,"spec needs a single expression")}
+ cur←st
+ cur.stops←□
+ nested←ctx
+ nested.level←ctx.level+1
+ ტ ი,child ε node.args{
+  line←checkNode(t,child)
+  kind←line.kind
+  △ cur.stops{→ checkError(cur,line.at,"unreachable statement")}
+  △ ctx.kind=="spec"&&kind!="expr"&&kind!="return"{→ checkError(cur,line.at,"invalid spec body")}
+  △ kind=="if"{
+   △λline.args!=3{→ checkError(cur,line.at,"malformed if")}
+   cond←checkExpr(ctx,cur,line.args[0],□,□,0,256)
+   △λcond.error>0{→ cond}
+   △ cond.typ!="b"{→ checkError(cur,line.at,"if condition must be b")}
+   yes←checkBlock(nested,cond,line.args[1],□,depth-1)
+   △λyes.error>0{→ yes}
+   no←checkBlock(nested,yes,line.args[2],□,depth-1)
+   △λno.error>0{→ no}
+   cur←checkStamp(no,child,"",-1,0)
+   cur.stops←yes.stops&&no.stops
+  }▽△ kind=="for"||kind=="each"{
+   within←cur
+   within.inLoop←■
+   head←checkLoopHead(nested,within,child)
+   △λhead.error>0{→ head}
+   body←checkBlock(nested,head,checkArg(line,2),□,depth-1)
+   △λbody.error>0{→ body}
+   body.locals←cur.locals
+   body.inLoop←cur.inLoop
+   body.stops←□
+   cur←body
+  }▽{
+   cur←checkSimple(ctx,cur,child,outer&&ი+1==λnode.args)
+  }
+  △λcur.error>0{→ cur}
+ }
+ △ checkPending(cur.locals,λst.locals){→ checkError(cur,node.at,"every task must be joined in its block")}
+ cur.locals←st.locals
+ out←checkStamp(cur,id,"",-1,0)
+ out.stops←cur.stops
+ out
+}

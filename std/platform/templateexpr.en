@@ -1,0 +1,194 @@
+Ђ "std/platform/templatepath"
+Ђ "std/py/textformat"
+
+TplWord{text ß,quoted β}
+TplExpr{source TplPath,op ß,◎ TplPath,filters []ß,format ß,convert β}
+TplOp{kind ß,text ß,expr TplExpr,at,middle,end}
+TplFormat{ok β,specifier ß}
+
+☆ tplBlankExpr()TplExpr{TplExpr(tplPathError(),"",tplPathError(),║(ß),"",□)}
+☆ tplSimple(kind ß,text ß,at)TplOp{TplOp(kind,text,tplBlankExpr(),at,-1,-1)}
+☆ tplBadOp(why ß,at)TplOp{tplSimple("error",why,at)}
+☆ tplBlock(kind ß)β{kind=="if"||kind=="with"||kind=="range"}
+☆ tplFilter(name ß)β{
+ name=="upper"||name=="lower"||name=="title"||name=="trim"||name=="len"||name=="quote"||name=="urlquery"
+}
+☆ tplFormatBounded(f TextFormat)β{
+ f.ok&&textFormatState(f)&&f.width<=4096&&f.precision<=256&&
+ (f.kind==0||f.kind==115||f.kind==99||f.kind==102||f.kind==103||f.kind==37||textFormatRadix(f.kind)!=0)
+}
+
+○ tplFormatValid(format ß)β
+ §¬●||λformat<=64
+ §λformat>0||●
+{
+ △λformat==0{→■}
+ △λformat>64{→□}
+ tplFormatBounded(textParseFormat(format))
+}
+
+// Supported printf directives contain one conversion and no surrounding
+// bytes. Python-style format fields have a separate brace parser.
+○ tplPercent(token TplWord)TplFormat
+ §¬●.ok||λ●.specifier<=64&&token.quoted
+{
+ fail←TplFormat(□,"")
+ raw←token.text
+ n←λraw
+ △¬token.quoted||n<2||n>64||raw[0]!=37{→ fail}
+ △ raw=="%v"{→ TplFormat(■,"")}
+ kind←raw[n-1]
+ △ kind!=115&&kind!=102&&kind!=99&&textFormatRadix(kind)==0||kind==0||kind==110{→ fail}
+ f←raw[1:n]
+ △ raw[1]==45{f←"<"+raw[2:n]}
+ ▽△ kind==115{f←">"+f}
+ △¬tplFormatValid(f){→ fail}
+ TplFormat(■,f)
+}
+
+○ tplWords(body ß)[]TplWord
+ †λbody<=1024
+ §λ●<=32
+{
+ words←║(TplWord)
+ n←λbody
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n&&λwords<=32 ▼ n-ი{
+  c←body[ი]
+  △ jsonWhitespace(c){ი←ი+1}▽{
+   △λwords==32{→║(TplWord)}
+   △ c==124{
+    words←Ψwords TplWord("|",□)
+    ი←ი+1
+   }▽△ c==34{
+    q←jsonString(body,ი)
+    △¬q.ok||q.stop<n&&¬jsonWhitespace(body[q.stop])&&body[q.stop]!=124{→║(TplWord)}
+    words←Ψwords TplWord(q.text,■)
+    ი←q.stop
+   }▽{
+    start←ი
+    ი←ი+1
+    ტ ი<n&&¬jsonWhitespace(body[ი])&&body[ი]!=124 ¶ start<ი&&ი<=n ▼ n-ი{ი←ი+1}
+    words←Ψwords TplWord(body[start:ი],□)
+   }
+  }
+ }
+ words
+}
+
+○ tplArgument(token TplWord)TplPath
+ §λ●.keys<=32
+{
+ key←token.text
+ △ token.quoted{→ tplPathLiteral(tplNode("string",key,0,0.0))}
+ △ key=="true"||key=="false"{→ tplPathLiteral(tplNode("boolean","",key=="true"?1:0,0.0))}
+ △ key=="null"{→ tplPathLiteral(tplNode("null","",0,0.0))}
+ △λkey>0&&(key[0]==45||jsonDigit(key[0])){
+  △λkey>1024{→ tplPathError()}
+  num←tplReadJSON(key,1)
+  △¬num.ok{→ tplPathError()}
+  → tplPathLiteral(templateRoot(num))
+ }
+ tplPath(key)
+}
+
+○ tplControl(words []TplWord,kind ß,at)TplOp
+ † tplBlock(kind)
+ §●.kind=="error"||●.kind==kind&&●.expr.source.origin!=""
+{
+ n←λwords
+ op←"truth"
+ left←1
+ ◎←tplPathError()
+ △ n!=2{
+  △ kind!="if"||n<3||words[1].quoted{→ tplBadOp("expected one block argument",at)}
+  op←words[1].text
+  left←2
+  △ tplComparison(op)&&n==4{
+   ◎←tplArgument(words[3])
+   △◎.origin==""{→ tplBadOp("invalid comparison operand",at)}
+  }▽△ op!="not"||n!=3{→ tplBadOp("unsupported condition",at)}
+ }
+ source←tplArgument(words[left])
+ △ source.origin==""{→ tplBadOp("invalid block lookup",at)}
+ △ kind!="if"&&source.origin=="literal"{→ tplBadOp("expected data path",at)}
+ TplOp(kind,"",TplExpr(source,op,◎,║(ß),"",□),at,-1,-1)
+}
+
+○ tplPrint(words []TplWord,at)TplOp
+ † 1<=λwords&&λwords<=32
+ §●.kind=="error"||●.kind=="print"&&●.expr.source.origin!=""&&λ●.expr.filters<=8
+{
+ n←λwords
+ filters←║(ß)
+ specifier←""
+ first←words[0]
+ ი←0
+ formatted←□
+ △¬first.quoted&&tplFilter(first.text){
+  filters←Ψfilters first.text
+  ი←1
+ }▽△¬first.quoted&&first.text=="printf"{
+  △ n!=3{→ tplBadOp("expected printf, one format and one argument",at)}
+  f←tplPercent(words[1])
+  △¬f.ok{→ tplBadOp("unsupported printf conversion",at)}
+  specifier←f.specifier
+  formatted←■
+  ი←2
+ }
+ △ი>=n{→ tplBadOp("missing interpolation argument",at)}
+ path←tplArgument(words[ი])
+ △ path.origin==""{→ tplBadOp("invalid interpolation lookup",at)}
+ ი←ი+1
+ ტ ი<n ¶ 1<=ი&&ი<=n&&λfilters<=8 ▼ n-ი{
+  △ formatted||ი+1>=n||words[ი].text!="|"||words[ი].quoted||words[ი+1].quoted{
+   → tplBadOp("expected a filter pipeline",at)
+  }
+  name←words[ი+1].text
+  △ name=="printf"{
+   △ი+3!=n{→ tplBadOp("printf must end the pipeline",at)}
+   f←tplPercent(words[ი+2])
+   △¬f.ok{→ tplBadOp("unsupported printf conversion",at)}
+   specifier←f.specifier
+   formatted←■
+   ი←ი+3
+  }▽{
+   △¬tplFilter(name)||λfilters==8{→ tplBadOp("unknown filter or pipeline limit",at)}
+   filters←Ψfilters name
+   ი←ი+2
+  }
+ }
+ TplOp("print","",TplExpr(path,"",tplPathError(),filters,specifier,□),at,-1,-1)
+}
+
+○ tplCommand(body ß,at)TplOp
+ §●.kind=="error"||●.kind=="comment"||●.kind=="else"||●.kind=="end"||
+  ●.kind=="print"||tplBlock(●.kind)
+{
+ raw←ჭbody
+ △λraw>1024{→ tplBadOp("template action exceeds 1024 bytes",at)}
+ △λraw>=4&&აraw"/*"&&ჰraw"*/"{→ tplSimple("comment","",at)}
+ words←tplWords(raw)
+ △λwords==0{→ tplBadOp("empty or malformed template action",at)}
+ △¬words[0].quoted{
+  name←words[0].text
+  △ tplBlock(name){→ tplControl(words,name,at)}
+  △ name=="else"||name=="end"{
+   △λwords!=1{→ tplBadOp("unexpected block operands",at)}
+   → tplSimple(name,"",at)
+  }
+ }
+ tplPrint(words,at)
+}
+
+Ж templateExpressions{
+ ✔ tplCommand("if eq .state \"open\"",0).expr.op=="eq"
+ ✔ tplCommand("range .rows",0).kind=="range"
+ ✔ tplCommand(".name | trim | upper",0).kind=="print"
+ ✔ tplCommand("printf \"%04d\" .id",0).expr.format=="04d"
+ ✔ tplCommand(".n | printf \"%.2f\"",0).expr.format==".2f"
+ ტ bad ε ["", "host \"echo\"", ".method()", "call .f", ".x | raw", "if read .x", "range .x .y",
+             "printf \"%10000000d\" .x", "printf \"%s%s\" .x", "else extra", "end .x"]{
+  ✔ tplCommand(bad,0).kind=="error"
+ }
+}

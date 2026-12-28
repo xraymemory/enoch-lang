@@ -1,0 +1,4 @@
+Ђ"../../generic/shared/outcomes.en"
+☆ captureName(o Option::[ი],x){╗ o{Some::[ი](x)←>x
+None::[ი]←>x}}
+►()§ ●==0{0}

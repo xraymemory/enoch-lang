@@ -1,0 +1,146 @@
+Ђ "certbatchflow.en"
+Ђ "certmachine.en"
+
+// A temporary holding the first operand of an expression, or an already
+// evaluated argument, is a lexical binding too. An inlined helper may
+// suspend that expression at a loop head for arbitrarily many iterations.
+BatchEnv{tree Syntax,checks Checked,hints BatchCutHints,scope,▬}
+
+☆ cbHealthy(st CertState)β{
+ λst.path>0&&λst.names==λst.words&&λst.types==λst.words&&
+ λst.slots==λst.words&&λst.words<=256
+}
+☆ cbSlot(z CertState,k){cbInt(z.slots,k)}
+
+cbBind(st CertState,name ß,value ß,typ ß,slot)CertState
+ § certLive(●)
+{
+ △ st.error!=""{→ st}
+ △¬cbHealthy(st)||λst.words>=256||name==""||value==""{→ certFault(st,"invalid batch source binding")}
+ z←st
+ z.names←Ψst.names name
+ z.words←Ψst.words value
+ z.types←Ψst.types typ
+ z.slots←Ψst.slots slot
+ z
+}
+
+cbTrim(st CertState,n)CertState
+ § certLive(●)
+{
+ △ st.error!=""{→ st}
+ △¬cbHealthy(st)||n<0||n>λst.words{→ certFault(st,"invalid inline scope")}
+ z←st
+ z.names←st.names[0:n]
+ z.words←st.words[0:n]
+ z.types←st.types[0:n]
+ z.slots←st.slots[0:n]
+ z
+}
+
+cbName(st CertState,start,name ß)
+ §●== -1||0<=●&&●<λst.names&&st.names[●]==name
+{
+ △ start<0||start>=λst.names{→ -1}
+ ი←λst.names
+ ტ ი>start ¶ start<=ი&&ი<=λst.names ▼ი-start{
+  ი←ი-1
+  △ st.names[ი]==name{→ი}
+ }
+ -1
+}
+
+cbFirstSlot(slots []ი,end,r)
+ §●== -1||0<=●&&●<end&&●<λslots&&slots[●]==r
+{
+ ტ ი,x ε slots{△ x==r&&ი<end{→ი}}
+ -1
+}
+
+cbMismatch(z CertState,path ß,x ß,y ß)CertState
+ § certLive(●)
+{
+ △ z.error!=""{→ z}
+ △ x==""||y==""||path==""||z.path==""{→ certFault(z,"incomplete batch relation")}
+ △ x==y{→ z}
+ diff←vcAnd(path,vcTwo("distinct",x,y))
+ out←certDef(z,certUnion(z.challenge,diff),■)
+ △ out.error!=""{→ out}
+ out.challenge←out.value
+ out
+}
+
+// Sharing a proposed physical register at a cut is sound only after
+// proving equality of the lexical values on both incoming edges. Check
+// immutable-envelope and count bindings against the original input too.
+cbAliases(st CertState,h BatchCutHints,k,slots []ი,words []ß,path ß)CertState
+ † certLive(st)
+ § certLive(●)
+{
+ z←st
+ ტ ი,r ε slots ¶ certLive(z){
+  fixed←cbPersistent(r,h)
+  △ fixed!=""{z←cbMismatch(z,path,checkData(words,ი),fixed)}
+  ▽△ cbLiveAt(h,k,r){
+   a←cbFirstSlot(slots,ი,r)
+   △ a>=0{z←cbMismatch(z,path,checkData(words,ი),checkData(words,a))}
+  }
+  △ z.error!=""{→ z}
+ }
+ z
+}
+
+cbCutStart(st CertState,h BatchCutHints)CertState
+ § certLive(●)
+{
+ △ st.error!=""{→ st}
+ k←λst.cuts
+ △¬cbHealthy(st)||k>=λh.heads||k>=λh.live{→ certFault(st,"missing batch loop")}
+ fresh←certHavoc(st,λst.words)
+ △ fresh.error!=""{→ fresh}
+ values←║(ß)
+ ტ ი,r ε st.slots ¶λvalues==ი{
+  w←checkData(fresh.words,ი)
+  fixed←cbPersistent(r,h)
+  a←cbFirstSlot(st.slots,ი,r)
+  △ fixed!=""{w←fixed}
+  ▽△ a>=0&&cbLiveAt(h,k,r){w←checkData(values,a)}
+  values←Ψvalues w
+ }
+ fresh.words←values
+ fresh.cuts←Ψst.cuts CertCut(h.heads[k],st.slots,st.words,║(ß),values,st.path,"")
+ z←certPath(fresh,certPhase(h.heads[k]))
+ cbAliases(z,h,k,st.slots,st.words,st.path)
+}
+
+cbCutFinish(condition CertState,body CertState,h BatchCutHints,k)CertState
+ § certLive(●)
+{
+ △ condition.error!=""{→ condition}
+ △ body.error!=""{→ body}
+ △ k<0||k>=λbody.cuts||¬cbHealthy(body)||condition.value==""{
+  → certFault(body,"missing batch loop latch")
+ }
+ cut←body.cuts[k]
+ △λbody.words<λcut.slots{→ certFault(body,"lost batch variables")}
+ cut.updated←body.words
+ cut.repeatPath←body.path
+ joined←condition
+ joined.lines←body.lines
+ joined.challenge←body.challenge
+ joined.cuts←Δbody.cuts k cut
+ z←certPath(joined,vcAnd(condition.path,certZero(condition.value)))
+ cbAliases(z,h,k,cut.slots,body.words,body.path)
+}
+
+// Read a direct variable without treating a caller's equally named local
+// as visible in an inlined function. Other operands get private temporaries.
+cbHint(f BatchEnv,z CertState,node Node,tmp)
+ §●>= -1&&●<=27
+{
+ △ node.kind=="id"{
+  n←cbSlot(z,cbName(z,f.scope,node.text))
+  △ 0<=n&&n<=27{→ n}
+ }
+ cbRegister(tmp)
+}

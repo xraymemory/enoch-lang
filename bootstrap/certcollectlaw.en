@@ -1,0 +1,107 @@
+Ђ "certseqlaw.en"
+
+// Logical square/cube and the two possible multiplication orders in the
+// target, with an arbitrary incoming signed word (including wraparound).
+☆ cdTransform(mode,x){mode==3?²(x):mode==4?³(x):x}
+○ cdPower(mode,x,range β)
+ † 1<=mode&&mode<=4
+ § ●==cdTransform(mode,x)
+{
+ △ mode<3{→ x}
+ y←x×x
+ △ mode==3{→ y}
+ range?y×x:x×y
+}
+
+// Chained intrinsic maps can run as a single pass without materializing
+// earlier vectors. Both accumulators denote the value at the same index.
+CDComposition{source,actual}
+○ cdPowers(stages []ი,x)CDComposition
+ † ∀(j,0,λ(stages),stages[j]==3||stages[j]==4)
+ § ●.source==●.actual
+ § λ(stages)>0||●.actual==x
+{
+ source←x
+ machine←x
+ ტ j,kind ε stages ¶ source==machine ¶ j!=0||source==x{
+  source←cdTransform(kind,source)
+  q←machine×machine
+  machine←kind==3?q:machine×q
+ }
+ CDComposition(source,machine)
+}
+
+CDState{input,output,left}
+CDWrite{state CDState,slot,value}
+☆ cdPosition(x CSInput,ი){x.kind==2?8×ი:ი}
+☆ cdRelation(x CSInput,mode,ი,state CDState)β{
+ 0<=ი&&ი<=csSize(x)&&state.left==csSize(x)-ი&&state.output==ი×8&&
+ state.input==cdPosition(x,mode==2?state.left:ი)
+}
+☆ cdElement(x CSInput,mode,ი){
+ cdTransform(mode,csValue(x,mode==2?csSize(x)-1-ი:ი))
+}
+
+// Increasing output addresses are independent of the input direction.
+○ cdAdvance(x CSInput,mode,ი,state CDState)CDWrite
+ † csValid(x)&&1<=mode&&mode<=4&&cdRelation(x,mode,ი,state)&&state.left>0
+ § cdRelation(x,mode,ი+1,●.state)&&●.state.left<state.left
+ § ●.slot==8×ი&&●.slot+8<=8×csSize(x)
+ § ●.value==cdElement(x,mode,ი)
+{
+ source←state.input
+ △ mode==2{source←source-csStride(x)}
+ j←mode==2?csSize(x)-1-ი:ი
+ ✔ 0<=j&&j<csSize(x)&&source==cdPosition(x,j)
+ value←cdPower(mode,csRead(x,j,source),x.kind==0)
+ △ mode!=2{source←source+csStride(x)}
+ CDWrite(CDState(source,state.output+8,state.left-1),state.output,value)
+}
+
+// The arbitrary observation index can also equal n, to cover empty output.
+// No earlier element can be overwritten and no uninitialized word is read.
+CDCompleted{writes,end,observed}
+○ cdWalk(x CSInput,mode,observe)CDCompleted
+ † csValid(x)&&1<=mode&&mode<=4&&0<=observe&&observe<=csSize(x)
+ § ●.writes==csSize(x)&&●.end==8×csSize(x)
+ § observe==csSize(x)||●.observed==cdElement(x,mode,observe)
+{
+ n←csSize(x)
+ state←CDState(mode==2?cdPosition(x,n):0,0,n)
+ k←0
+ seen←0
+ ტ state.left>0
+  ¶ cdRelation(x,mode,k,state)
+  ¶ k<=observe||seen==cdElement(x,mode,observe)
+  ▼ state.left{
+  △ k==observe{
+   write←cdAdvance(x,mode,observe,state)
+   ✔ write.slot==8×observe
+   seen←write.value
+   state←write.state
+  }▽{
+   write←cdAdvance(x,mode,k,state)
+   ✔ write.slot!=8×observe
+   state←write.state
+  }
+  k←k+1
+ }
+ CDCompleted(k,state.output,seen)
+}
+
+// The owner occupies two words after the three-word descriptor.
+○ cdExtent(n)
+ † 0<=n&&n<=2147483647
+ § ●==8×(5+n)&&40<=●&&●<=17179869216
+ § (●<=4294967296)==(n<=536870907)
+{40+8×n}
+
+Ж cdWalkEdges{
+ raw←CSInput(1,0,"\x00ab\xff",║(ი))
+ ✔ cdWalk(raw,2,0).observed==255&&cdWalk(raw,2,3).observed==0
+ range←CSInput(0,7,"",║(ი))
+ ✔ cdWalk(range,1,6).observed==6&&cdWalk(range,2,1).observed==5
+ ✔ cdWalk(range,3,5).observed==25&&cdWalk(range,4,6).observed==216
+ ✔ cdPowers(Ψ(Ψ(║(ი),4),3),2).actual==64
+ ✔ cdExtent(0)==40&&cdExtent(536870907)==4294967296
+}

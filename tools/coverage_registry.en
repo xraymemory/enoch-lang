@@ -1,0 +1,126 @@
+Ђ "coverage_map.en"
+
+// A run is one transaction. Store every channel and both unions in one file.
+// Comparisons use exact AST slots, even for multiple sites with equal source
+// offsets. A newly covered site can never compensate for a lost one.
+GateRow{kind ß,path ß,origin ß}
+GateData{error ß,masks []ß}
+
+☆ gateMagic()ß{"enoch-coverage-gate-v1\n"}
+☆ gateBad(why ß)GateData{GateData(why==""?"invalid coverage gate":why,║(ß))}
+☆ gateKind(k)ß{
+ k==0?"closed":k==1?"extended":k==2?"closed + extended":k==3?"world":k==4?"native":"combined"
+}
+☆ gateByte(mask ß,k)β{0<=k&&k<λ(mask)&&mask[k]==1}
+☆ gateFile(value ß)β{
+ λ(value)>0&&λ(value)<=4000&&φ(value,"\x00")<0&&φ(value,"\r")<0&&φ(value,"\n")<0&&φ(value,"\t")<0
+}
+☆ gateEquals(r Θ,ß ß)β{r.ok&&r.data==ß&&r.error==""}
+
+gateFail(why ß) § ●==1{★(why);1}
+
+gateRows(text ß)[]GateRow
+ § λ(●)<=1024
+{
+ bad←║(GateRow)
+ △ λ(text)==0||λ(text)>8388608||¬ჰ(text,"\n"){→ bad}
+ rows←bad
+ start←0
+ ტ ი,ch ε text ¶ 0<=start&&start<=ი&&λ(rows)<=1024{
+  △ ch==10{
+   △ λ(rows)>=1024{→ bad}
+   row←text[start:ი]
+   a←φ(row,"\t")
+   △ a<=0{→ bad}
+   tail←row[a+1:λ(row)]
+   β←φ(tail,"\t")
+   △ β<=0{→ bad}
+   kind←row[0:a]
+   path←tail[0:β]
+   who←tail[β+1:λ(tail)]
+   △ ¬covChannel(kind)||¬gateFile(path)||¬gateFile(who){→ bad}
+   normalized←moduleClean(path)
+   △ normalized==""||Э(j,0,λ(rows),rows[j].path==normalized){→ bad}
+   rows←Ψ(rows,GateRow(kind,normalized,who))
+   start←ი+1
+  }
+ }
+ rows
+}
+
+gateLine(d CovDomain,table []ი,kind ß)ß
+ † λ(kind)<=64
+ § λ(●)<=65602
+{
+ verdict←coverageTally(d.sites,table)
+ text←verdict.ok?verdict.data:verdict.error
+ △ ¬ა(text,"coverage: functions ")||λ(text)>65536{→ ""}
+ end←φ(text,"\n")
+ kind+" "+(end<0?text:text[0:end])
+}
+
+// Recompute the published reports from the exact manifest. This rules
+// out mixing a fresh summary with stale or incomplete raw maps.
+gateRead(d CovDomain,source ß,dir ß)GateData
+ † gateFile(dir)&&λ(d.treeID)==32
+ § ●.error!=""||λ(●.masks)==6
+{
+ n←λ(d.legal)
+ input←რ(dir+"/manifest.tsv")
+ △ ¬input.ok{→ gateBad(input.error)}
+ rows←gateRows(input.data)
+ △ λ(rows)==0||rows[0].kind!="closed"||rows[0].path!=moduleClean(dir+"/base.hits")||
+  moduleClean(rows[0].origin)!=source{→ gateBad("missing or mismatched manifest")}
+ △ n==0||n>3000000||n×λ(rows)>268435456{→ gateBad("invalid map footprint")}
+ allKeys←║(ი)
+ totals←║(ß)
+ masks←║(ß)
+ ტ k ε ↑(6) ¶ λ(masks)<=6&&λ(totals)<=λ(masks)&&λ(allKeys)<=4000000{
+  △ k!=λ(masks)||k<0||k>=6{→ gateBad("invalid channel order")}
+  kind←gateKind(k)
+  keys←║(ი)
+  available←■
+  △ k==2||k==5{
+   available←k==5||λ(masks[1])>0
+   keys←allKeys
+  }▽{
+   paths←║(ß)
+   ტ j,row ε rows ¶ λ(paths)<=j{△ row.kind==kind{paths←Ψ(paths,row.path)}}
+   △ ¬covChannel(kind){→ gateBad("invalid map type")}
+   seen←covCollect(d,paths,kind)
+   △ seen.error!=""{→ gateBad(seen.error)}
+   keys←seen.keys
+   available←λ(paths)>0
+   ტ key ε keys ¶ λ(allKeys)<=4000000{
+    △ λ(allKeys)>=4000000{→ gateBad("too many recorded hits")}
+    allKeys←Ψ(allKeys,key)
+   }
+  }
+  raw←""
+  △ available{
+   table←წ(n,keys,keys,-1)
+   △ λ(kind)>64{→ gateBad("invalid channel label")}
+   line←gateLine(d,table,kind)
+   △ line==""{→ gateBad("cannot reconstruct report")}
+   totals←Ψ(totals,line)
+   △ k==0||k==5{
+    expected←covGaps(d.sites,table)
+    suffix←k==0?"/closed.tsv":"/combined.tsv"
+    △ ¬expected.ok||¬gateEquals(რ(dir+suffix),expected.data){
+     → gateBad("stale or incomplete "+kind+" gap file")
+    }
+   }
+   ones←ძ(λ(keys),║(ი),║(ß),"\x01")
+   raw←ჯ(ძ(n,keys,ones,"\x00"),"")
+   △ λ(raw)!=n{→ gateBad("incomplete coverage mask")}
+  }
+  masks←Ψ(masks,raw)
+ }
+ △ λ(masks)!=6{→ gateBad("missing coverage channel")}
+ lines←ჯ(totals,"\n")
+ △ λ(lines)==0||λ(lines)>1048576||¬gateEquals(რ(dir+"/summary.txt"),lines+"\n"){
+  → gateBad("coverage summary disagrees with maps")
+ }
+ △ ¬gateEquals(რ(dir+"/manifest.tsv"),input.data){→ gateBad("manifest changed during comparison")}
+ GateData("",masks)
+}

@@ -1,0 +1,69 @@
+Ђ "std/platform/edscalar"
+Ђ "std/platform/hmac"
+Ђ "std/result"
+
+// PureEd25519 (RFC 8032 sections 5.1.5–5.1.7). These routines have no OS
+// or provider dependency. The implementation is experimental. Its contracts
+// do not establish side-channel resistance or a cryptographic theorem.
+○ edPrune(block ß)ß
+ † λ(block)==64
+ § λ(●)==32
+{
+ ბ(block[0]&248)+block[1:31]+ბ((block[31]&63)|64)
+}
+
+○ signingPublic(seed ß)Θ
+ § validOutcome(●)
+ § ●.ok==(λ(seed)==32)&&(¬●.ok||λ(●.data)==32)
+{
+ △ λ(seed)!=32{→ failure("expected a 32-byte Ed25519 seed")}
+ scalar←edPrune(sha512(seed))
+ success(edEncodePoint(edScalarPoint(edGenerator(),scalar)))
+}
+
+○ edSignBytes(seed ß,data ß)ß
+ † λ(seed)==32&&λ(data)<=33554432
+ § λ(●)==64
+{
+ expanded←sha512(seed)
+ secret←edPrune(expanded)
+ ▬←edGenerator()
+ publicKey←edEncodePoint(edScalarPoint(▬,secret))
+ r←edReduce(sha512(expanded[32:64]+data))
+ encoded←edEncodePoint(edScalarPoint(▬,r))
+ k←edReduce(sha512(encoded+publicKey+data))
+ encoded+edMulAdd(r,k,secret)
+}
+
+○ sign(seed ß,data ß)Θ
+ § validOutcome(●)
+ § ●.ok==(λ(seed)==32&&λ(data)<=33554432)
+ § ¬●.ok||λ(●.data)==64
+{
+ △ λ(seed)!=32||λ(data)>33554432{→ failure("invalid Ed25519 seed or message length")}
+ success(edSignBytes(seed,data))
+}
+
+// Strict verification checks a nonidentity public key in the prime-order
+// subgroup, a canonical scalar, and the exact encoded group equation.
+○ verifySignature(publicKey ß,data ß,signature ß)β
+ § ¬●||λ(publicKey)==32&&λ(data)<=33554432&&λ(signature)==64&&publicKey!=edOne()
+{
+ △ λ(publicKey)!=32||λ(signature)!=64||λ(data)>33554432||publicKey==edOne(){→ □}
+ encoded←signature[0:32]
+ scalar←signature[32:64]
+ △ ¬edScalarValid(scalar){→ □}
+ point←edDecodePoint(publicKey)
+ △ λ(point)!=128||edEncodePoint(edScalarPoint(point,edOrder()))!=edOne(){→ □}
+ k←edReduce(sha512(encoded+publicKey+data))
+ negative←edAffine(edMinus(edZero(),point[0:32]),point[32:64])
+ check←edPointSum(edScalarPoint(edGenerator(),scalar),edScalarPoint(negative,k))
+ secureEqual(edEncodePoint(check),encoded)
+}
+
+Ж signatureShape{
+ ✔ ¬sign("short","").ok&&¬signingPublic("").ok
+ ✔ ¬verifySignature(edOne(),"",edZero()+edZero())&&¬verifySignature("bad","","")
+ ✔ ¬verifySignature(edBaseY(),"",edBaseY()+edOrder())
+ ✔ λ(edPrune(edZero()+edZero()))==32&&edPrune(edZero()+edZero())[31]==64
+}

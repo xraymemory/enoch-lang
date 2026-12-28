@@ -1,0 +1,221 @@
+Ђ "certbatchlaws.en"
+Ђ "certbatchschedule.en"
+Ђ "certbatchmachine.en"
+
+BatchRefs{ids []ი,error ß}
+BatchProof{lines []ß,flags []ß,error ß}
+
+☆ cbError(ß ß)BatchProof{BatchProof(║(ß),║(ß),ß)}
+☆ cbRefError(ß ß)BatchRefs{BatchRefs(║(ი),ß)}
+☆ cbDirect(x Instruction,d,name)β{x.op==7&&x.a==d&&x.imm==name}
+☆ cbJump(x Instruction,op,r)β{x.op==op&&x.a==r}
+☆ cbPrivate(label,n)β{
+ 1000024<=label&&label<1000024+32×n&&(label-1000024)%32==0
+}
+
+// Internal batch labels cannot be entry points for other direct edges.
+// Kernel addresses can only be loaded at a verified dispatch pair. The
+// instruction before every private leaf is a return or an unconditional
+// transfer, so ordinary fall-through cannot introduce an invalid descriptor.
+cbPrivateFlow(ops []Instruction,labels []AsmSymbol,index []ი,n)β
+ † 0<=n&&n<=2147483647
+ § ¬●||λ(ops)>0
+{
+ △ λ(ops)==0{→ □}
+ active← -1
+ last← -1
+ ტ j,x ε ops ¶ -1<=last&&last<λ(ops){
+  △ x.op==0&&cbPrivate(x.imm,n){
+   before←cbAt(ops,j-1)
+   △ j<=last||before.op!=3&&before.op!=34{→ □}
+   ref←(x.imm-1000024)/32
+   active←1000000000000+16384×ref
+   finish←certPosition(labels,index,active+1)
+   △ finish<j||finish>=λ(ops)-2{→ □}
+   last←finish+2
+  }
+  △ certRef(x.op)&&cbPrivate(x.imm,n){
+   after←cbAt(ops,j+1)
+   △ x.op!=7||x.a!=6||after.op!=37||after.imm!=6{→ □}
+  }
+  △ (x.op==0||certRef(x.op))&&1000000000000<=x.imm&&x.imm<1000000000000+16384×n{
+   △ j>last||x.imm<active||x.imm>=active+16384||x.op==7||x.op==37{→ □}
+  }
+ }
+ last>=0
+}
+
+// Check the actorLane call site that materializes the private descriptor.
+// Shared words 64 and 72 are the queue interval, 40 is the bank delta,
+// actor cells start at 8320, and [lane*n/p,(lane+1)*n/p) is the ownership.
+cbCarrier(ops []Instruction,k)β
+ § ¬●||0<=k&&k+25<λ(ops)
+{
+ △ k<0||k>=λ(ops)-25{→ □}
+ △ ¬cbLabel(cbAt(ops,k),5)||¬cbOp(cbAt(ops,k+1),1,0,0,0,128)||
+  ¬cbOp(cbAt(ops,k+2),8,6,0,0,56)||¬cbJump(cbAt(ops,k+3),35,6)||
+  ¬cbLabel(cbAt(ops,k+25),cbAt(ops,k+3).imm){→ □}
+ // An absent batch callback must take the ordinary worker branch.
+ △ ¬cbOp(cbAt(ops,k+4),8,2,0,0,64)||¬cbOp(cbAt(ops,k+5),12,2,9,0,0)||
+  ¬cbOp(cbAt(ops,k+6),8,2,0,0,72)||¬cbOp(cbAt(ops,k+7),12,2,9,0,8)||
+  ¬cbOp(cbAt(ops,k+8),8,2,0,0,40)||¬cbOp(cbAt(ops,k+9),12,2,9,0,16){→ □}
+ △ ¬cbOp(cbAt(ops,k+10),4,7,0,0,8320)||¬cbOp(cbAt(ops,k+11),16,2,0,7,0)||
+  ¬cbOp(cbAt(ops,k+12),12,2,9,0,24)||¬cbOp(cbAt(ops,k+13),8,2,0,0,0)||
+  ¬cbOp(cbAt(ops,k+14),12,2,9,0,32)||¬cbOp(cbAt(ops,k+15),8,3,0,0,32){→ □}
+ △ ¬cbOp(cbAt(ops,k+16),18,1,1,2,0)||¬cbOp(cbAt(ops,k+17),19,4,1,3,0)||
+  ¬cbOp(cbAt(ops,k+18),12,4,9,0,40)||¬cbOp(cbAt(ops,k+19),16,1,1,2,0)||
+  ¬cbOp(cbAt(ops,k+20),19,4,1,3,0)||¬cbOp(cbAt(ops,k+21),12,4,9,0,48){→ □}
+ cbOp(cbAt(ops,k+22),5,0,9,0,0)&&cbOp(cbAt(ops,k+23),38,6,0,0,0)&&cbAt(ops,k+24).op==34
+}
+
+// Reconstruct source call order independently of the generated worker map.
+cbSourceRefs(t Syntax,c Checked,id,initial []ი,depth)BatchRefs
+ † 0<=depth&&depth<=1024
+ § ●.error!=""||λ(●.ids)>=λ(initial)
+ ▼ depth
+{
+ △ depth==0||id<0||id>=λ(t.nodes){→ cbRefError("invalid actor call traversal")}
+ n←t.nodes[id]
+ ids←initial
+ ტ arg ε n.args ¶ λ(ids)>=λ(initial){
+  next←cbSourceRefs(t,c,გ,ids,depth-1)
+  △ next.error!=""{→ next}
+  ids←next.ids
+ }
+ △ n.kind=="call"&&n.text=="actors"{
+  handler←checkArg(n,5)
+  ref←checkGlobal(t,checkNode(t,handler).text)
+  △ ref<0||ref!=cbInt(c.bindings,handler)||λ(ids)>=2147483647{
+   → cbRefError("incorrect actor callback binding")
+  }
+  ids←Ψ(ids,ref)
+ }
+ BatchRefs(ids,"")
+}
+
+cbReferences(t Syntax,c Checked)BatchRefs
+ § ●.error!=""||λ(●.ids)==0||λ(t.nodes)>0
+{
+ ids←║(ი)
+ △ ¬Э(k,0,λ(t.nodes),t.nodes[k].kind=="call"&&t.nodes[k].text=="actors"&&checkData(c.types,k)=="ActorReport"){
+  → BatchRefs(ids,"")
+ }
+ △ ¬checkActorABI(t){→ cbRefError("invalid actor ABI")}
+ ტ ref ε checkNode(t,t.root).args{
+  n←checkNode(t,ref)
+  △ n.kind=="fn"||n.kind=="gen"||n.kind=="spec"{
+   next←cbSourceRefs(t,c,checkArg(n,3),ids,1024)
+   △ next.error!=""{→ next}
+   ids←next.ids
+  }
+ }
+ BatchRefs(ids,"")
+}
+
+cbDispatch(ops []Instruction,labels []AsmSymbol,index []ი,refs []ი,arm β,traced β)BatchRefs
+ § λ(●.ids)<=λ(refs)
+{
+ selected←║(ი)
+ cursor←0
+ ტ ი,x ε ops ¶ 0<=cursor&&cursor<=λ(refs)&&λ(selected)<=cursor{
+  △ x.op==37&&x.imm==6{
+   △ cursor>=λ(refs){→ cbRefError("extra actors dispatch")}
+   ref←refs[cursor]
+   label←certLabelFor(ref)
+   ordinary←cbAt(ops,ი-(arm?2:1))
+   △ ¬cbDirect(ordinary,5,label){→ cbRefError("wrong ordinary actor target")}
+   private←certPosition(labels,index,label+24)
+   △ private>=0{
+    △ ¬arm||¬cbDirect(cbAt(ops,ი-1),6,label+24){→ cbRefError("batch target substitution")}
+    △ ¬Э(j,0,λ(selected),selected[j]==ref){selected←Ψ(selected,ref)}
+   }▽ △ (arm)&&¬cbOp(cbAt(ops,ი-1),4,6,0,0,0){
+    → cbRefError("nonzero fallback actor target")
+   }
+   cursor←cursor+1
+  }
+ }
+ △ cursor!=λ(refs){→ cbRefError("missing actors dispatch")}
+ △ arm&&λ(refs)>0&&¬cbCarrier(ops,certPosition(labels,index,5)){
+  → cbRefError("bad actor lane descriptor builder")
+ }
+ BatchRefs(selected,"")
+}
+
+☆ cbPrelude()ß{
+ "(declare-const batch_me W)\n(declare-const batch_count W)\n(declare-const batch_state W)\n"+
+ "(declare-const batch_from W)\n(declare-const batch_tag W)\n(declare-const batch_value W)"
+}
+
+cbReferenced(t Syntax,c Checked,ref)β
+ § ¬●||λ(t.nodes)>0
+{
+ ტ ი,x ε t.nodes{
+  △ x.kind=="call"&&x.text=="actors"&&checkData(c.types,ი)=="ActorReport"{
+   arg←checkArg(x,5)
+   △ cbInt(c.bindings,arg)==ref&&checkGlobal(t,checkNode(t,arg).text)==ref{→ ■}
+  }
+ }
+ □
+}
+
+// Check dispatch before simulating callers so a substituted pointer or
+// scheduler cannot hide behind an opaque external invocation.
+cbResolve(arch ß,t Syntax,c Checked,ops []Instruction,labels []AsmSymbol,index []ი,trace β)BatchRefs
+ § ●.error==""||λ(●.ids)==0
+{
+ source←cbReferences(t,c)
+ △ source.error!=""{→ cbRefError(source.error)}
+ chosen←cbDispatch(ops,labels,index,source.ids,arch!="linux-amd64",trace)
+ △ chosen.error!=""{→ cbRefError(chosen.error)}
+ △ arch!="linux-amd64"&&λ(source.ids)>0&&¬cbSchedule(ops,labels,index,arch=="darwin-arm64"){
+  → cbRefError("bad actor scheduler layout, selection or bank transfer")
+ }
+ // A call in a source test can cause a private body to be emitted even
+ // though no compiled declaration calls it. Prove it too. Reject all
+ // private entry points without a corresponding checked source callback.
+ selected←chosen.ids
+ ტ row ε labels{
+  △ cbPrivate(row.name,λ(t.nodes)){
+   ref←(row.name-1000024)/32
+   △ ¬Э(k,0,λ(selected),selected[k]==ref){
+    △ trace||arch=="linux-amd64"||λ(selected)>=100000||
+     ¬cbReferenced(t,c,ref){
+     → cbRefError("orphan actor specialization")
+    }
+    selected←Ψ(selected,ref)
+   }
+  }
+ }
+ △ λ(selected)==0{→ BatchRefs(selected,"")}
+ △ ¬cbPrivateFlow(ops,labels,index,λ(t.nodes)){→ cbRefError("invalid private actor entry")}
+ BatchRefs(selected,"")
+}
+
+cbProve(arch ß,t Syntax,c Checked,ops []Instruction,labels []AsmSymbol,index []ი,
+ trace β,input []ß,prior []ß)BatchProof
+ § ●.error!=""||λ(●.flags)>=λ(prior)
+{
+ chosen←cbResolve(arch,t,c,ops,labels,index,trace)
+ △ chosen.error!=""{→ cbError(chosen.error)}
+ cbKernelProof(t,c,ops,labels,index,chosen.ids,input,prior)
+}
+
+cbKernelProof(t Syntax,c Checked,ops []Instruction,labels []AsmSymbol,index []ი,
+ selected []ი,input []ß,prior []ß)BatchProof
+ § ●.error!=""||λ(●.flags)>=λ(prior)
+{
+ △ λ(selected)==0{→ BatchProof(input,prior,"")}
+ △ λ(input)>=1000000||λ(prior)+λ(selected)>=100000{→ cbError("batch proof limit")}
+ lines←Ψ(Ψ(input,cbPrelude()),cbBankReplay())
+ flags←Ψ(prior,"q_bad")
+ ტ ი,ref ε selected ¶ λ(flags)==λ(prior)+ი+1{
+  start←certPosition(labels,index,certLabelFor(ref)+24)
+  △ start<0||λ(lines)>=1000000{→ cbError("missing specialized actor")}
+  lines←Ψ(lines,"; checked ARM batch for declaration "+ς(ref)+" at instruction "+ς(start))
+  query←cbInstance(t,c,ops,labels,index,ref,start,lines)
+  △ query.error!=""{→ cbError(checkProblem(t,ref,query.error))}
+  lines←query.lines
+  flags←Ψ(flags,query.value)
+ }
+ BatchProof(lines,flags,"")
+}

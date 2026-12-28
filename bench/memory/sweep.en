@@ -1,0 +1,88 @@
+Ђ "std/py/statisticsorder"
+
+// Collect child accounting from the Enoch kernel. Reject a mismatched
+// checksum, truncated row or unexpected test size before using the numbers.
+RegionSample{ok β,us,peak,heap,blocks,spare}
+☆ noRegion()RegionSample{RegionSample(□,0,0,0,0,0)}
+☆ regionResult(x RegionSample)β{
+ ¬x.ok||x.us>=0&&x.peak>=0&&x.heap>=0&&x.heap%4096==0&&x.blocks>=0&&x.spare>=0&&x.spare%4096==0
+}
+
+regionFields(line ß)[]ß § λ(●)==0||λ(●)==9{
+ △ λ(line)>512{→ ║(ß)}
+ start←0
+ parts←║(ß)
+ ტ ი,c ε line ¶ 0<=start&&start<=ი&&λ(parts)<=9{
+  △ c==9||c==10{
+   △ λ(parts)==9||ი<=start||c==10&&ი+1!=λ(line){→ ║(ß)}
+   parts←Ψ(parts,line[start:ი])
+   start←ი+1
+  }
+ }
+ λ(parts)==9&&start==λ(line)&&ჰ(line,"\n")?parts:║(ß)
+}
+
+regionSample(path ß,size)RegionSample
+ § regionResult(●)
+{
+ args←Ψ(Ψ(Ψ(║(ß),"128"),ς(size)),"128")
+ run←ც(path,args)
+ △ ¬run.ok{→ noRegion()}
+ fields←regionFields(run.data)
+ △ λ(fields)!=9||fields[0]!="128"||fields[1]!=ς(size)||fields[2]!="128"||fields[3]!="7912028698351728576"{
+  → noRegion()
+ }
+ v←RegionSample(■,№(fields[4],-1),№(fields[5],-1),№(fields[6],-1),№(fields[7],-1),№(fields[8],-1))
+ regionResult(v)?v:noRegion()
+}
+
+regionLine(kind ß,sample,size,path ß,item RegionSample) § ●==0{
+ △ λ(path)>4096||λ(kind)>32{→ 0}
+ ★(kind+"\t"+ς(sample)+"\t"+ς(size)+"\t"+path+"\t"+ς(item.us)+"\t"+
+  ς(item.peak)+"\t"+ς(item.heap)+"\t"+ς(item.blocks)+"\t"+ς(item.spare))
+}
+
+regionSweep(path ß,size,check β)β
+ § ¬●||λ(path)>0
+{
+ △ λ(path)==0{→ □}
+ us←║(ი)
+ peaks←║(ი)
+ heap←║(ი)
+ blocks←║(ი)
+ spare←║(ი)
+ count←check?1:7
+ ი←0
+ ტ ი<count ¶ 0<=ი&&ი<=count&&λ(us)==ი&&λ(peaks)==ი&&λ(heap)==ი&&λ(blocks)==ი&&λ(spare)==ი ▼ count-ი{
+  r←regionSample(path,size)
+  △ ¬r.ok||check&&(r.heap>1048576||r.blocks>32||r.spare>65536){→ □}
+  regionLine("sample",ი+1,size,path,r)
+  us←Ψ(us,r.us)
+  peaks←Ψ(peaks,r.peak)
+  heap←Ψ(heap,r.heap)
+  blocks←Ψ(blocks,r.blocks)
+  spare←Ψ(spare,r.spare)
+  ი←ი+1
+ }
+ r←RegionSample(■,statMedianLow(us),statMedianLow(peaks),statMedianLow(heap),statMedianLow(blocks),statMedianLow(spare))
+ regionLine("median",count,size,path,r)
+ ■
+}
+
+►() § ●==0||●==1{
+ paths←ჟ()
+ △ λ(paths)<1{→ 1}
+ check←paths[0]=="--check"
+ △ check&&λ(paths)!=2{→ 1}
+ ★("kind\tsamples\ttemporary_bytes\tprogram\tmicroseconds\tpeak_resident_bytes\tactive_heap_bytes\tactive_blocks\tspare_bytes")
+ ტ size ε [256,8192,16384,32767,32768,32769,65535,65536,65537,97600,131071,131072,2097152]{
+  ტ path ε paths{
+   △ path!="--check"&&¬regionSweep(path,size,check){★(size);→ 1}
+  }
+ }
+ 0
+}
+Ж regionProtocol{
+ ✔ λ(regionFields("128\t2\t1\t4\t9\t12\t13\t3\t0\n"))==9
+ ✔ λ(regionFields("1\t2\n"))==0&&λ(regionFields("1\t2\t3\t4\t5\t6\t7\t8\t9\t10\n"))==0
+}

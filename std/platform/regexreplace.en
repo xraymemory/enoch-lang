@@ -1,0 +1,179 @@
+Ђ "std/result"
+Ђ "std/platform/regexvm"
+
+// Pack two nonnegative 31-bit byte offsets. A scalar return releases the
+// temporary captures when the caller needs only a range.
+☆ reRangeLo(word){word/2147483648}
+☆ reRangeHi(word){word%2147483648}
+☆ reRangeOK(word,n)β{word>=0&&reRangeLo(word)<=reRangeHi(word)&&reRangeHi(word)<=n}
+
+○ reLocate(program RegexProgram,text ß,from)
+ † 0<=from&&from<=λ(text)
+ § ●== -2||●== -1||reRangeOK(●,λ(text))&&from<=reRangeLo(●)
+{
+ hit←regexSearch(program,text,from)
+ ¬hit.ok?-2:¬hit.found?-1:hit.start×2147483648+hit.end
+}
+
+Ξ reRanges(program RegexProgram,text ß)
+ § ●== -2||reRangeOK(●,λ(text))
+{
+ pos←0
+ prior← -1
+ ტ pos<=λ(text) ¶ 0<=pos&&pos<=λ(text) ▼ λ(text)+1-pos{
+  word←reLocate(program,text,pos)
+  △ word== -2{↓ -2;→}
+  △ word== -1{→}
+  a←reRangeLo(word)
+  β←reRangeHi(word)
+  △ a!=β||a!=prior{↓ word}
+  prior←β
+  △ a==β{
+   △ β==λ(text){→}
+   pos←β+utf8At(text,β).width
+  }▽{pos←β}
+ }
+}
+
+○ reGroup(text ß,offsets []ი,group)ß
+ § λ(●)<=λ(text)
+ § group>=0&&group<λ(offsets)/2||●==""
+{
+ △ group<0||group>=λ(offsets)/2{→ ""}
+ a←offsets[2×group]
+ β←offsets[2×group+1]
+ a<0||β<a||β>λ(text)?"":text[a:β]
+}
+
+RePiece{index,text ß}
+ReRef{next,piece RePiece}
+
+○ reGroupIndex(names []ß,key ß)
+ § ●== -1||0<=●&&●<λ(names)
+ § λ(key)>0||●== -1
+{
+ △ λ(key)==0{→ -1}
+ △ (λ(key)==1||key[0]!=48)&&∀(j,0,λ(key),reDigit(key[j])){
+  index←№(key,-1)
+  △ index>=0&&index<λ(names){→ index}
+ }
+ ტ j,name ε names{△ key==name{→ j}}
+ -1
+}
+
+// Use the longest reference spelling. Braces delimit a group from following
+// identifier characters. Unrecognized references expand to empty bytes.
+○ reReference(replacement ß,at,names []ß)ReRef
+ † 0<=at&&at<λ(replacement)&&replacement[at]==36
+ § at<●.next&&●.next<=λ(replacement)
+ § -1<=●.piece.index&&●.piece.index<λ(names)
+{
+ dollar←ReRef(at+1,RePiece(-1,"$"))
+ start←at+1
+ n←λ(replacement)
+ △ start==n{→ dollar}
+ △ replacement[start]==36{→ ReRef(start+1,RePiece(-1,"$"))}
+ braces←replacement[start]==123
+ △ braces{start←start+1}
+ j←start
+ ტ j<n&&reWord(replacement[j]) ¶ start<=j&&j<=n ▼ n-j{j←j+1}
+ △ j==start||braces&&(j==n||replacement[j]!=125){→ dollar}
+ index←reGroupIndex(names,replacement[start:j])
+ ReRef(braces?j+1:j,RePiece(index,""))
+}
+
+○ reTemplate(replacement ß,names []ß,literal β)[]RePiece
+ § λ(●)<=λ(replacement)+1
+ § ¬literal||λ(●)==1&&●[0].index== -1&&●[0].text==replacement
+{
+ △ literal{→ Ψ(║(RePiece),RePiece(-1,replacement))}
+ n←λ(replacement)
+ ი←0
+ out←║(RePiece)
+ ტ ი<n ¶ λ(out)<=ი&&ი<=n ▼ n-ი{
+  △ replacement[ი]==36{
+   ref←reReference(replacement,ი,names)
+   out←Ψ(out,ref.piece)
+   ი←ref.next
+  }▽{
+   start←ი
+   ი←ი+1
+   ტ ი<n&&replacement[ი]!=36 ¶ start<ი&&ი<=n ▼ n-ი{ი←ი+1}
+   out←Ψ(out,RePiece(-1,replacement[start:ი]))
+  }
+ }
+ out
+}
+
+Ξ reReplacementHits(program RegexProgram,text ß,captures β)RegexHit
+ § ¬●.ok||●.found&&0<=●.start&&●.start<=●.end&&●.end<=λ(text)
+{
+ △ captures{
+  ტ hit ε regexMatches(program,text){↓ hit}
+ }▽{
+  ტ word ε reRanges(program,text){
+   △ word<0{↓ reMiss(□);→}
+   ↓ RegexHit(■,■,reRangeLo(word),reRangeHi(word),║(ი))
+  }
+ }
+}
+
+○ reReplace(pattern ß,text ß,replacement ß,literal β)Θ
+ § validOutcome(●)
+ § ¬●.ok||λ(pattern)<=4096&&λ(replacement)<=33554432
+{
+ program←regexCompile(pattern)
+ △ ¬program.ok{→ failure(program.error)}
+ △ λ(replacement)>33554432{→ failure("replacement exceeds 32 MiB")}
+ parts←reTemplate(replacement,program.names,literal)
+ captures←Э(j,0,λ(parts),parts[j].index>=0)
+ out←║(ß)
+ chunk←""
+ cursor←0
+ total←0
+ ტ hit ε reReplacementHits(program,text,captures)
+  ¶ 0<=cursor&&cursor<=λ(text)&&λ(out)<=total&&total<=33554432&&λ(chunk)<256{
+  △ ¬hit.ok||hit.start<cursor{→ failure("invalid regular expression transition")}
+  △ hit.start>cursor{
+   total←total+(hit.start-cursor)
+   △ total>33554432{→ failure("replacement output exceeds 32 MiB")}
+   chunk←chunk+text[cursor:hit.start]
+   △ λ(chunk)>=256{out←Ψ(out,chunk);chunk←""}
+  }
+  ტ part ε parts ¶ λ(out)<=total&&total<=33554432&&λ(chunk)<256{
+   value←part.index<0?part.text:reGroup(text,hit.slots,part.index)
+   △ λ(value)>0{
+    total←total+λ(value)
+    △ total>33554432{→ failure("replacement output exceeds 32 MiB")}
+    chunk←chunk+value
+    △ λ(chunk)>=256{out←Ψ(out,chunk);chunk←""}
+   }
+  }
+  cursor←hit.end
+ }
+ total←total+(λ(text)-cursor)
+ △ total>33554432{→ failure("replacement output exceeds 32 MiB")}
+ data←ჯ(Ψ(Ψ(out,chunk),text[cursor:λ(text)]),"")
+ λ(data)==total?success(data):failure("replacement assembly failed")
+}
+
+○ regexReplace(pattern ß,text ß,replacement ß)Θ
+ § validOutcome(●)
+ § ¬●.ok||λ(pattern)<=4096&&λ(replacement)<=33554432
+{reReplace(pattern,text,replacement,□)}
+
+○ regexReplaceLiteral(pattern ß,text ß,replacement ß)Θ
+ § validOutcome(●)
+ § ¬●.ok||λ(pattern)<=4096&&λ(replacement)<=33554432
+{reReplace(pattern,text,replacement,■)}
+
+Ж regexReplacement{
+ pair←"(?P<word>\\w+)=(\\d+)"
+ ✔ regexReplace(pair,"x=12 y=3","\x24{word}:$2").data=="x:12 y:3"
+ ✔ regexReplace(pair,"x=3","\x24{1}x $1x $$ $0").data=="xx  $ x=3"
+ ✔ regexReplaceLiteral(pair,"abc=12","$$$0").data=="$$$0"
+ ✔ regexReplace("(?P<a>x)?z","z","[$a]").data=="[]"
+ ✔ regexReplace("x","abc","z").data=="abc"
+ ✔ regexReplace("", "🐈a", "!").data=="!🐈!a!"
+ ✔ ¬regexReplace("[", "x", "?").ok
+}

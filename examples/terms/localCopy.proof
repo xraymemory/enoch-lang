@@ -1,0 +1,8 @@
+# enoch-i64-v1 localCopy
+# var t0
+# var t1
+# t2 = t0 + t1
+# t3 = t2 - t1
+# goal t3 = t0
+# 
+p3 : t3 = t0 by cancel

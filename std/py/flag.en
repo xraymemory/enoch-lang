@@ -1,0 +1,217 @@
+Ђ "std/py/cli"
+Ђ "std/py/textnumber"
+Ђ "std/py/textjoin"
+
+// One declaration supplies both parsing and help. Named kinds are string,
+// int, bool and count. A nonempty short alias consists of one ASCII byte.
+Flag{name ß,short ß,kind ß,fallback ß,required β,help ß}
+FlagSet{ok β,shorts ß,longs []ß}
+FlagValue{ok β,present β,raw ß,№,boolean β,count}
+☆ flagToggle(f Flag)β{f.kind=="bool"||f.kind=="count"}
+☆ flagName(name ß)β{
+ λ(name)>0&&name[0]!=45&&∀(j,0,λ(name),name[j]>32&&name[j]!=61&&name[j]!=127)
+}
+☆ flagValid(f Flag)β{
+ flagName(f.name)&&λ(f.name)<=2147483646&&
+ (λ(f.short)==0||λ(f.short)==1&&f.short[0]>32&&f.short[0]<127&&f.short!=":"&&f.short!="-"&&f.short!="+")&&
+ (flagToggle(f)||f.kind=="int"||f.kind=="string")
+}
+
+flagFind(flags []Flag,key ß,short β)
+ § -1<=●&&●<λ(flags)
+ § ●<0||(short?flags[●].short:flags[●].name)==key
+ § ∀(j,0,●<0?λ(flags):●,(short?flags[j].short:flags[j].name)!=key)
+{
+ ტ ი,f ε flags ¶ ∀(j,0,ი,(short?flags[j].short:flags[j].name)!=key){
+  △ (short?f.short:f.name)==key{→ ი}
+ }
+ -1
+}
+
+flagSpecs(flags []Flag)FlagSet
+ § ●.ok?λ(●.longs)==λ(flags):λ(●.longs)==0&&●.shorts==""
+ § ¬●.ok||λ(●.shorts)<=2×λ(flags)
+{
+ fail←FlagSet(□,"",║(ß))
+ letters←║(ß)
+ names←║(ß)
+ ტ ი,f ε flags ¶ λ(names)==ი&&λ(letters)<=ი{
+  △ ¬flagValid(f)||flagFind(flags,f.name,□)!=ი{→ fail}
+  △ λ(f.short)>0{
+   △ flagFind(flags,f.short,■)!=ი{→ fail}
+   letters←Ψ(letters,flagToggle(f)?f.short:f.short+":")
+  }
+  names←Ψ(names,flagToggle(f)?f.name:f.name+"=")
+ }
+ compact←textJoin(letters,"")
+ △ ¬compact.ok||λ(compact.value)>2×λ(flags){→ fail}
+ FlagSet(■,compact.value,names)
+}
+
+// Return canonical spellings for parsed integers and booleans.
+flagConvert(f Flag,value ß,attached β,goStyle β)TextResult
+ § ●.ok||●.value==""
+ § ¬●.ok||f.kind!="bool"||●.value=="true"||●.value=="false"
+ § f.kind!="string"||¬●.ok||●.value==value
+{
+ fail←TextResult(□,"")
+ △ f.kind=="count"{→ attached?fail:TextResult(■,"1")}
+ △ f.kind=="bool"{
+  △ ¬attached{→ TextResult(■,"true")}
+  △ ¬goStyle{→ fail}
+  parsed←textParseBool(value)
+  → parsed.ok?TextResult(■,textFormatBool(parsed.value)):fail
+ }
+ △ ¬attached{→ fail}
+ △ f.kind=="int"{
+  parsed←textParseInteger(value,goStyle?0:10,goStyle)
+  → parsed.ok?TextResult(■,ς(parsed.value)):fail
+ }
+ f.kind=="string"?TextResult(■,value):fail
+}
+
+// Go flag syntax accepts -name and --name, does not abbreviate or bundle,
+// and leaves all arguments after the first positional untouched.
+flagGoScan(ჟ []ß,flags []Flag)CliParse
+ § cliValid(●,λ(ჟ))
+ § λ(●.options)<=λ(ჟ)
+{
+ options←║(CliOption)
+ ი←0
+ n←λ(ჟ)
+ stopped←□
+ ტ ი<n&&¬stopped
+  ¶ λ(options)<=ი&&ი<=n
+  ¶ cliPositioned(options,ი)
+  ▼ n-ი+(stopped?0:1){
+  token←ჟ[ი]
+  △ λ(token)<2||token[0]!=45{stopped←■}▽ △ token=="--"{
+   stopped←■
+   ი←ი+1
+  }▽{
+   at←ი
+   ი←ი+1
+   prefix←token[1]==45?2:1
+   flag←token[prefix:λ(token)]
+   eq←φ(flag,"=")
+   key←eq<0?flag:flag[0:eq]
+   which←flagFind(flags,key,□)
+   △ which<0{→ cliFailure(at,"unknown flag")}
+   f←flags[which]
+   supplied←eq>=0
+   value←supplied?flag[eq+1:λ(flag)]:""
+   △ ¬flagToggle(f)&&¬supplied{
+    △ ი==n{→ cliFailure(at,"missing flag value")}
+    value←ჟ[ი]
+    ი←ი+1
+    supplied←■
+   }
+   canonical←flagConvert(f,value,supplied,■)
+   △ ¬canonical.ok{→ cliFailure(at,"invalid flag value")}
+   options←Ψ(options,CliOption(key,canonical.value,supplied,at))
+  }
+ }
+ cliSuccess(n,options,ჟ[ი:n])
+}
+
+flagArgScan(ჟ []ß,flags []Flag,specs FlagSet)CliParse
+ § cliValid(●,λ(ჟ))
+{
+ raw←cliGetopt(ჟ,specs.shorts,specs.longs,■)
+ △ ¬raw.ok{→ raw}
+ options←║(CliOption)
+ ტ ი,item ε raw.options
+  ¶ λ(options)==ი
+  ¶ cliPositioned(options,λ(ჟ)){
+  prefix←ა(item.key,"--")?2:1
+  △ λ(item.key)<=prefix{→ cliFailure(item.index,"invalid flag name")}
+  key←item.key[prefix:λ(item.key)]
+  which←flagFind(flags,key,prefix==1)
+  △ which<0{→ cliFailure(item.index,"unknown flag")}
+  f←flags[which]
+  canonical←flagConvert(f,item.value,item.supplied,□)
+  △ ¬canonical.ok{→ cliFailure(item.index,"invalid flag value")}
+  options←Ψ(options,CliOption(f.name,canonical.value,item.supplied,item.index))
+ }
+ cliSuccess(λ(ჟ),options,raw.args)
+}
+
+flagParse(ჟ []ß,flags []Flag,goStyle β)CliParse
+ § cliValid(●,λ(ჟ))
+{
+ specs←flagSpecs(flags)
+ △ ¬specs.ok{→ cliFailure(0,"invalid flag definition")}
+ parsed←goStyle?flagGoScan(ჟ,flags):flagArgScan(ჟ,flags,specs)
+ △ ¬parsed.ok{→ parsed}
+ ტ f ε flags{
+  △ f.required&&cliLast(parsed.options,f.name)<0{→ cliFailure(λ(ჟ),"required flag missing")}
+ }
+ parsed
+}
+
+// Defaults apply only on absence. Repeated values use the last occurrence,
+// while count always reports the total for that key.
+flagValue(parsed CliParse,f Flag)FlagValue
+ § 0<=●.count&&●.count<=λ(parsed.options)
+ § ●.present==(●.count>0)
+ § ¬●.ok||parsed.ok
+ § f.kind!="count"||¬●.ok||●.number==●.count
+{
+ empty←FlagValue(□,□,"",0,□,0)
+ △ ¬parsed.ok||¬flagValid(f){→ empty}
+ count←cliCount(parsed.options,f.name)
+ △ count==0&&f.required{→ empty}
+ △ f.kind=="count"{→ FlagValue(■,count>0,ς(count),count,□,count)}
+ raw←cliValue(parsed.options,f.name,f.fallback)
+ △ f.kind=="bool"{
+  word←count==0&&λ(raw)==0?"false":raw
+  β←textParseBool(word)
+  → FlagValue(β.ok,count>0,word,0,β.value,count)
+ }
+ △ f.kind=="int"{
+  word←count==0&&λ(raw)==0?"0":raw
+  n←textParseInteger(word,10,□)
+  → FlagValue(n.ok,count>0,word,n.value,□,count)
+ }
+ FlagValue(■,count>0,raw,0,□,count)
+}
+
+flagUsage(program ß,flags []Flag)TextResult
+ § ●.ok||●.value==""
+ § ¬●.ok||λ(●.value)>=λ(program)
+{
+ fail←TextResult(□,"")
+ lines←║(ß)
+ ტ ი,f ε flags ¶ λ(lines)==ი{
+  △ ¬flagValid(f)||λ(f.name)+λ(f.help)+λ(f.fallback)>2147483547{→ fail}
+  alias←λ(f.short)==0?"":"-"+f.short+", "
+  kind←flagToggle(f)?"":" <"+f.kind+">"
+  note←f.required?" (required)":λ(f.fallback)==0?"":" (default "+f.fallback+")"
+  lines←Ψ(lines,"  "+alias+"--"+f.name+kind+"\t"+f.help+note)
+ }
+ body←textJoin(lines,"\n")
+ △ ¬body.ok||λ(program)+λ(body.value)>2147483615{→ fail}
+ TextResult(■,"usage: "+program+" [options]\n"+body.value)
+}
+
+Ж flagExamples{
+ jobs←Flag("jobs","j","int","4",□,"build workers")
+ verbose←Flag("verbose","v","count","",□,"verbosity")
+ tag←Flag("tag","t","string","",■,"release tag")
+ flags←Ψ(Ψ(Ψ(║(Flag),jobs),verbose),tag)
+ parsed←flagParse(Ψ(Ψ(Ψ(║(ß),"-vvj8"),"input"),"--tag=demo"),flags,□)
+ ✔ parsed.ok&&parsed.args[0]=="input"
+ ✔ flagValue(parsed,jobs).number==8&&flagValue(parsed,verbose).count==2
+ ✔ flagValue(parsed,tag).raw=="demo"
+ ✔ ¬flagParse(Ψ(║(ß),"-j8"),flags,□).ok
+ ✔ flagValue(flagParse(Ψ(║(ß),"-tprod"),flags,□),jobs).number==4
+ ✔ ¬flagParse(Ψ(Ψ(║(ß),"-tprod"),"-jx"),flags,□).ok
+ ✔ ¬flagSpecs(Ψ(flags,jobs)).ok
+ debug←Flag("debug","","bool","false",□,"debug mode")
+ go←Ψ(Ψ(║(Flag),jobs),debug)
+ opts←Ψ(Ψ(Ψ(Ψ(║(ß),"-debug=false"),"--jobs=0x10"),"src"),"-debug")
+ resultGo←flagParse(opts,go,■)
+ ✔ resultGo.ok&&λ(resultGo.args)==2&&¬flagValue(resultGo,debug).boolean
+ ✔ flagValue(resultGo,jobs).number==16
+ ✔ flagUsage("build",flags).ok
+}

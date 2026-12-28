@@ -1,0 +1,43 @@
+☆ total(xs []ი){※xs}
+☆ times(xs []ი){Πxs}
+☆ bytesTotal(text ß){※text}
+☆ fixedSum(xs [3]ი){※xs}
+☆ checksum(x []ი,y []ი){※x+Πy}
+☆ empty()β{∀k 0 0□&&¬Эk 7 2■}
+○ indexed(n)
+ † 0<=n&&n<=100000
+ § n!=0||●==0
+{※↑n}
+○ repeated(xs []ი,n)
+ † 0<=n&&n<=32
+ § n!=0||●==0
+{
+ ი←0
+ totalSoFar←0
+ ტ ი<n ¶ 0<=ი&&ი<=n ¶ი!=0||totalSoFar==0 ▼ n-ი{
+  totalSoFar←totalSoFar+※xs
+  ი←ი+1
+ }
+ totalSoFar
+}
+►() §●==0{
+ xs←ΨΨΨ║(ი)2 3 5
+ ★total(xs)
+ ★times(xs)
+ ★bytesTotal("A\x00\xff")
+ ★fixedSum([9223372036854775807,1,1])
+ ★indexed(11)
+ ★checksum(xs,║(ი))
+ ★repeated(xs,3)
+ ★empty()
+ 0
+}
+
+Ж reductionControls{
+ ✔ total(║(ი))==0&&times(║(ი))==1
+ ✔ bytesTotal("A\x00\xff")==320
+ ✔ fixedSum([9223372036854775807,1,1])== -9223372036854775807
+ ✔ indexed(0)==0&&indexed(11)==55
+ ✔ times(ΨΨ║(ი)9223372036854775807 2)== -2
+ ✔ repeated(Ψ║(ი)4,3)==12&&empty()
+}

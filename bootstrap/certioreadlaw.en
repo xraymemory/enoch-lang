@@ -1,0 +1,65 @@
+Ђ "certiolaw.en"
+
+// A kernel event reports the available capacity after any required
+// growth. A short positive reply records its exact endpoint. No event
+// publishes a partial result. Only an explicit EOF exposes the prefix.
+IYInput{capacity,reply}
+☆ iyRoom(used,e IYInput)β{
+ 0<=used&&used<=33554432&&used<e.capacity&&e.capacity<=4294983648
+}
+☆ iyMaxRead(used,e IYInput){
+ iySmaller(iySmaller(e.capacity-used,65536),33554433-used)
+}
+☆ iyAdmissible(used,e IYInput)β{iyRoom(used,e)&&e.reply<=iyMaxRead(used,e)}
+☆ iyGoodPrefix(log []ი,events []IYInput)β{
+ λ(log)<=λ(events)&&∀(k,0,λ(log),
+  iyAdmissible(iyPrior(log,k),events[k])&&
+  (events[k].reply== -4||events[k].reply>0)&&
+  log[k]==iyPrior(log,k)+(events[k].reply== -4?0:events[k].reply)&&
+  log[k]<=33554432)
+}
+
+// The status identifies whether more replies are required (0), EOF
+// occurred (1), the read failed (2), or an event violated the ABI (3).
+☆ iyEnd(used,e IYInput){
+ ¬iyAdmissible(used,e)?3:e.reply==0?1:e.reply<0&&e.reply!= -4||used+e.reply>33554432?2:0
+}
+IYInputLog{log []ი,used,published,observed,status}
+○ iyHistory(events []IYInput,watch)IYInputLog
+ † 0<=watch&&watch<=33554432
+ § iyGoodPrefix(●.log,events)&&●.used==iyPrior(●.log,λ(●.log))
+ § 0<=●.used&&●.used<=33554432&&0<=●.status&&●.status<=3
+ § λ(●.log)==λ(events)?●.status==0:
+  ●.status>0&&●.status==iyEnd(●.used,events[λ(●.log)])
+ § ●.published==(●.status==1?●.used:0)
+ § ●.observed==(watch<●.published?watch:-1)
+{
+ used←0
+ observed← -1
+ log←║(ი)
+ ტ j,e ε events
+  ¶ λ(log)==j&&iyGoodPrefix(log,events)&&used==iyPrior(log,j)
+  ¶ 0<=used&&used<=33554432&&observed==(watch<used?watch:-1){
+  △ ¬iyRoom(used,e){→ IYInputLog(log,used,0,-1,3)}
+  plan←iyPlan(used,e.capacity)
+  ✔ ¬plan.grow&&plan.amount==iyMaxRead(used,e)
+  △ e.reply>plan.amount{→ IYInputLog(log,used,0,-1,3)}
+  action←iyAccept(used,plan.amount,e.reply)
+  △ action.status==1{→ IYInputLog(log,used,used,observed,1)}
+  △ action.status==2{→ IYInputLog(log,used,0,-1,2)}
+  △ used<=watch&&watch<action.after{observed←used+(watch-used)}
+  used←action.after
+  log←Ψ(log,used)
+ }
+ IYInputLog(log,used,0,-1,0)
+}
+
+Ж iyReadEvents{
+ events←Ψ(Ψ(Ψ(║(IYInput),IYInput(8,2)),IYInput(8,-4)),IYInput(8,6))
+ ✔ iyHistory(events,3).published==0
+ finished←iyHistory(Ψ(events,IYInput(24,0)),3)
+ ✔ finished.status==1&&finished.published==8&&finished.observed==3
+ ✔ iyHistory(Ψ(events,IYInput(24,-9)),3).status==2
+ ✔ iyHistory(Ψ(events,IYInput(24,17)),3).status==3
+ ✔ iyHistory(Ψ(events,IYInput(8,0)),3).status==3
+}

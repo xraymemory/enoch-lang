@@ -1,0 +1,88 @@
+Ђ "std/platform/dbsql"
+Ђ "std/platform/dbdecode"
+
+DbTransaction{open β,error ß,▬ Database,work Database}
+DbAction{transaction DbTransaction,reply DbReply}
+
+☆ dbTransactionShape(t DbTransaction)β{
+ λt.error<=4096&&(¬t.open||t.error=="")&&dbBounds(t.▬)&&dbBounds(t.work)&&t.▬.version<=t.work.version
+}
+☆ dbAcknowledge(db Database)DbReply{
+ DbReply(■,"",db,║(DbField),║(DbRow),0)
+}
+
+○ dbBegin(db Database)DbTransaction
+ § dbTransactionShape(●)
+ §●.open?●.▬.version==db.version&&●.work.version==db.version:●.error!=""
+{
+ issue←dbProblem(db)
+ △ issue!=""{→ DbTransaction(□,issue,dbNew(),dbNew())}
+ DbTransaction(■,"",db,db)
+}
+
+// A failed statement preserves every earlier successful statement. Read
+// operations see the current working snapshot, including uncommitted rows.
+○ dbTxRun(tx DbTransaction,plan DbPlan,args []DbValue)DbAction
+ † dbTransactionShape(tx)
+ § dbTransactionShape(●.transaction)&&dbExecution(tx.work,●.reply)
+ §●.transaction.open==tx.open&&●.transaction.▬.version==tx.▬.version
+ §●.transaction.work.version==●.reply.database.version
+ §●.reply.ok||●.transaction.work.version==tx.work.version
+{
+ △¬tx.open{→ DbAction(tx,dbReject(tx.work,"transaction is closed"))}
+ reply←dbRun(tx.work,plan,args)
+ △¬reply.ok{→ DbAction(tx,reply)}
+ DbAction(DbTransaction(■,"",tx.▬,reply.database),reply)
+}
+
+○ dbTxExec(tx DbTransaction,sql ß,args []DbValue)DbAction
+ † dbTransactionShape(tx)
+ § dbTransactionShape(●.transaction)&&dbExecution(tx.work,●.reply)
+ §●.transaction.open==tx.open&&●.transaction.▬.version==tx.▬.version
+ §●.transaction.work.version==●.reply.database.version
+ §●.reply.ok||●.transaction.work.version==tx.work.version
+{dbTxRun(tx,dbPrepare(sql),args)}
+
+○ dbRollback(tx DbTransaction)DbAction
+ † dbTransactionShape(tx)
+ § dbTransactionShape(●.transaction)&&¬●.transaction.open&&dbReplyShape(●.reply)
+ §●.reply.ok==tx.open
+ §¬●.reply.ok||●.transaction.work.version==tx.▬.version&&●.reply.database.version==tx.▬.version
+{
+ △¬tx.open{→ DbAction(tx,dbReject(tx.work,"transaction is closed"))}
+ DbAction(DbTransaction(□,"",tx.▬,tx.▬),dbAcknowledge(tx.▬))
+}
+
+// Compare the canonical bytes, not just a revision counter. Independently
+// edited forks can have identical revision numbers and different contents.
+○ dbCommit(tx DbTransaction,head Database)DbAction
+ † dbTransactionShape(tx)
+ § dbTransactionShape(●.transaction)&&dbReplyShape(●.reply)
+ §●.reply.ok?tx.open&&¬●.transaction.open&&●.reply.database.version==tx.work.version&&
+  tx.▬.version==head.version:●.reply.database.version==head.version&&●.transaction.open==tx.open
+{
+ △¬tx.open{→ DbAction(tx,dbReject(head,"transaction is closed"))}
+ △¬dbSameSnapshot(tx.▬,head){→ DbAction(tx,dbReject(head,"transaction snapshot conflict"))}
+ △¬dbValid(tx.work){→ DbAction(tx,dbReject(head,"invalid transaction state"))}
+ DbAction(DbTransaction(□,"",tx.▬,tx.work),dbAcknowledge(tx.work))
+}
+
+Ж dbTransactions{
+ db←dbExec(dbNew(),"create table t(id integer primary key)",║(DbValue)).database
+ tx←dbBegin(db)
+ insert←dbPrepare("insert into t values(?)")
+ a←dbTxRun(tx,insert,Ψ║(DbValue)dbInteger(7))
+ ✔ a.reply.ok&&a.transaction.open&&a.transaction.work.version==2
+ ✔λdbAll(tx.▬,"t").rows==0&&λdbAll(a.transaction.work,"t").rows==1
+ duplicate←dbTxRun(a.transaction,insert,Ψ║(DbValue)dbInteger(7))
+ ✔¬duplicate.reply.ok&&dbSameSnapshot(duplicate.transaction.work,a.transaction.work)
+ rolled←dbRollback(duplicate.transaction)
+ ✔ rolled.reply.ok&&¬rolled.transaction.open&&dbSameSnapshot(rolled.reply.database,db)
+ ✔¬dbRollback(rolled.transaction).reply.ok
+ committed←dbCommit(a.transaction,db)
+ ✔ committed.reply.ok&&¬committed.transaction.open&&committed.reply.database.version==2
+ ✔¬dbCommit(a.transaction,committed.reply.database).reply.ok
+ ✔¬dbTxExec(committed.transaction,"delete from t",║(DbValue)).reply.ok
+ other←dbExec(dbNew(),"create table u(x blob)",║(DbValue))
+ ✔ other.database.version==db.version&&¬dbCommit(a.transaction,other.database).reply.ok
+}

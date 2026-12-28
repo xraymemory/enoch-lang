@@ -1,0 +1,75 @@
+Ђ "asmcore.en"
+
+// Symbol numbers are sparse signed words. Stable merging avoids an array
+// proportional to the largest label ID or a scan for every reference.
+☆ asmOrdered(t []AsmSymbol)β{
+ ∀(k,1,λ(t),t[k-1].name<=t[k].name)
+}
+☆ asmContains(t []AsmSymbol,v AsmSymbol)β{
+ Э(k,0,λ(t),t[k].name==v.name&&t[k].pc==v.pc)
+}
+
+asmMerge(a []AsmSymbol,β []AsmSymbol)[]AsmSymbol
+ † asmOrdered(a)&&asmOrdered(β)&&λ(a)+λ(β)<=2147483647
+ § λ(●)==λ(a)+λ(β)&&asmOrdered(●)
+ § ∀(k,0,λ(●),asmContains(a,●[k])||asmContains(β,●[k]))
+{
+ out←║(AsmSymbol)
+ ი←0
+ j←0
+ ტ λ(out)<λ(a)+λ(β)
+  ¶ 0<=ი&&ი<=λ(a)&&0<=j&&j<=λ(β)&&λ(out)==ი+j
+  ¶ asmOrdered(out)
+  ¶ λ(out)==0||ი==λ(a)||out[λ(out)-1].name<=a[ი].name
+  ¶ λ(out)==0||j==λ(β)||out[λ(out)-1].name<=β[j].name
+  ¶ ∀(k,0,λ(out),asmContains(a,out[k])||asmContains(β,out[k]))
+  ▼ λ(a)+λ(β)-λ(out){
+  △ j==λ(β)||ი<λ(a)&&a[ი].name<=β[j].name{
+   out←Ψ(out,a[ი])
+   ი←ი+1
+  }▽{
+   out←Ψ(out,β[j])
+   j←j+1
+  }
+ }
+ out
+}
+
+asmSort(t []AsmSymbol)[]AsmSymbol
+ § λ(●)==λ(t)&&asmOrdered(●)
+ § ∀(k,0,λ(●),asmContains(t,●[k]))
+ ▼ λ(t)
+{
+ n←λ(t)
+ △ n<=1{→ t}
+ m←n/2
+ a←asmSort(t[0:m])
+ β←asmSort(t[m:n])
+ asmMerge(a,β)
+}
+
+asmLowerBound(t []AsmSymbol,key)
+ † asmOrdered(t)
+ § 0<=●&&●<=λ(t)
+ § ●==0||t[●-1].name<key
+ § ●==λ(t)||t[●].name>=key
+{
+ lo←0
+ hi←λ(t)
+ ტ lo<hi
+  ¶ 0<=lo&&lo<=hi&&hi<=λ(t)
+  ¶ lo==0||t[lo-1].name<key
+  ¶ hi==λ(t)||t[hi].name>=key
+  ▼ hi-lo{
+  m←(lo+hi)/2
+  △ t[m].name<key{lo←m+1}▽{hi←m}
+ }
+ lo
+}
+
+Ж sparseSymbols{
+ t←Ψ(Ψ(Ψ(║(AsmSymbol),AsmSymbol(999999999999,9)),AsmSymbol(7,4)),AsmSymbol(7,8))
+ u←asmSort(t)
+ ✔ u[0].name==7&&u[0].pc==4&&u[1].pc==8&&u[2].name==999999999999
+ ✔ asmLowerBound(u,7)==0&&asmLowerBound(u,8)==2&&asmLowerBound(u,1000000000000)==3
+}

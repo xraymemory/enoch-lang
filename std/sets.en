@@ -1,0 +1,106 @@
+Ђ "std/equal"
+
+Γ[T] Set{items []T}
+Γ[T] ☆ setNew()Set::[T]{Set::[T](║(T))}
+Γ[T:Equatable] ☆ setValid(set Set::[T])β{seqUnique::[T](set.items)}
+Γ[T:Equatable] ☆ setHas(set Set::[T],value T)β{seqHas::[T](set.items,value)}
+
+Γ[T:Equatable] ○ setAdd(set Set::[T],value T)Set::[T]
+ † setValid::[T](set)&&λ(set.items)<2147483647
+ § setValid::[T](●)&&setHas::[T](●,value)
+ § λ(●.items)==λ(set.items)+(setHas::[T](set,value)?0:1)
+ § ∀(j,0,λ(set.items),T::same(●.items[j],set.items[j]))
+ § setHas::[T](set,value)||T::same(●.items[λ(set.items)],value)
+{
+ △ setHas::[T](set,value){→ set}
+ Set::[T](Ψ(set.items,value))
+}
+
+Γ[T:Equatable] ○ setRemove(set Set::[T],value T)Set::[T]
+ † setValid::[T](set)
+ § setValid::[T](●)&&¬setHas::[T](●,value)
+ § λ(●.items)==λ(set.items)-(setHas::[T](set,value)?1:0)
+ § ∀(ი,0,λ(●.items),setHas::[T](set,●.items[ი]))
+ § ∀(ი,0,λ(set.items),T::same(set.items[ი],value)||setHas::[T](●,set.items[ი]))
+{
+ index←seqIndex::[T](set.items,value)
+ Set::[T](seqSwapErase::[T](set.items,index))
+}
+
+Γ[T:Equatable] ○ setFrom(items []T)Set::[T]
+ § setValid::[T](●)&&λ(●.items)<=λ(items)
+ § ∀(j,0,λ(items),setHas::[T](●,items[j]))
+ § ∀(j,0,λ(●.items),seqHas::[T](items,●.items[j]))
+{
+ out←setNew::[T]()
+ ტ ი,item ε items
+  ¶ setValid::[T](out)&&λ(out.items)<=ი
+  ¶ ∀(j,0,ი,setHas::[T](out,items[j]))
+  ¶ ∀(j,0,λ(out.items),seqHas::[T](items,out.items[j])){
+  out←setAdd::[T](out,item)
+ }
+ out
+}
+
+Γ[T:Equatable] ○ setUnion(a Set::[T],β Set::[T])Set::[T]
+ † setValid::[T](a)&&λ(a.items)+λ(β.items)<=2147483647
+ § setValid::[T](●)&&λ(a.items)<=λ(●.items)&&λ(●.items)<=λ(a.items)+λ(β.items)
+ § ∀(ი,0,λ(a.items),T::same(a.items[ი],●.items[ი]))
+ § ∀(ი,0,λ(a.items),setHas::[T](●,a.items[ი]))
+ § ∀(ი,0,λ(β.items),setHas::[T](●,β.items[ი]))
+ § ∀(ი,λ(a.items),λ(●.items),setHas::[T](β,●.items[ი]))
+ § ∀(ი,0,λ(●.items),setHas::[T](a,●.items[ი])||setHas::[T](β,●.items[ი]))
+{
+ out←a
+ ტ ი,value ε β.items
+  ¶ setValid::[T](out)&&λ(a.items)<=λ(out.items)&&λ(out.items)<=λ(a.items)+ი
+  ¶ ∀(j,0,λ(a.items),T::same(a.items[j],out.items[j]))
+  ¶ ∀(j,0,ი,setHas::[T](out,β.items[j]))
+  ¶ ∀(j,λ(a.items),λ(out.items),setHas::[T](β,out.items[j])){
+  out←setAdd::[T](out,value)
+ }
+ out
+}
+
+// Retain matching items for intersection and nonmatches for difference.
+Γ[T:Equatable] ○ setSelect(a Set::[T],β Set::[T],matching β)Set::[T]
+ § setValid::[T](●)&&λ(●.items)<=λ(a.items)
+ § ∀(ი,0,λ(a.items),setHas::[T](●,a.items[ი])==(matching==setHas::[T](β,a.items[ი])))
+ § ∀(ი,0,λ(●.items),setHas::[T](a,●.items[ი])&&matching==setHas::[T](β,●.items[ი]))
+{
+ out←setNew::[T]()
+ ტ ი,item ε a.items
+  ¶ setValid::[T](out)&&λ(out.items)<=ი
+  ¶ ∀(j,0,ი,setHas::[T](out,a.items[j])==(matching==setHas::[T](β,a.items[j])))
+  ¶ ∀(k,0,λ(out.items),setHas::[T](a,out.items[k]))
+  ¶ ∀(k,0,λ(out.items),matching==setHas::[T](β,out.items[k])){
+  △ matching==setHas::[T](β,item){out←setAdd::[T](out,item)}
+ }
+ out
+}
+
+Γ[T:Equatable] ○ setIntersection(a Set::[T],β Set::[T])Set::[T]
+ § setValid::[T](●)&&λ(●.items)<=λ(a.items)
+ § ∀(ი,0,λ(a.items),setHas::[T](●,a.items[ი])==setHas::[T](β,a.items[ი]))
+ § ∀(ი,0,λ(●.items),setHas::[T](a,●.items[ი])&&setHas::[T](β,●.items[ი]))
+{setSelect::[T](a,β,■)}
+
+Γ[T:Equatable] ○ setDifference(a Set::[T],β Set::[T])Set::[T]
+ § setValid::[T](●)&&λ(●.items)<=λ(a.items)
+ § ∀(ი,0,λ(a.items),setHas::[T](●,a.items[ი])!=setHas::[T](β,a.items[ი]))
+ § ∀(ი,0,λ(●.items),setHas::[T](a,●.items[ი])&&¬setHas::[T](β,●.items[ი]))
+{setSelect::[T](a,β,□)}
+
+Ж setOperations{
+ a←setFrom::[ß](Ψ(Ψ(Ψ(║(ß),"a"),"b"),"a"))
+ β←setAdd::[ß](setAdd::[ß](setNew::[ß](),"b"),"c")
+ union←setUnion::[ß](a,β)
+ ✔ λ(a.items)==2&&λ(β.items)==2&&λ(union.items)==3
+ ✔ setHas::[ß](union,"a")&&setHas::[ß](union,"b")&&setHas::[ß](union,"c")
+ common←setIntersection::[ß](a,β)
+ difference←setDifference::[ß](a,β)
+ ✔ λ(common.items)==1&&common.items[0]=="b"
+ ✔ λ(difference.items)==1&&difference.items[0]=="a"
+ gone←setRemove::[ß](union,"a")
+ ✔ setValid::[ß](gone)&&¬setHas::[ß](gone,"a")&&λ(setRemove::[ß](gone,"missing").items)==2
+}

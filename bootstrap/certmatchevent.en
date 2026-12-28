@@ -1,0 +1,22 @@
+Ђ "certcall.en"
+Ђ "certliteral.en"
+
+// The table reference must be the descriptor of this particular source
+// pattern. The subject is compared in the active event even for a discarded
+// result. Check the caller's behavior for either acceptance bit.
+cdaRecord(t Syntax,st CertState,id,table ß,subject ß)CertState
+ § certExprState(●)
+ § certFailed(●)||λ●.events==λst.events+1
+{
+ △ st.error!=""{→ st}
+ n←checkNode(t,id)
+ k←λst.events
+ x←certWord(subject)
+ △ k>=8192||id<0||id>=λt.nodes||¬cdaSite(t,n){→ certFault(st,"missing byte pattern")}
+ △ table!=certLiteralRef(n.args[0]){→ certFault(st,"wrong automaton descriptor")}
+ △ x.layout!="s"||¬certArgument(x.term){→ certFault(st,"invalid pattern subject")}
+ answer←certTypedWord("b",certCallValue(k))
+ out←certWith(st,answer)
+ out.events←Ψst.events CertEvent(cdaEvent(id),st.path,ΨΨ║(ß)table subject)
+ out
+}

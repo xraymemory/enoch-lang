@@ -1,0 +1,48 @@
+Ђ "../bootstrap/evidencewrite.en"
+
+witnessError(why ß) § ●==1{★(why);1}
+
+►() § ●==0||●==1{
+ △ ღ()<3||ღ()>7{
+  → witnessError("usage: enoch-witness SOURCE IMAGE OUTPUT.ewt [--keep-all] [--exact] [--target TARGET]")
+ }
+ source←moduleClean(გ(1))
+ path←moduleClean(გ(2))
+ dest←moduleClean(გ(3))
+ △ source==""||path==""||dest==""||¬ჰ(dest,".ewt")||dest==source||dest==path||source==path{
+  → witnessError("expected distinct paths and a .ewt output")
+ }
+ arch←◎()
+ keep←□
+ exact←□
+ selected←□
+ ი←4
+ n←ღ()
+ ტ ი<=n ¶ 4<=ი&&ი<=n+1 ▼ n+1-ი{
+  option←გ(ი)
+  △ option=="--target"&&ი<n&&¬selected{
+   ი←ი+1
+   arch←გ(ი)
+   selected←■
+  }▽ △ option=="--keep-all"&&¬keep{keep←■}
+  ▽ △ option=="--exact"&&¬exact{exact←■}
+  ▽{→ witnessError("unknown or duplicate witness option")}
+  ი←ი+1
+ }
+ △ ¬certTarget(arch){→ witnessError("invalid target")}
+ binary←რ(path)
+ △ ¬binary.ok{→ witnessError(binary.error)}
+ src←¤(evSource(source,keep,exact))
+ △ ¬evSourceOK(src){→ witnessError(src.error)}
+ record←¤(evProduce(src,arch,binary.data,keep,exact))
+ △ ¬record.ok{→ witnessError(record.error)}
+ // Reparse every serialized field with the independent checker. Only
+ // the final gate can authorize publication of this evidence.
+ checked←evVerify(src,record.data,binary.data,keep,exact,arch)
+ △ ¬checked.ok{→ witnessError(checked.error)}
+ written←ს(dest,record.data,420)
+ △ ¬written.ok{→ witnessError(written.error)}
+ ★("checked "+ς(λ(record.data))+" witness bytes")
+ ★(checked.data)
+ 0
+}

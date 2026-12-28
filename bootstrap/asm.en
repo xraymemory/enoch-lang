@@ -1,0 +1,169 @@
+Ђ "asmarm.en"
+Ђ "asmx86.en"
+Ђ "asmlabels.en"
+
+// First pass computes exact instruction boundaries. A label owns no bytes.
+asmLayout(◎ ß,program []Instruction)AsmPlan
+ † asmTarget(◎)
+ § ●.ok?λ(●.pieces)==λ(program)&&λ(●.labels)<=λ(program)&&
+  0<=●.size&&●.size<=26×λ(program)&&●.size<=2147483647&&●.error=="":
+  λ(●.error)>0
+ § ¬●.ok||∀(k,0,λ(program),asmValid(program[k]))
+ § ¬●.ok||∀(k,0,λ(●.pieces),λ(●.pieces[k])<=26)
+ § ¬●.ok||∀(k,0,λ(●.labels),0<=●.labels[k].name&&
+  0<=●.labels[k].pc&&●.labels[k].pc<=●.size)
+{
+ labels←║(AsmSymbol)
+ pieces←║(ß)
+ pc←0
+ ტ ი,x ε program
+  ¶ λ(pieces)==ი&&λ(labels)<=ი&&0<=pc&&pc<=26×ი&&pc<=2147483647
+  ¶ ∀(k,0,ი,asmValid(program[k]))
+  ¶ ∀(k,0,ი,λ(pieces[k])<=26)
+  ¶ ∀(k,0,λ(labels),0<=labels[k].name&&0<=labels[k].pc&&labels[k].pc<=pc){
+  △ ¬asmValid(x)||◎=="linux-amd64"&&¬asmPortable(x){→ AsmPlan(□,labels,pieces,pc,"invalid machine instruction")}
+  part←""
+  △ x.op==0{
+   labels←Ψ(labels,AsmSymbol(x.imm,pc))
+  }▽{
+   part←◎=="linux-amd64"?asmX86(x):asmArm(x,◎=="darwin-arm64")
+  }
+  △ pc+λ(part)>2147483647{→ AsmPlan(□,labels,pieces,pc,"program text too large")}
+  pieces←Ψ(pieces,part)
+  pc←pc+λ(part)
+ }
+ AsmPlan(■,labels,pieces,pc,"")
+}
+
+// An empty encoding reports a displacement outside the chosen ISA's range.
+asmRelocate(x Instruction,pc,dest,x86 β)ß
+ † asmRef(x.op)&&pc>=0&&pc<=2147483647
+ § λ(●)==0||λ(●)==asmRefWidth(x.op,x86)
+{
+ △ dest< -68719476736||dest>=137438953472{→ ""}
+ △ x86{
+  △ ¬asmPortable(x){→ ""}
+  rel←dest-pc-asmRefWidth(x.op,■)
+  △ ¬asmFits32(rel){→ ""}
+  → asmXReference(x,rel)
+ }
+ △ x.op==6||x.op==7{
+  delta←dest-pc
+  △ delta<= -68719476736||delta>=68719476736{→ ""}
+  → asmAReference(x,delta)
+ }
+ branch←dest-pc-(x.op==35||x.op==36||x.op==56?4:0)
+ △ x.op==56&&(branch< -1048576||branch>=1048576){→ ""}
+ △ branch< -134217728||branch>=134217728||branch%4!=0{→ ""}
+ asmAReference(x,branch)
+}
+
+asmResolve(◎ ß,program []Instruction,layout AsmPlan,labels []AsmSymbol,dataOffset)Θ
+ † asmTarget(◎)&&0<=dataOffset&&dataOffset<68719476736
+ † λ(layout.pieces)==λ(program)&&asmOrdered(labels)
+ § asmShape(●,λ(program))
+ § ¬●.ok||λ(●.data)==layout.size
+{
+ parts←║(ß)
+ pc←0
+ x86←◎=="linux-amd64"
+ ტ ი,x ε program
+  ¶ λ(parts)==ი&&0<=pc&&pc<=26×ი&&pc<=2147483647{
+  original←layout.pieces[ი]
+  part←original
+  △ asmRef(x.op){
+   △ ¬asmValid(x){→ asmFailure("invalid relocation")}
+   dest←0
+   △ x.op==6{
+    dest←dataOffset+x.imm
+   }▽{
+    pos←asmLowerBound(labels,x.imm)
+    △ pos==λ(labels)||labels[pos].name!=x.imm{→ asmFailure("undefined label")}
+    dest←labels[pos].pc
+   }
+   part←asmRelocate(x,pc,dest,x86)
+   △ λ(part)==0{→ asmFailure("displacement out of range")}
+  }
+  △ λ(part)!=λ(original)||λ(part)>26||pc+λ(part)>2147483647{
+   → asmFailure("inconsistent instruction width")
+  }
+  pc←pc+λ(part)
+  parts←Ψ(parts,part)
+ }
+ text←ჯ(parts,"")
+ △ λ(text)!=pc||λ(text)!=layout.size{→ asmFailure("inconsistent text length")}
+ Θ(■,text,"")
+}
+
+// The image data offset is determined from the text size. Running this
+// function again with the actual offset preserves every instruction width.
+encodeNative(◎ ß,program []Instruction,dataOffset)Θ
+ § asmShape(●,λ(program))
+ § ¬●.ok||asmTarget(◎)&&0<=dataOffset&&dataOffset<68719476736
+ § ¬●.ok||∀(k,0,λ(program),asmValid(program[k]))
+{
+ △ ¬asmTarget(◎){→ asmFailure("unknown machine")}
+ △ dataOffset<0||dataOffset>=68719476736{→ asmFailure("data offset out of range")}
+ plan←asmLayout(◎,program)
+ △ ¬plan.ok{→ asmFailure(plan.error)}
+ labels←asmSort(plan.labels)
+ ტ ი,item ε labels{
+  △ ი!=0&&labels[ი-1].name==item.name{→ asmFailure("duplicate label")}
+ }
+ asmResolve(◎,program,plan,labels,dataOffset)
+}
+
+Ж encoderLink{
+ zero←║(Instruction)
+ bad←Instruction(0,0,0,0,42)
+ ✔ ¬encodeNative("invalid",zero,0).ok
+ ✔ ¬encodeNative("linux-arm64",Ψ(Ψ(zero,bad),bad),0).ok
+ jump←Instruction(34,0,0,0,42)
+ ✔ ¬encodeNative("linux-amd64",Ψ(zero,jump),0).ok
+ x←encodeNative("linux-amd64",Ψ(Ψ(zero,bad),jump),0)
+ ✔ x.ok&&x.data=="\xe9\xfb\xff\xff\xff"
+ y←encodeNative("darwin-arm64",Ψ(Ψ(zero,jump),bad),0)
+ ✔ y.ok&&y.data==ლ(0x14000001,4)
+ ret←Instruction(3,0,0,0,0)
+ c←encodeNative("linux-arm64",Ψ(zero,ret),0)
+ ✔ c.ok&&c.data==ლ(0xd65f03c0,4)
+}
+
+
+Ж armBatchWords{
+ higher←Instruction(56,27,34,24,7)
+ ✔ asmValid(higher)&&¬asmPortable(higher)
+ ✔ asmRelocate(higher,0,12,□)==ლ(0xeb18037f,4)+ლ(0x54000042,4)
+ add←Instruction(59,28,23,27,5)
+ ✔ asmValid(add)&&¬asmPortable(add)
+ ✔ asmArm(add,□)==ლ(0x8b1b16fc,4)
+ ✔ ¬asmValid(Instruction(59,28,23,27,64))&&¬asmValid(Instruction(59,28,23,27,-1))
+ ✔ ¬asmValid(Instruction(56,27,35,24,7))
+ ✔ ¬encodeNative("linux-amd64",Ψ(║(Instruction),add),0).ok
+}
+
+Ж compareRelocation{
+ j←Instruction(56,1,29,3,0)
+ ✔ asmRelocate(j,4,0,□)==ლ(0xeb03003f,4)+ლ(0x54ffffcb,4)
+ ✔ asmRelocate(j,0,1048580,□)==""
+ ✔ asmRelocate(j,1048576,0,□)==""
+ ✔ λ(asmRelocate(j,1048572,0,□))==8
+ ✔ ¬encodeNative("linux-amd64",Ψ(║(Instruction),j),0).ok
+}
+
+
+Ж armLeafEncoding{
+ shifted←Instruction(57,10,11,15,23)
+ sub←Instruction(58,15,10,14,63)
+ mul←Instruction(18,15,12,14,0)
+ ✔ asmArm(shifted,□)==ლ(0x8b8f5d6a,4)
+ ✔ asmArm(sub,■)==ლ(0xcb8efd4f,4)
+ ✔ asmArm(Instruction(49,10,15,14,12),□)==ლ(0x9b0e31ea,4)
+ ✔ asmArm(mul,■)==ლ(0x9b0e7d8f,4)
+ ✔ ¬asmValid(Instruction(57,9,1,2,0))&&¬asmValid(Instruction(58,0,16,3,0))
+ ✔ ¬asmValid(Instruction(57,1,2,18,0))&&¬asmValid(Instruction(49,1,2,3,19))
+ ✔ ¬asmValid(Instruction(58,0,1,2,64))&&¬asmValid(Instruction(57,0,1,2,-1))
+ ✔ ¬asmValid(Instruction(38,10,0,0,0))
+ ✔ ¬encodeNative("linux-amd64",Ψ(║(Instruction),mul),0).ok
+ ✔ encodeNative("linux-arm64",Ψ(║(Instruction),mul),0).ok
+}

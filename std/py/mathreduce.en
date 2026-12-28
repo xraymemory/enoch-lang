@@ -1,0 +1,121 @@
+// Full prefix certificates let callers inspect every step of a reduction.
+// The first element is the identity. The last element is the scalar answer.
+
+☆ mathData(a []ი)β{
+ λ(a)<=1000000&&∀(j,0,λ(a),-1000000000<=a[j]&&a[j]<=1000000000)
+}
+☆ mathPartial(a []ი,t []ი,n)β{
+ 0<=n&&n<=λ(a)&&λ(t)==n+1&&t[0]==0&&
+ ∀(j,0,n,t[j+1]==t[j]+a[j])
+}
+mathPrefixSum(a []ი)[]ი
+ † mathData(a)
+ § mathPartial(a,●,λ(a))
+ § -1000000000×λ(a)<=●[λ(a)]&&●[λ(a)]<=1000000000×λ(a)
+{
+ t←Ψ(║(ი),0)
+ ტ ი,x ε a
+  ¶ mathPartial(a,t,ი)
+  ¶ -1000000000×ი<=t[ი]&&t[ი]<=1000000000×ი{
+  t←Ψ(t,t[ი]+x)
+ }
+ t
+}
+
+mathFsum(a []ი)
+ † mathData(a)
+ § -1000000000×λ(a)<=●&&●<=1000000000×λ(a)
+ § λ(a)!=1||●==a[0]
+{
+ steps←mathPrefixSum(a)
+ ✔ mathPartial(a,steps,λ(a))
+ steps[λ(a)]
+}
+
+☆ mathDotData(a []ი)β{
+ λ(a)<=1000000&&∀(j,0,λ(a),-1000000<=a[j]&&a[j]<=1000000)
+}
+☆ mathDotPartial(a []ი,β []ი,t []ი,n)β{
+ 0<=n&&n<=λ(a)&&λ(a)==λ(β)&&λ(t)==n+1&&t[0]==0&&
+ ∀(j,0,n,t[j+1]==t[j]+a[j]×β[j])
+}
+mathDotStep(x,y)
+ † -1000000<=x&&x<=1000000&&-1000000<=y&&y<=1000000
+ § ●==x×y&&-1000000000000<=●&&●<=1000000000000
+{x×y}
+mathPrefixDot(a []ი,β []ი)[]ი
+ † λ(a)==λ(β)&&mathDotData(a)&&mathDotData(β)
+ § mathDotPartial(a,β,●,λ(a))
+ § -1000000000000×λ(a)<=●[λ(a)]&&●[λ(a)]<=1000000000000×λ(a)
+{
+ t←Ψ(║(ი),0)
+ ტ ი,x ε a
+  ¶ mathDotPartial(a,β,t,ი)
+  ¶ -1000000000000×ი<=t[ი]&&t[ი]<=1000000000000×ი{
+  t←Ψ(t,t[ი]+mathDotStep(x,β[ი]))
+ }
+ t
+}
+
+mathSumprod(a []ი,β []ი)
+ † λ(a)==λ(β)&&mathDotData(a)&&mathDotData(β)
+ § -1000000000000×λ(a)<=●&&●<=1000000000000×λ(a)
+ § λ(a)!=1||●==a[0]×β[0]
+{
+ steps←mathPrefixDot(a,β)
+ ✔ mathDotPartial(a,β,steps,λ(a))
+ steps[λ(a)]
+}
+
+☆ mathProdData(a []ი)β{
+ λ(a)<=18&&∀(j,0,λ(a),-10<=a[j]&&a[j]<=10)
+}
+☆ mathTenPower(n){
+ [1,10,100,1000,10000,100000,1000000,10000000,100000000,1000000000,
+  10000000000,100000000000,1000000000000,10000000000000,100000000000000,1000000000000000,10000000000000000,100000000000000000,1000000000000000000][n>=0&&n<=18?n:0]
+}
+☆ mathProdPartial(a []ი,t []ი,n)β{
+ 0<=n&&n<=λ(a)&&λ(t)==n+1&&t[0]==1&&
+ ∀(j,0,n,t[j+1]==t[j]×a[j])
+}
+mathProdStep(value,x,bound)
+ † bound>=0&&bound<=100000000000000000&&x>=-10&&x<=10
+ † -bound<=value&&value<=bound
+ § ●==value×x
+ § -bound×10<=●&&●<=bound×10
+{value×x}
+mathPrefixProd(a []ი)[]ი
+ † mathProdData(a)
+ § mathProdPartial(a,●,λ(a))
+ § -mathTenPower(λ(a))<=●[λ(a)]&&●[λ(a)]<=mathTenPower(λ(a))
+{
+ t←Ψ(║(ი),1)
+ ტ ი,x ε a
+  ¶ mathProdPartial(a,t,ი)
+  ¶ -mathTenPower(ი)<=t[ი]&&t[ი]<=mathTenPower(ი){
+  ✔ mathTenPower(ი)×10==mathTenPower(ი+1)
+  t←Ψ(t,mathProdStep(t[ი],x,mathTenPower(ი)))
+ }
+ t
+}
+
+mathProd(a []ი)
+ † mathProdData(a)
+ § -mathTenPower(λ(a))<=●&&●<=mathTenPower(λ(a))
+ § λ(a)!=0||●==1
+ § λ(a)!=1||●==a[0]
+{
+ steps←mathPrefixProd(a)
+ ✔ mathProdPartial(a,steps,λ(a))
+ steps[λ(a)]
+}
+
+Ж mathReductions{
+ empty←║(ი)
+ ✔ mathFsum(empty)==0&&mathProd(empty)==1&&mathSumprod(empty,empty)==0
+ xs←Ψ(Ψ(Ψ(empty,3),-6),2)
+ ys←Ψ(Ψ(Ψ(empty,5),8),-4)
+ ✔ mathFsum(xs)==-1&&mathProd(xs)==-36&&mathSumprod(xs,ys)==-41
+ ✔ mathPrefixSum(xs)[2]==-3&&mathPrefixProd(xs)[2]==-18
+ ✔ mathPrefixDot(xs,ys)[2]==-33
+}

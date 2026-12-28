@@ -1,0 +1,188 @@
+Ђ "std/py/complexbase"
+
+// All angles are radians. Components are computed in the written order.
+☆ cxScale(z Complex,x ф)Complex{Complex(z.re×x,z.im×x)}
+☆ cxI(z Complex)Complex{Complex(-z.im,z.re)}
+☆ cxMinusI(z Complex)Complex{Complex(z.im,-z.re)}
+☆ cxRootCore(z Complex,t ф)Complex{
+ t==0.0?Complex(0.0,copySign(0.0,z.im)):
+ z.re>=0.0?Complex(t,(z.im/t)×0.5):Complex((abs(z.im)/t)×0.5,copySign(t,z.im))
+}
+☆ cxRootAt(z Complex)Complex{
+ cxRootCore(z,sqrt((cxAbsOf(z)+abs(z.re))×0.5))
+}
+☆ cxExpAt(z Complex)Complex{cxCartesian(exp(z.re),z.im)}
+☆ cxLogAt(z Complex)Complex{Complex(log(cxAbsOf(z)),cxAngle(z))}
+☆ cxLog10At(z Complex)Complex{Complex(log10(cxAbsOf(z)),cxAngle(z)/2.302585092994046)}
+☆ cxPowerAt(z Complex,w Complex)Complex{
+ ¬cxNonzero(w)?Complex(1.0,0.0):¬cxNonzero(z)?Complex(0.0,0.0):
+ cxExpAt(cxTimes(w,cxLogAt(z)))
+}
+
+☆ cxSinAt(z Complex)Complex{Complex(sin(z.re)×cosh(z.im),cos(z.re)×sinh(z.im))}
+☆ cxCosAt(z Complex)Complex{Complex(cos(z.re)×cosh(z.im),-sin(z.re)×sinh(z.im))}
+☆ cxSinhAt(z Complex)Complex{Complex(sinh(z.re)×cos(z.im),cosh(z.re)×sin(z.im))}
+☆ cxCoshAt(z Complex)Complex{Complex(cosh(z.re)×cos(z.im),sinh(z.re)×sin(z.im))}
+
+// Principal inverses. Restrict the public operations to the continuous
+// domains below so that signed-zero conventions on branch cuts are explicit.
+☆ cxAsinhAt(z Complex)Complex{
+ cxLogAt(cxPlus(z,cxRootAt(cxPlus(cxTimes(z,z),Complex(1.0,0.0)))))
+}
+☆ cxAsinAt(z Complex)Complex{cxMinusI(cxAsinhAt(cxI(z)))}
+☆ cxAcosAt(z Complex)Complex{cxMinus(Complex(1.5707963267948966,0.0),cxAsinAt(z))}
+☆ cxAcoshAt(z Complex)Complex{
+ cxLogAt(cxPlus(z,cxTimes(cxRootAt(cxPlus(z,Complex(1.0,0.0))),
+  cxRootAt(cxMinus(z,Complex(1.0,0.0))))))
+}
+☆ cxAtanhAt(z Complex)Complex{
+ cxScale(cxMinus(cxLogAt(cxPlus(Complex(1.0,0.0),z)),cxLogAt(cxMinus(Complex(1.0,0.0),z))),0.5)
+}
+☆ cxAtanAt(z Complex)Complex{cxMinusI(cxAtanhAt(cxI(z)))}
+
+☆ cxOffRealCut(z Complex)β{cxWithin(z,4.0)&&(z.im!=0.0||(-1.0<z.re&&z.re<1.0))}
+☆ cxOffImagCut(z Complex)β{cxWithin(z,4.0)&&(z.re!=0.0||(-1.0<z.im&&z.im<1.0))}
+
+cxSqrt(z Complex)Complex
+ † cxWithin(z,1e300)&&(¬cxNonzero(z)||¬cxWithin(z,1e-300))
+ §≈●.re cxRootAt(z).re
+ §≈●.im cxRootAt(z).im
+{cxRootAt(z)}
+
+cxExp(z Complex)Complex
+ † cxWithin(z,700.0)
+ §≈●.re cxExpAt(z).re
+ §≈●.im cxExpAt(z).im
+{cxExpAt(z)}
+
+cxLog(z Complex)Complex
+ † cxWithin(z,1e300)&&cxNonzero(z)
+ §≈●.re cxLogAt(z).re
+ §≈●.im cxLogAt(z).im
+{cxLogAt(z)}
+
+cxLog10(z Complex)Complex
+ † cxWithin(z,1e300)&&cxNonzero(z)
+ §≈●.re cxLog10At(z).re
+ §≈●.im cxLog10At(z).im
+{cxLog10At(z)}
+
+cxPow(z Complex,w Complex)Complex
+ † cxWithin(z,1e20)&&cxWithin(w,4.0)&&
+  (¬cxNonzero(z)?(¬cxNonzero(w)||w.re>0.0&&w.im==0.0):¬cxWithin(z,1e-20))
+ §≈●.re cxPowerAt(z,w).re
+ §≈●.im cxPowerAt(z,w).im
+{cxPowerAt(z,w)}
+
+cxSin(z Complex)Complex
+ † cxWithin(z,300.0)
+ §≈●.re cxSinAt(z).re
+ §≈●.im cxSinAt(z).im
+{cxSinAt(z)}
+
+cxCos(z Complex)Complex
+ † cxWithin(z,300.0)
+ §≈●.re cxCosAt(z).re
+ §≈●.im cxCosAt(z).im
+{cxCosAt(z)}
+
+cxSinh(z Complex)Complex
+ † cxWithin(z,300.0)
+ §≈●.re cxSinhAt(z).re
+ §≈●.im cxSinhAt(z).im
+{cxSinhAt(z)}
+
+cxCosh(z Complex)Complex
+ † cxWithin(z,300.0)
+ §≈●.re cxCoshAt(z).re
+ §≈●.im cxCoshAt(z).im
+{cxCoshAt(z)}
+
+cxAcos(z Complex)Complex
+ † cxOffRealCut(z)
+ §≈●.re cxAcosAt(z).re
+ §≈●.im cxAcosAt(z).im
+{cxAcosAt(z)}
+
+cxAsin(z Complex)Complex
+ † cxOffRealCut(z)
+ §≈●.re cxAsinAt(z).re
+ §≈●.im cxAsinAt(z).im
+{cxAsinAt(z)}
+
+cxAtanh(z Complex)Complex
+ † cxOffRealCut(z)
+ §≈●.re cxAtanhAt(z).re
+ §≈●.im cxAtanhAt(z).im
+{cxAtanhAt(z)}
+
+cxAtan(z Complex)Complex
+ † cxOffImagCut(z)
+ §≈●.re cxAtanAt(z).re
+ §≈●.im cxAtanAt(z).im
+{cxAtanAt(z)}
+
+cxAsinh(z Complex)Complex
+ † cxOffImagCut(z)
+ §≈●.re cxAsinhAt(z).re
+ §≈●.im cxAsinhAt(z).im
+{cxAsinhAt(z)}
+
+cxAcosh(z Complex)Complex
+ † cxWithin(z,4.0)&&(z.im!=0.0||z.re>1.0)
+ §≈●.re cxAcoshAt(z).re
+ §≈●.im cxAcoshAt(z).im
+{cxAcoshAt(z)}
+
+cxTan(z Complex)ComplexQuotient
+ † cxWithin(z,300.0)
+ §●.ok==(cxNorm(cxCosAt(z))!=0.0)
+ § cxSame(●.value,cxRatio(cxSinAt(z),cxCosAt(z),cxNorm(cxCosAt(z))))
+{cxDivideBy(cxSinAt(z),cxCosAt(z))}
+
+cxCot(z Complex)ComplexQuotient
+ † cxWithin(z,300.0)
+ §●.ok==(cxNorm(cxSinAt(z))!=0.0)
+ § cxSame(●.value,cxRatio(cxCosAt(z),cxSinAt(z),cxNorm(cxSinAt(z))))
+{cxDivideBy(cxCosAt(z),cxSinAt(z))}
+
+cxTanh(z Complex)ComplexQuotient
+ † cxWithin(z,300.0)
+ §●.ok==(cxNorm(cxCoshAt(z))!=0.0)
+ § cxSame(●.value,cxRatio(cxSinhAt(z),cxCoshAt(z),cxNorm(cxCoshAt(z))))
+{cxDivideBy(cxSinhAt(z),cxCoshAt(z))}
+
+cxLogBase(z Complex,▬ Complex)ComplexQuotient
+ † cxWithin(z,1e300)&&cxNonzero(z)&&cxWithin(▬,1e300)&&cxNonzero(▬)
+ §●.ok==(cxNorm(cxLogAt(▬))!=0.0)
+ § cxSame(●.value,cxRatio(cxLogAt(z),cxLogAt(▬),cxNorm(cxLogAt(▬))))
+{cxDivideBy(cxLogAt(z),cxLogAt(▬))}
+
+Ж complexRootsAndAngles{
+ ი←Complex(0.0,1.0)
+ n←Complex(-4.0,-0.0)
+ ✔ cxSame(cxSqrt(n),Complex(0.0,-2.0))
+ z←Complex(0.5,-0.75)
+ ✔ cxIsclose(cxExp(cxLog(z)),z,1e-12,1e-13)
+ ✔ cxIsclose(cxPow(ი,Complex(2.0,0.0)),Complex(-1.0,0.0),1e-12,1e-13)
+ p←cxPolar(z)
+ ✔ cxIsclose(cxRect(p.radius,p.phase),z,1e-12,1e-13)
+}
+
+Ж complexCircularInverse{
+ z←Complex(0.5,-0.75)
+ ✔ cxIsclose(cxSin(cxAsin(z)),z,1e-12,1e-13)
+ ✔ cxIsclose(cxCos(cxAcos(z)),z,1e-12,1e-13)
+}
+
+Ж complexHyperbolicInverse{
+ z←Complex(0.5,-0.75)
+ ✔ cxIsclose(cxSinh(cxAsinh(z)),z,1e-12,1e-13)
+ ✔ cxIsclose(cxCosh(cxAcosh(z)),z,1e-12,1e-13)
+}
+
+Ж complexTangentInverse{
+ z←Complex(0.5,-0.75)
+ ✔ cxIsclose(cxTan(cxAtan(z)).value,z,1e-12,1e-13)
+ ✔ cxIsclose(cxTanh(cxAtanh(z)).value,z,1e-12,1e-13)
+}

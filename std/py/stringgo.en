@@ -1,0 +1,249 @@
+// Rune-aware variants of Go strings and bytes operations. Returned positions
+// are byte offsets. Each ill-formed input byte decodes as one U+FFFD.
+Ђ "std/py/bytes"
+
+☆ textWhiteSpacePoint(c)β{
+ 9<=c&&c<=13||c==32||c==133||c==160||c==5760||8192<=c&&c<=8202||
+ c==8232||c==8233||c==8239||c==8287||c==12288
+}
+
+textRunes(x ß)[]ი
+ § λ(●)<=λ(x)&&λ(x)<=4×λ(●)
+ § ∀(j,0,λ(●),utf8Scalar(●[j]))
+{
+ v←║(ი)
+ ი←0
+ ტ ი<λ(x)
+  ¶ λ(v)<=ი&&ი<=λ(x)&&ი<=4×λ(v)
+  ¶ ∀(j,0,λ(v),utf8Scalar(v[j]))
+  ▼ λ(x)-ი{
+  r←utf8At(x,ი)
+  v←Ψ(v,r.code)
+  ი←ი+r.width
+ }
+ v
+}
+
+textGoCount(x ß,sep ß)
+ § 0<=●&&●<=λ(x)+1
+ § λ(sep)!=0||λ(x)<=4×(●-1)
+ § λ(sep)==0||(●==0)==(φ(x,sep)<0)
+{λ(sep)==0?utf8RuneCount(x)+1:textCount(x,sep)}
+
+textGoIndexRune(x ß,code)
+ § ●==-1||0<=●&&●<λ(x)&&utf8Point(x,●)==code
+ § utf8Scalar(code)||●==-1
+{
+ ი←0
+ ტ ი<λ(x) ¶ 0<=ი&&ი<=λ(x) ▼ λ(x)-ი{
+  r←utf8At(x,ი)
+  △ r.code==code{→ ი}
+  ი←ი+r.width
+ }
+ -1
+}
+
+textGoContainsRune(x ß,code)β
+ § ¬●||λ(x)>0&&utf8Scalar(code)&&Э(j,0,λ(x),utf8Point(x,j)==code)
+{textGoIndexRune(x,code)>=0}
+
+textGoIndexAny(x ß,chars ß)
+ § ●==-1||0<=●&&●<λ(x)&&λ(chars)>0
+{
+ ი←0
+ ტ ი<λ(x) ¶ 0<=ი&&ი<=λ(x) ▼ λ(x)-ი{
+  r←utf8At(x,ი)
+  △ textGoIndexRune(chars,r.code)>=0{→ ი}
+  ი←ი+r.width
+ }
+ -1
+}
+
+textGoLastIndexAny(x ß,chars ß)
+ § ●==-1||0<=●&&●<λ(x)&&λ(chars)>0
+{
+ ი←λ(x)
+ ტ ი>0 ¶ 0<=ი&&ი<=λ(x) ▼ ი{
+  r←utf8DecodeLastRune(x[0:ი])
+  △ r.width==0{→ -1}
+  ი←ი-r.width
+  △ textGoIndexRune(chars,r.code)>=0{→ ი}
+ }
+ -1
+}
+
+textGoContainsAny(x ß,chars ß)β
+ § ¬●||λ(x)>0&&λ(chars)>0
+{textGoIndexAny(x,chars)>=0}
+
+// Go SplitN and SplitAfterN limit the number of returned elements. An empty
+// separator splits at UTF-8 token boundaries, including malformed bytes.
+textGoSplit(x ß,sep ß,n,after β)[]ß
+ † λ(x)<2147483647
+ § λ(●)<=λ(x)+1
+ § n<0||λ(●)<=n
+ § n!=0||λ(●)==0
+ § n==0||λ(sep)!=0||λ(x)!=0||λ(●)==0
+ § ∀(j,0,λ(●),λ(●[j])<=λ(x))
+{
+ △ n==0{→ ║(ß)}
+ △ λ(sep)!=0{→ textParts(x,sep,n<0?-1:n-1,after)}
+ out←║(ß)
+ ი←0
+ ტ ი<λ(x)
+  ¶ λ(out)<=ი&&ი<=λ(x)
+  ¶ n<0||λ(out)<n
+  ¶ ∀(j,0,λ(out),λ(out[j])<=λ(x))
+  ▼ λ(x)-ი{
+  △ n>0&&λ(out)+1==n{→ Ψ(out,x[ი:λ(x)])}
+  r←utf8At(x,ი)
+  out←Ψ(out,x[ი:ი+r.width])
+  ი←ი+r.width
+ }
+ out
+}
+
+Ξ textGoSplitSeq(x ß,sep ß,after β)ß
+ § λ(●)<=λ(x)
+{
+ △ λ(sep)>0{
+  ტ piece ε textSplitSeq(x,sep,after){↓ piece}
+  →
+ }
+ ი←0
+ ტ ი<λ(x) ¶ 0<=ი&&ი<=λ(x) ▼ λ(x)-ი{
+  r←utf8At(x,ი)
+  ↓ x[ი:ი+r.width]
+  ი←ი+r.width
+ }
+}
+
+textGoFields(x ß)[]ß
+ § λ(●)<=λ(x)
+ § ∀(j,0,λ(●),λ(●[j])>0&&λ(●[j])<=λ(x))
+{
+ out←║(ß)
+ start←0
+ ი←0
+ ტ ი<λ(x)
+  ¶ λ(out)<=start&&start<=ი&&ი<=λ(x)
+  ¶ ∀(j,0,λ(out),λ(out[j])>0&&λ(out[j])<=λ(x))
+  ▼ λ(x)-ი{
+  r←utf8At(x,ი)
+  △ textWhiteSpacePoint(r.code){
+   △ start<ი{out←Ψ(out,x[start:ი])}
+   start←ი+r.width
+  }
+  ი←ი+r.width
+ }
+ △ start<ი{→ Ψ(out,x[start:ი])}
+ out
+}
+
+textGoTrimLeft(x ß,cutset ß,space β)ß
+ § λ(●)<=λ(x)&&●==x[λ(x)-λ(●):λ(x)]
+{
+ ი←0
+ ტ ი<λ(x) ¶ 0<=ი&&ი<=λ(x) ▼ λ(x)-ი{
+  r←utf8At(x,ი)
+  △ space?¬textWhiteSpacePoint(r.code):textGoIndexRune(cutset,r.code)<0{→ x[ი:λ(x)]}
+  ი←ი+r.width
+ }
+ x[ი:λ(x)]
+}
+
+textGoTrimRight(x ß,cutset ß,space β)ß
+ § λ(●)<=λ(x)&&●==x[0:λ(●)]
+{
+ ი←λ(x)
+ ტ ი>0 ¶ 0<=ი&&ი<=λ(x) ▼ ი{
+  r←utf8DecodeLastRune(x[0:ი])
+  △ r.width==0{→ x[0:ი]}
+  △ space?¬textWhiteSpacePoint(r.code):textGoIndexRune(cutset,r.code)<0{→ x[0:ი]}
+  ი←ი-r.width
+ }
+ x[0:ი]
+}
+
+textGoTrim(x ß,cutset ß)ß
+ § λ(●)<=λ(x)
+ § λ(cutset)!=0||●==x
+{
+ △ λ(cutset)==0{→ x}
+ textGoTrimRight(textGoTrimLeft(x,cutset,□),cutset,□)
+}
+textGoTrimSpace(x ß)ß
+ § λ(●)<=λ(x)
+ § λ(x)!=0||●==x
+{
+ △ λ(x)==0{→ x}
+ textGoTrimRight(textGoTrimLeft(x,"",■),"",■)
+}
+
+textGoReplace(x ß,old ß,replacement ß,count)TextResult
+ † λ(x)<=2147483645
+ § ●.ok||●.value==""
+ § count!=0||●.ok&&●.value==x
+ § λ(old)==0||φ(x,old)>=0||●.ok&&●.value==x
+{
+ △ λ(old)!=0||count==0{→ textReplace(x,old,replacement,count)}
+ fields←Ψ(║(ß),"")
+ ი←0
+ ტ ი<λ(x)&&(count<0||λ(fields)<count)
+  ¶ 0<=ი&&ი<=λ(x)&&λ(fields)<=ი+1
+  ▼ λ(x)-ი{
+  r←utf8At(x,ი)
+  fields←Ψ(fields,x[ი:ი+r.width])
+  ი←ი+r.width
+ }
+ textJoin(Ψ(fields,x[ი:λ(x)]),replacement)
+}
+
+// Distinct from a decoder with errors="replace". Go replaces a contiguous
+// stretch of malformed bytes once, no matter how many failed rune decodes.
+textGoToValidUtf8(x ß,replacement ß)TextResult
+ § ●.ok||●.value==""
+ § ¬∀(j,0,λ(x),utf8Covered(x,j))||●.ok&&●.value==x
+{
+ △ utf8Valid(x){→ TextResult(■,x)}
+ fields←║(ß)
+ invalid←□
+ start←0
+ ი←0
+ ტ ი<λ(x)
+  ¶ λ(fields)<=start&&start<=ი&&ი<=λ(x)
+  ▼ λ(x)-ი{
+  r←utf8At(x,ი)
+  △ ¬r.ok{
+   △ start<ი{fields←Ψ(fields,x[start:ი])}
+   △ ¬invalid{fields←Ψ(fields,replacement)}
+   start←ი+r.width
+  }
+  invalid←¬r.ok
+  ი←ი+r.width
+ }
+ △ start<ი{fields←Ψ(fields,x[start:ი])}
+ textJoin(fields,"")
+}
+
+Ж textGoRunes{
+ a←textRunes("A猫\xff")
+ ✔ λ(a)==3&&a[0]==65&&a[1]==29483&&a[2]==65533
+ ✔ textGoCount("🐈🪶","")==3
+ ✔ textGoIndexRune("猫a",97)==3&&textGoIndexRune("猫\xff",65533)==3
+ ✔ textGoContainsRune("A🐈",128008)
+ ✔ textGoIndexAny("猫x","x🪶")==3
+ ✔ textGoLastIndexAny("🐈🐈a","🐈")==4
+ ✔ ¬textGoContainsAny("α","β")
+ ✔ textGoSplit("猫犬⼀","",2,□)[1]=="犬⼀"
+ ✔ λ(textGoSplit("ab:c:",":",-1,□))==3
+ ✔ textGoSplit("ab:c:",":",2,■)[0]=="ab:"
+ ✔ λ(textGoSplit("abc",":",0,□))==0
+ ✔ λ(textGoSplit("","",-1,□))==0
+ ✔ textGoFields("\u3000猫\u00a0🐈\t")[1]=="🐈"
+ ✔ textGoTrim("☆猫☆☆","☆")=="猫"
+ ✔ textGoTrimSpace("\u3000cat\u00a0")=="cat"
+ ✔ textGoReplace("猫a","","-",-1).value=="-猫-a-"
+ ✔ textGoReplace("猫a","","-",1).value=="-猫a"
+ ✔ textGoToValidUtf8("a\xff\xfeb\xc0","!").value=="a!b!"
+}

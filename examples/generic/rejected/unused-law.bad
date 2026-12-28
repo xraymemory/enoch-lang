@@ -1,0 +1,7 @@
+Σ Copy(A){copy(A)A
+უ preserves(x){A::copy(x)==x}
+}
+☆ copy_i(x){x+1}
+Γ[T:Copy]Carrier{value T}
+►()§ ●==0{Carrier::[ი](1)
+0}

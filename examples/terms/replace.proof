@@ -1,0 +1,6 @@
+sameX : x = y by hyp same
+sameY : y = x by sym sameX
+unchanged : factor = factor by refl
+replace : scaledY = scaledX by cong sameY unchanged
+id : output = scaledY by unit
+done : output = scaledX by trans id replace

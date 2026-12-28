@@ -1,0 +1,9 @@
+►()§ ●==0||●==1{a←ჟ()
+△ λa==0{★"usage: invoke PATH [ARG ...]"
+→1}
+out←ћ(a[0],a[1:λa])
+△¬out.ok{★out.error
+→1}
+n←λout.data
+△ n==0{→0}
+★(out.data[n-1]==10?out.data[0:n-1]:out.data);}

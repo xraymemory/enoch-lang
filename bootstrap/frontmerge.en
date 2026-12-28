@@ -1,0 +1,59 @@
+Ђ "front.en"
+
+☆ frontInvalid(message ß)Syntax{Syntax(□,message,║(Node),-1)}
+☆ frontHasRoot(tree Syntax)β{
+ tree.ok&&0<=tree.root&&tree.root<λ(tree.nodes)&&tree.nodes[tree.root].kind=="module"
+}
+
+frontEdges(nodes []Node)β
+ § ●==∀(ი,0,λ(nodes),∀(j,0,λ(nodes[ი].args),0<=nodes[ი].args[j]&&nodes[ი].args[j]<ი))
+{∀(ი,0,λ(nodes),∀(j,0,λ(nodes[ი].args),0<=nodes[ი].args[j]&&nodes[ი].args[j]<ი))}
+
+frontShift(ids []ი,▬)[]ი
+ § λ(●)==λ(ids)
+ § ∀(j,0,λ(ids),●[j]==ids[j]+▬)
+{
+ out←║(ი)
+ ტ ი,id ε ids
+  ¶ λ(out)==ი
+  ¶ ∀(j,0,ი,out[j]==ids[j]+▬){
+  out←Ψ(out,id+▬)
+ }
+ out
+}
+
+// Concatenate two modules in dependency order. Keep source offsets local
+// to each source. Only child IDs need relocation.
+bootMerge(a Syntax,β Syntax)Syntax
+ § ●.ok?frontHasRoot(●)&&●.root==λ(a.nodes)+λ(β.nodes)&&
+  λ(●.nodes)==●.root+1&&●.error=="":λ(●.error)>0
+{
+ △ ¬frontHasRoot(a)||¬frontHasRoot(β){→ frontInvalid("missing module root")}
+ △ ¬frontEdges(a.nodes)||¬frontEdges(β.nodes){→ frontInvalid("invalid syntax edge")}
+ ▬←λ(a.nodes)
+ △ ▬+λ(β.nodes)>=2147483647{→ frontInvalid("merged tree too large")}
+ decls←a.nodes[a.root].args
+ more←β.nodes[β.root].args
+ △ λ(decls)+λ(more)>2147483647{→ frontInvalid("too many declarations")}
+ count←λ(decls)
+ ტ ი,id ε more ¶ λ(decls)==count+ი{decls←Ψ(decls,id+▬)}
+ nodes←a.nodes
+ ტ ი,node ε β.nodes ¶ λ(nodes)==▬+ი{
+  ids←frontShift(node.args,▬)
+  nodes←Ψ(nodes,Node(node.kind,node.text,node.at,ids))
+ }
+ root←λ(nodes)
+ nodes←Ψ(nodes,Node("module","",0,decls))
+ Syntax(■,"",nodes,root)
+}
+
+Ж frontMergeCases{
+ a←bootParse("A{x}")
+ β←bootParse("☆ f(n){n+1}")
+ t←bootMerge(a,β)
+ ✔ t.ok&&frontEdges(t.nodes)
+ declarations←t.nodes[t.root].args
+ ✔ λ(declarations)==2&&t.nodes[declarations[0]].text=="A"
+ f←t.nodes[declarations[1]]
+ ✔ f.text=="f"&&t.nodes[f.args[0]].kind=="params"
+}

@@ -1,0 +1,142 @@
+Ж tcNumericReducerAndModel{
+ src←"○ rkAbs(x ф)ф § ≈(●,x<0.0? -x:x){x<0.0? -x:x}"+
+  "☆ magnitude(xф)ф{ћ(\"math.abs\",x)}Ж good{✔ magnitude(-3.5)==3.5}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok&&bootTests(t,c).ok
+ plan←vcPlan(t,c,□)
+ ✔ plan.error==""&&φplan.script"(declare-fun">=0
+ fn←checkGlobal(t,"magnitude")
+ expr←checkArg(checkChild(t,checkChild(t,t.nodes[fn],3),0),0)
+ st←reduceCallee(reduceInitial(100000),Ψ║(ReduceValue)reduceFloat(3.5))
+ call←t.nodes[expr]
+ call.args←call.args[0:1]
+ bad←t
+ bad.nodes←Δt.nodes expr call
+ failed←reduceEval(ReduceContext(bad,c,fn,-1,reduceEmpty()),st,expr,□,64)
+ ✔φfailed.error"missing numeric binding operands">=0
+}
+
+Ж tcReductionTraceCaps{
+ t←bootParse("☆ one(){1} f()§●==1{1}Ξ g()§●==1{↓ 1}"+
+  "Ξ none()§●==1{→}Ж t{✔■?■:□;ტიε [1]{✔■};ტ□▼ 1{✔■}}")
+ c←bootCheck(t)
+ ✔ c.ok
+ outer←ReduceContext(t,c,-1,-1,reduceEmpty())
+ full←reduceInitial(100000)
+ full.hits←წ1000001║(ი)║(ი)-1
+ ტ name ε ["one","f"]{
+  ✔φreduceEval(outer,full,checkGlobal(t,name),□,64).error"coverage event limit">=0
+ }
+ edge←full
+ edge.hits←full.hits[0:1000000]
+ suspended←reduceSuspend(edge,outer,t.root,║(ReduceValue),0)
+ ტ name ε ["g","none"]{
+  ✔φreduceEval(outer,suspended,checkGlobal(t,name),□,64).error"coverage event limit">=0
+ }
+ ტ id,n ε t.nodes{
+  △ n.kind=="?:"||n.kind=="each"||n.kind=="for"{
+   ✔φreduceEval(outer,full,id,□,64).error"coverage event limit">=0
+  }
+ }
+}
+
+Ж tcReductionMalformedFrames{
+ t←bootParse("☆ one(){1} f()§●==1{1} printer()§●==0♪ 7{★7;0}Ж ok{✔■}")
+ c←bootCheck(t)
+ ✔ c.ok
+ outer←ReduceContext(t,c,-1,-1,reduceEmpty())
+ start←reduceInitial(100000)
+ ✔φreduceEval(outer,start,checkGlobal(t,"printer"),□,64).error"unsupported test contract">=0
+ ტ name ε ["one","f"]{
+  id←checkGlobal(t,name)
+  body←checkArg(t.nodes[id],3)
+  altered←t
+  altered.nodes←Δt.nodes body Node("block","",0,║(ი))
+  ctx←ReduceContext(altered,c,-1,-1,reduceEmpty())
+  reason←name=="one"?"invalid spec body":"missing return"
+  ✔φreduceEval(ctx,start,id,□,64).error reason>=0
+ }
+ id←checkGlobal(t,"one")
+ stmt←checkArg(checkChild(t,t.nodes[id],3),0)
+ edited←t
+ edited.nodes←Δt.nodes stmt Node("assert","",0,t.nodes[stmt].args)
+ ✔φreduceEval(ReduceContext(edited,c,-1,-1,reduceEmpty()),start,id,□,64).error"invalid spec body">=0
+ ✔ vcFunction(VCContext(edited,c,id),vcStart(║(ß)),□).error!=""
+ edited.nodes←Δt.nodes stmt Node("return","",0,t.nodes[stmt].args)
+ ✔ reduceEval(ReduceContext(edited,c,-1,-1,reduceEmpty()),start,id,□,64).value.word==1
+ testID←checkGlobal(t,"ok")
+ last←checkArg(checkChild(t,t.nodes[testID],3),0)
+ edited.nodes←Δt.nodes last Node("return","",0,t.nodes[last].args)
+ ✔φreduceEval(ReduceContext(edited,c,-1,-1,reduceEmpty()),start,testID,□,64).error"test returned a value">=0
+ ✔φvcBlock(VCContext(edited,c,testID),vcStart(║(ß)),checkArg(t.nodes[testID],3),■,64).error"tests cannot return">=0
+}
+
+Ж tcReductionLoopGuards{
+ t←bootParse("Ξ g()§●==1{↓ 1}Ж good{ტ yε g(){✔ y==1}"+
+  "ტ j,xε [1,2]{✔ x>0}ტ zε [3]{✔ z==3}ტ□▼ 1{✔□}}")
+ c←bootCheck(t)
+ ✔ c.ok
+ ctx←ReduceContext(t,c,-1,-1,reduceEmpty())
+ ß←reduceInitial(100000)
+ ტ ი,n ε t.nodes{
+  △ n.kind=="each"{
+   source←checkChild(t,n,0)
+   △ source.kind=="call"{
+    changed←t
+    changed.nodes←Δt.nodes იNode("each",n.text,n.at,Ψn.args 0)
+    ✔φreduceEval(ReduceContext(changed,c,-1,-1,reduceEmpty()),ß,ი,□,64).error"invalid generator loop">=0
+    ✔φreduceEval(ctx,reduceInitial(64),ი,□,64).error"fuel">=0
+   }▽{
+    ✔φreduceEval(ctx,ß,ი,□,64).error"invalid local write">=0
+    △λn.args==3{
+     altered←t
+     altered.nodes←Δt.nodes checkArg(n,0)Node("i","1",0,║(ი))
+     ✔φreduceEval(ReduceContext(altered,c,-1,-1,reduceEmpty()),ß,ი,□,64).error"invalid collection loop">=0
+    }
+   }
+  }
+  △ n.kind=="for"{
+   clauses←checkArg(n,1)
+   changed←t
+   changed.nodes←Δt.nodes clauses Node("contracts","",0,║(ი))
+   ✔φreduceEval(ReduceContext(changed,c,-1,-1,reduceEmpty()),ß,ი,□,64).error"missing loop measure">=0
+   changed.nodes←Δt.nodes checkArg(n,0)Node("i","1",0,║(ი))
+   ✔φreduceEval(ReduceContext(changed,c,-1,-1,reduceEmpty()),ß,ი,□,64).error"invalid loop guard">=0
+   ✔φreduceEval(ctx,reduceInitial(32),ი,□,64).error"fuel">=0
+  }
+ }
+}
+
+Ж tcReductionCallbackData{
+ src←"☆ id(x){x+1}☆ ok(x)β{x>0} f(x)§●==x{x}"+
+  "sigma(a []ი)[]ი§λ●==λa{☴id a}"+
+  "valid(a []ი)[]ი§λ●<=λa{♀ok a}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ fn←checkGlobal(t,"sigma")
+ call←checkArg(checkChild(t,checkChild(t,t.nodes[fn],3),0),0)
+ frame←ReduceContext(t,c,fn,-1,reduceEmpty())
+ dangling←reduceGroup(4,frontOne(0))
+ ß←reduceCallee(reduceInitial(10000),Ψ║(ReduceValue)dangling)
+ ✔φreduceEval(frame,ß,call,□,64).error"missing sequence element">=0
+ small←reducePack(reduceInitial(10000),4,Ψ║(ReduceValue)reduceInt(3),0)
+ filterID←checkGlobal(t,"valid")
+ filterCall←checkArg(checkChild(t,checkChild(t,t.nodes[filterID],3),0),0)
+ wrong←c
+ wrong.bindings←Δc.bindings checkArg(t.nodes[filterCall],0)checkGlobal(t,"id")
+ input←reduceCallee(small,Ψ║(ReduceValue)small.value)
+ resultState←reduceEval(ReduceContext(t,wrong,filterID,-1,reduceEmpty()),input,filterCall,□,64)
+ ✔φresultState.error"invalid filter predicate">=0
+ context←VCContext(t,c,fn)
+ state←vcParameters(context,vcStart(║(ß)))
+ ✔ vcExpr(context,state,call,2,64).error==""
+ ✔ vcExpr(context,state,call,1,2).error!=""
+ ტ ◎ ε [-1,t.root,checkGlobal(t,"f")]{
+  wrong←c
+  wrong.bindings←Δc.bindings checkArg(t.nodes[call],0)◎
+  bad←vcExpr(VCContext(t,wrong,fn),state,call,0,64)
+  ✔φbad.error"invalid sequence callback">=0
+ }
+}

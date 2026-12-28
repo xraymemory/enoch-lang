@@ -1,0 +1,112 @@
+Ђ "polybase.en"
+Ђ "frontexpr.en"
+
+// A value parameter carries an exact bounded natural, never a name looked
+// up at the call site. The canonical decimal spelling keys specialization.
+PolyValue{amount,next}
+☆ polyValueParam(p PolyParam)β{p.need=="i"}
+☆ polyNoValue()PolyValue{PolyValue(-1,0)}
+☆ polyAmount(n)β{0<=n&&n<=65536}
+☆ polyInt(token BootToken,text ß)BootToken{BootToken("int",text,token.at,token.end,0)}
+
+polyNatural(text ß)
+ § -1<=●&&●<=65536
+ §●<0||λtext>0
+{
+ hex←აtext"0x"
+ ი←hex?2:0
+ △ი>=λtext{→ -1}
+ value←0
+ radix←hex?16:10
+ ტ ი<λtext
+  ¶ 0<=ი&&ი<=λtext&&polyAmount(value)
+  ▼λtext-ი{
+  digit←frontHex(text[ი])
+  △ digit<0||digit>=radix{→ -1}
+  value←value×radix+digit
+  △ value>65536{→ -1}
+  ი←ი+1
+ }
+ value
+}
+
+polyArithmetic(op ß,a,β)
+ † polyAmount(a)&&polyAmount(β)
+ § -1<=●&&●<=65536
+ §●<0||op=="+"&&●==a+β||op=="-"&&●==a-β||op=="*"&&●==a×β||
+  op=="/"&&β!=0&&●==a/β||op=="%"&&β!=0&&●==a%β
+{
+ value← -1
+ △ op=="+"{value←a+β}
+ ▽△ op=="-"{value←a-β}
+ ▽△ op=="*"{value←a×β}
+ ▽△ op=="/"&&β!=0{value←a/β}
+ ▽△ op=="%"&&β!=0{value←a%β}
+ polyAmount(value)?value:-1
+}
+
+// Parse with the ordinary precedence rules, then evaluate the postorder
+// expression nodes. No calls, local reads, comparisons or wrapped arithmetic
+// can contribute to the identity of a type.
+polyConstant(t []BootToken,start)PolyValue
+ † 0<=start&&start<=λt
+ §●.amount== -1||polyAmount(●.amount)&&start<●.next&&●.next<=λt
+{
+ parsed←frontExpr(t,start,║(Node),0,64)
+ △¬parsed.ok||λparsed.nodes>64||parsed.next-start>128{→ polyNoValue()}
+ values←║(ი)
+ ტ j,n ε parsed.nodes
+  ¶λvalues==j&&∀k 0 j polyAmount(values[k]){
+  value← -1
+  △ n.kind=="i"{value←polyNatural(n.text)}
+  ▽△ n.kind=="binary"&&λn.args==2{
+   a←n.args[0]
+   β←n.args[1]
+   △ a<0||a>=j||β<0||β>=j{→ polyNoValue()}
+   value←polyArithmetic(n.text,values[a],values[β])
+  }
+  △¬polyAmount(value){→ polyNoValue()}
+  values←Ψvalues value
+ }
+ PolyValue(values[parsed.id],parsed.next)
+}
+
+// A collection type supplied as a generic argument may itself carry
+// constant arithmetic, including inside a nested specialization.
+PolyPrefix{shape ß,next}
+polyCollection(t []BootToken,start)PolyPrefix
+ † 0<=start&&start<λt&&t[start].kind=="["
+ §●.shape==""||start<●.next&&●.next<λt&&λ●.shape<=1024
+{
+ fail←PolyPrefix("",0)
+ prefix←""
+ ი←start
+ ტ ი<λt&&t[ი].kind=="["
+  ¶ start<=ი&&ი<=λt&&λprefix<=1024&&(ი==start||λprefix>0)
+  ▼λt-ი{
+  △ი+1<λt&&t[ი+1].kind=="]"{
+   prefix←prefix+"[]"
+   ი←ი+2
+  }▽{
+   number←polyConstant(t,ი+1)
+   △ number.amount<=0||number.next>=λt||t[number.next].kind!="]"{→ fail}
+   prefix←prefix+"["+ςnumber.amount+"]"
+   ი←number.next+1
+  }
+  △λprefix>1024{→ fail}
+ }
+ △ი==λt||¬frontIdentifier(t,ი){→ fail}
+ PolyPrefix(prefix,ი)
+}
+
+Ж polyNaturalCases{
+ ✔ polyNatural("0")==0&&polyNatural("0x010")==16&&polyNatural("65536")==65536
+ ✔ polyNatural("")== -1&&polyNatural("0x")== -1&&polyNatural("100000")== -1
+ ტ k,text ε ["1+2×3]","(1+2)×3]","0x20/3]","0x20%3]","4-4]"]{
+  value←polyConstant(bootLex(text).tokens,0)
+  ✔ value.amount==[7,9,10,2,0][k]
+ }
+ ტ bad ε ["-1","0-1","65536+1","65536×65536","3/0","1%0","■","x","size()","1<<3","[]","(1"]{
+  ✔ polyConstant(bootLex(bad).tokens,0).amount== -1
+ }
+}

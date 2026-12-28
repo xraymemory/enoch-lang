@@ -1,0 +1,103 @@
+Ђ "certisabranch.en"
+
+// The inverse is the decoder's hardware-to-logical table. This forward
+// map is independently specified from the calling convention.
+○ isaXRegister(r)
+ † 0<=r&&r<=9
+ § ●==isaXPhys(r)&&0<=●&&●<=15&&cxReg(●)==r
+ § ●!=0&&●!=1&&●!=2&&●!=11
+ § (●==4)==(r==9)&&(●==15)==(r==8)
+{isaXPhys(r)}
+
+○ isaXInverse(p)
+ § ●==cxReg(p)
+ § ●== -1||0<=●&&●<=9&&isaXPhys(●)==p
+ § (●>=0)==(p==3||p==4||6<=p&&p<=10||p==12||p==13||p==15)
+{cxReg(p)}
+
+○ isaArmRegister(r)
+ † certWordReg(r,■)||r==9
+ § ●==caReg(r)&&0<=●&&●<=31
+ § ●!=8&&●!=9&&●!=16&&●!=17&&●!=18&&●!=29&&●!=30
+ § (●==19)==(r==8)&&(●==31)==(r==9)
+{caReg(r)}
+
+○ isaArmInjective(r,ß)β
+ † (certWordReg(r,■)||r==9)&&(certWordReg(ß,■)||ß==9)
+ § ●&&((caReg(r)==caReg(ß))==(r==ß))
+{■}
+
+// X31 denotes zero in the integer selector and compare encodings. The
+// stack pointer occupies slot 31 only in the saved register image.
+☆ isaChoiceWord(regs []ი,r){
+ r==31||caReg(r)<0||caReg(r)>=λ(regs)?0:regs[caReg(r)]
+}
+○ isaReadChoice(regs []ი,r)
+ † λ(regs)==32&&certChoiceReg(r)
+ § ●==isaChoiceWord(regs,r)
+ § r==31?●==0:caReg(r)<31&&●==regs[caReg(r)]
+{
+ △ r==31{→ 0}
+ k←isaArmRegister(r)
+ regs[k]
+}
+
+// CMP and CSEL read both operands from the pre-state. Any aliases
+// between sources and destination are allowed. No other word changes.
+○ isaArmChoice(regs []ი,d,l,r,cc,t,f)[]ი
+ † λ(regs)==32&&certWordReg(d,■)&&certChoiceReg(l)&&certChoiceReg(r)
+ † isaArmAdmits(cc)&&certChoiceReg(t)&&certChoiceReg(f)
+ § λ(●)==32&&●[31]==regs[31]
+ § ●[caReg(d)]==(isaTruth(caPred(cc),isaChoiceWord(regs,l),isaChoiceWord(regs,r))?
+  isaChoiceWord(regs,t):isaChoiceWord(regs,f))
+ § ∀(j,0,32,j==caReg(d)||●[j]==regs[j])
+{
+ ✔ isaSelectorDomain(cc)
+ x←isaReadChoice(regs,l)
+ y←isaReadChoice(regs,r)
+ yes←isaReadChoice(regs,t)
+ no←isaReadChoice(regs,f)
+ out←isaChoice(x,y,cc,yes,no)
+ Δ(regs,isaArmRegister(d),out)
+}
+
+○ isaArmCompare(regs []ი,d,l,r,cc)[]ი
+ † λ(regs)==32&&certWordReg(d,■)&&certWordReg(l,■)&&certWordReg(r,■)&&isaArmAdmits(cc)
+ § λ(●)==32&&●[31]==regs[31]
+ § ●[caReg(d)]==isaBit(isaTruth(caPred(cc^1),regs[caReg(l)],regs[caReg(r)]))
+ § ∀(j,0,32,j==caReg(d)||●[j]==regs[j])
+{
+ x←regs[isaArmRegister(l)]
+ y←regs[isaArmRegister(r)]
+ out←isaArmBit(x,y,cc)
+ Δ(regs,isaArmRegister(d),out)
+}
+
+// SETcc changes only AL. MOVZX writes the destination after reading
+// this byte. No allocated register is the private RAX scratch.
+○ isaXCompare(regs []ი,d,l,r,cc)[]ი
+ † λ(regs)==16&&certWordReg(d,□)&&certWordReg(l,□)&&certWordReg(r,□)&&isaXAdmits(cc)
+ § λ(●)==16&&●[4]==regs[4]&&isaHigh(●[0])==isaHigh(regs[0])
+ § ●[isaXPhys(d)]==isaBit(isaTruth(cxCC(cc),regs[isaXPhys(l)],regs[isaXPhys(r)]))
+ § isaByte(●[0])==●[isaXPhys(d)]
+ § ∀(j,1,16,j==isaXPhys(d)||●[j]==regs[j])
+{
+ x←regs[isaXRegister(l)]
+ y←regs[isaXRegister(r)]
+ ◎←isaXRegister(d)
+ ✔ isaSelectorDomain(cc)
+ condition←isaXDecision(x,y,cc)
+ scratch←isaAL(regs[0],condition)
+ work←Δ(regs,0,scratch)
+ Δ(work,◎,isaByte(scratch))
+}
+
+Ж isaCompareAliasing{
+ arm←Δ(წ(32,║(ი),║(ი),3),31,777)
+ ✔ isaArmChoice(arm,1,31,1,11,1,31)[1]==3
+ ✔ isaArmChoice(arm,1,31,1,10,1,31)[1]==0
+ ✔ isaArmCompare(arm,0,0,0,1)[0]==1
+ x←Δ(წ(16,║(ი),║(ი),-1),6,0)
+ y←isaXCompare(x,0,0,1,12)
+ ✔ y[0]== -255&&y[7]==1&&y[6]==0&&y[15]== -1
+}

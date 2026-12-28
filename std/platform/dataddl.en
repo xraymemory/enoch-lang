@@ -1,0 +1,201 @@
+Ђ "std/platform/datalayout"
+Ђ "std/py/json"
+
+// Non-executing importer for one explicit CREATE TABLE declaration.
+// SQL identifiers are checked again as Enoch names before use.
+// Constraints affect the input syntax only. They never become axioms.
+DataSQLToken{kind ß,text ß}
+DataSQLColumn{ok β,key ß,typ ß,next,primary β}
+☆ dataSQLMissing()DataSQLColumn{DataSQLColumn(□,"","",0,□)}
+☆ dataSQLByte(raw ß,k){0<=k&&k<λ(raw)?raw[k]:-1}
+☆ dataSQLLetter(c)β{c==95||65<=c&&c<=90||97<=c&&c<=122}
+☆ dataSQLToken(t []DataSQLToken,k)DataSQLToken{
+ 0<=k&&k<λ(t)?t[k]:DataSQLToken("","")
+}
+☆ dataSQLWord(t []DataSQLToken,k)ß{
+ dataSQLToken(t,k).kind=="word"||dataSQLToken(t,k).kind=="punct"?ц(dataSQLToken(t,k).text):""
+}
+☆ dataSQLName(t []DataSQLToken,k)ß{
+ (dataSQLToken(t,k).kind=="word"||dataSQLToken(t,k).kind=="id")&&dataSymbol(dataSQLToken(t,k).text)?
+ dataSQLToken(t,k).text:""
+}
+
+○ dataSQLEnd(raw ß,k,q)
+ † 0<=k&&k<=λ(raw)
+ § ●== -1||k<●&&●<=λ(raw)&&raw[●-1]==q
+{
+ ი←k
+ ტ ი<λ(raw) ¶ k<=ი&&ი<=λ(raw) ▼ λ(raw)-ი{
+  △ raw[ი]==q{
+   △ ი+1==λ(raw)||raw[ი+1]!=q{→ ი+1}
+   ი←ი+2
+  }▽{ი←ი+1}
+ }
+ -1
+}
+
+○ dataSQLTokens(raw ß)[]DataSQLToken
+ § λ(●)<=512
+ § λ(●)==0||1<=λ(raw)&&λ(raw)<=8192
+{
+ empty←║(DataSQLToken)
+ n←λ(raw)
+ △ n==0||n>8192||¬utf8Valid(raw)||φ(raw,"\x00")>=0{→ empty}
+ ი←0
+ t←empty
+ ტ ი<n ¶ 0<=ი&&ი<=n&&λ(t)<=512 ▼ n-ი{
+  start←ი
+  c←raw[ი]
+  next←dataSQLByte(raw,ი+1)
+  ი←ი+1
+  △ c==45&&next==45{
+   ტ ი<n&&raw[ი]!=10&&raw[ი]!=13 ¶ start<ი&&ი<=n ▼ n-ი{ი←ი+1}
+  }▽ △ c==47&&next==42{
+   △ ი>=n{→ empty}
+   ი←ი+1
+   ტ ი<n&&(raw[ი]!=42||dataSQLByte(raw,ი+1)!=47)
+    ¶ start<ი&&ი<=n ▼ n-ი{ი←ი+1}
+   △ ი+2>n{→ empty}
+   ი←ი+2
+  }▽ △ ¬jsonWhitespace(c){
+   △ λ(t)>=512{→ empty}
+   kind←"punct"
+   text←""
+   △ dataSQLLetter(c){
+    ტ ი<n&&(dataSQLLetter(raw[ი])||jsonDigit(raw[ი])) ¶ start<ი&&ი<=n ▼ n-ი{ი←ი+1}
+    kind←"word"
+    text←raw[start:ი]
+   }▽ △ c==34||c==39{
+    end←dataSQLEnd(raw,ი,c)
+    △ end<=ი{→ empty}
+    kind←c==34?"id":"literal"
+    text←raw[ი:end-1]
+    ი←end
+   }▽ △ jsonDigit(c)||c==45||c==43{
+    pos←c==43?ი:start
+    value←jsonNumber(raw,pos)
+    △ ¬value.ok||value.stop<=start{→ empty}
+    ი←value.stop
+    kind←"number"
+    text←raw[start:ი]
+   }▽ △ c==40||c==41||c==44||c==59{text←ბ(c)}
+   ▽{→ empty}
+   t←Ψ(t,DataSQLToken(kind,text))
+  }
+ }
+ t
+}
+
+☆ dataSQLType(word ß)ß{
+ word=="int"||word=="integer"||word=="smallint"||word=="tinyint"||word=="bigint"||
+ word=="mediumint"||word=="int2"||word=="int4"||word=="int8"?"i":
+ word=="text"||word=="blob"||word=="clob"||word=="varchar"||word=="nvarchar"||word=="char"||
+ word=="nchar"||word=="character"?"s":
+ word=="float"||word=="real"||word=="double"?"f64":word=="boolean"||word=="bool"?"b":""
+}
+
+○ dataSQLColumn(t []DataSQLToken,offset)DataSQLColumn
+ † 0<=offset&&offset<λ(t)
+ § ¬●.ok||offset<●.next&&●.next<=λ(t)&&dataSymbol(●.key)&&dataPrimitive(●.typ)
+{
+ key←dataSQLName(t,offset)
+ bad←dataSQLMissing()
+ word←dataSQLWord(t,offset+1)
+ typ←dataSQLType(word)
+ △ ¬dataSymbol(key)||¬dataPrimitive(typ)||offset+2>λ(t){→ bad}
+ ი←offset+2
+ △ word=="double"&&dataSQLWord(t,ი)=="precision"&&ი<λ(t){ი←ი+1}
+ △ dataSQLWord(t,ი)=="("{
+  size←dataSQLToken(t,ი+1)
+  △ ი+3>λ(t)||size.kind!="number"||№(size.text,0)<=0||dataSQLWord(t,ი+2)!=")"{→ bad}
+  ი←ი+3
+ }
+ primary←□
+ nullable←□
+ unique←□
+ defaults←□
+ collate←□
+ reference←□
+ ტ ი<λ(t)&&dataSQLWord(t,ი)!=","&&dataSQLWord(t,ი)!=")"
+  ¶ offset<ი&&ი<=λ(t) ▼ λ(t)-ი{
+  kw←dataSQLWord(t,ი)
+  arg←dataSQLWord(t,ი+1)
+  △ kw=="primary"&&arg=="key"&&¬primary&&ი+2<=λ(t){primary←■;ი←ი+2}
+  ▽ △ kw=="not"&&arg=="null"&&¬nullable&&ი+2<=λ(t){nullable←■;ი←ი+2}
+  ▽ △ kw=="null"&&¬nullable{nullable←■;ი←ი+1}
+  ▽ △ kw=="unique"&&¬unique{unique←■;ი←ი+1}
+  ▽ △ kw=="default"&&¬defaults&&ი+2<=λ(t){
+   tag←dataSQLToken(t,ი+1).kind
+   △ tag!="number"&&tag!="literal"&&arg!="true"&&arg!="false"&&arg!="null"{→ bad}
+   defaults←■
+   ი←ი+2
+  }▽ △ kw=="collate"&&¬collate&&ი+2<=λ(t)&&dataSQLName(t,ი+1)!=""{collate←■;ი←ი+2}
+  ▽ △ kw=="references"&&¬reference&&ი+5<=λ(t)&&dataSQLName(t,ი+1)!=""&&
+    dataSQLWord(t,ი+2)=="("&&dataSQLName(t,ი+3)!=""&&dataSQLWord(t,ი+4)==")"{
+   reference←■
+   ი←ი+5
+  }▽{→ bad}
+ }
+ DataSQLColumn(■,key,typ,ი,primary)
+}
+
+○ dataSQLLayout(text Syntax)Syntax
+ § syntaxBuilt(●)
+ § ¬●.ok||syntaxKind(text)=="s"&&syntaxKind(●)=="call"&&dataSymbol(syntaxText(●))&&
+  1<=syntaxArity(●)&&syntaxArity(●)<=128
+{
+ △ syntaxKind(text)!="s"{→ syntaxError("expected a schema literal")}
+ t←dataSQLTokens(syntaxText(text))
+ failed←syntaxError("expected one CREATE TABLE statement with scalar fields")
+ △ dataSQLWord(t,0)!="create"{→ failed}
+ ი←dataSQLWord(t,1)=="temp"||dataSQLWord(t,1)=="temporary"?2:1
+ △ dataSQLWord(t,ი)!="table"{→ failed}
+ ი←ი+1
+ △ dataSQLWord(t,ი)=="if"&&dataSQLWord(t,ი+1)=="not"&&dataSQLWord(t,ი+2)=="exists"{ი←ი+3}
+ name←dataSQLName(t,ი)
+ △ ¬dataSymbol(name)||dataSQLWord(t,ი+1)!="("||ი+2>λ(t){→ failed}
+ ი←ი+2
+ fields←║(Syntax)
+ keys←║(ß)
+ primary←□
+ ტ ი<λ(t) ¶ 0<=ი&&ი<=λ(t)&&λ(fields)<=128&&λ(keys)==λ(fields) ▼ λ(t)-ი{
+  col←dataSQLColumn(t,ი)
+  △ ¬col.ok||col.primary&&primary||λ(fields)>=128{→ failed}
+  △ col.primary{primary←■}
+  key←ц(col.key)
+  △ Э(j,0,λ(keys),keys[j]==key){→ syntaxError("duplicate SQL column")}
+  keys←Ψ(keys,key)
+  fields←Ψ(fields,syntaxCall(col.key,Ψ(║(Syntax),syntaxName(col.typ))))
+  ი←col.next
+  △ ი>=λ(t){→ failed}
+  △ dataSQLWord(t,ი)==")"{
+   △ ი+1!=λ(t)&&(ი+2!=λ(t)||dataSQLWord(t,ი+1)!=";"){→ failed}
+   → syntaxCall(name,fields)
+  }
+  △ dataSQLWord(t,ი)!=","{→ failed}
+  ი←ი+1
+ }
+ failed
+}
+
+○ dataSQLRecord(text Syntax)Syntax
+ § syntaxBuilt(●)
+ § ¬●.ok||syntaxKind(●)=="record"
+{
+ layout←dataSQLLayout(text)
+ △ ¬layout.ok{→ layout}
+ dataRecord(layout)
+}
+
+Ж statementShapes{
+ sql←"-- table\nCREATE TABLE IF NOT EXISTS Item (id INTEGER PRIMARY KEY, name TEXT NOT NULL, enabled BOOLEAN NOT NULL DEFAULT TRUE, ratio REAL NOT NULL DEFAULT 1.0);"
+ item←dataSQLRecord(syntaxString(sql))
+ ✔ syntaxText(item)=="Item"&&syntaxArity(item)==4&&syntaxOperand(item,3).text=="ratio"
+ ✔ syntaxOperand(syntaxChild(item,3),0).text=="f64"
+ ✔ dataSQLRecord(syntaxString("/* hi */ CREATE TEMP TABLE \"Row\" (code VARCHAR(8) UNIQUE, id INT REFERENCES T(id), note TEXT DEFAULT 'a''b')")).ok
+ ტ bad ε ["","DROP TABLE Item","CREATE TABLE X()","CREATE TABLE X(x INT,X int)","CREATE TABLE X(k INT,)",
+   "CREATE TABLE X(b MONEY)","CREATE TABLE X(a TEXT AS b)","CREATE TABLE X(a TEXT);SELECT 1",
+   "CREATE TABLE t(a INT PRIMARY KEY,b INT PRIMARY KEY)","CREATE TABLE Bad(id INT /* broken"]{
+  ✔ ¬dataSQLRecord(syntaxString(bad)).ok
+ }
+}

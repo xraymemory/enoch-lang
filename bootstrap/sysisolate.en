@@ -1,0 +1,60 @@
+// Metadata is in the caller's checked frame. Offsets 0 and 8 identify
+// the block at expression entry. The rest holds the completed region's
+// tail, limit and cursor, the immutable result, a copy budget and the
+// first byte guaranteed free for a detached copy. Offset 56 is always
+// the block end or the original cursor. Only the latter reserves a tail.
+//
+// Only whole blocks after the saved block can retire. Keep the old chain
+// alive while building a detached result. A failed size check restores the
+// old cursor and releases only the new chain, with no second evaluation.
+☆ isoThreshold(){32768}
+☆ isoBudget(bytes){bytes<isoThreshold()?0:bytes/2}
+
+isoFits(free,size)β
+ † 0<=free&&free<=9223372036854775807&&0<=size&&size<=4294967296
+ §●==(size<=free)
+ §¬●||0<=free-size&&free-size<=free
+{size<=free}
+
+☆ sysIsoBegin()ß{
+ "label isoBegin; enter 16; store r0 sp 0; imm r0 0; call reserve; load r4 sp 0;"+
+ "load r1 ctx 120; load r2 ctx 8; store r1 r4 16; store r2 r4 24; store r0 r4 32;"+
+ "load r3 r4 0; imm r0 0; label L1; eq r5 r1 r3; jnz r5 L2; jz r1 trap;"+
+ "sub r5 r2 r1; imm r7 32; add r5 r5 r7; add r0 r0 r5; load r2 r1 -24; load r1 r1 -32; jmp L1;"+
+ "label L2; load r5 r4 8; ne r5 r5 r2; jnz r5 trap; load r6 r4 56;"+
+ "ult r5 r6 r3; jnz r5 trap; ult r5 r2 r6; jnz r5 trap;"+
+ // Copy a nonempty suffix when the parent reserved its tail. Otherwise
+ // copy only large suffixes. Both paths spend at most half of the suffix.
+ "ne r5 r6 r2; imm r7 0; ne r1 r0 r7; and r5 r5 r1;"+
+ "imm r7 "+ςisoThreshold()+"; ult r1 r0 r7; ult r5 r5 r1; jnz r5 L3;"+
+ "imm r7 1; ushr r0 r0 r7; store r0 r4 48; store r3 ctx 120; store r2 ctx 8; store r6 ctx 0;"+
+ "imm r0 1; jmp L0;"+
+ // Restore reserved bytes on a borrowed return with no new blocks. With
+ // no reservation the subtraction is exactly zero, including small copies.
+ "label L3; sub r5 r2 r6; load r1 ctx 0; sub r1 r1 r5; store r1 ctx 0;"+
+ "imm r0 0; label L0; leave 16; ret;"
+}
+
+☆ sysIsoFinish()ß{
+ "label isoFinish; enter 48; store r0 sp 0; load r2 r1 0; store r2 sp 24; jz r0 L1;"+
+ "load r2 r1 16; store r2 sp 8; load r2 r1 24; store r2 sp 16; jmp L2;"+
+ "label L1; load r2 ctx 120; store r2 sp 8; load r2 ctx 8; store r2 sp 16;"+
+ "load r2 r1 16; store r2 ctx 120; load r2 r1 24; store r2 ctx 8; load r2 r1 32; store r2 ctx 0;"+
+ "load r2 r1 40; store r2 sp 0;"+
+ "label L2; load r2 sp 8; load r3 sp 24; eq r3 r2 r3; jnz r3 L0; jz r2 trap;"+
+ "load r3 r2 -32; store r3 sp 32; load r3 r2 -24; store r3 sp 40;"+
+ "load r0 r2 -16; jz r0 L3; load r1 r2 -8; imm r7 -32; add r0 r0 r7; sub r1 r1 r0; syscall munmap; jnz r0 oom;"+
+ // Reuse at most one page group. A spare cannot carry a stale link to
+ // memory just released above. The allocator overwrites the back links
+ // when it promotes this spare to a live block.
+ "label L3; load r0 sp 8; load r1 sp 16; imm r7 -32; add r0 r0 r7; sub r1 r1 r0;"+
+ "imm r7 65536; ult r2 r7 r1; jnz r2 L4; load r3 ctx 120; load r2 r3 -16; jnz r2 L4;"+
+ "load r2 sp 8; imm r7 0; store r7 r2 -16; store r7 r2 -8; store r2 r3 -16;"+
+ "load r2 sp 16; store r2 r3 -8; jmp L5; label L4; syscall munmap; jnz r0 oom; label L5;"+
+ "load r2 sp 32; store r2 sp 8; load r2 sp 40; store r2 sp 16; jmp L2; label L0; load r0 sp 0; leave 48; ret;"
+}
+
+Ж isoWatermarks{
+ ✔ isoBudget(32767)==0&&isoBudget(32768)==16384
+ ✔ isoFits(65536,65536)&&¬isoFits(65536,65537)
+}

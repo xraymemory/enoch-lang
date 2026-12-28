@@ -1,0 +1,60 @@
+Ђ "certfill.en"
+Ђ "certpackmachine.en"
+
+// A loop label may have exactly its own back edge. Disallow jumps or
+// address materialization from elsewhere, even from a different function.
+☆ cfillAllowed(t Syntax,ops []Instruction,j)β{
+ 0<=j&&j<λops&&
+ (¬certRef(ops[j].op)||ops[j].imm<1000000||(ops[j].imm-1000000)%32!=0||
+ ¬cfillNode(checkNode(t,(ops[j].imm-1000000)/32))||
+ ops[j].op==36&&ops[j].a==3&&j>=6&&cgMatch(ops,j-6,0,0,0,0,ops[j].imm))
+}
+☆ cfillClosed(t Syntax,ops []Instruction)β{
+ ∀j 0λops cfillAllowed(t,ops,j)
+}
+
+cfillMachine(t Syntax,z CertState,ops []Instruction,pc,stop,events []CertEvent)CertPackStep
+ § cgStep(●,pc,stop)
+{
+ k←λz.events
+ △ k>=λevents||¬cfillTag(events[k].◎)||pc<1||stop<12||stop>λops||pc>stop-11||λz.words<32{
+  → cgFail(z,"missing repeated array event")
+ }
+ id←cfillSite(events[k].◎)
+ label←certLabelFor(id)
+ count←cfillCount(t,checkNode(t,id))
+ slot←ops[pc+2].imm
+ △ count==0||slot<0||slot>65536||slot%8!=0||32+slot/8>=λz.words||
+  ¬cgLiteral(ops,pc-1,0,count)||z.words[0]!=certBV(count)||¬cgMatch(ops,pc,37,0,0,0,30)||
+  ¬cgMatch(ops,pc+1,8,1,0,0,8)||¬cgMatch(ops,pc+2,8,2,9,0,slot)||
+  ¬cgLiteral(ops,pc+3,3,count)||¬cgMatch(ops,pc+4,0,0,0,0,label)||
+  ¬cgWrite(ops,pc+5,2,1,0)||¬cgLiteral(ops,pc+6,7,8)||¬cgAdd(ops,pc+7,1,1)||
+  ¬cgLiteral(ops,pc+8,7,1)||¬cgMatch(ops,pc+9,17,3,3,7,0)||¬cgMatch(ops,pc+10,36,3,0,0,label){
+  → cgFail(z,"wrong repeated array allocation or fill")
+ }
+ out←cfillRecord(t,z,id,slot/8,z.words[32+slot/8])
+ △ out.error!=""{→ cgFail(z,"bad repeated array operand")}
+ words←z.words
+ j←1
+ ტ j<32 ¶ 1<=j&&j<=32&&λwords==λz.words ▼ 32-j{
+  words←Δwords j""
+  j←j+1
+ }
+ out.words←Δwords 0 out.value
+ CertPackStep(out,pc+11)
+}
+
+☆ cfillReplay()ß{
+ "; repeated array size, write position, next address and latch\n"+
+ "(declare-const fill_n W)\n(declare-const fill_left W)\n"+
+ "(define-fun fill_total () W (bvshl fill_n (_ bv3 64)))\n"+
+ "(define-fun fill_pos () W (bvshl (bvsub fill_n fill_left) (_ bv3 64)))\n"+
+ "(define-fun fill_next () W (bvadd fill_pos (_ bv8 64)))\n"+
+ "(define-fun fill_remaining () W (bvsub fill_left (_ bv1 64)))\n"+
+ "(define-fun fill_bad () Bool (and (bvugt fill_left (_ bv0 64)) (bvule fill_left fill_n)\n"+
+ " (bvule fill_n (_ bv65536 64)) (or\n"+
+ " (bvugt (bvadd fill_total (_ bv40 64)) (_ bv524328 64))\n"+
+ " (bvuge fill_pos fill_total) (bvugt fill_next fill_total)\n"+
+ " (distinct fill_next (bvmul (bvsub fill_n fill_remaining) (_ bv8 64)))\n"+
+ " (xor (= fill_remaining (_ bv0 64)) (= fill_next fill_total)))))"
+}

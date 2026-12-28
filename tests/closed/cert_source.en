@@ -1,0 +1,128 @@
+Ж tcCertSourceExpressions{
+ src←"P{x,tagβ}☆ readField(p P){p.x}☆ readFlag(p P)β{p.tag}"+
+  "☆ readAt(a []ი,k){a[k]}☆ readCharacter(vß){v[0]}☆ count(ßß){λß}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ ტ name ε ["readField","readFlag","readAt","readCharacter","count"]{
+  id←checkGlobal(t,name)
+  z←certSource(t,c,t.nodes[id],║(ß))
+  ✔ z.error==""&&z.path=="false"
+  rows←ჯ(z.lines,"\n")
+  ✔ φ(rows,"memory_word")>=0
+  △ name=="readAt"||name=="readCharacter"{✔ φ(rows,"memory_element")>=0}
+ }
+ z←certStart(║(ß))
+ broken←certFault(z,"prior")
+ ✔ certExpression(t,broken,0,8).error=="prior"&&certStatement(t,broken,0,□,8).error=="prior"
+ ✔ certStatement(t,certPath(z,"false"),0,□,8).path=="false"
+ empty←z
+ empty.path←""
+ ✔ certFailed(certExpression(t,empty,0,8))&&certFailed(certStatement(t,empty,0,□,8))
+ ტ input ε ["λ1","f(unknown)","1+unknown","■?1:unknown","□?unknown:1","unknown+1"]{
+  expr←evalUnit(input)
+  ✔ expr.tree.ok
+  ✔ certFailed(certExpression(expr.tree,z,expr.id,64))
+ }
+ first←Node("i","1",0,║(ი))
+ ტ node ε [Node("b","yes",0,║(ი)),Node("i","NaN",0,║(ი)),Node("unary","bad",0,frontOne(0)),
+  Node("other","",0,frontOne(0))]{
+  bad←Syntax(■,"",Ψ(Ψ(║(Node),first),node),1)
+  ✔ certFailed(certExpression(bad,z,1,8))
+ }
+ wrong←Syntax(■,"",Ψ(Ψ(║(Node),first),Node("yield","",0,frontOne(0))),1)
+ ✔ certStatement(wrong,z,1,□,8).error=="invalid suspended payload"
+ suspended←z
+ suspended.generator←■
+ wrong.nodes←Δ(wrong.nodes,1,Node("return","",0,frontOne(0)))
+ ✔ certStatement(wrong,suspended,1,□,8).error=="unexpected generator return value"
+ wrong.nodes←Δ(wrong.nodes,1,Node("bad","",0,frontOne(0)))
+ ✔ certStatement(wrong,z,1,□,8).error=="unexpected source statement"
+}
+
+Ж tcCertSourceErrorLocations{
+ z←certStart(║(ß))
+ ტ body ε ["bad←unknown;0","ტ unknown▼ 1{}0","ტ■▼ 1{x←unknown}0",
+  "△■{→ unknown}▽{→ 0}","△■{→ 1}▽{→ unknown}","✔ unknown;0"]{
+  t←bootParse("f()§●==0{"+body+"}")
+  id←checkGlobal(t,"f")
+  ✔ t.ok&&id>=0
+  ✔ certFailed(certSource(t,checkRejected("unknown argument"),t.nodes[id],║(ß)))
+ }
+ good←bootParse("f()§●==1{x←1;ტ□▼ 1{}x}")
+ c←bootCheck(good)
+ fn←checkGlobal(good,"f")
+ block←checkChild(good,good.nodes[fn],3)
+ assign←block.args[0]
+ loop←block.args[1]
+ wrong←z
+ wrong.names←Ψ(║(ß),"other")
+ ✔ certStatement(good,wrong,assign,□,16).error=="source slots exceeded"
+ wrong.words←Ψ(║(ß),"v")
+ ✔ certStatement(good,wrong,assign,□,16).error=="incomplete source slot map"
+ ✔ certStatement(good,wrong,loop,□,16).error=="incomplete loop proof"
+ wrong.slots←frontOne(0)
+ ✔ certStatement(good,wrong,assign,□,16).error=="incomplete source slot map"
+ wrong.lines←ძ(1000000,║(ი),║(ß),"")
+ ✔ certStatement(good,wrong,loop,□,16).error=="loop state limit"
+ fall←bootParse("f()§●==0{}")
+ ✔ certSource(fall,bootCheck(fall),fall.nodes[checkGlobal(fall,"f")],║(ß)).error=="source may fall through"
+ ✔ ¬certFailed(certSource(good,c,good.nodes[fn],║(ß)))
+}
+
+Ж tcCertPrepareDispatch{
+ arch←"linux-amd64"
+ t←bootParse("☆ prefix(xß,yß)β{აx y}")
+ c←bootCheck(t)
+ fn←checkGlobal(t,"prefix")
+ ordinary←irFunction(t,c,fn,║(ი),║(ი),IR(║(Instruction),""),arch)
+ ✔ c.ok&&ordinary.error==""
+ labels←║(AsmSymbol)
+ index←║(ი)
+ ტ n ε [irLabel(fn),irLabel(fn)+1]{
+  p←cbTarget(ordinary.ops,n)
+  ✔ p>=0
+  labels←Ψ(labels,AsmSymbol(n,p))
+  index←Ψ(index,p)
+ }
+ absent←certPrepare(arch,t,c,ordinary.ops,labels,index,□)
+ ✔ absent.proof.error=="missing native startup for primitive"
+ invalid←Δ(ordinary.ops,1,cbConst(0,0))
+ ✔ ¬certPrepare(arch,t,c,invalid,labels,index,□).proof.ok
+ // Append the two real comparison routines, then check a complete
+ // challenge and a broken descriptor. No executable is produced here.
+ code←sysCommon(arch)
+ runtime←sysEntry(arch)
+ pool←irPool(arch,t,c.patterns)
+ start←irStartupTrace(IR(║(Instruction),""),fn,pool,arch,"",λ(t.nodes))
+ ✔ start.error==""&&λ(runtime)>0
+ ops←start.ops
+ ტ j,name ε ["equal","starts"]{
+  k←φ(code,"label "+name+";")
+  part←code[k:λ(code)]
+  body←part[0:φ(part,"ret;")+4]
+  off←0
+  ტ n,ch ε body{
+   △ ch==59{
+    ops←Ψ(ops,sysInstruction(arch,body[off:n],200+j×100))
+    off←n+1
+   }
+  }
+ }
+ ტ x ε ordinary.ops{ops←Ψ(ops,x)}
+ names←║(AsmSymbol)
+ index←║(ი)
+ ტ n ε [1,18,51,irLabel(fn),irLabel(fn)+1]{
+  pos←cbTarget(ops,n)
+  ✔ pos>=0
+  names←Ψ(names,AsmSymbol(n,pos))
+  index←Ψ(index,pos)
+ }
+ request←certPrepare(arch,t,c,ops,names,index,□)
+ ✔ request.proof.ok&&request.count==2&&certRequestShape(request)
+ ✔ φ(request.proof.data,"(assert text_bad)")>=0
+ wrong←Δ(ops,index[1]+6,ctByte(3,0))
+ ✔ certPrepare(arch,t,c,wrong,names,index,□).proof.error=="invalid equal runtime"
+ extra←Ψ(ops,ctRuntimeCall(6))
+ ✔ certPrepare(arch,t,c,extra,names,index,□).proof.error=="extra actors dispatch"
+}

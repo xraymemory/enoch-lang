@@ -1,0 +1,138 @@
+Ђ "std/platform/varint"
+Ђ "std/platform/dbfloat"
+Ђ "std/py/utf8"
+
+// For integers, width zero selects a canonical Go varint. A zero-width
+// string or byte field has a canonical unsigned length prefix instead.
+WireField{name ß,kind ß,width,little β,limit}
+WireValue{kind ß,word,realValue ф,data ß}
+WireCell{ok β,need β,value WireValue,used,error ß}
+☆ wireMissingValue()WireValue{WireValue("",0,0.0,"")}
+☆ wireCellError(why ß)WireCell{WireCell(□,□,wireMissingValue(),0,why)}
+☆ wireCellMore()WireCell{WireCell(□,■,wireMissingValue(),0,"")}
+☆ wireI(value)WireValue{WireValue("i",value,0.0,"")}
+☆ wireU(bits)WireValue{WireValue("u",bits,0.0,"")}
+☆ wireF(x ф)WireValue{WireValue("f",0,x,"")}
+☆ wireB(x β)WireValue{WireValue("b",x?1:0,0.0,"")}
+☆ wireS(x ß)WireValue{WireValue("s",0,0.0,x)}
+☆ wireBytes(data ß)WireValue{WireValue("bytes",0,0.0,data)}
+☆ wireVar(name ß,signed β)WireField{WireField(name,signed?"i":"u",0,□,0)}
+☆ wireIntField(name ß,width,little β,signed β)WireField{WireField(name,signed?"i":"u",width,ლ,0)}
+☆ wireDouble(name ß,little β)WireField{WireField(name,"f",8,ლ,0)}
+☆ wireBoolean(name ß)WireField{WireField(name,"b",1,□,0)}
+☆ wireText(name ß,limit)WireField{WireField(name,"s",0,□,limit)}
+☆ wireBlob(name ß,limit)WireField{WireField(name,"bytes",0,□,limit)}
+☆ wireFixed(name ß,width)WireField{WireField(name,"bytes",width==0?-1:width,□,0)}
+☆ wireVariable(k ß)β{k=="bytes"||k=="s"}
+☆ wireOrdinal(k ß)β{k=="i"||k=="u"}
+☆ wireFieldOK(f WireField)β{
+ 1<=λf.name&&λf.name<=64&&
+ (wireOrdinal(f.kind)?f.limit==0&&(textWordWidth(f.width)||f.width==0&&¬f.little):
+  f.kind=="f"?f.width==8&&f.limit==0:
+  f.kind=="b"?f.width==1&&¬f.little&&f.limit==0:
+  wireVariable(f.kind)&&¬f.little&&(f.width==0?0<=f.limit&&f.limit<=1048576:
+   f.kind=="bytes"&&1<=f.width&&f.width<=1048576&&f.limit==0))
+}
+☆ wireEncoded(r Θ)β{validOutcome(r)&&(¬r.ok||1<=λr.data&&λr.data<=1048586)}
+☆ wireCellStatus(c WireCell,f WireField)β{
+ c.ok?¬c.need&&c.error==""&&1<=c.used&&c.used<=1048586&&c.value.kind==f.kind:
+ c.used==0&&c.value.kind==""&&c.need==(c.error=="")
+}
+
+○ wireFits(field WireField,x WireValue)β
+ §¬●||wireFieldOK(field)&&field.kind==x.kind
+ §¬●||¬wireVariable(field.kind)||λx.data<=1048576
+ §¬●||field.kind!="f"||Фx.realValue
+ §¬●||field.kind!="b"||x.word==0||x.word==1
+{
+ △¬wireFieldOK(field)||x.kind!=field.kind{→□}
+ △ x.kind!="f"&&¬≈x.realValue 0.0{→□}
+ △ wireVariable(x.kind){
+  △ x.word!=0||x.kind=="s"&&¬utf8Valid(x.data){→□}
+  → field.width==0?λx.data<=field.limit:λx.data==field.width
+ }
+ △ x.data!=""{→□}
+ △ x.kind=="f"{→ x.word==0&&Фx.realValue}
+ △ x.kind=="b"{→ x.word==0||x.word==1}
+ field.width==0||field.width==8||textWordFits(x.word,field.width,field.kind=="i")
+}
+
+○ wirePackField(f WireField,x WireValue)Θ
+ § wireEncoded(●)&&(¬●.ok||wireFieldOK(f)&&f.kind==x.kind)
+ §¬●.ok||f.width==0||λ●.data==f.width
+ §¬●.ok||¬wireVariable(f.kind)||λ●.data>=λx.data
+{
+ △¬wireFits(f,x){→ failure("field type, range or encoding mismatch")}
+ △ wireVariable(f.kind){
+  △ f.width!=0{
+   △ f.width!=λx.data{→ failure("fixed byte length mismatch")}
+   → success(x.data)
+  }
+  → success(textUvarint(λx.data)+x.data)
+ }
+ △ f.kind=="b"{→ success(ბx.word)}
+ △ f.kind=="f"{→ success(textPutWord(dbRealBits(x.realValue),8,f.little))}
+ △ f.width==0{→ success(f.kind=="i"?textVarint(x.word):textUvarint(x.word))}
+ △¬textWordWidth(f.width){→ failure("invalid integer width")}
+ success(textPutWord(x.word,f.width,f.little))
+}
+
+○ wireReadBytes(f WireField,data ß,offset)WireCell
+ † wireFieldOK(f)&&wireVariable(f.kind)&&0<=offset&&offset<=λdata
+ § wireCellStatus(●,f)
+ §¬●.ok||offset<=λdata-●.used&&λ●.value.data<=●.used&&
+  ●.value.data==data[offset+●.used-λ●.value.data:offset+●.used]
+{
+ start←offset
+ count←f.width
+ △ count==0{
+  word←varintRead(data,offset,□)
+  △ word.need{→ wireCellMore()}
+  △¬word.ok||word.value<0||word.value>f.limit{→ wireCellError("invalid field length")}
+  start←start+word.width
+  count←word.value
+ }
+ △ count>λdata-start{→ wireCellMore()}
+ piece←data[start:start+count]
+ △ f.kind=="s"&&¬utf8Valid(piece){→ wireCellError("invalid UTF-8 field")}
+ WireCell(■,□,WireValue(f.kind,0,0.0,piece),start+count-offset,"")
+}
+
+○ wireReadField(f WireField,data ß,offset)WireCell
+ § wireCellStatus(●,f)
+ §¬●.ok||wireFieldOK(f)&&0<=offset&&offset<=λdata-●.used
+ §¬●.ok||f.kind!="f"||Ф●.value.realValue
+{
+ △¬wireFieldOK(f)||offset<0||offset>λdata{→ wireCellError("invalid wire field or offset")}
+ △ wireVariable(f.kind){→ wireReadBytes(f,data,offset)}
+ △ f.width==0{
+  r←varintRead(data,offset,f.kind=="i")
+  △ r.need{→ wireCellMore()}
+  △¬r.ok{→ wireCellError(r.error)}
+  → WireCell(■,□,WireValue(f.kind,r.value,0.0,""),r.width,"")
+ }
+ △¬textWordWidth(f.width){→ wireCellError("invalid width")}
+ △ f.width>λdata-offset{→ wireCellMore()}
+ raw←textUnpackInteger(data,offset,f.width,f.ლ,f.kind=="i")
+ △ f.kind=="b"&&raw!=0&&raw!=1{→ wireCellError("invalid boolean")}
+ △ f.kind=="f"{
+  x←dbRealFromBits(raw)
+  △¬Фx{→ wireCellError("nonfinite float")}
+  → WireCell(■,□,wireF(x),f.width,"")
+ }
+ WireCell(■,□,WireValue(f.kind,raw,0.0,""),f.width,"")
+}
+
+Ж wireFieldCases{
+ ✔ wirePackField(wireIntField("port",2,□,□),wireU(8080)).data=="\x1f\x90"
+ ✔ wirePackField(wireVar("n",■),wireI(-1)).data=="\x01"
+ ✔ wirePackField(wireText("name",8),wireS("雪")).data=="\x03雪"
+ ✔ wireReadField(wireBlob("payload",5),"\x03\x00\xff\x00",0).value.data=="\x00\xff\x00"
+ ✔ wireReadField(wireText("name",8),"\x03ab",0).need
+ ✔¬wireReadField(wireText("name",8),"\x01\xff",0).ok
+ ✔¬wireReadField(wireBoolean("flag"),"\x02",0).ok
+ ✔¬wireReadField(wireDouble("x",□),"\x7f\xf0\x00\x00\x00\x00\x00\x00",0).ok
+ ✔¬wirePackField(wireIntField("signed",1,■,■),wireI(128)).ok
+ ✔¬wirePackField(wireFixed("prefix",2),wireBytes("abc")).ok
+ ✔¬wireFieldOK(wireFixed("prefix",0))
+}

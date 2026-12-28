@@ -1,0 +1,34 @@
+Ж tcArenaTransitions{
+ ✔ arenaRootSize()-arenaHeaderSize()>=20×24
+ ✔ arenaCacheLimit()==65536&&arenaGrowthLimit()==65536&&arenaMaxRequest()==4294967296
+ ✔ arenaRound(123,0)==0&&arenaRound(123,-1)==0
+ ტ mac ε [■,□]{
+  page←arenaPage(mac)
+  ✔ page==(mac?16384:4096)
+  ტ prior ε [1024,4096,16384,32767,32768,32769,65536,524287,524288,1048576,4294983680]{
+   ტ need ε [0,1,1024,65503,65504,65505,1048544,1048545,1048576,4294967296]{
+    size←arenaPlan(prior,need,mac)
+    ✔ size>=need+arenaHeaderSize()&&size%page==0
+    ✔ size-page<arenaTarget(prior,need)
+   }
+  }
+  template←sysArena(mac)
+  ✔აtemplate"label alloc;"&&φtemplate"label reserve;">0
+  ✔φtemplate"syscall mmap;">0&&φtemplate"syscall munmap;">0
+ }
+ ✔ systemCallLabel("reserve")==59&&systemCallLabel("alloc")==7
+ ✔ sysSymbol("L0",60)==60
+ ✔λsysAssemble("linux-amd64","label reserve; label L0; call reserve; jmp L0;")==4
+}
+
+Ж tcActorSlots{
+ ტ n ε [1,2,3,4]{
+  ტ ი ε ↑n{
+   ✔ barrierSlot(ი)==128×(ი+1)
+   ტ j ε ↑n{
+    ✔ barrierSeparation(n,ი,j)
+    △ი<j{✔ barrierSlot(ი)+128<=barrierSlot(j)}
+   }
+  }
+ }
+}

@@ -1,0 +1,311 @@
+Ђ "check.en"
+
+// Source slots contain symbolic values. Only generated names, approved
+// operators and encoded literals can enter the SMT stream. The expected
+// replies are kept independently of both that stream and solver output.
+VCSlot{typ ß,value ß}
+VCEvent{guard ß,offset ß,typ ß,value ß}
+VCGoal{sat β,fn ß,at,reason ß}
+// Only syntactically known constructors and exact lengths go in this table.
+// They enable constant evaluation, never assumptions about arbitrary inputs.
+VCKnown{term ß,fields []VCSlot,count}
+VCOp{key ß,name ß}
+VCContext{tree Syntax,checked Checked,fn}
+VCState{
+ error ß,lines []ß,path ß,vars []VCSlot,value ß,answer ß,rank ß,
+ tracing β,count ß,events []VCEvent,loops,
+ name ß,goals []VCGoal,bound []ß,literals []ß,laws β,exact β,
+ known []VCKnown,ops []VCOp
+}
+
+☆ vcStart(lines []ß)VCState{
+ VCState("",lines,"true",║(VCSlot),"","","",□,"0",║(VCEvent),0,
+  "",║(VCGoal),║(ß),║(ß),□,□,║(VCKnown),║(VCOp))
+}
+☆ vcWritten(st VCState)β{λ(st.error)>0||λ(st.lines)>0}
+☆ vcValued(st VCState)β{λ(st.error)>0||λ(st.value)>0}
+☆ vcType(ctx VCContext,id)ß{checkData(ctx.checked.types,id)}
+☆ vcBinding(ctx VCContext,id){id<0||id>=λ(ctx.checked.bindings)?-3:ctx.checked.bindings[id]}
+☆ vcVariable(st VCState,id)VCSlot{id<0||id>=λ(st.vars)?VCSlot("",""):st.vars[id]}
+☆ vcEmpty()VCSlot{VCSlot("","")}
+☆ vcFloatType()ß{"(_ FloatingPoint 11 53)"}
+☆ vcCoreSort(t ß)ß{t=="i"?"Int":t=="b"?"Bool":t=="s"?"Bytes":t=="f64"?vcFloatType():""}
+
+// join avoids an overflowing intermediate concatenation. Reject empty
+// instructions and terms, including a failed join, before submission.
+☆ vc2(a ß,β ß)ß{ჯ(Ψ(Ψ(║(ß),a),β),"")}
+☆ vc3(a ß,β ß,c ß)ß{ჯ(Ψ(Ψ(Ψ(║(ß),a),β),c),"")}
+☆ vc4(a ß,β ß,c ß,d ß)ß{ჯ(Ψ(Ψ(Ψ(Ψ(║(ß),a),β),c),d),"")}
+☆ vc5(a ß,β ß,c ß,d ß,e ß)ß{ჯ(Ψ(Ψ(Ψ(Ψ(Ψ(║(ß),a),β),c),d),e),"")}
+☆ vcOne(op ß,a ß)ß{vc5("(",op," ",a,")")}
+☆ vcTwo(op ß,a ß,β ß)ß{vcOne(op,vc3(a," ",β))}
+☆ vcThree(op ß,a ß,β ß,c ß)ß{vcOne(op,vc5(a," ",β," ",c))}
+☆ vcNot(a ß)ß{a=="true"?"false":a=="false"?"true":vcOne("not",a)}
+☆ vcAnd(a ß,β ß)ß{a=="true"?β:β=="true"||a==β?a:vcTwo("and",a,β)}
+☆ vcImplies(p ß,x ß)ß{p=="true"?x:vcTwo("=>",p,x)}
+☆ vcEqual(a ß,β ß)ß{vcTwo("=",a,β)}
+☆ vcIf(p ß,a ß,β ß)ß{vcThree("ite",p,a,β)}
+☆ vcLength(a ß)ß{vcOne("size",a)}
+☆ vcName(n)ß{"z"+ς(n)}
+☆ vcRecord(id)ß{"R"+ς(id)}
+☆ vcConstructor(id)ß{"mk"+ς(id)}
+☆ vcSelector(id,k)ß{"field"+ς(id)+"_"+ς(k)}
+☆ vcSlotAt(values []VCSlot,j)VCSlot{0<=j&&j<λ(values)?values[j]:vcEmpty()}
+☆ vcAt(values []VCSlot,j)ß{vcSlotAt(values,j).value}
+☆ vcKind(ctx VCContext,id)ß{checkNode(ctx.tree,id).kind}
+☆ vcDecl(ctx VCContext)Node{checkNode(ctx.tree,ctx.fn)}
+☆ vcContracts(ctx VCContext)Node{checkChild(ctx.tree,vcDecl(ctx),2)}
+
+vcFault(state VCState,at,reason ß)VCState
+ § λ(●.error)>0
+{
+ out←state
+ △ λ(out.error)==0{
+  msg←λ(reason)>256?"proof generation failed":reason
+  prefix←λ(state.name)>128?"":state.name+": "
+  out.error←prefix+msg+" at byte "+ς(at)
+ }
+ out
+}
+
+vcLine(state VCState,line ß)VCState
+ § vcWritten(●)
+ § λ(●.error)>0||λ(●.lines)==λ(state.lines)+1&&●.lines[λ(state.lines)]==line
+{
+ △ λ(state.error)>0{→ state}
+ △ λ(line)==0||λ(line)>1048576||λ(state.lines)>=1000000{→ vcFault(state,0,"proof output limit")}
+ out←state
+ out.lines←Ψ(out.lines,line)
+ out
+}
+
+vcValue(state VCState,term ß)VCState
+ § vcValued(●)
+ § λ(●.error)>0||●.value==term
+{
+ △ λ(term)==0||λ(term)>1048576{→ vcFault(state,0,"empty or oversized symbolic value")}
+ out←state
+ out.value←term
+ out
+}
+
+// The two implicit products use IDs outside the possible node range.
+vcRecordID(tree Syntax,typ ß)
+ § -1<=●&&●<=2147483648
+{
+ △ typ=="Outcome"{→ 2147483647}
+ △ typ=="Frame"{→ 2147483648}
+ id←checkGlobal(tree,typ)
+ checkNode(tree,id).kind=="record"?id:-1
+}
+
+vcTypeSort(tree Syntax,typ ß,depth)ß
+ † 0<=depth&&depth<=128
+ § λ(●)<=4096
+ ▼ depth
+{
+ △ depth==0{→ ""}
+ △ checkCore(typ){→ vcCoreSort(typ)}
+ △ checkArray(typ){
+  inner←vcTypeSort(tree,checkElement(typ),depth-1)
+  △ λ(inner)==0||λ(inner)>4080{→ ""}
+  → (checkVec(typ)?"(Vec ":"(Array Int ")+inner+")"
+ }
+ id←vcRecordID(tree,typ)
+ id<0?"":vcRecord(id)
+}
+vcSort(tree Syntax,typ ß)ß § λ(●)<=4096{vcTypeSort(tree,typ,128)}
+
+// Turn a repeated expression under a quantifier into a definition with
+// explicit arguments. Only the two compiler-generated index forms may be
+// lifted. Order and depth distinguish shadowed variables in nested scopes.
+☆ vcFormal(decl ß,k)ß{
+ decl=="(q"+ς(k)+" Int)"?"q"+ς(k):
+ decl=="(si"+ς(k)+" Int)"?"si"+ς(k):""
+}
+vcFormals(bound []ß)[]ß
+ § λ(●)==0||λ(●)==λ(bound)&&
+  ∀(k,0,λ(●),●[k]!=""&&●[k]==vcFormal(bound[k],k))
+{
+ args←║(ß)
+ △ λ(bound)>256{→ args}
+ ტ j,decl ε bound
+  ¶ λ(args)==j
+  ¶ ∀(k,0,j,args[k]!=""&&args[k]==vcFormal(bound[k],k)){
+  name←vcFormal(decl,j)
+  △ name==""{→ ║(ß)}
+  args←Ψ(args,name)
+ }
+ args
+}
+
+vcDef(state VCState,sort ß,term ß)VCState
+ § vcValued(●)
+ § λ(●.error)>0||λ(state.bound)>0||●.value==vcName(λ(state.lines))
+ § λ(●.error)>0||λ(state.bound)==0||λ(term)>128||●.value==term
+ § λ(●.error)>0||λ(state.bound)>0&&λ(term)<=128||λ(●.lines)==λ(state.lines)+1
+{
+ △ λ(state.error)>0{→ state}
+ △ λ(sort)==0||λ(term)==0{→ vcFault(state,0,"unsupported sort or empty term")}
+ x←vcName(λ(state.lines))
+ useSite←x
+ params←" () "
+ △ λ(state.bound)>0{
+  △ λ(term)<=128{→ vcValue(state,term)}
+  args←vcFormals(state.bound)
+  △ λ(args)==0{→ vcFault(state,0,"invalid quantified argument list")}
+  names←ჯ(args," ")
+  decls←ჯ(state.bound," ")
+  △ λ(names)==0||λ(decls)==0{→ vcFault(state,0,"oversized quantified argument list")}
+  useSite←vcOne(x,names)
+  params←vc3(" (",decls,") ")
+ }
+ △ λ(term)>1048576{→ vcFault(state,0,"proof output limit")}
+ line←vc5("(define-fun ",x,params,sort,vc3(" ",term,")"))
+ out←vcLine(state,line)
+ △ λ(out.error)>0{→ out}
+ out.value←useSite
+ △ λ(out.value)==0{→ vcFault(out,0,"empty symbolic name")}
+ out
+}
+
+// All safety conditions and derived facts in a quantified predicate hold
+// universally over *every* enclosing binder, even in an existential test.
+☆ vcClose(state VCState,term ß)ß{
+ λ(state.bound)==0?term:vcTwo("forall",vc3("(",ჯ(state.bound," "),")"),term)
+}
+
+Ж quantifiedDefinitions{
+ z←vcStart(║(ß))
+ z.bound←Ψ(Ψ(║(ß),"(q0 Int)"),"(si1 Int)")
+ args←vcFormals(z.bound)
+ ✔ λ(args)==2&&args[0]=="q0"&&args[1]=="si1"
+ literal←ჯ(ძ(128,║(ი),║(ß)," "),"")
+ short←vcDef(z,"Int","(+ q0 si1)")
+ ✔ λ(short.lines)==0&&short.value=="(+ q0 si1)"
+ term←"(+ q0 si1)"+literal
+ lifted←vcDef(z,"Int",term)
+ ✔ lifted.error==""&&lifted.value=="(z0 q0 si1)"&&λ(lifted.lines)==1
+ ✔ lifted.lines[0]=="(define-fun z0 ((q0 Int) (si1 Int)) Int "+term+")"
+ ✔ vcClose(lifted,lifted.value)=="(forall ((q0 Int) (si1 Int)) (z0 q0 si1))"
+ ტ name ε ["(q0 Int)","(si2 Int)","(si1 Bool)","free",""]{
+  z.bound←Δ(z.bound,1,name)
+  ✔ λ(vcFormals(z.bound))==0&&vcDef(z,"Int",term).error!=""
+ }
+ ✔ λ(vcFormals(ძ(257,║(ი),║(ß),"(q0 Int)")))==0
+}
+
+vcAssume(state VCState,term ß)VCState
+ § vcWritten(●)
+{
+ △ λ(term)==0||λ(state.path)==0{→ vcFault(state,0,"missing assumption")}
+ vcLine(state,vcOne("assert",vcClose(state,vcImplies(state.path,term))))
+}
+
+vcQuery(state VCState,at,reason ß,sat β)VCState
+ § vcWritten(●)
+ § λ(●.error)>0||λ(●.goals)==λ(state.goals)+1&&●.goals[λ(state.goals)].sat==sat
+{
+ △ λ(state.goals)>=1000000{→ vcFault(state,at,"too many proof obligations")}
+ out←vcLine(state,vc4(sat?"; expect sat: ":"; expect unsat: ",reason," at byte ",ς(at)))
+ out←vcLine(out,"(check-sat)")
+ out.goals←Ψ(state.goals,VCGoal(sat,state.name,at,reason))
+ out
+}
+
+// Query a negated goal BEFORE making the result available to later goals.
+// Only verified summaries and inductive hypotheses use the assume path.
+vcAssert(state VCState,term ß,at,reason ß,assume β)VCState
+ § vcWritten(●)
+{
+ △ λ(state.error)>0{→ state}
+ △ λ(term)==0||λ(state.path)==0{→ vcFault(state,at,"missing obligation")}
+ △ assume{→ vcAssume(state,term)}
+ out←vcLine(state,"(push 1)")
+ out←vcLine(out,vcOne("assert",vcNot(vcClose(state,vcImplies(state.path,term)))))
+ out←vcQuery(out,at,reason,□)
+ out←vcLine(out,"(pop 1)")
+ vcAssume(out,term)
+}
+
+// Records and arrays have no primitive equality. Field and element types
+// are constrained as they become observable at field/index selection.
+vcWell(state VCState,typ ß,x ß)VCState
+ § vcValued(●)
+ § λ(●.error)>0||●.value==x
+{
+ △ typ=="i"{→ vcValue(vcAssume(state,vcOne("inI",x)),x)}
+ △ typ=="s"{→ vcValue(vcAssume(state,vcOne("inS",x)),x)}
+ △ checkVec(typ){→ vcValue(vcAssume(state,vcThree("<=","0",vcOne("vlen",x),"2147483647")),x)}
+ vcValue(state,x)
+}
+
+vcFresh(tree Syntax,state VCState,typ ß,at)VCState
+ § vcValued(●)
+ § λ(●.error)>0||●.value==vcName(λ(state.lines))
+{
+ sort←vcSort(tree,typ)
+ △ λ(sort)==0||λ(state.bound)>0{→ vcFault(state,at,"unsupported symbolic input")}
+ x←vcName(λ(state.lines))
+ out←vcLine(state,vc5("(declare-const ",x," ",sort,")"))
+ vcWell(out,typ,x)
+}
+
+vcBranch(state VCState,guard ß)VCState
+ § λ(●.error)>0||λ(●.path)>0
+{
+ △ λ(guard)==0||λ(state.path)==0{→ vcFault(state,0,"invalid branch")}
+ △ state.path=="false"{→ state}
+ out←vcDef(state,"Bool",vcAnd(state.path,guard))
+ △ λ(out.error)>0{→ out}
+ out.path←out.value
+ out
+}
+
+vcPut(state VCState,slot,typ ß,term ß,at)VCState
+ § λ(●.error)>0||0<=slot&&slot<λ(●.vars)&&●.vars[slot].value==term&&●.vars[slot].typ==typ
+{
+ △ slot<0||slot>=λ(state.vars)||λ(typ)==0||λ(term)==0{→ vcFault(state,at,"invalid proof slot")}
+ out←state
+ out.vars←Δ(out.vars,slot,VCSlot(typ,term))
+ out
+}
+
+vcDecimal(raw ß)ß
+ § λ(●)<=20
+{
+ △ λ(raw)==0||λ(raw)>128{→ ""}
+ ▬←10
+ start←0
+ △ ა(raw,"0x"){▬←16;start←2}
+ △ start>=λ(raw){→ ""}
+ x←0
+ ი←start
+ ტ ი<λ(raw)
+ ¶ 0<=ი&&ი<=λ(raw)
+ ▼ λ(raw)-ი{
+  c←raw[ი]
+  d←48<=c&&c<=57?c-48:65<=c&&c<=70?c-55:97<=c&&c<=102?c-87:-1
+  △ d<0||d>=▬||x>(9223372036854775807-d)/▬{→ ""}
+  x←x×▬+d
+  ი←ი+1
+ }
+ ς(x)
+}
+
+☆ vcHex(n){n<10?48+n:87+n}
+
+// Encode every literal byte as one SMT character, including zero, quotes,
+// backslashes, Unicode source bytes and any text resembling a solver command.
+vcQuote(raw ß)ß
+ § λ(●)<=960002
+{
+ △ λ(raw)>160000{→ ""}
+ parts←║(ß)
+ ტ ი,c ε raw ¶ λ(parts)==ი{
+  parts←Ψ(parts,"\\u{"+ბ(vcHex(c/16))+ბ(vcHex(c%16))+"}")
+ }
+ body←ჯ(parts,"")
+ △ λ(body)!=6×λ(raw){→ ""}
+ "\""+body+"\""
+}

@@ -1,0 +1,101 @@
+Ђ "std/distributedwire"
+
+Ж distWirePredicates{
+ p←PID(4,7)
+ ✔ distAddress(p)&&distAddress(PID(1,-1))
+ ✔¬distAddress(PID(0,0))&&¬distAddress(PID(3,-2))&&¬distAddress(PID(3,1024))
+ ✔ distSamePID(p,p)&&¬distSamePID(p,PID(7,7))&&¬distSamePID(p,PID(4,5))
+ a←DistMail(9,p,3,8,PID(6,14),1,20,"a\x00b")
+ ✔ distMailOK(a)&&distIdentical(a,a)&&distSameStream(a,a)
+ q←a
+ q.realm←0
+ ✔¬distSameStream(a,q)&&¬distMailOK(q)&&¬distIdentical(a,q)
+ q←a
+ q.source←PID(0,4)
+ ✔¬distSameStream(a,q)&&¬distMailOK(q)
+ q←a
+ q.session←0
+ ✔¬distSameStream(a,q)&&¬distMailOK(q)
+ q←a
+ q.serial←0
+ ✔¬distIdentical(a,q)&&¬distMailOK(q)
+ q←a
+ q.to←PID(0,1)
+ ✔¬distIdentical(a,q)&&¬distMailOK(q)
+ q←a
+ q.tag← -5
+ ✔¬distIdentical(a,q)&&¬distMailOK(q)
+ q←a
+ q.value←21
+ ✔¬distIdentical(a,q)
+ q←a
+ q.body←"!"
+ ✔¬distIdentical(a,q)
+ large←"x"
+ ტ k ε ↑12{large←large+large}
+ q.body←large+"!"
+ ✔¬distMailOK(q)
+ ✔¬distMailOK(distBlank())&&¬distNoAnswer().ok
+ valid←DistReply(0,p,5,2,1,6,"x")
+ ✔ distReplyOK(valid)
+ r←valid
+ r.status← -1
+ ✔¬distReplyOK(r)
+ r.status←10
+ ✔¬distReplyOK(r)
+ r←valid
+ r.pid←PID(0,1)
+ ✔¬distReplyOK(r)
+ r←valid
+ r.version← -1
+ ✔¬distReplyOK(r)
+ r.version←1000001
+ ✔¬distReplyOK(r)
+ r←valid
+ r.starts← -1
+ ✔¬distReplyOK(r)
+ r.starts←3
+ ✔¬distReplyOK(r)
+ r←valid
+ r.credit← -1
+ ✔¬distReplyOK(r)
+ r.credit←1000001
+ ✔¬distReplyOK(r)
+ r←valid
+ r.body←large+"!"
+ ✔¬distReplyOK(r)
+ sites←║(DistSite)
+ ✔ distNetworkOK(DistNet(sites,1,9,60000))
+ ✔¬distNetworkOK(DistNet(sites,0,1,0))&&¬distNetworkOK(DistNet(sites,60001,1,0))
+ ✔¬distNetworkOK(DistNet(sites,1,0,0))&&¬distNetworkOK(DistNet(sites,1,10,0))
+ ✔¬distNetworkOK(DistNet(sites,1,1,-1))&&¬distNetworkOK(DistNet(sites,1,1,60001))
+}
+
+Ж distWireFraming{
+ m←DistMail(71,PID(19,-1),7,1,PID(23,1),3,8,"x\x00y")
+ q←distPacket(m)
+ ✔λq==87
+ ✔ distIdentical(distReadPacket(q).mail,m)
+ ✔¬distReadPacket(q[0:83]).ok
+ ✔¬distReadPacket("xxxx"+q[4:λq]).ok
+ ✔¬distReadPacket(q+"x").ok
+ ✔¬distReadPacket(q[0:4]+ლ-1 8+q[12:λq]).ok
+ big←"a"
+ ტ k ε ↑13{big←big+big}
+ ✔¬distReadPacket(big).ok
+ r←DistReply(0,m.to,9,2,1,53,"hey")
+ a←distReplyPacket(q,■,r)
+ β←distReplyPacket(q,□,r)
+ ✔ distReadReply(q,a).replayed&&¬distReadReply(q,β).replayed
+ ✔¬distReadReply(big,β).ok
+ ✔¬distReadReply(q,β[0:10]).ok
+ ✔¬distReadReply(q,β+big).ok
+ ✔¬distReadReply(q,"????"+β[4:λβ]).ok
+ ✔¬distReadReply(q[0:4]+ლ10 8+q[12:λq],β).ok
+ ი←4+λq
+ ტ flag ε [-1,2]{
+  ✔¬distReadReply(q,β[0:ი]+ლflag 8+β[ი+8:λβ]).ok
+ }
+ ✔¬distReadReply(q,β+"!").ok
+ ✔¬distReadReply(q,β[0:ი+8]+ლ999 8+β[ი+16:λβ]).ok
+}

@@ -1,0 +1,240 @@
+Ђ "inspectjson.en"
+Ђ "plugin.en"
+Ђ "stream.en"
+
+// Read every imported file once. If requested, retain the exact token
+// snapshot which fed the type expander and the verified program.
+ViewOptions{file ß,name ß,ast β,tokens β,exact β}
+ViewInput{modules Modules,tokens []BootToken}
+ViewWalk{ok β,ids []ი}
+
+☆ viewInvalid()ViewOptions{ViewOptions("","",□,□,□)}
+
+viewOptions(args []ß)ViewOptions
+ § ●.file==""||λ(args)>=2&&args[0]=="inspect"&&●.file==args[1]
+{
+ △ λ(args)<2||args[0]!="inspect"||λ(args[1])==0||ა(args[1],"-"){→ viewInvalid()}
+ opts←ViewOptions(args[1],"",□,□,□)
+ ი←2
+ ტ ი<λ(args) ¶ 2<=ი&&ი<=λ(args)&&opts.file==args[1] ▼ λ(args)-ი{
+  a←args[ი]
+  ი←ი+1
+  △ a=="--symbol"&&opts.name==""&&ი<λ(args)&&args[ი]!=""&&¬ა(args[ი],"-"){
+   opts.name←args[ი]
+   ი←ი+1
+  }▽ △ a=="--ast"&&¬opts.ast{opts.ast←■}
+  ▽ △ a=="--tokens"&&¬opts.tokens{opts.tokens←■}
+  ▽ △ a=="--exact"&&¬opts.exact{opts.exact←■}
+  ▽{→ viewInvalid()}
+ }
+ opts
+}
+
+viewInput(path ß,keep β)ViewInput
+ § moduleResult(●.modules)
+ § keep||λ(●.tokens)==0
+{
+ empty←║(BootToken)
+ △ ¬keep{→ ViewInput(bootLoad(path),empty)}
+ △ path==""{→ ViewInput(moduleFailure("invalid source path"),empty)}
+ start←ModuleInput("",║(ß),║([]ß),empty)
+ files←moduleVisit(start,path,□,║(ß),256,"")
+ ViewInput(moduleParse(files),files.tokens)
+}
+
+// Follow root edges only. Older assembly roots, discarded macro syntax
+// and unselected definitions must never appear in a symbol's node table.
+viewWalk(t Syntax,id,ids []ი,depth)ViewWalk
+ † 0<=depth&&depth<=512
+ § ¬●.ok||λ(ids)<λ(●.ids)&&λ(●.ids)<=1048576
+ § ¬●.ok||●.ids[λ(●.ids)-1]==id
+ ▼ depth
+{
+ △ depth==0||id<0||id>=λ(t.nodes)||λ(ids)>=1048576{→ ViewWalk(□,║(ი))}
+ out←ids
+ ტ child ε t.nodes[id].args ¶ λ(ids)<=λ(out)&&λ(out)<=1048576{
+  △ child>=id{→ ViewWalk(□,║(ი))}
+  part←viewWalk(t,child,out,depth-1)
+  △ ¬part.ok{→ part}
+  out←part.ids
+ }
+ △ λ(out)>=1048576{→ ViewWalk(□,║(ი))}
+ ViewWalk(■,Ψ(out,id))
+}
+
+viewMask(t Syntax,id)[]ი
+ § λ(●)==0||λ(●)==λ(t.nodes)&&0<=id&&id<λ(●)&&●[id]==id
+{
+ order←viewWalk(t,id,║(ი),512)
+ △ ¬order.ok{→ ║(ი)}
+ mark←წ(λ(t.nodes),order.ids,order.ids,-1)
+ △ id<0||id>=λ(mark)||mark[id]!=id{→ ║(ი)}
+ mark
+}
+
+viewFail(phase ß,why ß)
+ § ●==1
+{
+ ★("{\"format\":\"enoch-inspect-1\",\"ok\":false,\"phase\":"+viewQuote(phase)+",\"error\":"+viewQuote(why)+"}")
+ 1
+}
+
+viewSignature(t Syntax,id,first β,detail β)
+ § ●==0
+{
+ ★((first?"":",")+viewDeclaration(t,id,detail))
+}
+
+// Scalar output helpers retire temporary row buffers when each batch
+// returns. Newlines separate JSON elements and have no syntactic meaning.
+viewEmit(items []ß,first β)
+ § ●==0
+{
+ △ λ(items)==0{→ 0}
+ joined←ჯ(items,",")
+ △ λ(joined)>0&&λ(joined)<2147483647{→ ★((first?"":",")+joined)}
+ ტ ი,item ε items{
+  △ ი>0||¬first{★(",")}
+  ★(item)
+ }
+ 0
+}
+
+viewNodeRows(t Syntax,c Checked,mask []ი,lo,hi,count)
+ † vcChecked(t,c)&&λ(mask)==λ(t.nodes)
+ † 0<=lo&&lo<=hi&&hi<=λ(mask)&&hi-lo<=64&&0<=count&&count<=lo
+ § count<=●&&●<=count+hi-lo
+{
+ items←║(ß)
+ ტ ი,unused ε ↑(hi-lo) ¶ λ(items)<=ი{
+  id←lo+ი
+  △ mask[id]==id{items←Ψ(items,viewNode(t,c,id))}
+ }
+ viewEmit(items,count==0)
+ count+λ(items)
+}
+
+viewNodes(t Syntax,c Checked,mask []ი)
+ † vcChecked(t,c)&&λ(mask)==λ(t.nodes)
+ § ●==0
+{
+ ★(",\"nodes\":[")
+ n←λ(mask)
+ lo←0
+ seen←0
+ ტ lo<n ¶ 0<=lo&&lo<=n&&0<=seen&&seen<=lo ▼ n-lo{
+  hi←n-lo>64?lo+64:n
+  seen←viewNodeRows(t,c,mask,lo,hi,seen)
+  lo←hi
+ }
+ ★("]")
+}
+
+viewTokenRows(tokens []BootToken,lo,hi,file)
+ † 0<=lo&&lo<=hi&&hi<=λ(tokens)&&hi-lo<=64&&0<=file&&file<=lo
+ § file<=●&&●<=file+hi-lo
+{
+ items←║(ß)
+ index←file
+ ტ ი,unused ε ↑(hi-lo) ¶ file<=index&&index<=file+ი&&λ(items)==ი+file-index{
+  x←tokens[lo+ი]
+  △ moduleEdge(x){index←index+1}▽{items←Ψ(items,viewToken(x,index))}
+ }
+ viewEmit(items,file==lo)
+ index
+}
+
+viewTokens(tokens []BootToken)
+ § ●==0
+{
+ ★(",\"tokens\":[")
+ n←λ(tokens)
+ lo←0
+ file←0
+ ტ lo<n ¶ 0<=lo&&lo<=n&&0<=file&&file<=lo ▼ n-lo{
+  hi←n-lo>64?lo+64:n
+  file←viewTokenRows(tokens,lo,hi,file)
+  lo←hi
+ }
+ ★("]")
+}
+
+viewReport(opts ViewOptions,input ViewInput,policies PluginSet,t Syntax,c Checked,plan ProofSummary)
+ † vcChecked(t,c)&&frontHasRoot(t)&&plan.error==""
+ § ●==0||●==1
+{
+ detail←opts.name!=""
+ id←detail?checkGlobal(t,opts.name):t.root
+ △ id<0{→ viewFail("select","unknown declaration")}
+ mask←║(ი)
+ △ opts.ast{
+  mask←¤(viewMask(t,id))
+  △ λ(mask)!=λ(t.nodes){→ viewFail("ast","invalid or oversized syntax traversal")}
+ }
+ ★("{\"format\":\"enoch-inspect-1\",\"ok\":true,\"root\":"+ς(id)+
+  ",\"files\":"+viewFiles(input.modules.files)+",\"plugins\":"+viewFiles(policies.files)+
+  ",\"verification\":{\"functions\":"+ς(plan.functions)+",\"obligations\":"+ς(plan.proofs)+
+  ",\"consistency\":"+ς(plan.checks)+",\"tests\":"+ς(plan.tests)+",\"exact\":"+viewFlag(opts.exact)+"},\"declarations\":[")
+ first←■
+ ტ k ε t.nodes[t.root].args{
+  n←checkNode(t,k)
+  △ (¬detail||k==id)&&(n.kind=="record"||checkFunction(n.kind)){
+   viewSignature(t,k,first,detail)
+   first←□
+  }
+ }
+ ★("]")
+ △ opts.ast&&λ(mask)==λ(t.nodes){viewNodes(t,c,mask)}
+ △ opts.tokens{viewTokens(input.tokens)}
+ ★("}")
+}
+
+viewCommand(args []ß)
+ § ●==0||●==1
+{
+ opts←viewOptions(args)
+ △ opts.file==""{→ viewFail("arguments","expected inspect FILE [--symbol NAME] [--ast] [--tokens] [--exact]")}
+ path←moduleClean(opts.file)
+ △ path==""{→ viewFail("load","invalid source path")}
+ input←¤(viewInput(path,opts.tokens))
+ raw←input.modules.tree
+ △ ¬raw.ok{→ viewFail("load",raw.error)}
+ policies←pluginCollect(raw,path)
+ △ ¬policies.tree.ok{→ viewFail("plugins",policies.tree.error)}
+ options←ExtensionRequest(opts.exact,□,"",1)
+ expansion←¤(driverExpand(policies.tree,path,options))
+ t←expansion.tree
+ △ ¬t.ok{→ viewFail("expand",t.error)}
+ c←¤(bootCheck(t))
+ △ ¬c.ok{→ viewFail("check",c.error)}
+ extensions←pluginChecks(t,c,policies.files,expansion.library.script,options)
+ △ ¬extensions.ok{→ viewFail("plugins",extensions.error)}
+ plan←¤(proofSummary(t,c,opts.exact,□))
+ △ plan.error!=""{→ viewFail("verify",plan.error)}
+ △ ¬vcChecked(t,c)||¬frontHasRoot(t){→ viewFail("check","invalid checked program")}
+ viewReport(opts,input,policies,t,c,plan)
+}
+
+Ж inspectSelection{
+ args←Ψ(Ψ(║(ß),"inspect"),"x.en")
+ flags←Ψ(Ψ(Ψ(args,"--tokens"),"--ast"),"--exact")
+ ✔ viewOptions(║(ß)).file==""&&viewOptions(args).file=="x.en"
+ ტ flag ε ["--tokens","--ast","--exact","--symbol","--unknown"]{✔ viewOptions(Ψ(flags,flag)).file==""}
+ pick←Ψ(Ψ(flags,"--symbol"),"add")
+ out←viewOptions(pick)
+ ✔ out.file=="x.en"&&out.ast&&out.tokens&&out.exact&&out.name=="add"
+ ✔ viewOptions(Ψ(Ψ(pick,"--symbol"),"sub")).file==""
+ t←bootParse("Point{x,y}☆ add(a,β){a+β}○ f(x)§●==x{x}")
+ ✔ t.ok
+ c←bootCheck(t)
+ ✔ c.ok
+ id←checkGlobal(t,"add")
+ mark←viewMask(t,id)
+ ✔ id>=0&&id<λ(mark)&&mark[id]==id&&mark[checkGlobal(t,"Point")]== -1
+ ✔ λ(viewMask(t,-1))==0&&¬viewWalk(t,id,║(ი),0).ok
+ ✔ φ(viewDeclaration(t,id,■),"\"returns\":\"i\"")>=0
+ ✔ φ(viewDeclaration(t,checkGlobal(t,"Point"),□),"\"fields\"")>=0
+ ✔ φ(viewDeclaration(t,checkGlobal(t,"f"),□),"\"expr\"")>=0
+ ✔ φ(viewNode(t,c,id),"\"kind\":\"spec\"")>=0
+ ✔ φ(viewToken(BootToken("name","猫",0,3,0),0),"\"text\":\"猫\"")>=0
+}

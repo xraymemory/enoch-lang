@@ -1,0 +1,171 @@
+Ђ "certbatchsource.en"
+
+// A live scalar register proposes its own binding number at a loop cut.
+// The two hoisted constants have separate, always-checked invariants.
+cbLocations(h BatchCutHints,k)CertLocations
+ §λ●.names==14&&λ●.pool==λh.pool
+{
+ names←║(ი)
+ j←0
+ ტ j<14 ¶ 0<=j&&j<=14&&λnames==j ▼ 14-j{
+  r←j<8?j:j+2
+  slot←r>=14?50+r-14:cbLiveAt(h,k,r)?10+r:-1
+  names←Ψnames slot
+  j←j+1
+ }
+ CertLocations(names,h.pool)
+}
+
+cbMachineStart(lines []ß,h BatchCutHints)CertState
+ § certLive(●)
+{
+ z←certStart(lines)
+ z.words←ძ32║(ი)║(ß)""
+ z←certAssign(z,0,"batch_state")
+ △ z.error!=""{→ z}
+ z←certAssign(z,24,"batch_count")
+ △ z.error!=""{→ z}
+ z←certAssign(z,27,"batch_me")
+ △ z.error!=""{→ z}
+ ტ k,x ε h.pool ¶ z.error==""&&λz.path>0{
+  △ k>=2{→ certFault(z,"invalid batch invariant pool")}
+  z←certAssign(z,14+k,certBV(x))
+  △ z.error!=""{→ z}
+ }
+ z
+}
+
+☆ cbSelectedWord(z CertState,r)ß{r==31?certBV(0):certRead(z,r)}
+
+cbConditional(z CertState,x Instruction)CertState
+ † certLive(z)
+ § certLive(●)
+{
+ term←certPredicate(x.imm&63,cbSelectedWord(z,x.β),cbSelectedWord(z,x.c))
+ yes←cbSelectedWord(z,(x.imm>>6)&31)
+ no←cbSelectedWord(z,x.imm>>11)
+ △ term==""||yes==""||no==""{→ certFault(z,"undefined batch select operand")}
+ value←certDef(z,vcIf(term,yes,no),□)
+ △ value.error!=""{→ value}
+ certAssign(value,x.a,value.value)
+}
+
+// Symbolically evaluate the ordinary path until its participant commit.
+// The partial-lane instruction stream has been checked for a bijective
+// private-label translation and the same arithmetic. No values may be
+// read through an unrecognized or writable address here.
+cbMachine(t Syntax,ops []Instruction,labels []AsmSymbol,index []ი,
+ copy BatchCopy,h BatchCutHints,source CertState)CertState
+ § certLive(●)
+{
+ z←cbMachineStart(source.lines,h)
+ △ z.error!=""{→ z}
+ z.challenge←source.challenge
+ start←copy.first
+ stop←copy.stop
+ △ start<0||start>stop||stop>=λops{→ certFault(z,"invalid batch function boundaries")}
+ // A tuple of existing input words can need no scalar operations at all.
+ △ start==stop{
+  △λsource.cuts!=0{→ certFault(z,"empty batch with live loops")}
+  → cbMismatch(z,"true",certBit(z.path),certBit(source.path))
+ }
+ control←certTurns(source.cuts,ops,labels,index,start,stop)
+ △ control.error!=""{→ certFault(z,control.error)}
+ edges←║(CertEdge)
+ pc←start
+ ტ pc<stop
+  ¶ start<=pc&&pc<=stop&&λedges<=pc&&z.error==""&&λz.path>0
+  ▼ stop-pc{
+  x←ops[pc]
+  k←certTurnAt(control.turns,pc)
+  handled←□
+  △ k>=0{
+   turn←control.turns[k]
+   △ turn.cut<0||turn.cut>=λsource.cuts{→ certFault(z,"unknown batch cut")}
+   △ turn.rotated&&pc==turn.head{
+    △ pc<=0{→ certFault(z,"invalid batch rotation")}
+    x←ops[pc-1]
+   }▽{
+    first←pc!=turn.latch
+    z←certLinkState(z,cbLocations(h,turn.cut),source.cuts[turn.cut],first,32)
+    △ z.error!=""{→ z}
+    △ first{
+     z←certAssign(z,24,"batch_count")
+     △ z.error!=""{→ z}
+     z←certAssign(z,27,"batch_me")
+    }
+    handled←■
+   }
+  }
+  △ handled{
+   △ z.error!=""{→ z}
+  }▽△ x.op==0{
+   z←certIncoming(z,edges,pc,32)
+  }▽△ z.path!="false"{
+   △ certTransfer(x.op){
+    take←certBranch(z,x)
+    dest←certPosition(labels,index,x.imm)
+    △ take==""||dest<=pc||dest>=stop||¬cbLabel(ops[dest],x.imm){
+     → certFault(z,"unproved batch transfer")
+    }
+    sent←certPath(z,vcAnd(z.path,take))
+    △ sent.error!=""{→ sent}
+    z.lines←sent.lines
+    edges←Ψedges CertEdge(dest,sent.path,z.words)
+    z←certPath(z,x.op==34?"false":vcAnd(z.path,vcNot(take)))
+   }▽△ x.op==62{
+    z←cbConditional(z,x)
+   }▽△ x.op==63&&x.β==20{
+    z←certAssign(z,x.a,cbField(x.imm))
+    △ z.error!=""{→ z}
+    z←certAssign(z,x.c,cbField(x.imm+8))
+   }▽△ x.op==8&&x.β==20{
+    z←certAssign(z,x.a,cbField(x.imm))
+   }▽{
+    △ x.op==8||x.op==12{→ certFault(z,"unexpected batch storage")}
+    z←certMachineStep(t,checkNode(t,-1),z,x)
+   }
+  }
+  △ z.error!=""{→ z}
+  pc←pc+1
+ }
+ cbMismatch(z,"true",certBit(z.path),certBit(source.path))
+}
+
+// Both bounds guards must inspect the exact proposed reply. A store elided
+// on the in-place path is equivalent only if the input field already holds
+// the intended word. A different bank has no such initial equality.
+cbCommit(machine CertState,source CertState,copy BatchCopy)CertState
+ † certLive(machine)
+ § certLive(●)
+{
+ △ machine.error!=""{→ machine}
+ △λsource.words!=5||λcopy.mail!=4{→ certFault(machine,"bad turn certificate")}
+ path←machine.path
+ z←cbMismatch(machine,path,source.words[0],certRead(machine,copy.state))
+ z←cbMismatch(z,path,source.words[1],certRead(machine,copy.guardTo))
+ z←cbMismatch(z,path,source.words[2],certRead(machine,copy.guardFrom))
+ ტ j,r ε copy.mail ¶ certLive(z){
+  actual←r<0?cbField(8×j):certRead(machine,r)
+  z←cbMismatch(z,path,source.words[j+1],actual)
+ }
+ z
+}
+
+cbInstance(t Syntax,c Checked,ops []Instruction,labels []AsmSymbol,index []ი,
+ ref,start,lines []ß)CertState
+ § certFailed(●)||λ●.value>0
+{
+ shell←cbShell(ops,start,ref)
+ △ shell.error!=""{→ certFault(certStart(lines),shell.error)}
+ hints←cbHints(ops,shell)
+ △ hints.error!=""{→ certFault(certStart(lines),hints.error)}
+ src←cbSource(t,c,ref,hints,shell,lines)
+ △ src.error!=""{→ src}
+ m←cbMachine(t,ops,labels,index,shell.full,hints,src)
+ △ m.error!=""{→ m}
+ out←cbCommit(m,src,shell.full)
+ out←cbCommit(out,src,shell.lane)
+ △ out.error!=""{→ out}
+ certDef(out,certUnion(out.challenge,out.returned),■)
+}

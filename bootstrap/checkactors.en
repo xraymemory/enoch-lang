@@ -1,0 +1,44 @@
+Ђ "checkbase.en"
+
+// These are ordinary Enoch records supplied by std/actors. Before trusting
+// offsets in the scheduling primitive, validate every ABI field and type.
+checkActorRecord(tree Syntax,name ß,names []ß,last ß)β
+ §¬●||λnames>0
+{
+ decl←checkNode(tree,checkGlobal(tree,name))
+ △ decl.kind!="record"||λnames==0||λnames!=λdecl.args{→□}
+ ტ ი,word ε names{
+  f←checkChild(tree,decl,ი)
+  △ f.kind!="field"||f.text!=word||checkChild(tree,f,0).text!=(ი+1==λnames?last:"i"){→□}
+ }
+ ■
+}
+
+checkActorABI(tree Syntax)β
+ §λtree.nodes>0||¬●
+{
+ △λtree.nodes==0{→□}
+ mail←ΨΨΨΨ║(ß)"to""from""tag""value"
+ turn←ΨΨΨ║(ß)"state""action""out"
+ report←ΨΨΨΨ║(ß)"status""workers""rounds""delivered"
+ report←ΨΨΨΨΨreport"sent""dropped""restarts""pending""states"
+ checkActorRecord(tree,"Mail",mail,"i")&&checkActorRecord(tree,"Turn",turn,"[]Mail")&&
+ checkActorRecord(tree,"ActorReport",report,"[]i")
+}
+
+checkActorRef(ctx CheckContext,st CheckState,id)CheckState
+ § checkStamped(●,id)
+{
+ t←ctx.tree
+ ref←checkNode(t,id)
+ △¬checkActorABI(t){→ checkError(st,ref.at,"actors requires the std/actors record layout")}
+ ◎←checkGlobal(t,ref.text)
+ fn←checkNode(t,◎)
+ p←checkParams(t,fn)
+ △ ref.kind!="id"||fn.kind!="fn"&&fn.kind!="spec"||λp.args!=4||checkReturn(t,fn)!="Turn"||
+  checkParameterType(t,p,0)!="i"||checkParameterType(t,p,1)!="i"||checkParameterType(t,p,2)!="Mail"||checkParameterType(t,p,3)!="i"{
+  → checkError(st,ref.at,"actors requires a named ○ handler (ი,ი,Mail,ი)Turn")
+ }
+ checked←checkEdge(st,ctx.decl,◎,ref.at,■)
+ checkStamp(checked,id,"Turn",◎,0)
+}

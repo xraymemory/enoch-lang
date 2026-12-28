@@ -1,0 +1,128 @@
+// Oldest block first. A payload follows a 32-byte header. The saved
+// cursor is a boundary, so it may equal the exclusive payload limit.
+HRRange{first,past}
+HRNode{area HRRange,previous HRRange,spare HRRange}
+☆ hrSize(x HRRange){x.past-(x.first-32)}
+☆ hrSame(x HRRange,y HRRange)β{x.first==y.first&&x.past==y.past}
+☆ hrValid(x HRRange)β{
+ 32<=x.first&&x.first<x.past&&x.first%8==0&&x.past%8==0&&
+ 1024<=hrSize(x)&&hrSize(x)<=4294983680
+}
+☆ hrContains(x HRRange,mark)β{x.first<=mark&&mark<=x.past}
+☆ hrDisjoint(x HRRange,y HRRange)β{x.past<=y.first-32||y.past<=x.first-32}
+☆ hrSmall(x HRRange)β{hrSize(x)<=65536}
+// A zero spare pointer is authoritative even when an old size remains.
+☆ hrSpare(x HRRange)β{x.first==0||hrValid(x)&&hrSmall(x)}
+☆ hrChain(nodes []HRNode)β{
+ λ(nodes)>0&&∀(k,0,λ(nodes),
+ hrValid(nodes[k].area)&&
+ (k==0?nodes[k].previous.first==0:hrSame(nodes[k].previous,nodes[k-1].area))&&
+ (k+1==λ(nodes)?hrSpare(nodes[k].spare):nodes[k].spare.first==0))
+}
+☆ hrMark(nodes []HRNode,home,mark)β{
+ 0<=home&&home<λ(nodes)&&hrContains(nodes[home].area,mark)&&
+ ∀(j,home+1,λ(nodes),hrDisjoint(nodes[home].area,nodes[j].area))
+}
+
+// The symbolic code uses unsigned pointer order. In the Enoch model,
+// a negative signed sum represents an unsigned sum past the maximum
+// positive user address. The replay separately excludes unsigned wrap.
+○ hrFast(area HRRange,cursor,raw)β
+ † hrValid(area)&&0<=cursor&&0<=raw&&raw<4611686018427387904
+ § ●==(hrContains(area,cursor)&&8×((raw+7)/8)<=area.past-cursor)
+ § ●==(area.first<=cursor&&0<=cursor+8×((raw+7)/8)&&cursor+8×((raw+7)/8)<=area.past)
+{
+ need←8×((raw+7)/8)
+ ✔ raw<=need&&need<=raw+7&&need%8==0
+ △ cursor<area.first{→ □}
+ next←cursor+need
+ next>=0&&next<=area.past
+}
+
+○ hrCacheable(area HRRange)β
+ † hrValid(area)
+ § ●==hrSmall(area)
+ § hrSize(area)==area.past-area.first+32&&area.first-32+hrSize(area)==area.past
+{area.past-area.first<=65504}
+
+○ hrForeign(x HRRange,home HRRange,cursor)β
+ † hrValid(x)&&hrValid(home)&&hrDisjoint(x,home)&&hrContains(home,cursor)
+ § ●&&¬hrContains(x,cursor)
+{¬hrContains(x,cursor)}
+
+// An arbitrary old block has exactly one disposition after reconciliation.
+// Its original spare must be released before the first retirement. There
+// is no cache overwrite because strict ancestors own no spare.
+HRRetired{current,cached,unmapped,disposition,oldSpareDropped β}
+○ hrRetire(nodes []HRNode,home,mark,watch)HRRetired
+ † hrChain(nodes)&&hrMark(nodes,home,mark)&&0<=watch&&watch<λ(nodes)
+ § ●.current==home
+ § ●.cached==(home+1<λ(nodes)&&hrSmall(nodes[home+1].area)?home+1:-1)
+ § ●.disposition==(watch<=home?0:watch==●.cached?1:2)
+ § ●.oldSpareDropped==(home+1<λ(nodes)&&nodes[λ(nodes)-1].spare.first!=0)
+ § 0<=●.unmapped&&●.unmapped+(●.cached<0?0:1)==λ(nodes)-1-home
+{
+ last←λ(nodes)-1
+ at←last
+ free←0
+ cached← -1
+ observed←0
+ lost←□
+ ტ ¬hrContains(nodes[at].area,mark)
+  ¶ home<=at&&at<=last&&0<=free&&free<=last-at
+  ¶ free+(cached<0?0:1)==last-at
+  ¶ cached==(at==home&&at<last&&hrSmall(nodes[at+1].area)?at+1:-1)
+  ¶ observed==(watch<=at?0:watch==cached?1:2)
+  ¶ lost==(at<last&&nodes[last].spare.first!=0)
+  ▼ at-home{
+  ✔ at>home&&at>0
+  next←at-1
+  ✔ hrSame(nodes[at].previous,nodes[next].area)
+  ✔ nodes[next].spare.first==0
+  △ nodes[at].spare.first!=0{lost←■}
+  △ next!=home{✔ hrForeign(nodes[next].area,nodes[home].area,mark)}
+  keep←hrCacheable(nodes[at].area)&&hrContains(nodes[next].area,mark)
+  △ keep{cached←at}▽{free←free+1}
+  △ watch==at{observed←keep?1:2}
+  at←next
+ }
+ △ at!=home{✔ hrForeign(nodes[at].area,nodes[home].area,mark)}
+ HRRetired(at,cached,free,observed,lost)
+}
+
+// Growth publishes a new top. Unlink any spare from the former top
+// before placing it into the active chain. Its old limit need not be zero.
+○ hrPromoted(old HRNode,child HRRange)HRNode
+ † hrValid(old.area)&&hrValid(child)&&hrDisjoint(old.area,child)
+ § hrSame(●.area,child)&&hrSame(●.previous,old.area)&&●.spare.first==0
+ § hrDisjoint(●.previous,●.area)&&hrValid(●.area)
+{HRNode(child,old.area,HRRange(0,0))}
+
+○ hrGrowSize(previous,need,page)
+ † 1024<=previous&&previous<=4294983680&&0<=need&&need<=4294967296
+ † page==4096||page==16384
+ § ●%page==0&&need+32<=●&&●<=4294983680
+ § ●>=1024
+{
+ twice←previous×2
+ capped←twice>65536?65536:twice
+ ◎←capped<need+32?need+32:capped
+ page×((◎+page-1)/page)
+}
+
+Ж hrRewindChoices{
+ absent←HRRange(0,1024)
+ root←HRRange(32,1024)
+ middle←HRRange(4128,8192)
+ newest←HRRange(12320,16384)
+ spare←HRRange(20512,24576)
+ chain←Ψ(Ψ(Ψ(║(HRNode),HRNode(root,absent,absent)),
+  HRNode(middle,root,absent)),HRNode(newest,middle,spare))
+ ✔ hrRetire(chain,0,1024,2).unmapped==1&&hrRetire(chain,0,1024,1).disposition==1
+ ✔ hrRetire(chain,1,4128,2).cached==2&&hrRetire(chain,1,4128,1).oldSpareDropped
+ ✔ hrRetire(chain,2,16384,2).disposition==0&&¬hrRetire(chain,2,16384,2).oldSpareDropped
+ ✔ hrFast(root,1016,7)&&¬hrFast(root,1016,9)
+ ✔ ¬hrFast(root,9223372036854775807,1)
+ ✔ hrPromoted(chain[2],spare).previous.first==12320
+ ✔ hrGrowSize(1024,0,4096)==4096&&hrGrowSize(4096,4294967296,16384)==4294983680
+}

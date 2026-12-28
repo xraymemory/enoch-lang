@@ -1,0 +1,60 @@
+Ђ "certisaframe.en"
+
+☆ isaArmDelta(w){w%67108864<33554432?w%67108864:w%67108864-67108864}
+☆ isaDirectCall(op)β{op==34||op==37}
+☆ isaTransferOp(op)β{op==3||isaDirectCall(op)||op==38}
+
+// BL writes PC+4 to X30. B has the same signed displacement field but
+// leaves X30 untouched. BLR and RET name their target register directly.
+○ isaArmLink(v ß,op,d,pc,dest)β
+ §¬●||λv==4&&isaTransferOp(op)&&isaU32(isaWordAt(v,0))
+ §¬●||¬isaDirectCall(op)||dest==pc+4×isaArmDelta(isaWordAt(v,0))&&
+  isaWordAt(v,0)/67108864==(op==37?37:5)
+ §¬●||op!=38||certWordReg(d,■)&&isaWordAt(v,0)==0xd63f0000+caReg(d)×32
+ §¬●||op!=3||isaWordAt(v,0)==0xd65f03c0
+{
+ △λv!=4||¬isaTransferOp(op){→□}
+ w←isaWordAt(v,0)
+ △¬isaU32(w){→□}
+ △ isaDirectCall(op){
+  → w/67108864==(op==37?37:5)&&pc+4×isaArmDelta(w)==dest
+ }
+ △ w%32!=0{→□}
+ △ op==3{→ w/1024==3512256&&isaSN(w)==30}
+ certWordReg(d,■)&&w/1024==3510208&&isaSN(w)==caReg(d)
+}
+
+// Direct relative targets are measured from the byte after the call.
+// A register-indirect target uses FF /2 with ModRM mode 3. The B
+// extension expands the low register field into the upper register bank.
+○ isaXLink(v ß,op,d,pc,dest)β
+ §¬●||isaTransferOp(op)&&1<=λv&&λv<=5
+ §¬●||¬isaDirectCall(op)||λv==5&&isaByteAt(v,0)==(op==37?232:233)&&
+  dest==pc+5+isaSign32(isaWordAt(v,1))
+ §¬●||op!=38||certWordReg(d,□)&&λv==(isaXPhys(d)<8?2:3)&&
+  isaByteAt(v,λv-1)==208+isaXPhys(d)%8
+ §¬●||op!=3||λv==1&&isaByteAt(v,0)==195
+{
+ n←λv
+ △ op==3{→ n==1&&isaByteAt(v,0)==195}
+ △ isaDirectCall(op){
+  delta←isaWordAt(v,1)
+  → n==5&&isaByteAt(v,0)==(op==37?232:233)&&isaU32(delta)&&pc+5+isaSign32(delta)==dest
+ }
+ △ op!=38||¬certWordReg(d,□)||n!=2&&n!=3{→□}
+ △ n==3&&isaByteAt(v,0)!=65||isaByteAt(v,n-2)!=255{→□}
+ mode←isaByteAt(v,n-1)
+ △ mode<208||mode>=216{→□}
+ isaXPhys(d)==(n==3?8:0)+(mode-208)
+}
+
+Ж isaCallBytes{
+ ✔ isaArmLink(ლ0x97ffffff 4,37,0,24,20)
+ ✔¬isaArmLink(ლ0x97ffffff 4,34,0,24,20)
+ ✔ isaArmLink(ლ0xd63f0260 4,38,8,0,0)
+ ✔ isaArmLink(ლ0xd65f03c0 4,3,0,0,0)
+ ✔ isaXLink("\xe8"+ლ-5 4,37,0,79,79)
+ ✔ isaXLink("\x41\xff\xd7",38,8,0,0)
+ ✔¬isaXLink("\xff\xd7",38,8,0,0)
+ ✔ isaXLink("\xc3",3,0,0,0)
+}

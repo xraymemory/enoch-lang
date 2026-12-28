@@ -1,0 +1,159 @@
+Ђ "std/platform/plistbinread"
+
+☆ plistWire(out Θ)β{validOutcome(out)&&(¬out.ok||0<λ(out.data)&&λ(out.data)<=4194304)}
+
+○ plistPrefix(family,count)ß
+ † 1<=family&&family<=14&&0<=count&&count<=1048576
+ § 1<=λ(●)&&λ(●)<=10
+ § count>=15||λ(●)==1&&●[0]==family×16+count
+{
+ △ count<15{→ ბ(family×16+count)}
+ width←plistWidth(count)
+ ბ(family×16+15)+ბ(16+plistLog(width))+textPutWord(count,width,□)
+}
+
+○ plistBinaryString(text ß)Θ
+ § plistWire(●)&&(¬●.ok||λ(text)<=1048576)
+{
+ △ λ(text)>1048576||¬utf8Valid(text){→ failure("invalid plist string")}
+ △ ∀(j,0,λ(text),text[j]<128){→ success(plistPrefix(5,λ(text))+text)}
+ encoded←textEncode(text,"utf-16-be")
+ △ ¬encoded.ok||λ(encoded.value)>2097152||λ(encoded.value)%2!=0{→ failure("invalid UTF-16 string")}
+ success(plistPrefix(6,λ(encoded.value)/2)+encoded.value)
+}
+
+○ plistDateBytes(us)Θ
+ § plistWire(●)&&(¬●.ok||dateEpochOK(us)&&λ(●.data)==9)
+{
+ △ ¬dateEpochOK(us){→ failure("unsupported date")}
+ delta←us-plistDateBase()
+ seconds←ð(delta/1000000)+ð(delta%1000000)/1000000.0
+ check←plistBinaryDate(seconds)
+ △ check.kind!="date"||check.word!=us{→ failure("date loses microseconds as binary64")}
+ success(ბ(51)+textPutWord(dbRealBits(seconds),8,□))
+}
+
+○ plistBinScalar(node PlistNode)Θ
+ § plistWire(●)
+{
+ k←node.kind
+ word←node.word
+ △ k=="null"{→ success(ბ(0))}
+ △ k=="bool"&&(word==0||word==1){→ success(ბ(8+word))}
+ △ k=="string"{→ plistBinaryString(node.text)}
+ △ k=="data"&&λ(node.text)<=1048576{→ success(plistPrefix(4,λ(node.text))+node.text)}
+ △ k=="date"{→ plistDateBytes(word)}
+ △ k=="real"&&Ф(node.realValue){→ success(ბ(35)+textPutWord(dbRealBits(node.realValue),8,□))}
+ △ k=="uint"&&word<0{→ success(ბ(20)+ლ(0,8)+textPutWord(word,8,□))}
+ width←plistWidth(word)
+ △ k=="integer"{→ success(ბ(16+plistLog(width))+textPutWord(word,width,□))}
+ △ k=="uid"{→ success(ბ(127+width)+textPutWord(word,width,□))}
+ failure("unsupported property-list scalar")
+}
+
+// Dictionary keys immediately precede the owning dictionary in the
+// object table. Values use the node-to-object mapping already built.
+○ plistBinContainer(node PlistNode,ids []ი,first,width)Θ
+ † textWordWidth(width)
+ § plistWire(●)
+ § ¬●.ok||plistContainer(node.kind)&&λ(node.children)<=1024
+{
+ dict←node.kind=="dict"
+ n←λ(node.children)
+ △ ¬plistContainer(node.kind)||n>1024||λ(node.keys)!=(dict?n:0)||first<0||first>8192{→ failure("invalid object shape")}
+ refs←║(ß)
+ △ dict{
+  ტ ი,unused ε node.keys ¶ λ(refs)==ი{
+   △ ¬textWordFits(first+ი,width,□){→ failure("invalid key reference")}
+   refs←Ψ(refs,textPutWord(first+ი,width,□))
+  }
+ }
+ ტ ი,child ε node.children ¶ λ(refs)==λ(node.keys)+ი{
+  △ child<0||child>=λ(ids)||¬textWordFits(ids[child],width,□){→ failure("invalid object reference")}
+  refs←Ψ(refs,textPutWord(ids[child],width,□))
+ }
+ packed←ჯ(refs,"")
+ △ λ(packed)!=λ(refs)×width||λ(packed)>16384{→ failure("object reference limit")}
+ success(plistPrefix(dict?13:10,n)+packed)
+}
+
+PlistObjects{ok β,items []ß,stop}
+☆ plistNoObjects()PlistObjects{PlistObjects(□,║(ß),0)}
+
+○ plistObjects(nodes []PlistNode,count,width)PlistObjects
+ † 1<=count&&count<=8192&&textWordWidth(width)
+ § ¬●.ok||λ(●.items)==count&&8<=●.stop&&●.stop<=4194304
+{
+ fail←plistNoObjects()
+ △ λ(nodes)>4096{→ fail}
+ items←║(ß)
+ ids←║(ი)
+ total←8
+ ტ j,node ε nodes
+  ¶ λ(items)<=count&&λ(ids)==j&&8<=total&&total<=4194304{
+  first←λ(items)
+  △ node.kind=="dict"{
+   ტ key ε node.keys
+    ¶ λ(items)<=count&&8<=total&&total<=4194304{
+    △ λ(items)==count{→ fail}
+    text←plistBinaryString(key)
+    △ ¬text.ok||total+λ(text.data)>4194304{→ fail}
+    total←total+λ(text.data)
+    items←Ψ(items,text.data)
+   }
+  }
+  △ λ(items)==count{→ fail}
+  entry←plistContainer(node.kind)?plistBinContainer(node,ids,first,width):plistBinScalar(node)
+  △ ¬entry.ok||total+λ(entry.data)>4194304{→ fail}
+  total←total+λ(entry.data)
+  ids←Ψ(ids,λ(items))
+  items←Ψ(items,entry.data)
+ }
+ △ λ(items)!=count{→ fail}
+ PlistObjects(■,items,total)
+}
+
+○ plistWriteBinary(p Plist)Θ
+ § plistWire(●)&&(¬●.ok||p.ok&&λ(●.data)>=41)
+{
+ △ ¬plistValid(p){→ failure("invalid property-list tree")}
+ count←λ(p.nodes)
+ ტ node ε p.nodes ¶ 1<=count&&count<=8192{
+  count←count+λ(node.keys)
+  △ count>8192{→ failure("property-list object limit")}
+ }
+ width←plistWidth(count)
+ table←plistObjects(p.nodes,count,width)
+ △ ¬table.ok{→ failure("binary property-list encoding failed")}
+ offsetWidth←plistWidth(table.stop)
+ length←table.stop+offsetWidth×count+32
+ △ length>4194304{→ failure("binary property-list size limit")}
+ offsets←║(ß)
+ at←8
+ ტ ი,data ε table.items ¶ λ(offsets)==ი&&8<=at&&at<=table.stop{
+  offsets←Ψ(offsets,textPutWord(at,offsetWidth,□))
+  at←at+λ(data)
+  △ at>table.stop{→ failure("binary property-list offset mismatch")}
+ }
+ △ at!=table.stop{→ failure("invalid object table length")}
+ trailer←ლ(0,4)+ლ(0,2)+ბ(offsetWidth)+ბ(width)+textPutWord(count,8,□)+
+  textPutWord(count-1,8,□)+textPutWord(table.stop,8,□)
+ objects←ჯ(table.items,"")
+ indices←ჯ(offsets,"")
+ △ λ(objects)!=table.stop-8||λ(indices)!=offsetWidth×count{→ failure("binary object assembly failed")}
+ out←"bplist00"+objects+indices+trailer
+ △ λ(out)!=length||λ(out)<41{→ failure("binary property-list length mismatch")}
+ decoded←¤(plistReadBinary(out))
+ △ ¬plistEqual(decoded,p){→ failure("binary property-list round trip failed")}
+ success(out)
+}
+
+Ж plistBinaryWriteCases{
+ one←plistWriteBinary(plistBool(■))
+ ✔ one.ok&&λ(one.data)==42&&ა(one.data,"bplist00\x09\x08")
+ xs←Ψ(Ψ(Ψ(║(Plist),plistUID(0x12345)),plistNull()),plistString("😀"))
+ p←plistDict(Ψ(║(ß),"é"),Ψ(║(Plist),plistArray(xs)))
+ text←plistWriteBinary(p)
+ ✔ text.ok&&plistEqual(p,plistReadBinary(text.data))
+ ✔ plistWriteBinary(plistDate(978307200123456)).ok
+}

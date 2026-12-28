@@ -1,0 +1,129 @@
+Ж tcActorBoundaryReplay{
+ src←"Mail{to,from,tag,value}Turn{state,action,out []Mail}"+
+  "ActorReport{status,workers,rounds,delivered,sent,dropped,restarts,pending,states []ი} "+
+  "☆ keep(me,state,m Mail,total)Turn{Turn(state,0,║(Mail))} "+
+  "drive(states []ი,inbox []Mail)ActorReport§●.status>=0{ქstates inbox 3 10 1 keep}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ id←checkGlobal(t,"drive")
+ f←t.nodes[id]
+ handler←checkGlobal(t,"keep")
+ expr←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+ n←t.nodes[expr]
+ ✔ cadSite(n)&&cadReceiver(t,n)==handler
+ scope←certCallScope(t,c)
+ ✔ certIncluded(scope,id)&&certUse(t,c,scope,expr,□,8)==4
+ ✔ certOutside(t,c,scope,expr,16)==""&&certOutside(t,c,║(ი),expr,16)=="excluded actor receiver"
+ ✔ ¬certDependencies(t,c,║(ი),expr,16)&&¬certDependencies(t,c,scope,expr,1)
+ ✔ ¬certSyntax(t,c,expr,1)&&certOutside(t,c,scope,expr,1)!=""
+ ✔ certExprAt(t,certStart(║(ß)),expr,32,0).error!=""
+ missing←c
+ missing.bindings←Δ(c.bindings,n.args[5],-1)
+ ✔ ¬certIncluded(certCallScope(t,missing),id)
+ missing.types←Δ(c.types,expr,"i")
+ ✔ ¬certSyntax(t,missing,expr,16)
+ z←certSource(t,c,f,║(ß))
+ ✔ z.error==""&&λ(z.events)==1&&z.events[0].◎==cadRefEvent(handler)
+ args←z.events[0].args
+ ✔ λ(args)==5&&certWord(args[0]).layout=="[]i"&&certWord(args[1]).layout=="[]Mail"
+ st←certStart(║(ß))
+ st.words←ძ(33,↑(5),args,"older")
+ direct←cadRecord(t,st,handler,args)
+ ✔ direct.error==""&&direct.value==certTag("ActorReport",certCallValue(0))
+ ✔ cadRecord(t,certFault(st,"prior"),handler,args).error=="prior"
+ ტ k ε [-1,id,t.root]{✔ cadRecord(t,st,k,args).error=="invalid actor boundary"}
+ ✔ cadRecord(t,st,handler,║(ß)).error=="invalid actor boundary"
+ invalid←st
+ invalid.path←""
+ ✔ cadRecord(t,invalid,handler,args).error=="invalid actor boundary"
+ invalid←st
+ invalid.events←Я([CertEvent(0,"p",║(ß));8192])
+ ✔ cadRecord(t,invalid,handler,args).error=="invalid actor boundary"
+ invalid←st
+ invalid.lines←ძ(1000000,║(ი),║(ß),"")
+ ✔ cadRecord(t,invalid,handler,args).error=="backend proof term limit"
+ corrupt←t
+ corrupt.nodes←Δ(t.nodes,n.args[5],Node("id","unknown",0,║(ი)))
+ ✔ ¬certSyntax(corrupt,c,expr,32)
+ corrupt.nodes←Δ(t.nodes,checkGlobal(t,"Mail"),Node("record","Mail",0,║(ი)))
+ ✔ ¬certSyntax(corrupt,c,expr,32)
+ ტ ი,arg ε args{
+  ✔ cadRecord(t,st,handler,Δ(args,ი,"@")).error=="invalid actor argument layout"
+  ✔ cadRecord(t,st,handler,Δ(args,ი,"$bad:arg")).error=="invalid actor argument layout"
+ }
+ ტ arch ε ["linux-amd64","linux-arm64"]{
+  prefix←║(Instruction)
+  raw←sysEntry(arch)
+  at←0
+  ტ k,x ε raw{
+   △ x==59{
+    prefix←Ψ(prefix,sysInstruction(arch,raw[at:k],sysLocalBase()))
+    at←k+1
+   }
+  }
+  ✔ cjPlatform(prefix)==arch
+  code←irFunction(t,c,id,║(ი),frontOne(-2),IR(prefix,""),arch)
+  ✔ code.error==""
+  ops←code.ops
+  pc← -1
+  labels←║(AsmSymbol)
+  ტ k,x ε ops{
+   △ x.op==0{labels←Ψ(labels,AsmSymbol(x.imm,k))}
+   △ x.op==7&&x.a==5{pc←k}
+  }
+  labels←asmSort(labels)
+  index←║(ი)
+  ტ item ε labels{index←Ψ(index,cbTarget(ops,item.name))}
+  start←cbTarget(ops,irLabel(id))
+  end←cbTarget(ops,irLabel(id)+1)
+  ✔ start<pc&&pc<end
+  replay←certMachineWithSlots(t,f,ops,labels,index,start,end,z.lines,■,z.cuts,
+   certNoMap(),certLiteralIDs(t),c.types,c.bindings,c.slots,z.events)
+  ✔ replay.error==""&&λ(replay.events)==1&&replay.events[0].◎==cadRefEvent(handler)
+  testRun←cadRun(t,st,ops,pc,end,■)
+  after←pc+(arch=="linux-amd64"?2:3)
+  ✔ testRun.state.error==""&&testRun.next==after&&testRun.state.words[32]=="older"
+  ✔ testRun.state.words[0]==direct.value&&testRun.state.words[1]==""
+  ✔ cadRun(t,st,ops,-1,end,■).state.error=="invalid actor call extent"
+  ✔ cadRun(t,st,ops,end,end,■).state.error=="invalid actor call extent"
+  ✔ cadRun(t,st,ops,pc,λ(ops)+1,■).state.error=="invalid actor call extent"
+  ✔ cadRun(t,certStart(║(ß)),ops,pc,end,■).state.error=="invalid actor call extent"
+  ✔ cadRun(t,st,ops,pc,after-1,■).state.error=="invalid actor call packet"
+  ✔ cadRun(t,st,Δ(ops,33,cbSymbol(0)),pc,end,■).state.error=="invalid actor call packet"
+  ტ wrong ε [cxEdge(7,5,irLabel(handler)+1),cxEdge(7,2,irLabel(handler)),cbSymbol(0)]{
+   ✔ cadRun(t,st,Δ(ops,pc,wrong),pc,end,■).state.error=="invalid actor call packet"
+  }
+  ✔ cadRun(t,st,Δ(ops,after-1,cxCall(5)),pc,end,■).state.error=="invalid actor call packet"
+  invalid←st
+  invalid.words←Δ(st.words,0,"wrong")
+  ✔ cadRun(t,invalid,ops,pc,end,■).state.error=="invalid actor argument layout"
+  △ arch=="linux-arm64"{
+   batch←Δ(ops,pc+1,cxEdge(7,6,irLabel(handler)+24))
+   ✔ cadRun(t,st,batch,pc,end,□).state.error==""
+   ✔ cadRun(t,st,batch,pc,end,■).state.error=="invalid actor batch address"
+   ✔ cadRun(t,st,Δ(batch,pc+1,cbConst(6,42)),pc,end,□).state.error=="invalid actor batch address"
+  }
+ }
+ ✔ cadDecide(1,3,0,1)== -1&&cadStatus(4,3,■)==3&&cadStatus(0,3,□)==0
+ ✔ cadStatus(1,3,■)==2&&cadStatus(1,3,□)== -1&&φ(cadReplay(),"actor_bad")>0
+}
+
+Ж tcActorReceiverShapes{
+ src←"Mail{to,from,tag,value}Turn{state,action,out []Mail}"
+ ტ header ε ["☆ cb(x){x}","☆ cb(x)Turn{Turn(x,0,║(Mail))}",
+  "○ cb(x,y,z Mail,n)Turn§●.state==x{Turn(x,0,║(Mail))}",
+  "☆ cb(x,y,z,n)Turn{Turn(x,0,║(Mail))}","☆ cb(x,y,z Mail,n)Turn{Turn(x,0,║(Mail))}"]{
+  t←bootParse(src+header)
+  id←λ(t.nodes)
+  t.nodes←Ψ(t.nodes,Node("id","cb",0,║(ი)))
+  n←Node("call","actors",0,წ(6,║(ი),║(ი),id))
+  ✔ (cadReceiver(t,n)>=0)==(φ(header,"z Mail")>=0)
+  ✔ cadReceiver(t,t.nodes[id])== -1
+  n.args←Δ(n.args,5,t.root)
+  ✔ cadReceiver(t,n)== -1
+  n.args←Δ(n.args,5,id+1)
+  t.nodes←Ψ(t.nodes,Node("id","Mail",0,║(ი)))
+  ✔ cadReceiver(t,n)== -1
+ }
+}

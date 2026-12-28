@@ -1,0 +1,60 @@
+Ђ "std/platform/locale"
+Ђ "std/platform/decimalformat"
+
+○ localeAmount(raw ß,places,mode ß,language ß)Θ
+ § validOutcome(●)&&(¬●.ok||0<=places&&places<=4095&&decimalRounding(mode))
+{
+ locale←dateLocale(language)
+ △¬dateLocaleOK(locale)||¬decimalRounding(mode){→ failure("invalid amount locale or rounding mode")}
+ decimalMoney(raw,places,mode,locale.group,locale.decimal)
+}
+
+// Validate every group before removing punctuation. Currency symbols,
+// whitespace trimming, exponential notation and implicit signs are excluded.
+○ localeDecimal(raw ß,language ß)Decimal
+ § decimalSane(●)
+ §¬●.ok||1<=λraw&&λraw<=8192&&●.exponent<=0
+{
+ locale←dateLocale(language)
+ n←λraw
+ △¬dateLocaleOK(locale)||n==0||n>8192{→ decimalBad()}
+ start←bigStart(raw)
+ △ start>=n{→ decimalBad()}
+ digits←║(ß)
+ group←0
+ grouped←□
+ fraction←□
+ ტ j,c ε raw[start:n]
+  ¶λdigits<=j&&0<=group&&group<=j{
+  △ c==locale.group[0]{
+   △ fraction||group==0||group>3||grouped&&group!=3{→ decimalBad()}
+   group←0
+   grouped←■
+  }▽△ c==locale.decimal[0]{
+   △ fraction||group==0||grouped&&group!=3{→ decimalBad()}
+   digits←Ψdigits"."
+   fraction←■
+   group←0
+  }▽{
+   △ c<48||c>57{→ decimalBad()}
+   digits←Ψdigitsბc
+   group←group+1
+  }
+ }
+ △ group==0||grouped&&¬fraction&&group!=3{→ decimalBad()}
+ body←ჯdigits""
+ △λbody!=λdigits{→ decimalBad()}
+ x←decimalParse(raw[0:start]+body)
+ x.exponent>0?decimalBad():x
+}
+
+Ж localeNumberCases{
+ ✔ localeAmount("-12345.675",2,"ROUND_HALF_EVEN","de").data=="-12.345,68"
+ ✔ localeAmount("1234.5",2,"ROUND_DOWN","fr").data=="1 234,50"
+ ✔ decimalText(localeDecimal("1 234,50","fr")).data=="1234.50"
+ ✔ decimalText(localeDecimal("-12.345,68","de")).data=="-12345.68"
+ ✔ decimalText(localeDecimal("-0.00","en")).data=="-0.00"
+ ტ invalid ε ["1,2,3","12,34.5","1,000.23.4","1,000,","12x","-","1e4"]{
+  ✔¬localeDecimal(invalid,"en").ok
+ }
+}

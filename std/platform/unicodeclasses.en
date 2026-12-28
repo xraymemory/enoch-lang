@@ -1,0 +1,131 @@
+Ђ "std/platform/unicodeclassesdata"
+
+// General_Category index in ucdCategoryNames. Cn is 0 and invalid inputs
+// are -1. Surrogate code points are classified Cs, never as valid UTF-8.
+☆ unicodeCode(code)β{0<=code&&code<=1114111}
+☆ unicodeControl(code)β{0<=code&&code<=31||127<=code&&code<=159}
+☆ unicodeSpace(code)β{
+ 9<=code&&code<=13||code==32||code==133||code==160||code==5760||
+ 8192<=code&&code<=8202||code==8232||code==8233||code==8239||code==8287||code==12288
+}
+☆ unicodeASCIIClass(c){
+ c<0||c>=128?-1:unicodeControl(c)?26:c==32?23:
+ 65<=c&&c<=90?1:97<=c&&c<=122?2:48<=c&&c<=57?9:
+ c==95?12:c==45?13:c==40||c==91||c==123?14:c==41||c==93||c==125?15:
+ c==36?20:c==94||c==96?21:c==43||60<=c&&c<=62||c==124||c==126?19:18
+}
+
+☆ unicodeBoundary(rows ß,k){ყ(rows,k×4,4)%2097152}
+
+// Find the upper bound, maintaining a bracketing pair even if supplied
+// with an unfamiliar table. The generated table is sorted by range start.
+○ unicodeClassEnd(rows ß,code)
+ § 0<=●&&●<=λ(rows)/4
+ § ●==0||unicodeBoundary(rows,●-1)<=code
+ § ●==λ(rows)/4||unicodeBoundary(rows,●)>code
+{
+ lo←0
+ hi←λ(rows)/4
+ ტ lo<hi
+  ¶ 0<=lo&&lo<=hi&&hi<=λ(rows)/4
+  ¶ lo==0||unicodeBoundary(rows,lo-1)<=code
+  ¶ hi==λ(rows)/4||unicodeBoundary(rows,hi)>code
+  ▼ hi-lo{
+  mid←(lo+hi)/2
+  △ unicodeBoundary(rows,mid)<=code{lo←mid+1}▽{hi←mid}
+ }
+ lo
+}
+
+○ unicodeClass(code)
+ § unicodeCode(code)?0<=●&&●<30:●== -1
+ § code>=128||●==unicodeASCIIClass(code)
+{
+ △ code<128{→ unicodeASCIIClass(code)}
+ △ code>1114111{→ -1}
+ rows←ucdCategories()
+ pos←unicodeClassEnd(rows,code)
+ △ pos==0{→ 0}
+ id←ყ(rows,(pos-1)×4,4)/2097152
+ id<0||id>=30?0:id
+}
+
+○ unicodeCategory(code)ß
+ § λ(●)==(unicodeCode(code)?2:0)
+{
+ k←unicodeClass(code)
+ k<0?"":ucdCategoryNames()[2×k:2×k+2]
+}
+
+○ unicodeLetter(code)β
+ § code>=128||●==(65<=code&&code<=90||97<=code&&code<=122)
+ § ¬●||unicodeCode(code)
+{k←unicodeClass(code);1<=k&&k<=5}
+
+○ unicodeLower(code)β
+ § code>=128||●==(97<=code&&code<=122)
+ § ¬●||unicodeCode(code)
+{unicodeClass(code)==2}
+
+○ unicodeUpper(code)β
+ § code>=128||●==(65<=code&&code<=90)
+ § ¬●||unicodeCode(code)
+{unicodeClass(code)==1}
+
+○ unicodeTitle(code)β
+ § ¬●||128<=code&&code<=1114111
+{unicodeClass(code)==3}
+
+○ unicodeDigit(code)β
+ § code>=128||●==(48<=code&&code<=57)
+ § ¬●||unicodeCode(code)
+{unicodeClass(code)==9}
+
+○ unicodeNumber(code)β
+ § code>=128||●==(48<=code&&code<=57)
+ § ¬●||unicodeCode(code)
+{k←unicodeClass(code);9<=k&&k<=11}
+
+○ unicodeMark(code)β
+ § ¬●||128<=code&&code<=1114111
+{k←unicodeClass(code);6<=k&&k<=8}
+
+○ unicodePunct(code)β
+ § code>=128||●==(12<=unicodeASCIIClass(code)&&unicodeASCIIClass(code)<=18)
+ § ¬●||unicodeCode(code)
+{k←unicodeClass(code);12<=k&&k<=18}
+
+○ unicodeSymbol(code)β
+ § code>=128||●==(19<=unicodeASCIIClass(code)&&unicodeASCIIClass(code)<=22)
+ § ¬●||unicodeCode(code)
+{k←unicodeClass(code);19<=k&&k<=22}
+
+// Graphic includes all Zs separators. Print includes only ASCII space.
+○ unicodeGraphic(code)β
+ § code>=128||●==(32<=code&&code<=126)
+ § ¬●||unicodeCode(code)
+{k←unicodeClass(code);1<=k&&k<=23}
+
+○ unicodePrint(code)β
+ § code>=128||●==(32<=code&&code<=126)
+ § ¬●||unicodeCode(code)
+{k←unicodeClass(code);code==32||1<=k&&k<=22}
+
+Ж unicodeClassification{
+ ✔ unicodeVersion()=="17.0.0"
+ ✔ unicodeCategory(65)=="Lu"&&unicodeCategory(97)=="Ll"
+ ✔ unicodeCategory(0x10ffff)=="Cn"&&unicodeCategory(0xd800)=="Cs"
+ ✔ unicodeCategory(0xe000)=="Co"&&unicodeCategory(0x100000)=="Co"
+ ✔ unicodeCategory(-1)==""&&unicodeCategory(0x110000)==""
+ ✔ unicodeLetter(0x732b)&&unicodeUpper(0x3a3)&&unicodeLower(0x3c2)&&unicodeTitle(0x1c5)
+ ✔ unicodeLetter(0x20000)&&unicodeLetter(0x33479)
+ ✔ unicodeMark(0x301)&&unicodeDigit(0x664)&&unicodeNumber(0x2164)&&¬unicodeDigit(0x2164)
+ ✔ unicodePunct(0x3002)&&unicodeSymbol(0x1f431)&&unicodeControl(0x85)
+ ✔ unicodeSpace(0xa0)&&unicodeGraphic(0xa0)&&¬unicodePrint(0xa0)
+ ✔ unicodeSpace(0x2029)&&¬unicodeGraphic(0x2029)&&unicodePrint(32)
+ ✔ ¬unicodeSpace(0x200b)&&¬unicodeControl(-1)&&¬unicodeLetter(0x378)
+ ტ c ε ↑(128){
+  k←unicodeClassEnd(ucdCategories(),c)
+  ✔ k>0&&ყ(ucdCategories(),(k-1)×4,4)/2097152==unicodeASCIIClass(c)
+ }
+}

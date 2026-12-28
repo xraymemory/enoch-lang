@@ -1,0 +1,136 @@
+Ђ "std/platform/compressbzcodes"
+Ђ "std/platform/digest32"
+
+// A field holds up to 48 data bits and its six-bit width. Write high bits
+// first. The carry always consists of fewer than eight uncommitted bits.
+BzeBits{ok β,text ß,carry,width}
+☆ bzeBadBits()BzeBits{BzeBits(□,"",0,0)}
+☆ bzeBitState(carry,width)β{
+ 0<=width&&width<8&&0<=carry&&carry<(1<<width)
+}
+☆ bzeValidBits(out BzeBits)β{
+ out.ok&&λ(out.text)<=393216&&bzeBitState(out.carry,out.width)
+}
+
+○ bzeField(value,width)
+ § ●== -1||0<=●&&●<=18014398509481983&&
+  ●%64==width&&●/64==value&&1<=width&&width<=48
+ § 1<=width&&width<=48&&0<=value&&value<=281474976710655&&value<(1<<width)?●>=0:●== -1
+{
+ △ width<1||width>48||value<0||value>281474976710655||value>=1<<width{→ -1}
+ 64×value+width
+}
+
+○ bzeBits(fields []ი,carry,width)BzeBits
+ † bzeBitState(carry,width)
+ § ¬●.ok||bzeValidBits(●)&&λ(●.text)<=6×λ(fields)
+{
+ △ λ(fields)>65536{→ bzeBadBits()}
+ word←carry
+ pending←width
+ out←║(ß)
+ ტ ი,f ε fields
+  ¶ 0<=pending&&pending<8&&λ(out)<=6×ი{
+  △ f<0||f>18014398509481983{→ bzeBadBits()}
+  v←f/64
+  w←f%64
+  △ w<1||w>48||v>=1<<w{→ bzeBadBits()}
+  word←(word<<w)|v
+  pending←pending+w
+  ტ pending>=8
+   ¶ 0<=pending&&pending<=55&&8×λ(out)+pending<=48×ი+55
+   ▼ pending{
+   pending←pending-8
+   out←Ψ(out,ლ(word>>pending,1))
+  }
+  word←word&((1<<pending)-1)
+ }
+ text←ჯ(out,"")
+ △ λ(text)!=λ(out)||¬bzeBitState(word,pending){→ bzeBadBits()}
+ BzeBits(■,text,word,pending)
+}
+
+// First the 16 groups, then the exact sixteen-bit mask of each present
+// group. A low byte in the alphabet uses a high bit in its group.
+○ bzeMasks(alphabet ß)[]ი
+ † 1<=λ(alphabet)&&λ(alphabet)<=256
+ § λ(●)<=17
+{
+ used←წ(256,bzeRanks(alphabet),↑(λ(alphabet)),-1)
+ masks←║(ი)
+ groups←0
+ ტ g,x ε ↑(16)
+  ¶ 0<=groups&&groups<=65535&&λ(masks)==g{
+  mask←0
+  ტ j,c ε ↑(16) ¶ 0<=mask&&mask<=65535{
+   mask←2×mask+(used[g×16+j]>=0?1:0)
+   △ mask>65535{→ ║(ი)}
+  }
+  masks←Ψ(masks,mask)
+  groups←2×groups+(mask>0?1:0)
+  △ groups>65535{→ ║(ი)}
+ }
+ fields←Ψ(║(ი),bzeField(groups,16))
+ ტ j,m ε masks ¶ λ(fields)<=j+1{
+  △ m!=0{fields←Ψ(fields,bzeField(m,16))}
+ }
+ fields
+}
+
+○ bzeWriteBook(lengths []ი)[]ი
+ † 3<=λ(lengths)&&λ(lengths)<=258&&∀(k,0,λ(lengths),1<=lengths[k]&&lengths[k]<=20)
+ § 1+λ(lengths)<=λ(●)&&λ(●)<=1+20×λ(lengths)
+{
+ width←lengths[0]
+ fields←Ψ(║(ი),bzeField(width,5))
+ ტ j,value ε lengths
+  ¶ 1<=width&&width<=20&&j+1<=λ(fields)&&λ(fields)<=1+20×j{
+  ტ width!=value
+   ¶ 1<=width&&width<=20&&j+1<=λ(fields)
+   ¶ λ(fields)+(width>value?width-value:value-width)<=20×j+20
+   ▼ width>value?width-value:value-width{
+   fields←Ψ(fields,bzeField(width<value?2:3,2))
+   width←width<value?width+1:width-1
+  }
+  fields←Ψ(fields,bzeField(0,1))
+ }
+ fields
+}
+
+// The wire format requires at least two books. Both slots carry our
+// data-dependent canonical book. The selector for each 50 symbols is 0.
+○ bzeFields(symbols BzeSymbols,book BzeBook,original,checksum)[]ი
+ † 0<=original&&original<bzeColumnSize()&&word32(checksum)
+ § λ(●)<=65536
+{
+ △ ¬bzeSymbolOK(symbols)||¬bzeBookOK(book,λ(symbols.alphabet)+2){→ ║(ი)}
+ mask←bzeMasks(symbols.alphabet)
+ △ λ(mask)<2{→ ║(ი)}
+ words←bzeWriteBook(book.lengths)
+ count←(λ(symbols.values)+49)/50
+ fields←Ψ(Ψ(Ψ(Ψ(║(ი),bzeField(0x314159265359,48)),bzeField(checksum,32)),
+  bzeField(0,1)),bzeField(original,24))
+ ტ j,x ε mask ¶ λ(fields)==4+j{fields←Ψ(fields,x)}
+ fields←Ψ(Ψ(fields,bzeField(2,3)),bzeField(count,15))
+ △ count<1||count>820{→ ║(ი)}
+ ტ j,x ε ↑(count) ¶ λ(fields)<=23+j{fields←Ψ(fields,bzeField(0,1))}
+ ტ j,x ε words ¶ λ(fields)<=843+j{fields←Ψ(fields,x)}
+ ტ j,x ε words ¶ λ(fields)<=6004+j{fields←Ψ(fields,x)}
+ ტ j,x ε symbols.values ¶ λ(fields)<=11165+j{
+  △ x<0||x>=λ(book.codes){→ ║(ი)}
+  fields←Ψ(fields,bzeField(book.codes[x],book.lengths[x]))
+ }
+ fields
+}
+
+Ж bzeBitPacking{
+ fields←Ψ(Ψ(Ψ(║(ი),bzeField(5,3)),bzeField(12,4)),bzeField(7,3))
+ a←bzeBits(fields,0,0)
+ ✔ a.ok&&a.text=="\xb9"&&a.carry==3&&a.width==2
+ β←bzeBits(Ψ(║(ი),bzeField(10,6)),a.carry,a.width)
+ ✔ β.ok&&β.text=="\xca"&&β.width==0&&β.carry==0
+ ✔ bzeField(256,8)== -1&&bzeField(1,0)== -1&&bzeField(1,49)== -1
+ ✔ ¬bzeBits(Ψ(║(ი),-1),0,0).ok
+ mask←bzeMasks("\x00\xff")
+ ✔ λ(mask)==3&&mask[0]/64==32769&&mask[1]/64==32768&&mask[2]/64==1
+}

@@ -1,0 +1,119 @@
+Ђ "certtextcode.en"
+
+// Validate the byte effect at the fixed ABI boundary. The OS may accept
+// short writes, may retry EINTR, or may fail. The source print result
+// remains zero even after an error from either of the two write attempts.
+ctWriteCode(arch ß,ops []Instruction,k)β
+ §¬●||0<=k&&k+30<λops
+{
+ △ k<0||k+30>=λops{→□}
+ ▬←cbAt(ops,k+5).imm-1
+ △¬ctLocalValid(▬){→□}
+ call←arch=="darwin-arm64"?4:arch=="linux-arm64"?64:1
+ ტ ი,x ε [
+  cbSymbol(58),ctFrame(1,32),cbStore(0,9,0),cbStore(1,9,8),cbStore(2,9,16),
+  cbSymbol(▬+1),cbLoad(0,9,0),cbLoad(1,9,8),cbLoad(2,9,16),cbJumpTo(35,2,▬+3),
+  ctFrame(39,call),cbConst(7,-4),cbALU(27,3,0,7),cbJumpTo(36,3,▬+1),
+  cbConst(7,0),cbALU(30,3,0,7),cbJumpTo(36,3,▬+2),
+  cbLoad(1,9,8),cbALU(16,1,1,0),cbStore(1,9,8),cbLoad(2,9,16),
+  cbALU(17,2,2,0),cbStore(2,9,16),cbJumpTo(34,0,▬+1),
+  cbSymbol(▬+2),cbConst(0,-1),cbJumpTo(34,0,▬),
+  cbSymbol(▬+3),cbConst(0,0),cbJumpTo(34,0,▬)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ ctReturn(ops,k+30,▬,32)
+}
+
+ctPrintSCode(ops []Instruction,k)β
+ §¬●||0<=k&&k+14<λops
+{
+ △ k<0||k+14>=λops{→□}
+ ▬←cbAt(ops,k+11).imm
+ △¬ctLocalValid(▬){→□}
+ ტ ი,x ε [
+  cbSymbol(38),ctFrame(1,0),cbLoad(2,0,0),cbLoad(1,0,8),cbConst(0,1),ctRuntimeCall(58),
+  cbConst(0,1),ctDataPtr(1,58),cbConst(2,1),ctRuntimeCall(58),cbConst(0,0),cbJumpTo(34,0,▬)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ ctReturn(ops,k+12,▬,0)
+}
+
+ctFormatCode(ops []Instruction,k,op)β
+ §¬●||0<=k&&k+6<λops&&(op==35||op==37)
+{
+ △ k<0||k+6>=λops||op!=35&&op!=37{→□}
+ ▬←cbAt(ops,k+4).imm
+ △¬ctLocalValid(▬){→□}
+ ტ ი,x ε [cbSymbol(op),ctFrame(1,0),ctRuntimeCall(op==35?11:52),ctRuntimeCall(38)]{
+  △¬cbMatch(ops,k+ი,x){→□}
+ }
+ ctReturn(ops,k+4,▬,0)
+}
+
+ctBooleanCode(ops []Instruction,k)β
+ §¬●||0<=k&&k+13<λops
+{
+ △ k<0||k+13>=λops{→□}
+ ▬←cbAt(ops,k+2).imm-1
+ △¬ctLocalValid(▬){→□}
+ ტ ი,x ε [
+  cbSymbol(11),ctFrame(1,0),cbJumpTo(35,0,▬+1),cbLoad(0,8,40),cbConst(7,24),
+  cbALU(16,0,0,7),cbJumpTo(34,0,▬),cbSymbol(▬+1),cbLoad(0,8,40),
+  cbConst(7,48),cbALU(16,0,0,7)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ ctReturn(ops,k+11,▬,0)
+}
+
+// str writes a negative magnitude from the end of a private 32-byte
+// allocation. Its final descriptor is a view of exactly the used suffix.
+// The allocator ABI preserves R1 through R4 and supplies fresh storage.
+ctIntegerCode(ops []Instruction,k,view)β
+ §¬●||0<=k&&k+33<λops&&0<=view&&view+11<λops
+{
+ △ k<0||k+33>=λops||view<0||view+11>=λops{→□}
+ ▬←cbAt(ops,k+10).imm-1
+ end←cbAt(ops,view+9).imm
+ △¬ctLocalValid(▬)||¬ctLocalValid(end){→□}
+ ტ ი,x ε [
+  cbSymbol(52),ctFrame(1,0),cbALU(5,2,0,0),cbConst(0,32),ctRuntimeCall(7),
+  cbConst(7,32),cbALU(16,0,0,7),cbALU(5,1,0,0),cbConst(7,0),cbALU(29,3,2,7),
+  cbJumpTo(36,3,▬+1),cbConst(4,0),cbALU(17,2,4,2),
+  cbSymbol(▬+1),cbConst(7,-1),cbALU(16,0,0,7),cbConst(7,10),cbALU(20,4,2,7),
+  cbConst(5,48),cbALU(17,4,5,4),Instruction(15,4,0,0,0),cbConst(7,10),
+  cbALU(19,2,2,7),cbJumpTo(36,2,▬+1),cbJumpTo(35,3,▬+2),cbConst(7,-1),
+  cbALU(16,0,0,7),cbConst(4,45),Instruction(15,4,0,0,0),
+  cbSymbol(▬+2),cbALU(17,1,1,0),ctRuntimeCall(57)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ △¬ctReturn(ops,k+32,▬,0){→□}
+ ტ ი,x ε [
+  cbSymbol(57),ctFrame(1,0),cbALU(5,2,0,0),cbConst(0,24),ctRuntimeCall(7),
+  cbConst(3,0),cbStore(1,0,0),cbStore(2,0,8),cbStore(3,0,16)
+ ]{△¬cbMatch(ops,view+ი,x){→□}}
+ ctReturn(ops,view+9,end,0)
+}
+
+// Dead runtime routines are stripped before image construction. Build
+// this closure from reached source events, independently of the linker.
+☆ ctNeeded(mask,op)β{(mask&(1<<op))!=0}
+
+ctRoutines(arch ß,ops []Instruction,labels []AsmSymbol,index []ი,mask)ß
+ §λ●<=100
+{
+ compare←ctNeeded(mask,16)||ctNeeded(mask,17)||ctNeeded(mask,51)
+ △ compare&&¬ctEqualCode(ops,certPosition(labels,index,18)){→ "invalid equal runtime"}
+ ტ op ε [16,17,51]{
+  △ ctNeeded(mask,op)&&¬ctViewCode(ops,certPosition(labels,index,op),op){→ "invalid comparison wrapper"}
+ }
+ △ ctNeeded(mask,19)&&¬ctFindCode(ops,certPosition(labels,index,19)){→ "invalid find runtime"}
+ △ ctNeeded(mask,56)&&¬ctUnlittleCode(ops,certPosition(labels,index,56)){→ "invalid unlittle runtime"}
+ △ ctNeeded(mask,35)&&¬ctBooleanCode(ops,certPosition(labels,index,11)){→ "invalid boolean formatter"}
+ △ ctNeeded(mask,37)&&¬ctIntegerCode(ops,certPosition(labels,index,52),certPosition(labels,index,57)){
+  → "invalid decimal formatter or output descriptor"
+ }
+ ტ op ε [35,37]{
+  △ ctNeeded(mask,op)&&¬ctFormatCode(ops,certPosition(labels,index,op),op){→ "invalid formatted output"}
+ }
+ △ ctNeeded(mask,35)||ctNeeded(mask,37)||ctNeeded(mask,38){
+  △¬ctPrintSCode(ops,certPosition(labels,index,38)){→ "invalid printS runtime"}
+  △¬ctWriteCode(arch,ops,certPosition(labels,index,58)){→ "invalid output transport"}
+ }
+ ""
+}

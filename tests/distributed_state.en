@@ -1,0 +1,283 @@
+Ђ "distributed_supervision.en"
+Ђ "std/distributedbehavior"
+
+Ж distBounds{
+ blank←distOpen(2,3,4)
+ ✔ distReady(blank)&&distSameClock(blank,blank)&&distUnchanged(blank,blank)
+ receipt←DistReceipt(distBlank(),distStatus(0,PID(8,0)))
+ w←blank
+ w.realm←0
+ ✔ ¬distReady(w)&&¬distSameClock(blank,w)&&¬distUnchanged(blank,w)
+ w←blank
+ w.id←0
+ ✔ ¬distReady(w)&&¬distSameClock(blank,w)
+ w←blank
+ w.session←0
+ ✔ ¬distReady(w)&&¬distSameClock(blank,w)
+ w←blank
+ w.revision← -1
+ ✔ ¬distReady(w)&&¬distUnchanged(blank,w)
+ w←blank
+ w.actors←Ψ(w.ქ,distCell(-1,10,DistOptions(0,0,0)))
+ ✔ ¬distUnchanged(blank,w)
+ w←blank
+ w.receipts←Ψ(w.receipts,receipt)
+ ✔ ¬distUnchanged(blank,w)
+ w.receipts←Я([receipt;1025])
+ ✔ ¬distReady(w)
+ w←blank
+ w.outbox←Ψ(w.outbox,distBlank())
+ ✔ ¬distUnchanged(blank,w)
+ w.outbox←Я([distBlank();257])
+ ✔ ¬distReady(w)
+ w←blank
+ w.sent← -1
+ ✔ ¬distReady(w)&&¬distUnchanged(blank,w)
+ w.sent←1
+ ✔ ¬distReady(w)
+ w←blank
+ w.settled← -1
+ ✔ ¬distReady(w)&&¬distUnchanged(blank,w)
+ w.settled←1
+ ✔ ¬distReady(w)
+ w←blank
+ w.dead← -1
+ ✔ ¬distReady(w)&&¬distUnchanged(blank,w)
+ w.dead←1
+ ✔ ¬distReady(w)
+ w←blank
+ w.revision←1
+ w.sent←1
+ ✔ ¬distReady(w)
+}
+
+Ж distTurnBoundaries{
+ p←PID(7,1)
+ t←distChange(1,"x")
+ ✔ distTurnOK(t)&&distTurnOK(distStop(7,"done"))&&distTurnOK(distFault())
+ t.action← -1
+ ✔ ¬distTurnOK(t)
+ t.action←3
+ ✔ ¬distTurnOK(t)
+ big←"x"
+ ტ ი ε ↑(13){big←big+big}
+ ✔ ¬distTurnOK(distChange(0,big))
+ t←distForward(1,"",p,0,5,"")
+ ✔ distTurnOK(t)
+ t.action←1
+ ✔ ¬distTurnOK(t)
+ ✔ ¬distTurnOK(distForward(1,"",PID(0,0),0,5,""))
+ ✔ ¬distTurnOK(distForward(1,"",p,-5,5,""))
+ ✔ ¬distTurnOK(distForward(1,"",p,0,5,big))
+ actor←distCell(-1,7,DistOptions(0,0,0))
+ mail←DistMail(1,p,1,1,p,0,2,"hello")
+ ✔ distReceive(actor,mail).body=="hello"
+ mail.body←big
+ ✔ distReceive(actor,mail).action==2
+ mail.tag←1
+ ✔ distReceive(actor,mail).state==9
+ mail.tag←2
+ ✔ distReceive(actor,mail).state==2
+ mail.tag←3
+ ✔ distReceive(actor,mail).state==14
+ mail.tag←4
+ ✔ distReceive(actor,mail).action==2
+ mail.body←""
+ ✔ distReceive(actor,mail).action==2
+ mail.body←distRelayBody(PID(0,0),1)
+ ✔ distReceive(actor,mail).action==2
+ mail.body←distRelayBody(p,-5)
+ ✔ distReceive(actor,mail).action==2
+ mail.body←distRelayBody(p,1)+"hello"
+ ✔ distReceive(actor,mail).payload=="hello"
+ mail.tag←5
+ ✔ distReceive(actor,mail).action==1
+ mail.tag←6
+ ✔ distReceive(actor,mail).action==2
+}
+
+Ж distTransitions{
+ n←distOpen(71,3,5)
+ p←distOwner(n)
+ m←DistMail(71,p,5,1,p,-1,55,distChild(0,3,0))
+ t←distChange(0,"")
+ birth←distApply(n,m,t)
+ ✔ birth.changed&&birth.reply.status==0&&birth.node.actors[0].state==55
+ ✔ distEventOK(n,birth)&&distSamePID(birth.reply.pid,PID(3,0))
+ copy←distApply(birth.node,m,t)
+ ✔ copy.replayed&&¬copy.changed&&copy.reply.pid.slot==0&&distEventOK(birth.node,copy)
+ q←m
+ q.value←60
+ ✔ distApply(birth.node,q,t).reply.status==6
+ q←m
+ q.realm←72
+ ✔ ¬distApply(n,q,t).changed
+ q←m
+ q.to←PID(7,-1)
+ ✔ ¬distApply(n,q,t).changed
+ ✔ ¬distApply(n,distBlank(),t).changed
+ q←m
+ q.to←PID(3,0)
+ q.serial←2
+ child←distApply(birth.node,q,t)
+ ✔ child.changed&&λ(child.node.actors)==2&&child.node.actors[1].parent==0
+ ✔ distApply(child.node,m,t).reply.status==5
+ q.serial←3
+ q.to←PID(3,1)
+ q.tag←1
+ add←distApply(child.node,q,distChange(64,"yes"))
+ ✔ add.reply.value==64&&add.reply.version==1&&add.reply.body=="yes"
+ ✔ distSameActor(add.node.actors[0],child.node.actors[0])
+ corrupt←add.node
+ saved←corrupt.receipts[0]
+ saved.reply.status←99
+ corrupt.receipts←Δ(corrupt.receipts,0,saved)
+ ✔ distApply(corrupt,q,t).reply.status==6
+ saved.reply←distStatus(0,PID(8,0))
+ corrupt.receipts←Δ(corrupt.receipts,0,saved)
+ ✔ distApply(corrupt,q,t).reply.status==6
+ w←add.node
+ q.serial←4
+ forwarded←distApply(w,q,distForward(70,"queued",PID(19,0),1,50,"bytes"))
+ ✔ λ(forwarded.node.outbox)==1&&forwarded.node.outbox[0].source.slot==1
+ ✔ forwarded.node.outbox[0].serial==4&&forwarded.node.outbox[0].session==5
+ ✔ forwarded.node.sent==1&&forwarded.reply.value==70
+ q.serial←5
+ forwarded2←distApply(forwarded.node,q,distForward(71,"queued",PID(19,0),1,60,""))
+ ✔ λ(forwarded2.node.outbox)==2&&forwarded2.node.outbox[1].serial==5
+ ack←distSettle(forwarded2.node,■)
+ dead←distSettle(ack,□)
+ ✔ λ(ack.outbox)==1&&ack.outbox[0].value==60&&ack.settled==1
+ ✔ λ(dead.outbox)==0&&dead.sent==2&&dead.settled==1&&dead.dead==1
+ q.serial←6
+ q.tag← -3
+ restart←distApply(dead,q,t)
+ ✔ restart.reply.status==7&&restart.reply.starts==1&&restart.reply.value==55
+ q.serial←7
+ q.tag←6
+ more←distApply(restart.node,q,distFault())
+ ✔ more.reply.status==7&&more.reply.starts==2
+ q.serial←8
+ q.tag← -4
+ ✔ distApply(more.node,q,t).reply.status==0
+ q.tag← -2
+ stopped←distApply(more.node,q,t)
+ ✔ stopped.node.actors[1].stopped
+ q.serial←9
+ ✔ distApply(stopped.node,q,t).reply.status==2
+ q.to←PID(3,2)
+ ✔ distApply(stopped.node,q,t).reply.status==1
+ q.to←PID(3,-1)
+ ✔ distApply(stopped.node,q,t).reply.status==1
+ q.to←PID(3,0)
+ q.tag← -3
+ ✔ distApply(stopped.node,q,t).reply.status==8
+ q.tag←2
+ wrong←t
+ wrong.action←8
+ ✔ distApply(stopped.node,q,wrong).reply.status==9
+}
+
+Ж distCapacity{
+ blank←distOpen(1,1,1)
+ birth←DistMail(1,PID(2,-1),1,1,PID(1,-1),-1,0,distChild(0,0,0))
+ a←distApply(blank,birth,distChange(0,"")).node
+ bad←birth
+ bad.to←PID(1,2)
+ ✔ distCreate(a,bad).reply.status==2
+ bad.to←PID(1,0)
+ bad.body←"x"
+ ✔ distCreate(a,bad).reply.status==3
+ bad.body←distChild(-1,0,0)
+ ✔ distCreate(a,bad).reply.status==3
+ cells←Я([a.actors[0];1024])
+ full←blank
+ full.actors←cells
+ ✔ distCreate(full,birth).reply.status==4
+ receipt←a.receipts[0]
+ full←blank
+ full.receipts←Я([receipt;1024])
+ bad←birth
+ bad.session←2
+ ✔ distApply(full,bad,distChange(0,"")).reply.status==4
+ full←blank
+ full.revision←1000000
+ ✔ distApply(full,birth,distChange(0,"")).reply.status==4
+ full←a
+ full.revision←256
+ full.sent←256
+ full.outbox←Я([birth;256])
+ bad.to←PID(1,0)
+ bad.tag←0
+ ✔ distApply(full,bad,distForward(0,"",bad.to,0,0,"")).reply.status==4
+}
+
+Ж distEnvelopeLaws{
+ n←distOpen(1,2,3)
+ p←PID(2,0)
+ a←distCell(-1,0,DistOptions(0,2,0))
+ actors←Ψ(║(DistActor),a)
+ r←distStatus(0,p)
+ m←DistMail(1,p,3,1,p,0,0,"")
+ effect←DistEffect(ქ,r,║(DistMail))
+ ✔ distTransition(n,effect)
+ effect.out←Ψ(║(DistMail),m)
+ ✔ distTransition(n,effect)
+ changed←effect
+ changed.out←Ψ(effect.out,m)
+ ✔ ¬distTransition(n,changed)
+ changed←effect
+ changed.actors←Ψ(ქ,a)
+ ✔ ¬distTransition(n,changed)
+ changed←effect
+ bad←a
+ bad.parent←0
+ changed.actors←Ψ(║(DistActor),bad)
+ ✔ ¬distTransition(n,changed)
+ changed←effect
+ changed.reply.status←10
+ ✔ ¬distTransition(n,changed)
+ changed←effect
+ changed.reply.pid←PID(9,0)
+ ✔ ¬distTransition(n,changed)
+ changed←effect
+ changed.out←Ψ(║(DistMail),distBlank())
+ ✔ ¬distTransition(n,changed)
+ invalid←m
+ invalid.realm←10
+ changed.out←Ψ(║(DistMail),invalid)
+ ✔ ¬distTransition(n,changed)
+ invalid←m
+ invalid.source.node←3
+ changed.out←Ψ(║(DistMail),invalid)
+ ✔ ¬distTransition(n,changed)
+ invalid←m
+ invalid.session←2
+ changed.out←Ψ(║(DistMail),invalid)
+ ✔ ¬distTransition(n,changed)
+ invalid←m
+ invalid.serial←2
+ changed.out←Ψ(║(DistMail),invalid)
+ ✔ ¬distTransition(n,changed)
+ old←n
+ old.actors←actors
+ empty←DistEffect(║(DistActor),r,║(DistMail))
+ ✔ ¬distTransition(old,empty)
+ full←n
+ full.outbox←Я([m;256])
+ ✔ ¬distTransition(full,effect)
+ history←Я([DistReceipt(m,r);2])
+ ✔ distFind(history,m)==0
+ event←DistEvent(n,r,■,■)
+ ✔ ¬distEventOK(n,event)
+ event.replayed←□
+ event.reply.pid←PID(5,-1)
+ ✔ ¬distEventOK(n,event)
+ event.reply.status←11
+ ✔ ¬distEventOK(n,event)
+ event←DistEvent(n,r,□,■)
+ event.node.session←7
+ ✔ ¬distEventOK(n,event)
+ event.node.revision← -1
+ ✔ ¬distEventOK(n,event)
+}

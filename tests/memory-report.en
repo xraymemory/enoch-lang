@@ -1,0 +1,15 @@
+Ђ "std/platform/memory"
+
+// Take the first sample before even formatting an argument. The backing
+// bytes of this 2 MiB string must remain available during the second one.
+►() §●==0||●==1{
+ before←memoryUsage()
+ △¬before.ok||before.activeBlocks!=0||before.activeHeapBytes!=0||before.cachedHeapBytes!=0{→ 1}
+ x←ჯძ2097152║(ი)║(ß)"a"""
+ during←memoryUsage()
+ △¬during.ok||during.activeHeapBytes<λx||during.peakResidentBytes<before.peakResidentBytes{→ 1}
+ △λx!=2097152||x[0]!=97||x[λx-1]!=97{→ 1}
+ ★before.activeHeapBytes
+ ★during.activeHeapBytes
+ ★during.peakResidentBytes
+}

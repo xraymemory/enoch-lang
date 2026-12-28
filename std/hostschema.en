@@ -1,0 +1,112 @@
+Ђ "std/result"
+
+// The application supplies the signature, never the provider or the request.
+// Literal fields pin a byte argument (for example a subcommand) or reply.
+HostField{kind ß,lo,hi,literal ß}
+HostSignature{path ß,params []HostField,argvLimit,reply HostField,replyLimit,line β}
+HostArg{kind ß,wire ß}
+HostRequest{path ß,args []HostArg}
+HostError{code ß,at,detail ß}
+HostPlan{ok β,ჟ []ß,size,error HostError}
+HostReply{ok β,kind ß,data ß,value,flag β,error HostError}
+
+☆ hostBytes(lo,hi)HostField{HostField("bytes",lo,hi,"")}
+☆ hostInt(lo,hi)HostField{HostField("int",lo,hi,"")}
+☆ hostBool()HostField{HostField("bool",0,1,"")}
+☆ hostLiteral(x ß)HostField{HostField("literal",λ(x),λ(x),x)}
+☆ hostBytesArg(x ß)HostArg{HostArg("bytes",x)}
+☆ hostIntArg(n)HostArg{HostArg("int",ς(n))}
+☆ hostBoolArg(x β)HostArg{HostArg("bool",x?"true":"false")}
+
+☆ hostFieldOK(f HostField)β{
+ f.kind=="literal"?f.lo==λ(f.literal)&&f.hi==f.lo&&f.hi<=33554432:
+ f.literal==""&&f.lo<=f.hi&&(f.kind=="int"||
+  f.kind=="bytes"&&0<=f.lo&&f.hi<=33554432||f.kind=="bool"&&f.lo==0&&f.hi==1)
+}
+☆ hostKind(f HostField)ß{f.kind=="literal"?"bytes":f.kind}
+// Round trip, not merely number(text,0): a parse failure must not become zero.
+☆ hostCanonical(text ß)β{1<=λ(text)&&λ(text)<=20&&ς(№(text,0))==text}
+☆ hostFits(f HostField,text ß)β{
+ f.kind=="literal"?text==f.literal:
+ f.kind=="bytes"?f.lo<=λ(text)&&λ(text)<=f.hi:
+ f.kind=="bool"?text=="true"||text=="false":
+ f.kind=="int"&&hostCanonical(text)&&f.lo<=№(text,0)&&№(text,0)<=f.hi
+}
+☆ hostPathOK(path ß)β{
+ 0<λ(path)&&λ(path)<=4095&&φ(path,"/")>=0&&¬ჰ(path,"/")&&φ(path,"\x00")<0
+}
+☆ hostReplyPolicy(sig HostSignature)β{
+ hostFieldOK(sig.reply)&&0<=sig.replyLimit&&sig.replyLimit<=33554432&&(¬sig.line||sig.replyLimit>0)
+}
+☆ hostArgumentOK(field HostField,a HostArg)β{
+ hostFieldOK(field)&&a.kind==hostKind(field)&&φ(a.wire,"\x00")<0&&hostFits(field,a.wire)
+}
+☆ hostRequestOK(sig HostSignature,q HostRequest)β{
+ hostPathOK(sig.path)&&q.path==sig.path&&hostReplyPolicy(sig)&&
+ 0<=sig.argvLimit&&sig.argvLimit<=1048576&&λ(sig.params)<=256&&λ(q.args)==λ(sig.params)&&
+ ∀(k,0,λ(q.args),hostArgumentOK(sig.params[k],q.args[k]))
+}
+
+☆ hostBlocked(code ß,at)HostPlan{HostPlan(□,║(ß),0,HostError(code,at,""))}
+// No partial argv escapes on failure. Count even empty arguments: each needs a
+// terminator. The runtime separately bounds the pointer table and executable.
+○ hostPrepare(sig HostSignature,q HostRequest)HostPlan
+ § ●.ok==(●.error.code=="")&&●.error.detail==""&& -1<=●.error.at&&●.error.at<256
+ § ●.ok||λ(●.ჟ)==0&&●.size==0
+ § ¬●.ok||hostRequestOK(sig,q)&&0<=●.size&&●.size<=sig.argvLimit
+ § ¬●.ok||λ(●.ჟ)==λ(q.args)&&∀(k,0,λ(q.args),●.ჟ[k]==q.args[k].wire)
+{
+ △ ¬hostPathOK(sig.path)||q.path!=sig.path{→ hostBlocked("path",-1)}
+ △ ¬hostReplyPolicy(sig)||sig.argvLimit<0||sig.argvLimit>1048576||λ(sig.params)>256{
+  → hostBlocked("signature",-1)
+ }
+ △ λ(q.args)!=λ(sig.params){→ hostBlocked("arity",-1)}
+ args←║(ß)
+ size←0
+ ტ k,a ε q.args
+  ¶ 0<=size&&size<=sig.argvLimit&&λ(args)==k
+  ¶ ∀(j,0,k,args[j]==q.args[j].wire&&hostArgumentOK(sig.params[j],q.args[j])){
+  f←sig.params[k]
+  △ ¬hostFieldOK(f){→ hostBlocked("signature",k)}
+  △ a.kind!=hostKind(f){→ hostBlocked("kind",k)}
+  △ λ(a.wire)+1>sig.argvLimit-size{→ hostBlocked("argv-limit",k)}
+  △ φ(a.wire,"\x00")>=0{→ hostBlocked("nul",k)}
+  △ ¬hostFits(f,a.wire){→ hostBlocked("argument",k)}
+  args←Ψ(args,a.wire)
+  size←size+λ(a.wire)+1
+ }
+ HostPlan(■,args,size,HostError("",-1,""))
+}
+
+☆ hostFailed(error HostError)HostReply{HostReply(□,"","",0,□,error)}
+☆ hostRejected(code ß)HostReply{hostFailed(HostError(code,-1,""))}
+☆ hostReplyOK(sig HostSignature,r HostReply)β{
+ r.ok==(r.error.code=="")&& -1<=r.error.at&&r.error.at<256&&λ(r.error.detail)<=4096&&
+ (r.ok? r.error.at== -1&&r.error.detail==""&&hostReplyPolicy(sig)&&λ(r.data)<=sig.replyLimit&&
+  r.kind==hostKind(sig.reply)&&hostFits(sig.reply,r.data)&&
+  r.value==(r.kind=="int"?№(r.data,0):0)&&r.flag==(r.kind=="bool"&&r.data=="true"):
+  r.kind==""&&r.data==""&&r.value==0&&¬r.flag)
+}
+// Decode a recorded Outcome without executing anything. In line mode require
+// precisely one terminal LF. In raw mode never trim, split or discard bytes.
+○ hostDecode(sig HostSignature,raw Θ)HostReply
+ § hostReplyOK(sig,●)
+ § ¬●.ok||raw.ok&&raw.error==""&&λ(raw.data)<=sig.replyLimit
+ § ¬●.ok||(sig.line?λ(raw.data)>0&&φ(raw.data,"\n")==λ(raw.data)-1&&
+  ●.data==raw.data[0:λ(raw.data)-1]:●.data==raw.data)
+{
+ △ ¬hostReplyPolicy(sig){→ hostRejected("signature")}
+ △ ¬validOutcome(raw){→ hostRejected("outcome")}
+ △ ¬raw.ok{→ hostFailed(HostError("process",-1,raw.error))}
+ △ λ(raw.data)>sig.replyLimit{→ hostRejected("reply-limit")}
+ text←raw.data
+ △ sig.line{
+  △ λ(text)==0||φ(text,"\n")!=λ(text)-1||φ(text,"\r")>=0||φ(text,"\x00")>=0{
+   → hostRejected("framing")
+  }
+  text←text[0:λ(text)-1]
+ }
+ △ ¬hostFits(sig.reply,text){→ hostRejected("reply")}
+ kind←hostKind(sig.reply)
+ HostReply(■,kind,text,kind=="int"?№(text,0):0,kind=="bool"&&text=="true",HostError("",-1,""))
+}

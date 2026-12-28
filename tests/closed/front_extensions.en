@@ -1,0 +1,69 @@
+Ж tcFrontLemmaBindings{
+ src←"☆ plus(x){x+1}Pair{x}○ good(x)§●==x{x}"+
+  "impure(x)§●==x{★x;x}"+
+  "თ identity(x)კ x==x{}Ж holds{პ identity(plus(good(1)))}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ t.ok&&c.ok&&lemmaApplications(t,c.bindings)==""
+ ✔ lemmaPureTarget(t,checkGlobal(t,"identity"),■)
+ ✔ lemmaPureTarget(t,checkGlobal(t,"Pair"),□)
+ ✔ lemmaPureTarget(t,checkGlobal(t,"good"),□)&&¬lemmaPureTarget(t,checkGlobal(t,"good"),■)
+ ✔¬lemmaPureTarget(t,checkGlobal(t,"impure"),□)
+ ✔¬lemmaPureTarget(t,-1,■)&&¬lemmaPureTarget(t,λt.nodes,□)
+ ✔¬lemmaArgument(t,c.bindings,-1,256)&&¬lemmaArgument(t,c.bindings,t.root,0)
+ ✔¬lemmaArgument(t,║(ი),t.root,256)&&¬lemmaArgument(t,c.bindings,λt.nodes,256)
+ ✔¬bootCheck(bootParse("☆ ok(x)β{x==x}Ж t{პ ok(1)}")).ok
+ ✔¬bootCheck(bootParse("თ eq(x)კ x==x{}►()§●==0{პ eq(ღ());0}")).ok
+ ✔ bootCheck(bootParse("თ eq(x)კ x==x{}Ж t{პ eq(λ\"ok\")}")).ok
+ ✔¬lemmaArgument(Syntax(■,"",Ψ║(Node)Node("unary","await",0,║(ი)),0),frontOne(0),0,256)
+}
+
+Ж tcFrontEnumAndRefine{
+ ✔λsumBad(2,"malformed").error>0&&λrefineBadDef(2,"bad type").error>0
+ ტ src ε ["ე A{}","ე A{X,X}","ე A{X}ე A{Y}","ე A{X}ე B{X}",
+  "f(){ე E{one,two}}","ე A{X,Y}__enSum_foo(x){x}","ე A{X,Y}►()§●==0{A(0);0}"]{
+  ✔¬bootParse(src).ok
+ }
+ ტ src ε ["√ X","√ X(){}","√ X(x){","√ X(▽){■}"]{
+  bad←refineDefinition(bootLex(src).tokens,0)
+  ✔λbad.error>0
+ }
+}
+
+Ж tcEvalValueKinds{
+ ✔ evalShape(evalFailure(""))&&evalFailure("").error=="expression rejected"
+ ✔ evalShape(evalFailure("unsupported"))&&evalFailure("unsupported").error=="unsupported"
+ ✔ evalShape(EvalResult(■,reduceFloat(1.25),""))
+ ✔ evalShape(EvalResult(■,reduceBool(□),""))
+ ✔ evalShape(EvalResult(■,reduceString("a"),""))
+ ✔¬evalShape(EvalResult(□,reduceInt(1),""))
+ ✔¬evalShape(EvalResult(■,reduceEmpty(),""))
+ ✔¬evalShape(EvalResult(■,reduceGroup(4,║(ი)),""))
+ ✔¬evalShape(EvalResult(■,reduceInt(1),"failure"))
+}
+
+Ж tcNumericOverloads{
+ ✔ checkHostMath("math.abs")=="rkAbs"&&checkHostMath("math.maxReal")=="rkMaxReal"
+ ✔ checkHostMath("math.log10")=="rkLog10"&&checkHostMath("math.atan2")=="rkAtan2"
+ ✔ checkHostMath("math.signBit")=="rkSignBit"&&checkHostMath("math.sinh")=="rkSinh"
+ ✔ checkHostMath("math.copySign")=="rkCopySign"&&checkHostMath("math.hypot")=="rkHypot"
+ ✔ checkHostMath("math.sin")=="rkSin"&&checkHostMath("math.exp")=="rkExp"&&checkHostMath("math.log")=="rkLog"
+ ✔ checkHostMath("math.cosh")=="rkCosh"
+ src←"○ rkAbs(xф)ф§≈●x{x}☆ p(xф)ф{ћ(\"math.abs\",x)}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ f←checkGlobal(t,"p")
+ body←checkChild(t,checkNode(t,f),3)
+ call←checkArg(checkChild(t,body,0),0)
+ ✔ c.bindings[call]==checkGlobal(t,"rkAbs")&&c.types[call]=="f64"
+ ტ bad ε [
+  "☆ p()ф{ћ(\"math.abs\",0.0)}",
+  "☆ rkAbs(xф)ф{x}☆ p()ф{ћ(\"math.abs\",0.0)}",
+  "rkAbs(xф)ф§≈●x{x}☆ p()ф{ћ(\"math.abs\",0.0)}",
+  "○ rkAbs(xф)ф†■§≈●x{x}☆ p()ф{ћ(\"math.abs\",0.0)}",
+  "○ rkAbs(xф)ф§≈●x{x}☆ p()ф{ћ(\"math.abs\",0)}",
+  "○ rkAbs(x)§●==x{x}☆ p()ф{ћ(\"math.abs\",0.0)}"]{
+   ✔¬bootCheck(bootParse(bad)).ok
+ }
+}

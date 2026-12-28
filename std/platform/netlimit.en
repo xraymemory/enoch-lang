@@ -1,0 +1,19 @@
+Ђ "std/result"
+
+☆ netPort(x)β{1<=x&&x<=65535}
+☆ netTimeout(x)β{1<=x&&x<=60000}
+
+// Carry a single deadline across short transfers, DNS attempts and
+// exchanges. Expiry and negative clock movement fail closed.
+○ netLeft(start,now,ms)
+ § 0<=●&&●<=60000
+ §●==0||0<=start&&start<=now&&netTimeout(ms)&&●<=ms&&now-start<1000×ms
+{
+ △¬netTimeout(ms)||start<0||now<start||now-start>=ms×1000{→ 0}
+ ms-(now-start)/1000
+}
+Ж networkDeadline{
+ ✔ netLeft(10,10,100)==100&&netLeft(10,1010,100)==99
+ ✔ netLeft(10,100010,100)==0&&netLeft(10,9,100)==0
+ ✔ netLeft(0,0,0)==0&&netLeft(-1,1,2)==0&&netLeft(0,0,60001)==0
+}

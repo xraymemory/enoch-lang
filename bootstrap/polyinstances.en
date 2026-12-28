@@ -1,0 +1,73 @@
+Ђ "polybind.en"
+
+// Named dictionaries are materialized exactly once, even if the client
+// invokes only one method or never uses the dictionary. Every association
+// gets a type witness. Every method must be a total spec with precisely
+// the trait's inputs and output. Laws use only these checked adapters.
+○ polyHasInstance(defs []PolyDef,name ß)β
+ § ●==Э(k,0,λ(defs),defs[k].instance.constraint==name&&name!="")
+{
+ ტ j,d ε defs ¶ ¬Э(k,0,j,defs[k].instance.constraint==name&&name!=""){
+  △ d.instance.constraint==name&&name!=""{→ ■}
+ }
+ □
+}
+
+polyInstanceBody(defs []PolyDef,d PolyDef,before []BootToken)BootLex
+ § ●.ok?●.error==""&&λ(before)<λ(●.tokens)&&λ(●.tokens)<=262144:λ(●.error)>0
+{
+ at←d.at
+ tr←polyDef(defs,d.instance.constraint)
+ actual←d.instance.receiver
+ △ ¬polyNamed(d)||¬polyBinder(d.name)||¬polyIdent(actual)||¬polyTrait(tr)||λ(tr.params)!=1||
+   λ(tr.methods)>8||λ(tr.associated)>8||λ(d.instance.bindings)!=λ(tr.methods)+λ(tr.associated){
+  → frontLexError(at,"missing trait, method or associated type")
+ }
+ out←before
+ △ λ(out)>262144{→ frontLexError(at,"trait instance expansion limit")}
+ key←polyInstanceKey(d.name)
+ ტ j,name ε tr.associated ¶ λ(out)<=262144{
+  typ←polyTarget(d,name)
+  △ ¬polyIdent(typ){→ frontLexError(at,"missing associated type binding")}
+  △ λ(out)>262139{→ frontLexError(at,"trait type witness limit")}
+  out←Ψ(out,polyName(key+"_assoc"+ς(j),at))
+  out←Ψ(out,polyPunct("{",at))
+  out←Ψ(out,polyName("value",at))
+  out←Ψ(out,polyName(typ,at))
+  out←Ψ(out,polyPunct("}",at))
+ }
+ ტ m ε tr.methods ¶ λ(out)<=262144{
+  ◎←polyTarget(d,m.name)
+  △ ¬polyIdent(◎){→ frontLexError(at,"missing named method binding")}
+  △ λ(out)>262080||λ(m.inputs)>8||λ(m.name)>96{→ frontLexError(at,"trait instance method limit")}
+  method←polyLinkedMethod(tr,d,m)
+  adapter←polyWitness(at,polyMethodLabel(key,0,m.name),actual,tr.params[0].name,method,◎)
+  n←λ(out)
+  ტ j,tok ε adapter ¶ λ(out)==n+j{out←Ψ(out,tok)}
+ }
+ useItem←polyDefault(d,║(ß),key)
+ ტ rule ε tr.laws ¶ λ(out)<=262144{
+  linked←polyLinkedLaw(tr,d,rule)
+  body←polyLawInstance(tr,useItem,0,actual,linked)
+  △ ¬body.ok{→ body}
+  n←λ(out)
+  △ n+λ(body.tokens)>262144{→ frontLexError(at,"trait instance law limit")}
+  ტ j,tok ε body.tokens ¶ λ(out)==n+j{out←Ψ(out,tok)}
+ }
+ △ λ(out)<=λ(before){→ frontLexError(at,"empty implementation")}
+ BootLex(■,"",out)
+}
+
+polyInstances(defs []PolyDef)BootLex
+ § ●.ok?●.error==""&&λ(●.tokens)<=262144:λ(●.error)>0
+{
+ out←║(BootToken)
+ ტ d ε defs ¶ λ(out)<=262144{
+  △ polyNamed(d){
+   part←polyInstanceBody(defs,d,out)
+   △ ¬part.ok{→ part}
+   out←part.tokens
+  }
+ }
+ BootLex(■,"",out)
+}

@@ -1,0 +1,46 @@
+Ђ "std/platform/db"
+
+// Corrupt payloads can be given a fresh checksum. Decoding must validate
+// structure, types and constraints independently of the checksum.
+○ dbTestEnvelope(data ß)ß
+ † λ(data)<=1000000
+ § λ(●)==λ(data)+16
+{dbMagic()+ლ(λ(data),4)+ლ(crc32IEEEWord(data),4)+data}
+
+►() § ●==0||●==1{
+ header←ლ(4,8)+ბ(1)
+ table←"\x01t\x01"
+ field←"\x01x\x01\x02"
+ value←"\x01"+ლ(-123,8)
+ body←header+table+ლ(1,4)+field+value
+ image←dbTestEnvelope(body)
+ valid←dbDecode(image)
+ △ ¬valid.ok||dbEncode(valid.database).data!=image{★("canonical ENDB fixture failed");→ 1}
+ ტ ი,c ε image{
+  altered←image[0:ი]+ბ(c^1)+image[ი+1:λ(image)]
+  △ dbDecode(altered).ok||dbDecode(image[0:ი]).ok{★("byte mutation or truncation accepted");→ 1}
+ }
+ prefix←header+table+ლ(1,4)
+ ტ data ε [body+"extra",ლ(-1,8)+ბ(0),ლ(0,8)+ბ(33),
+  header+table+ლ(4097,4)+field,header+table+ლ(4294967295,4)+field,
+  prefix+field+"\x00",prefix+field+"\x02\x01",prefix+field+"\x06",
+  prefix+"\x01X\x01\x00"+value,prefix+"\x01x\x01\x03"+value,
+  prefix+"\x01x\x02\x01\x02\x02",
+  prefix+"\x01x\x04\x01\x04\x01\x00\x00\x00\xff",
+  prefix+"\x01x\x05\x00\x05\xff\xff\xff\xff",
+  prefix+"\x01x\x03\x00\x03"+ლ(0x7ff0000000000000,8),
+  header+table+ლ(2,4)+field+value+value,
+  header+table+ლ(2,4)+field+"\x01"+ლ(1,8)+value,
+  header+"\x01t\x02"+ლ(0,4)+field+field]{
+  △ λ(data)>1000000||dbDecode(dbTestEnvelope(data)).ok{★("accepted malformed ENDB payload");→ 1}
+ }
+ ტ j,unused ε ↑(2098){
+  x←rkScale(1.0,j-1074)
+  ტ v ε [x,-x]{
+   raw←dbEncodeCell(dbReal(v))
+   back←dbDecodeCell(raw,0)
+   △ ¬back.ok||¬≈(back.value.value,v){★("real field lost a bit");→ 1}
+  }
+ }
+ ★("ok: every single-byte mutation and truncation, 17 fresh-checksum corruptions and 4196 binary64 fields")
+}

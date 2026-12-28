@@ -1,0 +1,149 @@
+Ђ "std/platform/stream"
+
+// Two-byte requests choose a reply size and a binary tag. Partial frames
+// survive across calls. Replies exercise both sides of the 64 KiB batch
+// boundary, a full MiB and a response borrowed from the input.
+☆ bufferSize(code){code==1?65535:code==2?65536:code==3?65537:code==4?1048576:code==5?16383:code==6?16384:code==7?16385:1}
+
+bufferReply(tag ß,size)ß
+ † λ(tag)==1&&1<=size&&size<=1048576
+ § ●==""||λ(●)==size
+{
+ △ size==1{→ tag}
+ data←ჯ(ძ(size,║(ი),║(ß),tag),"")
+ λ(data)==size?data:""
+}
+
+bufferHandle(data ß)▓
+ § 0<=●.used&&●.used<=λ(data)&&λ(●.out)<=1048576
+ § ●.used>0||●.close||λ(●.out)==0&&λ(data)<8192
+ § λ(data)>=2||●.used==0&&●.out==""&&¬●.close
+ § λ(data)<2||data[0]==250||●.used==2&&(λ(●.out)==bufferSize(data[0])||●.close)
+ § λ(data)<2||data[0]!=250||●.used==0||λ(●.out)==●.used-4&&●.out==data[3:●.used-1]
+{
+ △ λ(data)<2{→ ▓(0,"",□)}
+ △ data[0]==250{
+  △ λ(data)<3{→ ▓(0,"",□)}
+  n←ყ(data,1,2)
+  △ n<1||n>8188{→ ▓(0,"",■)}
+  △ λ(data)<n+4{→ ▓(0,"",□)}
+  → ▓(n+4,data[3:3+n],□)
+ }
+ out←bufferReply(data[1:2],bufferSize(data[0]))
+ ▓(2,out,data[0]==255||out=="")
+}
+
+bufferRead(code,tag)
+ † 0<=tag&&tag<=255
+ § ●== -1||●==bufferSize(code)
+{
+ n←bufferSize(code)
+ r←streamReadExact(n,10000)
+ △ ¬r.ok||λ(r.data)!=n{→ -1}
+ want←bufferReply(ბ(tag),n)
+ r.data==want?n:-1
+}
+
+bufferSlow(port,drop β)β
+ § ¬●||netPort(port)
+{
+ △ ¬streamConnect("127.0.0.1",port,5000).ok{→ □}
+ // Fill the socket while the client is deliberately not reading. The
+ // incomplete final request must also survive an output stall.
+ requests←"\x05o\x06p\x07q\x00q\x01a\x02b\x03c\x04d\x04e\x04f\x04g\x04h\x04i\x04j\x04k\x00"
+ △ ¬streamWrite(requests,5000).ok{→ □}
+ …(150)
+ △ drop{→ streamClose().ok}
+ △ bufferRead(5,111)!=16383||bufferRead(6,112)!=16384||bufferRead(7,113)!=16385{→ □}
+ △ bufferRead(0,113)!=bufferSize(0)||bufferRead(1,97)!=bufferSize(1)||bufferRead(2,98)!=bufferSize(2)||bufferRead(3,99)!=bufferSize(3){→ □}
+ ტ ი,x ε "defghijk"{△ bufferRead(4,x)!=bufferSize(4){→ □}}
+ △ ¬streamWrite("\xff\xff\x00",3000).ok{→ □}
+ △ bufferRead(0,255)!=bufferSize(0)||bufferRead(255,0)!=bufferSize(255){→ □}
+ eof←streamRead(1,3000)
+ eof.ok&&eof.data==""&&streamClose().ok
+}
+
+bufferSmall(port,id,delay,partial β)β
+ † 0<=id&&id<=255&&0<=delay&&delay<=10000
+ § ¬●||netPort(port)
+{
+ △ ¬streamConnect("127.0.0.1",port,3000).ok{→ □}
+ △ partial&&¬streamWrite("\x00",3000).ok{→ □}
+ △ delay>0{…(delay)}
+ payload←(partial?"":"\x00")+ბ(id)+"\x00"+ბ(255-id)+"\xff!"
+ △ ¬streamWrite(payload,3000).ok{→ □}
+ data←streamReadExact(3,3000)
+ eof←streamRead(1,3000)
+ data.ok&&data.data==ბ(id)+ბ(255-id)+"!"&&eof.ok&&eof.data==""&&streamClose().ok
+}
+
+// Prefixes have distinct contents. Even swapping two otherwise valid
+// socket records during a resize must be observable by the two peers.
+bufferTagged(port,id,delay,bytes)β
+ † 0<=id&&id<=255&&0<=delay&&delay<=10000&&4<=bytes&&bytes<=8191
+ § ¬●||netPort(port)
+{
+ △ ¬streamConnect("127.0.0.1",port,3000).ok{→ □}
+ expected←bufferReply(ბ(id),bytes-3)
+ △ λ(expected)!=bytes-3{→ □}
+ packet←"\xfa"+ლ(bytes-3,2)+expected
+ △ ¬streamWrite(packet,3000).ok{→ □}
+ △ delay>0{…(delay)}
+ △ ¬streamWrite("\x00\xff!",3000).ok{→ □}
+ data←streamReadExact(bytes-2,3000)
+ eof←streamRead(1,3000)
+ data.ok&&data.data==expected+"!"&&eof.ok&&eof.data==""&&streamClose().ok
+}
+
+bufferBurst(port,depth)β
+ † 1<=depth&&depth<=2048
+ § ¬●||netPort(port)
+{
+ △ ¬streamConnect("127.0.0.1",port,3000).ok{→ □}
+ prefix←ჯ(ძ(depth,║(ი),║(ß),"\x00z"),"")
+ △ λ(prefix)!=depth×2||¬streamWrite(prefix+"\xff!",3000).ok{→ □}
+ r←streamReadExact(depth+1,5000)
+ △ ¬r.ok||r.data!=bufferReply("z",depth)+"!"{→ □}
+ streamClose().ok
+}
+
+►() § 0<=●&&●<=8{
+ action←გ(1)
+ △ action=="serve"{→ შ(0,1,8192,bufferHandle)}
+ port←№(გ(2),0)
+ △ ¬netPort(port){→ 1}
+ △ action=="small"||action=="hold"||action=="partial"||action=="tag"{
+  id←№(გ(3),45)
+  delay←№(გ(4),100)
+  △ id<0||id>255||delay<0||delay>10000{→ 1}
+  △ action=="tag"{
+   bytes←№(გ(5),16)
+   △ bytes<4||bytes>8191{→ 1}
+   → bufferTagged(port,id,delay,bytes)?0:2
+  }
+  → bufferSmall(port,id,delay,action=="partial")?0:2
+ }
+ △ action!="stress"{→ 1}
+ △ ¬bufferSmall(port,0,100,■){→ 3}
+ ტ size ε [4,5,15,16,17,18,4096,8191]{
+  △ size<4||size>8191||¬bufferTagged(port,42,25,size){→ 3}
+ }
+ △ ¬bufferBurst(port,2048){→ 4}
+ △ ¬bufferSlow(port,□){→ 5}
+ △ ¬bufferSlow(port,■){→ 6}
+ △ ¬bufferSmall(port,255,100,■){→ 7}
+ △ ¬bufferSlow(port,□){→ 8}
+ ★("ok partial requests, 2049 frames, 16 and 64 KiB boundaries, 1 MiB replies, stalled writes, disconnect and recovery")
+}
+
+Ж bufferCases{
+ first←bufferHandle("\x00")
+ ✔ first.used==0&&first.out==""&&¬first.close
+ pair←bufferHandle("\x00!\xff\x00")
+ ✔ pair.used==2&&pair.out=="!"&&¬pair.close
+ end←bufferHandle("\xff\x00")
+ ✔ end.close&&end.out=="\x00"
+ ✔ bufferSize(1)+1==bufferSize(2)&&bufferSize(2)+1==bufferSize(3)
+ ✔ bufferHandle("\xfa\x03\x00abc").used==0&&bufferHandle("\xfa\x03\x00abcd").out=="abc"
+ ✔ bufferSize(4)==1048576&&bufferReply("x",31)=="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+}

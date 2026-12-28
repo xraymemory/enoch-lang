@@ -1,0 +1,298 @@
+Ђ "coverage_scope.en"
+Ђ "coverage_probe.en"
+Ђ "../bootstrap/stream.en"
+
+// These classifications only describe missed sites. No proof result can
+// add a hit to any trace. A SAT model can be spurious under an abstract call.
+ReachTargets{arms []ი,routines []ი}
+ReachAnswers{ok β,keys []ი,results []ი}
+ReachBatch{ok β,keys []ი,values []ი,sections []ß,outputs []ß,size}
+☆ reachFailure()ReachAnswers{ReachAnswers(□,║(ი),║(ი))}
+☆ reachStatus(word ß){word=="unsat"?1:word=="sat"?2:word=="unknown"?3:0}
+☆ reachLabel(status)ß{
+ status==1?"proved-infeasible":status==2?"sat-model":status==3?"unknown":"unresolved"
+}
+
+reachTargets(d CovDomain,seen []ი,owners []ი,flags []ი,only)ReachTargets
+ † λ(d.sites)<=1000000&&λ(d.legal)<=3000000&&λ(flags)<=1000000
+ § λ(●.arms)==λ(d.legal)&&λ(●.routines)==λ(flags)
+{
+ arms←║(ი)
+ routines←║(ი)
+ ტ j,site ε d.sites ¶ λ(arms)<=2×j&&λ(routines)<=j{
+  △ site.kind!="function"{
+   k←3×site.id
+   id←covPermission(owners,k+1)
+   △ covPermission(flags,id)==0&&(only<0||only==id){
+    a←¬coverageSeen(seen,k+1)
+    β←¬coverageSeen(seen,k+2)
+    △ a{arms←Ψ(arms,k+1)}
+    △ β{arms←Ψ(arms,k+2)}
+    △ a||β{routines←Ψ(routines,id)}
+   }
+  }
+ }
+ ReachTargets(წ(λ(d.legal),arms,arms,-1),წ(λ(flags),routines,routines,-1))
+}
+
+// Require the original expected polarities and the complete transcript.
+// A repeated marker, malformed response, ordinary timeout or missing line
+// rejects every candidate conclusion from the affected function.
+reachAnswers(raw ß,requests []ი)ReachAnswers
+ § λ(●.keys)==λ(●.results)&&λ(●.keys)<=λ(requests)
+{
+ found←║(ი)
+ values←║(ი)
+ start←0
+ ტ ი,key ε requests
+  ¶ 0<=start&&start<=λ(raw)&&λ(found)==λ(values)&&λ(found)<=ი{
+  stop←φ(raw[start:λ(raw)],"\n")
+  △ stop<0{→ reachFailure()}
+  value←reachStatus(raw[start:start+stop])
+  △ value==0||key== -1&&value!=2||key== -2&&value!=1||key==0||key< -2{→ reachFailure()}
+  △ key>0{
+   △ Э(k,0,λ(found),found[k]==key){→ reachFailure()}
+   found←Ψ(found,key)
+   values←Ψ(values,value)
+  }
+  start←start+stop+1
+ }
+ △ start!=λ(raw){→ reachFailure()}
+ ReachAnswers(■,found,values)
+}
+
+☆ reachBatchOK(β ReachBatch)β{
+ λ(β.keys)==λ(β.values)&&λ(β.keys)<=3000000&&λ(β.sections)==λ(β.outputs)&&
+ λ(β.sections)<=1000000&&0<=β.size&&β.size<=33000000
+}
+
+reachOne(current ReachBatch,ctx VCContext,owner []ი,fn,laws β,header ß,records []VCProduct)ReachBatch
+ † reachBatchOK(current)
+ § reachBatchOK(●)
+{
+ z←vcFunction(ctx,vcStart(║(ß)),laws)
+ △ λ(z.error)>0{→ current}
+ tagged←reachScript(z,owner,fn,□,║(ი))
+ △ λ(tagged.keys)==0{→ current}
+ script←vcSerialize(tagged.lines,header,records)
+ △ λ(script)==0{→ current}
+ raw←ზ(script)
+ △ ¬raw.ok{→ current}
+ answers←reachAnswers(raw.data,tagged.keys)
+ △ ¬answers.ok||λ(answers.keys)==0{→ current}
+ n←λ(current.keys)
+ // Archive and independently recheck only the UNSAT probes. This way a
+ // SAT model or a timeout is never a prerequisite of a replayable proof.
+ selected←║(ი)
+ ტ ი,key ε answers.keys ¶ λ(selected)<=ი{
+  △ answers.results[ი]==1{selected←Ψ(selected,key)}
+ }
+ sections←current.sections
+ outputs←current.outputs
+ size←current.size
+ △ λ(selected)>0{
+  filtered←reachScript(z,owner,fn,■,selected)
+  replay←vcSerialize(filtered.lines,header,records)
+  △ λ(replay)==0{→ current}
+  checked←ზ(replay)
+  △ ¬checked.ok{→ current}
+  proven←reachAnswers(checked.data,filtered.keys)
+  △ ¬proven.ok||λ(proven.keys)!=λ(selected){→ current}
+  ტ ი,key ε selected{
+   △ proven.keys[ი]!=key||proven.results[ი]!=1{→ current}
+  }
+  △ λ(sections)>=1000000||size+λ(replay)+12>33000000{
+   → ReachBatch(□,current.keys,current.values,current.sections,current.outputs,current.size)
+  }
+  sections←Ψ(sections,replay)
+  outputs←Ψ(outputs,checked.data)
+  size←size+λ(replay)+12
+ }
+ △ n+λ(answers.keys)>3000000{
+  → ReachBatch(□,current.keys,current.values,current.sections,current.outputs,current.size)
+ }
+ keys←current.keys
+ values←current.values
+ ტ ი,key ε answers.keys ¶ λ(keys)==n+ი&&λ(values)==n+ი{
+  keys←Ψ(keys,key)
+  values←Ψ(values,answers.results[ი])
+ }
+ ReachBatch(current.ok,keys,values,sections,outputs,size)
+}
+
+// Each probe builds a fresh VC state, an unfiltered request and a smaller
+// independent replay. Keep the proved sections and classifications only.
+// Do not copy the old archive into each isolated calculation.
+reachAccumulate(current ReachBatch,part ReachBatch)ReachBatch
+ † reachBatchOK(current)&&reachBatchOK(part)
+ § reachBatchOK(●)
+ § ¬●.ok||current.ok&&part.ok&&λ(●.keys)==λ(current.keys)+λ(part.keys)
+ § ¬●.ok||λ(●.sections)==λ(current.sections)+λ(part.sections)&&●.size==current.size+part.size
+{
+ △ ¬current.ok||¬part.ok||λ(current.keys)+λ(part.keys)>3000000||
+    λ(current.sections)+λ(part.sections)>1000000||current.size+part.size>33000000{
+  → ReachBatch(□,║(ი),║(ი),║(ß),║(ß),0)
+ }
+ keys←current.keys
+ values←current.values
+ ტ j,k ε part.keys ¶ λ(keys)==λ(current.keys)+j&&λ(values)==λ(keys){
+  keys←Ψ(keys,k)
+  values←Ψ(values,part.values[j])
+ }
+ sections←current.sections
+ outputs←current.outputs
+ ტ j,x ε part.sections ¶ λ(sections)==λ(current.sections)+j&&λ(outputs)==λ(sections){
+  sections←Ψ(sections,x)
+  outputs←Ψ(outputs,part.outputs[j])
+ }
+ ReachBatch(■,keys,values,sections,outputs,current.size+part.size)
+}
+
+reachRun(t Syntax,targets ReachTargets,owners []ი)ReachBatch
+ § reachBatchOK(●)
+{
+ error←ReachBatch(□,║(ი),║(ი),║(ß),║(ß),0)
+ instrumented←¤(reachCopy(t,targets.arms))
+ △ ¬instrumented.tree.ok{→ error}
+ tree←instrumented.tree
+ checked←¤(bootCheck(tree))
+ △ ¬checked.ok{→ error}
+ prelude←vcPrelude(□)
+ products←¤(vcRecordSorts(tree))
+ header←ჯ(prelude.lines,"\n")
+ △ λ(prelude.error)>0||λ(products.error)>0||λ(header)==0{→ error}
+ laws←¤(vcLawFlags(tree,checked))
+ batch←error
+ batch.ok←■
+ blank←batch
+ ტ id ε checkNode(t,t.root).args ¶ reachBatchOK(batch){
+  △ coverageSeen(targets.routines,id){
+   △ id<0||id>=λ(instrumented.ids){→ error}
+   newID←instrumented.ids[id]
+   ctx←VCContext(tree,checked,newID)
+   part←¤(reachOne(blank,ctx,owners,id,vcMarked(laws,newID),header,products.items))
+   batch←reachAccumulate(batch,part)
+   △ ¬batch.ok{→ batch}
+  }
+ }
+ batch
+}
+
+reachRows(d CovDomain,seen []ი,flags []ი,owners []ი,answers []ი,only)Θ
+ † λ(d.sites)<=1000000
+ § ●.ok?λ(●.data)<=33554432:λ(●.error)>0
+{
+ rows←║(ß)
+ total←0
+ ტ j,site ε d.sites ¶ 0<=total&&total<=33554432&&λ(rows)<=2×j{
+  first←site.kind=="function"?0:1
+  end←site.kind=="function"?1:3
+  k←first
+  ტ k<end
+   ¶ first<=k&&k<=end&&λ(rows)<=2×j+k-first
+   ¶ 0<=total&&total<=33554432
+   ▼ end-k{
+   key←3×site.id+k
+   fn←covPermission(owners,key)
+   △ ¬coverageSeen(seen,key)&&(only<0||only==fn){
+    mode←covPermission(flags,fn)
+    status←mode==1?"external":mode==2?"entry":first==0?"unentered":reachLabel(covPermission(answers,key))
+    △ λ(site.name)>4096||λ(site.kind)>64||λ(status)>64||mode<0{→ Θ(□,"","invalid source label")}
+    edge←k==0?"unentered":k==1?"true":"false"
+    row←site.name+"\t"+ς(site.at)+"\t"+site.kind+"\t"+edge+"\t"+ς(key)+"\t"+status+"\n"
+    △ total+λ(row)>33554432{→ Θ(□,"","reachability output exceeds 32 MiB")}
+    total←total+λ(row)
+    rows←Ψ(rows,row)
+   }
+   k←k+1
+  }
+ }
+ output←ჯ(rows,"")
+ △ λ(output)!=total{→ Θ(□,"","reachability serialization failed")}
+ Θ(■,output,"")
+}
+
+reachFail(why ß) § ●==1{★(why);1}
+
+►() § ●==0||●==1{
+ args←ჟ()
+ △ λ(args)<3||λ(args)>1026||λ(args[1])==0||λ(args[1])>3984{
+  → reachFail("coverage_reach SOURCE OUTPUT_PREFIX [--function NAME] CLOSED_MAP ...")
+ }
+ prefix←args[1]
+ loaded←¤(bootLoad(args[0]))
+ t←loaded.tree
+ △ ¬t.ok{→ reachFail(t.error)}
+ c←¤(bootCheck(t))
+ △ ¬c.ok{→ reachFail(c.error)}
+ first←2
+ only← -1
+ △ args[2]=="--function"{
+  △ λ(args)<5{→ reachFail("expected function name and closed maps")}
+  only←checkGlobal(t,args[3])
+  △ only<0{→ reachFail("unknown routine")}
+  first←4
+ }
+ domain←¤(covDomain(t))
+ △ λ(domain.error)>0{→ reachFail(domain.error)}
+ n←λ(t.nodes)
+ △ n>1000000||λ(domain.legal)>3000000{→ reachFail("coverage tree too large")}
+ trace←¤(covCollect(domain,args[first:λ(args)],"closed"))
+ △ λ(trace.error)>0{→ reachFail(trace.error)}
+ seen←წ(λ(domain.legal),trace.keys,trace.keys,-1)
+ scope←¤(covScope(t))
+ △ λ(scope.error)>0{→ reachFail(scope.error)}
+ owners←¤(covOwners(domain.sites,n))
+ targets←¤(reachTargets(domain,seen,owners,scope.flags,only))
+ // The unmodified source must pass the real verifier before any diagnosis.
+ proof←¤(proofSummary(t,c,□,□))
+ △ λ(proof.error)>0{→ reachFail(proof.error)}
+ batch←¤(reachRun(t,targets,owners))
+ △ ¬batch.ok{→ reachFail("probe tree invalid or transcript capacity exceeded")}
+ answers←წ(λ(domain.legal),batch.keys,batch.values,0)
+ report←reachRows(domain,seen,scope.flags,owners,answers,only)
+ △ ¬report.ok{→ reachFail(report.error)}
+ script←ჯ(batch.sections,"\n(reset)\n")
+ transcript←ჯ(batch.outputs,"")
+ △ λ(batch.sections)>0&&(λ(script)==0||λ(transcript)==0){→ reachFail("empty replay")}
+ △ ¬ს(prefix+".smt2",script,420).ok||¬ს(prefix+".expected",transcript,420).ok||
+  ¬ს(prefix+".tsv",report.data,420).ok{→ reachFail("cannot save reachability results")}
+ blocked←0
+ model←0
+ ტ ი,v ε batch.values ¶ 0<=blocked&&blocked<=ი&&0<=model&&model<=ი&&blocked+model<=ი{
+  △ v==1{blocked←blocked+1}▽ △ v==2{model←model+1}
+ }
+ ★("probe answers: "+ς(blocked)+" proved infeasible, "+ς(model)+" SAT models, "+ς(λ(batch.values)-blocked-model)+" unknown")
+ 0
+}
+
+Ж coverageProbeTranscript{
+ keys←Ψ(Ψ(Ψ(║(ი),-1),-2),17)
+ checked←reachAnswers("sat\nunsat\nunsat\n",keys)
+ ✔ checked.ok&&λ(checked.keys)==1&&checked.keys[0]==17&&checked.results[0]==1
+ ✔ ¬reachAnswers("unsat\nunsat\nunsat\n",keys).ok
+ ✔ ¬reachAnswers("sat\nunsat\n",keys).ok
+ ✔ ¬reachAnswers("sat\nunsat\nsat\nsat\n",Ψ(keys,17)).ok
+ ✔ ¬reachAnswers("sat\nunknown\nunsat\n",keys).ok
+ ✔ reachAnswers("sat\nunsat\nunknown\n",keys).results[0]==3
+}
+
+
+Ж reachArchiveBoundaries{
+ a←ReachBatch(■,frontOne(9),frontOne(2),║(ß),║(ß),0)
+ β←ReachBatch(■,frontTwo(11,12),frontTwo(1,3),Ψ(║(ß),"replay"),Ψ(║(ß),"unsat\n"),18)
+ joined←reachAccumulate(a,β)
+ ✔ joined.ok&&λ(joined.keys)==3&&λ(joined.values)==3
+ ✔ joined.keys[0]==9&&joined.keys[1]==11&&joined.keys[2]==12
+ ✔ joined.values[0]==2&&joined.values[1]==1&&joined.values[2]==3
+ ✔ joined.sections[0]=="replay"&&joined.outputs[0]=="unsat\n"&&joined.size==18
+ ✔ λ(a.keys)==1&&λ(β.keys)==2&&a.size==0&&β.size==18
+ failed←β
+ failed.ok←□
+ ✔ ¬reachAccumulate(a,failed).ok&&¬reachAccumulate(failed,β).ok
+ large←a
+ large.size←33000000-18
+ ✔ reachAccumulate(large,β).ok
+ large.size←large.size+1
+ ✔ ¬reachAccumulate(large,β).ok
+}

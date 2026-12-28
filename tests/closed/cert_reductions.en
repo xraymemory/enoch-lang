@@ -1,0 +1,141 @@
+Ж tcDirectReductionMachine{
+ src←"☆ total(xs []ი){※xs}☆ mul(a [3]ი){Πa}☆ bytesTotal(ßß){※ß}"+
+  "○ indexed(n)† 0<=n&&n<=16§●==※↑n{※↑n}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ scope←certCallScope(t,c)
+ ტ j,name ε ["total","mul","bytesTotal","indexed"]{
+  f←checkGlobal(t,name)
+  stmt←checkChild(t,checkChild(t,t.nodes[f],3),0)
+  id←checkArg(stmt,0)
+  typed←t.nodes[id]
+  ✔ certIncluded(scope,f)&&csReduction(typed)
+  ✔ csRange(checkChild(t,typed,0))==(name=="indexed")
+  ✔ csSource(certLabelFor(id)+25)==id&&csEffect(csEventID(id))
+  range←name=="indexed"
+  generated←irReduction(IR(║(Instruction),""),id,name=="mul",name=="bytesTotal",range)
+  ops←generated.ops
+  n←λ(ops)
+  ✔ generated.error==""&&n==(range?16:14)
+  ✔ csTargets(ops,λ(t.nodes))&&csCheck(t,c.types,ops,0,n,id)==n
+  // Each decoded opcode contributes to this loop's meaning or its bounds.
+  ტ k ε ↑(n){✔ csCheck(t,c.types,Δ(ops,k,cbSymbol(42)),0,n,id)== -1}
+  ტ invalid ε [-1,λ(t.nodes),t.root]{✔ csCheck(t,c.types,ops,0,n,invalid)== -1}
+  ✔ csCheck(t,c.types,ops,-1,n,id)== -1&&csCheck(t,c.types,ops,n,n,id)== -1
+  ✔ csCheck(t,c.types,ops,0,n+1,id)== -1&&csCheck(t,c.types,ops,0,n-1,id)== -1
+  operand←["$[]i:values","$[3]i:fixed","$s:bytes","count"][j]
+  z←certStart(║(ß))
+  z.annotations←c.types
+  z.words←ძ(32,frontOne(0),Ψ(║(ß),operand),"live")
+  semantic←csObserve(t,z,id,operand,□)
+  machine←csRun(t,z,ops,0,n)
+  ✔ semantic.error==""&&machine.state.error==""&&machine.next==n
+  ✔ λ(semantic.events)==1&&λ(machine.state.events)==1
+  ✔ semantic.events[0].◎==csEventID(id)&&machine.state.events[0].args[0]==operand
+  ✔ machine.state.words[1]==""&&machine.state.words[7]==""&&machine.state.words[8]=="live"
+  ✔ certFailed(csRun(t,z,ops,-1,n).state)&&certFailed(csRun(t,z,ops,n,n).state)
+  ✔ certFailed(csRun(t,certStart(║(ß)),ops,0,n).state)
+  ✔ certFailed(csRun(t,z,Δ(ops,1,cbSymbol(0)),0,n).state)
+  z.words←Δ(z.words,0,"@")
+  ✔ certFailed(csRun(t,z,ops,0,n).state)
+  ✔ certFailed(csObserve(t,z,id,"$Other:wrong",□))
+  ✔ certFailed(csObserve(t,z,-1,"x",□))
+  ✔ csObserve(t,certFault(z,"old"),id,operand,■).error=="old"
+  source←certSource(t,c,t.nodes[f],║(ß))
+  ✔ source.error==""&&λ(source.events)==1&&source.events[0].◎==csEventID(id)
+  ტ offset ε [0,1,2]{
+   targetID←certLabelFor(id)+25+offset
+   refuse←Ψ(ops,cbJumpTo(34,0,targetID))
+   ✔ ¬csTargets(refuse,λ(t.nodes))
+  }
+ }
+}
+
+Ж tcReductionStateInvariants{
+ empty←║(ი)
+ a←CSInput(0,3,"",empty)
+ β←CSInput(1,0,"\x01\x02\x03",empty)
+ c←CSInput(2,0,"",frontThree(2,3,4))
+ ✔ csValid(a)&&csValid(β)&&csValid(c)
+ ✔ ¬csValid(CSInput(-1,0,"",empty))&&¬csValid(CSInput(3,0,"",empty))
+ ✔ ¬csValid(CSInput(0,-1,"",empty))&&¬csValid(CSInput(0,2147483648,"",empty))
+ ტ j,x ε [a,β,c]{
+  ✔ csValue(x,-1)==0&&csValue(x,3)==0&&csValue(x,0)==j
+  ✔ csWalk(x,□).actual==[3,6,9][j]&&csWalk(x,■).actual==[0,6,24][j]
+  ✔ ¬csRelated(x,-1,0,CSMachine(0,3,0))&&¬csRelated(x,4,0,CSMachine(0,3,0))
+  ✔ ¬csRelated(x,0,0,CSMachine(1,3,0))&&¬csRelated(x,0,0,CSMachine(0,2,0))
+  ✔ ¬csRelated(x,0,0,CSMachine(0,3,1))
+ }
+ ✔ ¬csEffect(-2999999999)&&¬csEffect(-5147483648)
+ ✔ ¬csLabel(1000024,4)&&¬csLabel(1000026,4)&&¬csLabel(1000025,0)
+ ✔ φ(csReplay(),"fold_bad")>=0
+ t←bootParse("☆ q()β{∀ი3 2□}☆ r()β{Эი0 0■}")
+ ✔ bootCheck(t).ok
+ ტ f ε ["q","r"]{
+  fn←checkNode(t,checkGlobal(t,f))
+  body←checkChild(t,fn,3)
+  arg←checkChild(t,checkChild(t,body,0),0)
+  ✔ csEmpty(t,arg)
+ }
+ ✔ ¬csEmpty(t,Node("call","all",0,║(ი)))
+ ✔ ¬csEmpty(t,Node("call","any",0,frontFour(0,-1,-1,0)))
+}
+
+Ж tcReplaySectionBounds{
+ width←certWidth()
+ lines←Ψ(Ψ(Ψ(║(ß),"header"),"group one"),"group two")
+ tags←ძ(width+2,║(ი),║(ß),"bad")
+ none←║(ი)
+ ✔ certSegments(║(ß),tags,none,0)==""
+ ✔ certSegments(lines,║(ß),none,0)==""
+ ✔ certSegments(lines,ძ(100001,none,║(ß),"x"),none,1)==""
+ ✔ certSegments(lines,tags,none,-1)==""
+ ტ cut ε [-1,0,1,4]{✔ certSegments(lines,tags,frontOne(cut),width+1)==""}
+ ✔ ¬certBoundary(-1,width)
+ ✔ certGroupText("",lines,tags,■)==""&&certGroupText("head",║(ß),tags,□)==""
+ ✔ certGroupText("h",lines,║(ß),■)==""&&certGroupText("h",Ψ(║(ß),""),tags,■)==""
+ ✔ certGroupText("h",lines,Ψ(║(ß),"invalid?"),■)==""
+ expected←certTranscript(width+2,width+1)
+ ✔ λ(expected)==width+4&&expected[width+1]=="sat\n"&&expected[width+2]=="unsat\n"
+}
+
+Ж tcReductionDiagnosticScopes{
+ code←"P{x}☆ bad(n){λzero()}☆ zero()[]ი{║(ი)}☆ made(n)[]ი{Ψ║(ი)n} "+
+  "☆ omitted(n)[]ი{Ψ║(ი)bad(n)}☆ add(xs []ი){※xs} "+
+  "☆ addFresh(n){※Ψ║(ი)n}☆ none()β{∀j 1 0■}"
+ t←bootParse(code)
+ c←bootCheck(t)
+ ✔ c.ok
+ ტ k,node ε t.nodes{△ node.kind=="call"&&node.text=="zero"{c.bindings←Δ(c.bindings,k,-1)}}
+ scope←certCallScope(t,c)
+ grades←certLevels(t,c,scope)
+ ტ name ε ["zero","made","add","addFresh","none"]{
+  f←checkGlobal(t,name)
+  body←checkChild(t,t.nodes[f],3)
+  x←checkArg(checkChild(t,body,0),0)
+  ✔ certIncluded(scope,f)&&certOutside(t,c,scope,x,32)==""
+  level←certUse(t,c,grades,x,□,32)
+  △ name=="add"{✔ level==3}
+  △ name=="addFresh"{✔ level==4}
+  △ name=="none"{✔ level==1}
+ }
+ why←certReason(t,c,scope,checkGlobal(t,"omitted"))
+ ✔ φ(why,"bad")>=0
+ bad←t
+ bad.nodes←Ψ(t.nodes,Node("i","invalid",0,║(ი)))
+ ✔ ¬csEmpty(bad,Node("call","any",0,frontFour(0,λ(t.nodes),λ(t.nodes),0)))
+}
+
+Ж tcReductionTermLimits{
+ t←bootParse("☆ sumRange(n){※↑n}☆ sumWords(xs []ი){※xs}")
+ c←bootCheck(t)
+ ✔ c.ok
+ z←certStart(ძ(1000000,║(ი),║(ß),""))
+ z.annotations←c.types
+ ტ j,key ε ["sumRange","sumWords"]{
+  f←t.nodes[checkGlobal(t,key)]
+  id←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+  ✔ csObserve(t,z,id,j==0?"x":"$[]i:items",□).error=="backend proof term limit"
+ }
+}

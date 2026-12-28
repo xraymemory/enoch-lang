@@ -1,0 +1,43 @@
+Ђ "std/platform/regex"
+
+○ regexSubject(n)ß
+ † 0<=n&&n<=1000000
+ § λ(●)==n&&∀(j,0,n,●[j]==97)
+ ▼ n
+{
+ △ n==0{→ ""}
+ △ n==1{→ ბ(97)}
+ half←regexSubject(n/2)
+ n%2==0?half+half:half+half+ბ(97)
+}
+
+►() § ●==0||●==1{
+ n←№(გ(1),1000000)
+ △ n<0||n>1000000{→ 1}
+ text←regexSubject(n)
+ failed←regexSearch(regexCompile("(a|aa)*b"),text,0)
+ △ ¬failed.ok||failed.found{→ 1}
+ captured←regexSearch(regexCompile("(?P<prefix>a*)🐈(b+)"),text+"🐈bbb",0)
+ △ ¬captured.ok||¬captured.found||captured.end!=n+7||λ(captured.slots)!=6{→ 1}
+ △ captured.slots[2]!=0||captured.slots[3]!=n||captured.slots[4]!=n+4{→ 1}
+ △ regexReplace("(?<x>\\w+)=(\\d+)","p=4 q=9","$2:$x").data!="4:p 9:q"{→ 1}
+ △ regexReplaceLiteral("a","a a","$1").data!="$1 $1"{→ 1}
+ pieces←regexSplit("[,:]+","x:y,,z")
+ △ λ(pieces)!=3||pieces[0]!="x"||pieces[1]!="y"||pieces[2]!="z"{→ 1}
+ hits←regexFindAll("[[:alpha:]]+","twelve, 34, roses")
+ △ λ(hits)!=2||hits[0]!="twelve"||hits[1]!="roses"{→ 1}
+ ★("ok: "+ς(n)+" byte ambiguous search, Unicode capture boundaries, replacement, split and find-all")
+}
+
+Ж regexSegments{
+ text←regexSubject(65)+"🐈"+regexSubject(66)
+ p←regexCompile("\\A(a*)(🐈)(a*)\\z")
+ hit←regexSearch(p,text,0)
+ ✔ hit.ok&&hit.found&&hit.start==0&&hit.end==135&&λ(hit.slots)==8
+ ✔ hit.slots[2]==0&&hit.slots[3]==65&&hit.slots[4]==65&&hit.slots[5]==69&&hit.slots[7]==135
+ ✔ regexFind("a{60,70}",text).data==regexSubject(65)
+ ✔ ¬regexSearch(regexCompile("(a|aa)*b"),text,0).found
+ ✔ ¬regexSearch(p,text,136).ok
+ ✔ ¬regexValid("(?P<x>a)\\1")&&¬regexValid("(?<=a)b")
+ ✔ regexFind("a.*?b","ababb").data=="ab"&&regexFind("a.*b","ababb").data=="ababb"
+}

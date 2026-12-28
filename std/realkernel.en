@@ -1,0 +1,304 @@
+// Pure binary64 kernel, shared by compiled programs and closed reduction.
+// See docs/REAL.md for numerical limits. Enoch treats all NaNs as one value.
+☆ rkInfinity()ф{1e308×1e308}
+☆ rkNaN()ф{rkInfinity()-rkInfinity()}
+☆ rkNegative(x ф)β{x<0.0||≈(x,-0.0)}
+☆ rkMagnitude(x ф)ф{rkNegative(x)?-x:x}
+○ rkSignBit(x ф)β § ●==rkNegative(x){rkNegative(x)}
+○ rkAbs(x ф)ф § ≈(●,rkMagnitude(x)){rkMagnitude(x)}
+○ rkCopySign(x ф,y ф)ф
+ § ≈(●,rkNegative(y)?-rkMagnitude(x):rkMagnitude(x))
+{rkSignBit(y)?-rkAbs(x):rkAbs(x)}
+
+○ rkMaxReal(x ф,y ф)ф
+ § ≈(●,x==rkInfinity()||y==rkInfinity()?rkInfinity():
+  ø(x)||ø(y)?rkNaN():x==0.0&&y==0.0?(rkNegative(x)?y:x):x>y?x:y)
+{
+ △ x==rkInfinity()||y==rkInfinity(){→ rkInfinity()}
+ △ ø(x)||ø(y){→ rkNaN()}
+ △ x==0.0&&y==0.0{→ rkSignBit(x)?y:x}
+ x>y?x:y
+}
+
+// Division and conversion are partial in Enoch. Handle the boundary locally;
+// callers use quotients only with nonzero denominators and integral parts
+// of reduced arguments or significands (at most 54 bits).
+○ rkRatio(x ф,y ф)ф § y!=0.0||ø(●){y==0.0?rkNaN():x/y}
+○ rkWhole(x ф) § Ф(x)||●==0{
+ -9223372036854775808.0<=x&&x<9223372036854775808.0?Ц(x):0
+}
+
+// For positive finite x, return x = m * 2^e with 1 <= m < 2. Each step is
+// exact, including scaling the least positive subnormal upward. The two
+// rank bounds also make the helper total on special values.
+RKParts{m ф,e}
+○ rkParts(x ф)RKParts § -1105<=●.e&&●.e<=1055{
+ m←x
+ e←0
+ ტ m>=2.0&&e<1024 ¶ 0<=e&&e<=1055 ▼ 1024-e{
+  △ m>=4294967296.0{m←m×2.3283064365386963e-10;e←e+32}
+  ▽{m←m×0.5;e←e+1}
+ }
+ ტ m<1.0&&e> -1074 ¶ -1105<=e&&e<=1055 ▼ 1074+e{
+  △ m<2.3283064365386963e-10{m←m×4294967296.0;e←e-32}
+  ▽{m←m×2.0;e←e-1}
+ }
+ RKParts(m,e)
+}
+
+// The input significands in sqrt and exp lie in [1/sqrt(2),2]. Reserve
+// the last factor of 2^-64 to round into the subnormal range only once.
+○ rkScale(x ф,e)ф
+ § e<=1024||●==rkInfinity()
+ § e>= -1075||≈(●,0.0)
+{
+ △ e>1024{→ rkInfinity()}
+ △ e< -1075{→ 0.0}
+ y←x
+ k←e< -1021?e+64:e
+ ტ k>0 ¶ -1021<=k&&k<=1024 ▼ k{
+  △ k>=32{y←y×4294967296.0;k←k-32}
+  ▽{y←y×2.0;k←k-1}
+ }
+ ტ k<0 ¶ -1021<=k&&k<=0 ▼ -k{
+  △ k<= -32{y←y×2.3283064365386963e-10;k←k+32}
+  ▽{y←y×0.5;k←k+1}
+ }
+ e< -1021?y×5.421010862427522e-20:y
+}
+
+○ rkSqrt(x ф)ф
+ § x>=0.0||ø(●)
+ § x!=0.0&&x!=rkInfinity()||≈(●,x)
+{
+ △ x<0.0{→ rkNaN()}
+ △ x==0.0||¬Ф(x){→ x}
+ p←rkParts(x)
+ odd←p.e&1
+ a←rkWhole(p.m×(odd==0?4503599627370496.0:9007199254740992.0))
+ // Restoring square root of a * 2^52. Consume two bits per step, the
+ // final 26 pairs being zero. The partial root and remainder fit in i.
+ root←0
+ r←0
+ j←52
+ ტ j>=0 ¶ -1<=j&&j<=52 ▼ j{
+  pair←j<26?0:(a>>(2×(j-26)))&3
+  r←r×4+pair
+  root←root×2
+  △ r>root×2{r←r-(root×2+1);root←root+1}
+  j←j-1
+ }
+ // r > root iff r > root+1/4, the squared half-ulp boundary.
+ rounded←ð(r>root?root+1:root)×2.220446049250313e-16
+ rkScale(rounded,(p.e-odd)/2)
+}
+
+○ rkHypot(x ф,y ф)ф
+ § Ф(x)&&Ф(y)||¬Ф(●)
+ § x!=0.0||y!=0.0||≈(●,0.0)
+{
+ a←rkAbs(x)
+ β←rkAbs(y)
+ m←rkMaxReal(a,β)
+ △ ¬Ф(m)||m==0.0{→ m}
+ // Scale both components by the same exact power of two (2^600 or
+ // its inverse) to avoid losing the larger square at either extreme.
+ △ m<1e-150{
+  a←a×4.149515568880993e180
+  β←β×4.149515568880993e180
+  → rkSqrt(a×a+β×β)×2.409919865102884e-181
+ }
+ △ m>1e150{
+  a←a×2.409919865102884e-181
+  β←β×2.409919865102884e-181
+  → rkSqrt(a×a+β×β)×4.149515568880993e180
+ }
+ rkSqrt(a×a+β×β)
+}
+
+// Horner evaluation of atan(t) on |t| <= sqrt(2)-1, or atanh(t) on
+// |t| <= (sqrt(2)-1)/(sqrt(2)+1). Only the former alternates.
+○ rkOdd(t ф,circular β)ф § t!=0.0||≈(●,t){
+ △ t==0.0{→ t}
+ j←circular?45:23
+ z←circular?-t×t:t×t
+ h←0.0
+ ტ j>=3 ¶ 1<=j&&j<=45 ▼ j{
+  h←rkRatio(1.0,ð(j))+z×h
+  j←j-2
+ }
+ t+t×z×h
+}
+
+○ rkAtanUnit(t ф)ф § t!=0.0||≈(●,t){
+ △ t<=0.41421356237309503{→ rkOdd(t,■)}
+ 0.7853981633974483+rkOdd(rkRatio(t-1.0,t+1.0),■)
+}
+
+// The first argument is the vertical component (imaginary part).
+○ rkAtan2(x ф,y ф)ф
+ § ¬ø(x)&&¬ø(y)||ø(●)
+ § x!=0.0||ø(y)||≈(●,rkNegative(y)?(rkNegative(x)?-3.141592653589793:3.141592653589793):x)
+{
+ △ ø(x)||ø(y){→ rkNaN()}
+ △ x==0.0{→ rkNegative(y)?(rkNegative(x)?-3.141592653589793:3.141592653589793):x}
+ a←rkAbs(x)
+ β←rkAbs(y)
+ angle←1.5707963267948966
+ △ β==0.0{→ rkCopySign(angle,x)}
+ ▽ △ a==β{angle←0.7853981633974483}
+ ▽ △ a<β{angle←rkAtanUnit(rkRatio(a,β))}
+ ▽{angle←1.5707963267948966-rkAtanUnit(rkRatio(β,a))}
+ △ rkSignBit(y){angle←3.141592653589793-angle}
+ rkCopySign(angle,x)
+}
+
+○ rkLog(x ф)ф
+ § x>=0.0||ø(●)
+ § x!=0.0||●== -rkInfinity()
+ § x!=rkInfinity()||●==x
+{
+ △ x==0.0{→ -rkInfinity()}
+ △ x<0.0{→ rkNaN()}
+ △ ¬Ф(x){→ x}
+ p←rkParts(x)
+ △ p.m>1.4142135623730951{p.m←p.m×0.5;p.e←p.e+1}
+ t←rkRatio(p.m-1.0,p.m+1.0)
+ k←ð(p.e)
+ // Split ln(2) so all products of the high part with k are exact.
+ k×0.6931471803691238+(k×1.9082149292705877e-10+2.0×rkOdd(t,□))
+}
+
+○ rkLog10(x ф)ф
+ § x>=0.0||ø(●)
+ § x!=0.0||●== -rkInfinity()
+{rkLog(x)×0.4342944819032518}
+
+// Subtract the nearest multiple of ln(2). For large hyperbolic results
+// absorb the factor 1/2 in the exponent, before scaling could overflow.
+○ rkExpScaled(x ф,half β)ф
+ § ¬ø(x)||ø(●)
+ § ¬(x>=711.0)||●==rkInfinity()
+ § ¬(x<= -746.0)||≈(●,0.0)
+{
+ △ ø(x){→ x}
+ △ x>=711.0{→ rkInfinity()}
+ △ x<= -746.0{→ 0.0}
+ n←rkWhole(x×1.4426950408889634+(x<0.0?-0.5:0.5))
+ k←ð(n)
+ t←(x-k×0.6931471803691238)-k×1.9082149292705877e-10
+ h←1.0
+ j←16
+ ტ j>0 ¶ 0<=j&&j<=16 ▼ j{
+  h←1.0+rkRatio(t×h,ð(j))
+  j←j-1
+ }
+ rkScale(h,half?n-1:n)
+}
+
+○ rkExp(x ф)ф
+ § ¬ø(x)||ø(●)
+ § ¬(x>=711.0)||●==rkInfinity()
+ § ¬(x<= -746.0)||≈(●,0.0)
+{rkExpScaled(x,□)}
+
+// Sine (odd) and cosine (even) for |x| <= pi/4. The same series without
+// alternating signs avoids cancellation in sinh for small arguments.
+○ rkSeries(x ф,odd β,hyperbolic β)ф § x!=0.0||≈(●,odd?x:1.0){
+ △ x==0.0{→ odd?x:1.0}
+ z←hyperbolic?x×x:-x×x
+ h←1.0
+ j←odd?17:18
+ ტ j>=2 ¶ 0<=j&&j<=18 ▼ j{
+  h←1.0+rkRatio(h×z,ð(j×(j-1)))
+  j←j-2
+ }
+ odd?x×h:h
+}
+
+○ rkSinh(x ф)ф § x!=0.0||≈(●,x){
+ a←rkAbs(x)
+ △ a<=0.5{→ rkSeries(x,■,■)}
+ h←rkExpScaled(a,■)
+ rkCopySign(h-rkRatio(0.25,h),x)
+}
+
+○ rkCosh(x ф)ф § x!=0.0||●==1.0{
+ a←rkAbs(x)
+ △ a<=0.5{→ rkSeries(a,□,■)}
+ h←rkExpScaled(a,■)
+ h+rkRatio(0.25,h)
+}
+
+RKAngle{quadrant,t ф}
+
+// Payne-Hanek reduction for large arguments. The fifty 24-bit digits of
+// floor((2/pi)*2^1200) are big-endian with three leading and two trailing
+// zero limbs. Multiplying by the 53-bit significand takes three products
+// per digit. No large floating quotient, no loss of the quadrant.
+○ rkLargeAngle(x ф)RKAngle § 0<=●.quadrant&&●.quadrant<=3{
+ d←[0,0,0,
+  0xa2f983,0x6e4e44,0x1529fc,0x2757d1,0xf534dd,0xc0db62,0x95993c,0x439041,
+  0xfe5163,0xabdebb,0xc561b7,0x246e3a,0x424dd2,0xe00649,0x2eea09,0xd1921c,
+  0xfe1deb,0x1cb129,0xa73ee8,0x8235f5,0x2ebb44,0x84e99c,0x7026b4,0x5f7e41,
+  0x3991d6,0x398353,0x39f49c,0x845f8b,0xbdf928,0x3b1ff8,0x97ffde,0x05980f,
+  0xef2f11,0x8b5a0a,0x6d1f6d,0x367ecf,0x27cb09,0xb74f46,0x3f669e,0x5fea2d,
+  0x7527ba,0xc7ebe5,0xf17b3d,0x0739f7,0x8a5292,0xea6bfb,0x5fb11f,0x8d5d08,
+  0x560330,0x46fc7b,0,0]
+ p←rkParts(x)
+ m←rkWhole(p.m×4503599627370496.0)
+ lo←m&0xffffff
+ mid←(m>>24)&0xffffff
+ hi←m>>48
+ // After scaling by 2^(e-52), digit i has weight 2^(e-4-24*i).
+ stop←(p.e-4)/24
+ shift←(p.e-4)%24
+ carry←0
+ lower←0
+ f←0.0
+ complement←1.0
+ ი←52
+ ტ ი>=0 ¶ -1<=ი&&ი<=52 ▼ ი{
+  u←lo×d[ი]+mid×d[ი+1]+hi×d[ი+2]+carry
+  carry←u>>24
+  digit←u&0xffffff
+  v←((digit<<shift)|(lower>>(24-shift)))&0xffffff
+  △ ი==stop{
+   // Evaluate 1-f directly from complementary digits: f may round to 1.
+   △ f>=0.5{→ RKAngle((v+1)&3,-complement×1.5707963267948966)}
+   → RKAngle(v&3,f×1.5707963267948966)
+  }
+  f←(ð(v)+f)×5.960464477539063e-8
+  complement←(ð(0xffffff-v)+complement)×5.960464477539063e-8
+  lower←digit
+  ი←ი-1
+ }
+ RKAngle(0,rkNaN())
+}
+
+○ rkReduceAngle(x ф)RKAngle § 0<=●.quadrant&&●.quadrant<=3{
+ △ x>262144.0{→ rkLargeAngle(x)}
+ // Split pi/2 into nonoverlapping pieces. The first three products are
+ // exact for these small integer multiples, even close to a zero of sin.
+ n←rkWhole(x×0.6366197723675814+0.5)
+ k←ð(n)
+ t←(x-k×1.5707963267341256)-k×6.077100506303966e-11
+ t←(t-k×2.0222662487111665e-21)-k×8.4784276603689e-32
+ RKAngle(n&3,t)
+}
+
+○ rkCircular(x ф,cosine β)ф
+ § Ф(x)||ø(●)
+ § x!=0.0||≈(●,cosine?1.0:x)
+{
+ △ ¬Ф(x){→ rkNaN()}
+ △ x==0.0{→ cosine?1.0:x}
+ a←rkReduceAngle(rkAbs(x))
+ q←(a.quadrant+(cosine?1:0))&3
+ v←rkSeries(a.t,(q&1)==0,□)
+ △ q>=2{v← -v}
+ ¬cosine&&x<0.0?-v:v
+}
+
+○ rkSin(x ф)ф § Ф(x)||ø(●) § x!=0.0||≈(●,x){rkCircular(x,□)}
+○ rkCos(x ф)ф § Ф(x)||ø(●) § x!=0.0||●==1.0{rkCircular(x,■)}

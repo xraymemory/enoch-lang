@@ -1,0 +1,52 @@
+// Exercise scalar restores, string retention, recursive copying, fallback
+// and nested relocation in the strict source-to-machine fragment.
+IsoPacket{n,label ß,v []ი}
+IsoHistory{rows []IsoPacket,prior [2]ß,frame ▓,reply Θ}
+☆ isoScalar(x){¤(x+2)×3}
+☆ isoCond(x,y){y>0?¤(x+y):¤(x-y)}
+☆ isoCheck(ok β)β{¤(¬ok)}
+○ isoBorrow(x ß)ß § ●==x{¤(x)}
+☆ isoConcat(x ß)ß{¤(λ(x)<1024?"prefix:"+x:x)}
+☆ isoBytes(x ß)ß{¤(¤(isoConcat(x)))}
+☆ isoRow(x ß,n)IsoPacket{IsoPacket(n,x,Ψ(Ψ(║(ი),n),n+1))}
+☆ isoFixed(x ß)[2]ß{¤([x,"y"])}
+☆ isoRoll(p IsoPacket,v []IsoPacket)[]IsoPacket{¤(λ(v)<1024?Ψ(v,p):v)}
+☆ isoHistory(v IsoHistory)IsoHistory{¤(¤(v))}
+☆ isoEmpty()[]IsoPacket{¤(║(IsoPacket))}
+☆ isoSame(ok β,p IsoPacket,v []IsoPacket)IsoPacket{¤(ok&&λ(v)>0?v[0]:p)}
+☆ isoString(x ß)Θ{¤(Θ(■,x,""))}
+
+○ isoMany(n,x ß)IsoPacket
+ † 1<=n&&n<=1048576
+ § ●.n==n&&●.label==x&&λ(●.v)==2&&●.v[1]==n+1
+{
+ pad←ძ(n,║(ი),║(ß),"a")
+ isoRow(x,λ(pad))
+}
+○ isoLarge(n,x ß)IsoPacket
+ † 1<=n&&n<=1048576
+ § ●.n==n&&●.label==x
+{¤(isoMany(n,x))}
+►() § ●==0{
+ p←isoLarge(131072,"kept")
+ rows←isoRoll(p,isoEmpty())
+ h←isoHistory(IsoHistory(rows,isoFixed("first"),▓(0,"abc",■),isoString("ok")))
+ ★(isoScalar(9))
+ ★(isoCond(3,-4))
+ ★(isoCheck(□))
+ ★(isoBytes(isoBorrow(p.label)))
+ ★(isoSame(□,p,rows).n)
+ ★(h.prior[0])
+ ★(h.reply.data)
+ 0
+}
+
+Ж isoValues{
+ ✔ isoScalar(9)==33&&isoCond(3,-4)==7&&isoCond(3,1)==4&&isoCheck(□)
+ ✔ isoBytes("a\x00b")=="prefix:a\x00b"&&isoBorrow("a")=="a"
+ p←isoLarge(16,"one")
+ v←isoRoll(p,isoEmpty())
+ ✔ isoSame(■,isoRow("two",3),v).label=="one"
+ h←isoHistory(IsoHistory(v,isoFixed("x"),▓(2,"ab",■),isoString("ok")))
+ ✔ h.rows[0].v[1]==17&&h.prior[1]=="y"&&h.reply.ok&&h.frame.close
+}

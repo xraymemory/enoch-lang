@@ -1,0 +1,68 @@
+// Exercise plans independently of the solver, including negative programs.
+// An impossible postcondition still needs an obligation in the request.
+Ж tcProofPlanBoundary{
+ t←bootParse("")
+ ✔ vcPlan(t,bootCheck(t),□).error=="no functions or tests to verify"
+ ✔ vcPlan(frontInvalid("bad"),checkRejected("bad"),□).error=="proof requires a checked syntax tree"
+ t←bootParse("Ж only{✔□}")
+ c←bootCheck(t)
+ ✔ c.ok&&vcChecked(t,c)
+ p←vcPlan(t,c,□)
+ ✔ p.error==""&&p.functions==0&&p.tests==1&&λp.goals==1
+ ✔ p.goals[0].sat&&p.goals[0].reason=="consistent proof context"&&ჰp.script"(check-sat)\n(exit)"
+ ✔φbootTests(t,c).error"only: assertion failed">=0
+ corrupt←c
+ corrupt.types←║(ß)
+ ✔¬vcChecked(t,corrupt)&&¬bootProof(t,corrupt).ok&&¬bootTests(t,corrupt).ok
+ corrupt←c
+ corrupt.bindings←║(ი)
+ ✔¬vcChecked(t,corrupt)&&¬bootTests(t,corrupt).ok
+ corrupt←c
+ corrupt.slots←║(ი)
+ ✔¬vcChecked(t,corrupt)&&¬bootTests(t,corrupt).ok
+ corrupt←c
+ corrupt.patterns←║(ß)
+ ✔¬vcChecked(t,corrupt)&&¬bootTests(t,corrupt).ok
+ broken←t
+ broken.root← -1
+ ✔¬bootTests(broken,c).ok&&¬bootProof(broken,c).ok
+ broken←t
+ broken.nodes←Δt.nodes t.root Node("module","",0,frontOne(t.root))
+ ✔¬bootTests(broken,c).ok&&¬bootProof(broken,c).ok
+}
+
+Ж tcProofPlanPolarity{
+ t←bootParse("f(x)† x>0§●>x{x+1}►()§●==0{1/0;0}Ж run{✔ f(1)==2}")
+ c←bootCheck(t)
+ ✔ c.ok
+ p←vcPlan(t,c,□)
+ ✔ p.error==""&&p.functions==2&&p.tests==1&&λp.goals==5
+ ✔ p.goals[0].reason=="consistent input domain"&&p.goals[1].reason=="postconditions must exclude a result"
+ ✔ p.goals[2].reason=="function postcondition"&&p.goals[3].reason=="nonzero divisor"&&p.goals[4].fn=="main"
+ ✔ჯvcAnswers(p.goals)""=="sat\nsat\nunsat\nunsat\nunsat\n"
+ ✔φp.script"(reset)\n(set-option :smt.phase_selection 0)">=0&&φp.script"; function main\n">=0
+ ✔φp.script"(declare-sort Bytes 0)">=0&&φp.script"(define-sort Bytes () String)"<0
+ request←bootProof(t,c)
+ ✔ request.ok&&request.data==p.script&&bootTests(t,c).ok
+}
+
+Ж tcProofBinaryPlans{
+ t←bootParse("f(x,y)§●==x{✔ -9223372036854775808== -0x8000000000000000;✔ ~(-x|y)==(~-x & ~y);a←(x^y)<<y;β←a>>x;✔ y==0||x%y==x-y×(x/y);x}Ж bits{✔ f(-7,3)== -7}")
+ c←bootCheck(t)
+ ✔ c.ok
+ p←vcPlan(t,c,□)
+ ✔ p.error==""&&bootTests(t,c).ok
+ ტ op ε ["(= minI minI)","(bvnot ","(bvand ","(bvor ","(bvxor ","(bvshl ","(bvashr ","(_ bv63 64)","(wrap (- ","(quot "]{✔φp.script op>=0}
+ ✔აp.script"(set-option :smt.phase_selection 3)"
+ ✔λp.goals==6&&p.goals[2].reason=="nonzero divisor"&&p.goals[3].reason=="nonzero divisor"
+}
+
+Ж tcProofFloatPlans{
+ t←bootParse("f(x ф)§ ●==0{y← -1.5;✔ x<y||x>=y||ø(x);✔ y<=x||y>x||x!=x;✔ ≈(x,x);✔ Ф(y);Ц((y+ð(2)-0.5)×x/y)}Ж calc{✔ f(ð(6))==0}")
+ c←bootCheck(t)
+ ✔ c.ok
+ p←vcPlan(t,c,□)
+ ✔ p.error==""&&bootTests(t,c).ok
+ ტ op ε ["fp.neg","fp.lt","fp.leq","fp.gt","fp.geq","fp.eq","fp.isNaN","fp.isInfinite","fp.add RNE","fp.sub RNE","fp.mul RNE","fp.div RNE","fp.isZero","(_ to_fp 11 53) RNE","(_ fp.to_sbv 64) RTZ"]{✔φp.script op>=0}
+ ✔λp.goals==7&&p.goals[4].reason=="nonzero binary64 divisor"&&p.goals[5].reason=="binary64 in integer range"
+}

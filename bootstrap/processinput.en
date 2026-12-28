@@ -1,0 +1,206 @@
+Ђ "process.en"
+
+// Extended capture(path,argv,stdin,timeoutMs). Parent and child get two
+// private, unlinked files. The direct child is always reaped before return.
+// The existing OS emitter owns argv, redirect and execve on every target.
+// Frame suffix: input 96, deadline 104, stdin fd 112, wait budget 120,
+// ppoll scratch 128..143, deadline span 144, merge-stderr flag 152,
+// report flag 160 and the captured data descriptor at 168.
+processInputClose(t ß,a IR)IR § irStep(a,●){processSys(t,irGet(a,0,112),6,3,57)}
+
+processStageInput(t ß,input IR,bad,closeBad,closeIn,closeBoth)IR
+ § irStep(input,●)
+{
+ a←irConst(irGet(input,0,104),17,0,0,1)
+ a←irJump(irConst(a,33,1,0,600000),35,1,bad)
+ a←irConst(irGet(a,0,104),18,0,0,1000)
+ a←irPut(a,0,144)
+ a←irPut(irConst(irGet(a,0,104),16,0,0,1),0,120)
+ a←ir(a,8,2,9,0,96)
+ a←ir(a,8,2,2,0,0)
+ a←irJump(irConst(a,33,1,2,33554433),35,1,bad)
+ a←processScratch(t,a,bad,closeBad)
+ a←irPut(irGet(a,0,64),0,112)
+ a←irGet(a,1,96)
+ a←ir(ir(a,8,2,1,0,0),8,1,1,0,8)
+ a←irJump(irRuntime(a,"write"),36,0,closeIn)
+ a←irI(irI(irGet(a,0,112),1,0),2,0)
+ a←processNegative(processSys(t,a,199,8,62),closeIn)
+ a←processScratch(t,a,closeIn,closeBoth)
+ // The input file was opened first. The output FD must not be stdin.
+ a←irJump(irGet(a,0,64),35,0,closeBoth)
+ a←processNegative(irCall(a,900001),closeBoth)
+ a←irOp(irGet(a,1,144),16,0,0,1)
+ a←processNegative(a,closeBoth)
+ irPut(a,0,104)
+}
+
+processStageChild(t ß,input IR)IR
+ § irStep(input,●)
+{
+ ready←900054
+ a←irGet(input,0,112)
+ a←irJump(a,35,0,ready)
+ a←irI(irI(a,1,0),2,0)
+ a←processNegative(processSys(t,a,90,33,24),900023)
+ a←processNegative(processInputClose(t,a),900023)
+ processRunChild(t,irHere(a,ready),■)
+}
+
+processNap(t ß,input IR)IR § irStep(input,●){
+ a←irI(irI(input,0,0),1,0)
+ △ t=="linux-arm64"{
+  a←irPut(a,0,128)
+  a←irPut(irI(a,2,1000000),2,136)
+  a←irI(irI(irPtr(a,2,128),3,0),4,8)
+ }▽{a←irI(a,2,1)}
+ processSys(t,a,230,7,73)
+}
+
+// Wait only for the PID returned by our own successful fork. An ESRCH or
+// ECHILD error never authorizes signaling another process. A separate
+// budget bounds polling even if the system wall clock moves backwards.
+processInputWait(t ß,input IR,closeBad,timeout)IR § irStep(input,●){
+ wait←900055
+ done←900056
+ late←900057
+ reap←900058
+ a←irHere(input,wait)
+ a←irPtr(irGet(a,0,72),1,80)
+ a←irI(irI(a,2,1),3,0)
+ a←processSys(t,a,7,61,260)
+ a←irJump(irOp(irGet(a,1,72),27,1,0,1),36,1,done)
+ a←irJump(irConst(a,27,1,0,-4),36,1,wait)
+ a←irJump(a,36,0,closeBad)
+ a←irJump(irGet(a,1,120),35,1,late)
+ a←irPut(irConst(a,17,1,1,1),1,120)
+ a←processNegative(irCall(a,900001),late)
+ a←irJump(irOp(irGet(a,1,104),32,1,0,1),36,1,late)
+ a←irJump(processNap(t,a),34,0,wait)
+ a←irGet(irHere(a,late),0,72)
+ a←irI(irI(a,1,9),2,1)
+ a←processSys(t,a,37,62,129)
+ a←irHere(a,reap)
+ a←irPtr(irGet(a,0,72),1,80)
+ a←irI(irI(a,2,0),3,0)
+ a←processSys(t,a,7,61,260)
+ a←irJump(irConst(a,27,1,0,-4),36,1,reap)
+ a←irJump(a,34,0,timeout)
+ // A report preserves the kernel wait word, including a nonzero
+ // completion. Legacy capture still requires the entire zero status.
+ a←irJump(irGet(irHere(a,done),5,160),36,5,900064)
+ a←irJump(ir(a,9,1,9,0,80),36,1,closeBad)
+ irHere(a,900064)
+}
+
+processInputError(input IR,reason ß,done)IR
+ †λreason<=24
+ § irStep(input,●)
+{
+ a←ir(irGet(input,1,0),12,1,8,0,0)
+ a←irPut(processText(a,reason),0,8)
+ a←irFixed(a,6)
+ a←irI(a,1,0)
+ a←ir(a,12,1,0,0,0)
+ a←ir(irConst(a,16,2,0,24),12,2,0,0,8)
+ a←ir(irGet(a,3,8),12,3,0,0,16)
+ ტ off ε [24,32,40] ¶ irStep(input,a){a←ir(a,12,1,0,0,off)}
+ irJump(a,34,0,done)
+}
+
+// In report mode return a four-byte little-endian wait status followed
+// by the exact output bytes. Failed reads never acquire a status prefix.
+// Keep the old input/output cap for the whole framed result.
+processInputReply(input IR,bad,done)IR
+ § irStep(input,●)
+{
+ a←irGet(input,0,88)
+ a←irJump(irGet(a,1,160),35,1,done)
+ a←irJump(ir(a,8,1,0,0,0),35,1,done)
+ a←irPut(ir(a,8,1,0,0,8),1,168)
+ a←ir(a,8,1,1,0,0)
+ a←irJump(irConst(a,33,2,1,33554429),35,2,bad)
+ a←irI(ir(a,9,0,9,0,80),1,4)
+ a←irRuntime(a,"little")
+ a←irRuntime(irGet(a,1,168),"cat")
+ // readAll allocated a fresh success record. Retarget only its data
+ // field before returning it. This path needs no platform metadata API.
+ a←irGet(a,1,88)
+ a←ir(a,12,0,1,0,8)
+ irJump(irM(a,0,1),34,0,done)
+}
+
+processInputBody(t ß)IR
+ §λ●.ops>0||●.error!=""
+{
+ child←900050
+ closeBoth←900051
+ closeIn←900052
+ timed←900053
+ closeBad←900032
+ bad←900033
+ done←900034
+ a←ir(irHere(IR(║(Instruction),""),900000),1,0,0,0,176)
+ a←irJump(irI(a,4,1),34,0,900060)
+ a←ir(irHere(a,900061),1,0,0,0,176)
+ a←irJump(irI(irHere(a,900060),5,0),34,0,900063)
+ a←ir(irHere(a,900065),1,0,0,0,176)
+ a←irPut(irHere(a,900063),5,160)
+ a←irPut(a,4,152)
+ a←irPut(irPut(a,2,96),3,104)
+ a←processArgv(a,bad)
+ a←processStageInput(t,a,bad,closeBad,closeIn,closeBoth)
+ a←irI(a,0,17)
+ ტ r ε [1,2,3,4,5]{a←irI(a,r,0)}
+ a←processSys(t,a,2,57,220)
+ a←irJump(a,35,0,child)
+ a←irPut(processNegative(a,closeBoth),0,72)
+ a←processInputClose(t,a)
+ a←processInputWait(t,a,closeBad,timed)
+ a←irI(irI(irGet(a,0,64),1,0),2,0)
+ a←processNegative(processSys(t,a,199,8,62),closeBad)
+ a←ir(irGet(a,1,0),12,1,8,0,0)
+ a←irPut(irRuntime(irGet(a,0,64),"readAll"),0,88)
+ a←processNegative(processClose(t,a),bad)
+ a←processInputReply(a,bad,done)
+ a←processStageChild(t,irHere(a,child))
+ a←processClose(t,irHere(a,closeBoth))
+ a←processInputClose(t,irHere(a,closeIn))
+ a←irJump(a,34,0,bad)
+ a←processClose(t,irHere(a,timed))
+ a←processInputError(a,"capture timed out",done)
+ a←processClose(t,irHere(a,closeBad))
+ a←processInputError(irHere(a,bad),"capture failed",done)
+ out←processReturn(irHere(a,done),176)
+ △λout.ops==0{→ IR(out.ops,"empty extended capture")}
+ out
+}
+☆ processInputSafe(x Instruction)β{
+ asmPortable(x)&&
+ (x.op==0?x.imm==904000||904010<=x.imm&&x.imm<905000:
+  x.op==1||x.op==2?x.imm==176:
+  34<=x.op&&x.op<=36?904010<=x.imm&&x.imm<905000:
+  x.op==37?5<=x.imm&&x.imm<1024||x.imm==900001:
+  x.op==39?0<x.imm&&x.imm<=260:
+  x.op==6||x.op==7||x.op==38?□:
+  x.op>=8&&x.op<=15&&x.β==9?0<=x.imm&&x.imm<=168:■)
+}
+processInputRuntime(t ß,input IR)IR
+ § irStep(input,●)
+ §●.error!=""||∀jλinput.opsλ●.ops processInputSafe(●.ops[j])
+{
+ △¬asmTarget(t){→ irBad(input,"unsupported platform for bounded process")}
+ draft←processInputBody(t)
+ △ draft.error!=""{→ irBad(input,draft.error)}
+ ops←║(Instruction)
+ ტ ი,inst ε draft.ops ¶λops==ი{
+  x←inst
+  △ x.op==0||34<=x.op&&x.op<=36{x.imm←x.imm+4000}
+  △¬processInputSafe(x){→ irBad(input,"invalid bounded process code")}
+  ops←Ψops x
+ }
+ a←input
+ ტ x ε ops ¶ irStep(input,a){a←ir(a,x.op,x.a,x.β,x.c,x.imm)}
+ △¬∀jλinput.opsλa.ops processInputSafe(a.ops[j]){→ irBad(a,"invalid process copy")}
+ a
+}

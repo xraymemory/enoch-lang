@@ -1,0 +1,180 @@
+Ђ "declcheck.en"
+
+// These limits are weighted evaluator operations. Bound an individual
+// transformation separately from total work across one module.
+☆ metaCallLimit(){32000000}
+☆ metaModuleLimit(){128000000}
+☆ metaGrant(left){left<metaCallLimit()?left:metaCallLimit()}
+○ metaBalance(left,remaining)
+ † left>=0&&0<=remaining&&remaining<=metaGrant(left)
+ § 0<=●&&●<=left
+ § left-●==metaGrant(left)-remaining
+ § left<=metaCallLimit()||left-●<=metaCallLimit()
+{left-metaGrant(left)+remaining}
+
+Ж expansionAccounting{
+ ✔ metaBalance(0,0)==0&&metaBalance(450,7)==7
+ ✔ metaBalance(metaModuleLimit(),0)==96000000
+ ✔ metaBalance(metaModuleLimit(),metaCallLimit())==metaModuleLimit()
+}
+
+// These are the actual record/vector values consumed by reduceEval. The pool
+// is shared by all arguments and the result of one invocation. No source text
+// is interpolated or interpreted as code across this boundary.
+☆ metaFields(a ReduceValue,β ReduceValue,c ReduceValue,d ReduceValue)[]ReduceValue{
+ Ψ(Ψ(Ψ(Ψ(║(ReduceValue),a),β),c),d)
+}
+
+metaEncode(st ReduceState,t Syntax,at)ReduceState
+ § reduceBudget(st.fuel,●.fuel)&&¬●.done
+ § λ(●.error)>0||●.value.tag==6&&λ(●.value.items)==4
+{
+ cur←reduceSpend(st,256×λ(t.nodes),at)
+ △ λ(cur.error)>0{→ cur}
+ nodes←║(ReduceValue)
+ ტ j,n ε t.nodes ¶ λ(nodes)==j&&0<=cur.fuel&&cur.fuel<=st.fuel{
+  ids←║(ReduceValue)
+  ტ k,id ε n.args ¶ λ(ids)==k{ids←Ψ(ids,reduceInt(id))}
+  cur←reducePack(cur,4,ids,at)
+  △ λ(cur.error)>0{→ cur}
+  fields←metaFields(reduceString(n.kind),reduceString(n.text),reduceInt(n.at),cur.value)
+  cur←reducePack(cur,6,fields,at)
+  △ λ(cur.error)>0{→ cur}
+  nodes←Ψ(nodes,cur.value)
+ }
+ cur←reducePack(cur,4,nodes,at)
+ △ λ(cur.error)>0{→ cur}
+ fields←metaFields(reduceBool(t.ok),reduceString(t.error),cur.value,reduceInt(t.root))
+ reducePack(cur,6,fields,at)
+}
+
+// A macro may reject its input with syntaxError. Keep a short single-line
+// diagnostic, never arbitrary terminal control bytes in compiler output.
+metaMessage(text ß)ß
+ § 0<λ(●)&&λ(●)<=256
+{
+ fallback←"macro rejected its arguments"
+ △ λ(text)==0||λ(text)>256||frontUTF8Error(text)>=0{→ fallback}
+ ტ c ε text{△ c<32||c==127{→ fallback}}
+ text
+}
+
+metaDecode(st ReduceState,at)MetaBuild
+ § metaMade(●,st.fuel)
+ § ¬●.tree.ok||●.tree.root+1==λ(●.tree.nodes)
+{
+ △ λ(st.error)>0{→ metaFault(at,st.error)}
+ v←st.value
+ △ st.done||λ(st.steps)>0||λ(st.consumers)>0||v.tag!=6||λ(v.items)!=4{→ metaFault(at,"expected Syntax")}
+ ok←reduceItem(st.pool,v,0)
+ message←reduceItem(st.pool,v,1)
+ entries←reduceItem(st.pool,v,2)
+ root←reduceItem(st.pool,v,3)
+ △ ok.tag==2&&ok.word==0&&message.tag==3{→ metaFault(at,metaMessage(message.data))}
+ △ ¬reduceTrue(ok)||message.tag!=3||message.data!=""||entries.tag!=4||root.tag!=1{
+  → metaFault(at,"macro did not produce successful Syntax")
+ }
+ n←λ(entries.items)
+ △ n<1||n>8192||root.word!=n-1{→ metaFault(at,"invalid expression size or root")}
+ △ st.fuel<1024×n{→ metaFault(at,"expansion budget exhausted")}
+ fuel←st.fuel-1024×n
+ nodes←║(Node)
+ edges←0
+ ტ ი,ref ε entries.items
+  ¶ λ(nodes)==ი&&0<=edges&&edges<n&&0<=fuel&&fuel<=st.fuel{
+  item←reduceLookup(st.pool,ref)
+  △ item.tag!=6||λ(item.items)!=4{→ metaFault(at,"expected a Node record")}
+  kind←reduceItem(st.pool,item,0)
+  text←reduceItem(st.pool,item,1)
+  pos←reduceItem(st.pool,item,2)
+  children←reduceItem(st.pool,item,3)
+  △ kind.tag!=3||text.tag!=3||pos.tag!=1||children.tag!=4{→ metaFault(at,"invalid Node fields")}
+  cost←16×(λ(kind.data)+λ(text.data))
+  △ cost>fuel{→ metaFault(at,"expansion budget exhausted")}
+  fuel←fuel-cost
+  edges←edges+λ(children.items)
+  △ edges>=n{→ metaFault(at,"too many expression edges")}
+  ids←║(ი)
+  ტ j,link ε children.items ¶ λ(ids)==j{
+   child←reduceLookup(st.pool,link)
+   △ child.tag!=1||child.word<0||child.word>=ი{→ metaFault(at,"invalid expression edge")}
+   ids←Ψ(ids,child.word)
+  }
+  nodes←Ψ(nodes,Node(kind.data,text.data,pos.word,ids))
+ }
+ tree←Syntax(■,"",nodes,root.word)
+ △ ¬metaTree(tree){→ metaFault(at,"expected one unshared expression tree")}
+ MetaBuild(tree,fuel)
+}
+
+metaApply(lib MetaLibrary,name ß,args []Syntax,outer []ß,fuel,at,declaring β,injecting β,stem ß)MetaBuild
+ § metaMade(●,fuel)
+ § ¬●.tree.ok||●.tree.root+1==λ(●.tree.nodes)
+{
+ △ ¬lib.enabled{→ metaFault(at,"invocation requires a certified macro library")}
+ ◎←metaTarget(lib,name,λ(args))
+ △ ¬metaName(name)||◎<0{→ metaFault(at,"expected a named ○ or ☆ (Syntax, ...)Syntax მ of this arity")}
+ △ λ(args)>8192||fuel<256{→ metaFault(at,"expansion budget exhausted")}
+ empty←Node("","",0,║(ი))
+ refs←metaEmptyNames()
+ saved←║(ReduceValue)
+ state←reduceInitial(fuel-256)
+ count←0
+ ტ ი,arg ε args ¶ λ(saved)==ი&&0<=count&&count<=8192&&0<=state.fuel&&state.fuel<=fuel{
+  count←count+λ(arg.nodes)
+  △ count>8192||¬metaTree(arg){→ metaFault(at,"invalid argument syntax or argument size limit")}
+  refs←metaInspect(გ,arg.root,empty,-1,║(ß),refs,256)
+  △ ¬refs.valid{→ metaFault(at,"expected expression arguments")}
+  state←metaEncode(state,გ,at)
+  △ λ(state.error)>0{→ metaFault(at,state.error)}
+  saved←Ψ(saved,state.value)
+ }
+ ctx←ReduceContext(lib.tree,lib.checked,-1,-1,reduceEmpty())
+ evaluated←reduceEval(ctx,reduceCallee(state,saved),◎,□,1024)
+ out←metaDecode(evaluated,at)
+ △ ¬out.tree.ok{→ out}
+ △ ¬metaOrigins(out.tree,args,count){→ metaFault(at,"reserved implementation name in generated syntax")}
+ privateKeys←declaring||injecting
+ ტ node ε out.tree.nodes{△ node.kind=="bind"||node.kind=="bound"{privateKeys←■}}
+ prefix←""
+ △ privateKeys{
+  prefix←declPrefix(out.tree,refs.free,stem)
+  fresh←declAlpha(out.tree,prefix)
+  △ ¬fresh.ok{→ metaFault(at,fresh.error)}
+  △ ¬metaTree(fresh){→ metaFault(at,"invalid or oversized fresh syntax")}
+  out.tree←fresh
+ }
+ △ declaring{
+  △ ¬declValid(out.tree,refs){→ metaFault(at,"invalid generated declaration or unbound reference")}
+  → out
+ }
+ △ injecting{
+  △ ¬declInjected(out.tree,refs,outer){→ metaFault(at,"invalid generated block, target or unbound reference")}
+  → out
+ }
+ produced←metaInspect(out.tree,out.tree.root,empty,-1,║(ß),metaEmptyNames(),256)
+ △ ¬produced.valid{→ metaFault(at,"invalid generated expression")}
+ △ privateKeys{
+  ტ ref ε produced.free{△ ა(ref.text,prefix){→ metaFault(at,"unbound private reference")}}
+ }
+ △ ¬metaHygiene(refs,produced,outer){→ metaFault(at,"possible quantifier capture")}
+ △ ¬declReads(refs,produced,■){→ metaFault(at,"free variable missing from macro arguments")}
+ out
+}
+
+metaInvoke(lib MetaLibrary,name ß,args []Syntax,outer []ß,fuel,at,declaring β,stem ß)MetaBuild
+ § metaMade(●,fuel)
+ § ¬●.tree.ok||●.tree.root+1==λ(●.tree.nodes)
+{metaApply(lib,name,args,outer,fuel,at,declaring,□,stem)}
+
+// Inspect one invocation without loading a file or executing its output.
+// As for bootExpand, defs and c must be the caller's certified macro module.
+○ bootExpandExpr(defs Syntax,c Checked,name ß,args []Syntax)Syntax
+ § ●.ok?●.error==""&&0<=●.root&&●.root+1==λ(●.nodes):λ(●.error)>0
+ § ¬●.ok||∀(ი,0,λ(●.nodes),∀(j,0,λ(●.nodes[ი].args),0<=●.nodes[ი].args[j]&&●.nodes[ი].args[j]<ი))
+{
+ lib←metaLibrary(defs,c)
+ out←metaInvoke(lib,name,args,║(ß),metaCallLimit(),0,□,"_eno_")
+ △ out.tree.ok&&¬frontEdges(out.tree.nodes){→ frontInvalid("invalid macro expression edges")}
+ out.tree
+}

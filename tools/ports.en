@@ -1,0 +1,119 @@
+// Verify each top-level port in an isolated compiler process. The units are
+// dependency closures: the same import may be checked under several roots.
+// A declarations-only ABI has no independent obligations. Two application
+// templates require named callbacks. Record the actual consuming root in
+// the output so these checks are never confused with standalone checks.
+
+☆ portConsumer(file ß)ß{
+ file=="std/actorpid.en"?"tests/distributed_wire.en":
+ file=="std/liveabi.en"?"tests/live.en":
+ file=="std/livepage.en"?"tests/live-web.en":
+ file=="std/distributednode.en"||file=="std/distributedcore.en"?"examples/distributed/custom.en":
+ file=="std/web.en"?"examples/web.en":file
+}
+
+portCheck(compiler ß,file ß)
+ § 0<=●&&●<=2
+{
+ △ λ(file)==0||λ(file)>4095{→ 2}
+ root←portConsumer(file)
+ resultInfo←ც(compiler,Ψ(Ψ(║(ß),"verify"),root))
+ △ resultInfo.ok&&ა(resultInfo.data,"verified ")&&λ(resultInfo.data)<=1024{
+  n←λ(resultInfo.data)
+  summary←n>0&&resultInfo.data[n-1]==10?resultInfo.data[0:n-1]:resultInfo.data
+  △ root==file{★("verified\t"+file+"\t"+summary)}
+  ▽{
+   △ λ(root)>4095{→ 2}
+   ★("consumer\t"+file+"\t"+root+"\t"+summary)
+  }
+  → 0
+ }
+ ★("failed\t"+file)
+ 2
+}
+
+Ж portCoverage{
+ ✔ portConsumer("std/py/ipaddress.en")=="std/py/ipaddress.en"
+ ✔ portConsumer("std/livepage.en")=="tests/live-web.en"
+ ✔ portConsumer("std/web.en")=="examples/web.en"
+}
+
+// Verify the machine semantics of an entire library root. A source-only
+// consumer without main uses a real application or a minimal verified
+// entry point. The compiler retains all uncalled bodies for this pass.
+☆ portTarget(arch ß)β{
+ arch=="darwin-arm64"||arch=="linux-arm64"||arch=="linux-amd64"
+}
+☆ portName(file ß)β{
+ 7<λ(file)&&λ(file)<=2048&&ა(file,"std/")&&ჰ(file,".en")&&
+ Щ("[a-zA-Z0-9_/]+[.]en",file)
+}
+☆ portApplication(file ß)ß{
+ file=="std/actorpid.en"?"examples/distributed/custom.en":portConsumer(file)
+}
+
+portNative(compiler ß,arch ß,workspace ß,file ß)β
+ § ¬●||portName(file)&&portTarget(arch)
+{
+ △ ¬portName(file)||¬portTarget(arch)||λ(workspace)==0||λ(workspace)>2000{→ □}
+ root←portApplication(file)
+ △ root==file{
+  // A private staging directory is supplied by the caller. The file
+  // name above cannot inject declarations or escape the std/ library.
+  name←file[0:λ(file)-3]
+  root←workspace+"/entry.en"
+  △ ¬ს(root,"use \""+name+"\"\nmain()post result==0{0}\n",384).ok{→ □}
+ }
+ △ λ(root)==0||λ(root)>4095{→ □}
+ request←Ψ(Ψ(Ψ(Ψ(Ψ(║(ß),"certificate"),root),"--keep-all"),"--target"),arch)
+ report←ც(compiler,request)
+ prefix←"source-to-machine equivalence: "
+ at←φ(report.data,prefix)
+ △ ¬report.ok||at<0||φ(report.data,"outside equivalence fragment")>=0{→ □}
+ lo←at+λ(prefix)
+ △ lo>=λ(report.data){→ □}
+ tail←report.data[lo:λ(report.data)]
+ slash←φ(tail,"/")
+ end←φ(tail," functions\n")
+ △ slash<=0||slash>=end||end>20||end>λ(tail){→ □}
+ proved←№(tail[0:slash],-1)
+ emitted←№(tail[slash+1:end],-1)
+ △ proved<=0||proved!=emitted{→ □}
+ ★("machine\t"+file+"\t"+arch+"\t"+tail[0:end]+"\t"+(portApplication(file)==file?"library":root))
+ ■
+}
+
+nativePorts(args []ß) § ●==0||●==1{
+ △ λ(args)<5||λ(args[3])==0||λ(args[3])>2000{→ 1}
+ arch←args[2]=="host"?◎():args[2]
+ △ ¬portTarget(arch){→ 1}
+ passed←0
+ ტ ი,file ε args[4:λ(args)] ¶ 0<=passed&&passed<=ი{
+  △ portNative(args[0],arch,args[3],file){passed←passed+1}
+  ▽ △ λ(file)<=4095{★("failed\t"+file)}
+ }
+ missing←λ(args)-4-passed
+ ★(ς(passed)+" native closures, "+ς(missing)+" failed")
+ missing==0?0:1
+}
+
+Ж portWrapper{
+ ✔ portName("std/actorpid.en")&&portName("std/py/mathgcd.en")
+ ✔ ¬portName("std/../user.en")&&¬portName("std/a\"b.en")&&¬portName(".en")
+ ✔ portApplication("std/web.en")=="examples/web.en"
+ ✔ portTarget("linux-amd64")&&¬portTarget("unsupported")
+}
+
+►() § ●==0||●==1{
+ names←ჟ()
+ △ λ(names)>=2&&names[1]=="--native"{→ nativePorts(names)}
+ △ λ(names)<2||λ(names[0])==0{★("usage: check-ports compiler files...");→ 1}
+ ok←0
+ ტ ი,f ε names[1:λ(names)] ¶ 0<=ok&&ok<=ი{
+  status←portCheck(names[0],f)
+  △ status==0{ok←ok+1}
+ }
+ missing←λ(names)-1-ok
+ ★(ς(ok)+" verified, "+ς(missing)+" failed")
+ missing==0?0:1
+}

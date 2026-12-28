@@ -1,0 +1,134 @@
+Ж tcRegionAllocationKinds{
+ ✔ regionScalar("i")&&regionScalar("b")&&regionScalar("f64")&&¬regionScalar("s")&&¬regionScalar("[]i")
+ ტ k ε ["array","repeat","slice"]{✔ regionAlloc(Node(k,"",0,║(ი)),"[2]i")}
+ ✔ regionAlloc(Node("binary","+",0,║(ი)),"s")
+ ✔¬regionAlloc(Node("binary","-",0,║(ი)),"s")&&¬regionAlloc(Node("binary","+",0,║(ი)),"i")
+ ✔¬regionAlloc(Node("call","vec",0,║(ი)),"[]i")
+ ✔¬regionAlloc(Node("call","unknown",0,║(ი)),"")&&¬regionAlloc(Node("call","len",0,║(ი)),"i")
+ ✔ regionAlloc(Node("call","read",0,║(ი)),"Outcome")
+ ✔ regionPause(Node("unary","await",0,║(ი)))&&¬regionPause(Node("unary","!",0,║(ი)))
+ t←bootParse("☆ id(x){x}")
+ c←bootCheck(t)
+ k←Lower(t,c,║(ი),║(ი),10000,0,"linux-arm64",0)
+ ✔¬regionWalk(t,c,-1,0,3).safe&&¬regionWalk(t,c,λt.nodes,0,3).safe
+ ✔¬regionWalk(t,c,0,-1,2).safe&&¬regionWalk(t,c,0,0,0).safe
+ ✔¬regionLoop(k,t.root,□)&&¬regionLoop(k,-1,□)&&¬regionLoop(k,λt.nodes,□)
+ a←regionEnter(IR(║(Instruction),""),96)
+ ✔λa.ops==2&&cbOp(a.ops[0],8,6,8,0,0)&&cbOp(a.ops[1],12,6,9,0,96)
+ β←regionRewind(a,96)
+ ✔λβ.ops==4&&cbOp(β.ops[2],8,6,9,0,96)&&cbOp(β.ops[3],12,6,8,0,0)
+}
+
+Ж tcRegionConditionalLoops{
+ bodies←[
+  "a←[1,2];ი←ი+1",
+  "ß←ςი;ი←ი+1",
+  "ი←ი+1",
+  "ß←Ψ║(ი)ი;ი←ი+1",
+  "p←[3;2];v←p[0];ი←ი+1",
+  "ი←ი+1;temp←source[0:1]",
+  "ი←ი+1;temp←source+source",
+  "outer←ςი;ი←ი+1",
+  "words[0]←ი;ი←ი+1",
+  "task←◇ id(ი);x←◆ task;ი←x+1"
+ ]
+ expected←[■,■,□,■,■,■,■,□,□,□]
+ ტ j,body ε bodies{
+  text←"☆ id(x){x}f(sourceß)†λsource>0§●==3{"+
+   "ი←0;outer←source;words←[0,0];ტი<3¶ი>=0&&ი<=3▼ 3-ი{"+body+"}ი}"
+  t←bootParse(text)
+  c←bootCheck(t)
+  ✔ c.ok
+  fn←checkGlobal(t,"f")
+  block←checkChild(t,t.nodes[fn],3)
+  loop←block.args[3]
+  ✔ t.nodes[loop].kind=="for"&&c.slots[loop]==4
+  env←Lower(t,c,║(ი),║(ი),irLabel(fn)+1,0,"linux-arm64",0)
+  ✔ regionLoop(env,loop,□)==expected[j]
+  ✔¬regionLoop(env,loop,■)
+  env.stateSize←32
+  ✔¬regionLoop(env,loop,□)
+ }
+}
+
+Ж tcRegionLowering{
+ sources←[
+  "f()§●==3{ი←0;ტი<3▼ 3-ი{row←[ი,0];ი←ი+1}ი}",
+  "f()§●==3{ი←0;ტλςი>0&&ი<3▼ 3-ი{ი←ი+1}ი}",
+  "f()§●==2{ი←0;ტ valueε [1,2]{temp←ςvalue;ი←ი+1}ი}",
+  "f()§ ●==2{ი←0;ტ j,value ε [1,2] ¶ j<=2{temp←ς(j+value);ი←ი+1}ი}"
+ ]
+ ტ j,source ε sources{
+  t←bootParse(source)
+  c←bootCheck(t)
+  ✔ c.ok
+  fn←checkGlobal(t,"f")
+  loop←checkChild(t,t.nodes[fn],3).args[1]
+  env←Lower(t,c,║(ი),║(ი),irLabel(fn)+1,0,"linux-amd64",0)
+  ✔ regionLoop(env,loop,□)
+  body←irStatement(env,loop,64,□,IR(║(Instruction),""),128)
+  ✔ body.error==""
+  slot←j<2?64:80
+  ✔Эk 0λbody.ops cbOp(body.ops[k],12,6,9,0,slot)
+  ✔Эk 0λbody.ops cbOp(body.ops[k],8,6,9,0,slot)
+  ✔Эk 0λbody.ops cbOp(body.ops[k],12,6,8,0,0)
+ }
+}
+
+Ж tcRegionIterationEscape{
+ ტ body ε ["ß←ςი","ß←source[0:1]","x←x+1"]{
+  t←bootParse("f(sourceß)†λsource>0§●>=0{ß←source;x←0;ტიε [1,2]{"+body+"}λß}")
+  c←bootCheck(t)
+  ✔ c.ok
+  fn←checkGlobal(t,"f")
+  loop←checkChild(t,t.nodes[fn],3).args[2]
+  env←Lower(t,c,║(ი),║(ი),irLabel(fn)+1,0,"linux-arm64",0)
+  ✔¬regionLoop(env,loop,□)
+ }
+ t←bootParse("f()§●==1{x←0;ტ aε [1]{ტ x<1▼ 1-x{scratch←ςa;x←x+1}}x}")
+ c←bootCheck(t)
+ ✔ c.ok
+ env←Lower(t,c,║(ი),║(ი),12345,0,"linux-arm64",0)
+ ტ id,n ε t.nodes{
+  △ n.kind=="for"||n.kind=="each"{✔ regionLoop(env,id,□)}
+ }
+}
+
+Ж tcCarriedStringRegions{
+ seed←IR(║(Instruction),"")
+ saved←regionKeep(seed,96,2)
+ ✔ saved.error==""&&λsaved.ops==4
+ ✔ cbOp(saved.ops[0],8,0,9,0,16)&&cbOp(saved.ops[1],8,6,9,0,96)
+ ✔ cbOp(saved.ops[2],37,0,0,0,60)&&cbOp(saved.ops[3],12,0,9,0,16)
+ ტ key ε ["join","str","byte","little","lower","trim","isolate","osCall","read","capture","host"]{
+  ✔ regionTemporaries(Node("call",key,0,║(ი)),"s")
+ }
+ ✔ regionTemporaries(Node("slice","",0,║(ი)),"s")
+ ტ j,loopSource ε ["ტი<3▼ 3-ი{outer←ςი;ი←ი+1}","ტ kε [1,2]{outer←ςk}",
+  "ტი<3▼ 3-ი{outer←ςი;other←ςი;ი←ი+1}","ტ kε [1,2]{outer←source}"]{
+  src←"f(sourceß)§●>=0{outer←source;other←source;ი←0;"+loopSource+"λouter}"
+  t←bootParse(src)
+  c←bootCheck(t)
+  ✔ c.ok
+  fn←checkGlobal(t,"f")
+  env←Lower(t,c,║(ი),║(ი),irLabel(fn)+1,0,"linux-amd64",0)
+  id←checkChild(t,t.nodes[fn],3).args[3]
+  ✔ regionCarry(env,id,□)==(j<2?1:-1)
+  ✔ regionCarry(env,id,■)== -1&&regionCarry(env,-1,□)== -1
+  ✔ regionCarry(env,λt.nodes,□)== -1&&regionCarry(env,fn,□)== -1
+  env.stateSize←16
+  ✔ regionCarry(env,id,□)== -1
+  env.stateSize←0
+  body←irStatement(env,id,64,□,seed,128)
+  ✔ body.error==""
+  ✔Эk 0λbody.ops cbOp(body.ops[k],37,0,0,0,60)==(j<2)
+  ✔ regionStrings(t,c,id,4,0).slot== -2&&regionStrings(t,c,id,-1,8).slot== -2
+  ✔ regionStrings(t,c,-1,4,8).slot== -2&&regionStrings(t,c,λt.nodes,4,8).slot== -2
+  △ j==0{
+   ტ invalid ε [0,100001]{
+    env.checked.slots←Δc.slots id invalid
+    ✔ regionCarry(env,id,□)== -1
+   }
+  }
+ }
+}

@@ -1,0 +1,155 @@
+Ђ "certisocopy.en"
+Ђ "certisoevent.en"
+Ђ "certmark.en"
+
+// The entry and exit markers carry no executable bytes. Recover the mark
+// from the actual store, then independently check the frame extent.
+CXBounds{ok β,entry,ready,closing,stop,area,id,typ ß}
+☆ cxNone()CXBounds{CXBounds(□,0,0,0,0,0,-1,"")}
+☆ cxRange(ß CXBounds,width)β{
+ ß.ok&&ß.id>=0&&ß.id<=2147483647&&ß.typ!=""&&0<=ß.entry&&ß.entry<ß.ready&&
+ ß.ready<ß.closing&&ß.closing<ß.stop&&ß.stop<=2147483647&&
+ 0<=ß.area&&ß.area<=65536&&ß.area%8==0&&ß.area+cxMeta(ß.typ)<=width
+}
+
+cxBounds(t Syntax,ops []Instruction,labels []AsmSymbol,index []ი,z CertState,pc,ц,upper)CXBounds
+ § ¬●.ok||cxRange(●,(λ(z.words)-32)×8)&&lower<=●.entry&&●.stop<upper&&
+  (pc==●.entry||pc==●.closing)
+{
+ △ pc<0||pc>=λ(ops)||¬cxMarker(ops[pc].imm,λ(t.nodes))||λ(z.words)<32||λ(z.words)>8224{→ cxNone()}
+ id←cxMarkerID(ops[pc].imm)
+ name←cxBase(id)
+ tag←checkData(z.annotations,id)
+ call←checkNode(t,id)
+ △ ¬cxScopeNode(call)||tag==""||tag!=checkData(z.annotations,checkArg(call,0)){→ cxNone()}
+ start←certPosition(labels,index,name+4)
+ ready←certPosition(labels,index,name+5)
+ closing←certPosition(labels,index,name+6)
+ stop←certPosition(labels,index,name+7)
+ △ ¬cxSame(ops,start,cxLabel(name+4))||¬cxSame(ops,ready,cxLabel(name+5))||
+  ¬cxSame(ops,closing,cxLabel(name+6))||¬cxSame(ops,stop,cxLabel(name+7)){→ cxNone()}
+ slot←cxRead(ops,start+(checkCore(tag)?2:4)).imm
+ β←CXBounds(■,start,ready,closing,stop,slot,id,tag)
+ △ ¬cxRange(β,(λ(z.words)-32)×8)||start<lower||stop>=upper||pc!=start&&pc!=closing{→ cxNone()}
+ β
+}
+
+cxBefore(ops []Instruction,β CXBounds)β
+ § ¬●||β.ready-β.entry==3||β.ready-β.entry==17
+{
+ k←β.entry+1
+ △ checkCore(β.typ){
+  → β.ready-β.entry==3&&cxSame(ops,k,cxLoad(6,8,0))&&cxSame(ops,k+1,cxStore(6,9,β.area))
+ }
+ △ β.ready-β.entry!=17{→ □}
+ ტ j,x ε [cxNumber(0,0),cxCall(59),cxLoad(6,8,120),cxStore(6,9,β.area),
+  cxLoad(6,8,8),cxStore(6,9,β.area+8),cxMath(17,1,6,0),cxNumber(7,32768),cxMath(33,2,1,7),
+  cxNumber(7,1),cxMath(23,2,2,7),cxMath(18,1,1,2),cxMath(17,2,6,1),cxStore(2,9,β.area+56),
+  cxMath(16,0,0,1),cxStore(0,8,0)]{
+  △ ¬cxSame(ops,k+j,x){→ □}
+ }
+ ■
+}
+
+cxAfter(t Syntax,ops []Instruction,β CXBounds,width)β
+ § ¬●||β.stop>β.closing
+{
+ △ ¬cxRange(β,width)||β.stop>=λ(ops){→ □}
+ n←cxBase(β.id)
+ k←β.closing+1
+ △ checkCore(β.typ){
+  restore←β.typ=="s"?cxCall(60):cxStore(6,8,0)
+  → β.stop==k+2&&cxSame(ops,k,cxLoad(6,9,β.area))&&cxSame(ops,k+1,restore)
+ }
+ // A bounded compiler can omit a large copy plan. An empty suffix has
+ // literally no effect, and no untrusted result is assumed for it.
+ △ β.stop==k{→ ■}
+ ტ j,x ε [cxStore(0,9,β.area+40),cxMath(5,0,9,0),cxNumber(7,β.area),cxMath(16,0,0,7),
+  cxCall(94),cxEdge(35,0,n+1),cxLoad(0,9,β.area+40)]{
+  △ ¬cxSame(ops,k+j,x){→ □}
+ }
+ first←k+7
+ p←CXCode(ops,n,β.area,width,first)
+ next←cxValue(t,p,first,β.area+64,β.typ,64)
+ △ next<first||next-first>8192||next+12!=β.stop{→ □}
+ ტ j,x ε [cxEdge(34,0,n+2),cxLabel(n),cxNumber(0,0),cxLabel(n+2),
+  cxMath(5,1,9,0),cxNumber(7,β.area),cxMath(16,1,1,7),cxCall(95),cxEdge(34,0,n+3),
+  cxLabel(n+1),cxLoad(0,9,β.area+40),cxLabel(n+3)]{
+  △ ¬cxSame(ops,next+j,x){→ □}
+ }
+ ■
+}
+
+☆ cxZone(β CXBounds,k){
+ k<β.entry||k>β.stop?0:k<=β.ready?1:k<β.closing?2:3
+}
+☆ cxPointer(x Instruction)β{x.op==5&&x.β==9&&(x.a==0||x.a==1)}
+☆ cxSpill(x Instruction)β{8<=x.op&&x.op<=15&&x.β==9}
+
+// Only the operand can address normal expression scratch. No branch can
+// enter after the save or leave before the cleanup. The copy loop labels
+// must remain private to this exact insertion. The only permitted escape
+// is the unconditional program trap, which never returns.
+cxClosed(ops []Instruction,labels []AsmSymbol,index []ი,β CXBounds,start,stop)β
+ § ¬●||0<=start&&start<=β.entry&&β.stop<stop&&stop<=λ(ops)
+{
+ △ start<0||start>=stop||start>β.entry||β.stop>=stop||stop>λ(ops){→ □}
+ k←start
+ ტ k<stop ¶ start<=k&&k<=stop ▼ stop-k{
+  x←ops[k]
+  here←cxZone(β,k)
+  △ cmTransfer(x.op)&&x.imm!=3{
+   next←certPosition(labels,index,x.imm)
+   △ next<0||here!=cxZone(β,next){→ □}
+  }
+  △ here==2{
+   △ cxSpill(x)&&x.imm<β.area+64&&(x.op>=12||x.imm>=β.area){→ □}
+   // All recognized argument blocks and nested metadata are above this
+   // protected interval. Ordinary value reads from older locals are safe.
+   △ cxPointer(x){
+    offset←cxRead(ops,k+1)
+    △ offset.op!=4||offset.a!=7||offset.imm<β.area+64{→ □}
+   }
+  }
+  k←k+1
+ }
+ ■
+}
+
+// The operand can leave references in old scratch. Clear all volatile
+// locations and every expression temporary from the mark upward. Only
+// the immutable result in R0 and earlier stack slots remain available.
+cxAdvance(z CertState,β CXBounds,finish β)CertState
+ § certExprState(●)
+ § ●.error!=""||λ(●.words)==λ(z.words)
+{
+ △ ¬cxRange(β,(λ(z.words)-32)×8)||λ(z.words)<32{→ certFault(z,"invalid isolation boundary")}
+ operand←z
+ operand.value←z.words[0]
+ out←cxRecord(operand,β.id,β.area/8,β.typ,finish)
+ △ out.error!=""{→ out}
+ kept←║(ß)
+ cut←32+β.area/8
+ ტ j,word ε z.words ¶ λ(kept)==j{
+  live←32<=j&&j<cut||finish&&j==0
+  kept←Ψ(kept,live?word:"")
+ }
+ out.words←kept
+ △ out.path==""||out.value==""{→ certFault(out,"incomplete isolation event")}
+ out
+}
+
+cxRun(t Syntax,z CertState,ops []Instruction,labels []AsmSymbol,index []ი,pc,start,stop)CertPackStep
+ § cgStep(●,pc,stop)
+{
+ β←cxBounds(t,ops,labels,index,z,pc,start,stop)
+ △ ¬β.ok{→ cgFail(z,"invalid isolation frame")}
+ done←pc==β.closing
+ △ done{
+  △ ¬cxAfter(t,ops,β,(λ(z.words)-32)×8){→ cgFail(z,"invalid isolation recovery")}
+ }▽ △ ¬cxBefore(ops,β)||¬cxClosed(ops,labels,index,β,start,stop){→ cgFail(z,"invalid isolation checkpoint")}
+ after←(done?β.stop:β.ready)+1
+ △ after<=pc||after>stop{→ cgFail(z,"invalid isolation extent")}
+ △ z.path=="false"{→ CertPackStep(certWith(z,certBV(0)),after)}
+ CertPackStep(cxAdvance(z,β,done),after)
+}

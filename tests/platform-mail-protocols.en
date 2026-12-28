@@ -1,0 +1,241 @@
+Ђ "std/platform/mailsession"
+
+// Exercise the command and parser contracts explicitly in addition to the
+// transcript examples imported from the protocol modules.
+Ж replyShapes{
+ ✔ validOutcome(success("x"))&&validOutcome(failure(""))&&validOutcome(failure("missing"))
+ ✔¬validOutcome(Θ(■,"","broken"))&&¬validOutcome(Θ(□,"data","error"))
+ ✔ valueOr(success("x"),"default")=="x"&&valueOr(failure("x"),"default")=="default"
+ large←"x"
+ ტ j ε ↑13{large←large+large}
+ ✔¬validOutcome(Θ(□,"",large))
+ need←mailNeedReply()
+ ✔ mailReplyShape(need,0)&&mailReplyShape(mailBadReply("bad"),0)&&mailReplyShape(mailBadReply(""),0)
+ ✔ mailBadReply(large).error=="invalid mail protocol reply"
+ ok←smtpReply("250 ok\r\n",□)
+ ✔ mailReplyShape(ok,8)&&¬mailReplyShape(ok,7)
+ bad←ok
+ bad.lines←Я["";257]
+ ✔¬mailReplyShape(bad,8)
+ bad←ok
+ bad.features←Я[MailFeature("x","");257]
+ ✔¬mailReplyShape(bad,8)
+ bad←ok
+ bad.literals←Я["";65]
+ ✔¬mailReplyShape(bad,8)
+ bad←ok
+ bad.error←"contradiction"
+ ✔¬mailReplyShape(bad,8)
+ bad←ok
+ bad.used←0
+ ✔¬mailReplyShape(bad,8)
+ bad←ok
+ bad.code←""
+ ✔¬mailReplyShape(bad,8)
+ bad.code←large
+ ✔¬mailReplyShape(bad,8)
+ bad←need
+ bad.used←1
+ ✔¬mailReplyShape(bad,8)
+ bad←need
+ bad.positive←■
+ ✔¬mailReplyShape(bad,8)
+ bad←need
+ bad.closing←■
+ ✔¬mailReplyShape(bad,8)
+ bad←need
+ bad.code←"ok"
+ ✔¬mailReplyShape(bad,8)
+ bad←mailBadReply("bad")
+ bad.done←■
+ ✔¬mailReplyShape(bad,8)
+ bad.done←□
+ bad.positive←■
+ ✔¬mailReplyShape(bad,8)
+ bad.positive←□
+ bad.used←1
+ ✔¬mailReplyShape(bad,8)
+ bad.used←0
+ bad.error←""
+ ✔¬mailReplyShape(bad,8)
+}
+
+Ж protocolMalformedLines{
+ ტ raw ε ["bad\rz","\n","\x00","\x7f","z\x01"]{✔¬mailReadLine(raw,0,510).ok}
+ ✔ mailReadLine("\t\r\n",0,1).done
+ ✔¬mailCapability(║(MailFeature),"none").ok
+ ✔ mailFeature("a-b.c_d+e\tparam",□).parameters=="param"
+ ✔ mailFeature("a=b",□).name==""&&mailFeature("1",■).name=="1"
+ ✔ mailFeature("a?b",■).name==""&&mailFeature("",□).name==""
+ ✔ mailFeature("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz01234567890123",□).name==""
+ ტ raw ε ["1\r\n","100 Invalid\r\n","600 Invalid\r\n","2:0 Invalid\r\n","2/0 Invalid\r\n","20x Invalid\r\n",
+  "250 bad\n","250 what\rx","250-foo\r\n250 .oops\r\n"]{✔¬smtpReply(raw,■).ok}
+ ✔ smtpReply("250\r\n",□).positive&&smtpReply("250-\r\n250 ok\r\n",□).done
+ ტ raw ε ["+OKX\r\n","-ER\r\n","-ERRX\r\n","okay\r\n","bad\n","+OK\r\nbad\n"]{
+  ✔¬popReply(raw,■).ok
+ }
+ ✔¬popReply("+O",□).done&&¬popReply("+OK\r\nhi",■).done
+ ✔¬popReply("-ERR\r\n",□).positive&&popReply("+OK\r\n\r\n.\r\n",■).positive
+ ✔¬popCapabilities("+OK hi\r\n..bad\r\n.\r\n").ok
+}
+
+Ж imapReaderCases{
+ line←"* LIST (\\Noselect) \"/\" {3+}\r\nabc\r\n"
+ response←imapFrame(line,0)
+ ✔ imapFrameOK(response,0,λline)&&response.done&&response.literals[0]=="abc"
+ ✔ imapFrameOK(imapNeed(5),5,5)&&imapFrameOK(imapBad(5,"bad"),5,5)
+ ✔¬imapFrameOK(imapBad(5,""),5,5)
+ ✔ imapMayContainLiteral("lsub")&&imapMayContainLiteral("status")&&imapMayContainLiteral("namespace")
+ ✔ imapMayContainLiteral("id")&&imapMayContainLiteral("metadata")&&¬imapMayContainLiteral("exists")
+ ტ bad ε ["\n","tag\r\n","T* OK hi\r\n","* 2\r\n","* 2 \r\n","T maybe\r\n","* \r\n",
+             "* LIST hello {9999999}\r\n","* ID {2}\r\nxx\n"]{
+  ✔¬imapFrame(bad,0).ok
+ }
+ ✔ imapFrame("+ hello\r\n",0).done
+ ✔¬imapFrame("* FETCH {9}\r\nshort",0).done&&¬imapFrame("* LIST {2}\r\nxy",0).done
+ ✔ imapLiteralLength("x {0}")==0&&imapLiteralLength("x {0+}")==0
+ ✔ imapLiteralLength("x {+}")== -2&&imapLiteralLength("x }ab}")== -2
+ ✔ imapLiteralLength("123}")== -2&&imapLiteralLength("ordinary text")== -1
+ ✔ imapTag("T_a.b-2")&&¬imapTag("")&&¬imapTag("x y")
+ ✔¬imapReply("T1 OK fine\r\n","T1 x",□).ok
+ ✔¬imapReply("T1 OK fine\r\n","",□).ok&&¬imapReply("* PREAMBLE\r\n","",□).ok
+ ✔ imapReply("* PREAUTH ok\r\n","",□).positive&&imapReply("* BYE\r\n","",□).closing
+ ✔ imapReply("* BYE\r\n","T1",□).closing
+ ✔¬imapReply("x\r\n","T1",□).ok&&¬imapReply("* CAPABILITY !bad\r\nT1 OK\r\n","T1",□).ok
+ ✔¬imapReply("* 3 EXISTS\r\n","T1",□).done
+ ✔ imapReply("T1 BAD\r\n","T1",□).done&&¬imapReply("T1 BAD\r\n","T1",□).positive
+ ✔ imapFeatureText("X","ok")==""&&imapFeatureText("X OK","ok")==""
+ ✔ imapFeatureText("* OK [CAPABILITY not-closed","ok")==""
+ extras←imapAddFeatures(║(MailFeature)," \tA\tB C")
+ ✔ extras.ok&&λextras.values==3
+}
+
+Ж sessionBoundaries{
+ ტ name ε ["smtp","imap","pop3","bogus"]{✔ mailSessionShape(mailSession(name))}
+ ✔ mailSessionShape(mailSessionError(""))&&mailWireBytes("imap","other",0)==""
+ ✔ mailWireBytes("smtp","hello",0)=="HELO enoch.test\r\n"
+ ✔ mailWireBytes("smtp","noop",0)=="NOOP\r\n"&&mailWireBytes("smtp","quit",0)=="QUIT\r\n"
+ ✔ mailWireBytes("imap","noop",7)=="T7 NOOP\r\n"&&mailWireBytes("pop3","quit",0)=="QUIT\r\n"
+ ready←mailFeed(mailSession("smtp"),"220 ok\r\n",□)
+ ✔ mailSessionShape(ready)&&¬mailFeed(ready,"",□).ok
+ ✔¬mailRequest(mailSessionError("error"),"caps").ok
+ ✔¬mailFeed(mailSessionError("error"),"",■).ok
+ ✔¬mailFeed(mailSession("smtp"),"250 wrong\r\n",□).ok
+ ✔¬mailFeed(mailSession("smtp"),"bad data\r\n",□).ok
+ ✔ mailFeed(mailSession("smtp"),"220 ok\r\n",■).phase=="closed"
+ hello←mailRequest(ready,"hello")
+ ✔ hello.ok&&mailFeed(hello.session,"250 hi\r\n",□).phase=="ready"
+ closed←mailFeed(mailRequest(ready,"quit").session,"221 bye\r\n",□)
+ ✔ mailSessionShape(closed)
+ pop←mailFeed(mailSession("pop3"),"+OK hi\r\n",□)
+ features←mailFeed(mailRequest(pop,"caps").session,"+OK\r\nTOP\r\n.\r\n",□)
+ ✔ mailHasCapability(features.features,"TOP")
+ goodbye←mailFeed(mailRequest(features,"quit").session,"+OK closing\r\n",□)
+ ✔ goodbye.phase=="closed"&&goodbye.last.positive
+ ✔¬mailParseReply(mailSessionError("invalid"),"").ok
+ full←ready
+ full.serial←4096
+ ✔¬mailRequest(full,"caps").ok
+}
+
+Ж imapStateShapes{
+ x←imapFrame("* OK hi\r\n",0)
+ ✔ imapFrameOK(x,0,9)&&¬imapFrameOK(x,0,8)&&¬imapFrameOK(x,9,9)
+ y←x
+ y.error←"error"
+ ✔¬imapFrameOK(y,0,9)
+ y←x
+ y.ok←□
+ ✔¬imapFrameOK(y,0,9)
+ y←x
+ y.tag←""
+ ✔¬imapFrameOK(y,0,9)
+ y.tag←ჯЯ["T";65]""
+ ✔¬imapFrameOK(y,0,9)
+ y←x
+ y.status←""
+ ✔¬imapFrameOK(y,0,9)
+ y.status←ჯЯ["T";65]""
+ ✔¬imapFrameOK(y,0,9)
+ y←x
+ y.literals←Я["";17]
+ ✔¬imapFrameOK(y,0,9)
+ y←imapNeed(0)
+ y.next←1
+ ✔¬imapFrameOK(y,0,1)
+ y←imapNeed(0)
+ y.segments←Ψ║(ß)"x"
+ ✔¬imapFrameOK(y,0,1)
+ y←imapNeed(0)
+ y.literals←Ψ║(ß)"x"
+ ✔¬imapFrameOK(y,0,1)
+ ✔¬imapLiteralBound(-1)&&imapLiteralBound(0)&&imapLiteralBound(1048576)
+ ✔¬imapFrame("* OK",0).done
+}
+
+Ж protocolLimits{
+ large←"xy"
+ ტ j ε ↑20{large←large+large}
+ ✔¬smtpReply(large,□).ok&&¬popReply(large,■).ok
+ ✔¬imapFrame(large,0).ok&&¬imapReply(large,"A",□).ok
+ ✔¬mailFeed(mailSession("smtp"),large,□).ok
+ many←ჯЯ["250-next\r\n";256]""+"250 ok\r\n"
+ ✔¬smtpReply(many,□).ok
+ lines←ჯЯ["x\r\n";256]""
+ ✔¬popReply("+OK\r\n"+lines+".\r\n",■).ok
+ features←ჯЯ["cap ";257]""
+ ✔¬imapAddFeatures(║(MailFeature),features).ok
+ list←ჯЯ["* 1 EXISTS\r\n";256]""
+ ✔¬imapReply(list+"A OK done\r\n","A",□).ok
+ literal←"* 1 FETCH ({0}\r\n"
+ marker←" {0}\r\n"
+ grouped←literal+ჯЯ[marker;15]""+")\r\n"
+ ✔λimapFrame(grouped,0).literals==16
+ ✔¬imapFrame(literal+ჯЯ[marker;16]""+")\r\n",0).ok
+ ✔¬imapReply(ჯЯ[grouped;5]""+"A OK done\r\n","A",□).ok
+}
+
+Ж mailSessionShapeErrors{
+ ✔¬mailCanRequest("other","caps")&&¬mailCanRequest("pop3","noop")
+ ß←mailSessionError("bad")
+ ß.phase←"ready"
+ ✔¬mailSessionShape(ß)
+ ß.phase←"failed"
+ ß.error←""
+ ✔¬mailSessionShape(ß)
+ ß.error←ჯЯ["a";4097]""
+ ✔¬mailSessionShape(ß)
+ ✔ mailSessionError(ß.error).phase=="failed"
+ good←mailSession("imap")
+ broken←good
+ broken.error←"bad"
+ ✔¬mailSessionShape(broken)
+ broken←good
+ broken.protocol←"bad"
+ ✔¬mailSessionShape(broken)
+ broken←good
+ broken.serial← -1
+ ✔¬mailSessionShape(broken)
+ broken.serial←4097
+ ✔¬mailSessionShape(broken)
+ broken←good
+ broken.features←Я[MailFeature("x","");257]
+ ✔¬mailSessionShape(broken)
+ broken←good
+ badReply←mailNeedReply()
+ badReply.done←■
+ broken.last←badReply
+ ✔¬mailSessionShape(broken)
+ broken←good
+ broken.pending←"undefined"
+ ✔¬mailSessionShape(broken)
+ broken.phase←"invalid"
+ ✔¬mailSessionShape(broken)
+ broken.phase←"ready"
+ ✔¬mailSessionShape(broken)
+ broken←good
+ tooLong←"xy"
+ ტ j ε ↑20{tooLong←tooLong+tooLong}
+ broken.buffer←tooLong
+ ✔¬mailSessionShape(broken)
+}

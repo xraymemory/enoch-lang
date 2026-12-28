@@ -1,0 +1,139 @@
+// The following programs are inputs to the pure checker and reducer.
+// Their failures must be reported by that evaluator. None is executed
+// natively or accepted as a successfully verified program.
+Ж tcReductionUndefinedValues{
+ bodies←[
+  "f(x)† 1/x>0§●==x{x}Ж t{f(0)}",
+  "f(x)§●==1/x{x}Ж t{f(0)}",
+  "f(x)§●==x▼ 1/x{△ x==0{→ 0} f(x-1)}Ж t{f(0)}",
+  "f(x)§●==0▼ x{△ x==0{→ 0} 4/f(x-1)}Ж t{f(1)}",
+  "Ξ g()§●==1{↓ 1/0}Ж t{ტ vε g(){✔■}}",
+  "Ξ g(x)§●==x{↓ x}Ж t{ტ vε g(1/0){✔■}}",
+  "Ж t{x←1/0}",
+  "Ж t{a←[1,2];a[1/0]←7}",
+  "Box{x}Ж t{v←Box(1);v.x←1/0}",
+  "Ж t{ტ cε [1/0,2]{✔■}}",
+  "Ж t{ტ 1/0>0▼ 1{✔■}}",
+  "Ж t{ტ■▼ 1/0{✔■}}",
+  "Ж t{ი←1;ტი>0▼ 1/ი{ი←0}}",
+  "Ж t{✔ ∀(k,1/0,1,■)}",
+  "Ж t{✔ Э(k,0,1/0,■)}",
+  "☆ bad(x){1/x}Ж t{x←☴bad [0,1]}",
+  "☆ inc(x){x+1}Ж t{x←☴inc [1/0,1]}",
+  "☆ add(x,y){x+y}Ж t{x←Ωadd 0 [1,1/0]}"
+ ]
+ ტ src ε bodies{
+  t←bootParse(src)
+  c←bootCheck(t)
+  ✔ c.ok
+  refused←bootTests(t,c)
+  ✔ ¬refused.ok&&φ(refused.error,"division by zero")>=0
+ }
+}
+
+Ж tcReductionFailedClaims{
+ programs←[
+  "Ξ g()§●==0{↓ 1}Ж t{ტ vε g(){✔■}}",
+  "Ξ g()§●==1{↓ 1}Ж t{ტ vε g(){✔□}}",
+  "Ξ g()§●==1{↓ 1}Ж t{ტ vε g()¶□{✔■}}",
+  "Ξ g()§●==1{↓ 1}Ж t{ი←0;ტ vε g()¶ი==0{ი←v}}",
+  "Ж t{ტ□¶□▼ 1{✔■}}",
+  "Ж t{ტ■▼ -1{✔□}}",
+  "Ж t{ტ■▼ 1{✔□}}",
+  "Ж t{a←[1,2];a[2]←7}",
+  "f(n)§●==0▼ n{△ n<=0{→ 0} f(n-1)}Ж t{f(-1)}",
+  "f(n)§●==0▼ n{△ n<=0{→ 0} f(n)}Ж t{f(1)}"
+ ]
+ reasons←["postcondition failed","assertion failed","loop invariant failed","loop invariant failed",
+  "loop invariant failed","negative loop measure","assertion failed","update out of bounds",
+  "negative termination measure","recursion did not decrease"]
+ ტ j,src ε programs{
+  t←bootParse(src)
+  c←bootCheck(t)
+  ✔ c.ok
+  refused←bootTests(t,c)
+  ✔ ¬refused.ok&&φ(refused.error,reasons[j])>=0
+ }
+}
+
+Ж tcReductionResumes{
+ src←"f(n)β§●▼ n{△ n==0{→■} f(n-1)&&■}"+
+  "first(){ტ■▼ 1{→ 4}0}"
+ valid←"f(n)β§●▼ n{△ n==0{→■} f(n-1)&&■}"+
+  "first()§●==4{ტ■▼ 1{→ 4}0}"+
+  "Ж t{✔ f(3)&&first()==4;✔ ¬∀(k,0,3,k<0);✔ Э(k,0,3,k>=0)}"
+ ✔ ¬bootCheck(bootParse(src)).ok
+ t←bootParse(valid)
+ c←bootCheck(t)
+ ✔ c.ok&&bootTests(t,c).ok
+ ctx←ReduceContext(t,c,-1,-1,reduceEmpty())
+ node←checkGlobal(t,"first")
+ ✔ φ(reduceEval(ReduceContext(t,c,node,-1,reduceEmpty()),reduceInitial(2000),node,□,64).error,
+  "recursion did not decrease")>=0
+}
+
+Ж tcReductionEffectBoundary{
+ ტ input ε ["გ1","რ\"x\"","★0","ћ(\"unknown\",1)"]{
+  expr←evalUnit(input)
+  ✔ expr.tree.ok
+  ctx←ReduceContext(expr.tree,checkRejected("untrusted"),-1,-1,reduceEmpty())
+  refused←reduceEval(ctx,reduceInitial(10000),expr.id,□,32)
+  ✔ φ(refused.error,"external test primitive")>=0
+ }
+ expression←evalUnit("გ1")
+ ctx←ReduceContext(expression.tree,checkRejected("untrusted"),-1,-1,reduceEmpty())
+ st←reduceInitial(10000)
+ st.world←simulated(Ψ(║(ß),"sample"),║(WorldCall))
+ out←reduceEval(ctx,st,expression.id,□,32)
+ ✔ out.error==""&&out.value.data=="sample"
+}
+
+Ж tcReductionDefensiveInputs{
+ expressions←["unknown","1?2:3","◇ 1","◆ 1","☴(1,[1])","☴²42","♀(²,[1])"]
+ expected←["unbound test variable","expected a boolean guard","invalid task operand","invalid task operand",
+  "invalid sequence callback","invalid sequence input","invalid sequence callback"]
+ ტ ი,text ε expressions{
+  term←evalUnit(text)
+  ✔ term.tree.ok
+  ctx←ReduceContext(term.tree,checkRejected("invalid"),-1,-1,reduceEmpty())
+  out←reduceEval(ctx,reduceInitial(10000),term.id,□,32)
+  ✔ φ(out.error,expected[ი])>=0
+ }
+ ტ text ε ["1.5","☴²\"abc\""]{
+  term←evalUnit(text)
+  ctx←ReduceContext(term.tree,checkRejected("invalid"),-1,-1,reduceEmpty())
+  ✔ φ(reduceEval(ctx,reduceInitial(70),term.id,□,32).error,"fuel")>=0
+ }
+ invalid←evalUnit("1+2")
+ ctx←ReduceContext(invalid.tree,checkRejected("invalid"),-1,-1,reduceEmpty())
+ steps←ReduceStep(invalid.id,Ψ(Ψ(║(ReduceValue),reduceInt(1)),reduceInt(2)))
+ before←reduceContinue(reduceInitial(1024),steps)
+ ✔ φ(reduceEval(ctx,before,invalid.id,□,32).error,"invalid continuation operands")>=0
+}
+
+Ж tcReductionEntryChecks{
+ t←bootParse("☆ inc(x){x+1} f(x)§●==x{x}Ξ g()§●==1{↓ 1;→}")
+ c←bootCheck(t)
+ ✔ c.ok
+ ctx←ReduceContext(t,c,-1,-1,reduceEmpty())
+ st←reduceInitial(10000)
+ fn←checkGlobal(t,"f")
+ inc←checkGlobal(t,"inc")
+ genID←checkGlobal(t,"g")
+ ტ id ε [fn,inc]{
+  ✔ φ(reduceEval(ctx,st,id,□,128).error,"invalid call frame")>=0
+ }
+ ✔ φ(reduceEval(ctx,st,genID,□,128).error,"generator without a consumer")>=0
+ owner←ReduceContext(t,c,genID,-1,reduceEmpty())
+ ტ id,node ε t.nodes{
+  △ node.kind=="yield"{
+   ✔ φ(reduceEval(ctx,st,id,□,128).error,"yield outside")>=0
+   ✔ φ(reduceEval(owner,st,id,□,128).error,"missing generator consumer")>=0
+   waiting←reduceSuspend(st,ctx,-1,║(ReduceValue),0)
+   ✔ φ(reduceEval(owner,waiting,id,□,128).error,"invalid local write")>=0
+  }
+  △ node.kind=="return"&&λ(node.args)==0{
+   ✔ φ(reduceEval(ctx,st,id,□,128).error,"missing return value")>=0
+  }
+ }
+}

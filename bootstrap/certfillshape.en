@@ -1,0 +1,38 @@
+Ђ "checkbase.en"
+
+// Numeric names select ordinary pure Enoch declarations. The source
+// checker and the validator resolve these names independently.
+☆ cfillKernel(name ß)ß{
+ name=="math.abs"?"rkAbs":name=="math.signBit"?"rkSignBit":
+ name=="math.copySign"?"rkCopySign":name=="math.maxReal"?"rkMaxReal":
+ name=="math.atan2"?"rkAtan2":name=="math.hypot"?"rkHypot":
+ name=="math.cos"?"rkCos":name=="math.sin"?"rkSin":name=="math.sqrt"?"rkSqrt":
+ name=="math.log"?"rkLog":name=="math.log10"?"rkLog10":name=="math.exp"?"rkExp":
+ name=="math.cosh"?"rkCosh":name=="math.sinh"?"rkSinh":""
+}
+☆ cfillHost(n Node,typ ß)β{n.kind=="call"&&n.text=="host"&&(typ=="f64"||typ=="b")}
+
+cfillTarget(t Syntax,n Node)
+ §●== -1||0<=●&&●<λt.nodes
+{
+ code←checkChild(t,n,0)
+ key←cfillKernel(code.text)
+ △ code.kind!="s"||key==""{→ -1}
+ ref←checkGlobal(t,key)
+ f←checkNode(t,ref)
+ params←checkParams(t,f)
+ △ f.kind!="fn"||checkReturn(t,f)!=(key=="rkSignBit"?"b":"f64")||λparams.args+1!=λn.args{→ -1}
+ ტ j,field ε params.args{△ checkParameterType(t,params,j)!="f64"{→ -1}}
+ ref
+}
+
+☆ cfillEvent(id){-100000000000-id}
+☆ cfillTag(op)β{ -102147483647<=op&&op<= -100000000000}
+☆ cfillSite(op){-100000000000-op}
+☆ cfillNode(n Node)β{n.kind=="repeat"&&λn.args==2}
+
+Ж cfillMathNames{
+ ✔ cfillKernel("math.sqrt")=="rkSqrt"&&cfillKernel("sqrt")==""
+ ✔ cfillKernel("math.atan2")=="rkAtan2"&&cfillKernel("math.signBit")=="rkSignBit"
+ ✔ cfillTag(cfillEvent(0))&&cfillTag(cfillEvent(2147483647))&&¬cfillTag(-60000000040)
+}

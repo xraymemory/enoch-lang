@@ -1,0 +1,45 @@
+// The source copy is private to this test. A real compiler must reflect a
+// change to the driver's output, and must also refuse a false compiler law.
+☆ variantName()ß{"enochc source variant (Enoch)"}
+☆ variantOld()ß{"enochc 0.6.0 (Enoch)"}
+
+variantSource(src ß)ß
+ § λ(●)==0||λ(●)==λ(src)-λ(variantOld())+λ(variantName())
+{
+ ი←φ(src,variantOld())
+ △ ი<0||ი+λ(variantOld())>λ(src)||λ(src)>33554432{→ ""}
+ src[0:ი]+variantName()+src[ი+λ(variantOld()):λ(src)]
+}
+
+variantFail(message ß) § ●==1{★(message);1}
+
+►() § ●==0||●==1{
+ cc←გ(1)
+ file←"build/proof-check/compiler/main.en"
+ variant←"build/proof-check/variant"
+ src←რ(file)
+ △ ¬src.ok{→ variantFail("expected a private compiler source copy")}
+ changed←variantSource(src.data)
+ △ λ(changed)==0||λ(changed)>33555456{→ variantFail("no driver version in compiler source")}
+ △ ¬ს(file,changed,384).ok{→ variantFail("cannot write changed driver")}
+ build←Ψ(Ψ(Ψ(Ψ(║(ß),"build"),file),"-o"),variant)
+ △ ¬ც(cc,build).ok{→ variantFail("failed to build changed compiler")}
+ version←ც(variant,Ψ(║(ß),"--version"))
+ △ ¬version.ok||version.data!=variantName()+"\n"{→ variantFail("new image ignored the source change")}
+ sample←ც(variant,Ψ(Ψ(║(ß),"-e"),"§●==0;♪55;★※☴²↑6"))
+ △ ¬sample.ok||sample.data!="55\n"{→ variantFail("compiler variant did not run the verified spell")}
+ proof←Ψ(Ψ(Ψ(Ψ(║(ß),"smt"),file),"-o"),"build/proof-check/changed.smt2")
+ // The next change is well typed and has an SMT encoding but cannot pass.
+ broken←changed+"\ncompilerInvariant()§●==0{1}\n"
+ △ ¬ს(file,broken,384).ok||¬ც(variant,proof).ok{→ variantFail("expected a valid proof request for the false contract")}
+ before←რ(variant)
+ △ ¬before.ok||ც(variant,build).ok{→ variantFail("a false compiler postcondition was accepted")}
+ after←რ(variant)
+ △ ¬after.ok||after.data!=before.data{→ variantFail("rejected build changed an existing compiler")}
+ ★("ok changed compiler ran 55; false compiler contract refused without replacing the image")
+}
+
+Ж variantReplacement{
+ ✔ variantSource("unrelated")==""
+ ✔ variantSource("left "+variantOld()+" right")=="left "+variantName()+" right"
+}

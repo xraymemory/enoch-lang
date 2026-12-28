@@ -1,0 +1,45 @@
+// Decoder selectors also imported by the independent processor proof.
+// No emitter or instruction-building helper is a dependency of this file.
+☆ certWordReg(r,arm β)β{
+ 0<=r&&r<=8||arm&&(10<=r&&r<=15||20<=r&&r<=28)
+}
+☆ certChoiceReg(r)β{r==31||certWordReg(r,■)}
+☆ caReg(r){r==8?19:r==9?31:r}
+☆ caPred(c){
+ c==0?27:c==1?28:c==11?29:c==13?30:c==12?31:c==10?32:c==3?33:c==2?34:-1
+}
+☆ isaArmCond(w){(w>>12)&15}
+☆ caSetCond(w){isaArmCond(w)^1}
+☆ cxReg(r){
+ r==7?0:r==6?1:r==3?2:r==10?3:r==8?4:r==9?5:r==12?6:r==13?7:r==15?8:r==4?9:-1
+}
+☆ cxCC(code){
+ code==4?27:code==5?28:code==12?29:code==14?30:code==15?31:code==13?32:code==2?33:-1
+}
+☆ isaPredicate(op)ß{
+ op==27?"=":op==28?"distinct":op==29?"bvslt":op==30?"bvsle":
+  op==31?"bvsgt":op==32?"bvsge":op==33?"bvult":op==34?"bvuge":""
+}
+
+// The trap packets use these exact fields, including the Darwin return
+// path and the AMD64 copy out of a private hardware register.
+☆ isaNumber(mac β){mac?16:8}
+☆ isaSvc(mac β){mac?0xd4001001:0xd4000001}
+☆ isaNegated(){0xda803400}
+☆ isaSkipError(){0x54000062}
+☆ isaSkipParent(){0xb4000041}
+☆ isaChildZero(){0xd2800000}
+☆ isaArg2(){2}
+☆ isaSource2(){3}
+☆ isaAX(){0}
+☆ isaResult(){7}
+☆ isaSyscall(){0x050f}
+
+// Branch templates compared directly to the two decoded byte strings.
+// ARM skips an unconditional B when its opposite condition holds.
+☆ isaArmZero(op){op==35?0xb5000040:0xb4000040}
+☆ isaXZero(op){op==35?0x840f:0x850f}
+
+☆ isaXPhys(r){
+ r==0?7:r==1?6:r==2?3:r==3?10:r==4?8:r==5?9:r==6?12:r==7?13:r==8?15:r==9?4:-1
+}

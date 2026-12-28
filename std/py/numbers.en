@@ -1,0 +1,135 @@
+// Python's integer operator semantics where the exact result fits Enoch i.
+NumDiv{quotient,remainder}
+NumRatio{numerator,denominator}
+
+☆ numCanAdd(a,β)β{
+ β>0?a<=9223372036854775807-β:a>=-9223372036854775808-β
+}
+☆ numCanSub(a,β)β{
+ β>0?a>=-9223372036854775808+β:a<=9223372036854775807+β
+}
+☆ numCanMul(a,β)β{
+ β==0?■:β==-1?a!=-9223372036854775808:
+ β>0?a>=-9223372036854775808/β&&a<=9223372036854775807/β:
+ a>=9223372036854775807/β&&a<=-9223372036854775808/β
+}
+
+numAdd(a,β) † numCanAdd(a,β) §●==a+β {a+β}
+numSub(a,β) † numCanSub(a,β) §●==a-β {a-β}
+numMul(a,β) † numCanMul(a,β) §●==a×β {a×β}
+numNeg(a) † a!=-9223372036854775808 §●==-a {-a}
+numPos(a) §●==a {a}
+numAbs(a)
+ † a!=-9223372036854775808
+ §●>=0&&(●==a||●==-a)
+{a<0?-a:a}
+
+numEq(a,β)β §●==(a==β){a==β}
+numNe(a,β)β §●==(a!=β){a!=β}
+numLt(a,β)β §●==(a<β){a<β}
+numLe(a,β)β §●==(a<=β){a<=β}
+numGt(a,β)β §●==(a>β){a>β}
+numGe(a,β)β §●==(a>=β){a>=β}
+numTruth(x)β §●==(x!=0){x!=0}
+numNot(x)β §●==(x==0){x==0}
+
+numAnd(a,β) §●==(a&β){a&β}
+numOr(a,β) §●==(a|β){a|β}
+numXor(a,β) §●==(a^β){a^β}
+numInvert(x) §●==~x{~x}
+numLshift(x,n)
+ † n>=0&&(x==0||n<64&&((x<<n)>>n)==x)
+ §●==(x<<n)
+{x<<n}
+numRshift(x,n)
+ † n>=0
+ §●==(n<64?x>>n:x<0?-1:0)
+{n>=64?(x<0?-1:0):x>>n}
+
+// Enoch division truncates toward zero. Python // rounds down instead.
+☆ numCanDivide(a,β)β{β!=0&&(a!=-9223372036854775808||β!=-1)}
+☆ numAdjust(r,β)β{r!=0&&((r<0)!=(β<0))}
+☆ numFloorQ(a,β){β==0?0:a/β-(numAdjust(a%β,β)?1:0)}
+☆ numFloorR(a,β){β==0?0:a%β+(numAdjust(a%β,β)?β:0)}
+
+numFloorDiv(a,β)
+ † numCanDivide(a,β)
+ §●==numFloorQ(a,β)
+{
+ q←a/β
+ numAdjust(a%β,β)?q-1:q
+}
+
+numMod(a,β)
+ †β!=0
+ §●==numFloorR(a,β)
+{
+ r←a%β
+ numAdjust(r,β)?r+β:r
+}
+
+numDivmod(a,β)NumDiv
+ † numCanDivide(a,β)
+ §●.quotient==numFloorQ(a,β)&&●.remainder==numFloorR(a,β)
+{NumDiv(numFloorDiv(a,β),numMod(a,β))}
+
+// True division in an exact, positive-denominator representation.
+numTrueDiv(a,β)NumRatio
+ †β!=0&&β!=-9223372036854775808&&(β>0||a!=-9223372036854775808)
+ §●.denominator>0
+ §●.numerator==(β<0?-a:a)&&●.denominator==(β<0?-β:β)
+{β<0?NumRatio(-a,-β):NumRatio(a,β)}
+
+Ж numSigns{
+ ✔ numFloorDiv(-7,3)==-3&&numMod(-7,3)==2
+ ✔ numFloorDiv(7,-3)==-3&&numMod(7,-3)==-2
+ ✔ numDivmod(-7,-3).quotient==2&&numDivmod(-7,-3).remainder==-1
+ ✔ numFloorDiv(4,2)==2&&numMod(4,2)==0
+ ✔ numMod(-9223372036854775808,-1)==0
+ ✔ numTrueDiv(5,-3).numerator==-5&&numTrueDiv(5,-3).denominator==3
+ ✔ numAbs(-42)==42&&numTruth(-1)&&numNot(0)
+}
+
+Ж numBounds{
+ ✔¬numCanAdd(9223372036854775807,1)
+ ✔¬numCanSub(-9223372036854775808,1)
+ ✔¬numCanMul(-9223372036854775808,-1)
+ ✔¬numCanMul(3037000500,3037000500)
+ ✔ numMul(-1,9223372036854775807)==-9223372036854775807
+ ✔ numMul(1,-9223372036854775808)==-9223372036854775808
+ ✔ numLshift(-1,63)==-9223372036854775808
+ ✔ numRshift(-1,65)==-1&&numRshift(7,1)==3
+ ✔ numXor(7,3)==4&&numInvert(0)==-1
+}
+
+// Exact nonnegative powers. Each disjunct bounds every selected intermediate.
+☆ numPowerDomain(x,n)β{
+ 0<=n&&(n<=1||
+  n<=2&&-3037000499<=x&&x<=3037000499||
+  n<=3&&-2097151<=x&&x<=2097151||
+  n<=6&&-1000<=x&&x<=1000||
+  n<=9&&-100<=x&&x<=100||
+  n<=18&&-10<=x&&x<=10||
+  n<=62&&-2<=x&&x<=2)
+}
+☆ numSquare(x){x×x}
+☆ numFourth(x){numSquare(numSquare(x))}
+☆ numEighth(x){numSquare(numFourth(x))}
+☆ numSixteenth(x){numSquare(numEighth(x))}
+☆ numThirtySecond(x){numSquare(numSixteenth(x))}
+☆ numPowerValue(x,n){
+ ((n&1)!=0?x:1)×((n&2)!=0?numSquare(x):1)×((n&4)!=0?numFourth(x):1)×
+ ((n&8)!=0?numEighth(x):1)×((n&16)!=0?numSixteenth(x):1)×((n&32)!=0?numThirtySecond(x):1)
+}
+
+numPow(x,n)
+ † numPowerDomain(x,n)
+ §●==numPowerValue(x,n)
+{numPowerValue(x,n)}
+
+Ж numPowers{
+ ✔ numPow(0,0)==1
+ ✔ numPow(-100,9)==-1000000000000000000
+ ✔ numPow(2,62)==4611686018427387904
+ ✔ numPow(3037000499,2)==9223372030926249001
+}

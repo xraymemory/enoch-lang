@@ -1,0 +1,106 @@
+// Build a transport record directly from the public wire format. The
+// standalone reader does not import the witness writer or the assembler.
+Ж tcEvidenceHeader{
+ digest←ჯ(ძ(32,║(ი),║(ß),"x"),"")
+ section←ბ(3)+ლ(0,4)+ლ(0,8)
+ ტ k,arch ε ["darwin-arm64","linux-arm64","linux-amd64"]{
+  flags←k+1
+  prefix←evMagic()+ბ(evPlatformID(arch))+ბ(flags)+ლ(0,4)+ლ(0,2)+
+   ლ(1,4)+ლ(1,4)+ლ(0,8)+digest+digest
+  ✔ λ(prefix)==96&&λ(section)==13
+  file←prefix+sha256Bytes(prefix+section)+section
+  h←evHeader(file)
+  ✔ h.ok&&h.keep==((flags&1)!=0)&&h.exact==((flags&2)!=0)&&h.arch==arch
+  ✔ h.count==1&&h.text==1&&h.data==0&&h.maps==0&&h.source==digest&&h.image==digest
+  ✔ evWithin(h,λ(file))&&evPast(h.count)==λ(file)
+  ✔ ¬evHeader(file[0:96]+ბ(file[96]^1)+file[97:λ(file)]).ok
+  ✔ ¬evHeader(file[0:140]).ok
+  ✔ ¬evHeader("!"+file[1:λ(file)]).ok
+  ✔ ¬evHeader(file[0:8]+ბ(0)+file[9:λ(file)]).ok
+  ✔ ¬evHeader(file[0:9]+ბ(4)+file[10:λ(file)]).ok
+  ტ j ε ↑(6){
+   ✔ ¬evHeader(file[0:10+j]+ბ(1)+file[11+j:λ(file)]).ok
+  }
+ }
+ ✔ evPlatformID("unknown")==0&&evPlatform(0)==""
+ h←EVHeader(■,"linux-arm64",□,□,1,4,0,0,digest,digest)
+ ტ n ε [0,127,140,33554433]{✔ ¬evWithin(h,n)}
+ ტ k ε ↑(12){
+  invalid←h
+  △ k==0{invalid.ok←□}
+  △ k==1{invalid.arch←"other"}
+  △ k==2{invalid.source←""}
+  △ k==3{invalid.image←""}
+  △ k==4{invalid.count←0}
+  △ k==5{invalid.count←2581101}
+  △ k==6{invalid.text←0}
+  △ k==7{invalid.text←33554433}
+  △ k==8{invalid.data← -1}
+  △ k==9{invalid.data←33554433}
+  △ k==10{invalid.maps← -1}
+  △ k==11{invalid.maps←100001}
+  ✔ ¬evWithin(invalid,33554432)
+ }
+}
+
+Ж tcEvidenceInstructions{
+ head←ჯ(ძ(128,║(ი),║(ß),"h"),"")
+ digest←head[0:32]
+ h←EVHeader(■,"linux-amd64",□,□,2,1,0,0,digest,digest)
+ label←ლ(0,4)+ბ(0)+ლ(1234,8)
+ ret←ბ(3)+ლ(0,2)+ბ(0)+ბ(1)+ლ(0,8)
+ file←head+label+ret
+ ✔ evWithin(h,λ(file))&&evInstruction(file,-1).op== -1&&evInstruction(file,142).op== -1
+ p←evReadPlan(file,h,"\xc3")
+ ✔ evPlanOK(p,2)&&p.labels[0].name==1234&&p.labels[0].pc==0
+ ✔ p.code[1].op==3&&p.hints[0]==""&&p.hints[1]=="\xc3"
+ ტ k,x ε [1,1,1,1,1]{
+  bad←head+label[0:k]+ბ(x)+label[k+1:λ(label)]+ret
+  ✔ ¬evReadPlan(bad,h,"\xc3").ok
+ }
+ ✔ ¬evReadPlan(head+label[0:5]+ლ(-1,8)+ret,h,"\xc3").ok
+ ტ k,v ε [65,32,35,32,27]{
+  bad←head+label+ret[0:k]+ბ(v)+ret[k+1:λ(ret)]
+  ✔ ¬evReadPlan(bad,h,"\xc3").ok
+ }
+ ტ width ε [0,2]{
+  bad←head+label+ret[0:4]+ბ(width)+ret[5:λ(ret)]
+  ✔ ¬evReadPlan(bad,h,"\xc3").ok
+ }
+ ✔ ¬evReadPlan(head+label+ბ(63)+ret[1:λ(ret)],h,"\xc3").ok
+ h.text←2
+ ✔ ¬evReadPlan(file,h,"xx").ok
+ ტ x ε [Instruction(0,0,0,0,1),Instruction(65,0,0,0,1),Instruction(4,-1,0,0,1),
+  Instruction(4,32,0,0,1),Instruction(4,0,-1,0,1),Instruction(4,0,35,0,1),
+  Instruction(4,0,0,-1,1),Instruction(4,0,0,32,1)]{
+  ✔ ¬evOperands(x,■)
+ }
+ ✔ evOperands(Instruction(4,1,0,0,-1),□)
+}
+
+Ж tcEvidenceLoopMaps{
+ t←bootParse("P{n}☆ twice(x){x×2}►()§●==0{0}")
+ fn←checkGlobal(t,"twice")
+ owner←checkGlobal(t,"main")
+ prefix←ჯ(ძ(141,║(ი),║(ß),"p"),"")
+ digest←prefix[0:32]
+ h←EVHeader(■,"linux-amd64",□,□,1,1,0,2,digest,digest)
+ a←ლ(fn,4)+ბ(2)+ბ(1)+ლ(14,8)+ლ(-1,8)+ლ(-9223372036854775808,8)
+ β←ლ(owner,4)+ლ(0,2)
+ good←evReadMaps(prefix+a+β,h,t)
+ ✔ good.ok&&λ(good.proposals)==2
+ ✔ good.proposals[0].id==fn&&good.proposals[1].id==owner
+ loc←good.proposals[0].locations
+ ✔ λ(loc.names)==2&&loc.names[0]==14&&loc.names[1]== -1&&loc.pool[0]== -9223372036854775808
+ ✔ ¬evReadMaps(prefix+a+a,h,t).ok
+ ✔ ¬evReadMaps(prefix+a+β+"x",h,t).ok
+ ✔ ¬evReadMaps(prefix+a+β[0:5],h,t).ok
+ ✔ ¬evReadMaps(prefix+β+a[0:6],h,t).ok
+ ✔ ¬evReadMaps(prefix+a+β,h,frontInvalid("empty")).ok
+ ტ bad ε [ლ(λ(t.nodes),4)+ლ(0,2),ლ(checkGlobal(t,"P"),4)+ლ(0,2),
+  ლ(fn,4)+ბ(15)+ბ(0),ლ(fn,4)+ბ(0)+ბ(13)]{
+  ✔ ¬evReadMaps(prefix+bad+β,h,t).ok
+ }
+ h.maps←0
+ ✔ evReadMaps(prefix,h,t).ok&&¬evReadMaps(prefix+β,h,t).ok
+}

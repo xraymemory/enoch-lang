@@ -1,0 +1,132 @@
+Ђ "std/platform/lines"
+Ђ "std/py/bytesparts"
+Ђ "std/py/statisticsorder"
+
+// Measurements are valid only for whole paired runs with exact job order,
+// a stable image size and at least one observed child per measured trial.
+CompileRow{jobs,nanos,bytes}
+CompilePeak{samples,compiler,family,descendants}
+☆ compileTrial(k){(k/2%2==0)==(k%2!=0)?1:4}
+☆ compilePeakOK(p CompilePeak)β{
+ 0<=p.samples&&p.samples<=100000&&0<=p.compiler&&p.compiler<=p.family&&p.family<=281474976710656&&
+ 0<=p.descendants&&p.descendants<=65536
+}
+☆ compileMax(a,β){a>β?a:β}
+☆ compileBase()CompilePeak{CompilePeak(0,0,0,0)}
+☆ compileValid(r CompileRow,k)β{
+ r.jobs==compileTrial(k)&&1<=r.nanos&&r.nanos<=86400000000000&&0<r.bytes&&r.bytes<=33554432
+}
+
+○ compileRead(text ß)[]CompileRow
+ § λ(●)<=40&&λ(●)%2==0
+ § ∀(j,0,λ(●),compileValid(●[j],j)&&●[j].bytes==●[0].bytes)
+{
+ empty←║(CompileRow)
+ lines←lineSplit(text)
+ △ λ(lines)<3||λ(lines)%2!=1||λ(lines)>41||lines[0]!="trial\tjobs\telapsed_ns\timage_bytes"{→ empty}
+ rows←empty
+ ტ j,line ε lines[1:λ(lines)] ¶ λ(rows)==j
+  ¶ ∀(k,0,j,compileValid(rows[k],k)&&rows[k].bytes==rows[0].bytes){
+  △ λ(line)>512{→ empty}
+  fields←textSplit(line,"\t",-1)
+  △ λ(fields)!=4||№(fields[0],-1)!=j{→ empty}
+  row←CompileRow(№(fields[1],0),№(fields[2],0),№(fields[3],0))
+  △ ¬compileValid(row,j)||j>0&&row.bytes!=rows[0].bytes{→ empty}
+  rows←Ψ(rows,row)
+ }
+ △ λ(rows)%2!=0||λ(rows)>40{→ empty}
+ rows
+}
+
+○ compileObserve(line ß,n)[]ი
+ † 0<=n&&n<=40
+ § λ(●)==0||λ(●)==8&&0<=●[0]&&●[0]<n&&●[1]==compileTrial(●[0])&&
+  0<=●[2]&&●[2]<100000&&0<●[3]&&●[3]<=●[7]&&●[7]<=281474976710656&&
+  ●[7]==●[3]+●[4]+●[5]&&0<=●[6]&&●[6]<=65536
+{
+ bad←║(ი)
+ △ λ(line)>512{→ bad}
+ fields←textSplit(line,"\t",-1)
+ △ λ(fields)!=8{→ bad}
+ a←bad
+ ტ ი,f ε fields ¶ λ(a)==ი{a←Ψ(a,№(f,-1))}
+ △ a[0]<0||a[0]>=n||a[1]!=compileTrial(a[0])||a[2]<0||a[2]>=100000{→ bad}
+ △ a[3]<=0||a[4]<0||a[5]<0||a[6]<0||a[6]>65536||a[7]>281474976710656||
+   a[7]<a[3]||a[4]>a[7]||a[5]>a[7]||a[7]!=a[3]+a[4]+a[5]{→ bad}
+ a
+}
+
+○ compilePeaks(text ß,n)[]CompilePeak
+ † 0<=n&&n<=40
+ § λ(●)==0||λ(●)==n&&∀(k,0,n,compilePeakOK(●[k])&&●[k].samples>0)
+{
+ bad←║(CompilePeak)
+ lines←lineSplit(text)
+ △ λ(lines)<2||λ(lines)>100001||lines[0]!="trial\tjobs\tsample\tcompiler_KiB\tdirect_KiB\tnested_KiB\tdescendants\tfamily_KiB"{→ bad}
+ peaks←bad
+ ტ ი ε ↑(n) ¶ λ(peaks)<=n&&∀(k,0,λ(peaks),compilePeakOK(peaks[k])){
+  △ λ(peaks)>=n{→ bad}
+  peaks←Ψ(peaks,compileBase())
+ }
+ △ λ(peaks)!=n{→ bad}
+ last← -1
+ time← -1
+ ტ row ε lines[1:λ(lines)] ¶ λ(peaks)==n&&∀(k,0,n,compilePeakOK(peaks[k])){
+  obs←compileObserve(row,n)
+  △ λ(obs)!=8||obs[0]<last||obs[2]<=time{→ bad}
+  last←obs[0]
+  time←obs[2]
+  p←peaks[last]
+  △ p.samples>=100000{→ bad}
+  next←CompilePeak(p.samples+1,compileMax(p.compiler,obs[3]),compileMax(p.family,obs[7]),compileMax(p.descendants,obs[6]))
+  peaks←Δ(peaks,last,next)
+ }
+ △ ¬∀(k,0,n,peaks[k].samples>0){→ bad}
+ peaks
+}
+
+○ compileMedian(times []ი)
+ † 0<λ(times)&&λ(times)<=40&&∀(k,0,λ(times),0<times[k]&&times[k]<=86400000000000)
+ § 0<●&&●<=86400000000000
+{
+ sorted←statSorted(times)
+ n←λ(sorted)
+ a←sorted[(n-1)/2]
+ β←sorted[n/2]
+ ✔ 0<a&&a<=86400000000000&&0<β&&β<=86400000000000
+ (a+β)/2
+}
+
+►() § ●==0||●==1{
+ root←გ(1)
+ △ λ(root)==0||λ(root)>1700{→ 1}
+ raw←რ(root+"/builds.tsv")
+ rss←რ(root+"/rss.tsv")
+ △ ¬raw.ok||¬rss.ok{→ 1}
+ times←compileRead(raw.data)
+ △ λ(times)==0{→ 1}
+ peaks←compilePeaks(rss.data,λ(times))
+ △ λ(peaks)!=λ(times){→ 1}
+ ★("jobs\ttrials\tmedian_ns\tmax_compiler_KiB\tmax_family_KiB\tmax_descendants")
+ ტ jobs ε [1,4]{
+  nums←║(ი)
+  p←compileBase()
+  ტ ი,row ε times ¶ λ(nums)<=ი&&∀(k,0,λ(nums),0<nums[k]&&nums[k]<=86400000000000){
+   △ row.jobs==jobs{
+    nums←Ψ(nums,row.nanos)
+    part←peaks[ი]
+    p←CompilePeak(0,compileMax(p.compiler,part.compiler),compileMax(p.family,part.family),compileMax(p.descendants,part.descendants))
+   }
+  }
+  △ λ(nums)==0||λ(nums)×2!=λ(times){→ 1}
+  ★(ς(jobs)+"\t"+ς(λ(nums))+"\t"+ς(compileMedian(nums))+"\t"+ς(p.compiler)+"\t"+ς(p.family)+"\t"+ς(p.descendants))
+ }
+ 0
+}
+Ж compilerStatistics{
+ lines←"trial\tjobs\telapsed_ns\timage_bytes\n0\t4\t11\t32\n1\t1\t9\t32\n"
+ ✔ λ(compileRead(lines))==2&&λ(compileRead(lines+"2\t4\t3\t32\n"))==0
+ ✔ λ(compileObserve("0\t4\t0\t11\t3\t4\t1\t18",2))==8
+ ✔ λ(compileObserve("0\t4\t0\t11\t3\t4\t1\t12",2))==0
+ ✔ compileMedian(Ψ(Ψ(║(ი),42),12))==27
+}

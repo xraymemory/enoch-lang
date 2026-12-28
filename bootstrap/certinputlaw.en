@@ -1,0 +1,95 @@
+// OS assumptions for the application entry are explicit. The argument
+// vector contains a program slot and the application arguments. Each input
+// is a stable finite sequence of nonzero bytes followed by one NUL.
+☆ ciReadByte(text ß,k){k<0||k>=λ(text)?0:text[k]}
+○ ciCString(text ß)
+ † ∀(j,0,λ(text),text[j]!=0)
+ § ●==λ(text)
+{
+ at←0
+ ტ ciReadByte(text,at)!=0 ¶ 0<=at&&at<=λ(text) ▼ λ(text)-at{
+  at←at+1
+ }
+ at
+}
+
+○ ciOrdinal(count,ი)
+ † 1<=count&&count<=2147483648
+ § ●==(1<=ი&&ი<=count-1?ი:-1)
+ § ი!=0||●== -1
+{
+ △ ი==0||ი<0||ი>=count{→ -1}
+ ი
+}
+
+CIArgs{length,sourceIndex}
+○ ciVector(count,watch)CIArgs
+ † 1<=count&&count<=2147483648&&0<=watch&&watch<count
+ § ●.length==count-1
+ § ●.sourceIndex==(watch<count-1?watch+1:-1)
+{
+ ი←1
+ found← -1
+ ტ ი<count
+  ¶ 1<=ი&&ი<=count&&found==(watch<ი-1?watch+1:-1)
+  ▼ count-ი{
+  ✔ 8×ი-8==8×(ი-1)&&8×ი<=8×(count-1)
+  △ ი-1==watch{found←ი}
+  ი←ი+1
+ }
+ CIArgs(ი-1,found)
+}
+
+// The decimal scanner keeps a nonpositive accumulator. Each representable
+// digit extension has an inverse by truncating signed division. The upper
+// boundary admits an extra unit only for the negative sign.
+☆ ciRange(x,negative β)β{x<=0&&(negative||x!= -9223372036854775808)}
+☆ ciAccept(x,d,negative β)β{
+ 0<=d&&d<10&&(x> -922337203685477580||x== -922337203685477580&&d<=(negative?8:7))
+}
+○ ciDigit(x,d,negative β)
+ † ciRange(x,negative)&&ciAccept(x,d,negative)
+ § ciRange(●,negative)&&●/10==x&&●%10== -d
+ § ●==10×x-d
+{10×x-d}
+
+○ ciInverts(v,negative β)β
+ † ciRange(v,negative)
+ § ●&&ciAccept(v/10,-(v%10),negative)&&v==10×(v/10)+v%10
+{ciAccept(v/10,-(v%10),negative)}
+
+CIParsed{valid β,used,value}
+○ ciParse(text ß,fallback)CIParsed
+ § 0<=●.used&&●.used<=λ(text)
+ § ¬●.valid?●.value==fallback:●.used==λ(text)&&λ(text)>0
+ § λ(text)>0||¬●.valid
+{
+ n←λ(text)
+ △ n==0{→ CIParsed(□,0,fallback)}
+ negative←text[0]==45
+ k←negative?1:0
+ △ k==n{→ CIParsed(□,k,fallback)}
+ value←0
+ ტ k<n
+  ¶ 0<=k&&k<=n&&ciRange(value,negative)
+  ▼ n-k{
+  d←text[k]-48
+  △ ¬ciAccept(value,d,negative){→ CIParsed(□,k,fallback)}
+  value←ciDigit(value,d,negative)
+  k←k+1
+ }
+ CIParsed(■,k,negative?value:-value)
+}
+
+Ж ciStartsAtOne{
+ ✔ ciOrdinal(3,0)== -1&&ciOrdinal(3,-1)== -1&&ciOrdinal(3,3)== -1
+ ✔ ciOrdinal(3,1)==1&&ciOrdinal(3,2)==2
+ ✔ ciVector(4,2).sourceIndex==3&&ciVector(1,0).length==0
+ ✔ ciCString("")==0&&ciCString("\xffa")==2
+ ტ x ε ["","-","+3","7z","0123","-0005","-0"," 8","\xff","12\x003",
+  "9223372036854775807","9223372036854775808","-9223372036854775808","-9223372036854775809"]{
+  ✔ ciParse(x,71).value==№(x,71)
+ }
+ ✔ ciInverts(-9223372036854775808,■)
+ ✔ ciInverts(-9223372036854775807,□)
+}

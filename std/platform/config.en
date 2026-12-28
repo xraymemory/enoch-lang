@@ -1,0 +1,54 @@
+Ђ "std/platform/configargs"
+
+○ configFind(c Config,path ß)
+ § -1<=●&&●<λ(c.values)
+ § ●<0||c.ok&&c.values[●].path==path
+ § ¬c.ok||∀(ი,0,●<0?λ(c.values):●,c.values[ი].path!=path)
+{
+ △ ¬c.ok{→ -1}
+ ტ j,x ε c.values ¶ ∀(ი,0,j,c.values[ი].path!=path){
+  △ x.path==path{→ j}
+ }
+ -1
+}
+
+○ configGet(c Config,path ß)ConfigValue
+ § ●.kind==""||c.ok&&●.path==path
+{
+ index←configFind(c,path)
+ index<0?configNone():c.values[index]
+}
+○ configText(c Config,path ß,fallback ß)ß
+ § ¬c.ok?●==fallback:●==fallback||Э(ი,0,λ(c.values),c.values[ი].path==path&&c.values[ი].text==●)
+{
+ index←configFind(c,path)
+ index<0?fallback:c.values[index].text
+}
+○ configInt(c Config,path ß,fallback)
+ § ●==fallback||c.ok&&Э(ი,0,λ(c.values),c.values[ი].path==path&&c.values[ი].kind=="integer"&&c.values[ი].word==●)
+{
+ index←configFind(c,path)
+ index<0||c.values[index].kind!="integer"?fallback:c.values[index].word
+}
+○ configDuration(c Config,path ß,fallback)
+ § ●==fallback||c.ok&&Э(ი,0,λ(c.values),c.values[ი].path==path&&c.values[ი].kind=="duration"&&c.values[ი].word==●)
+{
+ index←configFind(c,path)
+ index<0||c.values[index].kind!="duration"?fallback:c.values[index].word
+}
+○ configBool(c Config,path ß,fallback β)β
+ § ●==fallback||c.ok&&Э(ი,0,λ(c.values),c.values[ი].path==path&&c.values[ი].kind=="boolean"&&(c.values[ი].word==1)==●)
+{
+ index←configFind(c,path)
+ index<0||c.values[index].kind!="boolean"?fallback:c.values[index].word==1
+}
+
+Ж configTypedAccess{
+ fields←Ψ(Ψ(║(ConfigField),configRequired("name","name","APP_NAME","string")),configField("timeout","timeout","","duration","2s"))
+ missing←configParse(fields,"",║(ß),║(ß))
+ ✔ ¬missing.ok&&configText(missing,"name","unknown")=="unknown"&&configGet(missing,"timeout").kind==""
+ done←configParse(fields,"timeout='1m30.125s'",Ψ(║(ß),"APP_NAME=app"),Ψ(║(ß),"serve"))
+ ✔ done.ok&&configText(done,"name","")=="app"&&configGet(done,"name").source=="env"
+ ✔ configDuration(done,"timeout",0)==90125000000&&configInt(done,"timeout",-1)== -1
+ ✔ ¬configBool(done,"name",□)&&configGet(done,"absent").kind==""
+}

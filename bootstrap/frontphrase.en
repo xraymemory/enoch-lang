@@ -1,0 +1,131 @@
+Ђ "frontspell.en"
+
+// Expand only glyphs, never English identifiers. Explicit argument lists
+// and callback names before a comma take precedence over prefix notation.
+☆ frontAsName(t BootToken)BootToken{BootToken("name",t.text,t.at,t.end,0)}
+☆ frontPhraseToken(t []BootToken,ი)BootToken{
+ ი<0||ი>=λt?BootToken("","",0,0,0):
+ t[ი].kind=="prefix"&&ი+1<λt&&(t[ი+1].kind=="("||t[ი+1].kind==",")?frontAsName(t[ი]):t[ი]
+}
+☆ frontNameOperand(name ß,j)β{
+ j==0&&(name=="all"||name=="any"||name=="map"||name=="filter"||name=="fold"||name=="scan"||name=="zipWith")||
+ j==3&&name=="serve"||j==5&&name=="actors"
+}
+
+FrontPhrase{error ß,tokens []BootToken,next}
+☆ frontAdvanced(p FrontPhrase,start,n)β{λp.error>0||start<p.next&&p.next<=n}
+frontPhraseFail(at,message ß)FrontPhrase
+ §λ●.error>0
+{
+ FrontPhrase(frontLexError(at,message).error,║(BootToken),0)
+}
+
+// An atom is a fixed-arity prefix call, unary operand, literal, name or
+// balanced group. Copy groups without reinterpreting binary operators;
+// recurse only into the prefix applications nested inside them.
+frontAtom(t []BootToken,start,before []BootToken,named β,depth)FrontPhrase
+ † 0<=start&&start<=λt&&0<=depth&&depth<=256
+ § frontAdvanced(●,start,λt)
+ ▼ depth
+{
+ n←λt
+ △ start==n{→ frontPhraseFail(n>0?t[n-1].end:0,"missing spell operand")}
+ head←frontPhraseToken(t,start)
+ kind←head.kind
+ at←head.at
+ out←before
+ △λout>2147483645{→ frontPhraseFail(at,"too many tokens")}
+ △ named{
+  △ kind!="prefix"&&kind!="name"{→ frontPhraseFail(at,"expected a function or binder name")}
+  → FrontPhrase("",Ψout frontAsName(head),start+1)
+ }
+ △ kind=="prefix"{
+  △ depth==0{→ frontPhraseFail(at,"spell nesting limit")}
+  count←head.arity
+  △ count<1||count>6{→ frontPhraseFail(at,"invalid spell arity")}
+  out←ΨΨout frontAsName(head)BootToken("(","(",at,head.end,0)
+  ი←start+1
+  j←0
+  ტ j<count ¶ 0<=j&&j<=count&&start<ი&&ი<=n ▼ count-j{
+   △λout==2147483647{→ frontPhraseFail(at,"too many tokens")}
+   △ j>0{out←Ψout BootToken(",",",",at,head.end,0)}
+   item←frontAtom(t,ი,out,frontNameOperand(head.text,j),depth-1)
+   △λitem.error>0{→ item}
+   out←item.tokens
+   ი←item.next
+   j←j+1
+  }
+  △λout==2147483647{→ frontPhraseFail(at,"too many tokens")}
+  → FrontPhrase("",Ψout BootToken(")",")",at,t[ი-1].end,0),ი)
+ }
+ △ kind=="-"||kind=="!"||kind=="~"{
+  △ depth==0{→ frontPhraseFail(at,"spell nesting limit")}
+  → frontAtom(t,start+1,Ψout head,□,depth-1)
+ }
+ ი←start
+ △ kind=="name"||kind=="int"||kind=="string"||kind=="float"{
+  out←Ψout head
+  ი←ი+1
+ }▽△ kind!="("&&kind!="["{→ frontPhraseFail(at,"expected a spell operand")}
+ ტ ი<n ¶ start<=ი&&ი<=n ▼ n-ი{
+  token←frontPhraseToken(t,ი)
+  △λout>2147483645{→ frontPhraseFail(at,"too many tokens")}
+  △ token.kind=="."&&ი+1<n&&frontPhraseToken(t,ი+1).kind=="name"{
+   out←ΨΨout token frontPhraseToken(t,ი+1)
+   ი←ი+2
+  }▽{
+   // Whitespace separates the seed from an array in a fold. Only an
+   // adjacent bracket starts a postfix index or slice of this operand.
+   call←ი==start+1&&kind=="name"&&token.kind=="("
+   index←ი>start&&token.kind=="["&&t[ი-1].end==token.at
+   △ი!=start&&¬call&&¬index{→ FrontPhrase("",out,ი)}
+   ▬←ი
+   open←1
+   out←Ψout token
+   ი←ი+1
+   ტ ი<n&&open>0
+    ¶▬<ი&&ი<=n&&0<=open&&open<=ი-▬
+    ▼ n-ი{
+    sub←frontPhraseToken(t,ი)
+    △ sub.kind=="prefix"{
+     △ depth==0{→ frontPhraseFail(sub.at,"spell nesting limit")}
+     inner←frontAtom(t,ი,out,□,depth-1)
+     △λinner.error>0{→ inner}
+     ი←inner.next
+     out←inner.tokens
+    }▽{
+     △ sub.kind=="("||sub.kind=="["{open←open+1}
+     △ sub.kind==")"||sub.kind=="]"{open←open-1}
+     △λout==2147483647{→ frontPhraseFail(at,"too many tokens")}
+     out←Ψout sub
+     ი←ი+1
+    }
+   }
+   △ open>0{→ frontPhraseFail(token.at,"unclosed group in spell")}
+  }
+ }
+ FrontPhrase("",out,ი)
+}
+
+frontExpand(t []BootToken)BootLex
+ §●.ok?●.error==""&&λt<=λ●.tokens&&λ●.tokens<=8×λt:λ●.error>0
+{
+ out←║(BootToken)
+ ი←0
+ ტ ი<λt ¶ 0<=ი&&ი<=λt ▼λt-ი{
+  token←frontPhraseToken(t,ი)
+  △ token.kind=="prefix"{
+   phrase←frontAtom(t,ი,out,□,256)
+   △λphrase.error>0{→ BootLex(□,phrase.error,║(BootToken))}
+   out←phrase.tokens
+   ი←phrase.next
+  }▽{
+   △λout==2147483647{→ frontLexError(token.at,"too many tokens")}
+   out←Ψout token
+   ი←ი+1
+  }
+ }
+ // Arity six inserts at most two parentheses and five commas per token.
+ △λout<λt||λout>8×λt{→ frontLexError(0,"invalid spell expansion size")}
+ BootLex(■,"",out)
+}

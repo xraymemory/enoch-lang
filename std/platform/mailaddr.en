@@ -1,0 +1,67 @@
+Ђ "std/platform/httpwire"
+Ђ "std/platform/dnswire"
+
+// One mailbox, either bare or with a display name. Dot-atoms, quoted
+// local parts and numeric domain literals are accepted. No address lists.
+☆ mailAtom(c)β{httpTok(c)||c==47||c==61||c==63||c==123||c==125}
+○ mailAt(text ß)
+ §●== -1||0<●&&●<λtext&&text[●]==64
+{
+ n←λtext
+ △ n<3||n>254{→ -1}
+ quoteOn←text[0]==34
+ escaped←□
+ closed←□
+ ტ ი,c ε text{
+  △ი>0&&quoteOn{
+   △ c<32||c>=127{→ -1}
+   △ escaped{escaped←□}
+   ▽△ c==92{escaped←■}
+   ▽△ c==34{quoteOn←□;closed←■}
+  }▽△ c==64{
+   △ი<=0||ი>64||ი+1>=n||text[ი-1]==46{→ -1}
+   →ი
+  }▽△ closed{→ -1}
+  ▽△ c==46{
+   △ი==0||text[ი-1]==46{→ -1}
+  }▽△¬(ი==0&&quoteOn)&&¬mailAtom(c){→ -1}
+ }
+ -1
+}
+○ mailDomain(domain ß)β
+ §¬●||λdomain>0&&λdomain<=253
+{
+ n←λdomain
+ △ n<1||n>253{→□}
+ △ n>2&&domain[0]==91&&domain[n-1]==93{
+  inside←domain[1:n-1]
+  △აцinside"ipv6:"&&λinside>5{→ isIPv6(inside[5:λinside])}
+  → isIPv4(inside)
+ }
+ △ dnsNormalize(domain)==""||φdomain"_">=0||ჰdomain"."{→□}
+ ¬აdomain"-"&&¬ჰdomain"-"&&φdomain".-"<0&&φdomain"-."<0
+}
+○ parseAddress(address ß)Θ
+ § validOutcome(●)
+ §¬●.ok||3<=λ●.data&&λ●.data<=254&&httpOctets(address)
+{
+ △λaddress>4096||¬httpOctets(address){→ failure("invalid mailbox")}
+ addr←ჭaddress
+ k←φaddr"<"
+ △ k>=0{
+  n←λaddr
+  △ k+1>=n||addr[n-1]!=62||φaddr[0:k]">">=0||φaddr[0:k]",">=0{→ failure("invalid display name")}
+  addr←ჭaddr[k+1:n-1]
+ }
+ sep←mailAt(addr)
+ △λaddr<3||λaddr>254||sep<1||¬mailDomain(addr[sep+1:λaddr]){→ failure("invalid email address")}
+ success(addr)
+}
+
+Ж mailboxExamples{
+ ✔ parseAddress("Enoch <user+test@example.test>").data=="user+test@example.test"
+ ✔ parseAddress("\"a b@c\"@example.test").ok&&parseAddress("a@[127.0.0.1]").ok
+ ტ x ε ["user..x@x","abc","x@-name.com","x@name..test","x@y\r\nBcc: z","x@y,z@w","@x","x@"]{
+  ✔¬parseAddress(x).ok
+ }
+}

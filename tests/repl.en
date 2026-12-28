@@ -1,0 +1,46 @@
+// The session itself interprets each cell from verified syntax. The test
+// driver uses the same native binary-stdin API available to applications.
+☆ worksheet()ß{
+ "x←6\r\n"+
+ "total←※☴²↑x\r\n"+
+ "✔ x<10\r\n"+
+ "x←7\r\ntotal\r\n:undo\r\ntotal\r\n"+
+ "☆ inc(n){n+1}\r\ninc(total)\r\n"+
+ "○ twice(n)§●==2×n{n+n}\r\ntwice(x)\r\n"+
+ "v←↑4\r\n☴²v\r\n"+
+ "R{x,fieldф,nameß}\r\nr←R(1,1.25,\"ok\")\r\nΨ║(R)r\r\n"+
+ "ß←\"a\\x00b\"\r\nß[1]\r\nß[2]\r\nςr.field\r\n"+
+ "※☴²↑x\r\n:reset\r\n:list\r\n:undo\r\ntotal\r\n:quit\r\n"
+}
+☆ worksheetExpected()ß{
+ "6\n55\nok\n7\n91\nok\n55\nok\n56\nok\n12\n"+
+ "[0, 1, 2, 3]\n[0, 1, 4, 9]\nok\nR(1, 1.25, \"ok\")\n[R(1, 1.25, \"ok\")]\n"+
+ "\"a\\x00b\"\n0\n98\n\"1.25\"\n55\nok\n(empty)\nok\n55\n"
+}
+☆ rejectWorksheet()ß{
+ "x←6\n✔ x<8\nx←8\nx\n"+
+ "Ж positive{✔■}\nЖ positive{✔□}\n"+
+ "○ no(n)§●==n{n+1}\n"+
+ "□?★77:3\nx←1;y←2\n1/0\n:undo\nx\n:list\n:quit\n"
+}
+
+►() § ●==0||●==1{
+ cc←გ(1)
+ repl←Ψ(║(ß),"repl")
+ batch←Ψ(repl,"--batch")
+ ok←ც(cc,batch,worksheet(),30000,□)
+ △ ¬ok.ok||ok.data!=worksheetExpected(){★("session mismatch");★(ok.data);→ 1}
+ bad←ც(cc,repl,rejectWorksheet(),30000,□)
+ △ ¬bad.ok||φ(bad.data,"unproved explicit assertion")<0||φ(bad.data,"test positive: assertion failed")<0||
+  φ(bad.data,"unproved function postcondition")<0||φ(bad.data,"impure function")<0||
+  φ(bad.data,"exactly one cell")<0||φ(bad.data,"nonzero divisor")<0||
+  φ(bad.data,"\n77\n")>=0||¬ჰ(bad.data,"ok\n6\nx←6\n✔ x<8\n"){
+  ★("session rollback");★(bad.data);→ 1
+ }
+ ტ raw ε ["n←1\n✔ n<3\nn←4\n","1/0\n","ћ(\"/no\",║(ß))\n","x←1;y←2\n","Ђ \"external\"\n","1\x00\n"]{
+  △ ც(cc,batch,raw,5000).ok{★("accepted invalid batch");→ 1}
+ }
+ final←ც(cc,batch,"42",5000,□)
+ △ ¬final.ok||final.data!="42\n"{→ 1}
+ ★("ok verified REPL, live dependencies, rollback, batch rejection and typed previews")
+}

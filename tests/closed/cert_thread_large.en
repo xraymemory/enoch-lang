@@ -1,0 +1,28 @@
+Ж tcTaskDepthBudget{
+ // Each caller reserves 65536 bytes plus a 32-byte call record. A walk
+ // ending one level too early must retain the conservative reservation.
+ ops←║(Instruction)
+ ტ j ε ↑16{
+  ops←Ψops cbSymbol(1000000+j×32)
+  ops←Ψops ctFrame(1,65536)
+  △ j!=15{ops←Ψops cxCall(1000000+(j+1)×32)}
+  ops←Ψops ctFrame(2,65536)
+  ops←Ψops ctFrame(3,0)
+ }
+ full←irThreadCost(ops,1000000,║(ი),512,16)
+ short←irThreadCost(ops,1000000,║(ი),512,15)
+ ✔ full.bytes==16×(65536+32)&&full.left==496
+ ✔ short.bytes== -1&&irThreadExtent(short.bytes)==8650752
+}
+
+Ж tcCheckedThreadPolicy{
+ ✔ ctrPageSize(4096)&&ctrPageSize(16384)&&ctrPageSize(65536)
+ ✔¬ctrPageSize(1)&&¬ctrPageSize(32768)
+ empty←ΨΨΨ║(Instruction)cbSymbol(9)ctFrame(1,16)cbConst(1,0)
+ ✔ irThreadExit(empty,0)== -1
+ src←bootParse("R{x}☆ id(n){n}Ж valid{✔ id(2)==2}")
+ c←bootCheck(src)
+ ✔ c.ok
+ safe←ctrSafeSet(src,c)
+ ✔λsafe==λsrc.nodes&&¬certIncluded(safe,checkGlobal(src,"R"))
+}

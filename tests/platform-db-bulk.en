@@ -1,0 +1,29 @@
+Ђ "std/platform/db"
+
+// Full-capacity batch in reverse primary-key order. Check ordering,
+// projection, pagination and complete snapshot replay.
+►() § ●==0||●==1{
+ setup←dbExec(dbNew(),"CREATE TABLE data(k INTEGER PRIMARY KEY,body TEXT,visible BOOLEAN NOT NULL)",║(DbValue))
+ △ ¬setup.ok{★(setup.error);→ 1}
+ entries←║(DbRow)
+ ტ j,unused ε ↑(4096) ¶ λ(entries)==j{
+  key←4096-j
+  values←Ψ(Ψ(║(DbValue),dbInteger(key)),dbBoolean(key%2==1))
+  entries←Ψ(entries,DbRow(values))
+ }
+ p←dbPrepare("INSERT INTO data(k,visible) VALUES(?,?)")
+ loaded←dbRunMany(setup.database,p,entries)
+ △ ¬loaded.ok||loaded.affected!=4096||loaded.database.version!=2{★(loaded.error);→ 1}
+ △ dbRunMany(loaded.database,p,entries).ok{★("row capacity bypass");→ 1}
+ args←Ψ(Ψ(Ψ(║(DbValue),dbBoolean(■)),dbInteger(20)),dbInteger(100))
+ page←dbExec(loaded.database,"SELECT k FROM data WHERE visible=? AND body IS NULL ORDER BY k DESC LIMIT ? OFFSET ?",args)
+ △ ¬page.ok||λ(page.rows)!=20{★(page.error);→ 1}
+ ტ j,row ε page.rows{
+  △ dbAt(row,0).word!=3895-2×j{★("unexpected page order");→ 1}
+ }
+ bytes←dbEncode(loaded.database)
+ △ ¬bytes.ok{★(bytes.error);→ 1}
+ readBack←dbDecode(bytes.data)
+ △ ¬readBack.ok||¬dbSameSnapshot(loaded.database,readBack.database){★("batch replay mismatch");→ 1}
+ ★("ok: 4096 row batch, reverse-key order, filtered page and "+ς(λ(bytes.data))+" snapshot bytes")
+}

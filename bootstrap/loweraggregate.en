@@ -1,0 +1,111 @@
+Ђ "lowergen.en"
+
+// These reads are total, have no effects and use only the destination and
+// scratch registers R6/R7. They can be made directly in the consuming
+// register, even when R0 already holds an operand or a fresh product.
+☆ irSimple(t Syntax,id)β{
+ checkNode(t,id).kind=="i"||checkNode(t,id).kind=="b"||checkNode(t,id).kind=="s"||
+ checkNode(t,id).kind=="id"||checkNode(t,id).kind=="get"&&checkChild(t,checkNode(t,id),0).kind=="id"||
+ checkNode(t,id).kind=="call"&&checkNode(t,id).text=="vec"
+}
+
+irDirect(k Lower,id,d,input IR)IR
+ † 0<=d&&d<=5
+ § irStep(input,●)
+{
+ node←checkNode(k.tree,id)
+ △ node.kind=="b"{→ irI(input,d,node.text=="true"?1:0)}
+ △ node.kind=="i"{
+  △ node.text=="9223372036854775808"{→ irI(input,d,-9223372036854775808)}
+  → irI(input,d,irLiteralNumber(node.text))
+ }
+ △ node.kind=="s"{
+  off←irNth(k.offsets,id)
+  △ off<0{→ irBad(input,"missing literal offset")}
+  → irConst(ir(input,8,d,8,0,48),16,d,d,off)
+ }
+ △ node.kind=="call"&&node.text=="vec"{→ irConst(input,16,d,8,72)}
+ field←node.kind=="get"
+ local←field?checkArg(node,0):id
+ slot←irSlot(k,local)
+ △ irKind(k,local)!="id"||slot<0{→ irBad(input,"not a direct operand")}
+ a←irRead(k,input,d,slot)
+ △ ¬field{→ a}
+ off←irSlot(k,id)
+ △ off<0{→ irBad(a,"missing field offset")}
+ ir(a,8,d,d,0,off)
+}
+
+// Recognize a strict run of pushes onto a fresh empty vector. Return the
+// elements in reverse order. A nonempty preexisting base must retain its
+// original semantics (including the old append frontier).
+irVectorItems(t Syntax,id)[]ი
+ § λ(●)<=32
+ § ∀(j,0,λ(●),0<=●[j]&&●[j]<id)
+{
+ items←║(ი)
+ cur←id
+ ტ 0<=cur&&cur<λ(t.nodes)
+  ¶ cur<=id&&λ(items)<=32
+  ¶ ∀(j,0,λ(items),0<=items[j]&&items[j]<id)
+  ▼ cur{
+  node←t.nodes[cur]
+  △ node.kind!="call"{→ ║(ი)}
+  △ node.text=="vec"{→ items}
+  △ node.text!="push"||λ(node.args)!=2||λ(items)==32{→ ║(ი)}
+  element←node.args[1]
+  next←node.args[0]
+  △ next<0||next>=cur||element<0||element>=cur{→ ║(ი)}
+  items←Ψ(items,element)
+  cur←next
+ }
+ ║(ი)
+}
+
+// A singleton vector field can live inside the record allocation. Its
+// append owner is nil just like a slice's: all later appends copy first.
+// No field ever points into a transient argument block.
+☆ irSingleton(t Syntax,id)β{
+ checkNode(t,id).kind=="call"&&checkNode(t,id).text=="push"&&
+ checkChild(t,checkNode(t,id),0).kind=="call"&&checkChild(t,checkNode(t,id),0).text=="vec"
+}
+☆ irOperand(t Syntax,id){irSingleton(t,id)?checkArg(checkNode(t,id),1):id}
+
+irMaterialize(k Lower,node Node,area,extra,input IR)IR
+ † 0<=extra&&extra<=λ(node.args)
+ § irStep(input,●)
+{
+ n←λ(node.args)
+ △ n==0{→ irBad(input,"empty record")}
+ a←irFixed(input,n+4×extra)
+ used←0
+ ტ j,child ε node.args
+  ¶ irStep(input,a)&&0<=used&&used<=extra{
+  id←irOperand(k.tree,child)
+  △ irSimple(k.tree,id){a←irDirect(k,id,1,a)}▽{a←irGet(a,1,area+j×8)}
+  △ irSingleton(k.tree,child){
+   △ used>=extra{→ irBad(a,"record layout mismatch")}
+   header←8×n+32×used
+   ✔ header>=8×n&&header+32<=8×(n+4×extra)
+   a←irConst(a,16,2,0,header)
+   a←ir(a,12,2,0,0,8×j)
+   a←ir(irI(a,3,1),12,3,2,0,0)
+   a←ir(irConst(a,16,3,2,24),12,3,2,0,8)
+   a←ir(irI(a,3,0),12,3,2,0,16)
+   a←ir(a,12,1,2,0,24)
+   used←used+1
+  }▽{a←ir(a,12,1,0,0,8×j)}
+ }
+ △ used!=extra{→ irBad(a,"unfilled record storage")}
+ a
+}
+
+Ж freshVectorChain{
+ t←bootParse("☆ sample()[]ი{ΨΨ║(ი)11 22}")
+ ✔ t.ok
+ decl←checkChild(t,checkNode(t,t.root),0)
+ expr←checkChild(t,checkChild(t,decl,3),0)
+ items←irVectorItems(t,checkArg(expr,0))
+ ✔ λ(items)==2&&t.nodes[items[0]].text=="22"&&t.nodes[items[1]].text=="11"
+ ✔ λ(irVectorItems(t,-1))==0
+}

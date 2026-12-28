@@ -1,0 +1,26 @@
+Ђ"arithmetic.en"
+☆ twoStep(xs[]ი,n)β{0<=n&&n<λxs&&xs[0]==0&&∀(k,1,n+1,xs[k]==xs[k-1]+2);}
+თ closedForm(xs[]ი,n)
+† twoStep(xs,n)
+კ xs[n]==2×n
+ნ n{▬{✔ xs[0]==0}
+▷{✔ xs[n-1]==2×(n-1)
+✔ xs[n]==xs[n-1]+2;}
+}
+○ twice(n)
+†0<=n&&n<=4096
+§ ●==2×n
+▼ n
+{n==0?0:twice(n-1)+2}
+○ lookup(xs[]ი,k)
+† twoStep(xs,k)
+† k<=4096
+§ ●==xs[k]
+{პ closedForm(xs,k)
+twice(k);}
+►()§ ●==0 ♪42{პ advance(40,2)
+★(40+2);}
+Ж tableMatchesRecursion{values←ΨΨΨ║(ი)0 2 4
+✔ lookup(values,0)==0
+✔ lookup(values,2)==4
+✔¬twoStep(Δvalues 1 7,2);}

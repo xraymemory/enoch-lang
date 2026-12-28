@@ -1,0 +1,210 @@
+Ђ "std/result"
+Ђ "std/py/utf8"
+
+// XML 1.0 Fifth Edition characters and namespace-aware names. The colon
+// separator is parsed between two NCNames, never as part of either one.
+XmlName{prefix ß,local ß,uri ß}
+XmlAttribute{name XmlName,value ß}
+XmlReference{code,next}
+
+☆ xmlSpace(c)β{c==32||c==9||c==10||c==13}
+☆ xmlSpaces(text ß)β{∀j 0λtext xmlSpace(text[j])}
+☆ xmlChar(c)β{c==9||c==10||c==13||32<=c&&c<=55295||57344<=c&&c<=65533||65536<=c&&c<=1114111}
+☆ xmlFirst(c)β{
+ c==95||65<=c&&c<=90||97<=c&&c<=122||0xc0<=c&&c<=0xd6||0xd8<=c&&c<=0xf6||
+ 0xf8<=c&&c<=0x2ff||0x370<=c&&c<=0x37d||0x37f<=c&&c<=0x1fff||
+ 0x200c<=c&&c<=0x200d||0x2070<=c&&c<=0x218f||0x2c00<=c&&c<=0x2fef||
+ 0x3001<=c&&c<=0xd7ff||0xf900<=c&&c<=0xfdcf||0xfdf0<=c&&c<=0xfffd||
+ 0x10000<=c&&c<=0xeffff
+}
+☆ xmlRest(c)β{
+ xmlFirst(c)||c==45||c==46||48<=c&&c<=57||c==0xb7||0x300<=c&&c<=0x36f||0x203f<=c&&c<=0x2040
+}
+☆ xmlNone()XmlName{XmlName("","","")}
+☆ xmlLocal(name ß)XmlName{XmlName("",name,"")}
+☆ xmlNameOK(name XmlName)β{0<λname.local&&λname.local<=1024&&λname.prefix<=1024}
+☆ xmlSameName(a XmlName,β XmlName)β{a.local==β.local&&a.uri==β.uri}
+☆ xmlSameQName(a XmlName,β XmlName)β{a.prefix==β.prefix&&a.local==β.local}
+☆ xmlBindingURI()ß{"http://www.w3.org/2000/xmlns/"}
+☆ xmlBuiltinURI()ß{"http://www.w3.org/XML/1998/namespace"}
+
+○ xmlSkip(text ß,at)
+ † 0<=at&&at<=λtext
+ § at<=●&&●<=λtext
+ §●==λtext||¬xmlSpace(text[●])
+{
+ ი←at
+ ტ ი<λtext&&xmlSpace(text[ი]) ¶ at<=ი&&ი<=λtext ▼λtext-ი{ი←ი+1}
+ ი
+}
+
+○ xmlNCName(text ß)β
+ §¬●||1<=λtext&&λtext<=1024
+{
+ n←λtext
+ △ n==0||n>1024{→□}
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n ▼ n-ი{
+  r←utf8At(text,ი)
+  △¬r.ok||¬(ი==0?xmlFirst(r.code):xmlRest(r.code)){→□}
+  ი←ი+r.width
+ }
+ ■
+}
+
+○ xmlParseName(text ß)XmlName
+ §●.uri==""&&(●.local==""?●.prefix=="":xmlNameOK(●))
+ §λtext<=1024||●.local==""
+{
+ n←λtext
+ △ n==0||n>1024{→ xmlNone()}
+ k←φtext":"
+ △ k<0{→ xmlNCName(text)?xmlLocal(text):xmlNone()}
+ prefix←text[0:k]
+ local←text[k+1:n]
+ △¬xmlNCName(prefix)||¬xmlNCName(local){→ xmlNone()}
+ XmlName(prefix,local,"")
+}
+
+○ xmlQName(name XmlName)ß
+ §λ●<=1024
+ §λ●==0||xmlNameOK(name)
+ §λ●==0||λname.prefix>0||●==name.local
+{
+ △¬xmlNCName(name.local){→ ""}
+ △λname.prefix==0{→ name.local}
+ △¬xmlNCName(name.prefix)||λname.prefix+1+λname.local>1024{→ ""}
+ name.prefix+":"+name.local
+}
+
+☆ xmlDigit(c){48<=c&&c<=57?c-48:65<=c&&c<=70?c-55:97<=c&&c<=102?c-87:-1}
+☆ xmlPredefined(text ß){
+ text=="amp"?38:text=="apos"?39:text=="quot"?34:text=="lt"?60:text=="gt"?62:-1
+}
+
+// Only predefined entities and numeric references are recognized. There is
+// no entity table, expansion callback, resource path or network lookup.
+○ xmlEntity(text ß,at)XmlReference
+ † 0<=at&&at<λtext&&text[at]==38
+ §●.code== -1||xmlChar(●.code)&&at<●.next&&●.next<=λtext&&●.next-at<=32
+{
+ bad←XmlReference(-1,at)
+ n←λtext
+ end←at+1
+ ტ end<n&&end-at<32&&text[end]!=59
+  ¶ at<end&&end<=n&&end-at<=32
+  ▼ n-end{end←end+1}
+ △ end>=n||end-at>=32||end==at+1{→ bad}
+ △ text[at+1]!=35{
+  c←xmlPredefined(text[at+1:end])
+  → c<0?bad:XmlReference(c,end+1)
+ }
+ j←at+2
+ hex←j<end&&text[j]==120
+ △ hex{j←j+1}
+ △ j>=end{→ bad}
+ ▬←hex?16:10
+ code←0
+ ტ j<end
+  ¶ at+2<=j&&j<=end&&0<=code&&code<=1114111
+  ▼ end-j{
+  digit←xmlDigit(text[j])
+  △ digit<0||digit>=▬{→ bad}
+  code←code×▬+digit
+  △ code>1114111{→ bad}
+  j←j+1
+ }
+ xmlChar(code)?XmlReference(code,end+1):bad
+}
+
+☆ xmlEscaped(c,attribute β)ß{
+ c==38?"&amp;":c==60?"&lt;":c==62?"&gt;":c==34?"&quot;":c==39?"&apos;":
+ c==13?"&#13;":attribute&&c==10?"&#10;":attribute&&c==9?"&#9;":""
+}
+
+// Mode 0 is character data, 1 is an attribute, and 2 preserves markup-free
+// content such as CDATA. Modes 3 and 4 escape text and attributes.
+○ xmlTranslate(text ß,mode)Θ
+ † 0<=mode&&mode<=4
+ § validOutcome(●)
+ §¬●.ok||λ●.data<=6×λtext
+ §λtext>0||●.ok&&●.data==""
+{
+ n←λtext
+ △ n==0{→ success("")}
+ △ n>33554432{→ failure("XML string exceeds 32 MiB")}
+ △ mode==0&&φtext"]]>">=0{→ failure("unexpected CDATA terminator")}
+ parts←║(ß)
+ total←0
+ start←0
+ ი←0
+ ტ ი<n
+  ¶ 0<=start&&start<=ი&&ი<=n&&λparts<=2×start
+  ¶ 0<=total&&total<=33554432
+  ▼ n-ი{
+  c←text[ი]
+  next←ი+1
+  replace←""
+  △ c>=128{
+   △¬utf8ValidAt(text,ი)||¬xmlChar(utf8Point(text,ი)){→ failure("invalid XML UTF-8")}
+   next←ი+utf8LeadWidth(c)
+  }▽{
+   △¬xmlChar(c){→ failure("invalid XML control character")}
+   △ mode>=3{replace←xmlEscaped(c,mode==4)}
+   ▽△ c==38&&mode!=2{
+    ref←xmlEntity(text,ი)
+    △ ref.code<0{→ failure("invalid XML entity reference")}
+    replace←utf8EncodeRune(ref.code)
+    next←ref.next
+   }▽△ c==60&&mode!=2{→ failure("unescaped opening angle bracket")}
+   ▽△ c==13{
+    △ next<n&&text[next]==10{next←next+1}
+    replace←mode==1?" ":"\n"
+   }▽△ mode==1&&(c==9||c==10){replace←" "}
+  }
+  △λreplace>0{
+   total←total+(ი-start)+λreplace
+   △ total>33554432{→ failure("XML output exceeds 32 MiB")}
+   △ start<ი{parts←Ψparts text[start:ი]}
+   parts←Ψparts replace
+   start←next
+  }
+  ი←next
+ }
+ △λparts==0{→ success(text)}
+ total←total+(n-start)
+ △ total>33554432||total>6×n{→ failure("XML output exceeds 32 MiB")}
+ out←ჯΨparts text[start:n]""
+ λout==total?success(out):failure("XML string assembly failed")
+}
+
+○ xmlUnescape(text ß)Θ
+ § validOutcome(●)&&λ●.data<=6×λtext
+ §λtext>0||●.ok&&●.data==""
+{xmlTranslate(text,0)}
+
+○ xmlEscape(text ß)Θ
+ § validOutcome(●)&&λ●.data<=6×λtext
+ §λtext>0||●.ok&&●.data==""
+{xmlTranslate(text,3)}
+
+○ xmlEscapeAttribute(text ß)Θ
+ § validOutcome(●)&&λ●.data<=6×λtext
+ §λtext>0||●.ok&&●.data==""
+{xmlTranslate(text,4)}
+
+Ж xmlCharacters{
+ ✔ xmlParseName("ns:猫").local=="猫"&&xmlQName(xmlParseName("ns:猫"))=="ns:猫"
+ ✔ xmlNCName("π2")&&xmlNCName("𐐀")&&¬xmlNCName("2x")
+ ტ bad ε [":a","a:",":","two:many:parts","a b","\x80","a?",""]{
+  ✔¬xmlNameOK(xmlParseName(bad))
+ }
+ ✔ xmlUnescape("&amp;#65;&#65;&#x732b;&#x1F408;").data=="&#65;A猫🐈"
+ ✔ xmlTranslate("a\t\r\n&#9;b",1).data=="a  \tb"
+ ✔ xmlTranslate("a\r\nb\rc",2).data=="a\nb\nc"
+ ✔ xmlEscape("a & <b>").data=="a &amp; &lt;b&gt;"
+ ✔ xmlEscapeAttribute("\t\"'\r\n").data=="&#9;&quot;&apos;&#13;&#10;"
+ ტ bad ε ["&#0;","&#Xff;","&#xD800;","&#1114112;","&custom;","&#x;","<","x]]>y","\x00","\x80"]{
+  ✔¬xmlUnescape(bad).ok
+ }
+}

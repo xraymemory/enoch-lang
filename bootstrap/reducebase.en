@@ -1,0 +1,154 @@
+Ђ "check.en"
+
+// Closed-test machine. Scalars live directly in local slots. Aggregates hold
+// indices into an append-only pool, so copying a value preserves its snapshot
+// even when a later write replaces a nested field or an array element.
+// Tags: 0 uninitialized, 1 integer, 2 boolean, 3 bytes, 4 vector, 5 fixed
+// array, 6 record, 7 binary64. Consume values only on successful reduction.
+ReduceValue{tag,word,data ß,items []ი,fp ф}
+ReduceContext{tree Syntax,checked Checked,fn,rank,answer ReduceValue}
+// All suspended frames share this one checked module; save only local data.
+ReduceConsumer{fn,rank,loop,slots []ReduceValue}
+// A deferred return holds a checked self-call followed by the operations
+// waiting for its value. Each operation remembers its already evaluated prefix.
+ReduceStep{expr,args []ReduceValue}
+ReduceReturn{rank,slots []ReduceValue,steps []ReduceStep}
+WorldCall{op ß,key ß,answer Θ}
+TestWorld{enabled β,args []ß,tape []WorldCall,cursor,output []ReduceValue}
+☆ closedWorld()TestWorld{TestWorld(□,║(ß),║(WorldCall),0,║(ReduceValue))}
+ReduceState{error ß,fuel,pool []ReduceValue,slots []ReduceValue,value ReduceValue,done β,consumers []ReduceConsumer,steps []ReduceStep,hits []ი,world TestWorld}
+ReducePath{root,steps []ი}
+ReduceUpdate{▬ ReduceValue,index}
+
+// Successful and failing helper steps never add fuel or overdraw a valid
+// budget. The main evaluator also proves strict decrease on every success.
+☆ reduceBudget(start,finish)β{finish<=start&&(start<0||finish>=0)}
+☆ reduceEmpty()ReduceValue{ReduceValue(0,0,"",║(ი),ð0)}
+☆ reduceInt(n)ReduceValue{ReduceValue(1,n,"",║(ი),ð0)}
+☆ reduceBool(v β)ReduceValue{ReduceValue(2,v?1:0,"",║(ი),ð0)}
+☆ reduceString(v ß)ReduceValue{ReduceValue(3,0,v,║(ი),ð0)}
+☆ reduceGroup(tag,refs []ი)ReduceValue{ReduceValue(tag,0,"",refs,ð0)}
+☆ reduceFloat(x ф)ReduceValue{ReduceValue(7,0,"",║(ი),x)}
+☆ reduceWith(st ReduceState,v ReduceValue)ReduceState{
+ ReduceState(st.error,st.fuel,st.pool,st.slots,v,□,st.consumers,st.steps,st.hits,st.world)
+}
+☆ reduceLookup(xs []ReduceValue,index)ReduceValue{
+ 0<=index&&index<λxs?xs[index]:reduceEmpty()
+}
+☆ reduceBinding(ctx ReduceContext,id){
+ 0<=id&&id<λctx.checked.bindings?ctx.checked.bindings[id]:-1
+}
+☆ reduceSize(v ReduceValue){v.tag==3?λv.data:v.tag==4||v.tag==5?λv.items:-1}
+☆ reduceItem(pool []ReduceValue,v ReduceValue,k)ReduceValue{
+ v.tag==3&&0<=k&&k<λv.data?reduceInt(v.data[k]):
+ v.tag>=4&&0<=k&&k<λv.items?reduceLookup(pool,v.items[k]):reduceEmpty()
+}
+
+reduceFault(st ReduceState,at,why ß)ReduceState
+ §λ●.error>0&&●.fuel==st.fuel&&¬●.done
+{
+ △λst.error>0{→ reduceWith(st,st.value)}
+ reason←λwhy>160||λwhy==0?"test reduction failed":why
+ ReduceState(reason+" at byte "+ςat,st.fuel,st.pool,st.slots,st.value,□,st.consumers,st.steps,st.hits,st.world)
+}
+
+// The budget is shared across calls and tests. Charge separately for work
+// proportional to a collection length, including copies of the local store.
+reduceStore(st ReduceState,slot,v ReduceValue,at)ReduceState
+ § reduceBudget(st.fuel,●.fuel)&&¬●.done
+ §λ●.error>0||λ●.slots==λst.slots&&0<=slot&&slot<λst.slots&&●.slots[slot].tag==v.tag
+{
+ n←λst.slots
+ △ slot<0||slot>=n||v.tag==0{→ reduceFault(st,at,"invalid local write")}
+ △ st.fuel<n+4{→ reduceFault(st,at,"test fuel exhausted")}
+ ReduceState(st.error,st.fuel-n-4,st.pool,Δst.slots slot v,st.value,□,st.consumers,st.steps,st.hits,st.world)
+}
+
+// Parameter slots are first, in declaration order. Every other slot starts
+// empty; the same code prepares the fresh, empty argument list of a test.
+reduceEnter(ctx ReduceContext,st ReduceState,id)ReduceState
+ § reduceBudget(st.fuel,●.fuel)&&¬●.done
+ §λ●.error>0||0<=id&&id<λctx.checked.slots&&λ●.slots==ctx.checked.slots[id]
+{
+ f←checkNode(ctx.tree,id)
+ params←checkChild(ctx.tree,f,0)
+ △ id<0||id>=λctx.checked.slots||params.kind!="params"||λparams.args!=λst.slots{
+  → reduceFault(st,f.at,"invalid call frame")
+ }
+ count←ctx.checked.slots[id]
+ △ count<λst.slots||count>1000000{→ reduceFault(st,f.at,"invalid local layout")}
+ △ 8×count>st.fuel{→ reduceFault(st,f.at,"test fuel exhausted")}
+ slots←st.slots
+ empty←reduceEmpty()
+ ტ λslots<count ¶λslots<=count ▼ count-λslots{slots←Ψslots empty}
+ ReduceState(st.error,st.fuel-8×count,st.pool,slots,empty,□,st.consumers,st.steps,st.hits,st.world)
+}
+
+reducePack(st ReduceState,tag,values []ReduceValue,at)ReduceState
+ § reduceBudget(st.fuel,●.fuel)&&¬●.done
+ §λ●.error>0||●.value.tag==tag&&λ●.value.items==λvalues
+{
+ n←λvalues
+ △ n+λst.pool>2147483647||n×12>st.fuel{→ reduceFault(st,at,"test aggregate limit")}
+ pool←st.pool
+ refs←║(ი)
+ ტ j,v ε values ¶λrefs==j&&λpool==λst.pool+j{
+  △ v.tag==0{→ reduceFault(st,at,"uninitialized member")}
+  refs←Ψrefsλpool
+  pool←Ψpool v
+ }
+ ReduceState(st.error,st.fuel-12×n,pool,st.slots,reduceGroup(tag,refs),□,st.consumers,st.steps,st.hits,st.world)
+}
+
+// A replacement and an append share the same representation. Extending an
+// older vector prefix may copy that prefix as well, so charge its full size.
+reduceReplace(st ReduceState,▬ ReduceValue,index,v ReduceValue,append β,at)ReduceState
+ § reduceBudget(st.fuel,●.fuel)&&¬●.done
+ §λ●.error>0||●.value.tag==▬.tag&&λ●.value.items==λ▬.items+(append?1:0)
+{
+ refs←▬.items
+ n←λrefs
+ △▬.tag<4||v.tag==0||λst.pool==2147483647{→ reduceFault(st,at,"invalid aggregate update")}
+ △ st.fuel<2×n+16{→ reduceFault(st,at,"test fuel exhausted")}
+ △ append{
+  △▬.tag!=4||n==2147483647{→ reduceFault(st,at,"invalid vector append")}
+  refs←Ψrefsλst.pool
+ }▽{
+  △ index<0||index>=n{→ reduceFault(st,at,"update out of bounds")}
+  refs←Δrefs indexλst.pool
+ }
+ ReduceState(st.error,st.fuel-2×n-16,Ψst.pool v,st.slots,reduceGroup(▬.tag,refs),□,st.consumers,st.steps,st.hits,st.world)
+}
+
+// Syntactic target steps are stored leaf first. Evaluate their indices in the
+// opposite order, then rebuild along that path only after evaluating the RHS.
+reducePath(t Syntax,id)ReducePath
+ §●.root== -1||0<=●.root&&●.root<λt.nodes
+{
+ cur←id
+ steps←║(ი)
+ ტ cur>=0&&cur<λt.nodes ▼ cur{
+  node←t.nodes[cur]
+  △ node.kind=="id"{→ ReducePath(cur,steps)}
+  next←checkArg(node,0)
+  △ node.kind!="get"&&node.kind!="index"||next<0||next>=cur||λsteps>=256{→ ReducePath(-1,steps)}
+  steps←Ψsteps cur
+  cur←next
+ }
+ ReducePath(-1,steps)
+}
+
+reduceWrite(st ReduceState,slot,path []ReduceUpdate,at)ReduceState
+ § reduceBudget(st.fuel,●.fuel)&&¬●.done
+ §λ●.error>0||0<=slot&&slot<λ●.slots
+{
+ out←st
+ ი←λpath
+ ტ ი>0 ¶ 0<=ი&&ი<=λpath&&reduceBudget(st.fuel,out.fuel) ▼ი{
+  ი←ი-1
+  part←path[ი]
+  out←reduceReplace(out,part.▬,part.index,out.value,□,at)
+  △λout.error>0{→ out}
+ }
+ reduceStore(out,slot,out.value,at)
+}

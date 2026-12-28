@@ -1,0 +1,114 @@
+Ђ "certisacall.en"
+Ђ "certisastack.en"
+Ђ "certisareg.en"
+
+○ isaPairDelta(w,enter β)
+ † isaSavePair(w,enter)
+ §●==(enter? -16:16)
+ § w==(enter?0xa9bf7bf3:0xa8c17bf3)
+{
+ encoded←(w/32768)%128
+ scaled←encoded<64?encoded:encoded-128
+ scaled×8
+}
+
+// Bind a decoded frame size to the actual SP change. The sixteen bytes
+// of save slots are separate from the size requested by the virtual op.
+○ isaObservedFrame(v ß,arm β,enter β,size)
+ §●== -1||isaSize(●)&&●==size
+{
+ △ arm{
+  △¬isaArmFrame(v,size,enter){→ -1}
+  delta←isaPairDelta(isaWordAt(v,enter?0:λv-4),enter)
+  ✔ delta==(enter? -16:16)
+  → isaAmountSP(v,enter)
+ }
+ △¬isaXFrame(v,size,enter){→ -1}
+ △λv==(enter?11:3){→ 0}
+ isaSign32(isaWordAt(v,enter?14:3))
+}
+
+ISADestination{accepted β,link,address}
+☆ isaRelocation(▬,pc,◎)β{
+ 0<=pc&&pc<=2147483647&&0<=◎&&◎<=2147483647&&
+ 0<=▬&&▬<=9223372036854775807-pc-16&&▬<=9223372036854775807-◎
+}
+
+// Recover both the jump and the link in the presence of an arbitrary
+// load bias. Direct jumps leave the link untouched. A near CALL/BL
+// saves the address immediately following its actual instruction.
+○ isaDestination(v ß,arm β,op,▬,pc,◎,oldLink)ISADestination
+ † isaDirectCall(op)&&isaRelocation(▬,pc,◎)
+ §¬●.accepted||●.address==▬+◎
+ §¬●.accepted||●.link==(op==34?oldLink:▬+pc+λv)
+{
+ valid←arm?isaArmLink(v,op,0,pc,◎):isaXLink(v,op,0,pc,◎)
+ △¬valid{→ ISADestination(□,0,0)}
+ link←op==34?oldLink:▬+pc+(arm?4:5)
+ address←arm?▬+pc+4×isaArmDelta(isaWordAt(v,0)):▬+pc+5+isaSign32(isaWordAt(v,1))
+ ISADestination(■,link,address)
+}
+
+// For an indirect call the target must be obtained from the selected
+// pre-state register, before the return address is made live. The caller
+// proof separately checks whether that value is a permitted code target.
+○ isaIndirect(v ß,arm β,reg,▬,pc,bank []ი)ISADestination
+ † certWordReg(reg,arm)&&λbank==(arm?32:16)&&isaRelocation(▬,pc,0)
+ §¬●.accepted||●.link==▬+pc+λv
+ §¬●.accepted||●.address==bank[arm?caReg(reg):isaXPhys(reg)]
+{
+ △ arm{
+  △¬isaArmLink(v,38,reg,pc,0){→ ISADestination(□,0,0)}
+  slot←isaArmRegister(reg)
+  field←isaSN(isaWordAt(v,0))
+  ✔ field==slot&&field!=30
+  → ISADestination(■,▬+pc+4,bank[field])
+ }
+ △¬isaXLink(v,38,reg,pc,0){→ ISADestination(□,0,0)}
+ slot←isaXRegister(reg)
+ address←isaByteAt(v,λv-1)-208+(λv==3?8:0)
+ ✔ address==slot&&address!=4
+ ISADestination(■,▬+pc+λv,bank[address])
+}
+
+// The prologue and epilogue can use different legal decompositions of
+// the same amount. Both must agree before applying the frame induction.
+○ isaFrameReturns(open ß,close ß,ret ß,arm β,caller,size,ctx,link,old,body)β
+ † isaCaller(arm,caller,size)
+ §●
+{
+ enter←isaObservedFrame(open,arm,■,size)
+ leave←isaObservedFrame(close,arm,□,size)
+ last←arm?isaArmLink(ret,3,0,0,0):isaXLink(ret,3,0,0,0)
+ accepted←enter>=0&&leave>=0&&last
+ same←□
+ △ accepted{
+  ✔ enter==leave&&leave==size
+  frame←isaCallFrame(arm,caller,enter)
+  ✔ frame.▬+leave==frame.ctx
+  answer←isaReturnFrame(arm,caller,leave,ctx,link,old,body)
+  same←answer.context==ctx&&answer.pc==link&&answer.sp==caller
+ }
+ ¬accepted||same
+}
+
+Ж isaObservedTransfers{
+ armCall←ლ0x97ffffff 4
+ a←isaDestination(armCall,■,37,4096,24,20,0)
+ ✔ a.accepted&&a.link==4124&&a.address==4116
+ x←isaDestination("\xe8"+ლ-10 4,□,37,8192,40,35,9)
+ ✔ x.accepted&&x.link==8237&&x.address==8227
+ pointer←isaIndirect("\x41\xff\xd4",□,6,4096,16,↑16)
+ ✔ pointer.accepted&&pointer.address==12&&pointer.link==4115
+ jump←isaIndirect(ლ0xd63f0020 4,■,1,8192,40,↑32)
+ ✔ jump.accepted&&jump.address==1&&jump.link==8236
+ enter←ლ0xa9bf7bf3 4+ლ0xd10043ff 4
+ leave←ლ0x910043ff 4+ლ0xa8c17bf3 4
+ ret←ლ0xd65f03c0 4
+ ✔ isaObservedFrame(enter,■,■,16)==16&&isaObservedFrame(leave,■,□,16)==16
+ ✔ isaFrameReturns(enter,leave,ret,■,4096,16,-1,a.link,42,0)
+ start←"\x49\x89\xe3\x48\x83\xe4\xf0\x41\x53\x41\x57"
+ end←"\x41\x5f\x5c"
+ ✔ isaObservedFrame(start,□,■,0)==0&&isaObservedFrame(end,□,□,0)==0
+ ✔ isaFrameReturns(start,end,"\xc3",□,4096,0,-1,x.link,99,-73)
+}

@@ -1,0 +1,56 @@
+Ж tcMachineDispatchFrames{
+ t←bootParse("P{x}☆ scalar(){42}☆ object()P{P(42)}")
+ f←t.nodes[checkGlobal(t,"scalar")]
+ obj←t.nodes[checkGlobal(t,"object")]
+ labels←║(AsmSymbol)
+ cuts←║(CertCut)
+ zero←║(ი)
+ text←║(ß)
+ ops←sysAssemble("linux-amd64","label L0; enter 0; imm r0 42; imm r1 0; label L1; leave 0; ret;")
+ patch←Ψ║(CertEvent)CertEvent(cfEventID(0),"true",text)
+ kinds←["callback","vector producer","value update","repeated array","constructor","external call",
+  "format call","input call","byte operation","vector update","primitive call"]
+ ტ j,x ε [cbSymbol(certLabelFor(0)+31),cbSymbol(certLabelFor(0)+28),cxCall(47),cxCall(30),cxCall(7),
+  cxCall(40),cxCall(96),cxCall(8),cxCall(26),cxCall(39),cxCall(17)]{
+  events←j==2?patch:║(CertEvent)
+  fault←Δops 2 x
+  a←certMachinePool(t,f,fault,labels,zero,0,4,text,□,cuts,certNoMap(),zero,text,zero,events)
+  ✔ a.error=="missing "+kinds[j]+" frame"
+  β←certMachinePool(t,obj,fault,labels,zero,0,4,text,□,cuts,certNoMap(),zero,text,zero,events)
+  ✔β.error!=""&&β.error!=a.error
+ }
+ ◎←Instruction(7,3,0,0,certLabelFor(0))
+ ✔ certMachine(t,f,Δops 2◎,labels,zero,0,4,text,□,cuts,certNoMap()).error=="invalid service packet"
+ ✔ certMachine(t,obj,Δops 3◎,labels,zero,0,4,text,□,cuts,certNoMap()).error=="invalid service packet"
+ z←certStart(text)
+ z.words←ძ32 zero text""
+ params←checkParams(t,f)
+ ✔ certMachineStep(t,params,z,Instruction(51,0,8,0,72)).words[0]==certEmptyRef()
+ ✔ certMachineStep(t,params,z,cbALU(40,0,1,2)).error=="invalid binary64 instruction"
+ z.events←Я[CertEvent(0,"true",text);8192]
+ ✔ certMachineStep(t,params,z,cbLoad(0,8,16)).error=="unknown input operation"
+}
+
+Ж tcMissingAutomatonSetup{
+ t←bootParse("☆ word(xß)β{Щ\"a\"x}")
+ c←bootCheck(t)
+ f←t.nodes[checkGlobal(t,"word")]
+ id←checkGlobal(t,"word")
+ call←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+ arch←"linux-amd64"
+ pool←irPool(arch,t,c.patterns)
+ code←irFunction(t,c,id,pool.offsets,║(ი),IR(║(Instruction),""),arch)
+ ops←code.ops
+ ▬←cbTarget(ops,certLabelFor(call))-5
+ labels←║(AsmSymbol)
+ ტ k,x ε ops{△ x.op==0{labels←Ψlabels AsmSymbol(x.imm,k)}}
+ labels←asmSort(labels)
+ index←║(ი)
+ ტ item ε labels{index←Ψindex cbTarget(ops,item.name)}
+ stop←cbTarget(ops,irLabel(id)+1)
+ z←certSource(t,c,f,║(ß))
+ bad←Δops▬cbConst(0,99)
+ check←certMachinePool(t,f,bad,labels,index,0,stop,z.lines,□,z.cuts,
+  certNoMap(),certLiteralIDs(t),c.types,c.bindings,z.events)
+ ✔ check.error=="invalid automaton setup"
+}

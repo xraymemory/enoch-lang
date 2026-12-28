@@ -1,0 +1,168 @@
+Ђ "coverage_domains.en"
+
+// An exact axis is the disjunction x == a_i. On a comparison-only axis,
+// each representative must reproduce equality against every literal. For
+// integers, preserve order as well. Prove the disjunction under the original
+// function preconditions, independently of any coverage or branch result.
+☆ finiteTyped(x ReduceValue,kind ß)β{
+ kind=="i"?x.tag==1:kind=="s"?x.tag==3&&λx.data<=256:
+ kind=="b"&&x.tag==2&&(x.word==0||x.word==1)
+}
+
+finiteTerm(st VCState,kind ß,v ReduceValue)VCState
+ § vcValued(●)
+{
+ △¬finiteTyped(v,kind){→ vcFault(st,0,"invalid finite representative")}
+ △ kind=="s"{→ vcLiteral(st,v.data)}
+ △ kind=="i"{→ vcValue(st,vcSigned(v.word))}
+ vcValue(st,v.word==1?"true":"false")
+}
+
+finiteClass(axis FiniteAxis,x ß,bounds []ß,sample ReduceValue)ß
+ †λbounds==λaxis.points&&λbounds<=24
+ §λ●<=1048576
+{
+ △λbounds==0{→ "true"}
+ rows←║(ß)
+ ტ j,p ε axis.points ¶λrows==j{
+  op←axis.kind=="s"?(p.data==sample.data?"=":"distinct"):
+    sample.word<p.word?"<":sample.word>p.word?">":"="
+  row←vcTwo(op,x,bounds[j])
+  △ row==""{→ ""}
+  rows←Ψrows row
+ }
+ joined←ჯrows" "
+ △ joined==""{→ ""}
+ term←vcOne("and",joined)
+ λterm<=1048576?term:""
+}
+
+finiteCover(input VCState,axis FiniteAxis,j)VCState
+ § vcValued(●)
+{
+ variable←vcVariable(input,j)
+ △ variable.typ!=axis.kind||λvariable.value==0||λaxis.values==0||
+    λaxis.values>256||λaxis.points>24||axis.mode!="exact"&&axis.mode!="comparison"{
+  → vcFault(input,0,"invalid finite domain")
+ }
+ state←input
+ refs←║(ß)
+ ტ ი,p ε axis.points ¶λrefs==ი{
+  state←finiteTerm(state,axis.kind,p)
+  △ state.error!=""{→ state}
+  refs←Ψrefs state.value
+ }
+ parts←║(ß)
+ ტ ი,v ε axis.values ¶λparts==ი{
+  △¬finiteTyped(v,axis.kind){→ vcFault(state,0,"wrong finite representative type")}
+  term←""
+  △ axis.mode=="comparison"{term←finiteClass(axis,variable.value,refs,v)}
+  ▽{
+   state←finiteTerm(state,axis.kind,v)
+   △ state.error!=""{→ state}
+   term←vcEqual(variable.value,state.value)
+  }
+  △ term==""{→ vcFault(state,0,"empty finite case")}
+  parts←Ψparts term
+ }
+ joined←ჯparts" "
+ △ joined==""||λjoined>1048500{→ vcFault(state,0,"coverage bound too large")}
+ vcValue(state,vcOne("or",joined))
+}
+
+// Prove *each* coverage bound before accepting the Cartesian product.
+// A later axis may use earlier theorems only after their proof queries.
+finitePlan(ctx VCContext,units VCUnits,proposal FiniteDomain)VCPlan
+ § vcPlanned(●)
+{
+ f←vcDecl(ctx)
+ params←checkParams(ctx.tree,f)
+ △ proposal.count<=0||λparams.args!=λproposal.axes||units.error!=""{
+  → vcRejected("missing finite parameters")
+ }
+ z←vcStart(║(ß))
+ z.name←vcLabel(f.text,ctx.fn)
+ z.laws←vcMarked(units.laws,ctx.fn)
+ z←vcLine(z,vc2("; coverage domain for ",z.name))
+ z←vcParameters(ctx,z)
+ △ z.error!=""{→ vcRejected(z.error)}
+ ტ id ε vcContracts(ctx).args{
+  n←checkNode(ctx.tree,id)
+  △ n.kind=="pre"{
+   z←vcExpr(ctx,z,checkArg(n,0),1,256)
+   △ z.error!=""{→ vcRejected(z.error)}
+   z←vcAssume(z,z.value)
+  }
+ }
+ z←vcQuery(z,f.at,"admitted input exists",■)
+ ტ j,axis ε proposal.axes{
+  z←finiteCover(z,axis,j)
+  △ z.error!=""{→ vcRejected(z.error)}
+  z←vcAssert(z,z.value,f.at,"every admitted value of parameter "+ςj+" has a representative",□)
+ }
+ △ z.error!=""{→ vcRejected(z.error)}
+ script←vcSerialize(z.lines,units.header,units.records)
+ △λscript==0||λz.goals==0{→ vcRejected("missing bound script")}
+ VCPlan("",script,z.goals,1,0)
+}
+
+// Enumerate in mixed radix, including the single empty tuple. Reject a
+// stale count or a digit past the final axis instead of silently repeating.
+finiteProduct(axes []FiniteAxis)
+ § 0<=●&&●<=1024
+{
+ n←1
+ ტ a ε axes ¶ 1<=n&&n<=1024{
+  width←λa.values
+  △ width<1||width>256{→ 0}
+  next←finiteScaled(n,width)
+  △ next>1024{→ 0}
+  n←next
+ }
+ n
+}
+
+finiteTuple(axes []FiniteAxis,index)[]ReduceValue
+ † 0<=index&&index<1024
+ §λ●==0||λ●==λaxes
+{
+ code←index
+ resultValues←║(ReduceValue)
+ ტ j,axis ε axes ¶ 0<=code&&code<1024&&λresultValues==j{
+  n←λaxis.values
+  △ n==0{→║(ReduceValue)}
+  pos←code%n
+  △ pos<0||pos>=n{→║(ReduceValue)}
+  resultValues←ΨresultValues axis.values[pos]
+  code←code/n
+ }
+ △ code>0{→║(ReduceValue)}
+ resultValues
+}
+
+Ж finiteProducts{
+ ✔ finiteScaled(1,1)==1&&finiteScaled(1024,256)==262144
+ broad←FiniteAxis("i","exact",║(ReduceValue),║(ReduceValue))
+ ✔ finiteProduct(Ψ║(FiniteAxis)broad)==0
+ values←║(ReduceValue)
+ ტ j ε ↑257{values←Ψvalues reduceInt(j)}
+ broad.values←values
+ ✔ finiteProduct(Ψ║(FiniteAxis)broad)==0
+ broad.values←values[0:256]
+ narrow←FiniteAxis("i","exact",values[0:4],║(ReduceValue))
+ axes←ΨΨ║(FiniteAxis)broad narrow
+ ✔ finiteProduct(axes)==1024&&finiteProduct(Ψaxes narrow)==0
+ t←bootParse("f(x,ββ)† -1<=x&&x<=1§●==x{x}")
+ c←bootCheck(t)
+ id←checkGlobal(t,"f")
+ infer←finiteInfer(t,c,id,8)
+ ✔ c.ok&&infer.count==6&&finiteProduct(infer.axes)==6
+ ტ k ε ↑6{
+  args←finiteTuple(infer.axes,k)
+  ✔λargs==2&&args[0].word==k%3-1&&args[1].word==k/3
+ }
+ ✔λfiniteTuple(infer.axes,6)==0
+ plan←finitePlan(VCContext(t,c,id),vcUnits(t,c,□),infer)
+ ✔ plan.error==""&&λplan.goals>=3
+ ✔φplan.script"admitted input exists">=0&&φplan.script"has a representative">=0
+}

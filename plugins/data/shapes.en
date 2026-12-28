@@ -1,0 +1,9 @@
+Ђ "std/platform/dataliteral"
+
+☆ configShape()Syntax{«Config(name(ß),workers(ი),enabled(β))}
+☆ itemsShape()Syntax{«fixed(2,Item(id(ი),name(ß)))}
+○ makeConfig()Syntax § syntaxBuilt(●){dataRecord(configShape())}
+○ makeItem()Syntax § syntaxBuilt(●){dataRecord(dataElement(itemsShape()))}
+○ webJSON(text Syntax)Syntax § syntaxBuilt(●){dataJSON(configShape(),text)}
+○ webTOML(text Syntax)Syntax § syntaxBuilt(●){dataTOML(configShape(),text)}
+○ readItems(text Syntax)Syntax § syntaxBuilt(●){dataCSV(itemsShape(),text)}

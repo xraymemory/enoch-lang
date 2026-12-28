@@ -1,0 +1,42 @@
+// The low signed word is the residue shifted by the signed minimum.
+// Eliminating the fast case in straight-line addition chains avoids
+// a separate branch for every intermediate arithmetic result.
+☆ vcWrapBody(flat β)ß{
+ flat?"(+ minI (mod (- x minI) 18446744073709551616))":
+ "(ite (inI x) x (+ minI (mod (- x minI) 18446744073709551616)))"
+}
+☆ vcWrapLine(flat β)ß{"(define-fun wrap ((x Int)) Int "+vcWrapBody(flat)+")"}
+
+vcFlatHeader(header ß)ß
+ §●==header||0<λ●&&λ●<λheader
+{
+ key←"\n"+vcWrapLine(□)+"\n"
+ fast←"\n"+vcWrapLine(■)+"\n"
+ at←φheader key
+ △ at<0||at>λheader-λkey||λheader>1048576{→ header}
+ header[0:at]+fast+header[at+λkey:λheader]
+}
+
+vcAdditionChain(section ß)β
+ §¬●||λsection>=48
+{
+ △λsection<48||φsection"(wrap (+ "<0{→□}
+ ტ guard ε ["(ite ","(forall ","(exists ","(quot ","(bits ","(<= ","(< ","(> ","(>= ","(fp."]{
+  △φsection guard>=0{→□}
+ }
+ pos←0
+ ტ ი ε ↑6 ¶ 0<=pos&&pos<=λsection{
+  next←φsection[pos:λsection]"(wrap (+ "
+  △ next<0||next>λsection-pos-9{→□}
+  pos←pos+next+9
+ }
+ ■
+}
+
+Ж vcAdditiveLaws{
+ body←"(wrap (+ x 2))"
+ section←body+body+body+body+body+body
+ ✔ vcAdditionChain(section)&&¬vcAdditionChain(body)&&¬vcAdditionChain("(ite "+section)
+ ✔ vcFlatHeader("p\n"+vcWrapLine(□)+"\nz")=="p\n"+vcWrapLine(■)+"\nz"
+ ✔ vcFlatHeader("unrelated")=="unrelated"
+}

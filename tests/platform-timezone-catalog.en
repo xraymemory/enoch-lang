@@ -1,0 +1,35 @@
+Ђ "std/platform/tzif"
+►() § ●==0||●==1{
+ table←რ("/usr/share/zoneinfo/zone.tab")
+ △ ¬table.ok{★("local zone.tab unavailable");→ 1}
+ text←table.data
+ count←0
+ failed←0
+ ი←0
+ ტ ი<λ(text)
+  ¶ 0<=ი&&ი<=λ(text)&&0<=count&&count<=ი&&0<=failed&&failed<=count
+  ▼ λ(text)-ი{
+  sep←φ(text[ი:λ(text)],"\n")
+  end←sep<0?λ(text):ი+sep
+  row←text[ი:end]
+  △ λ(row)>0&&row[0]!=35{
+   k←φ(row,"\t")
+   △ k<0{→ 1}
+   rem←row[k+1:λ(row)]
+   j←φ(rem,"\t")
+   △ j<0{→ 1}
+   tail←rem[j+1:λ(rem)]
+   stop←φ(tail,"\t")
+   name←stop<0?tail:tail[0:stop]
+   z←¤(loadTimeZone(name))
+   count←count+1
+   △ ¬z.ok||¬timeZoneAt(z,1719792000).ok{
+    ★(name);★(z.error)
+    failed←failed+1
+   }
+  }
+  ი←sep<0?λ(text):end+1
+ }
+ ★("zone.tab entries "+ς(count)+" failures "+ς(failed))
+ failed>0?1:0
+}

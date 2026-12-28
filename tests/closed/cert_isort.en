@@ -1,0 +1,120 @@
+Ж tcIsoRuntimeImage{
+ t←bootParse("P{n}☆ copied(p P)P{¤p}")
+ ტ arch ε ["linux-amd64"]{
+  common←sysCommon(arch)
+  ops←║(Instruction)
+  labels←║(AsmSymbol)
+  ტ j,name ε ["alloc","reserve","copy","isoBegin","isoFinish"]{
+   pos←φ(common,"label "+name+";")
+   ✔ pos>=0
+   through←φ(common[pos:λ(common)],"ret;")
+   ✔ through>0
+   raw←common[pos:pos+through+4]
+   at←0
+   ტ k,x ε raw{
+    △ x==59{
+     op←sysInstruction(arch,raw[at:k],sysLocalBase()+j×64)
+     ✔ asmKernel(arch,op)
+     △ op.op==0{labels←Ψ(labels,AsmSymbol(op.imm,λ(ops)))}
+     ops←Ψ(ops,op)
+     at←k+1
+    }
+   }
+  }
+  labels←asmSort(labels)
+  index←║(ი)
+  ტ item ε labels{index←Ψ(index,cbTarget(ops,item.name))}
+  first←cbTarget(ops,94)
+  last←cbTarget(ops,95)
+  ✔ first>0&&first+58==last&&last+75==λ(ops)
+  ✔ cxRuntimeEntry(ops,first)&&cxRuntimeFinish(arch,ops,last)
+  ✔ ¬cxRuntimeFinish("linux-arm64",ops,last)
+  ✔ cxRuntime(arch,t,ops,labels,index)
+  ტ k ε [-1,last+16,λ(ops)]{
+   ✔ ¬cxRuntimeEntry(ops,k)&&¬cxRuntimeFinish(arch,ops,k)
+  }
+  ტ k ε [first+13,last+11,first,last,cbTarget(ops,7),cbTarget(ops,14),cbTarget(ops,59)]{
+   bad←Δ(ops,k,cxNumber(5,1))
+   ✔ ¬cxRuntime(arch,t,bad,labels,index)
+  }
+  ტ k ε ↑(133){
+   bad←Δ(ops,first+k,cxNumber(5,44444))
+   ✔ ¬(k<58?cxRuntimeEntry(bad,first):cxRuntimeFinish(arch,bad,last))
+  }
+ }
+}
+
+Ж tcIsoRuntimeArm{
+ ტ arch ε ["linux-arm64","darwin-arm64"]{
+  raw←sysIsoFinish()
+  ops←║(Instruction)
+  at←0
+  ტ k,x ε raw{
+   △ x==59{
+    op←sysInstruction(arch,raw[at:k],sysLocalBase())
+    ✔ asmKernel(arch,op)
+    ops←Ψ(ops,op)
+    at←k+1
+   }
+  }
+  ✔ cxRuntimeFinish(arch,ops,0)&&¬cxRuntimeFinish("linux-amd64",ops,0)
+  ✔ hrIsoStop(ops,0,arch).error==""
+  ✔ ¬cxRuntimeFinish(arch=="linux-arm64"?"darwin-arm64":"linux-arm64",ops,0)
+ }
+}
+
+Ж tcIsoPrivateEdges{
+ t←bootParse("☆ f(p []ი)[]ი{¤p}")
+ id←checkGlobal(t,"f")
+ expr←checkArg(checkChild(t,checkChild(t,t.nodes[id],3),0),0)
+ ▬←cxBase(expr)
+ sym←║(AsmSymbol)
+ index←║(ი)
+ ✔ ¬cxRuntime("linux-arm64",t,║(Instruction),sym,index)
+ ✔ ¬cxRuntime("linux-arm64",t,Ψ(║(Instruction),cxEdge(34,0,▬)),sym,index)
+ ✔ ¬cxRuntime("linux-arm64",t,Ψ(║(Instruction),cxEdge(34,0,cxBase(id))),sym,index)
+ ✔ ¬cxRuntime("linux-arm64",t,Ψ(║(Instruction),cxLabel(95)),Ψ(sym,AsmSymbol(95,0)),frontOne(0))
+ sym←Ψ(Ψ(sym,AsmSymbol(▬+6,0)),AsmSymbol(▬+7,2))
+ index←frontTwo(0,2)
+ code←Ψ(Ψ(Ψ(║(Instruction),cxLabel(▬+6)),cxEdge(34,0,▬)),cxLabel(▬+7))
+ ✔ cxRuntime("linux-arm64",t,code,sym,index)
+ ✔ ¬cxRuntime("linux-arm64",t,code,sym,frontTwo(0,1))
+ ✔ ¬cxRuntime("linux-arm64",t,code,sym,frontTwo(0,3))
+ ✔ ¬cxRuntime("linux-arm64",t,code,sym,frontTwo(1,2))
+ ✔ ¬cxRuntime("linux-arm64",t,code,sym,frontTwo(-1,2))
+
+ β←CXBounds(■,1,4,7,10,8,expr,"i")
+ ✔ cxRange(β,16)
+ ✔ cxZone(β,0)==0&&cxZone(β,1)==1&&cxZone(β,5)==2&&cxZone(β,9)==3&&cxZone(β,11)==0
+ ტ slot ε [-8,1,65544]{
+  fail←β
+  fail.area←slot
+  ✔ ¬cxRange(fail,65560)
+ }
+ ტ idBad ε [-1,2147483648]{
+  fail←β
+  fail.id←idBad
+  ✔ ¬cxRange(fail,65536)
+ }
+ ტ invalid ε [CXBounds(■,1,4,7,10,8,expr,""),CXBounds(■,-1,4,7,10,8,expr,"i"),
+  CXBounds(■,1,1,7,10,8,expr,"i"),CXBounds(■,1,4,4,10,8,expr,"i"),
+  CXBounds(■,1,4,7,7,8,expr,"i"),CXBounds(■,1,4,7,2147483648,8,expr,"i")]{
+  ✔ ¬cxRange(invalid,65536)
+ }
+ ops←║(Instruction)
+ ტ k ε ↑(12){ops←Ψ(ops,cxNumber(1,0))}
+ ✔ cxClosed(ops,sym,index,β,0,12)
+ ✔ ¬cxClosed(ops,sym,index,β,-1,12)&&¬cxClosed(ops,sym,index,β,1,1)
+ ✔ ¬cxClosed(ops,sym,index,β,2,12)&&¬cxClosed(ops,sym,index,β,0,10)&&¬cxClosed(ops,sym,index,β,0,13)
+ ტ x ε [cxLoad(1,9,8),cxStore(1,9,0),cxMath(5,0,9,0),cxMath(5,1,9,0),
+  cxEdge(35,1,▬+6),cxEdge(36,3,888)]{
+  ✔ ¬cxClosed(Δ(ops,5,x),sym,index,β,0,12)
+ }
+ ტ x ε [cxLoad(1,9,0),cxStore(1,9,72),cxMath(5,2,9,0),cxStore(1,8,8),cxEdge(34,0,3)]{
+  ✔ cxClosed(Δ(ops,5,x),sym,index,β,0,12)
+ }
+ pointer←Δ(ops,5,cxMath(5,1,9,0))
+ ✔ ¬cxClosed(Δ(pointer,6,cxNumber(7,71)),sym,index,β,0,12)
+ ✔ ¬cxClosed(Δ(pointer,6,cxLoad(7,0,72)),sym,index,β,0,12)
+ ✔ cxClosed(Δ(pointer,6,cxNumber(7,72)),sym,index,β,0,12)
+}

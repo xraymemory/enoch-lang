@@ -1,0 +1,81 @@
+Ђ "std/platform/logrender"
+
+// The ring evicts the oldest complete records until both the count and
+// byte budgets fit. Stored byte totals include one LF per record.
+LogRing{ok β,error ß,limit,capacity,dropped,size,lines []ß}
+☆ logRingBad(message ß)LogRing{LogRing(□,message,0,0,0,0,║(ß))}
+☆ logRingHeader(r LogRing)β{
+ r.ok?r.error==""&&1<=r.limit&&r.limit<=4096&&1<=r.capacity&&r.capacity<=4194304&&
+  0<=r.dropped&&0<=r.size&&r.size<=r.capacity&&λr.lines<=r.limit:
+  r.error!=""&&r.size==0&&λr.lines==0
+}
+
+○ logRing(limit,capacity)LogRing
+ § logRingHeader(●)&&●.ok==(1<=limit&&limit<=4096&&1<=capacity&&capacity<=4194304)
+ §¬●.ok||●.limit==limit&&●.capacity==capacity&&●.dropped==0&&●.size==0&&λ●.lines==0
+{
+ △ limit<1||limit>4096||capacity<1||capacity>4194304{→ logRingBad("log ring limits")}
+ LogRing(■,"",limit,capacity,0,0,║(ß))
+}
+
+○ logRingValid(r LogRing)β
+ §¬●||r.ok&&logRingHeader(r)
+{
+ △¬r.ok||¬logRingHeader(r){→□}
+ size←0
+ ტ line ε r.lines ¶ 0<=size&&size<=r.capacity{
+  △λline==0||λline>65536||φline"\n">=0||φline"\r">=0{→□}
+  size←size+λline+1
+  △ size>r.capacity{→□}
+ }
+ size==r.size
+}
+
+○ logRingPush(r LogRing,out Θ)LogRing
+ § logRingHeader(●)
+ §¬●.ok||r.ok&&out.ok&&●.capacity==r.capacity&&●.limit==r.limit
+ §¬●.ok||●.dropped-r.dropped==λr.lines+(out.data==""?0:1)-λ●.lines
+ §¬●.ok||out.data==""||λ●.lines>0&&●.lines[λ●.lines-1]==out.data
+{
+ △¬logRingValid(r)||¬logRendered(out)||¬out.ok{→ logRingBad("invalid buffered log entry")}
+ △ out.data==""{→ r}
+ need←λout.data+1
+ △ need>r.capacity{→ logRingBad("one log entry exceeds the byte limit")}
+ n←λr.lines
+ skip←0
+ size←r.size
+ ტ skip<n&&(n-skip>=r.limit||size+need>r.capacity)
+  ¶ 0<=skip&&skip<=n&&0<=size&&size<=r.capacity
+  ▼ n-skip{
+  size←size-λr.lines[skip]-1
+  △ size<0{→ logRingBad("invalid ring byte count")}
+  skip←skip+1
+ }
+ △ size+need>r.capacity||skip>9223372036854775807-r.dropped{→ logRingBad("ring counter overflow")}
+ lines←Ψr.lines[skip:n]out.data
+ LogRing(■,"",r.limit,r.capacity,r.dropped+skip,size+need,lines)
+}
+
+○ logRingBytes(r LogRing)Θ
+ § validOutcome(●)&&(¬●.ok||●.data==""&&r.size==0||λ●.data==r.size&&λ●.data<=4194304)
+{
+ △¬logRingValid(r){→ failure("invalid log ring")}
+ △λr.lines==0&&r.size==0{→ success("")}
+ text←ჯr.lines"\n"
+ △λtext+1!=r.size{→ failure("log line size mismatch")}
+ success(text+"\n")
+}
+
+Ж loggerRingCases{
+ start←logRing(2,20)
+ first←logRingPush(start,success("first"))
+ two←logRingPush(first,success("second"))
+ three←logRingPush(two,success("third"))
+ ✔ three.ok&&three.dropped==1&&logRingBytes(three).data=="second\nthird\n"
+ ✔ logRingBytes(first).data=="first\n"&&logRingBytes(start).data==""
+ ✔ logRingPush(three,success("")).dropped==1
+ ✔¬logRingPush(three,success("forged\nline")).ok
+ ✔¬logRingPush(logRing(1,2),success("long")).ok
+ tiny←logRingPush(logRingPush(logRing(8,6),success("123")),success("4567"))
+ ✔ tiny.dropped==1&&logRingBytes(tiny).data=="4567\n"
+}

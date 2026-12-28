@@ -1,0 +1,569 @@
+Ђ "certgenevent.en"
+Ђ "certformatevent.en"
+Ђ "certmatchevent.en"
+Ђ "certfloat.en"
+Ђ "certquant.en"
+Ђ "certisoevent.en"
+Ђ "certeffect.en"
+Ђ "certfill.en"
+Ђ "certjobevent.en"
+Ђ "certactorevent.en"
+Ђ "certinputevent.en"
+Ђ "certstringevent.en"
+Ђ "certfieldevent.en"
+Ђ "certeach.en"
+Ђ "certvectorevent.en"
+Ђ "certstreamevent.en"
+Ђ "certcollect.en"
+Ђ "certseq.en"
+Ђ "certphase.en"
+Ђ "certpackevent.en"
+Ђ "certtext.en"
+Ђ "certliteral.en"
+Ђ "certcallscope.en"
+Ђ "certcollection.en"
+
+// Direct source semantics. Parameters and locals are resolved by lexical
+// name, independently of the checker's assigned stack/register numbers.
+certLexical(names []ß,name ß)
+ § ●== -1||0<=●&&●<λ(names)&&names[●]==name
+{
+ j←λ(names)
+ ტ j>0 ¶ 0<=j&&j<=λ(names) ▼ j{
+  j←j-1
+  △ names[j]==name{→ j}
+ }
+ -1
+}
+
+certBinary(op ß,x ß,y ß)ß
+ § op!=""||●==""
+{
+ △ op=="<<"||op==">>"{
+  → vcTwo(op=="<<"?"bvshl":"bvashr",x,vcTwo("bvand",y,certBV(63)))
+ }
+ word←op=="+"?"bvadd":op=="-"?"bvsub":op=="*"?"bvmul":op=="/"?"bvsdiv":op=="%"?"bvsrem":
+  op=="&"?"bvand":op=="|"?"bvor":op=="^"?"bvxor":""
+ △ word!=""{→ vcTwo(word,x,y)}
+ pred←op=="=="?"=":op=="!="?"distinct":op=="<"?"bvslt":op=="<="?"bvsle":
+  op==">"?"bvsgt":op==">="?"bvsge":""
+ pred==""?"":certBit(vcTwo(pred,x,y))
+}
+
+
+certExprAt(t Syntax,st CertState,id,depth,area)CertState
+ † 0<=depth&&depth<=1024
+ § certExprState(●)
+ ▼ depth
+{
+ △ st.error!=""{→ st}
+ △ st.path==""||depth==0{→ certFault(st,"invalid source expression")}
+ n←checkNode(t,id)
+ op←n.text
+ △ n.kind=="id"{→ certWith(st,checkData(st.words,certLexical(st.names,op)))}
+ △ n.kind=="s"{→ certWith(st,certLiteralRef(id))}
+ △ n.kind=="b"{→ certWith(st,op=="true"?certBV(1):op=="false"?certBV(0):"")}
+ △ n.kind=="f64"{→ cfpLiteral(st,op)}
+ △ n.kind=="i"{
+  △ op=="9223372036854775808"||op=="0x8000000000000000"{→ certWith(st,"(_ bv9223372036854775808 64)")}
+  digits←vcDecimal(op)
+  △ digits==""{→ certFault(st,"invalid source integer")}
+  → certWith(st,"(_ bv"+digits+" 64)")
+ }
+ △ cxScopeNode(n){
+  typ←checkData(st.annotations,id)
+  entry←cxRecord(st,id,area,typ,□)
+  △ entry.error!=""{→ entry}
+  inner←certExprAt(t,entry,n.args[0],depth-1,area+8)
+  → cxRecord(inner,id,area,typ,■)
+ }
+ △ cfpFormat(t,n,st.annotations){
+  operand←certExprAt(t,st,checkArg(n,0),depth-1,area+1)
+  → cfmRecord(t,operand,id,operand.value)
+ }
+ △ cdaSite(t,n){
+  subject←certExprAt(t,st,checkArg(n,1),depth-1,area+2)
+  △ subject.error!=""{→ subject}
+  → cdaRecord(t,subject,id,certLiteralRef(checkArg(n,0)),subject.value)
+ }
+ △ cfillNode(n){
+  fill←certExprAt(t,st,n.args[0],depth-1,area)
+  → cfillRecord(t,fill,id,area,fill.value)
+ }
+ △ cadSite(n){
+  state←st
+  prepared←║(ß)
+  ტ j,arg ε n.args ¶ λ(prepared)<=j{
+   △ j<5{
+    state←certExprAt(t,state,გ,depth-1,area+6)
+    △ state.error!=""{→ state}
+    prepared←Ψ(prepared,state.value)
+   }
+  }
+  → cadRecord(t,state,cadReceiver(t,n),prepared)
+ }
+ world←cwOperation(t,n,checkData(st.annotations,id))
+ △ world>0{
+  raw←st
+  args←║(ß)
+  ტ j,child ε n.args ¶ λ(args)<=j{
+   △ world==46&&j==3{
+    receiver←cwCallee(t,n)
+    △ ¬cwHandler(t,receiver){→ certFault(st,"invalid service handler")}
+    args←Ψ(args,certBV(receiver))
+   }▽{
+    raw←certExprAt(t,raw,child,depth-1,area+λ(n.args))
+    △ raw.error!=""{→ raw}
+    △ j!=0||n.text!="osCall"{args←Ψ(args,raw.value)}
+   }
+  }
+  △ world==901000&&λ(args)==4{args←Ψ(Ψ(args,certBV(0)),certBV(0))}
+  → cwRecord(raw,world,args)
+ }
+ inputOp←ciOperation(t,n)
+ △ inputOp>0{
+  raw←st
+  args←║(ß)
+  ტ j,child ε ciInputs(t,n) ¶ λ(args)==j{
+   raw←certExprAt(t,raw,child,depth-1,area+(inputOp==61?2:λ(n.args)))
+   △ raw.error!=""{→ raw}
+   args←Ψ(args,raw.value)
+  }
+  → ciEvent(raw,inputOp,args,□)
+ }
+ △ csEmpty(t,n){→ certWith(st,certBV(op=="all"?1:0))}
+ △ cqnBinder(n){
+  low←certExprAt(t,st,checkArg(n,1),depth-1,area)
+  △ low.error!=""{→ low}
+  high←certExprAt(t,low,checkArg(n,2),depth-1,area)
+  △ high.error!=""{→ high}
+  initial←cqnInitial(t,id,area,low,high)
+  head←cqnHead(initial)
+  △ head.error!=""{→ head}
+  active←certPath(head,vcAnd(head.path,cqnContinue(head)))
+  body←certExprAt(t,active,checkArg(n,3),depth-1,area+2)
+  → cqnFinish(id,op=="all",st,initial,head,body)
+ }
+ △ cdKind(t,n)>0{
+  source←certExprAt(t,st,cdInput(t,n),depth-1,area)
+  → cdObserve(t,source,id,source.value,□)
+ }
+ △ cqKernel(t,n){
+  traversal←cqPlan(t,n)
+  △ traversal.mode==0{→ certFault(st,"invalid callback traversal")}
+  current←st
+  second←""
+  △ cqSeeded(traversal.mode){
+   current←certExprAt(t,current,traversal.second,depth-1,area)
+   △ current.error!=""{→ current}
+   second←current.value
+  }
+  current←certExprAt(t,current,traversal.source,depth-1,area+2)
+  △ current.error!=""{→ current}
+  input←current.value
+  △ traversal.mode==5{
+   current←certExprAt(t,current,traversal.second,depth-1,area+2)
+   △ current.error!=""{→ current}
+   second←current.value
+  }
+  → cqObserve(t,current,id,traversal,input,second,□)
+ }
+ △ csReduction(n){
+  source←certExprAt(t,st,csFoldPlan(t,n).source,depth-1,area)
+  → csObserve(t,source,id,source.value,□)
+ }
+ △ cgEmpty(n){
+  typ←checkData(st.annotations,id)
+  △ ¬checkVec(typ){→ certFault(st,"invalid empty vector type")}
+  → certWith(st,certTag(typ,"empty_vector"))
+ }
+ textOp←cfreshKind(t,st.annotations,id)
+ △ textOp==1{→ certExprAt(t,st,checkArg(n,0),depth-1,area+1)}
+ △ textOp>1{
+  values←║(ß)
+  state←st
+  ტ j,child ε n.args ¶ λ(values)==j{
+   state←certExprAt(t,state,child,depth-1,area+(n.kind=="binary"?j:λ(n.args)))
+   △ state.error!=""{→ state}
+   values←Ψ(values,state.value)
+  }
+  → cfreshRecord(t,state,id,values,□)
+ }
+ △ cvAction(t,st.annotations,id)>0{
+  current←st
+  args←║(ß)
+  ტ ი,child ε n.args ¶ λ(args)==ი{
+   current←certExprAt(t,current,child,depth-1,area+λ(n.args))
+   △ current.error!=""{→ current}
+   args←Ψ(args,current.value)
+  }
+  → cvObserve(t,current,id,args,□)
+ }
+ record←cgRecord(t,st.annotations,id)
+ △ record||cgArray(n)||cgPush(n){
+  operands←cgOperands(t,id,record)
+  fields←║(ß)
+  evaluated←st
+  ტ ი,child ε operands ¶ λ(fields)==ი{
+   evaluated←certExprAt(t,evaluated,child,depth-1,area+(cgPush(n)?λ(operands):λ(n.args)))
+   △ evaluated.error!=""{→ evaluated}
+   fields←Ψ(fields,evaluated.value)
+  }
+  → cgBuild(t,evaluated,id,fields)
+ }
+ △ n.kind=="call"&&(¬certPrimitive(n)||ctByteName(op)||cfpBuiltin(op)){
+  current←st
+  args←║(ß)
+  ტ ი,child ε n.args ¶ λ(args)==ი{
+   current←certExprAt(t,current,child,depth-1,area+λ(n.args))
+   △ current.error!=""{→ current}
+   args←Ψ(args,current.value)
+  }
+  △ cfpBuiltin(op){→ cfpSource(current,op,checkData(args,0),checkData(args,1))}
+  △ ctByteName(op){→ ctEvent(current,ctOpcode(op,checkData(st.annotations,checkArg(n,0))),args,□)}
+  △ cfillHost(n,checkData(st.annotations,id)){
+   ◎←cfillTarget(t,n)
+   △ ◎<0||λ(args)<2||λ(args)>3{→ certFault(current,"numeric kernel binding")}
+   → certCallRecord(t,current,◎,args[1:λ(args)])
+  }
+  → certCallSource(t,current,id,args)
+ }
+ lhs←certExprAt(t,st,checkArg(n,0),depth-1,area+(n.kind=="call"?λ(n.args):0))
+ △ lhs.error!=""{→ lhs}
+ x←lhs.value
+ △ n.kind=="get"{→ certProject(t,lhs,x,certOrdinal(t,certWord(x).layout,n.text))}
+ △ n.kind=="call"&&op=="len"{
+  △ ¬certExtent(certWord(x).layout){→ certFault(lhs,"invalid length source")}
+  → certProject(t,lhs,x,0)
+ }
+ △ n.kind=="unary"{
+  △ cjJoin(n){→ cjClose(t,lhs,id,certIndex(st.sourceSlots,id),area,x)}
+  △ op=="-"&&checkData(st.annotations,id)=="f64"{→ certDef(lhs,vcTwo("bvxor",x,"#x8000000000000000"),□)}
+  △ op=="-"{→ certDef(lhs,vcOne("bvneg",x),□)}
+  △ op=="~"{→ certDef(lhs,vcOne("bvnot",x),□)}
+  △ op=="!"{→ certDef(lhs,certBit(certZero(x)),□)}
+  → certFault(lhs,"unexpected unary operation")
+ }
+ △ n.kind=="call"&&(op=="square"||op=="cube"){
+  square←certProduct(lhs,x,x)
+  → certDef(lhs,op=="square"?square:certProduct(lhs,x,square),□)
+ }
+ △ n.kind!="binary"&&n.kind!="index"&&n.kind!="?:"{→ certFault(lhs,"unexpected source operator")}
+ rightSide←lhs
+ △ n.kind=="?:"||op=="&&"{rightSide←certPath(lhs,vcAnd(lhs.path,certBool(x)))}
+ △ op=="||"{rightSide←certPath(lhs,vcAnd(lhs.path,certZero(x)))}
+ rhs←certExprAt(t,rightSide,checkArg(n,1),depth-1,area+(n.kind=="index"||n.kind=="binary"&&op!="&&"&&op!="||"?1:0))
+ △ rhs.error!=""{→ rhs}
+ y←rhs.value
+ △ n.kind=="index"{→ certSourceAt(rhs,x,y)}
+ △ n.kind=="?:"{
+  branch←lhs
+  branch.lines←rhs.lines
+  branch.events←rhs.events
+  branch.cuts←rhs.cuts
+  branch←certPath(branch,vcAnd(lhs.path,certZero(x)))
+  other←certExprAt(t,branch,checkArg(n,2),depth-1,area)
+  △ other.error!=""{→ other}
+  // Only successful branch paths reach this join. Selecting by the
+  // complete active guard keeps nested arithmetic conditional without
+  // requiring a rewrite outside the enclosing path.
+  joined←certPath(other,certUnion(rhs.path,other.path))
+  → certSelect(joined,rhs.path,y,other.value)
+ }
+ △ op=="&&"||op=="||"{
+  take←op=="&&"?certBool(x):certZero(x)
+  bypass←vcAnd(lhs.path,vcNot(take))
+  joined←certPath(rhs,certUnion(bypass,rhs.path))
+  → certDef(joined,vcIf(bypass,x,y),□)
+ }
+ △ n.kind=="binary"&&checkData(st.annotations,checkArg(n,0))=="f64"{→ cfpSource(rhs,op,x,y)}
+ △ (op=="=="||op=="!=")&&certWord(x).layout=="s"{
+  same←ctEvent(rhs,17,Ψ(Ψ(║(ß),x),y),□)
+  △ same.error!=""||op=="=="{→ same}
+  → certDef(same,certBit(certZero(same.value)),□)
+ }
+ tail←rhs
+ △ op=="*"{→ certDef(rhs,certProduct(rhs,x,y),□)}
+ △ op=="/"||op=="%"{
+  tail←certPath(rhs,vcAnd(rhs.path,certBool(y)))
+  △ tail.abstractDivision{→ certDef(tail,vcTwo(op=="/"?"signed_quotient":"signed_remainder",x,y),□)}
+ }
+ certDef(tail,certBinary(op,x,y),□)
+}
+
+certExpression(t Syntax,st CertState,id,depth)CertState
+ † 0<=depth&&depth<=1024
+ § certExprState(●)
+{certExprAt(t,st,id,depth,st.area)}
+
+certReturn(st CertState)CertState
+ § certFailed(●)||●.path=="false"
+{
+ △ st.error!=""{→ st}
+ △ st.value==""||st.path==""{→ certFault(st,"missing source result")}
+ // The result word is observed only under the disjunction of all
+ // successful returns. No artificial zero arm is needed for the first.
+ word←certWord(st.value)
+ △ ¬certArgument(word.term)||word.layout!=st.resultLayout{
+  → certFault(st,"invalid source result layout")
+ }
+ choice←st.returned=="false"?word.term:vcIf(st.path,word.term,st.answer)
+ z←certDef(st,choice,□)
+ △ z.error!=""{→ z}
+ z.answer←z.value
+ z←certDef(z,certUnion(st.path,st.returned),■)
+ △ z.error!=""{→ z}
+ z.returned←z.value
+ z.path←"false"
+ z
+}
+
+// At a loop head take fresh, unrestricted words. The entry and every
+// logical back edge must establish the proposed source-machine relation.
+certHavoc(st CertState,count)CertState
+ § certFailed(●)||λ(●.words)==count&&●.path==st.path
+{
+ △ count<0||count>100000||λ(st.lines)+count>1000000{→ certFault(st,"loop state limit")}
+ out←st
+ xs←║(ß)
+ ი←0
+ ტ ი<count ¶ 0<=ი&&ი<=count&&λ(xs)==ი&&λ(out.lines)==λ(st.lines)+ი&&out.path==st.path ▼ count-ი{
+  name←"v"+ς(λ(out.lines))
+  out.lines←Ψ(out.lines,"(declare-const "+name+" W)")
+  typ←checkData(st.types,ი)
+  xs←Ψ(xs,certTypedWord(typ,name))
+  ი←ი+1
+ }
+ out.words←xs
+ out
+}
+
+// Evaluate every path index once, before the right hand side. A nested
+// assignment then rebuilds the containing objects in reverse order.
+cfAssignSource(t Syntax,st CertState,lhs,rhs)CertState
+ § certLive(●)
+{
+ path←cfPath(t,lhs)
+ slot←certLexical(st.names,checkNode(t,path.root).text)
+ △ path.root<0||slot<0||slot>=λ(st.words)||λ(path.inside)==0{
+  → certFault(st,"invalid assignment path")
+ }
+ parts←║(CFPart)
+ z←certWith(st,st.words[slot])
+ △ z.error!=""{→ z}
+ j←λ(path.inside)
+ ტ j>0 ¶ 0<=j&&j<=λ(path.inside)&&λ(parts)==λ(path.inside)-j&&certLive(z) ▼ j{
+  j←j-1
+  ▷←path.inside[j]
+  n←checkNode(t,▷)
+  ▬←z.value
+  ix←""
+  △ n.kind=="index"{
+   z←certExprAt(t,z,checkArg(n,1),1024,st.area+2×λ(path.inside))
+   △ z.error!=""{→ z}
+   ix←z.value
+   z←certSourceAt(z,▬,ix)
+  }▽ △ n.kind=="get"{
+   z←certProject(t,z,▬,certOrdinal(t,certWord(▬).layout,n.text))
+  }▽{→ certFault(z,"invalid update step")}
+  △ z.error!=""{→ z}
+  parts←Ψ(parts,CFPart(▷,▬,ix))
+ }
+ z←certExprAt(t,z,rhs,1024,st.area+2×λ(path.inside))
+ △ z.error!=""{→ z}
+ j←λ(parts)
+ ტ j>0 ¶ 0<=j&&j<=λ(parts)&&certLive(z) ▼ j{
+  j←j-1
+  z←cfReplace(t,z,parts[j],z.value,□)
+ }
+ △ z.error!=""{→ z}
+ certAssign(z,slot,z.value)
+}
+
+// Evaluate a task's inputs once in the caller before starting either
+// execution path. A task slot is allocated by the enclosing assignment.
+cjSource(t Syntax,st CertState,lhs,id)CertState
+ § certExprState(●)
+{
+ launch←checkNode(t,id)
+ call←checkChild(t,launch,0)
+ △ ¬cjAsync(launch)||call.kind!="call"||λ(call.args)>8192{→ certFault(st,"expected direct task invocation")}
+ ref←checkGlobal(t,call.text)
+ slot←certIndex(st.sourceSlots,lhs)
+ △ ref<0||slot<0||certIndex(st.sourceSlots,id)!=ref{→ certFault(st,"unknown task binding")}
+ state←st
+ args←║(ß)
+ ტ j,child ε call.args ¶ λ(args)==j{
+  state←certExprAt(t,state,child,1024,st.area+λ(call.args))
+  △ state.error!=""{→ state}
+  args←Ψ(args,state.value)
+ }
+ cjOpen(t,state,id,ref,slot,st.area,args)
+}
+
+certStatement(t Syntax,st CertState,id,tail β,depth)CertState
+ † 0<=depth&&depth<=512
+ § certLive(●)
+ ▼ depth
+{
+ △ st.error!=""||st.path=="false"{→ st}
+ △ depth==0||st.path==""{→ certFault(st,"invalid source control flow")}
+ n←checkNode(t,id)
+ △ n.kind=="block"{
+  z←st
+  ტ j,child ε n.args ¶ certLive(z){
+   z←certStatement(t,z,child,tail&&j+1==λ(n.args),depth-1)
+  }
+  → z
+ }
+ △ n.kind=="assign"{
+  lhs←checkChild(t,n,0)
+  △ lhs.kind!="id"{→ cfAssignSource(t,st,checkArg(n,0),checkArg(n,1))}
+  z←cjAsync(checkChild(t,n,1))?cjSource(t,st,checkArg(n,0),checkArg(n,1)):certExpression(t,st,checkArg(n,1),1024)
+  △ z.error!=""{→ z}
+  slot←certLexical(st.names,lhs.text)
+  △ slot>=0{→ certAssign(z,slot,z.value)}
+  △ λ(z.names)!=λ(z.words)||λ(z.names)>=2147483647{→ certFault(z,"source slots exceeded")}
+  △ λ(z.slots)!=λ(z.names)||λ(z.types)!=λ(z.names){→ certFault(z,"incomplete source slot map")}
+  z.slots←Ψ(z.slots,certIndex(z.sourceSlots,checkArg(n,0)))
+  // A pending task can outlive an inner loop. Preserve its slot-specific
+  // handle tag through loop havoc. A joined value has its ordinary type.
+  typ←cjAsync(checkChild(t,n,1))?certWord(z.value).layout:checkData(z.annotations,checkArg(n,0))
+  z.types←Ψ(z.types,typ)
+  z.names←Ψ(z.names,lhs.text)
+  z.words←Ψ(z.words,z.value)
+  → z
+ }
+ △ n.kind=="each"&&cgoActivation(t,st.sourceSlots,n)>=0{
+  decl←cgoActivation(t,st.sourceSlots,n)
+  site←checkArg(n,0)
+  call←checkNode(t,site)
+  state←st
+  args←║(ß)
+  ტ j,child ε call.args ¶ λ(args)==j{
+   state←certExprAt(t,state,child,1024,st.area+λ(call.args))
+   △ state.error!=""{→ state}
+   args←Ψ(args,state.value)
+  }
+  built←cgoBegin(t,state,site,args)
+  △ built.error!=""{→ built}
+  initial←ceBind(built,"#instance",built.value,cgoType(decl),cgoSpill(st))
+  △ initial.error!=""{→ initial}
+  label←certLabelFor(id)
+  head←certHavoc(initial,λ(initial.words))
+  △ head.error!=""{→ head}
+  △ λ(head.words)<=λ(st.words){→ certFault(head,"missing generator handle")}
+  head.path←certPhase(label)
+  at←λ(head.events)
+  pulled←cgoResume(t,head,id,head.words[λ(st.words)])
+  △ pulled.error!=""{→ pulled}
+  typ←checkReturn(t,checkNode(t,decl))
+  available←certPath(pulled,vcAnd(pulled.path,cgoHas(at)))
+  active←ceBind(available,n.text,certTypedWord(typ,certCallValue(at)),typ,certIndex(st.sourceSlots,id))
+  △ active.error!=""{→ active}
+  active.area←st.area+2
+  body←certStatement(t,active,checkArg(n,2),□,depth-1)
+  → cgoExit(st,initial,head,pulled,body,label,at)
+ }
+ △ n.kind=="each"{
+  evaluated←certExpression(t,st,checkArg(n,0),1024)
+  △ evaluated.error!=""{→ evaluated}
+  initial←ceInputs(t,evaluated,n)
+  △ initial.error!=""{→ initial}
+  label←certLabelFor(id)
+  head←certHavoc(initial,λ(initial.words))
+  △ head.error!=""{→ head}
+  ▬←λ(st.words)
+  △ λ(head.words)!=▬+2{→ certFault(head,"missing iteration cursor")}
+  head.path←certPhase(label)
+  source←head.words[▬]
+  cursor←head.words[▬+1]
+  guard←vcTwo("bvslt",cursor,certLengthOf(certWord(source)))
+  take←certPath(head,vcAnd(head.path,guard))
+  value←certSourceAt(take,source,cursor)
+  △ value.error!=""{→ value}
+  typ←checkElement(checkData(st.annotations,checkArg(n,0)))
+  active←ceBind(value,n.text,value.value,typ,certIndex(st.sourceSlots,id))
+  △ active.error!=""{→ active}
+  active.area←st.area+2+ceScratch(t,st,id)
+  body←certStatement(t,active,checkArg(n,2),□,depth-1)
+  → ceExit(st,initial,head,body,label,guard)
+ }
+ △ n.kind=="for"{
+  label←certLabelFor(id)
+  head←certHavoc(st,λ(st.words))
+  △ head.error!=""{→ head}
+  head.path←certPhase(label)
+  condition←certExprAt(t,head,checkArg(n,0),1024,st.area+ceScratch(t,st,id))
+  △ condition.error!=""{→ condition}
+  active←certPath(condition,vcAnd(condition.path,certBool(condition.value)))
+  active.area←st.area+ceScratch(t,st,id)
+  body←certStatement(t,active,checkArg(n,2),□,depth-1)
+  △ body.error!=""{→ body}
+  △ λ(body.cuts)>=100000||λ(body.words)<λ(st.words)||λ(st.slots)!=λ(st.words){
+   → certFault(body,"incomplete loop proof")
+  }
+  summary←CertCut(label,st.slots,st.words,body.words,head.words,st.path,body.path)
+  condition.cuts←Ψ(body.cuts,summary)
+  condition.lines←body.lines
+  condition.answer←body.answer
+  condition.returned←body.returned
+  condition.events←body.events
+  → certPath(condition,vcAnd(condition.path,certZero(condition.value)))
+ }
+ △ n.kind=="return"&&st.generator{
+  △ λ(n.args)!=0{→ certFault(st,"unexpected generator return value")}
+  → certReturn(certWith(st,certBV(0)))
+ }
+ q←certExpression(t,st,checkArg(n,0),1024)
+ △ q.error!=""{→ q}
+ △ n.kind=="yield"{→ cgoSend(t,q,id,q.value)}
+ △ n.kind=="if"{
+  yes←certStatement(t,certPath(q,vcAnd(q.path,certBool(q.value))),checkArg(n,1),□,depth-1)
+  △ yes.error!=""{→ yes}
+  ▬←q
+  ▬.lines←yes.lines
+  ▬.events←yes.events
+  ▬.cuts←yes.cuts
+  ▬.answer←yes.answer
+  ▬.returned←yes.returned
+  no←certStatement(t,certPath(▬,vcAnd(q.path,certZero(q.value))),checkArg(n,2),□,depth-1)
+  △ no.error!=""{→ no}
+  no.names←st.names
+  no.slots←st.slots
+  no.types←st.types
+  → certMerge(no,yes.words,yes.path,no.words,no.path,λ(st.words))
+ }
+ △ n.kind=="assert"{→ certPath(q,vcAnd(q.path,certBool(q.value)))}
+ △ n.kind=="return"||n.kind=="expr"&&tail{→ certReturn(q)}
+ △ n.kind=="expr"{→ q}
+ certFault(q,"unexpected source statement")
+}
+
+certSource(t Syntax,c Checked,f Node,lines []ß)CertState
+ § certFailed(●)||●.path=="false"
+{
+ z←certRoutineStart(t,f,lines)
+ z.resultLayout←f.kind=="gen"?"":certLayoutOf(checkReturn(t,f))
+ z.sourceSlots←c.bindings
+ z.annotations←c.types
+ z.slotCounts←c.slots
+ owner←checkGlobal(t,f.text)
+ n←certIndex(c.slots,owner)
+ z.generator←f.kind=="gen"
+ z.area←caFrameWords(t,owner,n)
+ z.taskSlots←z.area-n
+ △ z.generator&&z.area==0{z.area←1}
+ params←checkParams(t,f)
+ ტ ი,arg ε params.args ¶ λ(z.words)==ი&&λ(z.names)==ი&&λ(z.slots)==ი&&λ(z.types)==ი{
+  z.slots←Ψ(z.slots,ი)
+  z.types←Ψ(z.types,checkParameterType(t,params,ი))
+  z.names←Ψ(z.names,checkNode(t,arg).text)
+  z.words←Ψ(z.words,certInput(t,params,ი))
+ }
+ z←certStatement(t,z,checkArg(f,3),¬z.generator,512)
+ △ z.error!=""||z.path=="false"{→ z}
+ △ f.text!="main"&&¬z.generator{→ certFault(z,"source may fall through")}
+ z.value←certBV(0)
+ certReturn(z)
+}

@@ -1,0 +1,43 @@
+// A repeated vector has no other users in a join of a fresh scatterS
+// with empty updates. The joined bytes are the prefix of the infinite
+// word (fill ++ separator), of length n*w+(n-1)*s when n is positive.
+☆ repeatValidCount(n)β{1<=n&&n<=2147483647}
+☆ repeatExtent(n,w,ß){n×w+(n-1)×ß}
+○ repeatSize(n,w,ß)
+ † repeatValidCount(n)&&0<=w&&w<=2147483647&&0<=ß&&ß<=2147483647
+ §●==repeatExtent(n,w,ß)&&0<=●
+ § n<2||●>=w+ß
+{
+ ✔ 0<=n×w&&n×w<=4611686014132420609
+ ✔ 0<=(n-1)×ß&&(n-1)×ß<=4611686014132420609
+ n×w+(n-1)×ß
+}
+
+○ repeatCopySize(total,used)
+ † 0<used&&used<total&&total<=2147483647
+ § 1<=●&&●<=used&&used+●<=total
+ §●==used||used+●==total
+{total-used<used?total-used:used}
+
+// Each copy is disjoint and the last copy is truncated at the exact byte
+// length, including an empty fill or separator. Reject oversized output by
+// the same empty string rule as join.
+☆ sysRepeat()ß{
+ "label repeatBytes; enter 64; store r1 sp 0; store r2 sp 8; imm r7 1; sub r3 r0 r7;"+
+ "imm r7 2147483647; ult r4 r3 r7; jz r4 L1; jz r3 L2;"+
+ "load r4 r1 0; load r5 r2 0; add r6 r4 r5; store r6 sp 32; mul r0 r0 r4; mul r3 r3 r5; add r0 r0 r3;"+
+ "ult r7 r7 r0; jnz r7 L1; jz r0 L1; store r0 sp 40; call scratch; store r0 sp 16; load r0 r0 8; store r0 sp 24;"+
+ "load r1 sp 0; load r2 r1 0; load r1 r1 8; call copy; load r1 sp 0; load r2 r1 0; add r0 r0 r2;"+
+ "load r1 sp 8; load r2 r1 0; load r1 r1 8; call copy;"+
+ "label L3; load r3 sp 32; load r2 sp 40; sub r2 r2 r3; jz r2 L4; ult r4 r3 r2; jz r4 L5; mov r2 r3;"+
+ "label L5; load r1 sp 24; add r0 r1 r3; add r3 r3 r2; store r3 sp 32; call copy; jmp L3;"+
+ "label L4; load r0 sp 16; jmp L0; label L1; load r0 ctx 40; jmp L0; label L2; load r0 sp 0;"+
+ "label L0; leave 64; ret;"
+}
+
+Ж repeatedLengths{
+ ✔ repeatSize(1,0,100)==0&&repeatSize(2,3,2)==8
+ ✔ repeatSize(2147483647,1,0)==2147483647
+ ✔ repeatCopySize(10,4)==4&&repeatCopySize(10,8)==2
+ ✔¬repeatValidCount(-1)&&¬repeatValidCount(2147483648)
+}

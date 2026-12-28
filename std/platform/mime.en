@@ -1,0 +1,162 @@
+Ђ "std/platform/mimemultipart"
+
+MimeNode{parent,depth,headers []TextHeader,media TextMediaType,disposition TextMediaType,
+ encoding ß,content ß,preamble ß,epilogue ß}
+MimeDocument{ok β,error ß,nodes []MimeNode}
+MimeQueued{message MailMessage,parent,depth,fallback ß}
+MimeParsed{ok β,error ß,node MimeNode,children []MailMessage,fallback ß}
+
+☆ mimeEmptyNode()MimeNode{
+ MimeNode(-1,0,║(TextHeader),mimeBadMedia(),mimeBadMedia(),"","","","")
+}
+☆ mimeNodeError(reason ß)MimeParsed{
+ MimeParsed(□,reason,mimeEmptyNode(),║(MailMessage),"")
+}
+☆ mimeInvalid(reason ß)MimeDocument{
+ MimeDocument(□,λ(reason)==0||λ(reason)>4096?"invalid MIME document":reason,║(MimeNode))
+}
+☆ mimeDocumentOK(doc MimeDocument)β{
+ doc.ok?doc.error==""&&0<λ(doc.nodes)&&λ(doc.nodes)<=512&&doc.nodes[0].parent== -1&&doc.nodes[0].depth==0:
+  0<λ(doc.error)&&λ(doc.error)<=4096&&λ(doc.nodes)==0
+}
+☆ mimeNodeAt(doc MimeDocument,id)MimeNode{
+ doc.ok&&0<=id&&id<λ(doc.nodes)?doc.nodes[id]:mimeEmptyNode()
+}
+
+○ mimeParseNode(work MimeQueued)MimeParsed
+ § ¬●.ok||λ(●.children)<=256&&λ(●.node.content)<=8388608&&
+  ●.node.parent==work.parent&&●.node.depth==work.depth&&●.node.media.ok
+{
+ msg←work.message
+ △ ¬msg.ok||¬mailShape(msg)||¬mailFieldsValid(msg.headers){→ mimeNodeError("invalid MIME message")}
+ version←mailHeader(msg,"MIME-Version","1.0")
+ △ version!="1.0"{→ mimeNodeError("unsupported MIME version")}
+ contentType←mailHeader(msg,"Content-Type",work.fallback)
+ media←mimeParseMediaType(contentType)
+ △ ¬media.ok||φ(media.name,"/")<1{→ mimeNodeError("invalid MIME content type")}
+ disposition←mimeBadMedia()
+ field←textHeaderFind(msg.headers,"Content-Disposition")
+ △ field>=0{
+  disposition←mimeParseMediaType(msg.headers[field].value)
+  △ ¬disposition.ok||φ(disposition.name,"/")>=0{→ mimeNodeError("invalid content disposition")}
+ }
+ encoding←ц(ჭ(mailHeader(msg,"Content-Transfer-Encoding","7bit")))
+ next←║(MailMessage)
+ fallback←"text/plain; charset=us-ascii"
+ data←""
+ before←""
+ after←""
+ △ ა(media.name,"multipart/"){
+  △ encoding!="7bit"&&encoding!="8bit"&&encoding!="binary"{→ mimeNodeError("encoded multipart container")}
+  boundary←textHeaderGet(media.params,"boundary","")
+  children←mimeSplit(msg.body,boundary)
+  △ ¬children.ok{→ mimeNodeError(children.error)}
+  next←children.parts
+  before←children.preamble
+  after←children.epilogue
+  △ media.name=="multipart/digest"{fallback←"message/rfc822"}
+ }▽{
+  decoded←mimeDecodeBody(msg.body,encoding)
+  △ ¬decoded.ok{→ mimeNodeError(decoded.error)}
+  △ media.name=="message/rfc822"{
+   enclosed←mailParse(decoded.data)
+   △ ¬enclosed.ok{→ mimeNodeError("invalid encapsulated Internet message")}
+   next←Ψ(next,enclosed)
+  }▽{data←decoded.data}
+ }
+ node←MimeNode(work.parent,work.depth,msg.headers,media,disposition,encoding,data,before,after)
+ MimeParsed(■,"",node,next,fallback)
+}
+
+// A bounded breadth-first walk leaves each child with an earlier parent ID.
+// The work bound counts nested bodies each time they are interpreted.
+○ mimeReadMessage(msg MailMessage)MimeDocument
+ § mimeDocumentOK(●)
+ § ¬●.ok||msg.ok
+{
+ △ ¬msg.ok{→ mimeInvalid(msg.error)}
+ queue←Ψ(║(MimeQueued),MimeQueued(msg,-1,0,"text/plain; charset=us-ascii"))
+ nodes←║(MimeNode)
+ ი←0
+ work←0
+ bytes←0
+ ტ ი<λ(queue)
+  ¶ λ(nodes)==ი&&ი<=λ(queue)&&λ(queue)<=512
+  ¶ 0<=work&&work<=33554432&&0<=bytes&&bytes<=8388608
+  ▼ 512-ი{
+  task←queue[ი]
+  work←work+λ(task.message.body)
+  △ work>33554432||task.depth<0||task.depth>=16{→ mimeInvalid("MIME nesting or work limit")}
+  parsed←¤(mimeParseNode(task))
+  △ ¬parsed.ok{→ mimeInvalid(parsed.error)}
+  bytes←bytes+λ(parsed.node.content)
+  △ bytes>8388608||λ(queue)+λ(parsed.children)>512{→ mimeInvalid("MIME part or payload limit")}
+  nodes←Ψ(nodes,parsed.node)
+  old←λ(queue)
+  ტ j,child ε parsed.children ¶ λ(queue)==old+j{
+   queue←Ψ(queue,MimeQueued(child,ი,task.depth+1,parsed.fallback))
+  }
+  ი←ი+1
+ }
+ △ λ(nodes)==0||nodes[0].parent!= -1||nodes[0].depth!=0{→ mimeInvalid("missing MIME root")}
+ MimeDocument(■,"",nodes)
+}
+
+○ mimeRead(raw ß)MimeDocument
+ § mimeDocumentOK(●)
+ § ¬●.ok||1<=λ(raw)&&λ(raw)<=8388608
+{mimeReadMessage(mailParse(raw))}
+
+○ mimeChildren(doc MimeDocument,parent)[]ი
+ § λ(●)<=λ(doc.nodes)
+ § ∀(k,0,λ(●),0<=●[k]&&●[k]<λ(doc.nodes)&&doc.nodes[●[k]].parent==parent)
+{
+ ids←║(ი)
+ △ ¬doc.ok||parent<0||parent>=λ(doc.nodes){→ ids}
+ ტ j,n ε doc.nodes
+  ¶ λ(ids)<=j
+  ¶ ∀(k,0,λ(ids),0<=ids[k]&&ids[k]<λ(doc.nodes)&&doc.nodes[ids[k]].parent==parent){
+  △ n.parent==parent{ids←Ψ(ids,j)}
+ }
+ ids
+}
+
+○ mimeFilename(part MimeNode)ß
+ § λ(●)<=65536
+{
+ fallback←textHeaderGet(part.media.params,"name","")
+ name←textHeaderGet(part.disposition.params,"filename",fallback)
+ λ(name)<=65536?name:""
+}
+
+○ mimeDecodedText(part MimeNode)Θ
+ § mailBytes(●)&&(¬●.ok||ა(part.media.name,"text/"))
+{
+ △ ¬part.media.ok||¬ა(part.media.name,"text/")||λ(part.content)>8388608{→ failure("expected a MIME text leaf")}
+ charset←textHeaderGet(part.media.params,"charset","us-ascii")
+ decoded←textDecode(part.content,charset)
+ decoded.ok&&λ(decoded.value)<=8388608?success(decoded.value):failure("invalid or unsupported MIME character set")
+}
+
+Ж mimeNestedMessage{
+ text←mimeText("Hello, 世界",□)
+ rich←mimeText("<b>Hello</b>",■)
+ choices←mimeMultipart("alternative","alternate.1",Ψ(Ψ(║(MailMessage),text),rich))
+ file←mimeAttachment("猫.bin","application/octet-stream","\x00\x01\xff")
+ msg←mimeMultipart("mixed","mix.2",Ψ(Ψ(║(MailMessage),choices),file))
+ doc←mimeRead(mailRender(msg).data)
+ ✔ doc.ok&&λ(doc.nodes)==5&&λ(mimeChildren(doc,0))==2
+ ✔ doc.nodes[1].media.name=="multipart/alternative"&&mimeFilename(doc.nodes[2])=="猫.bin"
+ ✔ doc.nodes[2].content=="\x00\x01\xff"&&doc.nodes[3].parent==1
+ ✔ mimeDecodedText(doc.nodes[3]).data=="Hello, 世界"&&mimeDecodedText(doc.nodes[4]).data=="<b>Hello</b>"
+}
+
+Ж mimeParsingFailures{
+ ტ bad ε ["Content-Type: multipart/mixed\r\n\r\nx","MIME-Version: 2.0\r\n\r\n",
+  "Content-Transfer-Encoding: made-up\r\n\r\nx","Content-Type: bogus\r\n\r\nx",
+  "Content-Type: message/rfc822\r\n\r\nmissing headers"]{
+  ✔ ¬mimeRead(bad).ok
+ }
+ attached←mimeRead("Content-Type: message/rfc822\r\n\r\nSubject: inner\r\n\r\nbody")
+ ✔ attached.ok&&λ(attached.nodes)==2&&mimeDecodedText(attached.nodes[1]).data=="body"
+}

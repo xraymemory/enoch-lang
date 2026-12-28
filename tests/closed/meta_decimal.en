@@ -1,0 +1,59 @@
+Ж tcMetaDecimalTokens{
+ ✔¬bootFloat("").ok&&¬bootFloat(".25").ok&&¬bootFloat("-1.0").ok
+ ✔¬bootFloat("123").ok&&¬bootFloat("0x1").ok&&¬bootFloat("7.1f").ok
+ ✔ bootFloat("000.00125E+2").bits==0x3fc0000000000000
+ ✔ bootFloat("0000.000E+308").ok&&bootFloat("0000.000E+308").bits==0
+ ✔ bootFloat("123456789e0").bits==0x419d6f3454000000
+ ✔ bootFloat("0.1").bits==0x3fb999999999999a
+}
+
+Ж tcMetaDecimalRound{
+ // A retained guard bit by itself is a tie; a lower nonzero limb breaks it.
+ half←decimalRound(frontTwo(0,5),-9,1075,□)
+ ✔ half.ok&&half.bits==2&&decimalRound(frontTwo(1,5),-9,1075,□).bits==3
+ ✔ decimalRound(frontOne(7),0,1075,□).bits==4
+ ✔ decimalRound(frontOne(2),1,1075,□).bits==10
+ ✔ decimalRound(frontOne(25),-1,1075,□).bits==1
+ ✔ decimalRound(frontOne(35),-1,1075,□).bits==2
+ // At the largest exponent, a carry to the next binade is overflow.
+ top←decimalRound(frontTwo(509481982,18014398),0,-970,□)
+ ✔ top.ok&&top.bits==0x7fefffffffffffff
+ ✔¬decimalRound(frontTwo(509481983,18014398),0,-970,□).ok
+ ✔¬decimalRound(frontOne(-1),0,0,□).ok
+ ✔¬decimalRound(║(ი),-2001,0,□).ok&&¬decimalRound(║(ი),10,0,□).ok
+ ✔¬decimalRound(║(ი),0,-1025,□).ok&&¬decimalRound(║(ი),0,1076,□).ok
+ ✔¬decimalRound(frontOne(1),0,-971,□).ok
+}
+
+Ж tcMetaDecimalCarry{
+ doubled←decimalScale(frontTwo(999999999,499999999),1)
+ ✔λdoubled==2&&doubled[0]==999999998&&doubled[1]==999999999
+ product←decimalScale(frontOne(200000001),-1)
+ ✔λproduct==2&&product[0]==5&&product[1]==1
+ ✔λdecimalScale(frontOne(-1),0)==0
+ ✔λdecimalScale(frontOne(1000000000000000000),0)==0
+ ტ j,p ε [1,10,100,1000,10000,100000,1000000,10000000,100000000,1000000000]{
+  ✔ decimalUnit(j)==p
+ }
+}
+
+Ж tcMetaDecimalStickySuffix{
+ // Exactly halfway between 1 and the next binary64. The last 1 in the
+ // second input is beyond the 810-digit prefix retained by the converter.
+ mid←"1.00000000000000011102230246251565404236316680908203125"
+ padded←mid+ჯძ76║(ი)║(ß)"0000000000"""
+ ✔ bootFloat(mid).bits==0x3ff0000000000000
+ ✔ bootFloat(padded+"1").bits==0x3ff0000000000001
+}
+
+Ж tcMetaDecimalUnderflow{
+ below←bootFloat("2.4703282292062327e-324")
+ above←bootFloat("2.4703282292062328e-324")
+ ✔ below.ok&&below.bits==0&&above.ok&&above.bits==1
+}
+
+Ж tcMetaDecimalLargePower{
+ large←bootFloat("1.0e30")
+ ✔ large.ok&&large.bits==0x46293e5939a08cea
+ ✔¬bootFloat("1e309").ok
+}

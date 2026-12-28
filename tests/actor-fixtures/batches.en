@@ -1,0 +1,103 @@
+Ђ "std/actors"
+
+// An in-place reply must read the old state and ALL original envelope fields,
+// even when the output overwrites the same slot as the input.
+○ mirror(who,old,msg Mail,count)Turn
+ † 0<=who&&who<count&&count<=1048576
+ § turnOK(who,count,●)
+ § ●.action==0&&λ(●.out)==1
+ § ●.state==17×old+msg.value-msg.from+5×msg.tag
+{
+ Turn(17×old+msg.value-msg.from+5×msg.tag,0,
+      Ψ(║(Mail),Mail(count-1-who,who,msg.value+msg.from,old-msg.tag+msg.to)))
+}
+
+☆ scramble(x){x^(x>>17)}
+☆ adjacent(ი,n,tag){tag<0?(ი==0?n-1:ი-1):(ი+1==n?0:ი+1)}
+
+○ churn(seed,steps)
+ § steps>0||●==seed
+{
+ x←seed
+ j←0
+ ტ j<steps ¶ j>=0 ¶ steps>0||x==seed ▼ steps-j{
+  x←scramble(x×6364136223846793005+1442695040888963407)
+  j←j+1
+ }
+ x
+}
+
+// A local Mail, nested scalar helpers, and zero to seven mixing steps.
+○ walk(me,state,m Mail,n)Turn
+ † 0<=me&&me<n&&n<=1048576
+ § turnOK(me,n,●)
+ § ●.action==0&&λ(●.out)==1
+ § ●.out[0].to==adjacent(me,n,m.tag)&&●.out[0].value==●.state+me
+{
+ x←churn(31×state+m.value+m.tag+m.from,m.tag&7)
+ envelope←Mail(adjacent(me,n,m.tag),me,m.tag,x+me)
+ Turn(x,0,Ψ(║(Mail),envelope))
+}
+
+// Every lane sends to actor zero. Use the incoming destination as sender:
+// the protocol proves it equals me, even when the input slot is reused.
+○ funnel(me,state,m Mail,n)Turn
+ † 0<=me&&me<n&&n<=1048576&&m.to==me
+ § turnOK(me,n,●)
+ § ●.action==0&&λ(●.out)==1&&●.out[0].to==0
+{
+ x←(state×131)^(m.value+m.from×7)
+ Turn(x,0,Ψ(║(Mail),Mail(0,m.to,m.tag+1,(m.value>>m.tag)^(state<<m.from))))
+}
+
+// The tail alone looks eligible. Earlier paths can consume, stop or send
+// twice with a possible restart, so the generic dispatcher is required.
+○ varied(me,state,m Mail,n)Turn
+ † 0<=me&&me<n&&n<=1048576
+ § turnOK(me,n,●)
+ § ●.action==(m.tag== -1?1:m.tag==1?2:0)
+ § λ(●.out)==(m.tag<0?1:m.tag==0?0:2)
+{
+ x←state×13+m.from×17+m.value-m.tag
+ △ m.tag==0{→ Turn(x,0,║(Mail))}
+ first←Mail(0,me,0,x)
+ △ m.tag== -1{→ Turn(x,1,Ψ(║(Mail),first))}
+ △ m.tag>0{
+  second←Mail(n-1,me,0,m.value)
+  → Turn(x,m.tag==1?2:0,Ψ(Ψ(║(Mail),first),second))
+ }
+ Turn(x,0,Ψ(║(Mail),first))
+}
+
+►() § ●==0{
+ workers←№(გ(1),0)
+ cap←№(გ(2),0)
+ rounds←№(გ(3),0)
+ n←№(გ(4),0)
+ size←№(გ(5),0)
+ △ n<0||n>512||size<0||size>1024{→ 0}
+ states←║(ი)
+ ტ λ(states)<n ¶ λ(states)<=n ▼ n-λ(states){
+  states←Ψ(states,№(გ(6+λ(states)),0))
+ }
+ inbox←║(Mail)
+ ტ λ(inbox)<size ¶ λ(inbox)<=size ▼ size-λ(inbox){
+  j←6+n+4×λ(inbox)
+  inbox←Ψ(inbox,Mail(№(გ(j),0),№(გ(j+1),0),№(გ(j+2),0),№(გ(j+3),0)))
+ }
+ // Keep reports live, reuse their states as new starting vectors, and reuse
+ // the inbox. Repeat the first handler at another call site after fallback.
+ a←ქ(states,inbox,workers,cap,rounds,mirror)
+ β←ქ(states,inbox,workers,cap,rounds,walk)
+ c←ქ(a.states,inbox,workers,cap,rounds,funnel)
+ d←ქ(β.states,inbox,workers,cap,rounds,varied)
+ e←ქ(states,inbox,1,cap,rounds,mirror)
+ ტ r ε [a,β,c,d,e]{
+  ★(r.status);★(r.workers);★(r.rounds);★(r.delivered);★(r.sent)
+  ★(r.dropped);★(r.restarts);★(r.pending);★(λ(r.states))
+  ტ v ε r.states{★(v)}
+ }
+ ტ v ε states{★(v)}
+ ტ m ε inbox{★(m.to);★(m.from);★(m.tag);★(m.value)}
+ 0
+}

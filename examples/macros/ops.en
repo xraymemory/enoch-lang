@@ -1,0 +1,63 @@
+Ђ"std/syntax"
+○ twice(x Syntax)Syntax
+§ syntaxBuilt(●)
+§¬●.ok||syntaxKind(●)=="binary"&&syntaxText(●)=="+"&&syntaxArity(●)==2
+{«(»x+»x)}
+○ affine(x Syntax,scale Syntax,bias Syntax)Syntax
+§ syntaxBuilt(●)
+§¬●.ok||syntaxKind(●)=="binary"&&syntaxText(●)=="+"&&syntaxArity(●)==2
+{«(»«(»scale×»x)+»bias)}
+○ duration(x Syntax)Syntax
+§ syntaxBuilt(●)
+§¬●.ok||syntaxText(x)=="seconds"||syntaxKind(●)=="binary"&&syntaxText(●)=="*"&&syntaxArity(●)==2
+{△ syntaxKind(x)!="call"||syntaxArity(x)!=1{→ syntaxError("expected one duration tag")}
+amount←syntaxChild(x,0)
+tag←syntaxText(x)
+△ tag=="seconds"{→ amount}
+△ tag=="minutes"{→ «(»amount×60)}
+△ tag=="hours"{→ «(»amount×3600)}
+syntaxError("expected seconds, minutes or hours")
+}
+○ everyPositive(xs Syntax)Syntax
+§ syntaxBuilt(●)
+§¬●.ok||syntaxKind(●)=="call"&&syntaxText(●)=="all"&&syntaxArity(●)==4
+{«∀(positiveIndex,0,λ»xs,»(xs)[positiveIndex]>0)}
+Constant{known β,value}
+☆ unknownConstant()Constant{Constant(□,0)}
+○ constantAt(t Syntax,id,depth)Constant
+†0<=depth&&depth<=64
+§¬●.known||0<=id&&id<λt.nodes
+§ ●.known||●.value==0
+§¬●.known||t.nodes[id].kind!="i"||●.value==№t.nodes[id].text-1
+▼ depth
+{△ depth==0||id<0||id>=λt.nodes{→ unknownConstant()}
+n←t.nodes[id]
+△ n.kind=="i"{value←№n.text-1
+→ value<0?unknownConstant():Constant(■,value);}
+△ n.kind=="unary"&&n.text=="-"&&λn.args==1{x←constantAt(t,n.args[0],depth-1)
+→ x.known?Constant(■,-x.value):unknownConstant();}
+△ n.kind!="binary"||λn.args!=2{→ unknownConstant()}
+a←constantAt(t,n.args[0],depth-1)
+β←constantAt(t,n.args[1],depth-1)
+△¬a.known||¬β.known{→ unknownConstant()}
+△ n.text=="+"{→ Constant(■,a.value+β.value)}
+△ n.text=="-"{→ Constant(■,a.value-β.value)}
+△ n.text=="*"{→ Constant(■,a.value×β.value)}
+unknownConstant();}
+○ foldConstants(x Syntax)Syntax
+† syntaxBuilt(x)&&x.ok
+§ syntaxBuilt(●)
+§¬●.ok||syntaxRoot(●).at==syntaxRoot(x).at
+§¬●.ok||syntaxKind(●)=="i"||syntaxKind(●)=="unary"||syntaxKind(●)==syntaxKind(x)
+{value←constantAt(x,x.root,64)
+value.known?syntaxIntAt(value.value,syntaxRoot(x).at):x;}
+☆ nodeTag(x Syntax)Syntax{syntaxString(syntaxKind(x))}
+☆ answer()Syntax{«42}
+Ж templateShapes{product←affine(«rate,«3,«2)
+✔ syntaxText(product)=="+"&&syntaxOperand(Π,0).text=="*"
+✔ syntaxOperand(syntaxChild(Π,0),1).text=="rate"
+literal←foldConstants(«(6×(4+3)))
+✔ syntaxKind(literal)=="i"&&syntaxText(literal)=="42"
+untouched←foldConstants(«(1/0))
+✔ syntaxKind(untouched)=="binary"&&syntaxText(untouched)=="/"
+✔¬duration(«days(1)).ok;}

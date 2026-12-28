@@ -1,0 +1,102 @@
+Ж tcGeneratorPrivateFrame{
+ t←bootParse("Ξ saved(x)§●==x{↓ x}")
+ c←bootCheck(t)
+ ✔ c.ok
+ id←checkGlobal(t,"saved")
+ f←t.nodes[id]
+ point←checkArg(checkChild(t,f,3),0)
+ label←certLabelFor(point)
+ exit←certLabelFor(id)+1
+ st←certStart(║(ß))
+ st.annotations←c.types
+ st.sourceSlots←c.bindings
+ st.slotCounts←c.slots
+ st.generator←■
+ st.nativeWords←2
+ st.words←ძ35 frontTwo(0,34)ΨΨ║(ß)"payload""keep""remove"
+ ops←║(Instruction)
+ ტ x ε [cbLoad(1,9,0),cbStore(0,1,8),cbConst(2,label),cbStore(2,1,0),
+  cbConst(0,1),cbJumpTo(34,0,exit),cbSymbol(label),cbSymbol(exit)]{
+  ops←Ψops x
+ }
+ ✔ cgoFrame(t,ops,0,7,24,16)
+ good←cgoPrivate(t,st,ops,0,7)
+ ✔ good.state.error==""&&good.next==7&&good.state.words[0]==""&&good.state.words[34]=="keep"
+ ✔ good.state.events[0].◎==cgoYield(point)&&good.state.events[0].args[0]=="payload"
+ ✔ cgoPrivate(t,certFault(st,"prior"),ops,0,7).state.error=="prior"
+ ტ pc ε [-1,1,6,7]{✔ cgoPrivate(t,st,ops,pc,7).state.error=="invalid instance access"}
+ ✔ cgoPrivate(t,st,ops,0,8).state.error=="invalid instance access"
+ ✔ cgoPrivate(t,st,ops,0,6).state.error=="invalid suspension packet"
+ ტ k ε ↑7{
+  bad←Δops k cbConst(3,0)
+  ✔ cgoPrivate(t,st,bad,0,7).state.error!=""
+ }
+ foreign←ΔΔops 2 cbConst(2,42)6 cbSymbol(42)
+ ✔ cgoPrivate(t,st,foreign,0,7).state.error=="invalid suspension packet"
+ ტ k ε ↑3{
+  damaged←st
+  △ k==0{damaged.generator←□}
+  △ k==1{damaged.words←║(ß)}
+  △ k==2{damaged.path←""}
+  ✔ cgoPrivate(t,damaged,ops,0,7).state.error=="invalid instance access"
+ }
+ private←ΔΔops 0 cbLoad(6,9,0)1 cbLoad(1,6,16)
+ ✔ cgoPrivate(t,st,private,0,7).state.words[1]=="keep"
+ ✔¬cgoFrame(t,Δprivate 1 cbLoad(1,6,24),0,7,24,16)
+ ✔¬cgoFrame(t,private,0,1,24,16)
+ prior←║(AsmSymbol)
+ ტ n ε [0,4,8193]{
+  bad←st
+  bad.nativeWords←n
+  ✔ cgoIsolate(t,bad,ops,prior,║(ი),0,0,7).state.error=="bad generator isolation frame"
+ }
+ ✔ cgoIsolate(t,st,ops,prior,║(ი),0,0,7).state.error=="invalid isolation frame"
+ st.path←""
+ ✔ cgoInitial(t,f,st,35).error=="invalid suspended frame size"
+}
+
+Ж tcGeneratorIterationExit{
+ z←certStart(║(ß))
+ init←ceBind(z,"#handle","v","i",3)
+ active←certWith(init,"word")
+ next←cgoExit(z,init,init,active,active,777,0)
+ ✔ next.error==""&&λnext.cuts==1&&next.cuts[0].label==777&&λnext.words==0
+ ✔ cgoExit(z,init,init,active,certFault(active,"prior"),777,0).error=="prior"
+ ტ ი ε ↑6{
+  initial←init
+  head←init
+  pulled←active
+  body←active
+  △ი==0{initial.words←║(ß)}
+  △ი==1{initial.slots←║(ი)}
+  △ი==2{head.words←║(ß)}
+  △ი==3{body.words←║(ß)}
+  △ი==4{head←certFault(head,"bad head")}
+  △ი==5{pulled←certFault(pulled,"bad pull")}
+  ✔ cgoExit(z,initial,head,pulled,body,777,0).error=="incomplete generator iteration"
+ }
+}
+
+Ж tcGeneratorInvalidParameters{
+ t←bootParse("Ξ source(x)§●==x{↓ x}f(n)§●==0{ტ itemε source(n){item}0}")
+ c←bootCheck(t)
+ id←checkGlobal(t,"source")
+ site←checkArg(checkChild(t,checkChild(t,t.nodes[checkGlobal(t,"f")],3),0),0)
+ z←certStart(║(ß))
+ z.sourceSlots←c.bindings
+ z.slotCounts←c.slots
+ args←Ψ║(ß)"x"
+ z.slotCounts←Δz.slotCounts id 0
+ ✔ cgoBegin(t,z,site,args).error=="invalid generator arguments"
+ z.slotCounts←║(ი)
+ ✔ cgoBegin(t,z,site,args).error=="invalid generator arguments"
+ z.slotCounts←c.slots
+ broken←t
+ malformed←t.nodes[site]
+ malformed.text←"other"
+ broken.nodes←Δt.nodes site malformed
+ ✔ cgoBegin(broken,z,site,args).error=="invalid generator arguments"
+ parameter←checkParams(t,t.nodes[id]).args[0]
+ broken.nodes←Δt.nodes parameter Node("param","x",0,║(ი))
+ ✔ cgoBegin(broken,z,site,args).error=="wrong generator parameter layout"
+}

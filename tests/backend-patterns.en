@@ -1,0 +1,29 @@
+☆ idMatch(text ß)β{Щ"[A-Za-z_][A-Za-z0-9_]*"text}
+☆ xMatch(text ß)β{Щ"(ab|x?)*"text}
+☆ indexedMatch(text ß)β{Щ"z[0-9]+"text}
+☆ anyByte(text ß)β{Щ"."text}
+☆ nestedMatch(text ß)β{Щ"x+"цჭtext}
+☆ matchBoth(text ß)β{Щ"a.*"text&&Щ".*b"text}
+☆ secondMatch(a ß,β ß)β{Щ"a"β}
+☆ allNames(words []ß)β{∀k 0λwordsЩ"[a-z]+"words[k]}
+
+►() §●==0{
+ ★idMatch("hello_123")
+ ★xMatch("abxxab")
+ ★indexedMatch("z42")
+ ★anyByte("\x00")
+ ★nestedMatch(" XX ")
+ ★matchBoth("ab")
+ ★secondMatch("x","a")
+ ★allNames(ΨΨ║(ß)"a""word")
+ 0
+}
+
+Ж binaryMachine{
+ ✔ idMatch("_42")&&¬idMatch("42")&&¬idMatch("ok\x00")
+ ✔ xMatch("")&&xMatch("xababx")&&¬xMatch("xa")
+ ✔ indexedMatch("z0")&&¬indexedMatch("z")&&¬indexedMatch("z2e")
+ ✔ anyByte("\xff")&&anyByte("\x00")&&¬anyByte("日本")
+ ✔¬matchBoth("abc")&&¬matchBoth("cb")&&matchBoth("azb")
+ ✔ allNames(║(ß))&&¬allNames(Ψ║(ß)"A")
+}

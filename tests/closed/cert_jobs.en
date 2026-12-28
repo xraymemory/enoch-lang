@@ -1,0 +1,169 @@
+Ж tcJobReplay{
+ code←"○▷(x)§●==x+1{x+1}○ run(x)§●==x+1{ticket←◇▷(x);◆ ticket}"+
+  "○ echo(xß)ß§●==x{x}○ inline(xß)ß§●==x{ticket←◇ echo(x);◆ ticket}"
+ t←bootParse(code)
+ c←bootCheck(t)
+ ✔ c.ok
+ scope←certCallScope(t,c)
+ ტ j,name ε ["run","inline"]{
+  id←checkGlobal(t,name)
+  f←t.nodes[id]
+  ✔ certIncluded(scope,id)&&certRoutineLevel(t,c,║(ი),id)==4
+  z←certSource(t,c,f,║(ß))
+  ✔ z.error==""&&λ(z.events)==2&&cjEvent(z.events[0].◎)&&cjEvent(z.events[1].◎)
+  body←checkChild(t,f,3)
+  launch←checkArg(checkChild(t,body,0),1)
+  joinID←checkArg(checkChild(t,body,1),0)
+  ✔ cjAsync(t.nodes[launch])&&cjJoin(t.nodes[joinID])
+  ✔ z.events[0].◎==cjAction(launch,□)&&z.events[1].◎==cjAction(joinID,■)
+  ✔ λ(z.events[0].args)==4&&λ(z.events[1].args)==3
+  arch←j==0?"linux-amd64":"darwin-arm64"
+  // Materialize the real startup ABI. The checker uses its exit number
+  // to discriminate Linux x86, Linux ARM and Darwin launch sequences.
+  prefix←║(Instruction)
+  raw←sysEntry(arch)
+  at←0
+  ტ k,x ε raw{
+   △ x==59{
+    op←sysInstruction(arch,raw[at:k],sysLocalBase())
+    ✔ asmKernel(arch,op)
+    prefix←Ψ(prefix,op)
+    at←k+1
+   }
+  }
+  ✔ cjPlatform(prefix)==arch
+  codeIR←irFunction(t,c,id,║(ი),frontOne(-2),IR(prefix,""),arch)
+  ✔ codeIR.error==""
+  ops←codeIR.ops
+  label←║(AsmSymbol)
+  ტ k,x ε ops{△ x.op==0{label←Ψ(label,AsmSymbol(x.imm,k))}}
+  labels←asmSort(label)
+  index←║(ი)
+  ტ item ε labels{index←Ψ(index,cbTarget(ops,item.name))}
+  start←cbTarget(ops,certLabelFor(id))
+  stop←cbTarget(ops,certLabelFor(id)+1)
+  enter←cbTarget(ops,cjBase(launch))
+  finish←cbTarget(ops,cjBase(joinID)+2)
+  ✔ start==λ(prefix)&&start<enter&&enter<finish&&finish<stop
+  ✔ cjGuard(t,ops,labels,index,start+4,stop,c.slots[id])
+  m←certMachineWithSlots(t,f,ops,labels,index,start,stop,z.lines,■,z.cuts,certNoMap(),
+   certLiteralIDs(t),c.types,c.bindings,c.slots,z.events)
+  ✔ m.error==""&&λ(m.events)==2
+  ტ k,event ε m.events{✔ event.◎==z.events[k].◎}
+  // Any changed launch or synchronization operand invalidates the packet.
+  area←ops[enter+(j==0?43:6)].imm
+  ◎←ops[enter+(j==0?45:8)].imm
+  △ j==0{
+   flag←ops[finish+1].imm
+   ▬←ops[finish+3].imm
+   ✔ cjParallel(ops,enter+1,arch,certLabelFor(launch),◎,flag,area,area+8)
+   ✔ cjWait(ops,finish+1,arch,certLabelFor(joinID),flag,▬)
+   ტ k ε ↑(71){
+    broken←Δ(ops,enter+1+k,cbConst(3,777))
+    ✔ ¬cjParallel(broken,enter+1,arch,certLabelFor(launch),◎,flag,area,area+8)
+   }
+   ტ k ε ↑(14){
+    broken←Δ(ops,finish+1+k,cbConst(3,777))
+    ✔ ¬cjWait(broken,finish+1,arch,certLabelFor(joinID),flag,▬)
+   }
+  }▽{
+   ✔ cjInline(ops,enter+1,◎,area,area+8)
+   invalid←certStart(║(ß))
+   invalid.annotations←c.types
+   invalid.taskSlots←c.slots[id]
+   invalid.nativeWords←ops[start+1].imm/8-2
+   invalid.words←ძ(32+invalid.nativeWords,║(ი),║(ß),"")
+   bad←Δ(ops,enter+1,cbConst(0,42))
+   ✔ cjReadLaunch(t,invalid,bad,enter,enter+11,launch,arch).error=="invalid synchronous launch"
+   ტ k ε ↑(10){
+    broken←Δ(ops,enter+1+k,cbConst(3,777))
+    ✔ ¬cjInline(broken,enter+1,◎,area,area+8)
+   }
+  }
+ }
+}
+
+Ж tcJobWitnesses{
+ ✔ φ(cjReplay(),"job_bad")>0
+ t←bootParse("○▷(x)§●==x+1{x+1}○ run(x)§●==x+1{a←◇▷(x);◆ a}")
+ c←bootCheck(t)
+ ✔ c.ok
+ fn←checkGlobal(t,"run")
+ ◎←checkGlobal(t,"step")
+ body←checkChild(t,t.nodes[fn],3)
+ lhs←checkArg(checkChild(t,body,0),0)
+ launch←checkArg(checkChild(t,body,0),1)
+ finish←checkArg(checkChild(t,body,1),0)
+ slot←c.bindings[lhs]
+ st←certStart(║(ß))
+ st.annotations←c.types
+ st.sourceSlots←c.bindings
+ st.taskSlots←c.slots[fn]
+ st.nativeWords←9
+ st.words←ძ(42,║(ი),║(ß),"old")
+ args←Ψ(║(ß),"input")
+ open←cjOpen(t,st,launch,◎,slot,4,args)
+ ✔ open.error==""&&open.value==certTag(cjHandle("i",slot),certCallValue(0))
+ closed←cjClose(t,open,finish,slot,4,open.value)
+ ✔ closed.error==""&&closed.value==certCallValue(0)
+ prior←certFault(st,"prior")
+ ✔ cjOpen(t,prior,launch,◎,slot,4,args).error=="prior"
+ ✔ cjClose(t,prior,finish,slot,4,open.value).error=="prior"
+ ✔ cjSource(t,st,-1,-1).error=="expected direct task invocation"
+ ✔ cjSource(t,st,-1,launch).error=="unknown task binding"
+ ✔ cjSource(t,st,lhs,launch).error!=""
+ mutated←t
+ reference←checkArg(t.nodes[launch],0)
+ mutated.nodes←Δ(t.nodes,reference,Node("call","unknown",0,frontOne(0)))
+ ✔ cjSource(mutated,st,lhs,launch).error=="unknown task binding"
+ ტ k ε [-1,st.taskSlots]{
+  ✔ cjOpen(t,st,launch,◎,k,4,args).error=="invalid task launch"
+  ✔ cjClose(t,open,finish,k,4,open.value).error=="invalid task join"
+ }
+ ტ k ε [-1,8193]{
+  ✔ cjOpen(t,st,launch,◎,slot,k,args).error=="invalid task launch"
+  ✔ cjClose(t,open,finish,slot,k,open.value).error=="invalid task join"
+ }
+ ✔ cjOpen(t,st,finish,◎,slot,4,args).error=="invalid task launch"
+ ✔ cjOpen(t,st,launch,-1,slot,4,args).error=="invalid task launch"
+ ✔ cjOpen(t,st,launch,◎,slot,4,║(ß)).error=="invalid task launch"
+ ტ bad ε ["@","$s:x"]{✔ cjOpen(t,st,launch,◎,slot,4,Ψ(║(ß),bad)).error=="invalid task argument"}
+ ✔ cjClose(t,open,launch,slot,4,open.value).error=="invalid task join"
+ ტ bad ε ["word",certTag(cjHandle("i",slot),"@")]{✔ cjClose(t,open,finish,slot,4,bad).error=="invalid task join"}
+ damaged←st
+ damaged.annotations←Δ(c.types,launch,"s")
+ ✔ cjOpen(t,damaged,launch,◎,slot,4,args).error=="invalid task launch"
+ damaged←st
+ damaged.annotations←Δ(c.types,finish,"")
+ ✔ cjClose(t,damaged,finish,slot,4,open.value).error=="invalid task join"
+ damaged←st
+ damaged.path←""
+ ✔ cjOpen(t,damaged,launch,◎,slot,4,args).error=="invalid task launch"
+ ✔ cjClose(t,damaged,finish,slot,4,open.value).error=="invalid task join"
+ damaged←st
+ damaged.events←Я([CertEvent(0,"p",║(ß));8192])
+ ✔ cjOpen(t,damaged,launch,◎,slot,4,args).error!=""&&cjClose(t,damaged,finish,slot,4,open.value).error!=""
+ damaged←st
+ damaged.lines←ძ(1000000,║(ი),║(ß),"")
+ ✔ cjOpen(t,damaged,launch,◎,slot,4,args).error=="backend proof term limit"
+ ✔ cjClose(t,damaged,finish,slot,4,open.value).error=="backend proof term limit"
+ cleared←cjReset(closed,4)
+ ✔ cleared.error==""&&cleared.words[0]==closed.value&&cleared.words[1]==""
+ ✔ cleared.words[35]=="old"&&cleared.words[36]==""&&cleared.words[41]=="old"
+ ✔ cjReset(prior,0).error=="prior"
+ ✔ cjReset(st,3).error=="bad task workspace"&&cjReset(closed,-1).error!=""&&cjReset(closed,10).error!=""
+ ✔ cjExtent(st,slot,32,1)&&¬cjExtent(st,-1,32,1)&&¬cjExtent(st,st.taskSlots,32,1)
+ ტ off ε [-1,0,31,33,64,65537]{✔ ¬cjExtent(st,slot,off,1)}
+ ტ n ε [-1,8193]{✔ ¬cjExtent(st,slot,32,n)}
+ ტ n ε [-1,256,8193]{
+  bad←closed
+  bad.nativeWords←n
+  ✔ ¬cjExtent(bad,slot,32,1)&&cjReset(bad,0).error=="bad task workspace"
+ }
+ bad←closed
+ bad.words←║(ß)
+ ✔ cjReset(bad,0).error=="bad task workspace"
+ ✔ cjHandle("i",-1)==""&&cjHandle(ჯ(ძ(4097,║(ი),║(ß),"x"),""),0)==""
+ ✔ cjIndex(999)== -1&&cjPhase(-1)== -1&&¬cjMarker(cjBase(4),4)
+ ✔ cjWidth("i")&&cjWidth("b")&&cjWidth("f64")&&¬cjWidth("s")
+}

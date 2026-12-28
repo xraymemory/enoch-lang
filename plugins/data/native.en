@@ -1,0 +1,17 @@
+მ "shapes.en"
+Д makeConfig¬()
+Д makeItem¬()
+
+►() §●==0 ♪ "Enoch"{
+ a←webJSON¬(ҧ("config.json"))
+ β←webTOML¬(ҧ`config.toml`)
+ items←readItems¬(ҧ`items.csv`)
+ ✔ a.enabled&&a.workers==β.workers&&a.name==β.name
+ ✔ items[1].name=="beta"&&items[1].id==12
+ ★a.name
+}
+
+Ж embeddedConfig{
+ cfg←webJSON`{"name":"a\"b","workers":7,"enabled":false}`
+ ✔ cfg.name=="a\"b"&&cfg.workers==7&&¬cfg.enabled
+}

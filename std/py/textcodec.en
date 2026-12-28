@@ -1,0 +1,184 @@
+Ђ "std/py/utf8"
+Ђ "std/py/textbinary"
+
+☆ textBomUtf8()ß{"\xef\xbb\xbf"}
+☆ textBomUtf16LE()ß{"\xff\xfe"}
+☆ textBomUtf16BE()ß{"\xfe\xff"}
+☆ textBomUtf32LE()ß{"\xff\xfe\x00\x00"}
+☆ textBomUtf32BE()ß{"\x00\x00\xfe\xff"}
+
+// A fixed registry gives stable results independent of the host locale.
+// 1 ASCII, 2 Latin-1, 3/4 UTF-8 plain/signature, 5..7 UTF-16, 8..10 UTF-32.
+☆ textCodecKey(k ß){
+ k=="ascii"||k=="us-ascii"||k=="646"?1:
+ k=="latin-1"||k=="latin1"||k=="latin_1"||k=="iso-8859-1"||k=="iso8859-1"?2:
+ k=="utf8"||k=="utf-8"||k=="utf_8"?3:
+ k=="utf-8-sig"||k=="utf_8_sig"?4:
+ k=="utf16"||k=="utf-16"||k=="utf_16"?5:
+ k=="utf-16-le"||k=="utf_16_le"||k=="utf-16le"?6:
+ k=="utf-16-be"||k=="utf_16_be"||k=="utf-16be"?7:
+ k=="utf32"||k=="utf-32"||k=="utf_32"?8:
+ k=="utf-32-le"||k=="utf_32_le"||k=="utf-32le"?9:
+ k=="utf-32-be"||k=="utf_32_be"||k=="utf-32be"?10:0
+}
+☆ textCodec(name ß){textCodecKey(цname)}
+☆ textCodecErrors(errors ß)β{errors=="strict"||errors=="ignore"||errors=="replace"}
+☆ textCodecBom(mode)ß{mode==4?textBomUtf8():mode==5?textBomUtf16LE():mode==8?textBomUtf32LE():""}
+☆ textPointFits(code,mode)β{mode==1?code<=127:mode==2?code<=255:■}
+☆ textEncodedWidth(code,mode){
+ mode<=2?1:mode<=4?utf8Width(code):mode>=8||code>=65536?4:2
+}
+☆ textLeadSurrogate(code){55296+(code-65536)/1024}
+☆ textTrailSurrogate(code){56320+(code-65536)%1024}
+☆ textJoinSurrogates(lead,trail){65536+(lead-55296)×1024+trail-56320}
+
+textEncodePoint(code,mode)TextResult
+ † utf8Scalar(code)&&1<=mode&&mode<=10
+ §●.ok==textPointFits(code,mode)
+ §●.ok?λ●.value==textEncodedWidth(code,mode):●.value==""
+ §¬●.ok||mode>2||●.value==ბcode
+ § mode<3||mode>4||●.value==utf8Encoded(code)
+{
+ △¬textPointFits(code,mode){→ TextResult(□,"")}
+ △ mode<=2{→ TextResult(■,ბcode)}
+ △ mode<=4{→ TextResult(■,utf8EncodeRune(code))}
+ little←mode!=7&&mode!=10
+ △ mode>=8{→ TextResult(■,textPutWord(code,4,little))}
+ △ code<65536{→ TextResult(■,textPutWord(code,2,little))}
+ a←textPutWord(textLeadSurrogate(code),2,little)
+ β←textPutWord(textTrailSurrogate(code),2,little)
+ TextResult(■,a+β)
+}
+
+// For automatic UTF-16/32 prefer a BOM and otherwise use little endian.
+// Explicit endian modes process a leading U+FEFF as ordinary input.
+TextCodecInput{mode,start}
+textCodecInput(data ß,mode)TextCodecInput
+ † 1<=mode&&mode<=10
+ § 0<=●.start&&●.start<=λdata&&●.start<=4
+ § 1<=●.mode&&●.mode<=10
+ §●.mode==mode||mode==5&&●.mode==7||mode==8&&●.mode==10
+ §●.start==0||mode==4&&●.start==3||mode==5&&●.start==2||mode==8&&●.start==4
+{
+ △ mode==4&&აdata textBomUtf8(){→ TextCodecInput(mode,3)}
+ △ mode==5{
+  △აdata textBomUtf16BE(){→ TextCodecInput(7,2)}
+  △აdata textBomUtf16LE(){→ TextCodecInput(5,2)}
+ }
+ △ mode==8{
+  △აdata textBomUtf32BE(){→ TextCodecInput(10,4)}
+  △აdata textBomUtf32LE(){→ TextCodecInput(8,4)}
+ }
+ TextCodecInput(mode,0)
+}
+
+textDecodePoint(data ß,ი,mode)UTF8Rune
+ † 0<=ი&&ი<λdata&&1<=mode&&mode<=10
+ § 1<=●.width&&●.width<=4&&ი+●.width<=λdata
+ §●.ok?utf8Scalar(●.code):●.code==65533
+ § mode>2||●.width==1&&●.ok==(mode==2||data[ი]<128)
+ § mode<3||mode>4||●.ok==utf8ValidAt(data,ი)&&●.code==utf8Point(data,ი)
+{
+ △ mode<=2{
+  △ mode==1&&data[ი]>=128{→ UTF8Rune(65533,1,□)}
+  → UTF8Rune(data[ი],1,■)
+ }
+ △ mode<=4{
+  point←utf8At(data,ი)
+  △ point.ok{→ point}
+  → UTF8Rune(65533,utf8ErrorSpan(data,ი),□)
+ }
+ n←λdata-ი
+ little←mode!=7&&mode!=10
+ △ mode>=8{
+  △ n<4{→ UTF8Rune(65533,n,□)}
+  code←textWord32(data,ი,little)
+  → utf8Scalar(code)?UTF8Rune(code,4,■):UTF8Rune(65533,4,□)
+ }
+ △ n<2{→ UTF8Rune(65533,1,□)}
+ lead←textWord16(data,ი,little)
+ △ utf8Scalar(lead){→ UTF8Rune(lead,2,■)}
+ △ lead>=56320{→ UTF8Rune(65533,2,□)}
+ △ n<4{→ UTF8Rune(65533,n,□)}
+ trail←textWord16(data,ი+2,little)
+ △ trail<56320||trail>=57344{→ UTF8Rune(65533,2,□)}
+ UTF8Rune(textJoinSurrogates(lead,trail),4,■)
+}
+
+textEncodeWith(data ß,encoding ß,errors ß)TextResult
+ §●.ok||●.value==""
+ §¬●.ok||textCodec(encoding)!=0&&textCodecErrors(errors)
+ § textCodec(encoding)!=3||¬●.ok||●.value==data
+{
+ mode←textCodec(encoding)
+ fail←TextResult(□,"")
+ △ mode==0||¬textCodecErrors(errors){→ fail}
+ △ mode==3{→ utf8Valid(data)?TextResult(■,data):fail}
+ parts←║(ß)
+ ი←0
+ ტ ი<λdata ¶λparts<=ი&&ი<=λdata ▼λdata-ი{
+  r←utf8At(data,ი)
+  △¬r.ok{→ fail}
+  encoded←textEncodePoint(r.code,mode)
+  △ encoded.ok{parts←Ψparts encoded.value}▽{
+   △ errors=="strict"{→ fail}
+   △ errors=="replace"{parts←Ψparts"?"}
+  }
+  ი←ი+r.width
+ }
+ joined←textJoin(parts,"")
+ header←textCodecBom(mode)
+ △¬joined.ok||λjoined.value+λheader>2147483647{→ fail}
+ TextResult(■,header+joined.value)
+}
+
+textDecodeWith(data ß,encoding ß,errors ß)TextResult
+ §●.ok||●.value==""
+ §¬●.ok||textCodec(encoding)!=0&&textCodecErrors(errors)
+ § errors!="strict"||textCodec(encoding)!=3||¬●.ok||●.value==data
+{
+ mode←textCodec(encoding)
+ fail←TextResult(□,"")
+ △ mode==0||¬textCodecErrors(errors){→ fail}
+ △ errors=="strict"&&mode==3{→ utf8Valid(data)?TextResult(■,data):fail}
+ src←textCodecInput(data,mode)
+ parts←║(ß)
+ ი←src.start
+ ტ ი<λdata ¶λparts<=ი&&ი<=λdata ▼λdata-ი{
+  r←textDecodePoint(data,ი,src.mode)
+  △¬r.ok&&errors=="strict"{→ fail}
+  △ r.ok||errors=="replace"{parts←Ψparts utf8EncodeRune(r.code)}
+  ი←ი+r.width
+ }
+ textJoin(parts,"")
+}
+
+textEncode(data ß,encoding ß)TextResult
+ §●.ok||●.value==""
+ §¬●.ok||textCodec(encoding)!=0
+ § textCodec(encoding)!=3||¬●.ok||●.value==data
+{textEncodeWith(data,encoding,"strict")}
+
+textDecode(data ß,encoding ß)TextResult
+ §●.ok||●.value==""
+ §¬●.ok||textCodec(encoding)!=0
+ § textCodec(encoding)!=3||¬●.ok||●.value==data
+{textDecodeWith(data,encoding,"strict")}
+
+Ж textCodecExamples{
+ x←"Aé猫🐈"
+ ✔ textEncode(x,"UTF-8").value==x
+ ✔ textDecode(textEncode(x,"utf-8-sig").value,"UTF-8-SIG").value==x
+ ✔ textEncode("A🐈","utf-16-be").value=="\x00A\xd8\x3d\xdc\x08"
+ ✔ textDecode(textEncode(x,"utf-16").value,"utf-16").value==x
+ ✔ textDecode(textEncode(x,"utf-32-be").value,"utf-32-be").value==x
+ ✔ textDecode("\x00\x00\xfe\xff\x00\x00\x00A","utf-32").value=="A"
+ ✔ textDecode("\xff","Latin1").value=="ÿ"
+ ✔ textEncodeWith(x,"ascii","replace").value=="A???"
+ ✔ textEncodeWith(x,"latin-1","ignore").value=="A\xe9"
+ ✔ textDecodeWith("\xe0\xa0!","utf-8","replace").value=="�!"
+ ✔ textDecodeWith("\x00\xd8A\x00","utf-16-le","replace").value=="�A"
+ ✔¬textDecode("\x00\xd8","utf-16-le").ok
+ ✔¬textEncode("猫","ascii").ok&&¬textDecode("\xff","ascii").ok
+ ✔¬textDecode("x","unknown").ok
+}

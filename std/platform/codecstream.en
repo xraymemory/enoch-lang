@@ -1,0 +1,167 @@
+Ђ "std/platform/codecbase"
+
+CodecState{ok β,error ß,source,◎,errors ß,started β,offset,pending ß,closed β}
+CodecBatch{ok β,error ß,at,data ß,state CodecState}
+☆ codecHeaderWidth(mode){mode==4?3:mode==5?2:mode==8?4:0}
+☆ codecReady(c CodecState)β{
+ c.ok&&c.error==""&&1<=c.source&&c.source<=12&&1<=c.◎&&c.◎<=12&&codecErrors(c.errors)&&
+ 0<=c.offset&&c.offset<=2147483647&&λc.pending<=3&&c.offset+λc.pending<=2147483647&&
+ (¬c.closed||c.pending=="")
+}
+☆ codecInvalid(why ß)CodecState{CodecState(□,why,0,0,"",□,0,"",■)}
+☆ codecFailure(why ß,at)CodecBatch{CodecBatch(□,why,at,"",codecInvalid(why))}
+☆ codecBatchOK(x CodecBatch)β{
+ x.ok?x.error==""&&x.at==x.state.offset&&λx.data<=16777216&&codecReady(x.state):
+ x.error!=""&&x.data==""&&¬x.state.ok
+}
+
+○ codecBegin(source ß,◎ß,errors ß)CodecState
+ §●.ok?codecReady(●)&&¬●.started&&¬●.closed&&●.offset==0&&●.pending=="":●.error!=""
+{
+ △λsource>64||λ◎>64{→ codecInvalid("codec name limit")}
+ from←codecMode(source)
+ to←codecMode(◎)
+ △ from<1||from>12||to<1||to>12||¬codecErrors(errors){→ codecInvalid("unsupported codec or error policy")}
+ CodecState(■,"",from,to,errors,□,0,"",□)
+}
+○ codecDecoder(source ß,errors ß)CodecState
+ §¬●.ok||codecReady(●)
+{codecBegin(source,"utf-8",errors)}
+○ codecEncoder(◎ß,errors ß)CodecState
+ §¬●.ok||codecReady(●)
+{codecBegin("utf-8",◎,errors)}
+
+// Transform as many complete code points as possible. Automatic source
+// endianness is selected once. The destination BOM is emitted only once.
+○ codecSlice(state CodecState,chunk ß,final β)CodecBatch
+ § codecBatchOK(●)
+ §¬●.ok||●.state.closed==final&&●.state.◎==state.◎&&●.state.errors==state.errors
+ §¬●.ok||●.state.offset+λ●.state.pending==state.offset+λstate.pending+λchunk
+{
+ △¬codecReady(state)||state.closed{→ codecFailure("invalid or closed codec",0)}
+ △λchunk>4096||state.offset+λstate.pending+λchunk>2147483647{
+  → codecFailure("codec input limit",state.offset)
+ }
+ raw←state.pending+chunk
+ n←λraw
+ source←state.source
+ ◎←state.◎
+ policy←state.errors
+ ი←0
+ block←""
+ △¬state.started{
+  △¬final&&n<codecHeaderWidth(source){
+   waiting←CodecState(■,"",source,◎,policy,□,state.offset,raw,□)
+   → CodecBatch(■,"",state.offset,"",waiting)
+  }
+  △ source<=10{
+   detected←textCodecInput(raw,source)
+   source←detected.mode
+   ი←detected.start
+  }
+  △◎<=10{block←textCodecBom(◎)}
+ }
+ stop←n
+ parts←║(ß)
+ size←λblock
+ ტ ი<n
+  ¶ 0<=ი&&ი<=n&&λparts<=ი&&λblock<256&&0<=size&&size<=16777216
+  ¶ 0<=stop&&stop<=n&&(stop==n||¬final&&n-stop<=3)
+  ▼ n-ი{
+  △¬final&&codecIncomplete(raw,ი,source){
+   stop←ი
+   ი←n
+  }▽{
+   point←codecReadPoint(raw,ი,source)
+   encoded←codecFragment(point,raw[ი:ი+point.width],◎,policy)
+   △¬encoded.ok{→ codecFailure(point.ok?"character outside target codec":"invalid source sequence",state.offset+ი)}
+   size←size+λencoded.value
+   △ size>16777216{→ codecFailure("codec output limit",state.offset+ი)}
+   block←block+encoded.value
+   △λblock>=256{parts←Ψparts block;block←""}
+   ი←ი+point.width
+  }
+ }
+ data←ჯΨparts block""
+ △λdata!=size{→ codecFailure("codec output assembly failed",state.offset+stop)}
+ pending←stop==n?"":raw[stop:n]
+ next←CodecState(■,"",source,◎,policy,■,state.offset+stop,pending,final)
+ CodecBatch(■,"",state.offset+stop,data,next)
+}
+
+// Isolate bounded working slices. Only the encoded output and a
+// three-byte carry can outlive a slice of a large input.
+○ codecFeed(state CodecState,chunk ß,final β)CodecBatch
+ § codecBatchOK(●)
+ §¬●.ok||●.state.closed==final&&●.state.◎==state.◎&&●.state.errors==state.errors
+ §¬●.ok||●.state.offset+λ●.state.pending==state.offset+λstate.pending+λchunk
+{
+ n←λchunk
+ △ n<=4096{→ codecSlice(state,chunk,final)}
+ △¬codecReady(state)||state.closed{→ codecFailure("invalid or closed codec",0)}
+ △ n>1048576||state.offset+λstate.pending+n>2147483647{→ codecFailure("codec input limit",state.offset)}
+ current←state
+ pieces←║(ß)
+ size←0
+ ი←0
+ ტ ი<n
+  ¶ 0<=ი&&ი<=n&&λpieces<=ი&&0<=size&&size<=16777216
+  ¶ codecReady(current)&&current.◎==state.◎&&current.errors==state.errors
+  ¶ current.closed==(final&&ი==n)
+  ¶ current.offset+λcurrent.pending==state.offset+λstate.pending+ი
+  ▼ n-ი{
+  stop←ი+4096<n?ი+4096:n
+  part←¤codecSlice(current,chunk[ი:stop],final&&stop==n)
+  △¬part.ok{→ part}
+  size←size+λpart.data
+  △ size>16777216{→ codecFailure("codec output limit",part.at)}
+  pieces←Ψpieces part.data
+  current←part.state
+  ი←stop
+ }
+ data←ჯpieces""
+ △λdata!=size{→ codecFailure("codec assembly failed",current.offset)}
+ CodecBatch(■,"",current.offset,data,current)
+}
+
+○ codecFinish(state CodecState)CodecBatch
+ § codecBatchOK(●)&&(¬●.ok||●.state.closed&&●.state.pending=="")
+{codecFeed(state,"",■)}
+
+○ transcode(data ß,source ß,◎ß,errors ß)Θ
+ § validOutcome(●)&&(¬●.ok||λdata<=1048576&&λ●.data<=16777216)
+{
+ △λdata>1048576{→ failure("codec input limit")}
+ state←codecBegin(source,◎,errors)
+ △¬state.ok{→ failure("invalid text codec")}
+ out←codecFeed(state,data,■)
+ △¬out.ok{→ failure("codec error at byte "+ςout.at)}
+ success(out.data)
+}
+
+Ж codecBomBoundary{
+ decoder←codecDecoder("utf-16","strict")
+ a←codecFeed(decoder,"\xfe",□)
+ β←codecFeed(a.state,"\xff\xd8\x3d\xde",□)
+ c←codecFeed(β.state,"\x03\x00!",■)
+ ✔ a.ok&&¬a.state.started&&a.state.pending=="\xfe"
+ ✔β.ok&&β.state.source==7&&λβ.state.pending==3
+ ✔ c.ok&&c.data=="😃!"&&c.state.closed&&c.at==8&&¬codecFinish(c.state).ok
+ encoder←codecEncoder("utf-8-sig","strict")
+ first←codecFeed(encoder,"x",□)
+ second←codecFeed(first.state,"y",■)
+ ✔ first.data=="\xef\xbb\xbfx"&&second.data=="y"
+}
+
+Ж codecErrorCases{
+ ✔¬transcode("x\xc3","utf-8","utf-8","strict").ok
+ ✔ transcode("x\xc3","utf-8","utf-8","replace").data=="x�"
+ ✔ transcode("x\xc3","utf-8","utf-8","ignore").data=="x"
+ ✔ transcode("x\xc3","utf-8","utf-8","backslashreplace").data=="x\\xc3"
+ ✔ transcode("猫","utf-8","ascii","backslashreplace").data=="\\u732b"
+ ✔ transcode("🎉","utf-8","ascii","replace").data=="?"
+ ✔ transcode("\x80\x93test\x94","cp1252","utf-8","strict").data=="€“test”"
+ ✔ transcode("€","utf8","latin9","strict").data=="\xa4"
+ ✔¬transcode("\x81","windows-1252","utf8","strict").ok
+ ✔ codecFeed(codecDecoder("ascii","strict"),"abc\xff",■).at==3
+}

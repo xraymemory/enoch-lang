@@ -1,0 +1,171 @@
+Ђ "std/platform/mimeparams"
+Ђ "std/platform/mimetransfer"
+
+MimeSplit{ok β,error ß,preamble ß,epilogue ß,parts []MailMessage}
+☆ mimeSplitBad(why ß)MimeSplit{MimeSplit(□,why,"","",║(MailMessage))}
+☆ mimeBoundaryChar(c)β{
+ textAlphaByte(c)||textDigitByte(c)||c==39||c==40||c==41||c==43||c==95||c==44||
+ c==45||c==46||c==47||c==58||c==61||c==63||c==32
+}
+☆ mimeBoundary(boundary ß)β{
+ 1<=λ(boundary)&&λ(boundary)<=70&&boundary[λ(boundary)-1]!=32&&
+ ∀(j,0,λ(boundary),mimeBoundaryChar(boundary[j]))
+}
+
+// A boundary must occupy its own line. A string sharing its prefix is
+// ordinary content unless followed only by optional trailing whitespace.
+○ mimeDelimiter(line ß,boundary ß)
+ † mimeBoundary(boundary)
+ § 0<=●&&●<=2
+ § ●==0||ა(line,"--"+boundary)
+{
+ k←λ(boundary)+2
+ n←λ(line)
+ △ n<k||¬ა(line,"--"+boundary){→ 0}
+ closing←k+2<=n&&line[k]==45&&line[k+1]==45
+ △ closing{k←k+2}
+ △ ¬∀(j,k,n,mailWhitespace(line[j])){→ 0}
+ closing?2:1
+}
+
+☆ mimeBeforeLine(data ß,start){
+ start<1||start>λ(data)||data[start-1]!=10?start:start>=2&&data[start-2]==13?start-2:start-1
+}
+
+○ mimeCollides(data ß,boundary ß)β
+ † mimeBoundary(boundary)
+ § ¬●||λ(data)>0
+{
+ n←λ(data)
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n ▼ n-ი{
+  lf←φ(data[ი:n],"\n")
+  next←lf<0?n:ი+lf+1
+  stop←lf<0?n:mimeBeforeLine(data,next)
+  △ stop>=ი&&mimeDelimiter(data[ი:stop],boundary)!=0{→ ■}
+  ი←next
+ }
+ □
+}
+
+○ mimeSplit(body ß,boundary ß)MimeSplit
+ § ●.ok?●.error==""&&1<=λ(●.parts)&&λ(●.parts)<=256&&mimeBoundary(boundary):
+  λ(●.error)>0&&λ(●.parts)==0
+{
+ △ ¬mimeBoundary(boundary)||λ(body)>8388608{→ mimeSplitBad("invalid multipart boundary or size")}
+ parts←║(MailMessage)
+ preamble←""
+ n←λ(body)
+ part← -1
+ ი←0
+ ტ ი<n
+  ¶ 0<=ი&&ი<=n&& -1<=part&&part<=ი&&λ(parts)<=256
+  ▼ n-ი{
+  lf←φ(body[ი:n],"\n")
+  next←lf<0?n:ი+lf+1
+  stop←lf<0?n:mimeBeforeLine(body,next)
+  △ stop<ი{→ mimeSplitBad("invalid multipart line ending")}
+  kind←mimeDelimiter(body[ი:stop],boundary)
+  △ kind!=0{
+   end←mimeBeforeLine(body,ი)
+   △ part<0{
+    △ kind==2{→ mimeSplitBad("closing delimiter before first part")}
+    preamble←body[0:end]
+   }▽{
+    △ end<part||λ(parts)>=256{→ mimeSplitBad("empty or excessive multipart members")}
+    value←mailParse(body[part:end])
+    △ ¬value.ok&&mailHeaderEnd(body[part:ი])==ი-part{value←mailParse(body[part:ი])}
+    △ ¬value.ok{→ mimeSplitBad("malformed multipart member")}
+    parts←Ψ(parts,value)
+    △ kind==2{→ MimeSplit(■,"",preamble,body[next:n],parts)}
+   }
+   △ lf<0{→ mimeSplitBad("unterminated multipart opening delimiter")}
+   part←next
+  }
+  ი←next
+ }
+ mimeSplitBad("missing multipart closing delimiter")
+}
+
+○ mimePart(media ß,params []TextHeader,encoding ß,data ß)MailMessage
+ § mailShape(●)
+ § ¬●.ok||λ(●.headers)==2&&λ(data)<=8388608
+{
+ △ φ(media,"/")<1||ა(ц(media),"multipart/"){→ mailFailure("expected a MIME leaf type")}
+ value←mimeFormatMediaType(media,params)
+ △ ¬value.ok{→ mailFailure(value.error)}
+ mode←ц(ჭ(encoding))
+ △ mode==""{mode←"7bit"}
+ body←mimeEncodeBody(data,mode)
+ △ ¬body.ok{→ mailFailure(body.error)}
+ fields←Ψ(║(TextHeader),TextHeader("Content-Type",value.data))
+ fields←Ψ(fields,TextHeader("Content-Transfer-Encoding",mode))
+ mailMake(fields,body.data)
+}
+
+○ mimeText(text ß,html β)MailMessage
+ § mailShape(●)
+ § ¬●.ok||λ(text)<=1048576
+{
+ △ λ(text)>1048576||¬utf8Valid(text){→ mailFailure("expected UTF-8 message text up to 1 MiB")}
+ charset←Ψ(║(TextHeader),TextHeader("charset","utf-8"))
+ mimePart(html?"text/html":"text/plain",charset,"quoted-printable",text)
+}
+
+○ mimeAttachment(filename ß,media ß,data ß)MailMessage
+ § mailShape(●)
+ § ¬●.ok||1<=λ(filename)&&λ(filename)<=1024&&λ(●.headers)==3
+{
+ △ λ(filename)<1||λ(filename)>1024{→ mailFailure("invalid attachment name")}
+ field←mimeFormatMediaType("attachment",Ψ(║(TextHeader),TextHeader("filename",filename)))
+ △ ¬field.ok{→ mailFailure(field.error)}
+ part←mimePart(media,║(TextHeader),"base64",data)
+ △ ¬part.ok{→ part}
+ attrs←Ψ(part.headers,TextHeader("Content-Disposition",field.data))
+ mailMake(attrs,part.body)
+}
+
+○ mimeMultipart(subtype ß,boundary ß,parts []MailMessage)MailMessage
+ § mailShape(●)
+ § ¬●.ok||mimeBoundary(boundary)&&1<=λ(parts)&&λ(parts)<=256&&λ(●.headers)==1
+{
+ △ λ(subtype)>63||¬textMimeAtom(subtype)||¬mimeBoundary(boundary)||λ(parts)<1||λ(parts)>256{
+  → mailFailure("invalid multipart definition")
+ }
+ key←Ψ(║(TextHeader),TextHeader("boundary",boundary))
+ content←mimeFormatMediaType("multipart/"+subtype,key)
+ △ ¬content.ok{→ mailFailure(content.error)}
+ entries←║(ß)
+ open←"--"+boundary+"\r\n"
+ close←"--"+boundary+"--\r\n"
+ total←λ(close)
+ ტ j,item ε parts
+  ¶ λ(entries)==j&&0<=total&&total<=8388608{
+  child←mailRender(item)
+  △ ¬child.ok{→ mailFailure(child.error)}
+  △ mimeCollides(child.data,boundary){→ mailFailure("MIME boundary occurs inside part")}
+  piece←open+child.data+"\r\n"
+  total←total+λ(piece)
+  △ total>8388608{→ mailFailure("multipart message exceeds 8 MiB")}
+  entries←Ψ(entries,piece)
+ }
+ body←ჯ(Ψ(entries,close),"")
+ △ λ(body)!=total{→ mailFailure("multipart assembly failed")}
+ mailMake(Ψ(║(TextHeader),TextHeader("Content-Type",content.data)),body)
+}
+
+Ж mimeBoundaryCases{
+ ✔ mimeDelimiter("--next--  ","next")==2&&mimeDelimiter("--nextx","next")==0
+ ✔ mimeBoundary("legal boundary")&&¬mimeBoundary("bad ")&&¬mimeBoundary("x\r\n")
+ raw←"intro\r\n--x\r\nX: one\r\n\r\ntext\r\n--x-prefix\r\n--x\r\n\r\nempty header\r\n--x--\r\nafter"
+ group←mimeSplit(raw,"x")
+ ✔ group.ok&&λ(group.parts)==2&&group.preamble=="intro"&&group.epilogue=="after"
+ ✔ group.parts[0].body=="text\r\n--x-prefix"&&group.parts[1].body=="empty header"
+ ✔ ¬mimeSplit(raw,"bad").ok&&¬mimeSplit("--x--\r\n","x").ok
+ attach←mimeAttachment("雪.bin","application/octet-stream","\xff\x00")
+ text←mimeText("hello\nworld",□)
+ output←mimeMultipart("mixed","split-42",Ψ(Ψ(║(MailMessage),text),attach))
+ ✔ output.ok&&λ(mimeSplit(output.body,"split-42").parts)==2
+ collision←mailMake(║(TextHeader),"safe\r\n--x\r\nunsafe")
+ ✔ ¬mimeMultipart("mixed","x",Ψ(║(MailMessage),collision)).ok
+}

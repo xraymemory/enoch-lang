@@ -1,0 +1,137 @@
+Ђ "std/pairs"
+Ђ "std/equal"
+
+// A cursor yields its current state. Each transition must consume exactly
+// one remaining item. Both laws become obligations for every implementation.
+Σ Cursor(C){
+ remaining(C)ი
+ advance(C)C
+ უ bounded(state){0<=C::remaining(state)}
+ უ progress(state){C::remaining(state)==0||
+  C::remaining(C::advance(state))==C::remaining(state)-1}
+}
+
+Γ[C:Cursor] Ξ iterate(initial C)C
+ § 0<C::remaining(●)&&C::remaining(●)<=C::remaining(initial)
+{
+ state←initial
+ ტ C::remaining(state)>0
+  ¶ 0<=C::remaining(state)&&C::remaining(state)<=C::remaining(initial)
+  ▼ C::remaining(state){
+  ↓ state
+  state←C::advance(state)
+ }
+}
+
+ByteCursor{data ß,at}
+☆ remaining_ByteCursor(state ByteCursor){
+ 0<=state.at&&state.at<λ(state.data)?λ(state.data)-state.at:0
+}
+☆ advance_ByteCursor(state ByteCursor)ByteCursor{
+ remaining_ByteCursor(state)>0?ByteCursor(state.data,state.at+1):state
+}
+☆ cursorByte(state ByteCursor){
+ remaining_ByteCursor(state)>0?state.data[state.at]:-1
+}
+
+Γ[T] ☆ take(items []T,n)[]T{
+ items[0:n<0?0:n>λ(items)?λ(items):n]
+}
+Γ[T] ☆ drop(items []T,n)[]T{
+ items[n<0?0:n>λ(items)?λ(items):n:λ(items)]
+}
+
+Γ[T] Ξ enumerate(items []T)Pair::[ი,T]
+ § 0<=●.first&&●.first<λ(items)
+{
+ ტ j,value ε items{↓ Pair::[ი,T](j,value)}
+}
+
+Γ[T] Ξ chunks(items []T,width)[]T
+ † 1<=width&&width<=2147483647
+ § 1<=λ(●)&&λ(●)<=width&&λ(●)<=λ(items)
+{
+ ი←0
+ ტ ი<λ(items) ¶ 0<=ი&&ი<=λ(items) ▼ λ(items)-ი{
+  end←width>λ(items)-ი?λ(items):ი+width
+  ↓ items[ი:end]
+  ი←end
+ }
+}
+
+Γ[T] Ξ windows(items []T,width,stride)[]T
+ † 1<=width&&width<=2147483647&&1<=stride&&stride<=2147483647
+ § λ(●)==width
+{
+ ი←0
+ ტ ი<=λ(items)-width
+  ¶ 0<=ი&&ი<=λ(items)
+  ▼ λ(items)-ი{
+  ↓ items[ი:ი+width]
+  △ stride>λ(items)-ი{→}
+  ი←ი+stride
+ }
+}
+
+Γ[T:Equatable] Ξ pairwise(items []T)Pair::[T,T]
+ § Э(j,1,λ(items),T::same(●.first,items[j-1])&&T::same(●.second,items[j]))
+{
+ ი←1
+ ტ ი<λ(items) ¶ 1<=ი&&ი<=2147483647 ▼ λ(items)-ი{
+  ↓ Pair::[T,T](items[ი-1],items[ი])
+  ი←ი+1
+ }
+}
+
+Γ[T:Equatable] Ξ flatten(groups [][]T)T
+ § Э(k,0,λ(groups),seqHas::[T](groups[k],●))
+{
+ ტ row ε groups{ტ item ε row{↓ item}}
+}
+
+Γ[T:Equatable] ○ concatItems(a []T,β []T)[]T
+ † λ(a)+λ(β)<=2147483647
+ § λ(●)==λ(a)+λ(β)
+ § ∀(j,0,λ(a),T::same(●[j],a[j]))
+ § ∀(j,0,λ(β),T::same(●[λ(a)+j],β[j]))
+{
+ out←a
+ ტ j,item ε β
+  ¶ λ(out)==λ(a)+j
+  ¶ ∀(k,0,λ(a),T::same(out[k],a[k]))
+  ¶ ∀(k,0,j,T::same(out[λ(a)+k],β[k])){
+  out←Ψ(out,item)
+ }
+ out
+}
+
+Ж iterShapes{
+ text←""
+ ტ state ε iterate::[ByteCursor](ByteCursor("abc",0)){text←text+ბ(cursorByte(state))}
+ ✔ text=="abc"&&cursorByte(ByteCursor("abc",3))== -1
+ ✔ cursorByte(ByteCursor("abc",-1))== -1&&advance_ByteCursor(ByteCursor("",0)).at==0
+ xs←Ψ(Ψ(Ψ(║(ß),"a"),"b"),"c")
+ ✔ λ(take::[ß](xs,-1))==0&&λ(drop::[ß](xs,-1))==3
+ ✔ λ(take::[ß](xs,7))==3&&λ(drop::[ß](xs,7))==0
+ ✔ seqEqual::[ß](concatItems::[ß](take::[ß](xs,1),drop::[ß](xs,1)),xs)
+ joined←""
+ ტ pair ε enumerate::[ß](xs){joined←joined+ς(pair.first)+pair.second}
+ ✔ joined=="0a1b2c"
+ grouped←║([]ß)
+ ტ part ε chunks::[ß](xs,2){grouped←Ψ(grouped,part)}
+ ✔ λ(grouped)==2&&λ(grouped[0])==2&&grouped[1][0]=="c"
+ grouped←Ψ(grouped,║(ß))
+ flat←║(ß)
+ ტ value ε flatten::[ß](grouped){flat←Ψ(flat,value)}
+ ✔ seqEqual::[ß](flat,xs)
+ adjacent←""
+ ტ pair ε pairwise::[ß](xs){adjacent←adjacent+pair.first+pair.second}
+ ✔ adjacent=="abbc"
+ rolling←""
+ ტ window ε windows::[ß](xs,2,1){rolling←rolling+window[0]+window[1]}
+ ✔ rolling==adjacent
+ count←0
+ ტ window ε windows::[ß](xs,1,2147483647){count←count+λ(window)}
+ ტ window ε windows::[ß](xs,4,1){count←count+λ(window)}
+ ✔ count==1
+}

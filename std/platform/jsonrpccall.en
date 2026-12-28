@@ -1,0 +1,109 @@
+Ђ "std/platform/jsonrpcbase"
+
+// Legacy mode follows the single argument array used by Go's net/rpc
+// codec. Its explicit null ID denotes a notification.
+○ rpcRequestMode(method ß,params ß,id RPCID,legacy β)RPCRequest
+ §¬●.ok||rpcRequestShape(●)&&●.method==method&&●.legacy==legacy
+ §¬●.ok||●.id.kind==id.kind&&●.id.value==id.value
+ §¬●.ok||params!=""||●.params==""
+{
+ △¬rpcMethodOK(method)||¬utf8Valid(method)||λparams>8192{→ rpcInvalidRequest()}
+ △ id.kind=="string"&&(λid.value>256||¬utf8Valid(id.value)){→ rpcInvalidRequest()}
+ raw←""
+ △λparams>0{
+  value←rpcValue(params)
+  △¬value.ok||value.kind!="object"&&value.kind!="array"{→ rpcInvalidRequest()}
+  raw←value.raw
+  △ legacy&&(value.kind!="array"||¬jsonAt(raw,0).ok||jsonAt(raw,1).ok){→ rpcInvalidRequest()}
+ }
+ request←RPCRequest(■,legacy,id,method,raw)
+ △¬rpcRequestShape(request){→ rpcInvalidRequest()}
+ request
+}
+
+○ rpcRequest(method ß,params ß,id RPCID)RPCRequest
+ §¬●.ok||rpcRequestShape(●)&&¬●.legacy&&●.method==method&&rpcSameID(●.id,id)
+{rpcRequestMode(method,params,id,□)}
+
+○ rpcNotice(method ß,params ß)RPCRequest
+ §¬●.ok||rpcRequestShape(●)&&rpcNotification(●)&&●.method==method
+{rpcRequestMode(method,params,rpcAbsentID(),□)}
+
+○ rpcLegacyCall(method ß,argument ß,id RPCID)RPCRequest
+ §¬●.ok||rpcRequestShape(●)&&●.legacy&&●.method==method&&rpcSameID(●.id,id)
+{
+ value←rpcValue(argument)
+ △¬value.ok||λvalue.raw>8190{→ rpcInvalidRequest()}
+ rpcRequestMode(method,"["+value.raw+"]",id,■)
+}
+
+○ rpcReadRequestMode(raw ß,legacy β)RPCRequest
+ §¬●.ok||rpcRequestShape(●)&&●.legacy==legacy&&2<=λraw&&λraw<=8192
+{
+ value←rpcEnvelope(raw,"call",legacy)
+ △¬value.ok{→ rpcInvalidRequest()}
+ name←rpcMember(value,"method")
+ △¬name.ok||name.kind!="string"{→ rpcInvalidRequest()}
+ method←jsonAsString(name,"")
+ arg←rpcMember(value,"params")
+ id←rpcReadID(rpcMember(value,"id"))
+ rpcRequestMode(method,arg.ok?arg.raw:"",id,legacy)
+}
+
+○ rpcReadRequest(raw ß)RPCRequest
+ §¬●.ok||rpcRequestShape(●)&&¬●.legacy&&2<=λraw&&λraw<=8192
+{rpcReadRequestMode(raw,□)}
+
+○ rpcEncodeRequest(r RPCRequest)Θ
+ § validOutcome(●)
+ §¬●.ok||r.ok&&rpcRequestShape(r)&&2<=λ●.data&&λ●.data<=8192
+{
+ △¬r.ok||¬rpcRequestShape(r){→ failure("invalid RPC request")}
+ checked←rpcRequestMode(r.method,r.params,r.id,r.legacy)
+ △¬checked.ok{→ failure("invalid RPC method or parameters")}
+ start←r.legacy?"{\"method\":" : "{\"jsonrpc\":\"2.0\",\"method\":"
+ raw←start+jsonQuote(r.method,□,□)
+ △λchecked.params>0{raw←raw+",\"params\":"+checked.params}
+ △ r.id.kind!="missing"{
+  id←rpcIDText(r.id)
+  △¬id.ok{→ id}
+  raw←raw+",\"id\":"+id.data
+ }
+ raw←raw+"}"
+ △λraw>8192{→ failure("RPC message limit")}
+ parsed←rpcReadRequestMode(raw,r.legacy)
+ △¬parsed.ok||parsed.method!=r.method||¬rpcSameID(parsed.id,r.id)||parsed.params!=checked.params{
+  → failure("RPC request round trip")
+ }
+ success(raw)
+}
+
+○ rpcParam(r RPCRequest,key ß,index)JSONValue
+ §¬●.ok||jsonSpan(r.params,●)&&r.ok
+{
+ △¬r.ok||λr.params==0||λr.params>8192{→ rpcMissing()}
+ △ r.params[0]==123{→ jsonGet(r.params,key)}
+ jsonAt(r.params,index)
+}
+
+Ж rpcCallCases{
+ request←rpcRequest("sample.greet","{\"name\":\"A\"}",rpcIntID(42))
+ text←rpcEncodeRequest(request)
+ ✔ text.ok&&text.data=="{\"jsonrpc\":\"2.0\",\"method\":\"sample.greet\",\"params\":{\"name\":\"A\"},\"id\":42}"
+ parsed←rpcReadRequest(text.data)
+ ✔ parsed.ok&&parsed.id.value=="42"&&rpcParam(parsed,"name",0).raw=="\"A\""
+ note←rpcNotice("tick","")
+ ✔ rpcNotification(note)&&rpcNotification(rpcReadRequest(rpcEncodeRequest(note).data))
+ ✔¬rpcNotification(rpcRequest("tick","[]",rpcNullID()))
+ ✔¬rpcRequest("sample","null",rpcIntID(1)).ok&&¬rpcRequest("x","[]",rpcBadID()).ok
+ go←rpcLegacyCall("Math.Double","7",rpcIntID(3))
+ old←rpcEncodeRequest(go)
+ ✔ old.ok&&old.data=="{\"method\":\"Math.Double\",\"params\":[7],\"id\":3}"
+ ✔ rpcReadRequestMode(old.data,■).ok&&¬rpcReadRequest(old.data).ok
+ ✔¬rpcReadRequestMode("{\"method\":\"M.X\",\"params\":[1,2],\"id\":1}",■).ok
+ ტ bad ε ["{}","{\"method\":\"a\"}","{\"jsonrpc\":\"1.0\",\"method\":\"a\"}",
+  "{\"jsonrpc\":\"2.0\",\"method\":\"a\",\"extra\":1}","{\"jsonrpc\":\"2.0\",\"method\":\"a\",\"id\":false}",
+  "{\"jsonrpc\":\"2.0\",\"method\":\"a\",\"id\":1.0}","{\"jsonrpc\":\"2.0\",\"method\":\"a\",\"params\":1}"]{
+  ✔¬rpcReadRequest(bad).ok
+ }
+}

@@ -1,0 +1,12 @@
+#!/usr/bin/env enochscript
+Ђ"std/platform/math"
+Ђ"std/platform/big"
+Ђ"std/platform/regex"
+Ђ"std/platform/unicode"
+Ђ"std/platform/clock"
+§ ●==0
+★upperUnicode("Hello, κόσμε")
+ტ word ε regexFindAll("[[:alpha:]]+","twelve, 34, roses"){★word}
+★bigAdd("18446744073709551616","7").data
+★sqrt(2.0)
+★formatUTC(0,"2006-01-02")

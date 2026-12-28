@@ -1,0 +1,116 @@
+Ђ "std/platform/imagepngfilter"
+
+PngPlane{layout PngPass,pixels ß}
+
+○ pngReadPass(p PngLayout,pass PngPass,scans ß,at)ß
+ † p.ok&&pngLayoutOK(p)&&pngStep(pass)&&0<=at&&at<=λscans
+ §λ●==0||λ●==4×(pass.width×pass.height)
+{
+ △ pass.width==0||pass.height==0||pass.stride==0{→ ""}
+ pos←at
+ above←""
+ rows←║(ß)
+ ტ j,unused ε ↑pass.height
+  ¶λrows==j&&at<=pos&&pos<=λscans{
+  △ pos+1+pass.stride>λscans||scans[pos]>4{→ ""}
+  raw←scans[pos+1:pos+1+pass.stride]
+  restored←pngFilter(raw,above,pass.unit,scans[pos],■)
+  △λrestored!=pass.stride{→ ""}
+  row←pngRGBA(p,restored,pass.width)
+  △λrow!=4×pass.width{→ ""}
+  rows←Ψrows row
+  above←restored
+  pos←pos+1+pass.stride
+ }
+ data←ჯrows""
+ λdata==4×(pass.width×pass.height)?data:""
+}
+
+// The least significant nonzero bits of (x,y) determine the unique
+// Adam7 pass and the quotient by each step is the in-pass coordinate.
+☆ pngPassAt(x,y){
+ y%2!=0?6:x%2!=0?5:y%4!=0?4:x%4!=0?3:y%8!=0?2:x%8!=0?1:0
+}
+
+○ pngMergeRow(planes []PngPlane,width,y)ß
+ †λplanes==7&&imageDimension(width)&&0<=y&&y<8192
+ §λ●==0||λ●==4×width
+{
+ pieces←║(ß)
+ ტ x,unused ε ↑width ¶λpieces==x{
+  plane←planes[pngPassAt(x,y)]
+  p←plane.layout
+  △¬pngStep(p){→ ""}
+  a←x/p.dx
+  β←y/p.dy
+  △ a<0||a>=p.width||β<0||β>=p.height{→ ""}
+  k←4×(β×p.width+a)
+  △ k<0||k>λplane.pixels-4{→ ""}
+  pieces←Ψpieces plane.pixels[k:k+4]
+ }
+ out←ჯpieces""
+ λout==4×width?out:""
+}
+
+○ pngRestore(layout PngLayout,scans ß)Image
+ † layout.ok&&pngLayoutOK(layout)
+ § imageResult(●)
+ §¬●.ok||●.width==layout.width&&●.height==layout.height
+{
+ w←layout.width
+ h←layout.height
+ △¬layout.interlaced{
+  pass←pngGeometry(w,h,layout.color,layout.depth,7)
+  △λscans!=pngScanBytes(pass){→ imageError("wrong PNG scanline size")}
+  → imageFromRGBA(w,h,pngReadPass(layout,pass,scans,0))
+ }
+ planes←║(PngPlane)
+ at←0
+ ტ j,unused ε ↑7
+  ¶λplanes==j&&0<=at&&at<=λscans{
+  pass←pngGeometry(w,h,layout.color,layout.depth,j)
+  size←pngScanBytes(pass)
+  △ size<0||size>λscans-at{→ imageError("truncated PNG pass")}
+  data←pngReadPass(layout,pass,scans,at)
+  △λdata!=4×(pass.width×pass.height){→ imageError("invalid PNG pass")}
+  planes←Ψplanes PngPlane(pass,data)
+  at←at+size
+ }
+ △ at!=λscans{→ imageError("trailing PNG scanlines")}
+ rows←║(ß)
+ ტ y,unused ε ↑h ¶λrows==y{
+  row←pngMergeRow(planes,w,y)
+  △λrow!=w×4{→ imageError("invalid Adam7 row")}
+  rows←Ψrows row
+ }
+ imageFromRGBA(w,h,ჯrows"")
+}
+
+○ pngDecode(raw ß)Image
+ § imageResult(●)
+ §¬●.ok||33<=λraw&&λraw<=33554432
+{
+ layout←pngLayout(raw)
+ △¬layout.ok{→ imageError(layout.error)}
+ limit←pngScanSize(layout)
+ △ limit<=0{→ imageError("PNG scan data exceeds 32 MiB")}
+ data←¤zlibUnpackLimit(layout.compressed,limit)
+ △¬data.ok{→ imageError(data.error)}
+ △λdata.data!=limit{→ imageError("wrong PNG decompressed size")}
+ pngRestore(layout,data.data)
+}
+
+Ж pngPixelLayouts{
+ gray←PngLayout(■,"",4,1,2,0,□,"","\x00\x01","x")
+ decoded←pngRestore(gray,"\x00\x1b")
+ ✔ decoded.ok&&decoded.pixels=="\x00\x00\x00\xff\x55\x55\x55\x00\xaa\xaa\xaa\xff\xff\xff\xff\xff"
+ palette←PngLayout(■,"",2,1,1,3,□,"abcdef","\xff\x44","x")
+ ✔ pngRestore(palette,"\x00\x40").pixels=="abc\xffdefD"
+ key←PngLayout(■,"",1,1,16,2,□,"","\x01\x02\x03\x04\x05\x06","x")
+ ✔ pngRestore(key,"\x00\x01\x02\x03\x04\x05\x06").pixels=="\x01\x03\x05\x00"
+ ✔ pngRestore(key,"\x00\x01\x02\x03\x04\x05\x07").pixels=="\x01\x03\x05\xff"
+ alpha←PngLayout(■,"",1,1,16,4,□,"","","x")
+ ✔ pngRestore(alpha,"\x00\x80\x00\x40\x00").pixels=="\x80\x80\x80\x40"
+ ✔¬pngRestore(alpha,"\x05\x80\x00\x40\x00").ok
+ ✔¬pngDecode("malformed").ok
+}

@@ -1,0 +1,240 @@
+Ђ "optloop.en"
+
+// Only adjacent instructions in the same basic block may fuse. The
+// intermediate cannot be live after the consuming instruction unless the
+// consumer overwrites it. For a binary op, a second use would see the
+// product/shift as well, *not* the value in the register before it.
+☆ optCanFold(x Instruction,y Instruction,after)β{
+ ¬optEdge(x.op)&&¬optEdge(y.op)&&y.op>0&&(x.a==y.a||(after&optBit(x.a))==0)
+}
+optFold(x Instruction,y Instruction,arm β)Instruction
+ § ●.op== -1||●.a==y.a
+ § ●.op!=50||x.op==50||arm&&x.op==54&&y.op==23&&x.a!=●.β
+ § ●.op!=49||x.op==49||arm&&x.op==18&&y.op==16&&x.a!=●.imm
+ § x.op==57||x.op==58||●.op!=57&&●.op!=58||
+  arm&&x.op==54&&x.a!=●.β&&●.c==x.β&&●.imm==x.imm&&
+  (●.op==57?y.op==16:y.op==17&&y.c==x.a&&●.β==y.β)
+{
+ △ y.op==5&&y.β==x.a{→ Instruction(x.op,y.a,x.β,x.c,x.imm)}
+ △ arm&&(x.op==18&&y.op==16||x.op==54&&(y.op==23||y.op==16||y.op==17&&y.c==x.a)){
+  other←y.β==x.a?y.c:y.β
+  △ (y.β==x.a||y.c==x.a)&&other!=x.a{
+   △ x.op==18{→ Instruction(49,y.a,x.β,x.c,other)}
+   → Instruction(y.op==23?50:y.op==16?57:58,y.a,other,x.β,x.imm)
+  }
+ }
+ Instruction(-1,0,0,0,0)
+}
+
+☆ optRedundant(x Instruction,live)β{
+ x.op==5&&x.a==x.β||¬optEdge(x.op)&&(x.op<8||x.op>11)&&(live&optBit(x.a))==0
+}
+
+// Walk backward with one instruction pending. 'after' is the live set
+// after that instruction. A fold changes its inputs, so compute its live-in
+// afresh before considering the next producer. Loads retain their order even
+// when their results are unused. Never move a load past a trap or a label.
+optSweep(body []Instruction,exit,joinMask,arm β)[]Instruction
+ § λ(●)<=λ(body)
+{
+ △ λ(body)==0{→ body}
+ rev←║(Instruction)
+ empty←Instruction(-1,0,0,0,0)
+ after←0
+ ი←λ(body)-1
+ y←optRedundant(body[ი],after)?empty:body[ი]
+ ტ ი>0 ¶ 0<=ი&&ი<λ(body)
+  ¶ λ(rev)<λ(body)-ი ▼ ი{
+  ი←ი-1
+  x←body[ი]
+  live←y.op== -1?after:optBefore(y,after,joinMask,exit)
+  △ ¬optRedundant(x,live){
+   folded←empty
+   △ optCanFold(x,y,after){
+    folded←optFold(x,y,arm)
+    // Only the low 32 bits can reach the use. The mask is retained.
+    △ x.op==49&&y.op==53&&y.β==x.a&&y.imm<=32{x←Instruction(55,x.a,x.β,x.c,x.imm)}
+   }
+   △ arm&&(y.op==35||y.op==36)&&y.imm!=exit{
+    folded←optGuard(body,x,y,after|joinMask)
+   }
+   △ folded.op!= -1{
+    y←folded.op==5&&folded.a==folded.β?empty:folded
+   }▽{
+    △ y.op!= -1{rev←Ψ(rev,y)}
+    after←live
+    y←x
+   }
+  }
+ }
+ △ y.op!= -1{rev←Ψ(rev,y)}
+ optReverse(rev)
+}
+
+optReverse(rev []Instruction)[]Instruction
+ § λ(●)==λ(rev)
+{
+ out←║(Instruction)
+ j←λ(rev)
+ ტ j>0 ¶ 0<=j&&j<=λ(rev)&&λ(out)==λ(rev)-j ▼ j{
+  j←j-1
+  out←Ψ(out,rev[j])
+ }
+ out
+}
+
+// Written once per function. Every assigned physical register has a
+// single inverse in names[], so different live names cannot alias. R0 is
+// pinned by the calling convention. R8 is reserved for the runtime context.
+optNames(body []Instruction,arm β)[]ი
+ § λ(●)<=(arm?14:8)
+ § λ(●)==0||●[0]==0&&∀(k,0,λ(●),0<=●[k]&&●[k]<62&&●[k]!=8&&●[k]!=9)
+{
+ mask←0
+ ტ x ε body{mask←mask|optReads(x)|(optEdge(x.op)?0:optBit(x.a))}
+ names←Ψ(║(ი),0)
+ r←1
+ ტ r<62 ¶ 1<=r&&r<=62&&1<=λ(names)&&λ(names)<=(arm?14:8)&&names[0]==0
+  ¶ ∀(k,0,λ(names),0<=names[k]&&names[k]<r&&names[k]!=8&&names[k]!=9) ▼ 62-r{
+  △ r!=8&&r!=9&&(mask&optBit(r))!=0{
+   △ λ(names)==(arm?14:8){→ ║(ი)}
+   names←Ψ(names,r)
+  }
+  r←r+1
+ }
+ names
+}
+
+// Holes 8 and 9 correspond to the context and stack pointer, not slots
+// in the packed inverse. No allocated name denotes either one.
+☆ optRank(reg){reg>=10?reg-2:reg}
+☆ optAssigned(names []ი,r,reg)β{
+ reg== -1||reg==8&&r==8||((0<=reg&&reg<8||10<=reg&&reg<=15)&&
+  0<=optRank(reg)&&optRank(reg)<λ(names)&&names[optRank(reg)]==r)
+}
+optReg(names []ი,r)
+ § optAssigned(names,r,●)
+{
+ △ r==8{→ 8}
+ ტ j,n ε names{△ n==r&&j<14{→ j<8?j:j+2}}
+ -1
+}
+
+optPhysical(names []ი,x Instruction)Instruction
+ § ●.op==x.op
+ § x.op==0||x.op==34||optAssigned(names,x.a,●.a)
+ § x.op==0||x.op==4||34<=x.op&&x.op<=36||
+  (x.op==56?●.β==x.β:optAssigned(names,x.β,●.β))
+ § ¬optBinary(x.op)&&x.op!=56||optAssigned(names,x.c,●.c)
+ § x.op!=49&&x.op!=55||optAssigned(names,x.imm,●.imm)
+{
+ △ x.op==0||x.op==34{→ x}
+ a←optReg(names,x.a)
+ β←x.op==56?x.β:x.op==4||x.op==35||x.op==36?0:optReg(names,x.β)
+ c←optBinary(x.op)||x.op==56?optReg(names,x.c):0
+ n←x.op==49||x.op==55?optReg(names,x.imm):x.imm
+ Instruction(x.op,a,β,c,n)
+}
+
+// Empty means unsupported, over budget or no improvement. The caller has
+// kept the original frame and body; no partial allocation can escape.
+optLeaf(body []Instruction,exit,arm β)[]Instruction
+ § λ(●)<=λ(body)
+ § ∀(k,0,λ(●),asmValid(●[k])&&(arm||asmPortable(●[k])))
+{
+ empty←║(Instruction)
+ △ λ(body)>4096{→ empty}
+ ტ x ε body{
+  // An already selected reduction owns its register loop. Renaming it
+  // here would invalidate its fixed, separately checked ABI.
+  △ x.op==0&&x.imm>=1000025&&(x.imm-1000025)%32==0{→ empty}
+  △ ¬optLeafOp(x)||¬asmPortable(x){→ empty}
+ }
+ chosen←optAllocate(body,exit,arm,■)
+ △ λ(chosen)!=0{→ chosen}
+ optAllocate(body,exit,arm,□)
+}
+
+// If keeping invariant literals in registers exhausted the register file,
+// retry once with rematerialization before falling back to the stack.
+optAllocate(body []Instruction,exit,arm β,hoist β)[]Instruction
+ † λ(body)<=4096
+ § λ(●)<=λ(body)
+ § ∀(k,0,λ(●),asmValid(●[k])&&(arm||asmPortable(●[k])))
+{
+ empty←║(Instruction)
+ ops←optForward(body,arm,hoist)
+ joinMask←optJoin(ops,exit,0)
+ △ optJoin(ops,exit,joinMask)!=joinMask{→ empty}
+ pass←0
+ ტ pass<4 ¶ 0<=pass&&pass<=4&&λ(ops)<=λ(body)+12 ▼ 4-pass{
+  △ pass==1{ops←optCopies(ops)}
+  count←λ(ops)
+  ops←optSweep(ops,exit,joinMask,arm)
+  pass←λ(ops)==count?4:pass+1
+ }
+ △ λ(ops)>λ(body){→ empty}
+ △ arm{ops←optRotate(ops)}
+ names←optNames(ops,arm)
+ △ λ(names)==0{→ empty}
+ out←║(Instruction)
+ ტ ი,x ε ops ¶ λ(out)==ი
+  ¶ ∀(k,0,λ(out),asmValid(out[k])&&(arm||asmPortable(out[k]))){
+  y←optPhysical(names,x)
+  △ ¬asmValid(y)||¬arm&&¬asmPortable(y){→ empty}
+  out←Ψ(out,y)
+ }
+ out
+}
+
+Ж leafSelection{
+ product←Instruction(18,0,1,2,0)
+ add←Instruction(16,3,0,2,0)
+ ✔ ¬optCanFold(Π,add,1)&&optCanFold(Π,add,2)
+ fused←optFold(Π,add,■)
+ ✔ fused.op==49&&fused.a==3&&fused.β==1&&fused.c==2&&fused.imm==2
+ ✔ optFold(Π,Instruction(16,0,0,0,0),■).op== -1
+ ✔ optFold(Π,add,□).op== -1
+ a←Ψ(Ψ(║(Instruction),product),add)
+ a←Ψ(a,Instruction(5,0,3,0,0))
+ a←Ψ(a,Instruction(34,0,0,0,17))
+ fast←optLeaf(a,17,■)
+ ✔ λ(fast)==2&&fast[0].op==49&&fast[0].a==0
+ ✔ λ(optLeaf(Ψ(a,Instruction(37,0,0,0,5)),17,■))==0
+}
+
+Ж registerPressure{
+ // Eight constants plus the argument fit on ARM. With the portable
+ // register budget we instead rematerialize each literal in R1.
+ a←Ψ(║(Instruction),Instruction(8,0,0,0,0))
+ ტ n ε "abcdefgh"{
+  a←Ψ(a,Instruction(4,1,0,0,n))
+  a←Ψ(a,Instruction(18,0,0,1,0))
+ }
+ a←Ψ(a,Instruction(34,0,0,0,10))
+ ✔ λ(optAllocate(a,10,□,■))==0
+ ✔ λ(optAllocate(a,10,■,■))!=0
+ β←optLeaf(a,10,□)
+ ✔ λ(β)==λ(a)&&β[0].op==8&&β[1].op==4&&β[2].op==18
+ ✔ β[1].imm==97&&β[15].imm==104&&β[17].imm==10
+}
+
+Ж shiftedOperand{
+ shift←Instruction(54,0,1,0,31)
+ ✔ optFold(shift,Instruction(16,2,0,3,0),■).op==57
+ ✔ optFold(shift,Instruction(16,2,3,0,0),■).op==57
+ ✔ optFold(shift,Instruction(17,2,3,0,0),■).op==58
+ ✔ optFold(shift,Instruction(17,2,0,3,0),■).op== -1
+ ✔ optFold(shift,Instruction(17,2,0,0,0),■).op== -1
+ ✔ optFold(shift,Instruction(16,2,3,0,0),□).op== -1
+}
+
+Ж armRegisterBudget{
+ a←║(Instruction)
+ ტ n ε "abcdefghijklm"{a←Ψ(a,Instruction(4,n-86,0,0,0))}
+ names←optNames(a,■)
+ ✔ λ(names)==14&&λ(optNames(a,□))==0
+ ✔ optReg(names,8)==8&&optReg(names,9)== -1
+ ✔ optReg(names,17)==7&&optReg(names,18)==10&&optReg(names,23)==15
+ ✔ λ(optNames(Ψ(a,Instruction(4,24,0,0,0)),■))==0
+}

@@ -1,0 +1,131 @@
+Ђ "std/platform/netlimit"
+Ђ "std/py/ipaddress6"
+
+// Numeric endpoints use canonical decimal IPv4 or 16 network-order IPv6
+// octets. Scope identifiers can be printed, but require an interface index
+// the current socket ABI does not take.
+○ isIPv4(address ß)β § ¬●||7<=λ(address)&&λ(address)<=15{ip4Parse(address).ok}
+○ isIPv6(address ß)β § ¬●||λ(address)>=2{ip6Parse(address).ok}
+○ canonicalIP(address ß)Θ
+ § validOutcome(●)
+ § ¬●.ok||1<=λ(●.data)&&λ(●.data)<=104
+{
+ v←ip4Parse(address)
+ △ v.ok{→ success(ip4String(v.address))}
+ w←ip6Parse(address)
+ △ ¬w.ok||λ(w.zone)>64{→ failure("invalid IP address")}
+ △ λ(w.zone)>0&&¬Щ("[A-Za-z0-9_.-]+",w.zone){→ failure("invalid zone")}
+ success(goNetip6String(w.words)+(w.zone==""?"":"%"+w.zone))
+}
+
+○ inSubnet(subnet ß,address ß)β
+ § ¬●||φ(subnet,"/")>=0&&λ(address)>0
+{
+ △ λ(address)==0||φ(subnet,"/")<0{→ □}
+ v←ip4Parse(address)
+ △ v.ok{
+  net←ip4CIDR(subnet,□)
+  → net.ok&&ip4Contains(net.value.address,net.value.prefix,v.address)
+ }
+ w←ip6Parse(address)
+ △ ¬w.ok||λ(w.zone)>0{→ □}
+ block←ip6CIDR(subnet,□)
+ block.ok&&ip6Contains(block.words,block.prefix,w.words)
+}
+
+// Class codes 1..5 select loopback, private use, multicast, link-local
+// unicast and global unicast. Private-use addresses may be global unicast.
+○ netClass4(a,k)β
+ † ip4OK(a)
+ § ¬●||1<=k&&k<=5
+ § k!=1||●==(a/16777216==127)
+ § k!=3||●==(224<=a/16777216&&a/16777216<240)
+ § k!=5||¬●||a!=0&&a!=4294967295
+{
+ △ k==1{→ ip4IsLoopback(a)}
+ △ k==2{→ goIP4IsPrivate(a)}
+ △ k==3{→ ip4IsMulticast(a)}
+ △ k==4{→ ip4IsLinkLocal(a)}
+ k==5&&a!=0&&a!=4294967295&&¬ip4IsLoopback(a)&&¬ip4IsLinkLocal(a)&&¬ip4IsMulticast(a)
+}
+○ netClass(address ß,k)β
+ § ¬●||1<=k&&k<=5&&λ(address)>=2
+{
+ v←ip4Parse(address)
+ △ v.ok{→ netClass4(v.address,k)}
+ w←ip6Parse(address)
+ △ ¬w.ok{→ □}
+ a←w.words
+ mapped←ip6MappedIPv4(a)
+ △ mapped.ok{→ netClass4(mapped.address,k)}
+ △ k==1{→ ip6IsLoopback(a)}
+ △ k==2{→ goIP6IsPrivate(a)}
+ △ k==3{→ ip6IsMulticast(a)}
+ △ k==4{→ ip6IsLinkLocal(a)}
+ k==5&&¬ip6IsUnspecified(a)&&¬ip6IsLoopback(a)&&¬ip6IsLinkLocal(a)&&¬ip6IsMulticast(a)
+}
+○ isLoopback(address ß)β § ¬●||λ(address)>=2{netClass(address,1)}
+○ isPrivateIP(address ß)β § ¬●||λ(address)>=2{netClass(address,2)}
+○ isMulticast(address ß)β § ¬●||λ(address)>=2{netClass(address,3)}
+○ isLinkLocal(address ß)β § ¬●||λ(address)>=2{netClass(address,4)}
+○ isGlobalUnicast(address ß)β § ¬●||λ(address)>=2{netClass(address,5)}
+
+// Brackets are part of the endpoint text, never the host value.
+○ hostPort(name ß,port)ß
+ § λ(●)<=1024
+ § λ(●)==0||λ(name)<=1000&&0<=port&&port<=65535
+{
+ △ λ(name)>1000||port<0||port>65535||φ(name,"[")>=0||φ(name,"]")>=0{→ ""}
+ (φ(name,":")<0?name:"["+name+"]")+":"+ς(port)
+}
+
+○ splitHostPort(address ß)[]ß
+ § λ(●)==0||λ(●)==2&&λ(●[0])+λ(●[1])<λ(address)
+{
+ bad←║(ß)
+ n←λ(address)
+ △ n<1||n>1024{→ bad}
+ open←address[0]==91
+ k←φ(address,open?"]":":")
+ △ k<0||k>=n{→ bad}
+ start←open?1:0
+ sep←open?k+1:k
+ △ k<start||sep>=n||address[sep]!=58{→ bad}
+ name←address[start:k]
+ port←address[sep+1:n]
+ △ φ(name,"[")>=0||φ(name,"]")>=0||φ(port,":")>=0||φ(port,"[")>=0||φ(port,"]")>=0{→ bad}
+ Ψ(Ψ(bad,name),port)
+}
+
+○ netPortNumber(raw ß)
+ § ●== -1||0<=●&&●<=65535&&λ(raw)>0&&λ(raw)<=5
+ § ●<0||∀(k,0,λ(raw),ipDigit(raw[k]))
+{
+ △ λ(raw)==0||λ(raw)>5{→ -1}
+ n←0
+ ტ ი,c ε raw ¶ 0<=n&&n<=65535 ¶ ∀(k,0,ი,ipDigit(raw[k])){
+  △ ¬ipDigit(c){→ -1}
+  n←n×10+c-48
+  △ n>65535{→ -1}
+ }
+ n
+}
+
+Ж endpointExamples{
+ ✔ isIPv4("127.0.0.1")&&¬isIPv4("127.00.0.1")
+ ✔ isIPv6("::1")&&isIPv6("::ffff:127.0.0.1")&&¬isIPv4("::1")
+ ✔ isLoopback("::ffff:127.0.0.1")&&isLoopback("127.0.0.8")&&isLoopback("::1")
+ ✔ isPrivateIP("fc00::5")&&isPrivateIP("10.0.0.1")&&¬isPrivateIP("192.0.2.1")
+ ✔ isLinkLocal("fe80::1%lo0")&&isLinkLocal("169.254.1.2")&&¬isLinkLocal("ff02::1")
+ ✔ isMulticast("ff02::1")&&isMulticast("224.0.0.1")&&¬isGlobalUnicast("224.0.0.1")
+ ✔ isGlobalUnicast("10.1.2.3")&&¬isGlobalUnicast("255.255.255.255")&&¬isGlobalUnicast("::")
+ ✔ canonicalIP("2001:0db8:0:0::1").data=="2001:db8::1"
+ ✔ canonicalIP("fe80::1%en0").data=="fe80::1%en0"&&¬canonicalIP("fe80::1%bad\n").ok
+ ✔ inSubnet("192.0.2.5/24","192.0.2.3")&&¬inSubnet("10.0.0.0/8","::ffff:10.0.0.1")
+ ✔ inSubnet("2001:db8::/32","2001:db8:1::2")&&¬inSubnet("::/0","::1%lo0")
+ ✔ hostPort("::1",8080)=="[::1]:8080"&&splitHostPort("[::1]:8080")[0]=="::1"
+ ✔ hostPort("",0)==":0"&&splitHostPort(":0")[1]=="0"&&splitHostPort("host:service")[1]=="service"
+ ტ ß ε ["bad","::1:80","[missing:8","[bad]a:8","a:3:8","[]:[]"]{✔ λ(splitHostPort(ß))==0}
+ ✔ netPortNumber("06553")==6553&&netPortNumber("65535")==65535&&netPortNumber("65536")== -1
+ ✔ netPortNumber("+80")== -1&&netPortNumber("")== -1
+}

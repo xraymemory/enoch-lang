@@ -1,0 +1,213 @@
+Ђ "../bootstrap/frontbase.en"
+Ђ "../bootstrap/notation.en"
+
+// A source index is a discovery aid. Only the ordinary inspector can
+// publish a verified declaration. No part of an indexed file executes.
+DocQuery{ok β,needle ß,path ß,exact β,verified β,json β,maximum,compiler ß}
+DocHit{path ß,name ß,kind ß,head ß,at,rank}
+DocPage{error ß,hits []DocHit}
+☆ docNone()DocHit{DocHit("","","","",-1,-1)}
+☆ docFail(msg ß)DocPage{DocPage(msg==""?"invalid index input":msg,║(DocHit))}
+☆ docFound(h DocHit)β{
+ h.rank>=0&&h.rank<4&&λh.path>0&&λh.path<=2048&&0<λh.name&&λh.name<=1024&&
+ λh.kind>0&&λh.kind<=32&&0<λh.head&&λh.head<=4096&&h.at>=0
+}
+☆ docPageOK(z DocPage)β{λz.hits<=16384&&(z.error==""||λz.hits==0)}
+
+docMatch(q DocQuery,path ß,name ß)
+ § -1<=●&&●<=3
+ §●!=0||q.needle==name
+ §¬q.exact||●<0||q.needle==name
+{
+ △ q.needle==name{→ 0}
+ △ q.exact{→ -1}
+ term←цq.needle
+ text←цname
+ △აtext term{→ 1}
+ △φtext term>=0{→ 2}
+ △φцpath term>=0{→ 3}
+ -1
+}
+
+docGenericEnd(t []BootToken,start,stop)
+ † 0<=start&&start<=stop&&stop<=λt
+ § start<=●&&●<=stop
+{
+ △ frontWord(t,start)!="generic"{→ start}
+ △ start+1>=stop||t[start+1].kind!="["{→ stop}
+ k←start+2
+ nest←1
+ ტ k<stop ¶ start+2<=k&&k<=stop&&1<=nest&&nest<=k-start ▼ stop-k{
+  op←t[k].kind
+  k←k+1
+  △ op=="["{nest←nest+1}
+  △ op=="]"{
+   △ nest==1{→ k}
+   nest←nest-1
+  }
+ }
+ stop
+}
+
+☆ docBoundary(x ß)β{x=="post"||x=="pre"||x=="dec"||x=="ensures"||x=="induct"||x=="emits"}
+
+// Present only the header. Token byte intervals discard comments and
+// retain meaningful spacing without importing arbitrary literal values.
+docHeader(t []BootToken,start,stop)ß
+ † 0<=start&&start<=stop&&stop<=λt
+ §λ●<=4096
+{
+ words←║(ß)
+ size←0
+ j←start
+ ტ j<stop&&¬docBoundary(frontWord(t,j))
+  ¶ start<=j&&j<=stop&&λwords<=j-start&&0<=size&&size<=4096
+  ▼ stop-j{
+  x←t[j]
+  △ x.kind=="string"||λx.text>4096{→ ""}
+  item←j>start&&t[j-1].end<x.at?" "+x.text:x.text
+  △ size+λitem>4096{→ ""}
+  words←Ψwords item
+  size←size+λitem
+  j←j+1
+ }
+ body←ჯwords""
+ △λbody!=size{→ ""}
+ plain←λbody>0&&body[λbody-1]==59?body[0:λbody-1]:body
+ spelled←notationTranslate(plain,"spell")
+ spelled.ok&&0<λspelled.data&&λspelled.data<=4096?spelled.data:plain
+}
+
+docHit(q DocQuery,path ß,t []BootToken,start,open,close)DocHit
+ † 0<=start&&start<open&&open<close&&close<λt
+ §●.rank== -1||docFound(●)
+{
+ k←docGenericEnd(t,start,open)
+ △ k>=open||λpath==0||λpath>2048{→ docNone()}
+ pureFn←frontWord(t,k)=="pure"
+ △ pureFn{k←k+1}
+ prefix←frontWord(t,k)
+ △ prefix=="test"{→ docNone()}
+ kind←pureFn?"pure":"fn"
+ △ prefix=="trait"||prefix=="enum"||prefix=="spec"||prefix=="gen"||prefix=="lemma"||prefix=="refine"{
+  kind←prefix
+  k←k+1
+ }▽△ k+1==open{kind←"record"}
+ △ k>=open||¬frontIdentifier(t,k)||λt[k].text>1024||t[k].at<0{→ docNone()}
+ name←t[k].text
+ score←docMatch(q,path,name)
+ △ score<0{→ docNone()}
+ stop←kind=="record"||kind=="enum"||kind=="trait"?close+1:open
+ head←docHeader(t,start,stop)
+ △λhead==0{head←docHeader(t,start,open)}
+ h←DocHit(path,name,kind,head,t[k].at,score)
+ docFound(h)?h:docNone()
+}
+
+// A module containing only imports is still an entry point. Keep it
+// discoverable even when it contributes no declaration of its own.
+docModule(q DocQuery,path ß,t []BootToken)DocHit
+ §●.rank== -1||docFound(●)
+{
+ △ q.verified||λpath==0||λpath>1024{→ docNone()}
+ first←0
+ ტ ი,β ε path ¶ 0<=first&&first<=ი{△β==47{first←ი+1}}
+ ▬←path[first:λpath]
+ score←docMatch(q,path,path)
+ △¬q.exact{
+  △ц▬==цq.needle{score←0}
+  ▽△ score>1||score<0{score←docMatch(q,path,▬)}
+ }
+ △ score<0{→ docNone()}
+ head←"Ђ \""+path+"\""
+ k←0
+ imports←║(ß)
+ ტ k<λt&&λimports<64
+  ¶ 0<=k&&k<=λt&&λimports<=64
+  ▼λt-k{
+  △ t[k].kind==";"{k←k+1}
+  ▽△ frontWord(t,k)=="use"&&k+1<λt&&t[k+1].kind=="string"{
+   name←t[k+1].text
+   △λname==0||λname>1024||¬Щ"std/[A-Za-z_0-9/]+"name{→ docNone()}
+   imports←Ψimports name
+   k←k+2
+  }▽{k←λt}
+ }
+ △λimports>0{
+  deps←ჯimports" "
+  △λhead+λdeps<=4088{head←head+" // "+deps}
+ }
+ h←DocHit(path,path,"module",head,0,score)
+ docFound(h)?h:docNone()
+}
+
+docTokens(q DocQuery,path ß,t []BootToken)DocPage
+ § docPageOK(●)
+{
+ hits←║(DocHit)
+ item←docModule(q,path,t)
+ △ item.rank>=0{hits←Ψhits item}
+ start← -1
+ open← -1
+ expression←□
+ depth←0
+ ტ ი,x ε t
+  ¶ -1<=start&&start<ი&&-1<=open&&open<ი&&0<=depth&&depth<=ი&&λhits<=16384{
+  △ x.kind=="{"{
+   △ depth==0{
+    △ start<0{→ docFail("missing declaration head")}
+    open←ი
+   }
+   depth←depth+1
+  }▽△ x.kind=="}"{
+   △ depth==0{→ docFail("unexpected closing brace")}
+   depth←depth-1
+   △ depth==0&&expression{
+    expression←□
+    open← -1
+   }▽△ depth==0{
+    △ start<0||start>=open||open>=ი{→ docFail("invalid declaration span")}
+    h←docHit(q,path,t,start,open,ი)
+    △ h.rank>=0{
+     △λhits>=16384{→ docFail("too many declarations")}
+     hits←Ψhits h
+    }
+    start← -1
+    open← -1
+   }
+  }▽△ depth==0{
+   △ start<0&&x.kind!=";"{start←ი}
+   △ x.kind=="name"&&x.text=="match"{expression←■}
+   △ x.kind==";"&&(frontWord(t,start)=="use"||frontWord(t,start)=="plugin"){start← -1}
+  }
+ }
+ depth==0?DocPage("",hits):docFail("unclosed declaration")
+}
+
+docText(q DocQuery,path ß,raw ß)DocPage
+ § docPageOK(●)
+{
+ lex←bootLex(raw)
+ △¬lex.ok{→ docFail(lex.error)}
+ docTokens(q,path,lex.tokens)
+}
+
+Ж docFront{
+ src←"Ђ \"std/option\"\n// fake(x) {}\nΓ[T]ე Box{Empty;Value(T)}\n"+
+  "Σ A(T){id(T)T}\n○ pop(x)§●==x{x}\n"+
+  "☆ text()ß{\"looks(){like}\"}\nЖ demo{✔ pop(3)==3}"
+ q←DocQuery(■,"","",□,□,□,8,"")
+ page←docText(q,"std/shape",src)
+ ✔ page.error==""&&λpage.hits==5
+ ✔ page.hits[0].kind=="module"&&φpage.hits[0].head"std/option">=0
+ ✔ page.hits[1].kind=="enum"&&page.hits[1].name=="Box"
+ ✔ page.hits[2].kind=="trait"&&page.hits[3].head=="○ pop(x)"
+ ✔ page.hits[4].name=="text"
+ q.needle←"pop"
+ q.exact←■
+ ✔ docMatch(q,"std","pop")==0&&docMatch(q,"std","popcorn")== -1
+ ✔λdocText(q,"std/shape",src).hits==1
+ m←docText(q,"std","○ pop(x)\n§╗●{A←>■;B←>□}\n{x}")
+ ✔ m.error==""&&λm.hits==1&&m.hits[0].head=="○ pop(x)"
+ ✔ docText(q,"std","}").error!=""&&docText(q,"std","unclosed(){").error!=""
+}

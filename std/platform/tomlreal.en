@@ -1,0 +1,21 @@
+Ђ "std/platform/toml"
+Ђ "std/platform/mathbinary"
+
+// The core reader keeps decimal spellings. Import this module only when
+// a binary64 projection is desired. Integer keys stay distinct.
+○ tomlReal(t TomlDocument,path ß,fallback ф)ф
+ § t.ok||≈●fallback
+{
+ value←tomlGet(t,path)
+ △ value.kind!="float"{→ fallback}
+ △ value.text=="-nan"||value.text=="+nan"{→ rkNaN()}
+ parseReal(value.text,fallback)
+}
+
+Ж tomlRealCases{
+ doc←tomlParse("price=1_234.125\nnegative=-0.0\nvalue=1e-6\nn=+nan\ni=-inf")
+ ✔ tomlReal(doc,"price",0.0)==1234.125&&tomlReal(doc,"value",0.0)==1e-6
+ ✔≈tomlReal(doc,"negative",1.0)-0.0
+ ✔øtomlReal(doc,"n",0.0)&&tomlReal(doc,"i",0.0)== -rkInfinity()
+ ✔ tomlReal(doc,"missing",-1.0)== -1.0
+}

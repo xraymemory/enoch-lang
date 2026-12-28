@@ -1,0 +1,154 @@
+Ђ "frontbase.en"
+
+// Snapshot explicitly named data next to the root module. No path in a
+// string, a generated tree, an imported module or a REPL cell is followed.
+// Input bytes become one data literal and are never lexed as Enoch code.
+Asset{name ß,data ß}
+AssetChoice{ok β,name ß,next}
+☆ assetName(name ß)β{
+ 1<=λ(name)&&λ(name)<=240&&Щ("[A-Za-z0-9_][A-Za-z0-9_.-]*",name)&&
+ (ჰ(name,".json")||ჰ(name,".toml")||ჰ(name,".csv")||ჰ(name,".tsv")||
+  ჰ(name,".sql")||ჰ(name,".xml")||ჰ(name,".txt")||ჰ(name,".html")||
+  ჰ(name,".bin")||ჰ(name,".md"))
+}
+☆ assetNo()AssetChoice{AssetChoice(□,"",-1)}
+☆ assetBad(why ß)BootLex{BootLex(□,why,║(BootToken))}
+
+○ assetLiteral(t []BootToken,k)AssetChoice
+ † 0<=k&&k<λ(t)
+ § ¬●.ok||assetName(●.name)&&k<●.next&&●.next<=λ(t)
+{
+ △ frontWord(t,k)!="schema"||k+1>=λ(t){→ assetNo()}
+ △ k>0&&(frontWord(t,k-1)=="use"||frontWord(t,k-1)=="macro"||frontWord(t,k-1)=="plugin"){→ assetNo()}
+ △ t[k+1].kind=="tag"&&assetName(t[k+1].text){→ AssetChoice(■,t[k+1].text,k+2)}
+ △ k+3<λ(t)&&t[k+1].kind=="("&&t[k+2].kind=="string"&&t[k+3].kind==")"&&assetName(t[k+2].text){
+  → AssetChoice(■,t[k+2].text,k+4)
+ }
+ assetNo()
+}
+
+○ assetPath(source ß,name ß)ß
+ § λ(●)<=4095&&(●==""||assetName(name)&&λ(source)<=4095)
+ § ●==""||ჰ(●,name)&&λ(name)<=λ(●)
+{
+ △ ¬assetName(name)||λ(source)>4095||λ(source)==0||φ(source,"\x00")>=0{→ ""}
+ start←0
+ ტ ი,c ε source ¶ 0<=start&&start<=ი{△ c==47{start←ი+1}}
+ △ start+λ(name)>4095{→ ""}
+ path←source[0:start]+name
+ ჰ(path,name)?path:""
+}
+
+○ assetRegular(stat Θ)β
+ § ¬●||stat.ok&&λ(stat.data)==48&&
+  (ყ(stat.data,0,8)&61440)==32768&&0<=ყ(stat.data,8,8)&&ყ(stat.data,8,8)<=1048576
+{
+ stat.ok&&λ(stat.data)==48&&(ყ(stat.data,0,8)&61440)==32768&&
+ ყ(stat.data,8,8)>=0&&ყ(stat.data,8,8)<=1048576
+}
+
+assetRead(source ß,name ß)Θ
+ § ¬●.ok||assetName(name)&&λ(●.data)<=1048576&&●.error==""
+{
+ path←assetPath(source,name)
+ △ path==""||¬assetName(name){→ Θ(□,"","invalid embedded data name")}
+ before←█("fs.lstat",path,"",0)
+ △ ¬assetRegular(before){→ Θ(□,"","expected a regular data file up to 1 MiB")}
+ data←რ(path)
+ △ ¬data.ok||λ(data.data)!=ყ(before.data,8,8){→ Θ(□,"","failed to read embedded data")}
+ after←█("fs.lstat",path,"",0)
+ △ ¬after.ok||before.data!=after.data{→ Θ(□,"","embedded data changed during read")}
+ Θ(■,data.data,"")
+}
+
+○ assetFind(cache []Asset,name ß)
+ § ●== -1||0<=●&&●<λ(cache)&&cache[●].name==name
+ § ●!= -1||∀(k,0,λ(cache),cache[k].name!=name)
+{
+ ტ ი,e ε cache ¶ ∀(j,0,ი,cache[j].name!=name){△ e.name==name{→ ი}}
+ -1
+}
+
+// save() publishes by rename. Reject the same output name, including
+// paths through aliases of a parent directory. File identity is sampled
+// only for an existing output, before the snapshot is consumed.
+assetClash(path ß,dest ß)β
+ § ¬●||dest!=""
+ § dest==""||path!=dest||●
+{
+ △ dest==""{→ □}
+ △ path==dest{→ ■}
+ out←█("fs.lstat",dest,"",0)
+ △ ¬out.ok{→ □}
+ input←█("fs.lstat",path,"",0)
+ input.ok&&input.data==out.data
+}
+
+assetTokens(source ß,t []BootToken,dest ß)BootLex
+ § ●.ok?λ(●.tokens)<=λ(t)&&●.error=="":λ(●.error)>0
+{
+ △ ¬Э(j,0,λ(t),frontWord(t,j)=="schema"){→ BootLex(■,"",t)}
+ k←0
+ cache←║(Asset)
+ out←║(BootToken)
+ total←0
+ ტ k<λ(t)
+  ¶ 0<=k&&k<=λ(t)&&λ(out)<=k&&λ(cache)<=64&&0<=total&&total<=1048576
+  ▼ λ(t)-k{
+  first←t[k]
+  △ frontWord(t,k)=="schema"{
+   item←assetLiteral(t,k)
+   △ ¬item.ok{→ assetBad("expected schema with a data filename beside the root module")}
+   at←assetFind(cache,item.name)
+   data←""
+   △ at<0{
+    △ λ(cache)>=64{→ assetBad("embedded file count exceeds 64")}
+    △ assetClash(assetPath(source,item.name),dest){→ assetBad("output would replace embedded input "+item.name)}
+    loaded←assetRead(source,item.name)
+    △ ¬loaded.ok{→ assetBad("cannot read regular embedded file "+item.name)}
+    data←loaded.data
+    cache←Ψ(cache,Asset(item.name,data))
+   }▽{data←cache[at].data}
+   △ λ(data)>1048576-total{→ assetBad("embedded data exceeds 1 MiB")}
+   total←total+λ(data)
+   out←Ψ(out,BootToken("string",data,first.at,t[item.next-1].end,0))
+   k←item.next
+  }▽{
+   out←Ψ(out,first)
+   k←k+1
+  }
+ }
+ BootLex(■,"",out)
+}
+
+Ж embeddedFileNames{
+ ტ ok ε ["x.json","x-2.toml","_x.csv","data.tsv","records.sql","x.xml","x.txt","x.html","x.bin","a.md"]{
+  ✔ assetName(ok)&&assetPath("dir/main.en",ok)=="dir/"+ok
+  ✔ assetPath("main.en",ok)==ok
+ }
+ ტ bad ε ["",".env","/x.json","../x.txt","file.en","main","x/y.bin","\\a.toml","a\x00.txt",".hidden.txt"]{
+  ✔ ¬assetName(bad)&&assetPath("dir/main.en",bad)==""
+ }
+ ✔ assetPath("","x.txt")==""&&assetPath("x\x00/y","x.txt")==""
+ list←Ψ(Ψ(║(Asset),Asset("a","1")),Asset("b","2"))
+ ✔ assetFind(list,"a")==0&&assetFind(list,"b")==1&&assetFind(list,"c")== -1
+ ✔ ¬assetRegular(Θ(□,"","x"))&&¬assetRegular(Θ(■,"x",""))
+ stat←ლ(32768,8)+ლ(1048576,8)+ლ(0,8)+ლ(0,8)+ლ(0,8)+ლ(0,8)
+ ✔ assetRegular(Θ(■,stat,""))
+ ✔ ¬assetRegular(Θ(■,ლ(40960,8)+stat[8:48],""))
+}
+
+Ж embeddedFileGrammar{
+ ტ expr ε ["ҧ`a.txt`","🜦`a.txt`","🜦`a.txt`","ҧ(\"a.txt\")"]{
+  t←bootLex(expr).tokens
+  ✔ λ(t)>0&&assetLiteral(t,0).ok&&assetLiteral(t,0).name=="a.txt"
+ }
+ ტ expr ε ["ҧ","ҧ()","ҧ(name)","ҧ(\"../x.txt\")","other(\"x.txt\")"]{
+  t←bootLex(expr).tokens
+  ✔ λ(t)>0&&¬assetLiteral(t,0).ok
+ }
+ ტ expr ε ["Ђҧ`a.txt`","მҧ`a.txt`","ҩҧ`a.txt`"]{
+  t←bootLex(expr).tokens
+  ✔ λ(t)>1&&¬assetLiteral(t,1).ok
+ }
+}

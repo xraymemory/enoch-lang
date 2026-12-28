@@ -1,0 +1,34 @@
+// Every negative fixture must exist. A failed read is not evidence that an
+// invalid refinement, generated statement or trait implementation failed.
+FeatureFixture{file ß,output ß}
+☆ featureArgs(action ß,file ß)[]ß{Ψ(Ψ(║(ß),action),file)}
+
+►() § ●==0||●==1{
+ args←ჟ()
+ △ λ(args)<2{→ 1}
+ cc←args[0]
+ ტ p ε [
+  FeatureFixture("examples/plugins/main.en","42\n"),
+  FeatureFixture("examples/plugins/spelled.en","42\n"),
+  FeatureFixture("examples/plugins/composed.en","42\n"),
+  FeatureFixture("examples/generic/outcomes.en","42\n-3\n"),
+  FeatureFixture("examples/enums/division.en","42\n-1\n"),
+  FeatureFixture("examples/enums/readings.en","42\n"),
+  FeatureFixture("examples/refined/main.en","42\n"),
+  FeatureFixture("examples/refined/chained.en","42\n20\n"),
+  FeatureFixture("examples/lemmas/recurrence.en","42\n"),
+  FeatureFixture("examples/declarations/demo.en","42\n"),
+  FeatureFixture("examples/declarations/blocks.en","42\n1\n"),
+  FeatureFixture("examples/declarations/sequence.en","3\n4\n5\n")]{
+  got←ც(cc,featureArgs("run",p.file))
+  △ ¬got.ok||got.data!=p.output{★(p.file);→ 1}
+ }
+ ტ file ε args[1:λ(args)]{
+  fixture←რ(file)
+  △ ¬fixture.ok||λ(fixture.data)==0||¬ჰ(file,".bad"){★("missing fixture");★(file);→ 1}
+  △ ც(cc,featureArgs("verify",file)).ok{
+   ★("accepted invalid source");★(file);→ 1
+  }
+ }
+ ★("ok generated blocks, types, refinement and lemma examples with "+ς(λ(args)-1)+" negative fixtures")
+}

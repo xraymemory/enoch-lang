@@ -1,0 +1,136 @@
+Ђ "std/platform/imagepngdecode"
+
+// The encoder writes RGBA8. Filter -1 minimizes the sum of absolute
+// signed residual bytes. Values 0..4 request a particular PNG predictor.
+○ pngWriteRow(row ß,previous ß,method)ß
+ † λ(row)<=32768&& -1<=method&&method<=4
+ § λ(●)==0||λ(●)==λ(row)+1
+{
+ △ method>=0{
+  data←pngFilter(row,previous,4,method,□)
+  → λ(data)==λ(row)?ბ(method)+data:""
+ }
+ best←row
+ kind←0
+ score←pngScore(row)
+ k←1
+ ტ k<=4
+  ¶ 1<=k&&k<=5&&0<=kind&&kind<k&&λ(best)==λ(row)
+  ▼ 5-k{
+  trial←pngFilter(row,previous,4,k,□)
+  △ λ(trial)!=λ(row){→ ""}
+  cost←pngScore(trial)
+  △ cost<score{score←cost;best←trial;kind←k}
+  k←k+1
+ }
+ ბ(kind)+best
+}
+
+○ pngPickRow(img Image,y,width,start,▷)ß
+ † imageReady(img)&&imageDimension(width)&&0<=start&&start<=7&&1<=▷&&▷<=8
+ § λ(●)==0||λ(●)==4×width
+{
+ △ y<0||y>=img.height{→ ""}
+ △ ▷==1&&start==0&&width==img.width{
+  ი←4×(y×img.width)
+  △ ი<0||ი>λ(img.pixels)-4×width{→ ""}
+  → img.pixels[ი:ი+4×width]
+ }
+ pieces←║(ß)
+ ტ j,unused ε ↑(width) ¶ λ(pieces)==j{
+  x←start+j×▷
+  △ x>=img.width{→ ""}
+  k←imageOffset(img,x,y)
+  △ k<0||k>λ(img.pixels)-4{→ ""}
+  pieces←Ψ(pieces,img.pixels[k:k+4])
+ }
+ row←ჯ(pieces,"")
+ λ(row)==4×width?row:""
+}
+
+○ pngWritePass(img Image,pass,method)ß
+ † imageReady(img)&&0<=pass&&pass<=7&& -1<=method&&method<=4
+ § λ(●)<=33554432
+{
+ g←pngGeometry(img.width,img.height,6,8,pass)
+ △ g.width==0||g.height==0{→ ""}
+ x←[0,4,0,2,0,1,0,0][pass]
+ y←[0,0,4,0,2,0,1,0][pass]
+ above←""
+ parts←║(ß)
+ ტ j,unused ε ↑(g.height) ¶ λ(parts)==j{
+  row←pngPickRow(img,y+j×g.dy,g.width,x,g.dx)
+  △ λ(row)!=4×g.width{→ ""}
+  data←pngWriteRow(row,above,method)
+  △ λ(data)!=λ(row)+1{→ ""}
+  parts←Ψ(parts,data)
+  above←row
+ }
+ out←ჯ(parts,"")
+ λ(out)==pngScanBytes(g)&&λ(out)<=33554432?out:""
+}
+
+○ pngScans(img Image,method,interlaced β)ß
+ † imageReady(img)&& -1<=method&&method<=4
+ § λ(●)<=33554432
+{
+ △ ¬interlaced{→ pngWritePass(img,7,method)}
+ parts←║(ß)
+ size←0
+ ტ j,unused ε ↑(7) ¶ λ(parts)==j&&0<=size&&size<=33554432{
+  g←pngGeometry(img.width,img.height,6,8,j)
+  pass←pngWritePass(img,j,method)
+  △ λ(pass)!=pngScanBytes(g)||size+λ(pass)>33554432{→ ""}
+  size←size+λ(pass)
+  parts←Ψ(parts,pass)
+ }
+ out←ჯ(parts,"")
+ λ(out)==size?out:""
+}
+
+○ pngChunk(tag ß,data ß)ß
+ † λ(tag)==4&&λ(data)<=33554432
+ § λ(●)==λ(data)+12
+{
+ crc←crc32Extend(crc32IEEEWord(tag),data,crcIEEEPolynomial())
+ (codecBE32(λ(data))+tag)+(data+codecBE32(crc))
+}
+
+○ pngEncodeAs(img Image,method,interlaced β)Θ
+ § imageBytesResult(●)
+ § ¬●.ok||imageReady(img)&& -1<=method&&method<=4&&λ(●.data)>=65
+{
+ △ ¬imageReady(img)||method< -1||method>4{→ failure("invalid PNG image or filter")}
+ scans←pngScans(img,method,interlaced)
+ △ λ(scans)==0{→ failure("PNG scanline assembly failed")}
+ stream←¤(zlibPack(scans))
+ △ ¬stream.ok{→ failure(stream.error)}
+ △ λ(stream.data)>33554432-57{→ failure("encoded PNG exceeds 32 MiB")}
+ header←codecBE32(img.width)+codecBE32(img.height)+"\x08\x06\x00\x00"+ბ(interlaced?1:0)
+ parts←Ψ(Ψ(║(ß),pngMagic()),pngChunk("IHDR",header))
+ parts←Ψ(Ψ(parts,pngChunk("IDAT",stream.data)),pngChunk("IEND",""))
+ data←ჯ(parts,"")
+ λ(data)==λ(stream.data)+57?success(data):failure("PNG assembly failed")
+}
+
+○ pngEncode(img Image)Θ
+ § imageBytesResult(●)
+ § ¬●.ok||imageReady(img)&&λ(●.data)>=65
+{pngEncodeAs(img,-1,□)}
+
+Ж pngRoundTrip{
+ source←imageFromRGBA(2,2,"\xff\x00\x00\xff\x00\xff\x00\x40\x00\x00\xff\xff\x00\x00\x00\x00")
+ encoded←pngEncode(source)
+ decoded←pngDecode(encoded.data)
+ ✔ encoded.ok&&decoded.ok&&decoded.pixels==source.pixels
+ ✔ ¬pngEncodeAs(source,5,□).ok
+ ✔ ¬pngDecode(encoded.data+"trailing").ok
+ corrupt←encoded.data[0:30]+ბ(encoded.data[30]^1)+encoded.data[31:λ(encoded.data)]
+ ✔ ¬pngDecode(corrupt).ok
+}
+
+Ж pngAdam7RoundTrip{
+ source←imageFromRGB(3,3,"ABCDEFGHIJKLMnopqrstuvwxyz?")
+ encoded←pngEncodeAs(source,4,■)
+ ✔ encoded.ok&&pngDecode(encoded.data).pixels==source.pixels
+}

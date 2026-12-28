@@ -1,0 +1,66 @@
+Ђ "proofjobs.en"
+
+// The decoded loop decrements a byte count before constructing a cursor.
+// A validated partition gives each fork its one exact, immutable request.
+○ ibRequestRange(queries []ß,raw ß,lengths ß,marks []ი,k)β
+ † proofPartition(queries,raw,lengths,marks)&&0<=k&&k<λ(queries)
+ § ●&&0<=marks[k]&&marks[k]<marks[k+1]&&marks[k+1]<=λ(raw)
+ § λ(queries[k])==ყ(lengths,k×8,8)&&marks[k]+λ(queries[k])==marks[k+1]
+ § raw[marks[k]:marks[k+1]]==queries[k]
+{
+ ✔ proofSegment(queries[k],raw,lengths,k,marks[k],marks[k+1])
+ ■
+}
+
+○ ibIndependent(n,ი,j,left,right)β
+ † 2<=n&&n<=4&&0<=ი&&ი<j&&j<n&&1<=left&&left<=65528&&1<=right&&right<=65528
+ § ●&&8×ი+64+8<=8×j+64&&8×j+64+8<=96
+ § ი×proofLane()+8+left<=j×proofLane()&&j×proofLane()+8+right<=n×proofLane()
+ § n×proofLane()<=262144
+{■}
+
+○ ibPublished(raw ß,count,k)[]ß
+ † 2<=count&&count<=4&&λ(raw)==count×proofLane()&&0<=k&&k<count
+ † ∀(j,0,count,proofLaneOK(raw,j))
+ § λ(●)==count&&●[k]==proofLaneValue(raw,k)
+ § λ(●[k])==proofLaneLength(raw,k)&&0<λ(●[k])&&λ(●[k])<=65528
+{
+ parsed←proofUnframe(raw,count)
+ ✔ parsed.ok&&proofLaneOK(raw,k)
+ ✔ parsed.values[k]==proofLaneValue(raw,k)
+ parsed.values
+}
+
+// The input observations model final wait responses after interruptions.
+// Every failed spawn or wait sets a sticky bit. Even a previously failed
+// wave drains all the earlier PIDs before the parent can unmap its slots.
+☆ ibWaitOK(pid,wait,status)β{pid>0&&wait==pid&&(status&4294967295)==0}
+IBReport{ok β,drained}
+○ ibDrain(count,pids []ი,waits []ი,statuses []ი,unmap)IBReport
+ † 2<=count&&count<=4&&λ(pids)<=count&&λ(waits)==λ(pids)&&λ(statuses)==λ(pids)
+ § ●.drained==λ(pids)
+ § ●.ok==(λ(pids)==count&&unmap==0&&∀(k,0,λ(pids),ibWaitOK(pids[k],waits[k],statuses[k])))
+{
+ ი←λ(pids)
+ bad←ი!=count
+ done←0
+ ტ ი>0
+  ¶ 0<=ი&&ი<=λ(pids)&&done==λ(pids)-ი
+  ¶ bad==(λ(pids)!=count||¬∀(k,ი,λ(pids),ibWaitOK(pids[k],waits[k],statuses[k])))
+  ▼ ი{
+  ი←ი-1
+  △ ¬ibWaitOK(pids[ი],waits[ი],statuses[ი]){bad←■}
+  done←done+1
+ }
+ IBReport(¬bad&&unmap==0,done)
+}
+
+Ж ibBatchModel{
+ jobs←Ψ(Ψ(║(ი),11),12)
+ ok←Ψ(Ψ(║(ი),0),0)
+ ✔ ibDrain(2,jobs,jobs,ok,0).ok&&¬ibDrain(3,jobs,jobs,ok,0).ok
+ ✔ ¬ibDrain(2,jobs,jobs,ok,-1).ok&&¬ibDrain(2,jobs,Δ(jobs,0,12),ok,0).ok
+ ✔ ¬ibDrain(2,jobs,jobs,Δ(ok,1,256),0).ok
+ ✔ ibDrain(4,jobs,jobs,Δ(ok,1,1),0).drained==2
+ ✔ ibIndependent(4,0,1,65528,1)&&ibIndependent(4,2,3,1,65528)
+}

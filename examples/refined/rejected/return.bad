@@ -1,0 +1,2 @@
+√ Positive(x ი)←x>0;magnitude(x)Positive{△ x<=0{→0}
+x;}

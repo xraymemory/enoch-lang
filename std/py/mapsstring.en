@@ -1,0 +1,101 @@
+// Byte-string keys and values with insertion order and value isolation.
+TextMap{keys []ß,values []ß}
+TextPair{key ß,value ß}
+TextLookup{found β,index,value ß}
+
+☆ dictTextValid(m TextMap)β{
+ λ(m.keys)==λ(m.values)&&∀(ი,0,λ(m.keys),∀(j,0,ი,m.keys[ი]!=m.keys[j]))
+}
+☆ dictTextHas(m TextMap,key ß)β{Э(ი,0,λ(m.keys),m.keys[ი]==key)}
+☆ dictTextBinds(m TextMap,key ß,value ß)β{
+ λ(m.keys)==λ(m.values)&&Э(ი,0,λ(m.keys),m.keys[ი]==key&&m.values[ი]==value)
+}
+
+dictTextEmpty()TextMap
+ § dictTextValid(●)&&λ(●.keys)==0
+{TextMap(║(ß),║(ß))}
+
+dictTextLookup(m TextMap,key ß,fallback ß)TextLookup
+ † dictTextValid(m)
+ § ●.found==dictTextHas(m,key)
+ § ●.found?0<=●.index&&●.index<λ(m.keys)&&
+  m.keys[●.index]==key&&m.values[●.index]==●.value:
+  ●.index==-1&&●.value==fallback
+{
+ ტ ი,k ε m.keys ¶ ∀(j,0,ი,m.keys[j]!=key){
+  △ k==key{→ TextLookup(■,ი,m.values[ი])}
+ }
+ TextLookup(□,-1,fallback)
+}
+
+dictTextGet(m TextMap,key ß,fallback ß)ß
+ † dictTextValid(m)
+ § dictTextHas(m,key)?dictTextBinds(m,key,●):●==fallback
+{dictTextLookup(m,key,fallback).value}
+
+dictTextSet(m TextMap,key ß,value ß)TextMap
+ † dictTextValid(m)&&λ(m.keys)<2147483647
+ § dictTextValid(●)&&dictTextBinds(●,key,value)
+ § λ(●.keys)==λ(m.keys)+(dictTextHas(m,key)?0:1)
+ § ∀(j,0,λ(m.keys),●.keys[j]==m.keys[j]&&●.values[j]==(m.keys[j]==key?value:m.values[j]))
+ § λ(●.keys)==λ(m.keys)||●.keys[λ(m.keys)]==key&&●.values[λ(m.keys)]==value
+{
+ hit←dictTextLookup(m,key,"")
+ △ ¬hit.found{→ TextMap(Ψ(m.keys,key),Ψ(m.values,value))}
+ ✔ ∀(k,0,λ(m.keys),m.keys[k]!=key||k==hit.index)
+ TextMap(m.keys,Δ(m.values,hit.index,value))
+}
+
+dictTextDelete(m TextMap,key ß)TextMap
+ † dictTextValid(m)
+ § dictTextValid(●)&&¬dictTextHas(●,key)
+ § λ(●.keys)==λ(m.keys)-(dictTextHas(m,key)?1:0)
+ § ∀(k,0,λ(●.keys),dictTextBinds(m,●.keys[k],●.values[k]))
+{
+ ks←║(ß)
+ vs←║(ß)
+ found←□
+ ტ ი,k ε m.keys
+  ¶ λ(ks)==λ(vs)&&λ(ks)==ი-(found?1:0)
+  ¶ found==Э(j,0,ი,m.keys[j]==key)
+  ¶ ∀(j,0,λ(ks),ks[j]!=key&&dictTextBinds(m,ks[j],vs[j]))
+  ¶ ∀(j,0,λ(ks),Э(h,0,ი,m.keys[h]==ks[j]))
+  ¶ dictTextValid(TextMap(ks,vs)){
+  △ k==key{found←■}▽{
+   ks←Ψ(ks,k)
+   vs←Ψ(vs,m.values[ი])
+  }
+ }
+ TextMap(ks,vs)
+}
+
+dictTextFromPairs(pairs []TextPair)TextMap
+ § dictTextValid(●)&&λ(●.keys)<=λ(pairs)
+ § ∀(j,0,λ(pairs),dictTextHas(●,pairs[j].key))
+{
+ m←dictTextEmpty()
+ ტ ი,p ε pairs
+  ¶ dictTextValid(m)&&λ(m.keys)<=ი
+  ¶ ∀(j,0,ი,dictTextHas(m,pairs[j].key)){
+  m←dictTextSet(m,p.key,p.value)
+ }
+ m
+}
+
+Ξ dictTextItems(m TextMap)TextPair
+ † dictTextValid(m)
+ § dictTextBinds(m,●.key,●.value)
+{
+ ტ ი,k ε m.keys{↓ TextPair(k,m.values[ი])}
+}
+
+Ж dictTextCases{
+ p←Ψ(Ψ(║(TextPair),TextPair("x","a")),TextPair("y","b"))
+ m←dictTextFromPairs(Ψ(p,TextPair("x","c")))
+ ✔ λ(m.keys)==2&&m.values[0]=="c"&&m.keys[1]=="y"
+ n←dictTextSet(m,"猫","\x00")
+ ✔ dictTextGet(n,"猫","")=="\x00"&&¬dictTextHas(m,"猫")
+ d←dictTextDelete(n,"y")
+ ✔ λ(d.keys)==2&&d.keys[1]=="猫"
+ ✔ dictTextGet(d,"y","none")=="none"
+}

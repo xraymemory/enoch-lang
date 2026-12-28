@@ -1,0 +1,28 @@
+Ђ"shared/equivalence.en"
+Ђ"shared/./outcomes.en"
+Point{x,y}
+☆ eq_Point(a Point,β Point)β{a.x==β.x&&a.y==β.y}
+☆ summarize(value Result::[Option::[ი],ß],fallback){╗ value{Ok::[Option::[ი],ß](entry)←>╗ entry{Some::[ი](n)←>n
+None::[ი]←>fallback}
+Err::[Option::[ი],ß](why)←>-λwhy;}
+}
+○ recover(o Option::[ი])
+§ ●==╗ o{Some::[ი](n)←>n
+None::[ი]←>0}
+{valueOr::[ი](o,0)}
+Ж specializationAndLaws{n←Option::[ი]::Some(42)
+✔ isSome::[ი](n)&&Option::[ი]::isSome(n)
+✔ summarize(Ok::[Option::[ი],ß](n),1)==42
+✔ summarize(Ok::[Option::[ი],ß](None::[ი]()),1)==1
+✔ summarize(Err::[Option::[ი],ß]("bad"),1)==-3
+✔ containsValue::[Point](Some::[Point](Point(3,5)),Point(3,5))
+✔¬containsValue::[Point](Some::[Point](Point(3,5)),Point(3,6))
+✔ valueOr::[Point](None::[Point](),Point(9,0)).x==9
+✔ valueOr::[ß](Some::[ß]("ok"),"fallback")=="ok"
+fixed←Some::[[2]ი]([5,7])
+✔ valueOr::[[2]ი](fixed,[0;2])[1]==7
+xs←Some::[[]ი](Ψ║(ი)9)
+✔ valueOr::[[]ი](xs,║(ი))[0]==9;}
+►()§ ●==0 ♪42 ♪-3{★recover(Some::[ი](42))
+★summarize(Err::[Option::[ი],ß]("bad"),1)
+0;}

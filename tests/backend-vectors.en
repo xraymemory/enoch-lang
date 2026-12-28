@@ -1,0 +1,65 @@
+// Preserve an old prefix through reuse, a stale append, a slice and a copy.
+○ extend(xs []ი,x)[]ი
+ † λ(xs)<2147483647
+ § λ(●)==λ(xs)+1&&●[λ(xs)]==x
+ § ∀(j,0,λ(xs),●[j]==xs[j])
+{Ψ(xs,x)}
+
+○ replace(xs []ი,k,x)[]ი
+ † 0<=k&&k<λ(xs)
+ § λ(●)==λ(xs)
+ § ∀(j,0,λ(xs),●[j]==(j==k?x:xs[j]))
+{Δ(xs,k,x)}
+
+○ window(xs []ი,first,past)[]ი
+ † 0<=first&&first<=past&&past<=λ(xs)
+ § λ(●)==past-first
+ § ∀(j,0,λ(●),●[j]==xs[first+j])
+{xs[first:past]}
+
+○ assemble(n)[]ი
+ † 0<=n&&n<=128
+ § λ(●)==n
+ § ∀(k,0,n,●[k]==k+1)
+{
+ out←║(ი)
+ ტ λ(out)<n ¶ λ(out)<=n ¶ ∀(j,0,λ(out),out[j]==j+1) ▼ n-λ(out){
+  out←Ψ(out,λ(out)+1)
+ }
+ out
+}
+
+○ titles(old []ß,name ß)[]ß
+ † λ(old)<2147483647
+ § λ(●)==λ(old)+1&&●[λ(old)]==name
+{Ψ(old,name)}
+
+►() § ●==0{
+ a←extend(║(ი),11)
+ β←extend(a,22)
+ c←extend(a,33)
+ view←window(β,0,1)
+ again←extend(view,44)
+ changed←replace(β,1,55)
+ ★(a[0])
+ ★(β[1])
+ ★(c[1])
+ ★(again[1])
+ ★(changed[1])
+ ★(assemble(24)[23])
+ ★(titles(║(ß),"snapshot")[0])
+ 0
+}
+
+Ж ownerAliases{
+ a←extend(║(ი),11)
+ β←extend(a,22)
+ c←extend(a,33)
+ ✔ λ(a)==1&&β[1]==22&&c[1]==33
+ v←window(β,1,2)
+ d←extend(v,44)
+ ✔ v[0]==22&&d[0]==22&&d[1]==44
+ ✔ replace(c,1,55)[1]==55&&c[1]==33&&β[1]==22
+ ✔ λ(window(║(ი),0,0))==0
+ ✔ assemble(12)[11]==12&&λ(assemble(0))==0
+}

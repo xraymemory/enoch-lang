@@ -1,0 +1,87 @@
+Ж tcInspectorSelection{
+ args←Ψ(Ψ(║(ß),"inspect"),"library.en")
+ selected←Ψ(Ψ(args,"--symbol"),"entry")
+ ✔ viewOptions(args).file=="library.en"&&viewOptions(selected).name=="entry"
+ ✔ viewOptions(║(ß)).file==""&&viewOptions(Ψ(║(ß),"inspect")).file==""
+ ✔ viewOptions(Δ(args,0,"show")).file==""
+ ტ bad ε ["","-f","--ast"]{✔ viewOptions(Δ(args,1,bad)).file==""}
+ ტ flag ε ["--ast","--tokens","--exact"]{
+  ✔ viewOptions(Ψ(args,flag)).file=="library.en"
+  ✔ viewOptions(Ψ(Ψ(args,flag),flag)).file==""
+ }
+ ტ part ε ["","--ast","-symbol"]{✔ viewOptions(Ψ(Ψ(args,"--symbol"),part)).file==""}
+ ✔ viewOptions(Ψ(selected,"--symbol")).file==""
+ ✔ viewOptions(Ψ(Ψ(selected,"--symbol"),"other")).file==""
+ ✔ viewOptions(Ψ(args,"--unexpected")).file==""
+ opt←viewOptions(Ψ(Ψ(Ψ(selected,"--tokens"),"--ast"),"--exact"))
+ ✔ opt.ast&&opt.tokens&&opt.exact&&opt.file=="library.en"&&opt.name=="entry"
+}
+
+Ж tcInspectorLabels{
+ ტ raw ε ["","text","a,b","猫","α + β","/tmp/x"]{✔ viewQuote(raw)=="\""+raw+"\""}
+ ✔ viewQuote("\n\t\x00\\\"")=="\"\\u000a\\u0009\\u0000\\\\\\\"\""
+ ✔ viewQuote("\xff")=="null"&&viewLabel("\xfe\xff\x00")==",\"hex\":\"feff00\""
+ ✔ viewLabel("")==",\"text\":\"\""&&viewLabel("\\")==",\"text\":\"\\\\\""
+ ✔ viewFlag(■)=="true"&&viewFlag(□)=="false"
+ ✔ viewFormatted(viewBlank())=="\"\""&&viewFormatted(prettyBad("bad"))=="null"
+ raw←Ψ(║(ß),"x")
+ ტ size ε [-1,0,2,8388609]{✔ viewFormatted(Pretty(raw,size,""))=="null"}
+ ✔ viewFormatted(Pretty(raw,1,""))=="\"x\""
+ ✔ viewIds(║(ი))=="[]"&&viewIds(frontThree(-9223372036854775808,0,14))=="[-9223372036854775808,0,14]"
+ ✔ viewFiles(║(ß))=="[]"&&viewFiles(Ψ(Ψ(║(ß),"x\"y"),"\xff"))=="[\"x\\\"y\",null]"
+ ✔ viewToken(BootToken("s","\x80",2,8,0),3)==
+  "{\"file\":3,\"at\":2,\"end\":8,\"kind\":\"s\",\"hex\":\"80\",\"arity\":0}"
+ chunk←ჯ(ძ(32768,║(ი),║(ß),"a"),"")
+ giant←ჯ(ძ(257,║(ი),║(ß),chunk),"")
+ ✔ viewQuote(giant)=="null"&&viewLabel(giant)==",\"text\":null"
+ ✔ viewIds(წ(1048577,║(ი),║(ი),1))=="null"
+}
+
+Ж tcInspectorTraversal{
+ prefix←bootParse("Pair{x,tagß}☆ helper(x){x+1}")
+ tree←bootMerge(prefix,bootParse("○ run(p Pair)§●==p.x+1{helper(p.x)}Ж good{✔ helper(1)==2}"))
+ info←bootCheck(tree)
+ ✔ info.ok
+ id←checkGlobal(tree,"run")
+ fn←tree.nodes[id]
+ pair←checkGlobal(tree,"Pair")
+ mask←viewMask(tree,id)
+ ✔ λ(mask)==λ(tree.nodes)&&mask[id]==id&&mask[pair]== -1&&mask[tree.root]== -1
+ ✔ mask[checkGlobal(tree,"helper")]== -1&&mask[fn.args[3]]==fn.args[3]
+ allNodes←viewMask(tree,tree.root)
+ ✔ allNodes[prefix.root]== -1&&allNodes[pair]==pair
+ ტ k,n ε tree.nodes{
+  △ mask[k]==k{
+   ტ child ε n.args{✔ mask[child]==child}
+   row←viewNode(tree,info,k)
+   ✔ ა(row,"{\"id\":"+ς(k)+",")&&φ(row,"\"binding\":"+ς(info.bindings[k]))>=0
+   ✔ ჰ(row,"\"slots\":"+ς(info.slots[k])+"}")
+  }
+ }
+ record←viewDeclaration(tree,pair,■)
+ ✔ φ(record,"\"fields\":[{\"name\":\"x\",\"type\":\"i\"},{\"name\":\"tag\",\"type\":\"s\"}]")>0
+ ✔ φ(record,"\"contracts\":[]")>0&&φ(record,"\"source\":")>0
+ full←viewDeclaration(tree,id,■)
+ ✔ φ(full,"\"params\":[{\"name\":\"p\",\"type\":\"Pair\"}]")>0
+ ✔ φ(full,"\"kind\":\"pure\"")>0&&φ(full,"\"kind\":\"post\"")>0
+ ✔ φ(full,"\"expr\":")>0&&φ(full,"\"source\":")>0
+ ✔ φ(viewDeclaration(tree,id,□),"\"source\":")== -1
+ ✔ viewClauses(tree,tree.nodes[pair])=="[]"
+ ტ invalid ε [-1,λ(tree.nodes)]{✔ ¬viewWalk(tree,invalid,║(ი),5).ok&&λ(viewMask(tree,invalid))==0}
+ ✔ ¬viewWalk(tree,id,║(ი),1).ok&&¬viewWalk(tree,id,║(ი),0).ok
+ ტ child ε [-1,id,λ(tree.nodes)]{
+  bad←tree
+  bad.nodes←Δ(tree.nodes,id,Node("fn","run",0,frontOne(child)))
+  ✔ ¬viewWalk(bad,id,║(ი),5).ok&&λ(viewMask(bad,id))==0
+ }
+}
+
+Ж tcInspectorTraversalLimit{
+ nodes←Ψ(Ψ(║(Node),Node("i","1",0,║(ი))),Node("expr","",0,frontOne(0)))
+ t←Syntax(■,"",nodes,1)
+ ✔ ¬viewWalk(t,0,წ(1048576,║(ი),║(ი),0),1).ok
+ prior←წ(1048575,║(ი),║(ი),0)
+ ✔ ¬viewWalk(t,1,prior,4).ok
+ last←viewWalk(t,0,prior,1)
+ ✔ last.ok&&λ(last.ids)==1048576
+}

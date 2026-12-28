@@ -1,0 +1,21 @@
+Ђ "std/results"
+Ђ "std/maps"
+Ђ "std/queues"
+
+// The imported generic declarations and their closed tests qualify their
+// own variants. A caller may reuse these spellings in independent enums.
+Γ[T]ე Maybe{None;Some(T)}
+Γ[T,E]ე Reply{Ok(T);Err(E)}
+
+►() §●==0||●==1{
+ local←Maybe::[ი]::Some(12)
+ remote←Reply::[ß,ი]::Err(7)
+ standard←Option::[ი]::Some(42)
+ resultValueOrError←optionResult::[ი,ß](standard,"absent")
+ △¬Maybe::[ი]::isSome(local)||¬Reply::[ß,ი]::isErr(remote){→ 1}
+ △ resultOr::[ი,ß](resultValueOrError,0)!=42{→ 1}
+ out←mapPut::[ß,Maybe::[ი]](mapNew::[ß,Maybe::[ი]](),"v",local)
+ found←mapGet::[ß,Maybe::[ი]](out,"v")
+ △¬Maybe::[ი]::isSome(optionOr::[Maybe::[ი]](found,Maybe::[ი]::None())){→ 1}
+ ★"ok: enum names remain unambiguous across generic library imports"
+}

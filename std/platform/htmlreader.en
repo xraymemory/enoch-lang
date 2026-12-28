@@ -1,0 +1,171 @@
+Ђ "std/platform/htmlattribute"
+
+○ htmlSpecial(raw ß,start,final β)HtmlToken
+ † 0<=start&&start<λ(raw)-1&&raw[start]==60&&(raw[start+1]==33||raw[start+1]==63)
+ § htmlTokenOK(●,start,λ(raw),final)
+{
+ tail←raw[start:λ(raw)]
+ △ ¬final&&(ა("<!--",tail)||ა("<![CDATA[",tail)){→ htmlNeed()}
+ comment←ა(tail,"<!--")
+ cdata←ა(tail,"<![CDATA[")
+ △ comment||cdata{
+  first←start+(comment?4:9)
+  △ first>λ(raw){→ htmlWait(final,"incomplete declaration")}
+  end←φ(raw[first:λ(raw)],comment?"-->":"]]>")
+  △ end<0{→ htmlWait(final,"unterminated comment or CDATA")}
+  → htmlSimpleToken(first+end+3,comment?"comment":"cdata","",raw[first:first+end])
+ }
+ pi←raw[start+1]==63
+ ი←start+2
+ quote←0
+ ტ ი<λ(raw) ¶ start+2<=ი&&ი<=λ(raw) ▼ λ(raw)-ი{
+  c←raw[ი]
+  △ quote!=0{△ c==quote{quote←0}}
+  ▽ △ htmlQuote(c){quote←c}
+  ▽ △ c==62{
+   end←pi&&ი>start+2&&raw[ი-1]==63?ი-1:ი
+   → htmlSimpleToken(ი+1,pi?"pi":"decl","",raw[start+2:end])
+  }
+  ი←ი+1
+ }
+ htmlWait(final,"unterminated declaration")
+}
+
+// Return 1 for a matching closing tag, 0 while the prefix is incomplete
+// and -1 when '<' is ordinary text inside this element.
+○ htmlRawClose(raw ß,start,mode ß,final β)
+ † 0<=start&&start<λ(raw)&&raw[start]==60&&htmlMode(mode)&&mode!=""
+ § -1<=●&&●<=1&&(¬final||●!=0)
+{
+ label←"</"+mode
+ available←λ(raw)-start
+ size←λ(label)<available?λ(label):available
+ △ ц(raw[start:start+size])!=label[0:size]{→ -1}
+ △ available<=λ(label){→ final?-1:0}
+ c←raw[start+λ(label)]
+ c==62||htmlBlank(c)?1:-1
+}
+
+○ htmlNext(raw ß,start,mode ß,convert β,final β)HtmlToken
+ † 0<=start&&start<λ(raw)&&λ(raw)<=1114115&&htmlMode(mode)
+ § htmlTokenOK(●,start,λ(raw),final)
+{
+ n←λ(raw)
+ c←raw[start]
+ refs←¬htmlRawMode(mode)
+ △ c==38&&refs{→ htmlReference(raw,start,convert,final)}
+ △ c==60&&mode!="plaintext"{
+  △ mode!=""{
+   matchClose←htmlRawClose(raw,start,mode,final)
+   △ matchClose==0{→ htmlNeed()}
+   △ matchClose==1{→ htmlTag(raw,start,■,final)}
+   → htmlTextToken(start+1,"<")
+  }
+  △ start+1==n{→ final?htmlTextToken(start+1,"<"):htmlNeed()}
+  next←raw[start+1]
+  △ textAlphaByte(next){→ htmlTag(raw,start,□,final)}
+  △ next==47{→ htmlTag(raw,start,■,final)}
+  △ next==33||next==63{→ htmlSpecial(raw,start,final)}
+  → htmlTextToken(start+1,"<")
+ }
+ ი←start+1
+ ტ ი<n&&(mode=="plaintext"||raw[ი]!=60)&&(¬refs||raw[ი]!=38)
+  ¶ start<ი&&ი<=n ▼ n-ი{ი←ი+1}
+ htmlTextToken(ი,raw[start:ი])
+}
+
+☆ htmlModeAfter(mode ß,t HtmlToken,scripting β)ß{
+ t.kind=="start"?htmlOpenMode(t.name,scripting):t.kind=="end"&&t.name==mode?"":mode
+}
+
+○ htmlFeed(state HtmlState,chunk ß,final β)HtmlBatch
+ § htmlBatchOK(●)
+ § ¬●.ok||●.state.closed==final&&●.state.convert==state.convert&&●.state.scripting==state.scripting
+ § ¬●.ok||●.state.pos.at+λ(●.state.pending)==state.pos.at+λ(state.pending)+λ(chunk)
+ § ¬●.ok||λ(●.events)<=λ(state.pending)+λ(chunk)
+{
+ △ ¬htmlStateOK(state)||state.closed{→ htmlFail("invalid or closed HTML reader",HtmlPosition(0,1,0))}
+ △ λ(chunk)>1048576||state.pos.at+λ(state.pending)+λ(chunk)>2147483647{
+  → htmlFail("HTML stream byte limit",state.pos)
+ }
+ raw←state.pending+chunk
+ n←λ(raw)
+ end←htmlUTFPrefix(raw,final)
+ △ end<0{→ htmlFail("invalid UTF-8 or NUL in HTML",state.pos)}
+ source←raw[0:end]
+ events←║(HtmlEvent)
+ pos←state.pos
+ mode←state.mode
+ ი←0
+ ტ ი<end
+  ¶ 0<=ი&&ი<=end&&λ(events)<=ი&&λ(events)<=65536
+  ¶ htmlPositionOK(pos)&&pos.at==state.pos.at+ი&&htmlMode(mode)
+  ▼ end-ი{
+  token←htmlNext(source,ი,mode,state.convert,final)
+  △ token.need{
+   △ end-ი>65536{→ htmlFail("pending HTML token limit",pos)}
+   next←HtmlState(■,"",state.convert,state.scripting,□,pos,mode,raw[ი:n])
+   → HtmlBatch(■,"",next,events)
+  }
+  △ ¬token.ok{→ htmlFail(token.error,pos)}
+  △ λ(events)==65536||token.kind!="data"&&token.next-ი>65536{→ htmlFail("HTML event or token limit",pos)}
+  bytes←source[ი:token.next]
+  after←htmlMove(pos,bytes)
+  event←HtmlEvent(token.kind,token.name,token.text,token.attrs,bytes,mode,pos.at,after.at,pos.line,pos.column)
+  events←Ψ(events,event)
+  mode←htmlModeAfter(mode,token,state.scripting)
+  pos←after
+  ი←token.next
+ }
+ remaining←end==n?"":raw[end:n]
+ next←HtmlState(■,"",state.convert,state.scripting,final,pos,mode,remaining)
+ HtmlBatch(■,"",next,events)
+}
+
+○ htmlFinish(state HtmlState)HtmlBatch
+ § htmlBatchOK(●)&&(¬●.ok||●.state.closed&&●.state.pending=="")
+{htmlFeed(state,"",■)}
+
+○ htmlParseWith(raw ß,convert β,scripting β)HtmlBatch
+ § htmlBatchOK(●)
+ § ¬●.ok||●.state.closed&&●.state.pos.at==λ(raw)&&λ(●.events)<=λ(raw)
+{htmlFeed(htmlBegin(convert,scripting),raw,■)}
+
+○ htmlParse(raw ß)HtmlBatch
+ § htmlBatchOK(●)
+ § ¬●.ok||●.state.closed&&●.state.pos.at==λ(raw)&&λ(●.events)<=λ(raw)
+{htmlParseWith(raw,■,□)}
+
+○ htmlAttrValue(event HtmlEvent,name ß,fallback ß)ß
+ § ●==fallback||Э(k,0,λ(event.attrs),event.attrs[k].name==ц(name)&&event.attrs[k].value==●)
+{
+ wanted←ц(name)
+ ტ item ε event.attrs{△ item.name==wanted{→ item.value}}
+ fallback
+}
+
+Ж htmlParserCases{
+ text←"<!doctype html>\n<H1 data-v='x &amp; y'>Hello &lt;猫&gt;</H1><!--ok--><?p test?>"
+ parsed←htmlParse(text)
+ ✔ parsed.ok&&parsed.state.closed&&parsed.state.pos.at==λ(text)
+ ✔ parsed.events[0].kind=="decl"&&parsed.events[2].name=="h1"
+ ✔ parsed.events[2].line==2&&parsed.events[2].column==0
+ ✔ htmlAttrValue(parsed.events[2],"DATA-V","")=="x & y"
+ ✔ parsed.events[λ(parsed.events)-1].kind=="pi"
+ named←htmlParseWith("&copy;&#65;&unknown;",□,□)
+ ✔ named.ok&&λ(named.events)==3&&named.events[0].kind=="entity"&&named.events[1].kind=="charref"
+ ✔ named.events[2].name=="unknown"
+ ✔ ¬htmlParse("<!--missing").ok&&¬htmlParse("<p a=\"x>").ok
+ ✔ ¬htmlFinish(parsed.state).ok
+}
+Ж htmlStreamCases{
+ a←htmlFeed(htmlBegin(■,□),"<scr",□)
+ β←htmlFeed(a.state,"ipt>x&copy;</sc",□)
+ c←htmlFeed(β.state,"RiPt><title>&am",□)
+ d←htmlFeed(c.state,"p;</title>",■)
+ ✔ a.ok&&a.state.pending=="<scr"&&β.state.mode=="script"&&β.state.pending=="</sc"
+ ✔ β.events[1].text=="x&copy;"&&c.state.mode=="title"&&d.events[0].text=="&"
+ ✔ d.ok&&d.state.closed&&d.state.mode==""
+ ✔ htmlParseWith("<noscript><b></noscript>",■,■).events[1].kind=="data"
+ ✔ htmlParseWith("<noscript><b></noscript>",■,□).events[1].kind=="start"
+}

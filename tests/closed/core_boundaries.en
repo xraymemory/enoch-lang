@@ -1,0 +1,51 @@
+Ж tcPredicateContracts{
+ names←ΨΨΨ║(ი)3 12 1
+ ✔ optRank(13)==11&&optRank(9)==9
+ ✔ optAssigned(names,3,0)&&optAssigned(names,8,8)&&optAssigned(names,4,-1)
+ ✔¬optAssigned(names,3,1)&&¬optAssigned(names,8,9)&&¬optAssigned(names,9,8)
+ ✔¬optAssigned(names,3,10)&&¬optAssigned(names,3,-2)&&¬optAssigned(names,8,16)
+ extended←ΨΨΨΨΨΨnames 23 24 25 26 27 28
+ ✔ optAssigned(extended,28,10)&&optReg(extended,28)==10
+ ✔ prettyBounded(Pretty(║(ß),8388608,""))&&prettyBounded(prettyBad("bad"))
+ ✔¬prettyBounded(Pretty(║(ß),-1,""))&&¬prettyBounded(Pretty(║(ß),8388609,""))
+ a←metaFault(0,"missing")
+ ✔ metaMade(a,0)
+ ✔¬metaMade(MetaBuild(frontInvalid(""),0),0)
+ t←bootParse("☆ a(){0}")
+ ✔ metaMade(MetaBuild(t,1),1)&&¬metaMade(MetaBuild(t,-1),1)&&¬metaMade(MetaBuild(t,2),1)
+ ✔¬metaMade(metaStart(1),1)
+ t.error←"residual"
+ ✔¬metaMade(MetaBuild(t,1),1)
+ t.error←""
+ t.root←λt.nodes
+ ✔¬metaMade(MetaBuild(t,1),1)
+}
+
+Ж tcPrettyLoopForms{
+ t←bootParse("Ξ seq()§●>=0{↓ 1;→} "+
+  "f(x [2]ი)§●>=0{sumX←0;ტი,kε x¶ sumX>=0{△ k>0{sumX←sumX+k}▽{sumX←sumX+ი}}"+
+  "ტ itemε seq(){sumX←sumX+item}ტ sumX<4¶ sumX>=0▼ 4-sumX{sumX←sumX+1}✔ sumX>=4;sumX}")
+ ✔ t.ok&&bootCheck(t).ok
+ p←bootFormat(t)
+ ✔ p.ok&&φp.data"ტი, k ε x">=0&&φp.data"ε seq()">=0&&φp.data"▼">=0
+ q←bootParse(p.data)
+ ✔ q.ok&&bootCheck(q).ok&&bootFormat(q).data==p.data
+}
+
+Ж tcCoverageGuards{
+ t←bootParse("☆ yes(x)β{x>0}")
+ plan←CoveragePlan("",λt.nodes,║(CoverageSite))
+ ✔λcoverageVisit(t,plan,t.root,"yes",0).error>0
+ ✔λcoverageVisit(t,plan,-1,"yes",1).error>0
+ ✔λcoverageVisit(t,plan,λt.nodes,"yes",1).error>0
+ plan.left←0
+ ✔λcoverageVisit(t,plan,t.root,"yes",1).error>0
+ ✔¬coverageReport(t,║(ი)).ok
+ ✔¬coverageReport(t,frontOne(7)).ok
+ ✔¬coverageSeen(frontOne(0),-1)&&¬coverageSeen(frontOne(0),1)
+ ✔¬coverageSeen(frontOne(-1),0)&&coverageSeen(frontOne(0),0)
+ ✔ coverageTally(║(CoverageSite),║(ი)).data=="coverage: functions 0/0, branches 0/0"
+ missed←coverageReport(t,frontOne(-1))
+ ✔¬missed.ok&&აmissed.error"coverage: functions 0/1, branches 0/0"
+ ✔λcoverageStop().error>0
+}

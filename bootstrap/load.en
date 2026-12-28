@@ -1,0 +1,255 @@
+Ђ "checkbase.en"
+Ђ "assets.en"
+Ђ "install.en"
+
+// Files in dependency order. A Syntax is only consumable on success. Each
+// module is parsed once; no proof, test or codegen pass re-reads its source.
+Modules{tree Syntax,files []ß}
+☆ moduleResult(m Modules)β{
+ m.tree.ok?frontHasRoot(m.tree):λ(m.tree.error)>0
+}
+☆ moduleFailure(message ß)Modules{
+ Modules(frontInvalid(λ(message)==0?"module load failed":message),║(ß))
+}
+
+// Lexical path identity, including ./ and parent components, like the seed.
+// An empty result denotes a rejected path, never a file to open.
+moduleClean(raw ß)ß
+ § λ(●)<=4095
+{
+ △ λ(raw)==0||λ(raw)>4095||φ(raw,"\x00")>=0{→ ""}
+ absolute←raw[0]==47
+ parts←║(ß)
+ path←raw+"/"
+ start←0
+ ტ ი,c ε path ¶ 0<=start&&start<=ი&&λ(parts)<=ი{
+  △ c==47{
+   part←path[start:ი]
+   start←ი+1
+   △ part==".."{
+    n←λ(parts)
+    △ n>0&&parts[n-1]!=".."{parts←parts[0:n-1]}
+    ▽ △ ¬absolute{parts←Ψ(parts,part)}
+   }▽ △ part!="."&&λ(part)>0{parts←Ψ(parts,part)}
+  }
+ }
+ tail←ჯ(parts,"/")
+ △ λ(tail)==0||λ(tail)>4094{→ ""}
+ absolute?"/"+tail:tail
+}
+
+modulePath(parent ß,name ß,library β)ß
+ § λ(●)<=4095
+{
+ △ λ(name)==0||λ(name)>4095||λ(parent)>4095||ა(name,"/"){→ ""}
+ △ ა(name,"std/"){
+  path←moduleClean(name+".en")
+  → ა(path,"std/")?path:""
+ }
+ △ library||¬ჰ(name,".en"){→ ""}
+ slash←0
+ ტ ი,c ε parent ¶ 0<=slash&&slash<=ი{△ c==47{slash←ი+1}}
+ moduleClean(parent[0:slash]+name)
+}
+
+moduleSeen(files []ß,path ß)β
+ § ¬●||λ(files)>0
+{
+ ტ file ε files{△ file==path{→ ■}}
+ □
+}
+
+moduleProblem(path ß,why ß)Modules
+ § ¬●.tree.ok&&λ(●.tree.error)>0
+{
+ △ λ(path)>4095||λ(why)>4096{→ moduleFailure("invalid module")}
+ moduleFailure(path+": "+why)
+}
+
+// Negative arity is reserved for a synthetic file boundary. The lexer
+// never emits it. Expansion may add declarations but cannot add imports
+// or splice the end of a malformed declaration into a different file.
+ModuleHeader{error ß,uses []ß}
+ModuleInput{error ß,files []ß,uses [][]ß,tokens []BootToken}
+☆ moduleInputOK(m ModuleInput)β{
+ λ(m.error)>0||λ(m.files)==λ(m.uses)&&λ(m.files)<=4096
+}
+☆ moduleEdge(x BootToken)β{x.kind==";"&&x.arity== -1}
+moduleInputFail(path ß,why ß)ModuleInput
+ § λ(●.error)>0
+{ModuleInput(moduleProblem(path,why).tree.error,║(ß),║([]ß),║(BootToken))}
+
+moduleHeader(t []BootToken)ModuleHeader
+ § λ(●.uses)<=λ(t)
+{
+ uses←║(ß)
+ depth←0
+ ტ k,x ε t ¶ 0<=depth&&depth<=k&&λ(uses)<=k{
+  △ depth==0&&x.kind=="name"&&x.text=="use"{
+   △ k+1>=λ(t)||t[k+1].kind!="string"{→ ModuleHeader("expected use path",uses)}
+   uses←Ψ(uses,t[k+1].text)
+  }
+  △ x.kind=="{"||x.kind=="("||x.kind=="["{depth←depth+1}
+  △ x.kind=="}"||x.kind==")"||x.kind=="]"{
+   △ depth==0{→ ModuleHeader("unexpected closing delimiter",uses)}
+   depth←depth-1
+  }
+ }
+ ModuleHeader(depth==0?"":"unbalanced delimiters",uses)
+}
+
+moduleVisit(state ModuleInput,path ß,library β,active []ß,depth,dest ß)ModuleInput
+ † moduleInputOK(state)&&state.error==""&&0<=depth&&depth<=256
+ § moduleInputOK(●)
+ ▼ depth
+{
+ △ depth==0||λ(active)>=256{→ moduleInputFail(path,"imports exceed 256 levels")}
+ △ moduleSeen(active,path){→ moduleInputFail(path,"cyclic import")}
+ △ moduleSeen(state.files,path){→ state}
+ physical←library?installFile(path):path
+ △ physical==""{→ moduleInputFail(path,"invalid standard library path")}
+ input←რ(physical)
+ △ ¬input.ok{→ moduleInputFail(path,input.error)}
+ lexed←bootLex(input.data)
+ △ ¬lexed.ok{→ moduleInputFail(path,lexed.error)}
+ header←moduleHeader(lexed.tokens)
+ △ header.error!=""{→ moduleInputFail(path,header.error)}
+ △ ¬library&&λ(active)==0{
+  lexed←assetTokens(path,lexed.tokens,dest)
+  △ ¬lexed.ok{→ moduleInputFail(path,lexed.error)}
+ }
+ stack←Ψ(active,path)
+ next←state
+ ტ name ε header.uses ¶ moduleInputOK(next)&&next.error==""{
+  child←modulePath(path,name,library)
+  △ λ(child)==0{→ moduleInputFail(path,"expected a relative .en file or std/ module")}
+  next←moduleVisit(next,child,ა(name,"std/"),stack,depth-1,dest)
+  △ next.error!=""{→ next}
+ }
+ △ λ(next.files)>=4096{→ moduleInputFail(path,"too many modules")}
+ count←λ(next.tokens)
+ △ count+λ(lexed.tokens)>=2147483647{→ moduleInputFail(path,"module token limit")}
+ tokens←next.tokens
+ ტ ი,x ε lexed.tokens ¶ λ(tokens)==count+ი{tokens←Ψ(tokens,x)}
+ edge←BootToken(";",";",λ(input.data),λ(input.data),-1)
+ ModuleInput("",Ψ(next.files,path),Ψ(next.uses,header.uses),Ψ(tokens,edge))
+}
+
+moduleAgree(tree Syntax,expected []ß,root β)β
+ § ¬●||frontHasRoot(tree)
+{
+ △ ¬frontHasRoot(tree){→ □}
+ seen←0
+ ტ id ε tree.nodes[tree.root].args ¶ 0<=seen&&seen<=λ(expected){
+  decl←checkNode(tree,id)
+  △ (decl.kind=="macro"||decl.kind=="plugin")&&¬root{→ □}
+  △ decl.kind=="use"{
+   △ seen>=λ(expected)||expected[seen]!=decl.text{→ □}
+   seen←seen+1
+  }
+ }
+ seen==λ(expected)
+}
+
+// All child references of newly parsed declarations remain inside
+// this module. Only the combined root can reference both modules.
+☆ moduleLocal(nodes []Node,▬)β{
+ 0<=▬&&▬<λ(nodes)&&
+ ∀(ი,▬,λ(nodes),∀(j,0,λ(nodes[ი].args),▬<=nodes[ი].args[j]&&nodes[ი].args[j]<ი))
+}
+
+moduleAttach(previous Syntax,part Syntax)Syntax
+ § ●.ok?frontHasRoot(●)&&●.root==λ(part.nodes)&&●.error=="":
+  λ(●.error)>0
+{
+ △ ¬frontHasRoot(previous)||¬frontHasRoot(part)||part.root<λ(previous.nodes)||
+  ¬moduleLocal(part.nodes,λ(previous.nodes)){→ frontInvalid("invalid module edge")}
+ △ λ(part.nodes)>=2147483647{→ frontInvalid("merged tree too large")}
+ decls←previous.nodes[previous.root].args
+ more←part.nodes[part.root].args
+ △ λ(decls)+λ(more)>2147483647{→ frontInvalid("too many declarations")}
+ count←λ(decls)
+ ტ ი,id ε more ¶ λ(decls)==count+ი{decls←Ψ(decls,id)}
+ Syntax(■,"",Ψ(part.nodes,Node("module","",0,decls)),λ(part.nodes))
+}
+
+moduleParse(input ModuleInput)Modules
+ † moduleInputOK(input)
+ § moduleResult(●)
+{
+ △ input.error!=""{→ moduleFailure(input.error)}
+ expanded←frontTypePass(input.tokens)
+ △ ¬expanded.ok{→ moduleFailure(expanded.error)}
+ root←Node("module","",0,║(ი))
+ tree←Syntax(■,"",Ψ(║(Node),root),0)
+ count←0
+ start←0
+ ტ ი,x ε expanded.tokens
+  ¶ 0<=start&&start<=ი&&0<=count&&count<=λ(input.files)&&frontHasRoot(tree){
+  △ moduleEdge(x){
+   △ count>=λ(input.files){→ moduleFailure("unexpected module boundary")}
+   path←input.files[count]
+   part←frontWithPrefix(expanded.tokens[start:ი],tree.nodes)
+   △ ¬part.ok{→ moduleProblem(path,part.error)}
+   △ ¬moduleAgree(part,input.uses[count],count+1==λ(input.files)){
+    → moduleProblem(path,"changed imports or non-root macro directive or plugin")
+   }
+   tree←moduleAttach(tree,part)
+   △ ¬tree.ok{→ moduleProblem(path,tree.error)}
+   start←ი+1
+   count←count+1
+  }
+ }
+ △ start!=λ(expanded.tokens)||count!=λ(input.files){→ moduleFailure("missing module boundary")}
+ △ ¬frontEdges(tree.nodes){→ moduleFailure("invalid merged tree")}
+ Modules(tree,input.files)
+}
+
+bootLoadInto(file ß,dest ß)Modules
+ § moduleResult(●)
+{
+ path←moduleClean(file)
+ △ λ(path)==0{→ moduleFailure("invalid source path")}
+ initial←ModuleInput("",║(ß),║([]ß),║(BootToken))
+ moduleParse(moduleVisit(initial,path,□,║(ß),256,dest))
+}
+
+bootLoad(file ß)Modules § moduleResult(●){bootLoadInto(file,"")}
+
+Ж modulePaths{
+ ✔ moduleClean("./examples//a/../b.en")=="examples/b.en"
+ ✔ moduleClean("/dir/../../b.en")=="/b.en"
+ ✔ modulePath("src/a.en","../lib/b.en",□)=="lib/b.en"
+ ✔ modulePath("src/a.en","../../b.en",□)=="../b.en"
+ ✔ modulePath("src/a.en","std/http",□)=="std/http.en"
+ ✔ modulePath("src/a.en","std/../other",□)==""
+ ✔ modulePath("src/a.en","/other.en",□)==""
+ ✔ moduleClean("bad\x00name.en")==""
+}
+
+Ж moduleDirectComparison{
+ prefix←bootParse("Key{code}☆ initial(x){x+1}")
+ ✔ prefix.ok
+ ტ file ε [
+  "Ђ \"other.en\"\nPair{one,two}☆ example(x)Pair{Pair(x,initial(x))}",
+  "○ quoted(x Syntax)Syntax § syntaxBuilt(●){«(»(x)+2)}",
+  "#!/usr/bin/env enochscript\n§●==0\n★※☴²↑6",
+  "☆ f(x){x-1}Ж p{✔ f(1)==0}",
+  ""
+ ]{
+  lex←bootLex(file)
+  expanded←frontTypePass(lex.tokens)
+  ✔ lex.ok&&expanded.ok
+  old←bootMerge(prefix,bootParse(file))
+  raw←frontWithPrefix(expanded.tokens,prefix.nodes)
+  fresh←moduleAttach(prefix,raw)
+  ✔ fresh.ok&&old.ok&&old.root==fresh.root&&λ(fresh.nodes)==λ(old.nodes)
+  ტ j,node ε old.nodes{
+   same←fresh.nodes[j]
+   ✔ node.kind==same.kind&&node.text==same.text&&node.at==same.at
+   ✔ λ(node.args)==λ(same.args)&&∀(k,0,λ(same.args),same.args[k]==node.args[k])
+  }
+ }
+ ✔ ¬moduleAttach(prefix,prefix).ok
+ ✔ ¬moduleLocal(prefix.nodes,-1)&&¬moduleLocal(prefix.nodes,λ(prefix.nodes))
+}

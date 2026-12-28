@@ -1,0 +1,68 @@
+// Exercise the syntax bridge in memory. No macro library is loaded from
+// disk. The checked, transparent definitions only return syntax records.
+Ж tcMetaNestedExpansion{
+ defs←bootParse("Node{kind ß,text ß,at,args []ი} Syntax{ok β,error ß,nodes []Node,root} ☆ right(a Syntax,β Syntax)Syntax{β} ☆ pair()Syntax{«(2+3)}")
+ c←bootCheck(defs)
+ ✔ c.ok&&metaLibrary(defs,c).enabled
+ part←bootExpandExpr(defs,c,"pair",║(Syntax))
+ ✔ part.ok&&part.root==2&&metaTree(part)
+ plus←part.nodes[part.root]
+ ✔ plus.kind=="binary"&&plus.text=="+"&&checkChild(part,plus,0).text=="2"&&checkChild(part,plus,1).text=="3"
+ src←bootParse("მ \"ops.en\"\n☆ value(x){right¬(x,pair¬())+right¬(0,pair¬())}")
+ out←bootExpand(src,defs,c)
+ ✔ out.ok&&¬metaPending(out)&&bootCheck(out).ok
+ expected←bootParse("☆ value(x){(2+3)+(2+3)}")
+ ✔ prettySame(out,out.root,expected,expected.root,□,512)
+ ✔ bootFormat(out).data=="☆ value(x ი)ი {\n  ((2 + 3) + (2 + 3))\n}"
+ // The two identical template occurrences have separate subtrees.
+ fn←checkNode(out,checkGlobal(out,"value"))
+ block←checkChild(out,fn,3)
+ sum←checkChild(out,checkChild(out,block,0),0)
+ ✔ checkArg(※,0)!=checkArg(※,1)
+ ✔ checkArg(checkChild(out,※,0),0)!=checkArg(checkChild(out,※,1),0)
+}
+
+Ж tcMetaOuterScope{
+ defs←bootParse("Node{kind ß,text ß,at,args []ი} Syntax{ok β,error ß,nodes []Node,root} ○ keep(a Syntax)Syntax § ●.root==a.root{a} ☆ invent()Syntax{«(j+1)}")
+ c←bootCheck(defs)
+ lib←metaLibrary(defs,c)
+ ✔ c.ok&&lib.enabled&&metaTarget(lib,"keep",1)>=0
+ // Passing an existing reference preserves its byte offset in the caller.
+ caller←"მ \"ops.en\"\n☆ valid()β{∀(j,0,2,keep¬(j)<2)}"
+ out←bootExpand(bootParse(caller),defs,c)
+ ✔ out.ok&&bootCheck(out).ok&&¬metaPending(out)
+ ✔ Э(k,0,λ(out.nodes),out.nodes[k].kind=="id"&&out.nodes[k].at==φ(caller,"j)<2"))
+ // A zero-argument macro may not invent a reference to the same binder.
+ capture←bootParse("მ \"ops.en\"\n☆ bad()β{Э(j,0,2,invent¬()>0)}")
+ rejected←bootExpand(ც,defs,c)
+ ✔ ¬rejected.ok&&ა(rejected.error,"macro: possible quantifier capture at byte ")
+ badBinder←bootParse("მ \"ops.en\"\n☆ bad()β{∀(0,0,1,■)}")
+ ✔ ა(bootExpand(badBinder,defs,c).error,"macro: expected a literal quantifier binder")
+ nested←bootParse("მ \"ops.en\"\n☆ bad(){keep¬(unknown¬())}")
+ ✔ ა(bootExpand(nested,defs,c).error,"macro: expected a named ○ or ☆")
+}
+
+Ж tcMetaGeneratedBinder{
+ defs←bootParse("Node{kind ß,text ß,at,args []ი} Syntax{ok β,error ß,nodes []Node,root} ☆ bind(x Syntax)Syntax{«(Э(j,0,1,j==0))}")
+ c←bootCheck(defs)
+ ✔ c.ok
+ free←Syntax(■,"",Ψ(║(Node),Node("id","j",10,║(ი))),0)
+ safe←Syntax(■,"",Ψ(║(Node),Node("id","k",10,║(ი))),0)
+ shadow←bootExpandExpr(defs,c,"bind",Ψ(║(Syntax),free))
+ ✔ ¬shadow.ok&&shadow.error=="macro: possible quantifier capture at byte 0"
+ ok←bootExpandExpr(defs,c,"bind",Ψ(║(Syntax),safe))
+ ✔ ok.ok&&metaQuantifier(checkNode(ok,ok.root))
+}
+
+Ж tcMetaMacroDiagnostics{
+ defs←bootParse("Node{kindß,textß,at,args []ი} Syntax{okβ,errorß,nodes []Node,root}☆ refuse()Syntax{Syntax(□,\"use a literal\",║(Node),-1)}☆ invalid()Syntax{Syntax(■,\"\",Ψ║(Node)Node(\"id\",\"x;return\",0,║(ი)),0)}")
+ c←bootCheck(defs)
+ ✔ c.ok
+ refused←bootExpandExpr(defs,c,"refuse",║(Syntax))
+ ✔ ¬refused.ok&&refused.error=="macro: use a literal at byte 0"
+ invalid←bootExpandExpr(defs,c,"invalid",║(Syntax))
+ ✔ ¬invalid.ok&&invalid.error=="macro: invalid generated expression at byte 0"
+ ✔ ¬bootExpandExpr(defs,c,"unknown",║(Syntax)).ok
+ ✔ ¬bootExpandExpr(defs,c,"x;y",║(Syntax)).ok
+ ✔ ¬bootExpandExpr(defs,checkRejected("unchecked"),"refuse",║(Syntax)).ok
+}

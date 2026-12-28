@@ -1,0 +1,210 @@
+Ђ "certiopath.en"
+
+izError(ops []Instruction,z HRBlock,offset,β)HRBlock
+ § hrGood(●)
+{
+ a←hrFixed(ops,z,0,β+1)
+ a←hrLive(a,"","","","","","","","")
+ a←hrLoad(ops,a,"heap_ctx",40,"io_empty")
+ a←hrLoad(ops,hrMath(ops,a,3),"heap_ctx",40,"io_empty")
+ a←iyResult(ops,hrMath(ops,a,1),hrAddress("io_empty",offset),□)
+ a←hrFixed(ops,a,34,β)
+ hrFixed(ops,a,0,β)
+}
+
+// Both read entry points acquire a private descriptor, pass precisely
+// that descriptor to the bounded reader and keep its complete result
+// through close. A path or open failure produces an empty-data error.
+izFileRead(arch ß,ops []Instruction,k,entry)HRBlock
+ § hrGood(●)
+ §●.error!=""||●.pc==k+(arch=="linux-arm64"?35:33)
+{
+ width←arch=="linux-arm64"?35:33
+ △¬certTarget(arch)||k<0||k>λops-width||entry!=20&&entry!=40{
+  → hrFault(hrStart(k),"missing file reader")
+ }
+ β←ops[k+width-3].imm
+ △¬hrClosed(ops,k,k+width,entry,β,2){→ hrFault(hrStart(k),"invalid file read edge")}
+ a←hrLive(hrStart(k),"file_name","","","","","","","")
+ a←hrFixed(ops,a,0,entry)
+ a←hrFixed(ops,a,1,16)
+ a←hrFixed(ops,hrReg(a,0,"file_name"),37,34)
+ a←hrLive(a,"file_native","","","","","","","")
+ a←hrBranch(ops,a,β+1,certZero("file_native"))
+ a←izOpen(arch,ops,a,□)
+ a←hrBranch(ops,hrMath(ops,a,2),β+1,iyNegative("file_fd"))
+ a←hrStore(ops,a,"heap_sp",0,"file_fd")
+ a←hrFixed(ops,hrReg(a,0,"file_fd"),37,41)
+ a←hrLive(a,"file_answer","","","","","","","")
+ a←hrStore(ops,a,"heap_sp",8,"file_answer")
+ a←iyClose(arch,ops,a,0,"file_fd")
+ a←hrLoad(ops,a,"heap_sp",8,"file_answer")
+ a←hrFixed(ops,hrReg(a,0,"file_answer"),34,β)
+ a←izError(ops,a,72,β)
+ a←hrFixed(ops,a,2,16)
+ a←hrFixed(ops,a,3,0)
+ △ a.error==""&&a.pc!=k+width{→ hrFault(a,"incomplete file read")}
+ a
+}
+
+// The convenience entry has the same path and payload and supplies the
+// fixed owner-read/write mode. A caller cannot select another mode here.
+izWriteAlias(ops []Instruction,k)HRBlock
+ § hrGood(●)
+ §●.error!=""||●.pc==k+7
+{
+ △ k<0||k>λops-7{→ hrFault(hrStart(k),"missing writeFile helper")}
+ β←ops[k+4].imm
+ △¬hrClosed(ops,k,k+7,21,β,1){→ hrFault(hrStart(k),"invalid writeFile edge")}
+ a←hrLive(hrStart(k),"file_name","file_content","","","","","","")
+ a←hrFixed(ops,a,0,21)
+ a←hrFixed(ops,a,1,0)
+ a←hrMath(ops,a,1)
+ a←hrReg(hrReg(hrReg(a,0,"file_name"),1,"file_content"),2,certBV(384))
+ a←hrFixed(ops,a,37,42)
+ a←hrFixed(ops,a,0,β)
+ a←hrFixed(ops,a,2,0)
+ a←hrFixed(ops,a,3,0)
+ △ a.error==""&&a.pc!=k+7{→ hrFault(a,"incomplete writeFile helper")}
+ a
+}
+
+izPrepare(arch ß,ops []Instruction,k,β)HRBlock
+ § hrGood(●)
+{
+ a←hrLive(hrStart(k),"file_name","file_content","file_mode","","","","","")
+ a←hrFixed(ops,a,0,42)
+ a←hrFixed(ops,a,1,48)
+ a←hrStore(ops,a,"heap_sp",0,"file_name")
+ a←hrStore(ops,a,"heap_sp",8,"file_content")
+ a←hrStore(ops,a,"heap_sp",16,"file_mode")
+ a←hrBranch(ops,hrMath(ops,a,2),β+1,vcNot(hrBefore("file_mode",certBV(512))))
+ a←hrFixed(ops,hrReg(a,0,"file_name"),37,34)
+ a←hrLive(a,"file_native","","","","","","","")
+ a←hrBranch(ops,a,β+1,certZero("file_native"))
+ a←hrStore(ops,a,"heap_sp",24,"file_native")
+ a←hrLoad(ops,a,"heap_sp",0,"file_name")
+ a←hrLoad(ops,a,"heap_ctx",40,"io_empty")
+ a←hrMath(ops,a,2)
+ a←hrReg(hrReg(a,0,"file_name"),1,hrAddress("io_empty",312))
+ a←hrFixed(ops,a,37,54)
+ a←hrLive(a,"file_fd","file_temp","","","","","","")
+ a←hrBranch(ops,hrMath(ops,a,2),β+1,iyNegative("file_fd"))
+ a←hrStore(ops,a,"heap_sp",32,"file_fd")
+ a←hrStore(ops,a,"heap_sp",40,"file_temp")
+ a←hrLoad(ops,a,"heap_sp",8,"file_content")
+ a←hrLoad(ops,a,"file_content",0,"file_total")
+ a←hrLoad(ops,a,"file_content",8,"file_payload")
+ a←hrReg(hrReg(hrReg(a,0,"file_fd"),1,"file_payload"),2,"file_total")
+ a←hrFixed(ops,a,37,58)
+ a←hrLive(a,"file_written","","","","","","","")
+ a←hrBranch(ops,a,β+2,certBool("file_written"))
+ a←hrLoad(ops,a,"heap_sp",32,"file_fd")
+ a←hrLoad(ops,a,"heap_sp",16,"file_mode")
+ a←hrSys(ops,a,iyNumber(arch,124,91,52),iyTwo("file_fd","file_mode"),"file_chmod")
+ a←hrBranch(ops,hrMath(ops,a,2),β+2,iyNegative("file_chmod"))
+ a←iyClose(arch,ops,a,32,"file_fd")
+ hrBranch(ops,hrMath(ops,a,2),β+3,iyNegative("io_closed"))
+}
+
+izReplace(arch ß,ops []Instruction,z HRBlock)HRBlock
+ § hrGood(●)
+{
+ △ arch=="linux-arm64"{
+  a←hrLoad(ops,hrMath(ops,z,1),"heap_sp",40,"file_temp")
+  a←hrLoad(ops,hrMath(ops,a,1),"heap_sp",24,"file_native")
+  args←ΨiyThree(certBV(-100),"file_temp",certBV(-100))"file_native"
+  → hrSys(ops,a,38,args,"file_renamed")
+ }
+ a←hrLoad(ops,z,"heap_sp",40,"file_temp")
+ a←hrLoad(ops,a,"heap_sp",24,"file_native")
+ hrSys(ops,a,iyNumber(arch,128,82,38),iyTwo("file_temp","file_native"),"file_renamed")
+}
+
+izDiscard(arch ß,ops []Instruction,z HRBlock)HRBlock
+ § hrGood(●)
+{
+ △ arch=="linux-arm64"{
+  a←hrLoad(ops,hrMath(ops,z,1),"heap_sp",40,"file_temp")
+  → hrSys(ops,hrMath(ops,a,1),35,iyThree(certBV(-100),"file_temp",hrZero()),"file_unlink")
+ }
+ a←hrLoad(ops,z,"heap_sp",40,"file_temp")
+ hrSys(ops,a,iyNumber(arch,10,87,35),iyOne("file_temp"),"file_unlink")
+}
+
+// Only a successful write, fchmod and close can reach the rename.
+// A failed write or mode change closes the descriptor once. A failed
+// close or rename skips that close and unlinks the temporary name.
+izSave(arch ß,ops []Instruction,k)HRBlock
+ § hrGood(●)
+ §●.error!=""||●.pc==k+(arch=="linux-arm64"?79:75)
+{
+ width←arch=="linux-arm64"?79:75
+ △¬certTarget(arch)||k<0||k>λops-width{→ hrFault(hrStart(k),"missing save implementation")}
+ β←ops[k+width-3].imm
+ △¬hrClosed(ops,k,k+width,42,β,4){→ hrFault(hrStart(k),"invalid save edge")}
+ a←izPrepare(arch,ops,k,β)
+ a←izReplace(arch,ops,a)
+ a←hrBranch(ops,hrMath(ops,a,2),β+3,iyNegative("file_renamed"))
+ a←hrLoad(ops,a,"heap_ctx",40,"io_empty")
+ a←hrLoad(ops,hrMath(ops,a,1),"heap_ctx",40,"io_empty")
+ a←iyResult(ops,hrMath(ops,a,1),"io_empty",■)
+ a←hrFixed(ops,a,34,β)
+ a←hrFixed(ops,a,0,β+2)
+ a←hrLive(a,"","","","","","","","")
+ a←iyClose(arch,ops,a,32,"file_fd")
+ a←hrFixed(ops,a,0,β+3)
+ a←hrLive(a,"","","","","","","","")
+ a←izDiscard(arch,ops,a)
+ a←izError(ops,a,336,β)
+ a←hrFixed(ops,a,2,48)
+ a←hrFixed(ops,a,3,0)
+ △ a.error==""&&a.pc!=k+width{→ hrFault(a,"incomplete save implementation")}
+ a
+}
+
+// Check the two redirected standard streams against their actual
+// numeric descriptors, including both status records for stderr.
+izStandardInput(ops []Instruction,k)HRBlock
+ § hrGood(●)
+ §●.error!=""||●.pc==k+7
+{
+ △ k<0||k>λops-7{→ hrFault(hrStart(k),"missing stdin helper")}
+ β←ops[k+4].imm
+ △¬hrClosed(ops,k,k+7,22,β,1){→ hrFault(hrStart(k),"invalid stdin edge")}
+ a←hrFixed(ops,hrStart(k),0,22)
+ a←hrFixed(ops,a,1,0)
+ a←hrFixed(ops,hrReg(hrMath(ops,a,1),0,hrZero()),37,41)
+ a←hrFixed(ops,a,0,β)
+ a←hrFixed(ops,a,2,0)
+ a←hrFixed(ops,a,3,0)
+ △ a.error==""&&a.pc!=k+7{→ hrFault(a,"incomplete stdin helper")}
+ a
+}
+
+izStandardError(ops []Instruction,k)HRBlock
+ § hrGood(●)
+ §●.error!=""||●.pc==k+33
+{
+ △ k<0||k>λops-33{→ hrFault(hrStart(k),"missing stderr helper")}
+ β←ops[k+30].imm
+ △¬hrClosed(ops,k,k+33,23,β,2){→ hrFault(hrStart(k),"invalid stderr edge")}
+ a←hrLive(hrStart(k),"file_content","","","","","","","")
+ a←hrFixed(ops,a,0,23)
+ a←hrFixed(ops,a,1,0)
+ a←hrLoad(ops,a,"file_content",0,"file_total")
+ a←hrLoad(ops,a,"file_content",8,"file_payload")
+ a←hrReg(hrReg(hrReg(hrMath(ops,a,1),0,certBV(2)),1,"file_payload"),2,"file_total")
+ a←hrFixed(ops,a,37,58)
+ a←hrLive(a,"file_written","","","","","","","")
+ a←hrBranch(ops,a,β+1,certBool("file_written"))
+ a←hrLoad(ops,a,"heap_ctx",40,"io_empty")
+ a←hrLoad(ops,hrMath(ops,a,1),"heap_ctx",40,"io_empty")
+ a←iyResult(ops,hrMath(ops,a,1),"io_empty",■)
+ a←hrFixed(ops,a,34,β)
+ a←izError(ops,a,96,β)
+ a←hrFixed(ops,a,2,0)
+ a←hrFixed(ops,a,3,0)
+ △ a.error==""&&a.pc!=k+33{→ hrFault(a,"incomplete stderr helper")}
+ a
+}

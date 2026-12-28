@@ -1,0 +1,11 @@
+// Empty data and a minimal code page still cover the header, CodeDirectory,
+// and real page hashes. These bytes are data, never invoked as code.
+Ж tcMachHash{
+ product←buildImage("darwin-arm64",ლ0 4,"")
+ ✔ product.ok&&product.error==""
+ x←product.data
+ ✔λx==imageMachSize(4,0)
+ ✔ყx 0 4==0xfeedfacf
+ ✔ყx 16384 4==0
+ ✔ x[32768:32772]=="\xfa\xde\x0c\xc0"
+}

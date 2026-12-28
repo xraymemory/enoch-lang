@@ -1,0 +1,9 @@
+Ђ"shared/domain.en"
+○ increment(x Percent)Percent ვ(●==x+1)
+† x<100
+{x+1}
+○ inverse(x Invertible)ვ(●==100/x){100/x}
+○ bounded(x ვ(x>=0&&x<=100))ვ(●==x&&0<=●&&●<=100){x}
+►()§ ●==0 ♪42 ♪20{★increment(bounded(41))
+★inverse(5)
+0;}

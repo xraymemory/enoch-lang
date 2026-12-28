@@ -1,0 +1,113 @@
+Ђ "std/py/json"
+
+// A read-only source view for Enoch tools. The compiler path and project
+// are explicit. A report is data, never a credential to execute code.
+Inspection{ok β,error ß,root,functions,obligations,checks,tests,exact β,files ß,plugins ß,declarations ß,nodes ß,tokens ß}
+InspectionQuery{file ß,name ß,ast β,tokens β,exact β}
+☆ inspectionFailed(why ß)Inspection{
+ Inspection(□,λwhy>0?why:"inspection failed",-1,0,0,0,0,□,"","","","","")
+}
+☆ inspectionArray(raw ß)β{
+ 2<=λraw&&λraw<=16777216&&raw[0]==91&&raw[λraw-1]==93
+}
+☆ inspectionOK(x Inspection)β{
+ x.ok?x.error==""&&0<=x.root&&x.root<=2147483647&&x.functions>=0&&x.obligations>=0&&x.checks>=0&&
+ x.tests>=0&&inspectionArray(x.files)&&inspectionArray(x.plugins)&&inspectionArray(x.declarations)&&
+ (x.nodes==""||inspectionArray(x.nodes))&&(x.tokens==""||inspectionArray(x.tokens)):
+ x.error!=""&&x.root== -1&&x.files==""&&x.declarations==""&&x.nodes==""&&x.tokens==""
+}
+
+// Keep JSON slices as views so callers can traverse just one collection.
+inspectionDecode(raw ß)Inspection
+ § inspectionOK(●)
+ §¬●.ok||λraw<=16777216
+{
+ △λraw>16777216{→ inspectionFailed("inspection exceeds 16 MiB, select one declaration")}
+ doc←inspectionFailed("missing metadata")
+ proof←""
+ seen←0
+ ტ member ε jsonMembers(raw) ¶ 0<=seen&&seen<1024{
+  k←member.key
+  v←member.value
+  field←k=="format"?1:k=="ok"?2:k=="root"?4:k=="files"?8:k=="plugins"?16:
+   k=="verification"?32:k=="declarations"?64:k=="nodes"?128:k=="tokens"?256:0
+  △ field==0||(seen&field)!=0{→ inspectionFailed("unrecognized or duplicate field")}
+  △ field==1&&v.raw!="\"enoch-inspect-1\""||field==2&&v.raw!="true"{→ inspectionFailed("unsupported or unsuccessful report")}
+  △ field==4{doc.root←jsonAsInt(v,-1)}
+  △ field==8{doc.files←v.raw}
+  △ field==16{doc.plugins←v.raw}
+  △ field==32{proof←v.raw}
+  △ field==64{doc.declarations←v.raw}
+  △ field==128{doc.nodes←v.raw}
+  △ field==256{doc.tokens←v.raw}
+  seen←seen|field
+  △ seen<0||seen>=1024{→ inspectionFailed("invalid field map")}
+ }
+ △ (seen&127)!=127||λproof>4096{→ inspectionFailed("missing metadata")}
+ doc.functions←jsonAsInt(jsonGet(proof,"functions"),-1)
+ doc.obligations←jsonAsInt(jsonGet(proof,"obligations"),-1)
+ doc.checks←jsonAsInt(jsonGet(proof,"consistency"),-1)
+ doc.tests←jsonAsInt(jsonGet(proof,"tests"),-1)
+ exact←jsonGet(proof,"exact")
+ △ exact.kind!="boolean"{→ inspectionFailed("missing verification mode")}
+ doc.exact←jsonAsBool(exact,□)
+ doc.error←""
+ doc.ok←■
+ △¬inspectionOK(doc){→ inspectionFailed("invalid verification counts or arrays")}
+ doc
+}
+
+inspectWith(compiler ß,q InspectionQuery)Inspection
+ § inspectionOK(●)
+ §¬●.ok||●.exact==q.exact&&(●.tokens!="")==q.tokens&&(●.nodes!="")==q.ast
+{
+ △λcompiler>2048||φcompiler"/"<0||φcompiler"\x00">=0{→ inspectionFailed("expected an explicit compiler path")}
+ △ q.file==""||λq.file>4095||აq.file"-"||φq.file"\x00">=0{→ inspectionFailed("invalid source path")}
+ △λq.name>4095||აq.name"-"||φq.name"\x00">=0{→ inspectionFailed("invalid declaration name")}
+ args←ΨΨ║(ß)"inspect"q.file
+ △ q.name!=""{args←ΨΨargs"--symbol"q.name}
+ △ q.ast{args←Ψargs"--ast"}
+ △ q.tokens{args←Ψargs"--tokens"}
+ △ q.exact{args←Ψargs"--exact"}
+ readout←ცcompiler args
+ △¬readout.ok{→ inspectionFailed("compiler or inspection failed")}
+ doc←inspectionDecode(readout.data)
+ △¬doc.ok{→ doc}
+ △ doc.exact!=q.exact||(doc.tokens!="")!=q.tokens||(doc.nodes!="")!=q.ast{
+  → inspectionFailed("inspector returned an unexpected projection")
+ }
+ doc
+}
+
+inspectSource(file ß)Inspection
+ § inspectionOK(●)
+ §¬●.ok||¬●.exact&&●.tokens==""&&●.nodes==""
+{inspectWith("bin/enochc",InspectionQuery(file,"",□,□,□))}
+
+inspectDeclaration(x Inspection,name ß)JSONValue
+ §●.ok?●.kind=="object"&&jsonSpan(x.declarations,●):●.kind=="missing"
+{
+ △ x.ok&&λx.declarations<=16777216{
+  ტ d ε jsonElements(x.declarations){
+   △ d.kind=="object"&&λd.raw<=16777216{
+    k←jsonGet(d.raw,"name")
+    △ k.kind=="string"&&λk.raw<=16777216&&jsonAsString(k,"")==name{→ d}
+   }
+  }
+ }
+ JSONValue(□,"missing","",0,0)
+}
+
+Ж inspectMetadata{
+ header←"{\"format\":\"enoch-inspect-1\",\"ok\":true,\"root\":5,\"files\":[\"a.en\"],\"plugins\":[],"
+ proof←"\"verification\":{\"functions\":1,\"obligations\":2,\"consistency\":0,\"tests\":1,\"exact\":false}"
+ body←",\"declarations\":[{\"name\":\"f\"}]"
+ good←inspectionDecode(header+proof+body+"}")
+ ✔ good.ok&&good.root==5&&good.obligations==2&&good.tests==1
+ ✔ inspectDeclaration(good,"f").ok&&¬inspectDeclaration(good,"g").ok
+ ✔¬inspectionDecode(header+proof+body+",\"root\":6}").ok
+ ✔¬inspectionDecode(header+proof+body+",\"unknown\":true}").ok
+ ✔¬inspectionDecode(header+proof+body+",\"tokens\":{}}").ok
+ ✔¬inspectionDecode(header+"\"verification\":{}"+body+"}").ok
+ ✔¬inspectionDecode("{\"format\":\"other\"}").ok&&¬inspectionDecode("[]").ok
+}

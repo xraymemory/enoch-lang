@@ -1,0 +1,461 @@
+Ђ "std/py/calendar"
+
+// The supported calendar is proleptic Gregorian with years 1..9999.
+PyDate{year,month,day}
+PyTime{hour,minute,second,microsecond}
+PyDateTime{date PyDate,time PyTime}
+PyDelta{days,seconds,microseconds}
+PyISOCalendar{year,week,weekday}
+PyDateRead{ok β,value PyDate}
+PyTimeRead{ok β,value PyTime}
+PyDateTimeRead{ok β,value PyDateTime}
+
+☆ dateOK(d PyDate)β{calDayOK(d.year,d.month,d.day)}
+☆ dateOrdinal(d PyDate){calOrdinal(d.year,d.month,d.day)}
+☆ timeOK(t PyTime)β{
+ 0<=t.hour&&t.hour<24&&0<=t.minute&&t.minute<60&&0<=t.second&&t.second<60&&
+ 0<=t.microsecond&&t.microsecond<1000000
+}
+☆ datetimeOK(dt PyDateTime)β{dateOK(dt.date)&&timeOK(dt.time)}
+☆ deltaOK(d PyDelta)β{
+ -999999999<=d.days&&d.days<=999999999&&0<=d.seconds&&d.seconds<86400&&
+ 0<=d.microseconds&&d.microseconds<1000000
+}
+
+dateNew(year,month,day)PyDate
+ † calDayOK(year,month,day)
+ § dateOK(●)&&●.year==year&&●.month==month&&●.day==day
+{PyDate(year,month,day)}
+
+dateToOrdinal(d PyDate)
+ † dateOK(d)
+ § ●==dateOrdinal(d)&&1<=●&&●<=3652059
+{dateOrdinal(d)}
+
+dateLeap4(year)
+ † 1<=year&&year<=9999
+ § ●==year/4-(year-1)/4
+ § ●==(year%4==0?1:0)
+{year%4==0?1:0}
+
+dateLeap100(year)
+ † 1<=year&&year<=9999
+ § ●==year/100-(year-1)/100
+ § ●==(year%100==0?1:0)
+{year%100==0?1:0}
+
+dateLeap400(year)
+ † 1<=year&&year<=9999
+ § ●==year/400-(year-1)/400
+ § ●==(year%400==0?1:0)
+{year%400==0?1:0}
+
+dateYearDays(year)
+ † 1<=year&&year<=9999
+ § ●==calYearStart(year+1)-calYearStart(year)
+ § ●==calMonthStart(year,13)
+ § 365<=●&&●<=366
+{
+ d4←dateLeap4(year)
+ d100←dateLeap100(year)
+ d400←dateLeap400(year)
+ ✔ d100==0||d4==1
+ ✔ d400==0||d100==1
+ 365+d4-d100+d400
+}
+
+dateFindYear(n,lo,hi)
+ † 1<=lo&&lo<hi&&hi<=10000
+ † calYearStart(lo)<n&&n<=calYearStart(hi)
+ § 1<=●&&●<=9999
+ § calYearStart(●)<n&&n<=calYearStart(●+1)
+ ▼ hi-lo
+{
+ △ hi==lo+1{→ lo}
+ mid←(lo+hi)/2
+ △ calYearStart(mid)<n{→ dateFindYear(n,mid,hi)}
+ dateFindYear(n,lo,mid)
+}
+
+dateFindMonth(year,k,lo,hi)
+ † 1<=year&&year<=9999&&1<=lo&&lo<hi&&hi<=13
+ † calMonthStart(year,lo)<k&&k<=calMonthStart(year,hi)
+ § 1<=●&&●<=12
+ § calMonthStart(year,●)<k&&k<=calMonthStart(year,●+1)
+ ▼ hi-lo
+{
+ △ hi==lo+1{→ lo}
+ mid←(lo+hi)/2
+ △ calMonthStart(year,mid)<k{→ dateFindMonth(year,k,mid,hi)}
+ dateFindMonth(year,k,lo,mid)
+}
+
+dateFromOrdinal(n)PyDate
+ † 1<=n&&n<=3652059
+ § dateOK(●)&&dateOrdinal(●)==n
+{
+ year←dateFindYear(n,1,10000)
+ days←dateYearDays(year)
+ k←n-calYearStart(year)
+ ✔ 1<=k&&k<=days
+ month←dateFindMonth(year,k,1,13)
+ PyDate(year,month,k-calMonthStart(year,month))
+}
+
+dateWeekday(d PyDate)
+ † dateOK(d)
+ § 0<=●&&●<7&&●==(dateOrdinal(d)-1)%7
+{calendarWeekday(d.year,d.month,d.day)}
+
+dateISOWeekday(d PyDate)
+ † dateOK(d)
+ § 1<=●&&●<=7&&●==(dateOrdinal(d)-1)%7+1
+{dateWeekday(d)+1}
+
+dateDayOfYear(d PyDate)
+ † dateOK(d)
+ § 1<=●&&●<=366&&●==dateOrdinal(d)-calYearStart(d.year)
+{calMonthStart(d.year,d.month)+d.day}
+
+dateAddDays(d PyDate,days)PyDate
+ † dateOK(d)
+ † 1-dateOrdinal(d)<=days&&days<=3652059-dateOrdinal(d)
+ § dateOK(●)&&dateOrdinal(●)==dateOrdinal(d)+days
+{dateFromOrdinal(dateToOrdinal(d)+days)}
+
+dateDiff(a PyDate,β PyDate)
+ † dateOK(a)&&dateOK(β)
+ § ●==dateOrdinal(a)-dateOrdinal(β)&&-3652058<=●&&●<=3652058
+{dateToOrdinal(a)-dateToOrdinal(β)}
+
+Ж dateOrdinals{
+ a←dateFromOrdinal(1)
+ ✔ a.year==1&&a.month==1&&a.day==1
+ z←dateFromOrdinal(3652059)
+ ✔ z.year==9999&&z.month==12&&z.day==31
+ leap←dateNew(2000,2,29)
+ ✔ dateToOrdinal(dateFromOrdinal(dateToOrdinal(leap)))==dateToOrdinal(leap)
+ ✔ dateWeekday(leap)==1&&dateISOWeekday(leap)==2&&dateDayOfYear(leap)==60
+ march←dateAddDays(leap,1)
+ ✔ march.month==3&&march.day==1&&dateDiff(march,leap)==1
+ ✔ dateToOrdinal(dateNew(1970,1,1))==719163
+}
+
+// The Thursday of a week always belongs to its ISO year.
+☆ dateISOStart(year){calYearStart(year)+4-(calYearStart(year)+3)%7}
+☆ dateISOOrdinal(year,week,weekday){dateISOStart(year)+7×(week-1)+weekday-1}
+
+dateISOCalendar(d PyDate)PyISOCalendar
+ † dateOK(d)
+ § 1<=●.year&&●.year<=9999&&1<=●.week&&●.week<=53
+ § 1<=●.weekday&&●.weekday<=7&&●.weekday==(dateOrdinal(d)-1)%7+1
+ § calYearStart(●.year)<dateOrdinal(d)+4-●.weekday&&dateOrdinal(d)+4-●.weekday<=calYearStart(●.year+1)
+ § ●.week==(dateOrdinal(d)+3-●.weekday-calYearStart(●.year))/7+1
+{
+ ordinal←dateToOrdinal(d)
+ weekday←dateISOWeekday(d)
+ thursday←ordinal+4-weekday
+ year←dateFindYear(thursday,1,10000)
+ n←dateYearDays(year)
+ k←thursday-calYearStart(year)
+ ✔ 1<=k&&k<=n
+ PyISOCalendar(year,(k-1)/7+1,weekday)
+}
+
+dateFromISOCalendar(year,week,weekday)PyDate
+ † 1<=year&&year<=9999&&1<=week&&week<=53&&1<=weekday&&weekday<=7
+ † dateISOOrdinal(year,week,weekday)<dateISOStart(year+1)
+ † 1<=dateISOOrdinal(year,week,weekday)&&dateISOOrdinal(year,week,weekday)<=3652059
+ § dateOK(●)&&dateOrdinal(●)==dateISOOrdinal(year,week,weekday)
+{dateFromOrdinal(dateISOOrdinal(year,week,weekday))}
+
+// Decimal formatting and parsing use ASCII digits independent of locale.
+☆ datePair(n)ß{0<=n&&n<100?ბ(48+n/10)+ბ(48+n%10):""}
+☆ dateQuad(n)ß{datePair(n/100)+datePair(n%100)}
+☆ dateSix(n)ß{datePair(n/10000)+dateQuad(n%10000)}
+☆ datePow(n){n<=0?1:n==1?10:n==2?100:n==3?1000:n==4?10000:n==5?100000:1000000}
+☆ dateDigit(c)β{48<=c&&c<=57}
+
+dateDecimal(raw ß,k,width)
+ † 0<=k&&1<=width&&width<=6&&k<=λ(raw)-width
+ § -1<=●&&●<datePow(width)
+ § (●>=0)==∀(j,k,k+width,dateDigit(raw[j]))
+{
+ ი←0
+ x←0
+ ტ ი<width
+ ¶ 0<=ი&&ი<=width&&0<=x&&x<datePow(ი)
+ ¶ ∀(j,k,k+ი,dateDigit(raw[j]))
+ ▼ width-ი{
+  c←raw[k+ი]
+  △ ¬dateDigit(c){→ -1}
+  x←10×x+c-48
+  ი←ი+1
+ }
+ x
+}
+
+dateISOFormat(d PyDate)ß
+ † dateOK(d)
+ § λ(●)==10
+ § ●==dateQuad(d.year)+"-"+datePair(d.month)+"-"+datePair(d.day)
+{dateQuad(d.year)+"-"+datePair(d.month)+"-"+datePair(d.day)}
+
+dateFromISOFormat(raw ß)PyDateRead
+ § ●.ok==dateOK(●.value)
+ § ¬●.ok||λ(raw)==8||λ(raw)==10&&raw[4]==45&&raw[7]==45
+{
+ n←λ(raw)
+ △ n!=8&&(n!=10||raw[4]!=45||raw[7]!=45){→ PyDateRead(□,PyDate(0,0,0))}
+ y←dateDecimal(raw,0,4)
+ m←dateDecimal(raw,n==8?4:5,2)
+ d←dateDecimal(raw,n==8?6:8,2)
+ PyDateRead(calDayOK(y,m,d),PyDate(y,m,d))
+}
+
+☆ timeSec(t PyTime){t.hour×3600+t.minute×60+t.second}
+☆ timeMicros(t PyTime){timeSec(t)×1000000+t.microsecond}
+☆ timeHMS(t PyTime)ß{datePair(t.hour)+":"+datePair(t.minute)+":"+datePair(t.second)}
+☆ timeISOText(t PyTime)ß{timeHMS(t)+(t.microsecond==0?"":"."+dateSix(t.microsecond))}
+
+timeNew(hour,minute,second,microsecond)PyTime
+ † 0<=hour&&hour<24&&0<=minute&&minute<60&&0<=second&&second<60&&0<=microsecond&&microsecond<1000000
+ § timeOK(●)&&●.hour==hour&&●.minute==minute&&●.second==second&&●.microsecond==microsecond
+{PyTime(hour,minute,second,microsecond)}
+
+timeToMicros(t PyTime)
+ † timeOK(t)
+ § 0<=●&&●<86400000000&&●==timeMicros(t)
+{timeMicros(t)}
+
+timeFromMicros(n)PyTime
+ † 0<=n&&n<86400000000
+ § timeOK(●)&&timeMicros(●)==n
+{
+ secs←n/1000000
+ PyTime(secs/3600,secs/60%60,secs%60,n%1000000)
+}
+
+timeISOFormat(t PyTime)ß
+ † timeOK(t)
+ § ●==timeISOText(t)&&λ(●)==(t.microsecond==0?8:15)
+{timeISOText(t)}
+
+timeFromISOFormat(raw ß)PyTimeRead
+ § ●.ok==timeOK(●.value)
+ § ¬●.ok||λ(raw)>=2
+{
+ bad←PyTimeRead(□,PyTime(-1,-1,-1,-1))
+ n←λ(raw)
+ △ n<2{→ bad}
+ h←dateDecimal(raw,0,2)
+ m←0
+ ß←0
+ us←0
+ k←2
+ colon←n>2&&raw[2]==58
+ △ n>2&&raw[2]!=46&&raw[2]!=44{
+  △ colon{k←k+1}
+  △ k+2>n{→ bad}
+  m←dateDecimal(raw,k,2)
+  k←k+2
+  △ k<n&&raw[k]!=46&&raw[k]!=44{
+   △ colon{
+    △ raw[k]!=58{→ bad}
+    k←k+1
+   }
+   △ k+2>n{→ bad}
+   ß←dateDecimal(raw,k,2)
+   k←k+2
+  }
+ }
+ △ k<n{
+  △ (raw[k]!=46&&raw[k]!=44)||k+1>=n{→ bad}
+  k←k+1
+  △ ¬∀(j,k,n,dateDigit(raw[j])){→ bad}
+  size←n-k>6?6:n-k
+  us←dateDecimal(raw,k,size)×datePow(6-size)
+ }
+ value←PyTime(h,m,ß,us)
+ PyTimeRead(timeOK(value),value)
+}
+
+datetimeCombine(d PyDate,t PyTime)PyDateTime
+ † dateOK(d)&&timeOK(t)
+ § datetimeOK(●)&&dateOrdinal(●.date)==dateOrdinal(d)&&timeMicros(●.time)==timeMicros(t)
+{PyDateTime(d,t)}
+
+datetimeISOFormat(dt PyDateTime)ß
+ † datetimeOK(dt)
+ § λ(●)==(dt.time.microsecond==0?19:26)
+ § ●==dateQuad(dt.date.year)+"-"+datePair(dt.date.month)+"-"+datePair(dt.date.day)+"T"+timeISOText(dt.time)
+{dateISOFormat(dt.date)+"T"+timeISOFormat(dt.time)}
+
+datetimeFromISOFormat(raw ß)PyDateTimeRead
+ § ●.ok==datetimeOK(●.value)
+ § ¬●.ok||λ(raw)>=8
+{
+ bad←PyDateTimeRead(□,PyDateTime(PyDate(0,0,0),PyTime(0,0,0,0)))
+ n←λ(raw)
+ △ n<8{→ bad}
+ end←raw[4]==45?10:8
+ △ n<end{→ bad}
+ d←dateFromISOFormat(raw[0:end])
+ △ ¬d.ok{→ bad}
+ △ n==end{→ PyDateTimeRead(■,PyDateTime(d.value,PyTime(0,0,0,0)))}
+ △ raw[end]!=84&&raw[end]!=32{→ bad}
+ t←timeFromISOFormat(raw[end+1:n])
+ PyDateTimeRead(t.ok,PyDateTime(d.value,t.value))
+}
+
+Ж dateISO{
+ d←dateNew(2021,1,1)
+ iso←dateISOCalendar(d)
+ ✔ iso.year==2020&&iso.week==53&&iso.weekday==5
+ ✔ dateISOFormat(dateFromISOCalendar(2020,53,5))=="2021-01-01"
+ ✔ dateISOCalendar(dateNew(2019,12,30)).year==2020
+ ✔ dateFromISOFormat("20240229").ok&&¬dateFromISOFormat("2100-02-29").ok
+ ✔ dateISOFormat(dateFromOrdinal(1))=="0001-01-01"
+ ✔ timeISOFormat(timeNew(23,59,59,1))=="23:59:59.000001"
+ ✔ timeFromISOFormat("09:05:03.000456").value.microsecond==456
+ ✔ ¬timeFromISOFormat("24:00:00").ok
+ dt←datetimeFromISOFormat("20000229 235959,1")
+ ✔ dt.ok&&datetimeISOFormat(dt.value)=="2000-02-29T23:59:59.100000"
+}
+
+// Epoch operations on timezone-free values interpret their fields as UTC.
+// All arithmetic is integral, including timestamps before the epoch.
+☆ dateEpochMicros(dt PyDateTime){
+ (dateOrdinal(dt.date)-719163)×86400000000+timeMicros(dt.time)
+}
+☆ dateEpochOK(n)β{-62135596800000000<=n&&n<=253402300799999999}
+
+datetimeUnixMicro(dt PyDateTime)
+ † datetimeOK(dt)
+ § dateEpochOK(●)&&●==dateEpochMicros(dt)
+{(dateToOrdinal(dt.date)-719163)×86400000000+timeToMicros(dt.time)}
+
+datetimeFromUnixMicro(n)PyDateTime
+ † dateEpochOK(n)
+ § datetimeOK(●)&&dateEpochMicros(●)==n
+{
+ micros←n+62135596800000000
+ days←micros/86400000000
+ t←micros%86400000000
+ PyDateTime(dateFromOrdinal(days+1),timeFromMicros(t))
+}
+
+datetimeTimestamp(dt PyDateTime)
+ † datetimeOK(dt)
+ § -62135596800<=●&&●<=253402300799
+ § ●×1000000+dt.time.microsecond==dateEpochMicros(dt)
+{calendarTimegm(dt.date.year,dt.date.month,dt.date.day,dt.time.hour,dt.time.minute,dt.time.second)}
+
+datetimeFromTimestamp(n)PyDateTime
+ † -62135596800<=n&&n<=253402300799
+ § datetimeOK(●)&&dateEpochMicros(●)==n×1000000
+{datetimeFromUnixMicro(n×1000000)}
+
+dateFromTimestamp(n)PyDate
+ † -62135596800<=n&&n<=253402300799
+ § dateOK(●)&&dateOrdinal(●)==(n+62135596800)/86400+1
+{dateFromOrdinal((n+62135596800)/86400+1)}
+
+☆ deltaRest(d PyDelta){d.seconds×1000000+d.microseconds}
+☆ deltaMicros(d PyDelta){d.days×86400000000+deltaRest(d)}
+☆ deltaCarry(sec,us){calFloor(sec×1000000+us,86400000000)}
+☆ deltaSafe(days,sec,us)β{
+ -999999999<=days+deltaCarry(sec,us)&&days+deltaCarry(sec,us)<=999999999
+}
+
+// Canonical negative intervals have a negative day and a nonnegative remainder.
+deltaNew(days,seconds,microseconds)PyDelta
+ † -1999999998<=days&&days<=1999999998
+ † -1000000000<=seconds&&seconds<=1000000000
+ † -1000000000<=microseconds&&microseconds<=1000000000
+ † deltaSafe(days,seconds,microseconds)
+ § deltaOK(●)&&●.days==days+deltaCarry(seconds,microseconds)
+ § deltaRest(●)==seconds×1000000+microseconds-deltaCarry(seconds,microseconds)×86400000000
+{
+ carry←deltaCarry(seconds,microseconds)
+ rest←seconds×1000000+microseconds-carry×86400000000
+ PyDelta(days+carry,rest/1000000,rest%1000000)
+}
+
+deltaFromMicros(n)PyDelta
+ † -315537897600000000<=n&&n<=315537897600000000
+ § deltaOK(●)&&deltaMicros(●)==n
+ § -3652059<=●.days&&●.days<=3652059
+{
+ days←calFloor(n,86400000000)
+ rest←n-days×86400000000
+ PyDelta(days,rest/1000000,rest%1000000)
+}
+
+deltaTotalMicros(d PyDelta)
+ † deltaOK(d)&&-3652059<=d.days&&d.days<=3652059
+ § ●==deltaMicros(d)
+ § -315537897600000000<=●&&●<315537984000000000
+{deltaMicros(d)}
+
+deltaWholeSeconds(d PyDelta)
+ † deltaOK(d)
+ § ●==d.days×86400+d.seconds
+{d.days×86400+d.seconds}
+
+deltaAdd(a PyDelta,β PyDelta)PyDelta
+ † deltaOK(a)&&deltaOK(β)
+ † deltaSafe(a.days+β.days,a.seconds+β.seconds,a.microseconds+β.microseconds)
+ § deltaOK(●)&&●.days==a.days+β.days+deltaCarry(a.seconds+β.seconds,a.microseconds+β.microseconds)
+ § deltaRest(●)==deltaRest(a)+deltaRest(β)-(●.days-a.days-β.days)×86400000000
+{deltaNew(a.days+β.days,a.seconds+β.seconds,a.microseconds+β.microseconds)}
+
+deltaSub(a PyDelta,β PyDelta)PyDelta
+ † deltaOK(a)&&deltaOK(β)
+ † deltaSafe(a.days-β.days,a.seconds-β.seconds,a.microseconds-β.microseconds)
+ § deltaOK(●)&&●.days==a.days-β.days+deltaCarry(a.seconds-β.seconds,a.microseconds-β.microseconds)
+ § deltaRest(●)==deltaRest(a)-deltaRest(β)-(●.days-a.days+β.days)×86400000000
+{deltaNew(a.days-β.days,a.seconds-β.seconds,a.microseconds-β.microseconds)}
+
+datetimeAdd(dt PyDateTime,d PyDelta)PyDateTime
+ † datetimeOK(dt)&&deltaOK(d)&&-3652059<=d.days&&d.days<=3652059
+ † dateEpochOK(dateEpochMicros(dt)+deltaMicros(d))
+ § datetimeOK(●)&&dateEpochMicros(●)==dateEpochMicros(dt)+deltaMicros(d)
+{datetimeFromUnixMicro(datetimeUnixMicro(dt)+deltaTotalMicros(d))}
+
+datetimeDiff(a PyDateTime,β PyDateTime)PyDelta
+ † datetimeOK(a)&&datetimeOK(β)
+ § deltaOK(●)&&deltaMicros(●)==dateEpochMicros(a)-dateEpochMicros(β)
+{deltaFromMicros(datetimeUnixMicro(a)-datetimeUnixMicro(β))}
+
+goTimeWeekday(d PyDate)
+ † dateOK(d)
+ § 0<=●&&●<=6&&●==dateOrdinal(d)%7
+{dateToOrdinal(d)%7}
+
+goTimeYearDay(d PyDate)
+ † dateOK(d)
+ § 1<=●&&●<=366&&●==dateOrdinal(d)-calYearStart(d.year)
+{dateDayOfYear(d)}
+
+goTimeUnixMicro(us)PyDateTime
+ † dateEpochOK(us)
+ § datetimeOK(●)&&dateEpochMicros(●)==us
+{datetimeFromUnixMicro(us)}
+
+Ж epochDates{
+ epoch←datetimeFromTimestamp(0)
+ ✔ datetimeISOFormat(epoch)=="1970-01-01T00:00:00"
+ negative←datetimeFromUnixMicro(-1)
+ ✔ datetimeISOFormat(negative)=="1969-12-31T23:59:59.999999"
+ ✔ datetimeTimestamp(negative)== -1
+ ✔ datetimeUnixMicro(datetimeFromUnixMicro(-62135596800000000))== -62135596800000000
+ ✔ datetimeUnixMicro(datetimeFromUnixMicro(253402300799999999))==253402300799999999
+ d←deltaNew(0,0,-1)
+ ✔ d.days== -1&&d.seconds==86399&&d.microseconds==999999
+ ✔ deltaTotalMicros(deltaAdd(d,deltaNew(0,1,1)))==1000000
+ ✔ deltaTotalMicros(deltaSub(d,d))==0
+ ✔ datetimeUnixMicro(datetimeAdd(epoch,d))== -1
+ ✔ deltaTotalMicros(datetimeDiff(epoch,negative))==1
+ ✔ goTimeWeekday(epoch.date)==4
+}

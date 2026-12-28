@@ -1,0 +1,180 @@
+Ђ "std/platform/mailheaders"
+Ђ "std/py/textmime"
+
+// Header encoders return an unfolded field value. Only mailRender can
+// introduce CRLF folding. Reject decoded control characters at the boundary.
+○ mimeEncodeHeader(value ß,useBase64 β)Θ
+ § validOutcome(●)&&λ(●.data)<=65532
+ § ¬●.ok||textHeaderContent(●.data)&&λ(value)<=8192
+{
+ △ λ(value)>8192||¬textHeaderContent(value){→ failure("invalid header text")}
+ △ value==""{→ success("")}
+ word←textMimeEncodeHeader(value,useBase64)
+ △ ¬word.ok||λ(word.value)>65532{→ failure("header encoding failed")}
+ unfolded←textMailParse("X: "+word.value+"\r\n\r\n")
+ △ ¬unfolded.ok||λ(unfolded.headers)!=1{→ failure("invalid encoded words")}
+ text←unfolded.headers[0].value
+ λ(text)<=65532&&textHeaderContent(text)?success(text):failure("invalid encoded header")
+}
+
+○ mimeDecodeHeader(value ß)Θ
+ § validOutcome(●)&&λ(●.data)<=65536
+ § ¬●.ok||textHeaderContent(●.data)
+{
+ △ λ(value)>65536||¬textHeaderContent(value){→ failure("invalid header value")}
+ decoded←textMimeDecodeHeader(value)
+ △ ¬decoded.ok||λ(decoded.value)>65536||¬utf8Valid(decoded.value)||¬textHeaderContent(decoded.value){
+  → failure("invalid decoded header text")
+ }
+ success(decoded.value)
+}
+
+○ mimeCanonicalLines(raw ß)Θ
+ § mailBytes(●)
+ § ¬●.ok||λ(raw)<=λ(●.data)&&λ(●.data)<=2×λ(raw)
+{
+ n←λ(raw)
+ △ n>8388608{→ failure("MIME text too large")}
+ parts←║(ß)
+ start←0
+ extra←0
+ ტ j,c ε raw
+  ¶ λ(parts)<=start&&start<=j&&0<=extra&&extra<=j{
+  △ c==13&&(j+1==n||raw[j+1]!=10){→ failure("bare carriage return in MIME text")}
+  △ c==10&&(j==0||raw[j-1]!=13){
+   parts←Ψ(parts,raw[start:j]+"\r\n")
+   start←j+1
+   extra←extra+1
+  }
+ }
+ △ extra==0{→ success(raw)}
+ △ n+extra>8388608{→ failure("normalized MIME text too large")}
+ data←ჯ(Ψ(parts,raw[start:n]),"")
+ λ(data)==n+extra?success(data):failure("MIME line assembly failed")
+}
+
+○ mimeLines(text ß,width,ascii β)β
+ † 1<=width&&width<=998
+ § ¬●||φ(text,"\x00")<0
+{
+ △ φ(text,"\x00")>=0{→ □}
+ col←0
+ ტ j,c ε text ¶ 0<=col&&col<=width{
+  △ c==13{
+   △ j+1>=λ(text)||text[j+1]!=10{→ □}
+  }▽ △ c==10{
+   △ j==0||text[j-1]!=13{→ □}
+   col←0
+  }▽{
+   △ col==width||ascii&&c>127{→ □}
+   col←col+1
+  }
+ }
+ ■
+}
+
+○ mimeQPValid(raw ß)β
+ § ¬●||φ(raw,"\x00")<0
+{
+ △ ¬mimeLines(raw,76,■){→ □}
+ n←λ(raw)
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n ▼ n-ი{
+  c←raw[ი]
+  △ c==61{
+   △ ი+2>=n{→ □}
+   a←raw[ი+1]
+   β←raw[ი+2]
+   △ ¬(a==13&&β==10)&&(textHexValue(a)<0||textHexValue(β)<0){→ □}
+   ი←ი+3
+  }▽{
+   △ c==32||c==9{
+    △ ი+1==n||raw[ი+1]==13{→ □}
+   }▽ △ c!=10&&c!=13&&(c<33||c>126){→ □}
+   ი←ი+1
+  }
+ }
+ ■
+}
+
+○ mimeBase64Input(raw ß)Θ
+ § mailBytes(●)
+ § ¬●.ok||λ(●.data)<=λ(raw)
+{
+ △ λ(raw)>8388608{→ failure("MIME Base64 input too large")}
+ parts←║(ß)
+ start←0
+ ტ j,c ε raw ¶ λ(parts)<=start&&start<=j{
+  △ textMimeSpace(c){
+   △ j>start{parts←Ψ(parts,raw[start:j])}
+   start←j+1
+  }
+ }
+ cleaned←ჯ(Ψ(parts,raw[start:λ(raw)]),"")
+ △ λ(cleaned)>λ(raw){→ failure("invalid Base64 assembly")}
+ decoded←goBase64Decode(cleaned,□,■,■)
+ decoded.ok?success(decoded.data):failure("invalid MIME Base64")
+}
+
+○ mimeEncodeBody(data ß,encoding ß)Θ
+ § mailBytes(●)
+ § ¬●.ok||λ(data)<=8388608
+ § encoding!="binary"||λ(data)>8388608||●.ok&&●.data==data
+{
+ △ λ(data)>8388608{→ failure("MIME payload exceeds 8 MiB")}
+ △ encoding=="binary"{→ success(data)}
+ mode←ц(ჭ(encoding))
+ △ mode=="binary"{→ success(data)}
+ △ mode=="base64"{
+  △ λ(data)>6291456{→ failure("MIME Base64 payload too large")}
+  encoded←textMimeBase64(data,■)
+  → encoded.ok&&λ(encoded.value)<=8388608?success(encoded.value):failure("encoded Base64 exceeds 8 MiB")
+ }
+ text←mimeCanonicalLines(data)
+ △ ¬text.ok{→ text}
+ △ mode=="quoted-printable"{
+  △ λ(text.data)>1048576{→ failure("quoted-printable input exceeds 1 MiB")}
+  raw←textQuotedPrintableEncode(text.data,■,□)
+  △ ¬raw.ok{→ failure("quoted-printable encoding failed")}
+  wrapped←mimeCanonicalLines(raw.value)
+  → wrapped.ok&&mimeQPValid(wrapped.data)?wrapped:failure("invalid quoted-printable output")
+ }
+ △ mode!="7bit"&&mode!="8bit"&&mode!=""{→ failure("unknown MIME transfer encoding")}
+ mimeLines(text.data,998,mode!="8bit")?text:failure("invalid MIME text transport")
+}
+
+○ mimeDecodeBody(data ß,encoding ß)Θ
+ § mailBytes(●)
+ § ¬●.ok||λ(data)<=8388608
+{
+ △ λ(data)>8388608{→ failure("MIME payload exceeds 8 MiB")}
+ mode←ц(ჭ(encoding))
+ △ mode=="binary"{→ success(data)}
+ △ mode=="base64"{→ mimeBase64Input(data)}
+ text←mimeCanonicalLines(data)
+ △ ¬text.ok{→ text}
+ △ mode=="quoted-printable"{
+  △ ¬mimeQPValid(text.data){→ failure("malformed quoted-printable body")}
+  decoded←textQuotedPrintableDecode(text.data,□)
+  → decoded.ok?success(decoded.value):failure("quoted-printable decoding failed")
+ }
+ △ mode!="7bit"&&mode!="8bit"&&mode!=""{→ failure("unknown MIME transfer encoding")}
+ mimeLines(text.data,998,mode!="8bit")?text:failure("invalid MIME text transport")
+}
+
+Ж mimeTransfers{
+ phrase←"hello café and a long subject with 猫 and 🚀 repeated a few times to exercise adjacent words"
+ ტ use64 ε [□,■]{
+  words←mimeEncodeHeader(phrase,use64)
+  ✔ words.ok&&φ(words.data,"\r")<0&&mimeDecodeHeader(words.data).data==phrase
+ }
+ ✔ ¬mimeEncodeHeader("one\nBcc: bad",□).ok&&¬mimeDecodeHeader("=?utf-8?q?one=0Atwo?=").ok
+ ✔ mimeDecodeHeader("=?iso-8859-1?q?caf=E9?=").data=="café"
+ raw←"\x00\xff binary\r\n"
+ ✔ mimeDecodeBody(mimeEncodeBody(raw,"base64").data,"BASE64").data==raw
+ ✔ mimeDecodeBody(mimeEncodeBody("猫= \nnext","quoted-printable").data,"quoted-printable").data=="猫= \r\nnext"
+ ✔ mimeDecodeBody("one=\r\ntwo=21","quoted-printable").data=="onetwo!"
+ ✔ ¬mimeDecodeBody("bad=QZ","quoted-printable").ok&&¬mimeDecodeBody("AB==","base64").ok
+ ✔ ¬mimeEncodeBody("猫","7bit").ok&&mimeEncodeBody("猫","8bit").ok
+ ✔ ¬mimeDecodeBody("a\rb","7bit").ok&&¬mimeEncodeBody("x","unknown").ok
+}

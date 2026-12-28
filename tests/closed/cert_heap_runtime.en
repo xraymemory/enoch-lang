@@ -1,0 +1,103 @@
+// A complete set of decoded heap entries from the independently pinned
+// runtime. This includes both sides of relocation and the observation APIs.
+Ж tcHeapAssembly{
+ arch←"linux-amd64"
+ table←waTable(arch)
+ keys←[7,14,45,57,59,60,93,94,95,98]
+ labels←║(AsmSymbol)
+ index←║(ი)
+ ops←║(Instruction)
+ ტ symbol ε keys{
+  labels←Ψ(labels,AsmSymbol(symbol,λ(ops)))
+  index←Ψ(index,λ(ops))
+  pos←waLookup(table,symbol)
+  ✔ pos>0
+  ტ pos<λ(table)&&table[pos]!=126 ¶ 0<=pos&&pos<=λ(table) ▼ λ(table)-pos{
+   h←waDigit(table[pos])×4096+waDigit(table[pos+1])×64+waDigit(table[pos+2])
+   imm←waSigned(table,pos+3)
+   op←Instruction(h/4096,(h/256)%16,(h/16)%16,h%16,imm.value)
+   ✔ waMatch(table,pos,op)==imm.end&&imm.end>pos&&asmKernel(arch,op)
+   pos←imm.end
+   ops←Ψ(ops,op)
+  }
+ }
+ request←hrProof(arch,ops,labels,index)
+ ✔ request.ok&&φ(request.data,"(define-fun heap_bad")>0
+ ტ key ε ["fast","reserve","return","measure","trim","enter","exit"]{
+  ✔ φ(request.data,"heap_"+key+"_bad () Bool (or ")>0
+ }
+ ტ j,name ε keys{✔ certPosition(labels,index,name)==index[j]}
+ // Local labels belong to their own entry exclusively.
+ ტ j,offset ε [15,0,0,0,10,15,65,13,11,7]{
+  △ offset!=0{
+   pos←index[j]
+   damaged←Δ(ops,pos+offset,cbSymbol(3))
+   △ j==0{✔ hrAllocate(damaged,pos).error!=""}
+   △ j==4{✔ hrReserve(damaged,pos,arch).error!=""}
+   △ j==5{✔ hrReturnCode(damaged,pos,arch).error!=""}
+   △ j==6{✔ hrUsageCode(damaged,pos,arch).error!=""}
+   △ j==7{✔ hrIsoStart(damaged,pos).error!=""}
+   △ j==8{✔ hrIsoStop(damaged,pos,arch).error!=""}
+   △ j==9{✔ hrTrimCode(damaged,pos,arch).error!=""}
+  }
+ }
+}
+
+Ж tcHeapReserveIsRequired{
+ arch←"linux-arm64"
+ ops←║(Instruction)
+ raw←sysArena(□)
+ start←0
+ ▬←sysLocalBase()
+ ტ j,x ε raw{
+  △ x==59{
+   op←sysInstruction(arch,raw[start:j],▬)
+   △ op.op==0&&op.imm==59{▬←▬+64}
+   ✔ asmKernel(arch,op)
+   ops←Ψ(ops,op)
+   start←j+1
+  }
+ }
+ entry←cbTarget(ops,7)
+ slow←cbTarget(ops,59)
+ ✔ entry==0&&slow==23
+ reserve←hrReserve(ops,slow,arch)
+ ✔ reserve.error==""&&λ(reserve.faults)>0&&reserve.pc==slow+136
+ ✔ hrAllocate(ops,entry).error==""
+ names←Ψ(Ψ(║(AsmSymbol),AsmSymbol(7,0)),AsmSymbol(59,slow))
+ index←frontTwo(0,slow)
+ ✔ hrProof(arch,ops,names,index).ok
+ ტ k ε [-1,λ(ops)]{
+  ✔ hrAllocate(ops,k).error!=""&&hrReserve(ops,k,arch).error!=""
+  ✔ hrReturnCode(ops,k,arch).error!=""&&hrUsageCode(ops,k,arch).error!=""
+  ✔ hrTrimCode(ops,k,arch).error!=""&&hrIsoStart(ops,k).error!=""&&hrIsoStop(ops,k,arch).error!=""
+ }
+ ✔ hrReserve(ops,slow,"unknown").error!=""&&hrReturnCode(ops,0,"unknown").error!=""
+ ✔ hrUsageCode(ops,0,"unknown").error!=""&&hrTrimCode(ops,0,"unknown").error!=""
+ ✔ hrIsoStop(ops,0,"unknown").error!=""
+ ✔ ¬hrProof(arch,Δ(ops,0,cbSymbol(8)),names,index).ok
+ ✔ ¬hrProof(arch,Δ(ops,slow,cbSymbol(8)),names,index).ok
+ ✔ hrProof(arch,Ψ(ops,cbJumpTo(34,0,ops[15].imm)),names,index).error=="unexpected branch into allocator"
+ ✔ φ(hrReserve(Ψ(ops,cxCall(▬)),slow,arch).error,"unexpected branch into reserve")>=0
+}
+
+Ж tcHeapMonitorVariants{
+ ტ arch ε ["darwin-arm64","linux-amd64","linux-arm64"]{
+  raw←osMemoryCode(arch=="darwin-arm64")
+  ops←║(Instruction)
+  start←0
+  ტ j,x ε raw{
+   △ x==59{
+    op←sysInstruction(arch,raw[start:j],sysLocalBase())
+    ✔ asmKernel(arch,op)
+    ops←Ψ(ops,op)
+    start←j+1
+   }
+  }
+  z←hrUsageCode(ops,0,arch)
+  ✔ z.error==""&&z.pc==λ(ops)&&λ(z.faults)>0
+  ტ j ε [0,1,4,λ(ops)-1]{
+   ✔ hrUsageCode(Δ(ops,j,cbConst(1,3)),0,arch).error!=""
+  }
+ }
+}

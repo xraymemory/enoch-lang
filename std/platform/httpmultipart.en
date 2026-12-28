@@ -1,0 +1,206 @@
+Ђ "std/platform/httpform"
+Ђ "std/py/textmail"
+
+// File names are metadata. No member is interpreted as a local path.
+HTTPPartData{ok β,name ß,file β,filename ß,media ß,data ß}
+HTTPMultipart{ok β,error ß,parts []HTTPPartData}
+HTTPMultipartBody{ok β,error ß,contentType ß,body ß}
+☆ httpNoPart()HTTPPartData{HTTPPartData(□,"",□,"","","")}
+☆ httpNoMultipart(message ß)HTTPMultipart{HTTPMultipart(□,message,║(HTTPPartData))}
+☆ httpNoMultipartBody(message ß)HTTPMultipartBody{HTTPMultipartBody(□,message,"","")}
+☆ httpBoundary(text ß)β{
+ 1<=λ(text)&&λ(text)<=70&&∀(ი,0,λ(text),httpLetter(text[ი])||httpDigit(text[ი])||text[ი]==45||text[ი]==95)
+}
+☆ httpPartName(x ß)β{0<λ(x)&&λ(x)<=256&&∀(k,0,λ(x),x[k]>=32&&x[k]!=127)}
+☆ httpPartMeta(p HTTPPartData)β{
+ p.ok&&httpPartName(p.name)&&λ(p.media)<=512&&λ(p.data)<=1048576&&
+ (p.file?λ(p.filename)<=256:p.filename==""&&λ(p.data)<=8192)
+}
+☆ httpTextPart(name ß,text ß)HTTPPartData{HTTPPartData(■,name,□,"","",text)}
+☆ httpFilePart(name ß,filename ß,media ß,data ß)HTTPPartData{HTTPPartData(■,name,■,filename,media,data)}
+
+○ httpPartValid(part HTTPPartData)β
+ § ¬●||httpPartMeta(part)
+{
+ △ ¬httpPartMeta(part)||¬utf8Valid(part.name){→ □}
+ △ part.file{
+  f←part.filename
+  △ f!=""&&(¬httpPartName(f)||¬utf8Valid(f)||f=="."||f==".."||φ(f,"/")>=0||φ(f,"\\")>=0||φ(f,":")>=0){→ □}
+ }▽ △ ¬httpValidValue(part.data){→ □}
+ △ part.media!=""{
+  △ ¬httpOctets(part.media)||¬utf8Valid(part.media){→ □}
+  media←textMediaParse(part.media)
+  △ ¬media.ok||φ(media.name,"/")<=0||ა(media.name,"multipart/"){→ □}
+ }
+ ■
+}
+
+○ httpParsePart(raw ß)HTTPPartData
+ § ¬●.ok||httpPartMeta(●)&&λ(●.data)<=λ(raw)
+{
+ end←φ(raw,"\r\n\r\n")
+ △ end<=0||end>8192||λ(raw)>1048576{→ httpNoPart()}
+ fields←raw[0:end+2]
+ ი←0
+ disposition←""
+ media←""
+ ტ ი<λ(fields)
+  ¶ 0<=ი&&ი<=λ(fields)
+  ▼ λ(fields)-ი{
+  tail←fields[ი:λ(fields)]
+  close←φ(tail,"\r\n")
+  △ close<=0{→ httpNoPart()}
+  field←httpField(tail[0:close])
+  △ ¬field.ok||field.value==""{→ httpNoPart()}
+  △ field.name=="content-disposition"&&disposition==""{disposition←field.value}
+  ▽ △ field.name=="content-type"&&media==""{media←field.value}
+  ▽{→ httpNoPart()}
+  ი←ი+close+2
+ }
+ params←textMediaParse(disposition)
+ △ ¬params.ok||params.name!="form-data"||λ(params.params)>2{→ httpNoPart()}
+ name←""
+ filename←""
+ file←□
+ ტ p ε params.params{
+  △ p.name=="name"{name←p.value}
+  ▽ △ p.name=="filename"{filename←p.value;file←■}
+  ▽{→ httpNoPart()}
+ }
+ value←HTTPPartData(■,name,file,filename,media,raw[end+4:λ(raw)])
+ httpPartValid(value)?value:httpNoPart()
+}
+
+// A longer line sharing the delimiter prefix belongs to the part body.
+○ httpNextBoundary(body ß,start,boundary ß)
+ † 0<=start&&start<=λ(body)&&httpBoundary(boundary)&&λ(body)<=1048576
+ § ●== -1||start<=●&&●<=λ(body)&&●+λ(boundary)+6<=λ(body)
+{
+ marker←"\r\n--"+boundary
+ pos←start
+ ტ pos<λ(body) ¶ start<=pos&&pos<=λ(body) ▼ λ(body)-pos{
+  next←φ(body[pos:λ(body)],marker)
+  △ next<0{→ -1}
+  at←pos+next
+  after←at+λ(marker)
+  △ after+2>λ(body){→ -1}
+  suffix←body[after:after+2]
+  △ suffix=="\r\n"||suffix=="--"&&(after+2==λ(body)||after+4==λ(body)&&body[after+2:λ(body)]=="\r\n"){→ at}
+  pos←at+1
+ }
+ -1
+}
+
+○ httpMultipartRead(contentType ß,body ß)HTTPMultipart
+ § ●.ok?●.error==""&&1<=λ(●.parts)&&λ(●.parts)<=128&&λ(body)<=1048576:
+  ●.error!=""&&λ(●.parts)==0
+ § ¬●.ok||∀(ი,0,λ(●.parts),httpPartMeta(●.parts[ი]))
+{
+ △ λ(contentType)>512||λ(body)>1048576{→ httpNoMultipart("multipart limit")}
+ media←textMediaParse(contentType)
+ △ ¬media.ok||media.name!="multipart/form-data"||λ(media.params)!=1||media.params[0].name!="boundary"{
+  → httpNoMultipart("expected a multipart form with one boundary")
+ }
+ boundary←media.params[0].value
+ △ ¬httpBoundary(boundary){→ httpNoMultipart("invalid multipart boundary")}
+ start←4+λ(boundary)
+ n←λ(body)
+ △ n<start||¬ა(body,"--"+boundary+"\r\n"){→ httpNoMultipart("missing initial boundary")}
+ parts←║(HTTPPartData)
+ ტ start<n
+  ¶ 0<=start&&start<=n&&λ(parts)<=128
+  ¶ ∀(ი,0,λ(parts),httpPartMeta(parts[ი]))
+  ▼ n-start{
+  stop←httpNextBoundary(body,start,boundary)
+  △ stop<0||λ(parts)==128{→ httpNoMultipart("missing boundary or too many parts")}
+  part←httpParsePart(body[start:stop])
+  △ ¬part.ok{→ httpNoMultipart("invalid form part")}
+  parts←Ψ(parts,part)
+  after←stop+λ(boundary)+4
+  △ body[after:after+2]=="--"{→ HTTPMultipart(■,"",parts)}
+  start←after+2
+ }
+ httpNoMultipart("unterminated multipart data")
+}
+
+○ httpMultipartForm(r HTTPIncoming)HTTPMultipart
+ § ¬●.ok||httpIncomingComplete(r)&&1<=λ(●.parts)&&λ(●.parts)<=128
+{
+ △ ¬httpIncomingComplete(r)||¬httpBodyMethod(r.method){→ httpNoMultipart("not a complete form request")}
+ httpMultipartRead(httpIncomingField(r,"content-type"),r.body)
+}
+
+○ httpMultipartValues(form HTTPMultipart)HTTPValues
+ § httpValuesOK(●)&&(¬●.ok||λ(●.pairs)<=λ(form.parts))
+{
+ △ ¬form.ok||λ(form.parts)>128{→ httpValuesBad("invalid multipart form")}
+ pairs←║(URLPair)
+ ტ j,p ε form.parts ¶ λ(pairs)<=j{
+  △ ¬httpPartValid(p){→ httpValuesBad("invalid multipart field")}
+  △ ¬p.file{pairs←Ψ(pairs,URLPair(p.name,p.data))}
+ }
+ HTTPValues(■,"",pairs)
+}
+
+○ httpFormQuote(text ß)ß
+ † λ(text)<=256
+ § 2+λ(text)<=λ(●)&&λ(●)<=514
+{
+ out←"\""
+ ტ j,c ε text ¶ j+1<=λ(out)&&λ(out)<=2×j+1{
+  △ c==34||c==92{out←out+"\\"}
+  out←out+ბ(c)
+ }
+ out+"\""
+}
+
+○ httpMultipartEncode(boundary ß,parts []HTTPPartData)HTTPMultipartBody
+ § ¬●.ok||httpBoundary(boundary)&&1<=λ(parts)&&λ(parts)<=128&&λ(●.body)<=1048576
+ § ¬●.ok||●.contentType=="multipart/form-data; boundary="+boundary
+ § ●.ok||●.error!=""&&●.body==""
+{
+ △ ¬httpBoundary(boundary)||λ(parts)==0||λ(parts)>128{→ httpNoMultipartBody("invalid multipart definition")}
+ lines←║(ß)
+ close←"--"+boundary+"--\r\n"
+ size←λ(close)
+ ტ j,p ε parts ¶ λ(lines)==j&&0<=size&&size<=1048576{
+  △ ¬httpPartValid(p)||φ(p.data,"\r\n--"+boundary)>=0||ა(p.data,"--"+boundary){
+   → httpNoMultipartBody("invalid member or boundary collision")
+  }
+  header←"Content-Disposition: form-data; name="+httpFormQuote(p.name)
+  △ p.file{header←header+"; filename="+httpFormQuote(p.filename)}
+  △ p.media!=""{header←header+"\r\nContent-Type: "+p.media}
+  block←"--"+boundary+"\r\n"+header+"\r\n\r\n"+p.data+"\r\n"
+  size←size+λ(block)
+  △ size>1048576{→ httpNoMultipartBody("multipart size limit")}
+  lines←Ψ(lines,block)
+ }
+ body←ჯ(Ψ(lines,close),"")
+ △ λ(body)!=size{→ httpNoMultipartBody("multipart assembly failed")}
+ kind←"multipart/form-data; boundary="+boundary
+ parsed←httpMultipartRead(kind,body)
+ △ ¬parsed.ok||λ(parsed.parts)!=λ(parts){→ httpNoMultipartBody("multipart validation failed")}
+ ტ ი,before ε parts{
+  after←parsed.parts[ი]
+  △ before.name!=after.name||before.file!=after.file||before.filename!=after.filename||before.media!=after.media||before.data!=after.data{
+   → httpNoMultipartBody("multipart round trip mismatch")
+  }
+ }
+ HTTPMultipartBody(■,"",kind,body)
+}
+
+Ж httpMultipartCases{
+ binary←"abc\x00\xff\r\n--splitter-other"
+ first←httpTextPart("item","x")
+ file←httpFilePart("upload","doc.bin","application/octet-stream",binary)
+ parts←Ψ(Ψ(Ψ(║(HTTPPartData),first),file),httpTextPart("item",""))
+ encoded←httpMultipartEncode("unique-42",parts)
+ ✔ encoded.ok
+ form←httpMultipartRead(encoded.contentType,encoded.body)
+ ✔ form.ok&&λ(form.parts)==3&&form.parts[1].file&&form.parts[1].data==binary
+ fields←httpMultipartValues(form)
+ ✔ λ(httpValuesAll(fields,"item"))==2&&httpValuesGet(fields,"item","")=="x"
+ ✔ ¬httpMultipartEncode("splitter",parts).ok
+ ✔ ¬httpMultipartEncode("x",Ψ(║(HTTPPartData),httpFilePart("x","../unsafe","text/plain","a"))).ok
+ ✔ ¬httpMultipartRead("multipart/form-data; boundary=x","--x\r\nContent-Disposition: form-data\r\n\r\nx\r\n--x--\r\n").ok
+}

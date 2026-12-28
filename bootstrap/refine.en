@@ -1,0 +1,195 @@
+Ђ "refinedecl.en"
+
+RefineUse{error ß,▬ []BootToken,clauses []BootToken,next}
+
+refineBadUse(at,message ß)RefineUse
+ §λ●.error>0
+{
+ RefineUse(frontLexError(at,message).error,║(BootToken),║(BootToken),0)
+}
+
+// Expand one complete signature type. The core expression parser determines
+// boundaries, so neither commas within calls nor nested indexes split a type.
+refineType(t []BootToken,start,defs []RefineDef,subject BootToken)RefineUse
+ † 0<=start&&start<=λt&&λt<=1048576
+ §λ●.error>0||start<=●.next&&●.next<=λt&&λ●.▬<=1048576&&λ●.clauses<=1048576
+{
+ ty←frontReadType(t,start,║(Node),■)
+ △¬ty.ok{→ refineBadUse(frontAt(t,start),"expected a parameter or result type")}
+ ი←ty.next
+ implicit←frontWord(t,start)=="where"&&frontKind(t,start+1)=="("
+ △ implicit{ი←start}
+ ▬←t[start:ი]
+ clauses←║(BootToken)
+ △ი==start&&¬implicit{→ RefineUse("",▬,clauses,ი)}
+ △ start>=λt{→ refineBadUse(frontAt(t,start),"missing refinement predicate")}
+ at←t[start].at
+ clause←subject.text=="result"?"post":"pre"
+ k←implicit?-1:refineLookup(defs,frontWord(t,ი-1))
+ △ k>=0{
+  △ი<=start||λdefs[k].▬==0||λdefs[k].▬+ი-start-1>1048576{→ refineBadUse(at,"invalid refinement base")}
+  prefix←t[start:ი-1]
+  depth←refineRank(prefix)
+  △ depth>8{→ refineBadUse(at,"refinement nesting limit (8 axes)")}
+  ▬←refineCat(prefix,defs[k].▬)
+  clauses←Ψclauses refineWord(clause,at)
+  clauses←refineCat(clauses,refinePredicate(defs[k].name,subject,depth,at))
+  clauses←Ψclauses refineMark(";",at)
+ }
+ axis←0
+ ტ ი<λt&&t[ი].kind=="["
+  ¶ start<=ი&&ი<=λt&&0<=axis&&axis<=8&&λclauses<=1048576
+  ▼λt-ი{
+  pos←t[ი].at
+  △ axis>=8||frontKind(▬,axis×2)!="["||frontKind(▬,axis×2+1)!="]"{
+   → refineBadUse(pos,"length index requires a matching vector axis (limit 8)")
+  }
+  size←frontExpr(t,ი+1,║(Node),0,128)
+  △¬size.ok||size.next>=λt||t[size.next].kind!="]"{→ refineBadUse(pos,"expected [length expression]")}
+  check←refineLength(clause,subject,axis,t[ი+1:size.next],pos)
+  △λclauses+λcheck>1048576{→ refineBadUse(pos,"refined shape too large")}
+  clauses←refineCat(clauses,check)
+  axis←axis+1
+  ი←size.next+1
+ }
+ △ი+1<λt&&frontWord(t,ი)=="where"&&t[ი+1].kind=="("{
+  pred←frontExpr(t,ი+2,║(Node),0,128)
+  △¬pred.ok||pred.next>=λt||t[pred.next].kind!=")"{→ refineBadUse(t[ი].at,"expected where(predicate)")}
+  clauses←Ψclauses refineWord(clause,t[ი].at)
+  clauses←refineCat(clauses,t[ი+1:pred.next+1])
+  clauses←Ψclauses refineMark(";",t[ი].at)
+  ი←pred.next+1
+  △λclauses>1048576{→ refineBadUse(at,"refined signature too large")}
+ }
+ RefineUse("",▬,clauses,ი)
+}
+
+// Collect clauses left to right, before the original explicit contracts.
+// The verifier checks all preconditions before using any postcondition.
+refineSignature(t []BootToken,start,defs []RefineDef,allowed β)FrontPhrase
+ † 0<=start&&start<λt&&λt<=1048576
+ § frontAdvanced(●,start,λt)&&(λ●.error>0||λ●.tokens<=1048576)
+{
+ n←λt
+ at←t[start].at
+ ი←start+1
+ out←Ψ║(BootToken)t[start]
+ clauses←║(BootToken)
+ ტ ი<n&&t[ი].kind!=")"
+  ¶ start<ი&&ი<=n&&λout<=1048576&&λclauses<=1048576
+  ▼ n-ი{
+  field←t[ი]
+  out←Ψout field
+  ი←ი+1
+  △ field.kind!=";"{
+   △ field.kind!="name"||frontKeyword(field.text){→ frontPhraseFail(field.at,"expected a parameter name")}
+   ty←refineType(t,ი,defs,field)
+   △λty.error>0{→ FrontPhrase(ty.error,║(BootToken),0)}
+   out←refineCat(out,ty.▬)
+   clauses←refineCat(clauses,ty.clauses)
+   ი←ty.next
+   △ი<n&&t[ი].kind!=")"{
+    △ t[ი].kind!=","&&t[ი].kind!=";"{→ frontPhraseFail(t[ი].at,"expected a parameter separator")}
+    out←Ψout t[ი]
+    ი←ი+1
+   }
+  }
+  △λout>1048576||λclauses>1048576{→ frontPhraseFail(at,"refined signature too large")}
+ }
+ △ი>=n{→ frontPhraseFail(at,"unterminated parameter list")}
+ out←Ψout t[ი]
+ output←refineType(t,ი+1,defs,refineWord("result",frontAt(t,ი+1)))
+ △λoutput.error>0{→ FrontPhrase(output.error,║(BootToken),0)}
+ out←refineCat(out,output.▬)
+ clauses←refineCat(clauses,output.clauses)
+ △¬allowed&&λclauses>0{→ frontPhraseFail(at,"refinements require an ordinary or pure function")}
+ △λout+λclauses>1048576{→ frontPhraseFail(at,"refined signature too large")}
+ FrontPhrase("",refineCat(out,clauses),output.next)
+}
+
+refinePossible(t []BootToken)β
+ §λt!=0||¬●
+{
+ ტ ი,x ε t{
+  △ x.kind=="name"&&x.text=="refine"&&frontIdentifier(t,ი+1)&&frontKind(t,ი+2)=="("{→■}
+  △ x.kind=="name"&&x.text=="where"&&ი>0&&(t[ი-1].kind==")"||t[ი-1].kind=="name"&&¬frontKeyword(t[ი-1].text))&&frontKind(t,ი+1)=="("{→■}
+  △ x.kind=="["&&ი>=2&&t[ი-1].kind=="name"&&t[ი-2].kind=="]"{→■}
+ }
+ □
+}
+
+refineExpand(t []BootToken)BootLex
+ §●.ok?●.error=="":λ●.error>0
+{
+ △¬refinePossible(t){→ BootLex(■,"",t)}
+ △λt>1048576{→ frontLexError(0,"refinement input too large")}
+ table←refineCollect(t)
+ △λtable.error>0{→ BootLex(□,table.error,║(BootToken))}
+ defs←table.defs
+ ტ tok ε t{
+  △ tok.kind=="name"&&(აtok.text"__refineIndex_"||λdefs>0&&აtok.text"__refineDomain_"){
+   → frontLexError(tok.at,"reserved refinement implementation name")
+  }
+ }
+ out←║(BootToken)
+ ი←0
+ n←λt
+ ტ ი<n ¶ 0<=ი&&ი<=n&&λout<=1048576 ▼ n-ი{
+  at←t[ი].at
+  △ refineDeclaration(t,ი){
+   k←refineLookup(defs,frontWord(t,ი+1))
+   △ k<0||defs[k].next<=ი||defs[k].next>n||λdefs[k].code>n+4608{→ frontLexError(at,"invalid refinement declaration")}
+   out←refineCat(out,defs[k].code)
+   ი←defs[k].next
+  }▽{
+   end←refineNext(t,ი)
+   j←ი
+   head←frontWord(t,j)
+   △ head=="pure"||head=="spec"{j←j+1}
+   generator←frontWord(t,j)=="gen"
+   △ generator{j←j+1}
+   △ j+1<end&&frontIdentifier(t,j)&&¬frontKeyword(t[j].text)&&t[j+1].kind=="("{
+    sig←refineSignature(t,j+1,defs,¬generator&&head!="spec")
+    △λsig.error>0{→ BootLex(□,sig.error,║(BootToken))}
+    △ sig.next>end{→ frontLexError(at,"malformed function signature")}
+    out←refineCat(out,t[ი:j+1])
+    out←refineCat(out,sig.tokens)
+    out←refineCat(out,t[sig.next:end])
+   }▽{out←refineCat(out,t[ი:end])}
+   ი←end
+  }
+  △λout>1048576{→ frontLexError(at,"refinement output too large")}
+ }
+ BootLex(■,"",out)
+}
+
+Ж refineContractOrder{
+ src←"○ grow(nივ(n>=0),xs []ი[n],v)[]ი[n+1]ვ(●[n]==v)† n<10{Ψxs v}"
+ expanded←refineExpand(bootLex(src).tokens)
+ expected←bootLex("○ grow(nი,xs []ი,v)[]ი† (n>=0);†λxs==(n);§λ●==(n+1);§ (●[n]==v);† n<10{Ψxs v}")
+ ✔ expanded.ok&&expected.ok&&λexpanded.tokens==λexpected.tokens
+ ტ k,token ε expected.tokens{
+  ✔ expanded.tokens[k].kind==token.kind&&expanded.tokens[k].text==token.text
+ }
+}
+
+Ж refineContextualNames{
+ src←bootLex("√(x)§●==x{x}ვ(√)§●==√{√}§●==0;★\"refine X(x i)=false; }\";ვ(0)")
+ expanded←refineExpand(src.tokens)
+ ✔ src.ok&&expanded.ok&&λexpanded.tokens==λsrc.tokens
+ ტ k,token ε src.tokens{
+  ✔ expanded.tokens[k].kind==token.kind&&expanded.tokens[k].text==token.text&&expanded.tokens[k].at==token.at
+ }
+}
+
+Ж refineTypeSites{
+ ✔ refineExpand(bootLex("f(x Pos)Pos{x}√ Pos(yი)←y>0").tokens).ok
+ ✔¬refineExpand(bootLex("√ Bad(xი)←x>0;√ Bad(xი)←x<0").tokens).ok
+ ✔¬refineExpand(bootLex("√ P(xი)←x>0;☆ f(x P){x}").tokens).ok
+ ✔¬refineExpand(bootLex("√ P(xი)←x>0;Ξ f(x)P{↓ x}").tokens).ok
+ ✔ refineExpand(bootLex("√ P(xი)←x>0;f(xs []P)§●==0{0}").tokens).ok
+ ✔ refineExpand(bootLex("√ P(xი)←x>0;√ Row(xs []P)←λxs>0;f(rows []Row)§●==0{0}").tokens).ok
+ ✔¬refineExpand(bootLex("f(xs []ი[2][3])§●==0{0}").tokens).ok
+ ✔¬refineExpand(bootLex("f(xივ(x>0;†■))§●==x{x}").tokens).ok
+ ✔¬refineExpand(bootLex("f(n,xs []ი[n)§●==n{n}").tokens).ok
+}

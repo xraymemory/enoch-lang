@@ -1,0 +1,56 @@
+Ђ "certarenareserve.en"
+
+// Kernel replies are independent arbitrary words. Only the operand and
+// result registers established here are live. The kernel contract for
+// partial I/O is stated separately in the progress proofs.
+☆ iyNumber(arch ß,mac,amd,arm){arch=="darwin-arm64"?mac:arch=="linux-amd64"?amd:arm}
+☆ iyOne(x ß)[]ß{Ψ║(ß)x}
+☆ iyTwo(x ß,y ß)[]ß{ΨiyOne(x)y}
+☆ iyThree(x ß,y ß,z ß)[]ß{ΨiyTwo(x,y)z}
+☆ iySeek(arch ß){iyNumber(arch,199,8,62)}
+☆ iyNegative(v ß)ß{vcTwo("bvslt",v,hrZero())}
+☆ iyInterrupted(v ß)ß{vcEqual(v,certBV(-4))}
+
+// A successful partial write advances the buffer by precisely the
+// kernel's count, preserving its exclusive end. Only EINTR retries an
+// unchanged cursor. A zero-length call never enters the kernel.
+iyWriter(arch ß,ops []Instruction,k)HRBlock
+ § hrGood(●)
+ §●.error!=""||●.pc==k+33
+{
+ △¬certTarget(arch)||k<0||k>λops-33{→ hrFault(hrStart(k),"missing write implementation")}
+ β←ops[k+30].imm
+ △¬hrClosed(ops,k,k+33,58,β,4){→ hrFault(hrStart(k),"invalid write edge")}
+ a←hrLive(hrStart(k),"io_writer","io_output","io_size","","","","","")
+ a←hrFixed(ops,a,0,58)
+ a←hrFixed(ops,a,1,32)
+ a←hrStore(ops,a,"heap_sp",0,"io_writer")
+ a←hrStore(ops,a,"heap_sp",8,"io_output")
+ a←hrStore(ops,a,"heap_sp",16,"io_size")
+ a←hrFixed(ops,a,0,β+1)
+ a←hrLive(a,"","","","","","","","")
+ a←hrLoad(ops,a,"heap_sp",0,"io_writer")
+ a←hrLoad(ops,a,"heap_sp",8,"io_cursor")
+ a←hrLoad(ops,a,"heap_sp",16,"io_left")
+ a←hrBranch(ops,a,β+3,certZero("io_left"))
+ args←iyThree("io_writer","io_cursor","io_left")
+ a←hrSys(ops,a,iyNumber(arch,4,1,64),args,"io_wrote")
+ a←hrBranch(ops,hrMath(ops,a,2),β+1,iyInterrupted("io_wrote"))
+ a←hrBranch(ops,hrMath(ops,a,2),β+2,vcTwo("bvsle","io_wrote",hrZero()))
+ a←hrLoad(ops,a,"heap_sp",8,"io_cursor")
+ a←hrStore(ops,hrMath(ops,a,1),"heap_sp",8,hrEnd("io_cursor","io_wrote"))
+ a←hrLoad(ops,a,"heap_sp",16,"io_left")
+ a←hrStore(ops,hrMath(ops,a,1),"heap_sp",16,vcTwo("bvsub","io_left","io_wrote"))
+ a←hrFixed(ops,a,34,β+1)
+ a←hrFixed(ops,a,0,β+2)
+ a←hrLive(a,"","","","","","","","")
+ a←hrFixed(ops,hrReg(hrMath(ops,a,1),0,certBV(-1)),34,β)
+ a←hrFixed(ops,a,0,β+3)
+ a←hrLive(a,"","","","","","","","")
+ a←hrFixed(ops,hrReg(hrMath(ops,a,1),0,hrZero()),34,β)
+ a←hrFixed(ops,a,0,β)
+ a←hrFixed(ops,a,2,32)
+ a←hrFixed(ops,a,3,0)
+ △ a.error==""&&a.pc!=k+33{→ hrFault(a,"incomplete write implementation")}
+ a
+}

@@ -1,0 +1,163 @@
+Ђ "std/platform/aes"
+Ђ "std/platform/hmac"
+Ђ "std/platform/random"
+
+// NIST SP 800-38D. Fixed 96-bit nonces and 128-bit authentication tags.
+// The envelope is nonce || ciphertext || tag. Authentication covers the
+// caller's associated data and the entire ciphertext, including lengths.
+GCMBlock{high,low}
+☆ gcmEmpty()GCMBlock{GCMBlock(0,0)}
+☆ gcmZero()ß{ლ(0,8)+ლ(0,8)}
+☆ gcmLowBit(x){x&1}
+☆ gcmHalf(x){(x>>1)&9223372036854775807}
+☆ gcmSelect(x,n){-((x>>n)&1)}
+
+○ gcmMultiply(x GCMBlock,h GCMBlock)GCMBlock
+ § x.high!=0||x.low!=0||●.high==0&&●.low==0
+ § h.high!=0||h.low!=0||●.high==0&&●.low==0
+{
+ a←0
+ β←0
+ hi←h.high
+ lo←h.low
+ ი←0
+ ტ ი<128
+  ¶ 0<=ი&&ი<=128
+  ¶ x.high!=0||x.low!=0||a==0&&β==0
+  ¶ h.high!=0||h.low!=0||a==0&&β==0&&hi==0&&lo==0
+  ▼ 128-ი{
+  mask←ი<64?gcmSelect(x.high,63-ი):gcmSelect(x.low,127-ი)
+  a←a^(hi&mask)
+  β←β^(lo&mask)
+  next←gcmHalf(hi)^((225<<56)&(-gcmLowBit(lo)))
+  lo←gcmHalf(lo)|(hi<<63)
+  hi←next
+  ი←ი+1
+ }
+ GCMBlock(a,β)
+}
+
+☆ gcmBig(raw ß,ი){(digestSwap32(ყ(raw,ი,4))<<32)|digestSwap32(ყ(raw,ი+4,4))}
+○ gcmPadded(raw ß)ß
+ † λ(raw)<=16
+ § λ(●)==16&& (λ(raw)!=16||●==raw)
+{
+ △ λ(raw)==16{→ raw}
+ raw+gcmZero()[λ(raw):16]
+}
+○ gcmRead(raw ß)GCMBlock
+ † λ(raw)==16
+ § ●.high==gcmBig(raw,0)&&●.low==gcmBig(raw,8)
+{GCMBlock(gcmBig(raw,0),gcmBig(raw,8))}
+
+○ gcmXor(a ß,β ß)ß
+ † λ(a)==16&&λ(β)==16
+ § λ(●)==16
+ § ●==ლ(ყ(a,0,8)^ყ(β,0,8),8)+ლ(ყ(a,8,8)^ყ(β,8,8),8)
+{ლ(ყ(a,0,8)^ყ(β,0,8),8)+ლ(ყ(a,8,8)^ყ(β,8,8),8)}
+
+○ gcmUpdate(h GCMBlock,initial GCMBlock,raw ß)GCMBlock
+ § λ(raw)>0||●.high==initial.high&&●.low==initial.low
+{
+ high←initial.high
+ low←initial.low
+ ი←0
+ ტ ი<λ(raw)
+  ¶ 0<=ი&&ი<=λ(raw)
+  ¶ ი!=0||high==initial.high&&low==initial.low
+  ▼ λ(raw)-ი{
+  end←λ(raw)-ი>16?ი+16:λ(raw)
+  part←gcmPadded(raw[ი:end])
+  value←GCMBlock(high^gcmBig(part,0),low^gcmBig(part,8))
+  out←gcmMultiply(value,h)
+  high←out.high
+  low←out.low
+  ი←end
+ }
+ GCMBlock(high,low)
+}
+
+○ gcmTag(keys []ი,nonce ß,cipher ß,associated ß)ß
+ † aesSchedule(keys)&&λ(nonce)==12
+ § λ(●)==16
+{
+ h←gcmRead(aesBlock(keys,gcmZero()))
+ a←gcmUpdate(h,gcmEmpty(),associated)
+ c←gcmUpdate(h,a,cipher)
+ finalBlock←GCMBlock(c.high^(λ(associated)×8),c.low^(λ(cipher)×8))
+ t←gcmMultiply(finalBlock,h)
+ mask←aesBlock(keys,nonce+digestFour(1))
+ gcmXor(mask,digestEight(t.high)+digestEight(t.low))
+}
+
+// Split at block boundaries so the number of live concatenation buffers
+// grows logarithmically. Counter zero and one are reserved for the tag.
+○ gcmCounter(keys []ი,nonce ß,start,input ß)ß
+ † aesSchedule(keys)&&λ(nonce)==12&&λ(input)<=33554432
+ † 2<=start&&start<=4294967296&&start+(λ(input)+15)/16<=4294967296
+ § λ(●)==λ(input)
+ ▼ λ(input)
+{
+ n←λ(input)
+ △ n==0{→ ""}
+ △ n<=16{
+  stream←aesBlock(keys,nonce+digestFour(start))
+  → gcmXor(gcmPadded(input),stream)[0:n]
+ }
+ blocks←(n+15)/16
+ left←blocks/2
+ at←left×16
+ ✔ 0<at&&at<n
+ a←gcmCounter(keys,nonce,start,input[0:at])
+ β←gcmCounter(keys,nonce,start+left,input[at:n])
+ a+β
+}
+
+// For protocols that already allocate unique per-key nonces. Reusing a
+// nonce with the same key is unsafe. The convenience seal API supplies it.
+○ sealWithNonce(key ß,nonce ß,plaintext ß,context ß)Θ
+ § validOutcome(●)
+ § ●.ok==(aesKeySize(λ(key))&&λ(nonce)==12&&λ(plaintext)<=33554404&&λ(context)<=33554432)
+ § ¬●.ok||λ(●.data)==λ(plaintext)+28
+{
+ △ ¬aesKeySize(λ(key))||λ(nonce)!=12||λ(plaintext)>33554404||λ(context)>33554432{
+  → failure("invalid AES-GCM input")
+ }
+ keys←aesKeys(key)
+ cipher←gcmCounter(keys,nonce,2,plaintext)
+ success(nonce+cipher+gcmTag(keys,nonce,cipher,context))
+}
+
+seal(key ß,plaintext ß,context ß)Θ
+ § validOutcome(●)
+ § ¬●.ok||aesKeySize(λ(key))&&λ(plaintext)<=33554404&&λ(context)<=33554432&&λ(●.data)==λ(plaintext)+28
+{
+ △ ¬aesKeySize(λ(key))||λ(plaintext)>33554404||λ(context)>33554432{→ failure("invalid AES-GCM input")}
+ nonce←randomBytes(12)
+ △ ¬nonce.ok{→ failure("AES-GCM nonce unavailable")}
+ sealWithNonce(key,nonce.data,plaintext,context)
+}
+
+○ unseal(key ß,ciphertext ß,context ß)Θ
+ § validOutcome(●)
+ § ¬●.ok||aesKeySize(λ(key))&&λ(ciphertext)<=33554432&&λ(ciphertext)>=28&&λ(context)<=33554432&&
+  λ(●.data)==λ(ciphertext)-28
+{
+ n←λ(ciphertext)
+ △ ¬aesKeySize(λ(key))||n<28||n>33554432||λ(context)>33554432{→ failure("invalid AES-GCM envelope")}
+ keys←aesKeys(key)
+ nonce←ciphertext[0:12]
+ cipher←ciphertext[12:n-16]
+ supplied←ciphertext[n-16:n]
+ expected←gcmTag(keys,nonce,cipher,context)
+ △ ¬secureEqual(expected,supplied){→ failure("authentication failed")}
+ success(gcmCounter(keys,nonce,2,cipher))
+}
+
+Ж gcmLengths{
+ ✔ ¬sealWithNonce("bad","bad","","").ok&&¬unseal("bad","","").ok
+ ✔ ¬unseal(gcmZero(),gcmZero(),"").ok
+ ✔ λ(gcmPadded("partial"))==16
+ ✔ gcmRead(gcmZero()).low==0
+ ✔ gcmXor(gcmZero(),gcmZero())==gcmZero()
+}

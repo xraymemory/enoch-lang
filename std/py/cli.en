@@ -1,0 +1,185 @@
+// Ordered C/Python-style option parsing over an explicit argument vector.
+// Mode 0 consumes no value, mode 1 requires one, mode 2 takes an attached one.
+CliOption{key ß,value ß,supplied β,index}
+CliParse{ok β,index,error ß,options []CliOption,args []ß}
+CliRule{name ß,mode}
+☆ cliFailure(index,error ß)CliParse{CliParse(□,index,error,║(CliOption),║(ß))}
+☆ cliSuccess(n,options []CliOption,args []ß)CliParse{CliParse(■,n,"",options,args)}
+☆ cliPositioned(options []CliOption,n)β{
+ ∀(j,0,λ(options),0<=options[j].index&&options[j].index<n)
+}
+☆ cliValid(parsed CliParse,n)β{
+ 0<=parsed.index&&parsed.index<=n&&λ(parsed.args)<=n&&cliPositioned(parsed.options,n)&&
+ (parsed.ok?parsed.index==n&&parsed.error=="":λ(parsed.error)>0&&λ(parsed.options)==0&&λ(parsed.args)==0)
+}
+
+cliShortMode(specs ß,c)
+ † 0<=c&&c<=255
+ § -1<=●&&●<=2
+ § c!=58||●== -1
+{
+ △ c==58{→ -1}
+ ი←φ(specs,ბ(c))
+ △ ი<0{→ -1}
+ △ ი+1>=λ(specs)||specs[ი+1]!=58{→ 0}
+ ი+2<λ(specs)&&specs[ი+2]==58?2:1
+}
+
+cliRule(raw ß)CliRule
+ § 0<=●.mode&&●.mode<=2
+ § λ(●.name)+●.mode==λ(raw)
+{
+ △ ჰ(raw,"=?"){→ CliRule(raw[0:λ(raw)-2],2)}
+ △ ჰ(raw,"="){→ CliRule(raw[0:λ(raw)-1],1)}
+ CliRule(raw,0)
+}
+
+// Prefer exact spelling over an otherwise ambiguous abbreviation.
+cliLongRule(specs []ß,key ß,abbreviate β)CliRule
+ § -2<=●.mode&&●.mode<=2
+ § ●.mode<0||λ(●.name)>=λ(key)
+ § abbreviate||●.mode<0||●.name==key
+{
+ found←CliRule("",-1)
+ ტ raw ε specs
+  ¶ -2<=found.mode&&found.mode<=2
+  ¶ found.mode<0||abbreviate&&λ(found.name)>=λ(key){
+  rule←cliRule(raw)
+  △ rule.name==key{→ rule}
+  △ abbreviate&&ა(rule.name,key){
+   found←found.mode== -1?rule:CliRule("",-2)
+  }
+ }
+ found
+}
+
+cliGetopt(ჟ []ß,shorts ß,longs []ß,intermixed β)CliParse
+ § cliValid(●,λ(ჟ))
+ § λ(ჟ)!=0||●.ok&&λ(●.options)==0
+{
+ n←λ(ჟ)
+ options←║(CliOption)
+ args←║(ß)
+ △ n==0{→ cliSuccess(0,options,args)}
+ scan←intermixed&&¬ა(shorts,"+")
+ finished←□
+ ი←0
+ ტ ი<n
+  ¶ λ(args)<=ი&&ი<=n
+  ¶ cliPositioned(options,ი)
+  ▼ n-ი{
+  index←ი
+  token←ჟ[ი]
+  ი←ი+1
+  width←λ(token)
+  △ finished||width<2||token[0]!=45{
+   args←Ψ(args,token)
+   △ ¬scan{finished←■}
+  }▽ △ token=="--"{
+   finished←■
+  }▽ △ token[1]==45{
+   raw←token[2:width]
+   eq←φ(raw,"=")
+   key←eq<0?raw:raw[0:eq]
+   △ λ(key)==0{→ cliFailure(index,"missing long option name")}
+   rule←cliLongRule(longs,key,■)
+   △ rule.mode== -2{→ cliFailure(index,"ambiguous long option")}
+   △ rule.mode<0{→ cliFailure(index,"unknown long option")}
+   △ eq>=0&&rule.mode==0{→ cliFailure(index,"unexpected option value")}
+   value←eq<0?"":raw[eq+1:λ(raw)]
+   supplied←eq>=0
+   △ rule.mode==1&&eq<0{
+    △ ი==n{→ cliFailure(index,"missing option value")}
+    value←ჟ[ი]
+    supplied←■
+    ი←ი+1
+   }
+   △ λ(options)==2147483647||λ(rule.name)>2147483645{→ cliFailure(index,"option limit")}
+   options←Ψ(options,CliOption("--"+rule.name,value,supplied,index))
+  }▽{
+   j←1
+   ტ j<width
+    ¶ 1<=j&&j<=width&&index<ი&&ი<=n
+    ¶ cliPositioned(options,ი)
+    ▼ width-j{
+    c←token[j]
+    mode←cliShortMode(shorts,c)
+    △ mode<0{→ cliFailure(index,"unknown short option")}
+    j←j+1
+    value←""
+    supplied←□
+    △ mode>0{
+     △ j<width{
+      value←token[j:width]
+      supplied←■
+      j←width
+     }▽ △ mode==1{
+      △ ი==n{→ cliFailure(index,"missing option value")}
+      value←ჟ[ი]
+      supplied←■
+      ი←ი+1
+     }
+    }
+    △ λ(options)==2147483647{→ cliFailure(index,"option limit")}
+    options←Ψ(options,CliOption("-"+ბ(c),value,supplied,index))
+   }
+  }
+ }
+ cliSuccess(n,options,args)
+}
+
+cliLast(options []CliOption,key ß)
+ § -1<=●&&●<λ(options)
+ § ●<0||options[●].key==key
+ § ∀(j,●+1,λ(options),options[j].key!=key)
+{
+ ი←λ(options)
+ ტ ი>0 ¶ 0<=ი&&ი<=λ(options) ¶ ∀(j,ი,λ(options),options[j].key!=key) ▼ ი{
+  ი←ი-1
+  △ options[ი].key==key{→ ი}
+ }
+ -1
+}
+cliValue(options []CliOption,key ß,fallback ß)ß
+ § ●==fallback||Э(j,0,λ(options),options[j].key==key&&options[j].value==●)
+ § λ(options)!=0||●==fallback
+{
+ k←cliLast(options,key)
+ k<0?fallback:options[k].value
+}
+cliValues(options []CliOption,key ß)[]ß
+ § λ(●)<=λ(options)
+ § λ(options)!=0||λ(●)==0
+{
+ values←║(ß)
+ ტ ი,opt ε options ¶ λ(values)<=ი{
+  △ opt.key==key{values←Ψ(values,opt.value)}
+ }
+ values
+}
+cliCount(options []CliOption,key ß)
+ § 0<=●&&●<=λ(options)
+ § λ(options)!=0||●==0
+{
+ hits←0
+ ტ ი,opt ε options ¶ 0<=hits&&hits<=ი{
+  △ opt.key==key{hits←hits+1}
+ }
+ hits
+}
+
+Ж cliGetoptCases{
+ longs←Ψ(Ψ(Ψ(║(ß),"output="),"optional=?"),"quiet")
+ ჟ←Ψ(Ψ(Ψ(Ψ(Ψ(║(ß),"-vvn12"),"in"),"--out=hi"),"--"),"-v")
+ posix←cliGetopt(ჟ,"vn:",longs,□)
+ gnu←cliGetopt(ჟ,"vn:",longs,■)
+ ✔ posix.ok&&λ(posix.options)==3&&λ(posix.args)==4
+ ✔ gnu.ok&&λ(gnu.options)==4&&λ(gnu.args)==2
+ ✔ cliCount(gnu.options,"-v")==2
+ ✔ cliValue(gnu.options,"-n","")=="12"&&cliValue(gnu.options,"--output","")=="hi"
+ ✔ cliGetopt(Ψ(║(ß),"--o"),"",longs,■).error=="ambiguous long option"
+ ✔ ¬cliGetopt(Ψ(║(ß),"--output"),"",longs,■).ok
+ ✔ ¬cliGetopt(Ψ(║(ß),"--quiet=1"),"",longs,■).ok
+ opt←cliGetopt(Ψ(Ψ(║(ß),"--optional"),"text"),"",longs,■)
+ ✔ opt.ok&&¬opt.options[0].supplied&&opt.args[0]=="text"
+}

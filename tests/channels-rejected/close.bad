@@ -1,0 +1,6 @@
+Ђ "std/channelscore"
+►() §●==0{
+ c←channelClose::[ი](channelNew::[ი](1)).channel
+ ✔ channelSend::[ი](c,1).status=="sent"
+ 0
+}

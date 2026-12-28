@@ -1,0 +1,220 @@
+Ђ "reducefloat.en"
+Ђ "regex.en"
+
+reduceSpend(st ReduceState,units,at)ReduceState
+ § reduceBudget(st.fuel,●.fuel)&&¬●.done
+ §λ●.error>0||0<=●.fuel&&●.fuel==st.fuel-units
+{
+ △ units<0||units>st.fuel{→ reduceFault(st,at,"test fuel exhausted")}
+ ReduceState(st.error,st.fuel-units,st.pool,st.slots,st.value,□,st.consumers,st.steps,st.hits,st.world)
+}
+
+// The checker permits magnitude 2^63 only as the child of unary minus.
+// Its wrapped representation is its own two's-complement negation.
+reduceLiteral(st ReduceState,text ß,at)ReduceState
+ § reduceBudget(st.fuel,●.fuel)&&¬●.done
+ §λ●.error>0||●.value.tag==1
+{
+ cur←reduceSpend(st,λtext,at)
+ △λcur.error>0{→ cur}
+ △¬აtext"0x"{
+  △ text=="9223372036854775808"{→ reduceWith(cur,reduceInt(-9223372036854775808))}
+  x←№text-1
+  △ x<0{→ reduceFault(cur,at,"bad integer")}
+  → reduceWith(cur,reduceInt(x))
+ }
+ n←0
+ ტ j,c ε text{△ j>=2{n←n×16+frontHex(c)}}
+ reduceWith(cur,reduceInt(n))
+}
+
+reduceUnary(st ReduceState,op ß,x ReduceValue,at)ReduceState
+ §●.fuel==st.fuel&&¬●.done
+ §λ●.error>0||●.value.tag==x.tag
+{
+ △ op=="!"&&x.tag==2{→ reduceWith(st,reduceBool(x.word==0))}
+ △ op=="-"&&x.tag==1{→ reduceWith(st,reduceInt(-x.word))}
+ △ op=="-"&&x.tag==7{→ reduceWith(st,reduceFloat(-x.fp))}
+ △ op=="~"&&x.tag==1{→ reduceWith(st,reduceInt(~x.word))}
+ reduceFault(st,at,"unsupported unary operation")
+}
+
+reduceBinary(st ReduceState,op ß,a ReduceValue,β ReduceValue,at)ReduceState
+ § reduceBudget(st.fuel,●.fuel)&&¬●.done
+ §λ●.error>0||1<=●.value.tag&&●.value.tag<=3||●.value.tag==7
+{
+ △ a.tag!=β.tag{→ reduceFault(st,at,"operand type mismatch")}
+ △ a.tag==7{→ reduceFloatOp(st,op,a.fp,β.fp,at)}
+ △ a.tag==3{
+  n←λa.data+λβ.data
+  cur←reduceSpend(st,n/8,at)
+  △λcur.error>0{→ cur}
+  △ op=="=="{→ reduceWith(cur,reduceBool(a.data==β.data))}
+  △ op=="!="{→ reduceWith(cur,reduceBool(a.data!=β.data))}
+  △ op!="+"||n>2147483647{→ reduceFault(cur,at,"invalid byte concatenation")}
+  → reduceWith(cur,reduceString(a.data+β.data))
+ }
+ x←a.word
+ y←β.word
+ △ a.tag==1||a.tag==2{
+  △ op=="=="{→ reduceWith(st,reduceBool(x==y))}
+  △ op=="!="{→ reduceWith(st,reduceBool(x!=y))}
+ }
+ △ a.tag!=1{→ reduceFault(st,at,"expected integer operands")}
+ △ op=="+"{→ reduceWith(st,reduceInt(x+y))}
+ △ op=="-"{→ reduceWith(st,reduceInt(x-y))}
+ △ op=="*"{→ reduceWith(st,reduceInt(x×y))}
+ △ op=="/"||op=="%"{
+  △ y==0{→ reduceFault(st,at,op=="/"?"division by zero":"remainder by zero")}
+  → reduceWith(st,reduceInt(op=="/"?x/y:x%y))
+ }
+ △ op=="&"{→ reduceWith(st,reduceInt(x&y))}
+ △ op=="|"{→ reduceWith(st,reduceInt(x|y))}
+ △ op=="^"{→ reduceWith(st,reduceInt(x^y))}
+ △ op=="<<"{→ reduceWith(st,reduceInt(x<<y))}
+ △ op==">>"{→ reduceWith(st,reduceInt(x>>y))}
+ △ op=="<"{→ reduceWith(st,reduceBool(x<y))}
+ △ op=="<="{→ reduceWith(st,reduceBool(x<=y))}
+ △ op==">"{→ reduceWith(st,reduceBool(x>y))}
+ △ op==">="{→ reduceWith(st,reduceBool(x>=y))}
+ reduceFault(st,at,"unsupported binary operation")
+}
+
+reduceSlice(st ReduceState,v ReduceValue,lo,hi,at)ReduceState
+ §●.fuel==st.fuel&&¬●.done
+ §λ●.error>0||●.value.tag==v.tag&&reduceSize(●.value)==hi-lo
+{
+ △ lo<0||hi<lo{→ reduceFault(st,at,"slice out of bounds")}
+ △ v.tag==3&&hi<=λv.data{→ reduceWith(st,reduceString(v.data[lo:hi]))}
+ △ v.tag==4&&hi<=λv.items{→ reduceWith(st,reduceGroup(4,v.items[lo:hi]))}
+ reduceFault(st,at,"slice out of bounds")
+}
+
+reduceRepeat(st ReduceState,v ReduceValue,n,at)ReduceState
+ § reduceBudget(st.fuel,●.fuel)&&¬●.done
+ §λ●.error>0||●.value.tag==5&&λ●.value.items==n
+{
+ △ n<1||n>65536||λst.pool==2147483647{→ reduceFault(st,at,"invalid repeat length")}
+ △ n>st.fuel{→ reduceFault(st,at,"test fuel exhausted")}
+ refs←წn║(ი)║(ი)λst.pool
+ ReduceState(st.error,st.fuel-n,Ψst.pool v,st.slots,reduceGroup(5,refs),□,st.consumers,st.steps,st.hits,st.world)
+}
+
+// Both scatter variants scatter pool indices, not the underlying values.
+// Default and duplicate-key behavior therefore matches the native primitive.
+reduceScatter(st ReduceState,n,keys ReduceValue,values ReduceValue,fallback ReduceValue,at)ReduceState
+ § reduceBudget(st.fuel,●.fuel)&&¬●.done
+ §λ●.error>0||●.value.tag==4&&λ●.value.items==(n<0||n>2147483647?0:n)
+{
+ △ n<0||n>2147483647{→ reduceWith(st,reduceGroup(4,║(ი)))}
+ △λst.pool==2147483647{→ reduceFault(st,at,"test aggregate limit")}
+ cur←reduceSpend(st,n+8×λkeys.items,at)
+ △λcur.error>0{→ cur}
+ indicesList←║(ი)
+ ტ k,ref ε keys.items ¶λindicesList==k{
+  key←reduceLookup(st.pool,ref)
+  △ key.tag!=1{→ reduceFault(cur,at,"invalid scatter index")}
+  indicesList←ΨindicesList key.word
+ }
+ refs←წn indicesList values.itemsλst.pool
+ ReduceState(st.error,cur.fuel,Ψst.pool fallback,st.slots,reduceGroup(4,refs),□,st.consumers,st.steps,st.hits,st.world)
+}
+
+reduceJoin(st ReduceState,v ReduceValue,sep ß,at)ReduceState
+ § reduceBudget(st.fuel,●.fuel)&&¬●.done
+ §λ●.error>0||●.value.tag==3
+{
+ cur←reduceSpend(st,8×λv.items,at)
+ △λcur.error>0{→ cur}
+ pieces←║(ß)
+ size←0
+ ტ k,ref ε v.items ¶λpieces==k&&0<=size&&size<=2147483647{
+  elem←reduceLookup(st.pool,ref)
+  △ elem.tag!=3{→ reduceFault(cur,at,"invalid join input")}
+  size←size+λelem.data+(k==0?0:λsep)
+  △ size>2147483647{→ reduceWith(cur,reduceString(""))}
+  pieces←Ψpieces elem.data
+ }
+ cur←reduceSpend(cur,size/8,at)
+ △λcur.error>0{→ cur}
+ reduceWith(cur,reduceString(ჯpieces sep))
+}
+
+reduceSequence(st ReduceState,op ß,x ReduceValue,at)ReduceState
+ § reduceBudget(st.fuel,●.fuel)&&¬●.done
+ §λ●.error>0||●.value.tag==1||●.value.tag==4
+{
+ n←op=="indices"?x.word:reduceSize(x)
+ △ n<0||n>2147483647{→ reduceFault(st,at,"invalid sequence length")}
+ cur←reduceSpend(st,n×16,at)
+ △λcur.error>0{→ cur}
+ total←op=="product"?1:0
+ values←║(ReduceValue)
+ k←0
+ ტ k<n ¶ 0<=k&&k<=n&&λvalues<=k ▼ n-k{
+  elem←op=="indices"?reduceInt(k):reduceItem(st.pool,x,op=="reversed"?n-k-1:k)
+  △ elem.tag==0{→ reduceFault(cur,at,"invalid sequence member")}
+  △ op=="sum"{total←total+elem.word}
+  ▽△ op=="product"{total←total×elem.word}
+  ▽{values←Ψvalues elem}
+  k←k+1
+ }
+ △ op=="sum"||op=="product"{→ reduceWith(cur,reduceInt(total))}
+ reducePack(cur,4,values,at)
+}
+
+// Only side-effect-free primitives can run here. Task joins and higher-order
+// applications use the evaluator's call machinery, never an external runtime.
+reduceBuiltin(st ReduceState,node Node,args []ReduceValue)ReduceState
+ § reduceBudget(st.fuel,●.fuel)&&¬●.done
+{
+ op←node.text
+ at←node.at
+ n←λargs
+ △ op=="target"&&n==0{→ reduceWith(st,reduceString(◎()))}
+ △ n==0||n>4{→ reduceFault(st,at,"unsupported test primitive")}
+ x←args[0]
+ △ op=="isolate"&&n==1{→ reduceWith(st,x)}
+ △ op=="str"&&n==1&&x.tag==3{→ reduceWith(st,x)}
+ △ op=="str"&&n==1&&x.tag==2{→ reduceWith(st,reduceString(x.word==0?"false":"true"))}
+ △ op=="real"&&n==1&&x.tag==1{→ reduceWith(st,reduceFloat(ðx.word))}
+ △ op=="str"&&n==1&&x.tag==7{→ reduceWith(st,reduceString(ςx.fp))}
+ △ x.tag==7{→ reduceFloatBuiltin(st,op,args,at)}
+ △ op=="len"&&n==1&&reduceSize(x)>=0{→ reduceWith(st,reduceInt(reduceSize(x)))}
+ △ n==1&&(op=="indices"||op=="reversed"||op=="sum"||op=="product"){→ reduceSequence(st,op,x,at)}
+ △ x.tag==3&&op!="unlittle"{
+  cur←reduceSpend(st,λx.data/8,at)
+  △λcur.error>0{→ cur}
+  △ n==1&&op=="trim"{→ reduceWith(cur,reduceString(ჭx.data))}
+  △ n==1&&op=="lower"{→ reduceWith(cur,reduceString(цx.data))}
+  △ n==2{
+   y←args[1]
+   △ op=="number"{→ reduceWith(cur,reduceInt(№x.data y.word))}
+   △ op=="starts"{→ reduceWith(cur,reduceBool(აx.data y.data))}
+   △ op=="ends"{→ reduceWith(cur,reduceBool(ჰx.data y.data))}
+   △ op=="find"{→ reduceWith(cur,reduceInt(φx.data y.data))}
+  }
+ }
+ △ n==1{
+  △ op=="str"{→ reduceWith(st,reduceString(ςx.word))}
+  △ op=="byte"{
+   △ x.word<0||x.word>255{→ reduceFault(st,at,"byte out of range")}
+   → reduceWith(st,reduceString(ბx.word))
+  }
+  △ op=="square"{→ reduceWith(st,reduceInt(x.word×x.word))}
+  △ op=="cube"{→ reduceWith(st,reduceInt(x.word×x.word×x.word))}
+ }
+ △ n==2{
+  y←args[1]
+  △ op=="little"{→ reduceWith(st,reduceString(ლx.word y.word))}
+  △ op=="join"{→ reduceJoin(st,x,y.data,at)}
+  △ op=="push"{→ reduceReplace(st,x,0,y,■,at)}
+ }
+ △ n==3{
+  △ op=="unlittle"{→ reduceWith(st,reduceInt(ყx.data args[1].word args[2].word))}
+  △ op=="setAt"{→ reduceReplace(st,x,args[1].word,args[2],□,at)}
+  △ op=="Frame"||op=="Outcome"{→ reducePack(st,6,args,at)}
+ }
+ △ n==4&&(op=="scatterI"||op=="scatterS"){→ reduceScatter(st,x.word,args[1],args[2],args[3],at)}
+ reduceFault(st,at,"unsupported or external test primitive")
+}

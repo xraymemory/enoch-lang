@@ -1,0 +1,117 @@
+Ж tcInvalidProofProducts{
+ goals←Ψ║(VCGoal)VCGoal(■,"f",0,"domain")
+ ✔ vcPlanned(VCPlan("","request",goals,1,0))
+ ✔¬vcPlanned(VCPlan("","request",goals,-1,0))&&¬vcPlanned(VCPlan("","request",goals,1,-1))
+ ✔¬vcPlanned(VCPlan("","request",║(VCGoal),1,0))&&¬vcPlanned(VCPlan("","",goals,1,0))
+ ✔¬vcChecked(frontInvalid("missing"),checkRejected("bad"))
+ units←vcInvalidUnits("missing")
+ units.functions← -1
+ ✔¬vcUnitsValid(units)
+ ✔¬vcRetryable(Ψ║(ß)"sat\n","sat\nunknown\n")
+ ✔ vcQueries("")==0
+ ✔λvcSortRefs("R123456789012345678901234567890")==0
+ references←frontThree(2,3,4)
+ bad←Ψ║(VCProduct)VCProduct(1,"name","record",references)
+ ✔ vcRecordGroup(bad,"R1")==""
+ ✔ vcRecordGroup(Ψ║(VCProduct)VCProduct(1,"","record",║(ი)),"R1")==""
+ ✔ vcRecordGroup(Ψ║(VCProduct)VCProduct(1,"name","",║(ი)),"R1")==""
+ ✔ vcSerialize(Ψ║(ß)"R1","header",bad)==""
+ ✔ vcSerialize(Ψ║(ß)"","header",║(VCProduct))==""
+}
+
+Ж tcParameterAndReceiverAnnotations{
+ z←vcStart(║(ß))
+ ტ code ε ["☆ f(a){a}","Mail{v}☆ f(a){a}","Mail{v}Turn{x}☆ f(a){a}"]{
+  t←bootParse(code)
+  c←bootCheck(t)
+  ✔ c.ok
+  fn←checkGlobal(t,"f")
+  ctx←VCContext(t,c,fn)
+  ✔φvcReceiver(ctx,z).error"invalid receiver ABI">=0
+  field←checkArg(checkParams(t,t.nodes[fn]),0)
+  ty←checkArg(t.nodes[field],0)
+  original←t.nodes[ty]
+  t.nodes←Δt.nodes ty Node("type","NoSuchType",original.at,║(ი))
+  damaged←VCContext(t,c,fn)
+  ✔ vcParameters(damaged,z).error!=""&&vcFunction(damaged,z,□).error!=""
+  t.nodes←Δt.nodes ty original
+  t.nodes←Δt.nodes field Node("bad","field",0,frontOne(ty))
+  ✔φvcParameters(VCContext(t,c,fn),z).error"inconsistent parameter layout">=0
+ }
+ source←"Mail{to,from,tag,value} Turn{state,action,out []Mail} "+
+  "ActorReport{status,workers,rounds,delivered,sent,dropped,restarts,pending,states []ი} "+
+  "☆▷(me,x,m Mail,n)Turn{Turn(x,0,║(Mail))} "+
+  "►()§●==0{ქ║(ი)║(Mail)1 4 1▷;ქ║(ი)║(Mail)1 4 2▷;0}"
+ t←bootParse(source)
+ c←bootCheck(t)
+ ✔ c.ok
+ units←vcUnits(t,c,□)
+ ✔ units.error==""&&λunits.ids==units.functions+1
+ fn←checkGlobal(t,"step")
+ other←c
+ other.slots←Δc.slots fn 0
+ ✔ vcReceiver(VCContext(t,other,fn),z).error!=""
+ ტ ი,n ε t.nodes{
+  △ n.kind=="call"&&n.text=="actors"{
+   broken←c
+   broken.bindings←Δc.bindings n.args[5]-1
+   ✔ vcUnits(t,broken,□).error=="missing actor receiver"
+  }
+ }
+}
+
+Ж tcRefusalBeforeSubmission{
+ t←bootParse("only()†■§●==0{0}")
+ c←bootCheck(t)
+ ✔ c.ok
+ fn←checkGlobal(t,"only")
+ f←t.nodes[fn]
+ f.text←"main"
+ t.nodes←Δt.nodes fn f
+ refusal←vcPlan(t,c,□)
+ ✔φrefusal.error"entry point cannot assume input conditions">=0
+ r←bootParse("Holder{x}☆ zero(){0}")
+ slots←bootCheck(r)
+ record←r.nodes[checkGlobal(r,"Holder")]
+ id←record.args[0]
+ r.nodes←Δr.nodes id Node("bad","x",0,r.nodes[id].args)
+ ✔აvcUnits(r,slots,□).error"unsupported record field"
+ a←bootParse("☆ f(x){x}")
+ ctx←VCContext(a,bootCheck(a),checkGlobal(a,"f"))
+ arg←checkArg(checkParams(a,a.nodes[ctx.fn]),0)
+ state←vcStart(║(ß))
+ ✔ vcProducer(ctx,state,arg).state.error!=""
+}
+
+Ж tcProofBlockFallbacks{
+ t←bootParse("►()§●==0{ტ xε [3,4]{x};0}")
+ c←bootCheck(t)
+ ✔ c.ok&&vcPlan(t,c,□).error==""
+ raw←bootParse("►()§●==0{}")
+ empty←bootCheck(raw)
+ ✔ empty.ok&&vcPlan(raw,empty,□).error==""
+ ტ code ε ["Ξ g()§●==0{→ 0}","f()§●==0{ტ■{}0}",
+  "f()§●==0{ტ xε 7{}0}","f()§●==0{ტ□▼ 1{missing}0}",
+  "f()§●==0{missing;0}","f()§●==0{missing}"]{
+  invalid←bootParse(code)
+  ✔ invalid.ok
+  unit←checkGlobal(invalid,აcode"Ξ"?"g":"f")
+  block←checkArg(invalid.nodes[unit],3)
+  context←VCContext(invalid,checkRejected("missing"),unit)
+  ✔ vcBlock(context,vcStart(║(ß)),block,■,64).error!=""
+ }
+}
+
+Ж tcAnnotationAndCallGraphRefusals{
+ pattern←Ψ║(CheckNote)CheckNote(1,"b",-1,0)
+ ტ token ε [Node("id","name",0,║(ი)),Node("s","(",0,║(ი))]{
+  nodes←ΨΨ║(Node)token Node("call","matches",0,frontOne(0))
+  t←Syntax(■,"",nodes,1)
+  ✔¬checkAnnotations(t,pattern).ok
+ }
+ src←bootParse("☆ leftRec(x){rightRec(x)}☆ rightRec(x){leftRec(x)}")
+ ✔ src.ok&&φbootCheck(src).error"mutual recursion">=0
+ self←ΨΨ║(CheckEdge)CheckEdge(0,□,■)CheckEdge(0,□,□)
+ fn←CheckRoutine(0,self,□,□,■,■)
+ ✔ checkSummary(fn,║(ი),║(ი))== -5
+}

@@ -1,0 +1,107 @@
+// Each rule is checked on an explicit goal. The soundness lemmas also
+// evaluate the terms at the signed-word boundaries, including wraparound.
+Ж tcProofElementaryLaws{
+ examples←[
+  "var a\nvar b\np = a + b\nq = b + a\ngoal p = q",
+  "var a\nvar b\np = a * b\nq = b * a\ngoal p = q",
+  "var a\nint z 0\np = a + z\ngoal p = a",
+  "var a\nint z 0\np = a - z\ngoal p = a",
+  "var a\nint z 1\np = a * z\ngoal p = a",
+  "var a\nint z 0\np = a - a\ngoal p = z",
+  "var a\nint z 0\np = a * z\ngoal p = z",
+  "var a\nvar b\np = a + b\nq = p - b\ngoal q = a",
+  "int a 9223372036854775807\nint b 1\nint x -9223372036854775808\np = a + b\ngoal p = x",
+  "int a -9223372036854775808\nint b -1\np = a * b\ngoal p = a",
+  "int a -9223372036854775808\nint b 1\nint x 9223372036854775807\np = a - b\ngoal p = x",
+  "var x\ngoal x = x"
+ ]
+ rules←["comm","comm","unit","unit","unit","zero","zero","cancel","compute","compute","compute","refl"]
+ ტ j,text ε examples{
+  input←proofReadGoal(text)
+  g←input.goal
+  ✔ input.error==""&&proofStatement(g)
+  ▷←ProofStep(g.want,rules[j],-1,-1)
+  steps←Ψ║(ProofStep)▷
+  ✔ proofAccept(g,steps)&&proofAcceptanceAt(g,steps,0)
+  args←j<2||j==7?frontTwo(9223372036854775807,3):j<8||j==11?frontOne(-9223372036854775808):║(ი)
+  ✔ wordForm(g.terms,λargs)
+  v←wordInstance(g,args)
+  ✔ proofModel(g,v)&&proofTrue(g.want,v)
+  ✔ proofLawSound(g.terms,g.want,rules[j],v)
+  ✔ proofStepSound(g,steps,0,v)&&proofPrefix(g,steps,v)==1&&proofSound(g,steps,v)
+  script←proofDerive(input)
+  ✔λscript>0&&proofReplay(input,proofReadScript(input,script))
+  invalid←Ψ║(ProofStep)ProofStep(g.want,"invalid",-1,-1)
+  ✔¬proofAccept(g,invalid)&&¬proofStepSound(g,invalid,0,v)
+  ✔ proofPrefix(g,invalid,v)==0&&proofSound(g,invalid,v)
+ }
+}
+
+Ж tcProofRingLaws{
+ decl←"var a\nvar b\nvar c\n"
+ equations←[
+  "p = a + b\nq = b + c\nl = p + c\nr = a + q\ngoal l = r",
+  "p = a * b\nq = b * c\nl = p * c\nr = a * q\ngoal l = r",
+  "p = a * b\nq = a * c\ns = b + c\nl = a * s\nr = p + q\ngoal l = r"
+ ]
+ ტ ი,body ε equations{
+  input←proofReadGoal(decl+body)
+  g←input.goal
+  ✔ input.error==""&&proofStatement(g)
+  rule←ი==2?"dist":"assoc"
+  eq←g.want
+  left←g.terms[eq.left]
+  right←g.terms[eq.right]
+  ✔ proofLaw(g.terms,eq,rule,left,right)
+  steps←Ψ║(ProofStep)ProofStep(eq,rule,-1,-1)
+  ✔ proofAccept(g,steps)
+  ტ args ε [frontThree(0,1,-1),frontThree(9223372036854775807,-9223372036854775808,-7)]{
+   v←wordInstance(g,args)
+   ✔ proofRingSound(g.terms,eq,rule,v)&&proofLawSound(g.terms,eq,rule,v)
+   ✔ proofRingSound(g.terms,eq,"wrong",v)&&proofLawSound(g.terms,eq,"wrong",v)
+   ✔ proofSound(g,steps,v)&&proofTrue(eq,v)
+  }
+  alt←ი==2?"assoc":"dist"
+  ✔¬proofLaw(g.terms,eq,alt,left,right)
+  ✔¬proofAccept(g,Ψ║(ProofStep)ProofStep(eq,alt,-1,-1))
+  ტ x ε [ProofTerm("-",left.a,left.β),ProofTerm(left.op,1,1)]{
+   broken←g
+   broken.terms←Δg.terms eq.left x
+   ✔¬proofAccept(broken,steps)
+  }
+ }
+}
+
+Ж tcProofOrdering{
+ text←"var x\nvar y\nvar z\na = x + x\nb = z + z\ngiven eq : x = y\ngiven eq2 : z = y\ngoal a = b\n"
+ input←proofReadGoal(text)
+ ✔ input.error==""
+ script←"first : x = y by hyp eq\nsecond : z = y by hyp eq2\nreverse : y = z by sym second\n"+
+  "chain : x = z by trans first reverse\npair : a = b by cong chain chain\n"
+ readback←proofReadScript(input,script)
+ ✔ readback.error==""&&proofReplay(input,readback)
+ steps←readback.steps
+ g←input.goal
+ values←wordInstance(g,frontThree(7,7,7))
+ ✔ values[3]==14&&values[4]==14&&proofSound(g,steps,values)
+ ტ k,x ε steps{
+  ✔ proofStepSound(g,steps,k,values)&&proofTrue(x.out,values)
+  invalid←Δsteps k ProofStep(x.out,x.rule,k,k)
+  ✔¬proofAccept(g,invalid)&&proofPrefix(g,invalid,values)==k
+  ✔ proofSound(g,invalid,values)
+ }
+ ✔¬proofAccept(g,║(ProofStep))&&proofSound(g,║(ProofStep),values)
+ ✔¬proofAccept(g,steps[0:4])&&proofSound(g,steps[0:4],values)
+ ✔¬proofModel(g,frontThree(7,7,7))
+ ✔¬proofModel(g,wordValues(g.terms,frontThree(7,1,7)))
+ ✔¬proofTrue(ProofEq(-1,0),values)&&¬proofTrue(ProofEq(0,λvalues),values)
+ ✔¬proofModel(g,Δvalues 3 15)
+ ✔¬proofStatement(ProofGoal(g.terms,g.given,ProofEq(0,5)))
+ ✔¬proofStatement(ProofGoal(g.terms,Ψg.given ProofEq(-1,0),g.want))
+ ✔¬proofStatement(ProofGoal(Δg.terms 4 ProofTerm("+",4,4),g.given,g.want))
+ bad←Ψ║(ProofStep)ProofStep(ProofEq(0,1),"hyp",1,-1)
+ ✔¬proofRule(g,bad,0,bad[0])&&¬proofRule(g,steps,-1,steps[0])
+ ✔¬proofRule(g,steps,0,ProofStep(ProofEq(0,1),"hyp",8,-1))
+ ✔¬proofRule(g,steps,1,ProofStep(ProofEq(0,1),"sym",0,-1))
+ ✔¬proofRule(g,steps,4,ProofStep(g.want,"cong",0,1))
+}

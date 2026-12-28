@@ -1,0 +1,50 @@
+// A well-formed envelope alone does not imply a source proof. The small
+// return-only object round trips as packet data but has no main transfer.
+Ж tcEnvelopeIsNotAuthorization{
+ t←bootParse("►()§●==0{0}")
+ c←bootCheck(t)
+ source←EVSource("",t,c,evStamp(t),1,1,1,0)
+ ✔ evSourceOK(source)
+ ops←Ψ║(Instruction)ctFrame(3,0)
+ arch←"linux-amd64"
+ product←irProduct(arch,IR(ops,""),"")
+ ✔ product.image.ok&&product.text=="\xc3"
+ maps←║(CertMapHint)
+ file←evFile(source,arch,Π,maps,■,□)
+ header←evHeader(file)
+ ✔λfile==141&&header.ok&&header.arch==arch&&header.keep&&¬header.exact
+ ✔ header.source==source.digest&&header.image==sha256Bytes(product.image.data)
+ ✔ header.count==1&&header.text==1&&header.maps==0&&header.data==0
+ plan←evReadPlan(file,header,product.text)
+ ✔ evPlanOK(plan,1)&&plan.code[0].op==3&&plan.hints[0]==product.text
+ ✔¬evCover(t,plan.code,plan.labels,║(ი))
+ ✔¬certReadImage(arch,t,c,ops,product.layout,product.labels,product.text,"",product.image.data,□).ok
+ ✔ evFile(source,"unsupported",Π,maps,□,□)==""
+ ✔ evFile(source,arch,irNoProduct("missing"),maps,□,□)==""
+ ✔ evFile(source,arch,Π,Ψmaps CertMapHint(-1,certNoMap()),□,□)==""
+}
+
+Ж tcEvidenceOptionBits{
+ t←bootParse("►()§●==0{0}")
+ source←EVSource("",t,bootCheck(t),evStamp(t),1,1,1,0)
+ arch←"linux-amd64"
+ product←irProduct(arch,IR(Ψ║(Instruction)ctFrame(3,0),""),"")
+ maps←║(CertMapHint)
+ ტ k ε [0,1,2,3]{
+  keep←(k&1)!=0
+  exact←(k&2)!=0
+  bytes←evFile(source,arch,Π,maps,keep,exact)
+  ✔ bytes[9]==k&&λbytes==141
+  decoded←evHeader(bytes)
+  ✔ decoded.keep==keep&&decoded.exact==exact
+ }
+}
+
+Ж tcWitnessSeals{
+ head←ჯძ96║(ი)║(ß)"w"""
+ ✔ evSeal("short","payload")==""&&evSeal(head+"x","payload")==""
+ a←evSeal(head,"payload")
+ β←evSeal(head,"Payload")
+ ✔λa==135&&λβ==135&&a[0:96]==β[0:96]&&a[96:128]!=β[96:128]
+ ✔ a[128:135]=="payload"&&a[96:128]==sha256Bytes(head+"payload")
+}

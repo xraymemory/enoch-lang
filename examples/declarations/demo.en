@@ -1,0 +1,9 @@
+მ"derive.en"
+Д counter¬(Score,readScore,two¬())
+Ж privateBinders{k←3
+_eno_k←4
+✔ aboveFirstThree¬(k)&&aboveFirstThree¬(_eno_k)
+✔¬aboveFirstThree¬(2)
+✔∀(j,0,3,aboveFirstThree¬(j+3))
+✔ readScore(Score(5))==7;}
+►()§ ●==0 ♪42{★readScore(Score(40))}

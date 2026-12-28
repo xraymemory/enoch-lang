@@ -1,0 +1,94 @@
+Ђ "certeach.en"
+Ђ "certcall.en"
+
+// A generator reference is private. It may be saved as a loop source,
+// pulled, and read after a successful pull. It has no source expression
+// that exposes the physical address or the continuation token.
+☆ cgoHas(k)ß{vcOne("generator_more",certBV(k))}
+☆ cgoSpill(st CertState){st.generator?st.area-st.taskSlots:st.area}
+
+cgoBegin(t Syntax,st CertState,site,arguments []ß)CertState
+ § certExprState(●)
+ § certFailed(●)||λ●.events==λst.events+1&&●.path==st.path
+{
+ △ st.error!=""{→ st}
+ ◎←cgoRoutine(t,st.sourceSlots,site)
+ params←checkParams(t,checkNode(t,◎))
+ k←λst.events
+ size←cgoSize(t,st.slotCounts,◎)
+ △◎<0||◎!=checkGlobal(t,checkNode(t,site).text)||size<16||k>=8192||
+  λarguments!=λparams.args||λarguments>100000||16+8×λarguments>size{
+  → certFault(st,"invalid generator arguments")
+ }
+ args←ΨΨ║(ß)certBV(◎)certBV(size)
+ ტ j,value ε arguments ¶λargs==j+2{
+  a←certWord(value)
+  typ←checkParameterType(t,params,j)
+  △¬certWordType(typ)||¬certArgument(a.term)||¬certAccepts(a,certLayoutOf(typ)){
+   → certFault(st,"wrong generator parameter layout")
+  }
+  args←Ψargs value
+ }
+ out←certWith(st,certTag(cgoType(◎),certCallValue(k)))
+ out.events←Ψst.events CertEvent(cgoCreate(site),st.path,args)
+ out
+}
+
+// A pull has three outcomes: a checked failure, normal completion or one
+// value of the generator's declared type. Each arbitrary pair of flags
+// and each arbitrary payload is shared only for a matched occurrence.
+cgoResume(t Syntax,st CertState,id,instance ß)CertState
+ § certExprState(●)
+ § certFailed(●)||λ●.events==λst.events+1
+{
+ △ st.error!=""{→ st}
+ k←λst.events
+ loop←checkNode(t,id)
+ ◎←cgoActivation(t,st.sourceSlots,loop)
+ handle←certWord(instance)
+ △ id<0||id>=λt.nodes||◎<0||k>=8192||handle.layout!=cgoType(◎)||¬certArgument(handle.term){
+  → certFault(st,"invalid generator instance")
+ }
+ args←ΨΨ║(ß)certBV(◎)instance
+ out←certWith(certPath(st,vcAnd(st.path,certCallSuccess(k))),certBit(cgoHas(k)))
+ out.events←Ψst.events CertEvent(cgoNext(id),st.path,args)
+ out
+}
+
+cgoSend(t Syntax,st CertState,id,value ß)CertState
+ § certExprState(●)
+ § certFailed(●)||λ●.events==λst.events+1&&●.path==st.path
+{
+ △ st.error!=""{→ st}
+ word←certWord(value)
+ typ←checkData(st.annotations,id)
+ △¬st.generator||λst.events>=8192||checkNode(t,id).kind!="yield"||
+  ¬certWordType(typ)||¬certArgument(word.term)||¬certAccepts(word,certLayoutOf(typ)){
+  → certFault(st,"invalid suspended payload")
+ }
+ out←certWith(st,value)
+ out.events←Ψst.events CertEvent(cgoYield(id),st.path,Ψ║(ß)value)
+ out
+}
+
+cgoExit(st CertState,initial CertState,head CertState,pulled CertState,body CertState,label,site)CertState
+ § certLive(●)
+ § certFailed(●)||λ●.words==λst.words
+{
+ △ body.error!=""{→ body}
+ count←λst.words
+ △λinitial.words!=count+1||λinitial.slots!=count+1||λhead.words!=count+1||
+  λbody.words<count+1||λbody.cuts>=100000||head.error!=""||pulled.error!=""{
+  → certFault(body,"incomplete generator iteration")
+ }
+ cut←CertCut(label,initial.slots,initial.words,body.words,head.words,initial.path,body.path)
+ out←st
+ out.lines←body.lines
+ out.cuts←Ψbody.cuts cut
+ out.answer←body.answer
+ out.returned←body.returned
+ out.events←body.events
+ out←certPath(out,vcAnd(pulled.path,vcNot(cgoHas(site))))
+ out.words←head.words[0:count]
+ out
+}

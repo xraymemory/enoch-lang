@@ -1,0 +1,80 @@
+// The capture overload lowers into machine instructions. The tested program
+// performs no process calls. Its input redirection and timeout are explicit.
+Ж tcProcessInputSignatures{
+ types←Ψ(Ψ(Ψ(Ψ(║(ß),"s"),"[]s"),"s"),"i")
+ args←frontFour(0,1,2,3)
+ ტ name ε ["capture","host"]{
+  ✔ checkBuiltin(name,types)=="Outcome"
+  ტ ი ε ↑(4){✔ checkBuiltin(name,Δ(types,ი,"b"))==""}
+  node←Node("call",name,0,args)
+  ✔ metaCall(frontInvalid(""),node)&&irUsesBoundedProcess(node)
+  ✔ ¬irUsesBoundedProcess(Node("call",name,0,frontTwo(0,1)))
+  ✔ irUsesProcesses(node)
+  ✔ ¬irUsesBoundedProcess(Node("id",name,0,args))
+  call←notationTranslate(name+"(","spell").data+"\"/explicit/path\",║(ß),\"data\",1)"
+  src←bootParse("►()§●==0{request←"+call+";0}")
+  c←bootCheck(src)
+  ✔ c.ok
+  ტ k,f ε src.nodes{
+   △ irUsesBoundedProcess(f){
+    ✔ f.text==name&&c.types[k]=="Outcome"&&c.bindings[k]== -1
+    env←Lower(src,c,║(ი),║(ი),0,0,"linux-arm64",0)
+    codes←irInvoke(env,k,64,IR(║(Instruction),""))
+    ✔ codes.error==""&&λ(codes.ops)==5
+    ტ j ε ↑(4){✔ cbOp(codes.ops[j],8,j,9,0,64+8×j)}
+    ✔ cbOp(codes.ops[4],37,0,0,0,904000)
+   }
+  }
+  disallowed←bootParse("Ж bad{"+call+"}")
+  ✔ disallowed.ok&&¬bootCheck(disallowed).ok
+ }
+ ✔ ¬irUsesBoundedProcess(Node("call","exchange",0,args))
+ ✔ ¬irUsesBoundedProcess(Node("call","other",0,args))
+}
+
+Ж tcProcessInputMachine{
+ seed←irHere(IR(║(Instruction),""),42)
+ ტ t ε ["darwin-arm64","linux-arm64","linux-amd64"]{
+  runtime←processInputRuntime(t,seed)
+  ops←runtime.ops
+  n←λ(ops)
+  ✔ runtime.error==""&&processEntry(runtime,0,42)&&processEntry(runtime,1,904000)
+  ✔ n>4&&ops[2].op==1&&ops[2].imm==176&&ops[n-1].op==3
+  ✔ Э(k,1,n,ops[k].op==2&&ops[k].imm==176)
+  ტ entry ε [904061,904065]{
+   pos←cbTarget(ops,entry)
+   ✔ pos>1&&ops[pos+1].op==1&&ops[pos+1].imm==176
+  }
+  ✔ Э(k,1,n,ops[k].op==37&&ops[k].imm==900001)
+  ✔ Э(k,1,n,ops[k].op==0&&ops[k].imm==904058)
+  calls←║(ი)
+  ტ op ε ops{△ op.op==39{calls←Ψ(calls,op.imm)}}
+  ტ key ε ["fork","wait4","execve","dup2","lseek","close","exit"]{
+   number←sysKernel(t,key)
+   ✔ Э(k,0,λ(calls),calls[k]==number)
+  }
+  signal←t=="darwin-arm64"?37:t=="linux-arm64"?129:62
+  wait←t=="darwin-arm64"?230:t=="linux-arm64"?73:7
+  ✔ Э(k,0,λ(calls),calls[k]==signal)
+  ✔ Э(k,0,λ(calls),calls[k]==wait)
+ }
+}
+
+Ж tcProcessInputChecks{
+ empty←IR(║(Instruction),"")
+ ✔ processInputRuntime("other",empty).error=="unsupported platform for bounded process"
+ ✔ processInputRuntime("linux-arm64",irBad(empty,"old")).error=="old"
+ ტ op ε [6,7,38]{✔ ¬processInputSafe(Instruction(op,0,0,0,0))}
+ ტ value ε [-1,904001,904009,905000]{
+  ✔ ¬processInputSafe(Instruction(0,0,0,0,value))
+  ✔ ¬processInputSafe(Instruction(34,0,0,0,value))
+ }
+ ტ label ε [904010,904999]{
+  ✔ processInputSafe(Instruction(0,0,0,0,label))
+  ✔ processInputSafe(Instruction(36,0,0,0,label))
+ }
+ ტ bad ε [Instruction(-1,0,0,0,0),Instruction(1,0,0,0,144),Instruction(2,0,0,0,16),
+  Instruction(37,0,0,0,4),Instruction(37,0,0,0,1024),Instruction(39,0,0,0,0),Instruction(39,0,0,0,261),
+  Instruction(1,0,0,0,160),Instruction(8,0,9,0,-1),Instruction(12,0,9,0,169)]{✔ ¬processInputSafe(bad)}
+ ✔ processInputSafe(Instruction(37,0,0,0,1023))&&processInputSafe(Instruction(8,0,9,0,168))
+}

@@ -1,0 +1,142 @@
+// Decimal conversion of a finite nonzero binary64. A normal mantissa
+// includes its implicit leading bit. A negative power of two multiplies
+// by the same power of five and shifts the decimal point by that count.
+CMScale{coefficient,factor,count,scale}
+○ cfmScale(exponent,fraction)CMScale
+ † 0<=exponent&&exponent<=2046&&0<=fraction&&fraction<=4503599627370495
+ † exponent!=0||fraction!=0
+ § 1<=●.coefficient&&●.coefficient<=9007199254740991
+ § ●.coefficient==fraction+(exponent==0?0:4503599627370496)
+ § 0<=●.count&&●.count<=1074&&0<=●.scale&&●.scale<=1074
+ § exponent<1075?●.factor==5&&●.count==●.scale&&
+  ●.scale==(exponent==0?1074:1075-exponent):
+  ●.factor==2&&●.count==exponent-1075&&●.scale==0
+{
+ mantissa←exponent==0?fraction:fraction+4503599627370496
+ power←exponent==0? -1074:exponent-1075
+ power<0?CMScale(mantissa,5,-power,-power):CMScale(mantissa,2,power,0)
+}
+
+☆ cfmDigit(d)β{0<=d&&d<10}
+CMCarry{digit,carry}
+○ cfmScaleDigit(d,factor,incoming)CMCarry
+ † cfmDigit(d)&&(factor==2||factor==5)&&0<=incoming&&incoming<factor
+ § cfmDigit(●.digit)&&0<=●.carry&&●.carry<factor
+ § ●.digit+10×●.carry==d×factor+incoming
+{
+ raw←d×factor+incoming
+ CMCarry(raw%10,raw/10)
+}
+
+// Every pass visits exactly the old digits. One possible carry writes
+// immediately after them. The independent integer replay bounds the full
+// exact expansion strictly below 10^800, including the least subnormal.
+CMPass{digit,before,after,carry}
+○ cfmPass(digits []ი,factor,watch)CMPass
+ † 1<=λ(digits)&&λ(digits)<=800&&0<=watch&&watch<λ(digits)
+ † factor==2||factor==5
+ † ∀(k,0,λ(digits),cfmDigit(digits[k]))
+ § cfmDigit(●.digit)&&0<=●.carry&&●.carry<factor
+ § 0<=●.before&&●.before<factor&&0<=●.after&&●.after<factor
+ § ●.digit+10×●.after==digits[watch]×factor+●.before
+ § watch!=0||●.before==0
+ § watch+1!=λ(digits)||●.after==●.carry
+{
+ carry←0
+ saved←0
+ before←0
+ after←0
+ ტ ი,d ε digits
+  ¶ 0<=carry&&carry<factor&&cfmDigit(saved)
+  ¶ 0<=before&&before<factor&&0<=after&&after<factor
+  ¶ ი==0?carry==0:■
+  ¶ watch>=ი||saved+10×after==digits[watch]×factor+before
+  ¶ watch!=0||before==0
+  ¶ watch+1!=ი||after==carry{
+  next←cfmScaleDigit(d,factor,carry)
+  △ ი==watch{saved←next.digit;before←carry;after←next.carry}
+  carry←next.carry
+ }
+ CMPass(saved,before,after,carry)
+}
+
+○ cfmPrefix(acc,digit)
+ † 0<=acc&&acc<10000000000000000&&cfmDigit(digit)
+ § ●==acc×10+digit&&●/10==acc&&●%10==digit
+ § 0<=●&&●<100000000000000000
+{acc×10+digit}
+
+○ cfmSticky(digits []ი)β
+ § ●==Э(k,0,λ(digits),digits[k]!=0)
+{
+ left←λ(digits)
+ ტ left>0
+  ¶ 0<=left&&left<=λ(digits)&&∀(j,left,λ(digits),digits[j]==0)
+  ▼ left{
+  left←left-1
+  △ digits[left]!=0{→ ■}
+ }
+ □
+}
+
+☆ cfmUp(whole,guard,sticky β)β{guard>5||guard==5&&(sticky||whole%2==1)}
+CMRounded{mantissa,exponent}
+○ cfmRound(whole,guard,sticky β,exponent)CMRounded
+ † 1<=whole&&whole<100000000000000000&&cfmDigit(guard)&& -324<=exponent&&exponent<=308
+ § 1<=●.mantissa&&●.mantissa<100000000000000000
+ § exponent<=●.exponent&&●.exponent<=exponent+1
+ § ●.exponent==exponent?
+  ●.mantissa==whole+(cfmUp(whole,guard,sticky)?1:0):
+  ●.mantissa==1&&whole==99999999999999999&&cfmUp(whole,guard,sticky)
+ § guard!=5||sticky||●.exponent!=exponent||●.mantissa%2==0
+{
+ n←cfmUp(whole,guard,sticky)?whole+1:whole
+ n<100000000000000000?CMRounded(n,exponent):CMRounded(1,exponent+1)
+}
+
+○ cfmTrim(value)
+ † 1<=value&&value<100000000000000000
+ § 1<=●&&●<=value&&●%10!=0
+{
+ n←value
+ ტ n%10==0 ¶ 1<=n&&n<=value ▼ n{
+  ✔ n==10×(n/10)
+  n←n/10
+ }
+ n
+}
+
+// The ordinary form has a decimal point before, within or beyond the
+// significant digits. Scientific notation has one leading digit and a
+// signed exponent with two or three digits. Include the optional sign.
+○ cfmOutputLength(count,exponent,negative β)
+ † 1<=count&&count<=17&& -324<=exponent&&exponent<=309
+ § 1<=●&&●<=24
+ § ●<64&&800+●<=864
+{
+ sign←negative?1:0
+ △ exponent< -4||exponent>=17{
+  digits←exponent<= -100||exponent>=100?3:2
+  → sign+count+(count>1?1:0)+2+digits
+ }
+ point←exponent+1
+ △ point<=0{→ sign+2-point+count}
+ sign+(count>point?count+1:point)
+}
+
+○ cfmExponent(value)
+ † 0<=value&&value<=324
+ § ●==value&&0<=value/100&&value/100<=3
+ § cfmDigit((value%100)/10)&&cfmDigit(value%10)
+{100×(value/100)+10×((value%100)/10)+value%10}
+
+Ж cfmLimits{
+ ✔ cfmScale(0,1).scale==1074&&cfmScale(2046,4503599627370495).count==971
+ ✔ cfmScaleDigit(9,5,4).carry==4&&cfmScaleDigit(9,2,1).digit==9
+ ✔ cfmPass(Ψ(Ψ(║(ი),9),7),5,1).digit==9
+ ✔ cfmPrefix(9999999999999999,9)==99999999999999999
+ ✔ ¬cfmSticky(Ψ(║(ი),0))&&cfmSticky(Ψ(Ψ(║(ი),1),0))
+ ✔ cfmRound(12,5,□,2).mantissa==12&&cfmRound(13,5,□,2).mantissa==14
+ ✔ cfmRound(12,5,■,2).mantissa==13&&cfmRound(99999999999999999,6,□,8).exponent==9
+ ✔ cfmTrim(1900)==19&&cfmOutputLength(17,-324,■)==24&&cfmExponent(304)==304
+}

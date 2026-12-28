@@ -1,0 +1,83 @@
+Ђ "certvalue.en"
+
+// A routine without a loop has exactly one induction phase, so its entry
+// guard is true. A conservative answer on a malformed or deep tree keeps
+// that guard symbolic. The verifier never suppresses a loop obligation.
+CertFeatures{loops β,divisions,products,nonlinearPredicate β,branches β}
+certFeatures(t Syntax,id,depth)CertFeatures
+ † 0<=depth&&depth<=1024
+ § 0<=●.divisions&&●.divisions<=2&&0<=●.products&&●.products<=2
+ ▼ depth
+{
+ △ depth==0||id<0||id>=λt.nodes{→ CertFeatures(■,2,2,■,■)}
+ n←t.nodes[id]
+ loops←n.kind=="for"||n.kind=="each"
+ count←n.kind=="binary"&&(n.text=="/"||n.text=="%")?1:0
+ products←n.kind=="binary"&&n.text=="*"||n.kind=="call"&&n.text=="square"?1:
+  n.kind=="call"&&n.text=="cube"?2:0
+ branches←n.kind=="if"||n.kind=="?:"||n.kind=="assert"||n.kind=="binary"&&(n.text=="&&"||n.text=="||")
+ nonlinear←□
+ ტ ი,child ε n.args ¶ 0<=count&&count<=2&&0<=products&&products<=2{
+  △ n.kind!="for"&&n.kind!="each"||ი!=1{
+   more←certFeatures(t,child,depth-1)
+   loops←loops||more.loops
+   branches←branches||more.branches
+   △ more.nonlinearPredicate||ი==3&&cqnBinder(n)&&¬csEmpty(t,n)&&
+    (more.products!=0||more.divisions!=0){nonlinear←■}
+   products←products+more.products>2?2:products+more.products
+   count←count+more.divisions>2?2:count+more.divisions
+  }
+ }
+ CertFeatures(loops,count,products,nonlinear,branches)
+}
+
+// When a product feeds division after a control-flow merge, expanding
+// intermediate gates can exhaust the solver. Nonlinear bounded predicates
+// can also multiply unrelated symbolic element reads under nested guards.
+// These cases require agreement for every triple of product,
+// quotient and remainder functions. Ordered arguments and distinct symbols
+// keep the operations separate. Zero-divisor checks remain explicit.
+certRoutineStart(t Syntax,f Node,lines []ß)CertState
+ § certLive(●)&&●.error==""&&λ●.lines==λlines
+ §λ●.words==0&&λ●.names==0&&λ●.slots==0&&λ●.types==0
+ §λ●.cuts==0&&λ●.events==0
+{
+ features←certFeatures(t,checkArg(f,3),1024)
+ z←certStart(lines)
+ △¬features.loops{z.path←"true"}
+ z.abstractDivision←features.nonlinearPredicate||features.divisions>1||(features.loops||features.branches||features.products>1)&&features.divisions!=0
+ z
+}
+☆ certDivisionHeader()ß{
+ "(declare-fun word_product (W W) W)\n(declare-fun signed_quotient (W W) W)\n(declare-fun signed_remainder (W W) W)"
+}
+
+☆ certProduct(z CertState,left ß,right ß)ß{
+ vcTwo(z.abstractDivision?"word_product":"bvmul",left,right)
+}
+
+Ж certPhaseSimplification{
+ t←bootParse("☆ first(x){x/7}☆ repeated(x){x/7+x%7}"+
+  "loop(n)† n>=0§●==n{ი←0;ტი<n¶ 0<=ი&&ი<=n▼ n-ი{ი←ი+1}ი}")
+ ✔ t.ok
+ plain←certRoutineStart(t,checkNode(t,checkGlobal(t,"first")),║(ß))
+ ✔ plain.path=="true"&&¬plain.abstractDivision
+ twice←certRoutineStart(t,checkNode(t,checkGlobal(t,"repeated")),║(ß))
+ ✔ twice.path=="true"&&twice.abstractDivision
+ cyclic←certRoutineStart(t,checkNode(t,checkGlobal(t,"loop")),║(ß))
+ ✔ cyclic.path==certPhase(0)&&¬cyclic.abstractDivision
+}
+
+Ж certPredicateArithmetic{
+ t←bootParse("☆ pair(a []ი)β{∀(j,0,λ(a),a[j]×a[j]>=0)}"+
+  "☆ nested(a []ი)β{Э(ი,0,λ(a),∀(j,0,ი,²(a[j])!=a[ი]))}"+
+  "☆ branch(x){x<0?0:x/7}☆ empty()β{∀(j,1,0,j×j>=0)}"+
+  "☆ linear(a []ი)β{Э(ი,0,λ(a),a[ი]==ი+1)}")
+ ✔ t.ok
+ ტ name ε ["pair","nested","branch","empty","linear"]{
+  state←certRoutineStart(t,checkNode(t,checkGlobal(t,name)),║(ß))
+  selected←name=="pair"||name=="nested"||name=="branch"
+  ✔ state.abstractDivision==selected
+  ✔ certProduct(state,"x","y")==(selected?"(word_product x y)":"(bvmul x y)")
+ }
+}

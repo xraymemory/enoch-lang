@@ -1,0 +1,160 @@
+Ђ "certvalue.en"
+
+// A scalar call is a checked interaction with another translated routine.
+// Each static occurrence gets an arbitrary success bit and word. There is
+// no assumption about the callee's value. Ordered targets, guards and all
+// arguments must coincide before either side can use the shared answer.
+☆ certCallValue(k)ß{"call_value_"+ς(k)}
+☆ certCallSuccess(k)ß{"call_ok_"+ς(k)}
+☆ certOrdinary(f Node)β{f.kind=="fn"||f.kind=="spec"}
+☆ certPrimitive(n Node)β{n.kind=="call"&&(n.text=="square"||n.text=="cube"||n.text=="len"||cxScopeNode(n)||cqnBinder(n)||n.text=="matches"||cfpBuiltin(n.text)||ctByteName(n.text))}
+☆ certArgument(x ß)β{x!=""&&x!="@"&&λ(x)<=1048576}
+
+certCallSignature(t Syntax,f Node)β
+ § ¬●||certOrdinary(f)&&certOutputWord(checkReturn(t,f))
+{
+ △ ¬certOrdinary(f)||¬certOutputWord(checkReturn(t,f)){→ □}
+ params←checkParams(t,f)
+ ტ j,arg ε params.args{△ ¬certWordType(checkParameterType(t,params,j)){→ □}}
+ ■
+}
+
+certCallRecord(t Syntax,st CertState,◎,args []ß)CertState
+ § certExprState(●)
+ § certFailed(●)||λ(●.events)==λ(st.events)+1
+{
+ △ st.error!=""{→ st}
+ callee←checkNode(t,◎)
+ △ ¬certCallSignature(t,callee)||λ(args)!=λ(checkParams(t,callee).args){
+  → certFault(st,"call does not match a scalar declaration")
+ }
+ ტ ი,x ε args{
+  view←certWord(x)
+  typ←checkParameterType(t,checkParams(t,callee),ი)
+  △ ¬certArgument(view.term)||¬certAccepts(view,certLayoutOf(typ)){
+   → certFault(st,"invalid argument layout")
+  }
+ }
+ k←λ(st.events)
+ △ k>=8192||st.path==""{→ certFault(st,"call transcript limit or missing guard")}
+ word←certTypedWord(checkReturn(t,callee),certCallValue(k))
+ z←certWith(certPath(st,vcAnd(st.path,certCallSuccess(k))),word)
+ z.events←Ψ(st.events,CertEvent(◎,st.path,args))
+ z
+}
+
+certCallSource(t Syntax,z CertState,id,args []ß)CertState
+ § certExprState(●)
+{
+ node←checkNode(t,id)
+ △ node.kind!="call"||certPrimitive(node){→ certFault(z,"expected a user call")}
+ certCallRecord(t,z,checkGlobal(t,node.text),args)
+}
+
+☆ certCallPrefix(x Instruction)β{x.op==5&&x.a==0&&x.β==9}
+☆ certCallPacket(a Instruction,β Instruction,c Instruction,d Instruction)β{
+ certCallPrefix(a)&&β.op==4&&β.a==7&&0<=β.imm&&β.imm<=2147483647&&β.imm%8==0&&
+ c.op==16&&c.a==0&&c.β==0&&c.c==7&&d.op==37&&d.imm>=1000000&&(d.imm-1000000)%32==0
+}
+☆ certRegionMove(x Instruction,op,▬,offset)β{
+ x.op==op&&x.a==6&&x.β==▬&&x.imm==offset
+}
+
+// The saved arena cursor lives in a separate aligned suffix. A caller
+// cannot treat those 16 bytes as arguments, spills, or mutable locals.
+certCallFrame(ops []Instruction,start,stop,size)β
+ § ¬●||0<=start&&start+4<=stop&&stop+4<λ(ops)&&size>=16&&size<=65536
+{
+ △ start<0||start>=λ(ops)||stop<start+4||stop>=λ(ops)-4||size<16||size>65536{→ □}
+ certRegionMove(ops[start+2],8,8,0)&&certRegionMove(ops[start+3],12,9,size-16)&&
+ certRegionMove(ops[stop+1],8,9,size-16)&&certRegionMove(ops[stop+2],12,8,0)&&
+ ops[stop+3].op==2&&ops[stop+3].imm==size&&ops[stop+4].op==3
+}
+
+certRoutineFrame(ops []Instruction,start,stop,size,bytes β)β
+ § ¬●||0<=start&&start+4<=stop&&stop+4<λ(ops)&&size>=16&&size<=65536
+{
+ △ ¬bytes{→ certCallFrame(ops,start,stop,size)}
+ △ start<0||start>=λ(ops)||stop<start+4||stop>=λ(ops)-4||size<16||size>65536{→ □}
+ certRegionMove(ops[start+2],8,8,0)&&certRegionMove(ops[start+3],12,9,size-16)&&
+ certRegionMove(ops[stop+1],8,9,size-16)&&ops[stop+2].op==37&&ops[stop+2].imm==60&&
+ ops[stop+3].op==2&&ops[stop+3].imm==size&&ops[stop+4].op==3
+}
+
+certCallMachine(t Syntax,z CertState,ops []Instruction,pc,stop)CertState
+ § certExprState(●)
+ § certFailed(●)||λ(●.words)==λ(z.words)&&λ(●.words)>=32&&●.words[0]==●.value
+{
+ △ pc<0||stop<4||stop>=λ(ops)||pc>=stop-3||λ(z.words)<32{→ certFault(z,"truncated scalar call")}
+ △ ¬certCallPacket(ops[pc],ops[pc+1],ops[pc+2],ops[pc+3]){→ certFault(z,"invalid scalar call packet")}
+ ◎←(ops[pc+3].imm-1000000)/32
+ params←checkParams(t,checkNode(t,◎))
+ start←32+ops[pc+1].imm/8
+ △ λ(params.args)>0&&start+λ(params.args)>λ(z.words){→ certFault(z,"argument block leaves frame")}
+ args←║(ß)
+ ტ j,param ε params.args ¶ λ(args)==j{
+  x←checkData(z.words,start+j)
+  △ ¬certArgument(x){→ certFault(z,"argument not initialized")}
+  args←Ψ(args,x)
+ }
+ out←certCallRecord(t,z,◎,args)
+ △ out.error!=""{→ out}
+ // A call may destroy every volatile register. The stack is caller-owned.
+ words←z.words
+ k←1
+ ტ k<32 ¶ 1<=k&&k<=32&&λ(words)==λ(z.words) ▼ 32-k{
+  words←Δ(words,k,"")
+  k←k+1
+ }
+ out.words←Δ(words,0,out.value)
+ out
+}
+
+// A counterexample includes any mismatch in control, order, arity, target
+// or arguments, even when the caller discards the returned word.
+certCallWrong(source []CertEvent,machine []CertEvent)ß
+ § λ(●)>0&&λ(●)<=1048576
+{
+ △ λ(source)!=λ(machine)||λ(source)>8192{→ "true"}
+ errors←║(ß)
+ ტ k,a ε source{
+  β←machine[k]
+  △ a.◎!=β.◎||λ(a.args)!=λ(β.args)||a.when==""||β.when==""{→ "true"}
+  △ a.when!=β.when{
+   x←vcTwo("distinct",a.when,β.when)
+   △ λ(x)==0||λ(errors)>=100000{→ "true"}
+   errors←Ψ(errors,x)
+  }
+  ტ j,v ε a.args{
+   w←β.args[j]
+   △ ¬certArgument(v)||¬certArgument(w){→ "true"}
+   △ v!=w{
+    left←certWord(v)
+    right←certWord(w)
+    △ ¬certCompatible(left,right)||left.term==""||right.term==""{→ "true"}
+    x←vcAnd(a.when,vcTwo("distinct",left.term,right.term))
+    △ λ(x)==0||λ(errors)>=100000{→ "true"}
+    errors←Ψ(errors,x)
+   }
+  }
+ }
+ △ λ(errors)==0{→ "false"}
+ body←ჯ(errors," ")
+ out←vcOne("or",body)
+ λ(body)==0||λ(out)==0||λ(out)>1048576?"true":out
+}
+
+// Each obligation has a separate solver scope. Arbitrary call answers may
+// share names across obligations without adding cross-function premises.
+certCallPrelude(maximum)[]ß
+ † 0<=maximum&&maximum<=8192
+ § λ(●)==maximum
+{
+ lines←║(ß)
+ j←0
+ ტ j<maximum ¶ 0<=j&&j<=maximum&&λ(lines)==j ▼ maximum-j{
+  lines←Ψ(lines,"(declare-const "+certCallValue(j)+" W)\n(declare-const "+certCallSuccess(j)+" Bool)")
+  j←j+1
+ }
+ lines
+}

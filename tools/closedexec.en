@@ -1,0 +1,142 @@
+Ђ "closedblock.en"
+Ђ "closedsource.en"
+
+ClRuntime{program ClProgram,t Syntax,events []ReduceValue}
+ClArgs{ok β,items []ClWord}
+ClRun{ok β,word ClWord,seen,left}
+☆ clFalseArgs()ClArgs{ClArgs(□,║(ClWord))}
+☆ clRefuse()ClRun{ClRun(□,clEmpty(),0,0)}
+☆ clTextRef(p ClProgram,x ClWord)β{
+ x.kind==4&&0<=x.value&&x.value<=33554432&&x.value%24==0&&x.value/24<λ(p.literals)
+}
+☆ clHasType(p ClProgram,x ClWord,typ ß)β{
+ typ=="i"?x.kind==1:typ=="b"?x.kind==1&&(x.value==0||x.value==1):typ=="s"&&clTextRef(p,x)
+}
+☆ clCallable(t Syntax,id)β{
+ 0<=id&&id<λ(t.nodes)&&(t.nodes[id].kind=="fn"||t.nodes[id].kind=="spec")
+}
+☆ clVisible(x ClWord,op,p ClProgram,v ReduceValue)β{
+ op==37?v.tag==1&&x.kind==1&&x.value==v.word:
+ op==35?v.tag==2&&x.kind==1&&x.value==v.word&&(x.value==0||x.value==1):
+ op==38&&v.tag==3&&clTextRef(p,x)&&p.literals[x.value/24]==v.data
+}
+☆ clCallee(label){
+ label>=1000000&&label<=33000000&&(label-1000000)%32==0?(label-1000000)/32:-1
+}
+
+// Only arguments copied from a checked frame interval may cross a
+// call. They may be words or immutable literal descriptors. A caller's
+// frame, argument vector and uninitialized values cannot escape.
+clArguments(r ClRuntime,id,f ClFrame)ClArgs
+ § ¬●.ok||clCallable(r.t,id)&&λ(●.items)==λ(checkParams(r.t,checkNode(r.t,id)).args)&&λ(●.items)<=64
+ § ¬●.ok||∀(ი,0,λ(●.items),clHasType(r.program,●.items[ი],checkParameterType(r.t,checkParams(r.t,checkNode(r.t,id)),ი)))
+{
+ △ ¬clCallable(r.t,id){→ clFalseArgs()}
+ params←checkParams(r.t,checkNode(r.t,id))
+ n←λ(params.args)
+ △ n==0{→ ClArgs(■,║(ClWord))}
+ ▬←clRead(f,0)
+ △ n>64||¬clFrameAddress(f,▬,0){→ clFalseArgs()}
+ first←▬.value/8
+ △ first+n>λ(f.slots){→ clFalseArgs()}
+ args←f.slots[first:first+n]
+ △ ¬∀(j,0,λ(args),clHasType(r.program,args[j],checkParameterType(r.t,params,j))){→ clFalseArgs()}
+ ClArgs(■,args)
+}
+
+clInitialize(words,args []ClWord)ClFrame
+ † 0<=words&&words<=512&&λ(args)<=64
+ § clFrameOK(●)&&λ(●.slots)==words&&λ(●.args)==λ(args)
+ § ∀(j,0,λ(●.slots),●.slots[j].kind==0)
+ § λ(args)==0?●.regs[0].kind==0:clSame(●.regs[0],ClWord(3,0))
+{
+ regs←clBlank(32)
+ △ λ(args)>0{regs←Δ(regs,0,ClWord(3,0))}
+ ClFrame(regs,clBlank(words),args)
+}
+
+clResume(f ClFrame,value ClWord)ClFrame
+ † clFrameOK(f)&&clValid(value)
+ § clFrameOK(●)&&λ(●.slots)==λ(f.slots)&&λ(●.args)==λ(f.args)
+ § clSame(●.regs[0],value)&&∀(k,1,32,●.regs[k].kind==0)
+ § ∀(k,0,λ(f.slots),clSame(●.slots[k],f.slots[k]))
+{
+ regs←Δ(clBlank(32),0,value)
+ ClFrame(regs,f.slots,f.args)
+}
+
+clOutputStep(p ClProgram,events []ReduceValue,seen,op,x ClWord)
+ § ●== -1||0<=seen&&seen<λ(events)&&●==seen+1&&clVisible(x,op,p,events[seen])
+{
+ △ seen<0||seen>=λ(events)||¬clVisible(x,op,p,events[seen]){→ -1}
+ seen+1
+}
+
+// A call has a fresh register file and its own stack frame. A return
+// invalidates scratch registers. The only remaining visible result is
+// the return register and the prefix of events checked so far.
+clRun(r ClRuntime,id,args []ClWord,seen,fuel,depth)ClRun
+ † 0<=seen&&seen<=λ(r.events)&&0<=fuel&&fuel<=250000&&0<=depth&&depth<=64
+ § ¬●.ok||clValid(●.word)&&seen<=●.seen&&●.seen<=λ(r.events)&&
+  0<=●.left&&●.left<fuel&&clHasType(r.program,●.word,checkReturn(r.t,checkNode(r.t,id)))
+ ▼ depth
+{
+ △ depth==0||fuel==0||¬clCallable(r.t,id)||λ(args)>64{→ clRefuse()}
+ fn←checkNode(r.t,id)
+ params←checkParams(r.t,fn)
+ △ λ(params.args)!=λ(args)||checkGlobal(r.t,fn.text)!=id{→ clRefuse()}
+ p←r.program
+ △ ¬∀(j,0,λ(args),clHasType(p,args[j],checkParameterType(r.t,params,j))){→ clRefuse()}
+ β←clBounds(p,id)
+ △ ¬clValidBody(β,λ(p.code)){→ clRefuse()}
+ f←clInitialize(β.words,args)
+ pc←β.start
+ left←fuel-1
+ cursor←seen
+ ტ pc<β.stop&&left>0
+  ¶ clFrameOK(f)&&λ(f.slots)==β.words&&clWithin(β,pc)
+  ¶ 0<=left&&left<fuel&&seen<=cursor&&cursor<=λ(r.events)
+  ▼ left{
+  batch←¤(clBatch(p,β,f,pc,left>256?256:left))
+  △ ¬batch.ok{→ clRefuse()}
+  f←batch.frame
+  pc←batch.pc
+  left←left-batch.used
+  △ left>0&&pc<β.stop&&p.code[pc].op==37{
+   ◎←p.code[pc].imm
+   left←left-1
+   △ ◎==35||◎==37||◎==38{
+    cursor←clOutputStep(p,r.events,cursor,◎,clRead(f,0))
+    △ cursor<0{→ clRefuse()}
+    f←clResume(f,clInt(0))
+   }▽{
+    callee←clCallee(◎)
+    pass←clArguments(r,callee,f)
+    △ ¬pass.ok{→ clRefuse()}
+    sub←¤(clRun(r,callee,pass.items,cursor,left,depth-1))
+    △ ¬sub.ok{→ clRefuse()}
+    cursor←sub.seen
+    left←sub.left
+    f←clResume(f,sub.word)
+   }
+   pc←pc+1
+  }
+ }
+ got←clRead(f,0)
+ △ pc!=β.stop||¬clValid(got)||¬clHasType(p,got,checkReturn(r.t,fn)){→ clRefuse()}
+ ClRun(■,got,cursor,left)
+}
+
+Ж closedEvents{
+ p←ClProgram(║(Instruction),║(AsmSymbol),║(ი),Ψ(║(ß),"hello"))
+ v←Ψ(Ψ(Ψ(║(ReduceValue),reduceString("hello")),reduceBool(■)),reduceInt(2))
+ ✔ clOutputStep(p,v,0,38,ClWord(4,0))==1
+ ✔ clOutputStep(p,v,0,38,ClWord(4,8))== -1
+ ✔ clOutputStep(p,v,1,37,clInt(1))== -1&&clOutputStep(p,v,1,35,clInt(1))==2
+ ✔ clOutputStep(p,v,2,37,clInt(2))==3&&clOutputStep(p,v,3,37,clInt(2))== -1
+ ✔ clCallee(1000000)==0&&clCallee(1000064)==2&&clCallee(1000065)== -1
+ a←clInitialize(3,║(ClWord))
+ ✔ ¬clValid(a.regs[0])
+ β←clResume(clSet(a,5,clInt(42)),clInt(2))
+ ✔ β.regs[0].value==2&&β.regs[5].kind==0
+}

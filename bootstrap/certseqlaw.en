@@ -1,0 +1,76 @@
+// Kind zero is the mathematical range [0,n), one a byte string, and two
+// the contiguous word payload of a vector or fixed array.
+CSInput{kind,count,text ß,words []ი}
+☆ csSize(x CSInput){x.kind==0?x.count:x.kind==1?λx.text:λx.words}
+☆ csValid(x CSInput)β{0<=x.kind&&x.kind<=2&&0<=csSize(x)&&csSize(x)<=2147483647}
+☆ csValue(x CSInput,k){
+ k<0||k>=csSize(x)?0:x.kind==0?k:x.kind==1?x.text[k]:x.words[k]
+}
+☆ csStride(x CSInput){x.kind==2?8:1}
+☆ csUpdate(a,x,mul β){mul?a×x:a+x}
+
+CSMachine{cursor,left,word}
+CSResult{source,actual,processed,end}
+☆ csRelated(x CSInput,index,acc,m CSMachine)β{
+ 0<=index&&index<=csSize(x)&&m.cursor==index×csStride(x)&&
+ m.left==csSize(x)-index&&m.word==acc
+}
+
+// Recover the logical element selected by the physical byte offset.
+○ csRead(x CSInput,k,offset)
+ † csValid(x)&&0<=k&&k<csSize(x)&&offset==k×csStride(x)
+ §●==csValue(x,k)
+{
+ △ x.kind==0{→ offset}
+ △ x.kind==1{→ x.text[offset]}
+ ✔ offset/8==k
+ x.words[offset/8]
+}
+
+// One arbitrary, related pair of source and machine states. This rule can
+// be applied to every finite prefix regardless of the accumulator word.
+○ csAdvance(x CSInput,mul β,k,prior,m CSMachine)CSMachine
+ † csValid(x)&&csRelated(x,k,prior,m)&&m.left>0
+ § csRelated(x,k+1,csUpdate(prior,csValue(x,k),mul),●)
+ § 0<=●.left&&●.left<m.left
+{
+ element←csRead(x,k,m.cursor)
+ word←mul?m.word×element:m.word+element
+ CSMachine(m.cursor+csStride(x),m.left-1,word)
+}
+
+// Source iteration uses an increasing index. The target uses the decoded
+// cursor, accumulator and count remaining. The invariant also checks that
+// zero elements leave the neutral element untouched.
+○ csWalk(x CSInput,mul β)CSResult
+ † csValid(x)
+ §●.processed==csSize(x)&&●.end==csSize(x)×csStride(x)
+ §●.source==●.actual&&●.processed>=0
+ § csSize(x)!=0||●.actual==(mul?1:0)
+{
+ machine←CSMachine(0,csSize(x),mul?1:0)
+ source←mul?1:0
+ k←0
+ ტ machine.left!=0
+  ¶ csRelated(x,k,source,machine)
+  ¶ k!=0||source==(mul?1:0)
+  ▼ machine.left{
+  machine←csAdvance(x,mul,k,source,machine)
+  source←csUpdate(source,csValue(x,k),mul)
+  k←k+1
+ }
+ CSResult(source,machine.word,k,machine.cursor)
+}
+
+Ж csFoldEdges{
+ bytes←CSInput(1,0,"a\x00\xff",║(ი))
+ ✔ csWalk(bytes,□).actual==352&&csWalk(bytes,■).actual==0
+ values←ΨΨ║(ი)9223372036854775807 2
+ words←CSInput(2,0,"",values)
+ ✔ csWalk(words,□).actual== -9223372036854775807
+ ✔ csWalk(words,■).actual== -2
+ empty←CSInput(0,0,"",║(ი))
+ ✔ csWalk(empty,□).actual==0&&csWalk(empty,■).actual==1
+ range←CSInput(0,8,"",║(ი))
+ ✔ csWalk(range,□).actual==28
+}

@@ -1,0 +1,87 @@
+Ђ "../tools/vocab.en"
+Ђ "../bootstrap/notation.en"
+
+// Both reference patterns have identical piece boundaries on these
+// examples. Keep the fixed pieces explicit. This is not a general Unicode
+// regex implementation. Inside each piece use the full byte-pair merge.
+bpePiece(vocab ß,word ß)
+ § ●== -1||1<=●&&●<=λ(word)
+{
+ n←λ(word)
+ △ n<1||n>32{→ -1}
+ △ spellRank(vocab,word)>=0{→ 1}
+ cuts←↑(n+1)
+ ტ λ(cuts)>2
+  ¶ 2<=λ(cuts)&&λ(cuts)<=n+1
+  ▼ λ(cuts){
+  best←2147483647
+  remove← -1
+  j←0
+  ტ j+2<λ(cuts)
+   ¶ 0<=j&&j<=λ(cuts)-2&&-1<=remove&&remove<=j ▼ λ(cuts)-j{
+   first←cuts[j]
+   end←cuts[j+2]
+   △ first<0||first>=end||end>n{→ -1}
+   rank←spellRank(vocab,word[first:end])
+   △ rank>=0&&rank<best{best←rank;remove←j+1}
+   j←j+1
+  }
+  △ remove<0{→ λ(cuts)-1}
+  fresh←║(ი)
+  ტ k,v ε cuts ¶ λ(fresh)==k-(k>remove?1:0){△ k!=remove{fresh←Ψ(fresh,v)}}
+  cuts←fresh
+ }
+ 1
+}
+
+bpeMeasure(vocab ß,pieces []ß)
+ § ●>= -1
+{
+ total←0
+ ტ ი,text ε pieces ¶ 0<=total&&total<=32×ი{
+  △ λ(text)>32{→ -1}
+  count←bpePiece(vocab,text)
+  △ count<0{→ -1}
+  total←total+count
+ }
+ total
+}
+
+☆ measureEnglish()ß{"print(sum(map(square,indices(6))))"}
+spellSample(label ß,a ß,β ß,pieces []ß)
+ § ●==0||●==1
+{
+ expr←ჯ(pieces,"")
+ baseline←bootLex(measureEnglish())
+ lex←bootLex(expr)
+ △ ¬lex.ok||¬baseline.ok||¬notationSame(lex.tokens,baseline.tokens)||λ(expr)>256||λ(label)>64{→ 1}
+ x←bpeMeasure(a,pieces)
+ y←bpeMeasure(β,pieces)
+ △ x<1||y<1{→ 1}
+ ★(label+"\t"+expr+"\t"+ς(λ(expr))+"\t"+ς(x)+"\t"+ς(y))
+}
+
+►() § ●==0||●==1{
+ a←რ(გ(1))
+ β←რ(გ(2))
+ △ ¬a.ok||¬β.ok{★("usage: spells O200K_BASE CL100K_BASE");→ 1}
+ ★("notation\texpression\tbytes\to200k_base\tcl100k_base")
+ plain←║(ß)
+ ტ k,w ε ["print","(sum","(map","(square",",indices","(","6","))))"] ¶ λ(plain)==k{
+  plain←Ψ(plain,w)
+ }
+ △ spellSample("English",a.data,β.data,plain)!=0{→ 1}
+ short←Ψ(Ψ(Ψ(Ψ(║(ß),"★※☴"),"²"),"↑"),"6")
+ △ spellSample("Compact",a.data,β.data,short)!=0{→ 1}
+ full←Ψ(Ψ(║(ß),"🜂🜟🜘🜣🜢"),"6")
+ △ spellSample("Alchemy",a.data,β.data,full)!=0{→ 1}
+ mixed←Ψ(Ψ(Ψ(Ψ(║(ß),"🜂🜟🜘"),"square")," 🜢"),"6")
+ spellSample("Mixed",a.data,β.data,mixed)
+}
+
+Ж pieces{
+ table←"YQ== 0\nYg== 1\nYw== 2\nYWI= 3\n"
+ ✔ bpePiece(table,"ab")==1
+ ✔ bpePiece(table,"abc")==2&&bpePiece(table,"abab")==2
+ ✔ bpePiece(table,"")== -1
+}

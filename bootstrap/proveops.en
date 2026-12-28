@@ -1,0 +1,286 @@
+Ђ "provecollections.en"
+Ђ "provefloat.en"
+Ђ "proveactors.en"
+
+vcPrint(state VCState,typ ß,x ß,at)VCState
+ § λ(●.error)>0||¬state.tracing||λ(●.events)==λ(state.events)+1
+{
+ △ ¬state.tracing{→ state}
+ △ state.loops>0{→ vcFault(state,at,"cannot prove a fixed emits sequence inside a loop")}
+ △ λ(state.events)>=2147483647{→ vcFault(state,at,"too many print events")}
+ out←vcDef(state,"Int",vcTwo("+",state.count,vcIf(state.path,"1","0")))
+ out.events←Ψ(state.events,VCEvent(state.path,state.count,typ,x))
+ out.count←out.value
+ out
+}
+
+vcBinary(state VCState,n Node,inputType ß,x ß,y ß,assume β)VCState
+ § vcValued(●)
+{
+ op←n.text
+ z←state
+ △ inputType=="f64"{→ vcFloatBinary(z,n,x,y,assume)}
+ △ op=="=="||op=="!="{→ vcDef(z,"Bool",vcTwo(op=="=="?"=":"distinct",x,y))}
+ △ op=="&&"{→ vcDef(z,"Bool",vcAnd(x,y))}
+ △ op=="||"{→ vcDef(z,"Bool",vcTwo("or",x,y))}
+ △ op=="+"&&inputType=="s"{→ vcCat(z,x,y,n.at,assume)}
+ △ inputType!="i"{→ vcFault(z,n.at,"unsupported arithmetic type")}
+ △ op=="<"||op=="<="||op==">"||op==">="{→ vcDef(z,"Bool",vcTwo(op,x,y))}
+ △ op=="+"||op=="-"||op=="*"{→ vcDef(z,"Int",vcOne("wrap",vcTwo(op,x,y)))}
+ △ op=="/"||op=="%"{
+  z←vcAssert(z,vcTwo("distinct",y,"0"),n.at,"nonzero divisor",assume)
+  quotient←vcTwo("quot",x,y)
+  △ op=="/"{→ vcDef(z,"Int",vcOne("wrap",quotient))}
+  → vcDef(z,"Int",vcTwo("-",x,vcTwo("*",y,quotient)))
+ }
+ code←op=="&"?"bvand":op=="|"?"bvor":op=="^"?"bvxor":op=="<<"?"bvshl":op==">>"?"bvashr":""
+ △ λ(code)==0{→ vcFault(z,n.at,"unsupported binary operator")}
+ rhs←vcOne("bits",y)
+ △ op=="<<"||op==">>"{rhs←vcTwo("bvand",rhs,"(_ bv63 64)")}
+ vcDef(z,"Int",vcOne("signed",vcTwo(code,vcOne("bits",x),rhs)))
+}
+
+vcMember(ctx VCContext,state VCState,id,x ß)VCState
+ § vcValued(●)
+{
+ n←checkNode(ctx.tree,id)
+ typ←vcType(ctx,checkArg(n,0))
+ rec←vcRecordID(ctx.tree,typ)
+ k←vcBinding(ctx,id)
+ count←checkPrimitiveRecord(typ)?3:λ(checkNode(ctx.tree,rec).args)
+ △ rec<0||k<0||k>=count{→ vcFault(state,n.at,"unsupported field access")}
+ fields←vcKnown(state,x).fields
+ △ k<λ(fields){→ vcValue(state,fields[k].value)}
+ out←vcDef(state,vcSort(ctx.tree,vcType(ctx,id)),vcOne(vcSelector(rec,k),x))
+ vcWell(out,vcType(ctx,id),out.value)
+}
+
+vcConstruct(state VCState,decl,values []VCSlot,at)VCState
+ § vcValued(●)
+{
+ xs←║(ß)
+ ტ ი,arg ε values ¶ λ(xs)==ი{xs←Ψ(xs,arg.value)}
+ body←ჯ(xs," ")
+ △ λ(body)==0{→ vcFault(state,at,"invalid record construction")}
+ out←vcDef(state,vcRecord(decl),vcOne(vcConstructor(decl),body))
+ vcRemember(out,values,-1)
+}
+
+vcClause(tree Syntax,clauses Node,kind ß)
+ § -1<=●&&●<λ(tree.nodes)
+{
+ ტ id ε clauses.args{
+  △ 0<=id&&id<λ(tree.nodes)&&tree.nodes[id].kind==kind{→ id}
+ }
+ -1
+}
+
+// External results are independent observations, not functions of their
+// arguments. Only the platform's documented channel and size laws apply.
+vcOutcome(tree Syntax,state VCState,at)VCState
+ § vcValued(●)
+{
+ z←vcFresh(tree,state,"Outcome",at)
+ x←z.value
+ ok←vcOne(vcSelector(2147483647,0),x)
+ data←vcOne(vcSelector(2147483647,1),x)
+ err←vcOne(vcSelector(2147483647,2),x)
+ z←vcAssume(z,vcEqual(ok,vcEqual(err,"emptyB")))
+ z←vcAssume(z,vcEqual(ok,vcEqual(vcLength(err),"0")))
+ z←vcAssume(z,vcImplies(vcNot(ok),vcEqual(data,"emptyB")))
+ z←vcAssume(z,vcThree("<=","0",vcLength(data),"33554432"))
+ z←vcAssume(z,vcThree("<=","0",vcLength(err),"4096"))
+ vcValue(z,x)
+}
+
+vcMachine(state VCState)VCState
+ § vcValued(●)
+{
+ z←vcLiteral(state,"darwin-arm64")
+ a←z.value
+ z←vcLiteral(z,"linux-arm64")
+ β←z.value
+ z←vcLiteral(z,"linux-amd64")
+ x←"machineTarget"
+ z←vcAssume(z,vcThree("or",vcEqual(x,a),vcEqual(x,β),vcEqual(x,z.value)))
+ vcValue(z,x)
+}
+
+// Declare the binary64 formatting operation once per active context.
+// Scope and ownership are the same as other external proof operations.
+vcShowReal(state VCState,x ß,at)VCState
+ § vcValued(●)
+{
+ z←state
+ △ ¬Э(j,0,λ(state.ops),state.ops[j].key=="#formatF64"){
+  △ λ(state.ops)>=1000000{→ vcFault(state,at,"format proof limit")}
+  z←vcLine(state,"(declare-fun showReal ((_ FloatingPoint 11 53)) Bytes)")
+  z.ops←Ψ(state.ops,VCOp("#formatF64","showReal"))
+ }
+ z←vcDef(z,"Bytes",vcOne("showReal",x))
+ z←vcAssume(z,vcThree("<=","1",vcLength(z.value),"24"))
+ vcValue(z,z.value)
+}
+
+vcBuiltin(ctx VCContext,state VCState,n Node,values []VCSlot,mode)VCState
+ § vcValued(●)
+{
+ op←n.text
+ x←vcAt(values,0)
+ y←vcAt(values,1)
+ w←vcAt(values,2)
+ typ←vcSlotAt(values,0).typ
+ assume←mode==2
+ z←state
+ △ op=="matches"{
+  table←checkData(ctx.checked.patterns,checkArg(n,0))
+  △ ¬rxTable(table){→ vcFault(z,n.at,"missing pattern table")}
+  text←vcGround(z,y)
+  △ text.ok{→ vcValue(z,bootMatch(table,text.data)?"true":"false")}
+  → vcDef(z,"Bool",vcTwo("regexMatch",x,y))
+ }
+ △ op=="isolate"{→ vcValue(z,x)}
+ △ op=="len"{→ vcDef(z,"Int",vcSize(typ,x))}
+ △ op=="real"||op=="integer"||op=="isNan"||op=="finite"||op=="sameReal"{
+  → vcFloatBuiltin(z,n,x,y,assume)
+ }
+ △ op=="push"||op=="setAt"{→ vcStore(ctx.tree,z,n,values,assume)}
+ △ op=="square"||op=="cube"{
+  z←vcDef(z,"Int",vcOne("wrap",vcTwo("*",x,x)))
+  △ op=="square"{→ z}
+  → vcDef(z,"Int",vcOne("wrap",vcTwo("*",z.value,x)))
+ }
+ △ op=="find"||op=="starts"||op=="ends"{
+  text←vcGround(z,x)
+  needle←vcGround(z,y)
+  △ text.ok&&needle.ok{
+   △ op=="find"{→ vcValue(z,vcSigned(φ(text.data,needle.data)))}
+   yes←op=="starts"?ა(text.data,needle.data):ჰ(text.data,needle.data)
+   → vcValue(z,yes?"true":"false")
+  }
+ }
+ △ op=="find"{
+  z←vcDef(z,"Int",vcTwo("find",x,y))
+  ი←z.value
+  z←vcAssume(z,vcTwo("or",vcEqual(ი,"(- 1)"),vcThree("<=","0",ი,vcTwo("-",vcLength(x),vcLength(y)))))
+  z←vcAssume(z,vcImplies(vcEqual(vcLength(y),"0"),vcEqual(ი,"0")))
+  → vcValue(z,ი)
+ }
+ △ op=="starts"||op=="ends"{
+  z←vcDef(z,"Bool",vcTwo(op,x,y))
+  z←vcAssume(z,vcImplies(z.value,vcTwo("<=",vcLength(y),vcLength(x))))
+  → vcValue(z,z.value)
+ }
+ △ op=="byte"{
+  z←vcAssert(z,vcThree("<=","0",x,"255"),n.at,"byte range",assume)
+  k←№(x,-1)
+  △ k>=0&&k<=255&&x==ς(k){→ vcLiteral(z,ბ(k))}
+  z←vcDef(z,"Bytes",vcOne("fromByte",x))
+  z←vcAssume(z,vcEqual(vcLength(z.value),"1"))
+  z←vcAssume(z,vcEqual(vcTwo("getByte",z.value,"0"),x))
+  → vcValue(z,z.value)
+ }
+ △ op=="str"{
+  △ typ=="s"{→ vcValue(z,x)}
+  △ typ=="b"{
+   △ x=="true"||x=="false"{→ vcLiteral(z,x)}
+   yes←vcLiteral(z,"true")
+   no←vcLiteral(yes,"false")
+   → vcDef(no,"Bytes",vcIf(x,yes.value,no.value))
+  }
+  △ typ=="f64"{→ vcShowReal(z,x,n.at)}
+  △ x==ς(№(x,0)){→ vcLiteral(z,x)}
+  z←vcDef(z,"Bytes",vcOne("showI",x))
+  z←vcAssume(z,vcThree("<=","1",vcLength(z.value),"20"))
+  // Three decimal digits suffice for every unsigned byte-sized value
+  // (and more generally for -99..999 including a possible minus sign).
+  z←vcAssume(z,vcImplies(vcThree("<=","(- 99)",x,"999"),vcTwo("<=",vcLength(z.value),"3")))
+  → vcValue(z,z.value)
+ }
+ △ op=="number"{
+  text←vcGround(z,x)
+  fallback←№(y,0)
+  △ text.ok&&y==ς(fallback){→ vcValue(z,vcSigned(№(text.data,fallback)))}
+  z←vcDef(z,"Int",vcTwo("parseI",x,y))
+  → vcWell(z,"i",z.value)
+ }
+ △ op=="lower"||op=="trim"{
+  text←vcGround(z,x)
+  △ text.ok{→ vcLiteral(z,op=="lower"?ц(text.data):ჭ(text.data))}
+  z←vcDef(z,"Bytes",vcOne(op,x))
+  k←vcLength(z.value)
+  z←vcAssume(z,op=="lower"?vcEqual(k,vcLength(x)):vcThree("<=","0",k,vcLength(x)))
+  → vcValue(z,z.value)
+ }
+ △ op=="join"{
+  z←vcDef(z,"Bytes",vcTwo("join",x,y))
+  z←vcAssume(z,vcImplies(vcEqual(vcOne("vlen",x),"0"),vcEqual(z.value,"emptyB")))
+  → vcWell(z,"s",z.value)
+ }
+ △ op=="little"{
+  z←vcDef(z,"Bytes",vcTwo("little",x,y))
+  narrow←vcTwo("or",vcEqual(y,"1"),vcEqual(y,"2"))
+  valid←vcThree("or",narrow,vcEqual(y,"4"),vcEqual(y,"8"))
+  z←vcAssume(z,vcEqual(vcLength(z.value),vcIf(valid,y,"0")))
+  → vcValue(z,z.value)
+ }
+ △ op=="unlittle"{
+  z←vcDef(z,"Int",vcThree("unlittle",x,y,w))
+  r←z.value
+  z←vcAssume(z,vcImplies(vcEqual(w,"1"),vcThree("<=","0",r,"255")))
+  z←vcAssume(z,vcImplies(vcEqual(w,"2"),vcThree("<=","0",r,"65535")))
+  z←vcAssume(z,vcImplies(vcEqual(w,"4"),vcThree("<=","0",r,"4294967295")))
+  → vcWell(z,"i",r)
+ }
+ △ op=="scatterI"||op=="scatterS"{
+  call←vcThree(op,x,y,vc3(w," ",vcAt(values,3)))
+  z←vcDef(z,op=="scatterI"?"(Vec Int)":"(Vec Bytes)",call)
+  size←vcIf(vcThree("<=","0",x,"2147483647"),x,"0")
+  z←vcAssume(z,vcEqual(vcOne("vlen",z.value),size))
+  → vcValue(z,z.value)
+ }
+ △ op=="target"{→ vcMachine(z)}
+ △ op=="Frame"||op=="Outcome"{→ vcConstruct(z,vcRecordID(ctx.tree,op),values,n.at)}
+ △ mode!=0||vcDecl(ctx).kind=="spec"||vcDecl(ctx).kind=="test"{
+  → vcFault(z,n.at,"unsupported pure builtin")
+ }
+ △ op=="read"||op=="save"||op=="solve"||op=="capture"||op=="host"||op=="osCall"||op=="exchange"||op=="meshSocket"{→ vcOutcome(ctx.tree,z,n.at)}
+ △ op=="pauseMillis"{
+  z←vcFresh(ctx.tree,z,"i",n.at)
+  → vcValue(vcAssume(z,vcThree("<=","0",z.value,"1")),z.value)
+ }
+ // External wall times can fail, repeat or move backwards. A caller must
+ // prove its own elapsed-time bounds rather than assume monotonicity.
+ △ op=="wallMicros"{→ vcFresh(ctx.tree,z,"i",n.at)}
+ △ op=="argc"{→ vcValue(z,"argc")}
+ △ op=="argv"{→ vcDef(z,"(Vec Bytes)","(mkVec argc (lambda ((j Int)) (arg (+ j 1))))")}
+ △ op=="arg"{
+  raw←vcOne("arg",x)
+  q←vcDef(z,"Bytes",vcIf(vcThree("<=","1",x,"argc"),raw,"emptyB"))
+  → vcWell(q,"s",q.value)
+ }
+ △ op=="print"{
+  z←vcPrint(z,typ,x,n.at)
+  → vcValue(z,"0")
+ }
+ vcFault(z,n.at,"unsupported effect or builtin")
+}
+
+// A handler runs only for a valid configuration and non-empty input. Every
+// permitted response must consume a valid prefix or make transport progress.
+vcTransport(tree Syntax,state VCState,parent ß,valid ß,input ß,at)VCState
+ § vcValued(●)
+{
+ frame←state.value
+ used←vcOne(vcSelector(2147483648,0),frame)
+ size←vcLength(vcOne(vcSelector(2147483648,1),frame))
+ close←vcOne(vcSelector(2147483648,2),frame)
+ z←vcAssert(state,vcThree("<=","0",used,vcLength(input)),at,"transport input consumption",□)
+ z←vcAssert(z,vcTwo("<=",size,"1048576"),at,"transport response size",□)
+ z←vcAssert(z,vcThree("or",vcTwo(">",used,"0"),close,vcEqual(size,"0")),at,"transport progress",□)
+ z.path←parent
+ z←vcFresh(tree,z,"i",at)
+ r←z.value
+ z←vcAssume(z,vcThree("<=","0",r,"1"))
+ vcValue(vcAssume(z,vcImplies(vcNot(valid),vcEqual(r,"1"))),r)
+}

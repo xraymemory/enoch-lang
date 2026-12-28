@@ -1,0 +1,256 @@
+Ђ "std/py/textjoin"
+Ђ "std/py/stringbase"
+
+// Header names keep their original spelling. Lookup compares ASCII lowercase
+// keys. An ordered vector preserves repeated fields without hidden mutation.
+TextHeader{name ß,value ß}
+TextMessage{ok β,headers []TextHeader,body ß}
+☆ textHeaderName(x ß)β{
+ λ(x)>0&&∀(j,0,λ(x),33<=x[j]&&x[j]<=126&&x[j]!=58)
+}
+☆ textHeaderContent(x ß)β{
+ ∀(j,0,λ(x),x[j]==9||x[j]>=32&&x[j]!=127)
+}
+☆ textHeaderInitial(x ß,k)β{k<=0||k>λ(x)||x[k-1]==45}
+textCanonicalHeader(name ß)ß
+ † λ(name)<=998
+ § λ(●)==λ(name)
+ § ¬textHeaderName(name)||∀(j,0,λ(name),●[j]==(textHeaderInitial(name,j)?textToUpper(name[j]):textToLower(name[j])))
+ § textHeaderName(name)||●==name
+{
+ △ ¬textHeaderName(name){→ name}
+ out←""
+ ტ ი,c ε name
+  ¶ λ(out)==ი
+  ¶ ∀(j,0,ი,out[j]==(textHeaderInitial(name,j)?textToUpper(name[j]):textToLower(name[j]))){
+  out←out+ბ(textHeaderInitial(name,ი)?textToUpper(c):textToLower(c))
+ }
+ out
+}
+
+textHeaderFind(fields []TextHeader,name ß)
+ § -1<=●&&●<λ(fields)
+ § ●==-1||ц(fields[●].name)==ц(name)
+ § ∀(j,0,●<0?λ(fields):●,ц(fields[j].name)!=ц(name))
+{
+ wanted←ц(name)
+ ტ ი,field ε fields ¶ ∀(j,0,ი,ц(fields[j].name)!=wanted){
+  △ ц(field.name)==wanted{→ ი}
+ }
+ -1
+}
+textHeaderGet(fields []TextHeader,name ß,fallback ß)ß
+ § ¬∀(j,0,λ(fields),ц(fields[j].name)!=ц(name))||●==fallback
+ § ●==fallback||Э(j,0,λ(fields),ц(fields[j].name)==ц(name)&&fields[j].value==●)
+{
+ k←textHeaderFind(fields,name)
+ k<0?fallback:fields[k].value
+}
+textHeaderValues(fields []TextHeader,name ß)[]ß
+ § λ(●)<=λ(fields)
+ § λ(fields)!=0||λ(●)==0
+{
+ values←║(ß)
+ wanted←ц(name)
+ ტ ი,field ε fields ¶ λ(values)<=ი{
+  △ ц(field.name)==wanted{values←Ψ(values,field.value)}
+ }
+ values
+}
+
+// Parse CRLF or LF headers, unfolding whitespace continuations. After the
+// empty separator line, body bytes are opaque and may contain any values.
+textMailParse(data ß)TextMessage
+ § ●.ok||λ(●.headers)==0&&●.body==""
+ § λ(●.headers)<=λ(data)&&λ(●.body)<=λ(data)
+ § ∀(j,0,λ(●.headers),textHeaderName(●.headers[j].name)&&textHeaderContent(●.headers[j].value))
+{
+ headers←║(TextHeader)
+ fail←TextMessage(□,headers,"")
+ n←λ(data)
+ ი←0
+ ტ ი<n
+  ¶ λ(headers)<=ი&&ი<=n
+  ¶ ∀(j,0,λ(headers),textHeaderName(headers[j].name)&&textHeaderContent(headers[j].value))
+  ▼ n-ი{
+  lf←φ(data[ი:n],"\n")
+  stop←lf<0?n:ი+lf
+  next←lf<0?n:stop+1
+  △ lf>=0&&stop>ი&&data[stop-1]==13{stop←stop-1}
+  △ ი==stop{→ TextMessage(■,headers,data[next:n])}
+  line←data[ი:stop]
+  △ ¬textHeaderContent(line){→ fail}
+  △ line[0]==32||line[0]==9{
+   △ λ(headers)==0{→ fail}
+   k←λ(headers)-1
+   old←headers[k]
+   more←ჭ(line)
+   △ λ(old.value)+λ(more)+1>2147483647{→ fail}
+   joined←old.value+" "+more
+   △ ¬textHeaderContent(joined){→ fail}
+   headers←Δ(headers,k,TextHeader(old.name,joined))
+  }▽{
+   colon←φ(line,":")
+   △ colon<=0{→ fail}
+   name←line[0:colon]
+   value←ჭ(line[colon+1:λ(line)])
+   △ ¬textHeaderName(name)||¬textHeaderContent(value){→ fail}
+   headers←Ψ(headers,TextHeader(name,value))
+  }
+  ი←next
+ }
+ TextMessage(■,headers,"")
+}
+
+textMailRender(fields []TextHeader,body ß)TextResult
+ § ●.ok?λ(●.value)>=λ(body)+2:●.value==""
+{
+ fail←TextResult(□,"")
+ parts←║(ß)
+ ტ ი,field ε fields ¶ λ(parts)==ი{
+  △ ¬textHeaderName(field.name)||¬textHeaderContent(field.value){→ fail}
+  △ λ(field.name)+λ(field.value)+4>2147483647{→ fail}
+  parts←Ψ(parts,field.name+": "+field.value+"\r\n")
+ }
+ front←textJoin(parts,"")
+ △ ¬front.ok||λ(front.value)+λ(body)+2>2147483647{→ fail}
+ TextResult(■,front.value+"\r\n"+body)
+}
+
+☆ textMimeTokenChar(c)β{
+ c>=33&&c<=126&&φ("()<>@,;:\\\"/[]?=",ბ(c))<0
+}
+☆ textMimeAtom(x ß)β{λ(x)>0&&∀(j,0,λ(x),textMimeTokenChar(x[j]))}
+☆ textMimeOWS(c)β{c==32||c==9}
+
+textMediaName(x ß)β
+ § ¬●||λ(x)>0&&textHeaderContent(x)
+{
+ △ ¬textHeaderContent(x){→ □}
+ slash←φ(x,"/")
+ △ slash<0{→ textMimeAtom(x)}
+ textMimeAtom(x[0:slash])&&textMimeAtom(x[slash+1:λ(x)])
+}
+
+TextMediaPart{ok β,next,value ß}
+TextMediaType{ok β,name ß,params []TextHeader}
+
+// Read an optionally quoted parameter, honoring backslash quoting.
+textMediaValue(x ß,start)TextMediaPart
+ † 0<=start&&start<λ(x)
+ § start<●.next&&●.next<=λ(x)
+ § ●.ok||●.value==""
+{
+ fail←TextMediaPart(□,start+1,"")
+ n←λ(x)
+ △ x[start]!=34{
+  ი←start
+  ტ ი<n&&textMimeTokenChar(x[ი]) ¶ start<=ი&&ი<=n ▼ n-ი{ი←ი+1}
+  → ი==start?fail:TextMediaPart(■,ი,x[start:ი])
+ }
+ parts←║(ß)
+ ი←start+1
+ begin←ი
+ ტ ი<n ¶ start<begin&&λ(parts)<=begin&&begin<=ი&&ი<=n ▼ n-ი{
+  △ x[ი]==34{
+   △ begin<ი{parts←Ψ(parts,x[begin:ი])}
+   value←textJoin(parts,"")
+   → value.ok?TextMediaPart(■,ი+1,value.value):fail
+  }
+  △ x[ი]==92{
+   △ ი+1>=n{→ fail}
+   △ begin<ი{parts←Ψ(parts,x[begin:ი])}
+   parts←Ψ(parts,x[ი+1:ი+2])
+   ი←ი+2
+   begin←ი
+  }▽{ი←ი+1}
+ }
+ fail
+}
+
+textMediaParse(x ß)TextMediaType
+ § ●.ok?λ(●.name)>0:λ(●.params)==0&&●.name==""
+ § λ(●.params)<=λ(x)
+{
+ params←║(TextHeader)
+ fail←TextMediaType(□,"",params)
+ △ ¬textHeaderContent(x){→ fail}
+ n←λ(x)
+ split←φ(x,";")
+ ი←split<0?n:split
+ name←ц(ჭ(x[0:ი]))
+ △ ¬textMediaName(name){→ fail}
+ ტ ი<n ¶ λ(params)<=ი&&ი<=n ▼ n-ი{
+  △ x[ი]!=59{→ fail}
+  old←ი
+  ი←ი+1
+  ტ ი<n&&textMimeOWS(x[ი]) ¶ old<ი&&ი<=n ▼ n-ი{ი←ი+1}
+  △ ი==n{→ TextMediaType(■,name,params)}
+  start←ი
+  ტ ი<n&&textMimeTokenChar(x[ი]) ¶ start<=ი&&ი<=n ▼ n-ი{ი←ი+1}
+  △ ი==start{→ fail}
+  key←ц(x[start:ი])
+  △ textHeaderFind(params,key)>=0{→ fail}
+  ტ ი<n&&textMimeOWS(x[ი]) ¶ old<ი&&ი<=n ▼ n-ი{ი←ი+1}
+  △ ი==n||x[ი]!=61{→ fail}
+  ი←ი+1
+  ტ ი<n&&textMimeOWS(x[ი]) ¶ old<ი&&ი<=n ▼ n-ი{ი←ი+1}
+  △ ი==n{→ fail}
+  parsed←textMediaValue(x,ი)
+  △ ¬parsed.ok{→ fail}
+  params←Ψ(params,TextHeader(key,parsed.value))
+  ი←parsed.next
+  ტ ი<n&&textMimeOWS(x[ი]) ¶ old<ი&&ი<=n ▼ n-ი{ი←ი+1}
+ }
+ TextMediaType(■,name,params)
+}
+
+textMediaQuote(value ß)TextResult
+ § ●.ok||●.value==""
+ § ¬●.ok||textHeaderContent(value)
+{
+ fail←TextResult(□,"")
+ △ ¬textHeaderContent(value){→ fail}
+ △ textMimeAtom(value){→ TextResult(■,value)}
+ parts←║(ß)
+ ტ ი,c ε value ¶ λ(parts)==ი{
+  parts←Ψ(parts,c==34||c==92?"\\"+ბ(c):ბ(c))
+ }
+ joined←textJoin(parts,"")
+ △ ¬joined.ok||λ(joined.value)>2147483645{→ fail}
+ TextResult(■,"\""+joined.value+"\"")
+}
+
+textMediaFormat(name ß,params []TextHeader)TextResult
+ § ●.ok||●.value==""
+ § ¬●.ok||λ(●.value)>=λ(name)
+{
+ fail←TextResult(□,"")
+ △ ¬textMediaName(name){→ fail}
+ parts←║(ß)
+ ტ ი,p ε params ¶ λ(parts)==ი{
+  △ ¬textMimeAtom(p.name)||textHeaderFind(params,p.name)!=ი{→ fail}
+  quoted←textMediaQuote(p.value)
+  △ ¬quoted.ok||λ(p.name)+λ(quoted.value)>2147483644{→ fail}
+  parts←Ψ(parts,"; "+ц(p.name)+"="+quoted.value)
+ }
+ joined←textJoin(parts,"")
+ △ ¬joined.ok||λ(name)+λ(joined.value)>2147483647{→ fail}
+ TextResult(■,ц(name)+joined.value)
+}
+
+Ж textMailHeaders{
+ m←textMailParse("Subject: Test\r\n More\r\nX-tag: first\r\nx-Tag: second\r\n\r\nbody\x00")
+ ✔ m.ok&&m.body=="body\x00"&&λ(m.headers)==3
+ ✔ textCanonicalHeader("content-TYPE")=="Content-Type"
+ ✔ textHeaderGet(m.headers,"subject","")=="Test More"
+ ✔ textHeaderValues(m.headers,"x-TAG")[1]=="second"
+ ✔ textMailParse(textMailRender(m.headers,m.body).value).body==m.body
+ ✔ ¬textMailParse(" broken\n").ok
+ ✔ ¬textMailRender(Ψ(║(TextHeader),TextHeader("Subject","A\nB")),"").ok
+ t←textMediaParse("Text/Plain; charset=UTF-8; filename=\"a; b\\\"c.txt\"")
+ ✔ t.ok&&t.name=="text/plain"&&t.params[1].value=="a; b\"c.txt"
+ ✔ textMediaFormat(t.name,t.params).value=="text/plain; charset=UTF-8; filename=\"a; b\\\"c.txt\""
+ ✔ ¬textMediaParse("text//plain").ok
+ ✔ ¬textMediaParse("text/plain; a=1; A=2").ok
+}

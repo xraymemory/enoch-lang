@@ -1,0 +1,62 @@
+Ђ "std/py/stringbase"
+
+// Branching by operation here lets one balanced concatenation routine handle
+// all maps. Byte positions refer to the original string even across splits.
+☆ textMapCode(x ß,j,op){
+ j<0||j>=λ(x)?0:
+ op==0?textToUpper(x[j]):
+ op==1?textToSwap(x[j]):
+ op==2?(j==0?textToUpper(x[j]):textToLower(x[j])):
+ op==3?(j==0||¬textAlphaByte(x[j-1])?textToUpper(x[j]):textToLower(x[j])):
+ op==4?textToRot13(x[j]):x[λ(x)-1-j]
+}
+
+textMapRange(x ß,lo,hi,op)ß
+ † 0<=lo&&lo<=hi&&hi<=λ(x)
+ § λ(●)==hi-lo
+ § ∀(k,0,hi-lo,●[k]==textMapCode(x,k+lo,op))
+ ▼ hi-lo
+{
+ △ hi==lo{→ ""}
+ △ hi==lo+1{→ ბ(textMapCode(x,lo,op))}
+ mid←lo+(hi-lo)/2
+ textMapRange(x,lo,mid,op)+textMapRange(x,mid,hi,op)
+}
+
+☆ textLower(x ß)ß{ц(x)}
+☆ textCasefold(x ß)ß{ц(x)}
+textUpper(x ß)ß
+ § λ(●)==λ(x)
+ § ∀(k,0,λ(x),●[k]==textMapCode(x,k,0))
+{textMapRange(x,0,λ(x),0)}
+textSwapcase(x ß)ß
+ § λ(●)==λ(x)
+ § ∀(k,0,λ(x),●[k]==textMapCode(x,k,1))
+{textMapRange(x,0,λ(x),1)}
+textCapitalize(x ß)ß
+ § λ(●)==λ(x)
+ § ∀(k,0,λ(x),●[k]==textMapCode(x,k,2))
+{textMapRange(x,0,λ(x),2)}
+textTitle(x ß)ß
+ § λ(●)==λ(x)
+ § ∀(k,0,λ(x),●[k]==textMapCode(x,k,3))
+{textMapRange(x,0,λ(x),3)}
+textRot13(x ß)ß
+ § λ(●)==λ(x)
+ § ∀(k,0,λ(x),●[k]==textMapCode(x,k,4))
+{textMapRange(x,0,λ(x),4)}
+textReverse(x ß)ß
+ § λ(●)==λ(x)
+ § ∀(k,0,λ(x),●[k]==textMapCode(x,k,5))
+{textMapRange(x,0,λ(x),5)}
+
+Ж textByteTransforms{
+ ✔ textUpper("Hi!\x00\xfe")=="HI!\x00\xfe"
+ ✔ textLower("ABC")=="abc"
+ ✔ textCapitalize("3CaTS")=="3cats"
+ ✔ textTitle("they're ALL 3-d")=="They'Re All 3-D"
+ ✔ textSwapcase("Aa1\xfe")=="aA1\xfe"
+ ✔ textReverse("a\x00z")=="z\x00a"
+ ✔ textRot13("Hello!")=="Uryyb!"
+ ✔ textUpper("")==""
+}

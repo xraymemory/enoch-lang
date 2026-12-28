@@ -1,0 +1,159 @@
+Ђ "std/platform/gobvalue"
+
+GobStream{ok β,values []GobValue,error ß}
+☆ gobStreamBad(why ß)GobStream{GobStream(□,║(GobValue),why)}
+☆ gobStreamOK(ß GobStream)β{
+ ß.ok?ß.error==""&&λ(ß.values)<=4096&&∀(k,0,λ(ß.values),ß.values[k].ok):
+ ß.error!=""&&λ(ß.values)==0
+}
+
+○ gobFindType(types []GobType,id)
+ § -1<=●&&●<λ(types)
+ § ●<0||types[●].id==id
+ § ∀(j,0,●<0?λ(types):●,types[j].id!=id)
+{
+ ტ ი,t ε types ¶ ∀(j,0,ი,types[j].id!=id){
+  △ t.id==id{→ ი}
+ }
+ -1
+}
+
+○ gobFrame(id,body ß)Θ
+ § validOutcome(●)&&(¬●.ok||1<=λ(●.data)&&λ(●.data)<=1048585&&id!=0)
+{
+ △ id==0||λ(body)==0||λ(body)>1048576{→ failure("invalid gob message length or id")}
+ payload←gobSigned(id)+body
+ △ λ(payload)>1048576{→ failure("gob message limit")}
+ success(gobUnsigned(λ(payload))+payload)
+}
+
+// Register each concrete descriptor once. Reusing an ID with a different
+// shape within one stream is always an error.
+○ gobWrite(values []GobValue)Θ
+ § validOutcome(●)&&(¬●.ok||λ(values)<=4096&&λ(●.data)<=4194304)
+ § ¬●.ok||(λ(values)==0)==(λ(●.data)==0)
+{
+ △ λ(values)>4096{→ failure("gob value limit")}
+ types←║(GobType)
+ pieces←║(ß)
+ total←0
+ count←0
+ ტ j,x ε values
+  ¶ λ(types)<=128&&λ(pieces)<=2×j&&j<=total&&total<=4194304&&0<=count&&count<=65536{
+  △ ¬x.ok||¬gobTypeValid(x.typ){→ failure("invalid gob value")}
+  id←x.typ.id
+  count←count+λ(x.items)
+  △ count>65536{→ failure("gob element limit")}
+  △ x.typ.kind!="scalar"{
+   prior←gobFindType(types,id)
+   △ prior<0{
+    △ λ(types)==128{→ failure("gob type count limit")}
+    def←gobDefinition(x.typ)
+    △ ¬def.ok{→ def}
+    packet←gobFrame(-id,def.data)
+    △ ¬packet.ok{→ packet}
+    total←total+λ(packet.data)
+    △ total>4194304{→ failure("gob stream limit")}
+    pieces←Ψ(pieces,packet.data)
+    types←Ψ(types,x.typ)
+   }▽ △ ¬gobTypeEqual(types[prior],x.typ){→ failure("conflicting gob type id")}
+  }
+  body←gobEncodeBody(x.typ,x.items)
+  △ ¬body.ok{→ body}
+  wire←gobFrame(id,body.data)
+  △ ¬wire.ok{→ wire}
+  total←total+λ(wire.data)
+  △ total>4194304{→ failure("gob stream limit")}
+  pieces←Ψ(pieces,wire.data)
+ }
+ out←ჯ(pieces,"")
+ △ λ(out)!=total||λ(values)==0&&λ(out)!=0{→ failure("gob stream assembly failed")}
+ success(out)
+}
+
+○ gobRead(data ß)GobStream
+ § gobStreamOK(●)&&(¬●.ok||λ(data)<=4194304)
+ § ¬●.ok||(λ(data)==0)==(λ(●.values)==0)
+{
+ n←λ(data)
+ △ n>4194304{→ gobStreamBad("gob stream limit")}
+ types←║(GobType)
+ values←║(GobValue)
+ expected←0
+ total←0
+ ი←0
+ ტ ი<n
+  ¶ 0<=ი&&ი<=n&&λ(types)<=128&&λ(values)<=4096&&0<=total&&total<=65536
+  ¶ ∀(j,0,λ(values),values[j].ok)
+  ¶ (ი==0||expected!=0||λ(values)>0)&&(ი!=0||λ(values)==0)
+  ▼ n-ი{
+  header←gobReadNumber(data,ი,□)
+  △ ¬header.ok||header.value<=0||header.value>1048576{→ gobStreamBad("invalid gob message length")}
+  start←ი+header.width
+  △ header.value>n-start{→ gobStreamBad("truncated gob message")}
+  end←start+header.value
+  tag←gobReadNumber(data,start,■)
+  △ ¬tag.ok||start+tag.width>=end{→ gobStreamBad("missing gob message type or body")}
+  id←tag.value
+  body←data[start+tag.width:end]
+  △ id<0{
+   △ id< -2147483647||λ(types)==128||expected!=0||gobFindType(types,-id)>=0{
+    → gobStreamBad("duplicate or invalid gob definition")
+   }
+   def←gobReadDefinition(-id,body)
+   △ def.id==0{→ gobStreamBad("unsupported or malformed gob descriptor")}
+   types←Ψ(types,def)
+   expected←def.id
+  }▽{
+   △ expected!=0&&expected!=id||λ(values)==4096{→ gobStreamBad("unexpected gob value")}
+   typ←gobBuiltin(id)
+   △ ¬gobScalarCode(id){
+    index←gobFindType(types,id)
+    △ index<0{→ gobStreamBad("undefined gob type")}
+    typ←types[index]
+   }
+   item←gobDecodeBody(typ,body)
+   △ ¬item.ok{→ gobStreamBad(item.error)}
+   total←total+λ(item.items)
+   △ total>65536{→ gobStreamBad("gob element limit")}
+   values←Ψ(values,item)
+   expected←0
+  }
+  ი←end
+ }
+ △ expected!=0{→ gobStreamBad("missing value after gob definition")}
+ GobStream(■,values,"")
+}
+
+○ gobEncode(value GobValue)Θ
+ § validOutcome(●)&&(¬●.ok||λ(●.data)>0&&λ(●.data)<=4194304)
+{gobWrite(Ψ(║(GobValue),value))}
+
+○ gobDecode(data ß)GobValue
+ § gobValueStatus(●)
+ § ¬●.ok||1<=λ(data)&&λ(data)<=4194304
+{
+ stream←gobRead(data)
+ △ ¬stream.ok||λ(stream.values)!=1{→ gobValueError("expected one gob value")}
+ value←stream.values[0]
+ △ ¬gobValueStatus(value){→ gobValueError("invalid gob value")}
+ value
+}
+
+Ж gobStreamCases{
+ // Point{22,33} from the published encoding/gob wire example.
+ expected←"\x1f\xff\x81\x03\x01\x01\x05Point\x01\xff\x82\x00\x01\x02\x01\x01X\x01\x04\x00\x01\x01Y\x01\x04\x00\x00\x00\x07\xff\x82\x01\x2c\x01\x42\x00"
+ point←gobDecode(expected)
+ ✔ point.ok&&point.typ.id==65&&point.items[0].word==22&&point.items[1].word==33
+ ✔ gobEncode(point).data==expected
+ stream←gobWrite(Ψ(Ψ(║(GobValue),point),point))
+ ✔ stream.ok&&λ(stream.data)==λ(expected)+8&&λ(gobRead(stream.data).values)==2
+ ✔ ¬gobDecode(stream.data).ok&&¬gobRead(expected+expected).ok
+}
+Ж gobBuiltinMessages{
+ scalar←gobScalar(wireI(3))
+ ✔ gobEncode(scalar).data=="\x03\x04\x00\x06"
+ ✔ gobDecode("\x03\x04\x00\x06").items[0].word==3
+ ✔ ¬gobRead("\x03\x04\x00").ok&&¬gobRead("\x03\x04\x01\x00").ok
+ ✔ ¬gobRead("\x03\xff\x80\x00").ok
+}

@@ -1,0 +1,115 @@
+Ђ "std/py/textjoin"
+Ђ "std/py/stringbase"
+
+// Shared nibble conversion for bytes.hex, binascii and encoding/hex.
+☆ textHexDigit(n,upper β){n<10?48+n:(upper?55:87)+n}
+☆ textHexValue(c){
+ 48<=c&&c<=57?c-48:65<=c&&c<=70?c-55:97<=c&&c<=102?c-87:-1
+}
+☆ textIsHex(x ß)β{λ(x)%2==0&&∀(k,0,λ(x),textHexValue(x[k])>=0)}
+
+textHexRange(x ß,lo,hi,upper β)ß
+ † 0<=lo&&lo<=hi&&hi<=λ(x)&&hi-lo<=1073741823
+ § λ(●)==(hi-lo)×2
+ § ∀(k,lo,hi,●[(k-lo)×2]==textHexDigit(x[k]/16,upper)&&●[(k-lo)×2+1]==textHexDigit(x[k]%16,upper))
+ ▼ hi-lo
+{
+ △ lo==hi{→ ""}
+ △ hi==lo+1{
+  c←x[lo]
+  → ბ(textHexDigit(c/16,upper))+ბ(textHexDigit(c%16,upper))
+ }
+ mid←lo+(hi-lo)/2
+ textHexRange(x,lo,mid,upper)+textHexRange(x,mid,hi,upper)
+}
+
+textHex(x ß)ß
+ † λ(x)<=1073741823
+ § λ(●)==λ(x)×2
+ § ∀(k,0,λ(x),●[k×2]==textHexDigit(x[k]/16,□)&&●[k×2+1]==textHexDigit(x[k]%16,□))
+{textHexRange(x,0,λ(x),□)}
+
+textHexUpper(x ß)ß
+ † λ(x)<=1073741823
+ § λ(●)==λ(x)×2
+ § ∀(k,0,λ(x),●[k×2]==textHexDigit(x[k]/16,■)&&●[k×2+1]==textHexDigit(x[k]%16,■))
+{textHexRange(x,0,λ(x),■)}
+
+☆ textHexPair(x ß,k){
+ k<0||k>=λ(x)/2||textHexValue(x[k×2])<0||textHexValue(x[k×2+1])<0?0:
+ textHexValue(x[k×2])×16+textHexValue(x[k×2+1])
+}
+textUnhexRange(x ß,lo,hi)ß
+ † 0<=lo&&lo<=hi&&hi<=λ(x)/2
+ § λ(●)==hi-lo
+ § ∀(k,lo,hi,●[k-lo]==textHexPair(x,k))
+ ▼ hi-lo
+{
+ △ hi==lo{→ ""}
+ △ hi==lo+1{→ ბ(textHexPair(x,lo))}
+ mid←lo+(hi-lo)/2
+ textUnhexRange(x,lo,mid)+textUnhexRange(x,mid,hi)
+}
+
+// Strict binascii.unhexlify. Whitespace, odd length and non-hex input fail.
+textUnhex(x ß)TextResult
+ § ●.ok==textIsHex(x)
+ § ¬●.ok?●.value=="":λ(●.value)==λ(x)/2&&∀(k,0,λ(●.value),●.value[k]==textHexPair(x,k))
+{
+ △ ¬textIsHex(x){→ TextResult(□,"")}
+ TextResult(■,textUnhexRange(x,0,λ(x)/2))
+}
+
+// bytes.fromhex additionally permits ASCII whitespace between complete pairs.
+textFromHex(x ß)TextResult
+ § ●.ok||●.value==""
+ § ¬●.ok||λ(●.value)<=λ(x)/2
+{
+ n←λ(x)
+ △ textIsHex(x){→ TextResult(■,textUnhexRange(x,0,n/2))}
+ ი←0
+ out←""
+ ტ ი<n ¶ 0<=ი&&ი<=n&&2×λ(out)<=ი ▼ n-ი{
+  △ textSpaceByte(x[ი]){ი←ი+1}▽{
+   △ ი+1>=n{→ TextResult(□,"")}
+   a←textHexValue(x[ი])
+   β←textHexValue(x[ი+1])
+   △ a<0||β<0{→ TextResult(□,"")}
+   out←out+ბ(a×16+β)
+   ი←ი+2
+  }
+ }
+ TextResult(■,out)
+}
+
+textHexGroups(x ß,sep ß,stride)TextResult
+ † λ(sep)==1&&sep[0]<128&&λ(x)<=1073741823
+ § ●.ok||●.value==""
+ § stride!=0||●.ok&&λ(●.value)==λ(x)×2
+{
+ n←λ(x)
+ △ stride==0||stride>=n||stride<= -n{→ TextResult(■,textHex(x))}
+ fields←║(ß)
+ width←stride<0?-stride:stride
+ ი←0
+ ტ ი<n ¶ λ(fields)<=ი&&ი<=n ▼ n-ი{
+  ▷←ი==0&&stride>0&&n%width!=0?n%width:width
+  stop←ი+▷>n?n:ი+▷
+  fields←Ψ(fields,textHexRange(x,ი,stop,□))
+  ი←stop
+ }
+ textJoin(fields,sep)
+}
+
+Ж textHexCases{
+ ✔ textHex("\x00\x0a\xff")=="000aff"
+ ✔ textHexUpper("\xab\xcd")=="ABCD"
+ ✔ textHexGroups("abc","-",2).value=="61-6263"
+ ✔ textHexGroups("abc","-",-2).value=="6162-63"
+ ✔ textHexGroups("abc","-",0).value=="616263"
+ ✔ textUnhex("aB01").value=="\xab\x01"
+ ✔ textUnhex("").ok&&¬textUnhex("0").ok&&¬textUnhex("zz").ok
+ ✔ ¬textUnhex("ab cd").ok
+ ✔ textFromHex(" aB\t0d\n02 \v").value=="\xab\r\x02"
+ ✔ ¬textFromHex("a b").ok&&¬textFromHex("fg").ok
+}

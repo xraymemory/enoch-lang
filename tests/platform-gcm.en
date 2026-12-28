@@ -1,0 +1,57 @@
+// NIST Block Cipher Modes of Operation examples, GCM-AES128 #1, #4, #5.
+Ђ "std/platform/gcm"
+Ђ "std/py/byteshex"
+
+gcmKnown()
+ § 0<=●&&●<=7
+{
+ key←textUnhex("feffe9928665731c6d6a8f9467308308").value
+ iv←textUnhex("cafebabefacedbaddecaf888").value
+ aad←textUnhex("3ad77bb40d7a3660a89ecaf32466ef97f5d3d58503b9699de785895a96fdbaaf43b1cd7f598ece23881b00e3ed0306887b0c785e27e8ad3f8223207104725dd4").value
+ plain←textUnhex("d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a721c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b391aafd255").value
+ expected←"42831ec2217774244b7221b784d0d49ce3aa212f2c02a4e035c17e2329aca12e21d514b25466931c7d8f6a5aac84aa051ba30b396a0aac973d58e091473f5985"
+ △ λ(iv)!=12||λ(aad)!=64||λ(key)!=16||λ(plain)!=64{→ 1}
+ empty←sealWithNonce(key,iv,"","")
+ △ ¬empty.ok||λ(empty.data)!=28||digestHex(empty.data[12:28])!="3247184b3c4f69a44dbcd22887bbb418"{→ 2}
+ △ ¬unseal(key,empty.data,"").ok{→ 3}
+ full←sealWithNonce(key,iv,plain,aad)
+ △ ¬full.ok||λ(full.data)!=92||digestHex(full.data[12:92])!=expected+"64c0232904af398a5b67c10b53a5024d"{→ 4}
+ △ unseal(key,full.data,aad).data!=plain{→ 5}
+ partial←sealWithNonce(key,iv,plain[0:60],aad[0:20])
+ △ ¬partial.ok||λ(partial.data)!=88||digestHex(partial.data[12:88])!=expected[0:120]+"f07c2528eea2fca1211f905e1b6a881b"{→ 6}
+ △ unseal(key,partial.data,aad[0:20]).data!=plain[0:60]{→ 7}
+ 0
+}
+
+gcmRoundTrip(n)
+ † aesKeySize(n)
+ § 0<=●&&●<=6
+{
+ key←randomBytes(n)
+ △ ¬key.ok{→ 1}
+ data←ჯ(ძ(8193,║(ი),║(ß),"a\x00"),"")
+ △ λ(data)!=16386{→ 2}
+ out←seal(key.data,data,"header")
+ △ ¬out.ok||λ(out.data)!=16414{→ 3}
+ r←unseal(key.data,out.data,"header")
+ △ ¬r.ok||r.data!=data{→ 4}
+ △ unseal(key.data,out.data,"changed").ok||unseal(key.data,out.data[1:16414],"header").ok{→ 5}
+ ტ offset ε [0,11,12,199,16397,16398,16413]{
+  △ offset<0||offset>=16414{→ 6}
+  modified←out.data[0:offset]+ბ((out.data[offset]+1)%256)+out.data[offset+1:16414]
+  refused←unseal(key.data,modified,"header")
+  △ refused.ok||refused.data!=""{→ 6}
+ }
+ 0
+}
+
+►() § ●==0||●==1{
+ n←gcmKnown()
+ △ n!=0{★("known");★(n);→ 1}
+ ტ size ε [16,24,32]{
+  △ ¬aesKeySize(size){→ 1}
+  ▷←gcmRoundTrip(size)
+  △ ▷!=0{★("round");★(▷);→ 1}
+ }
+ ★("ok AES-GCM NIST empty, full and partial blocks, all key sizes and rejection cases")
+}

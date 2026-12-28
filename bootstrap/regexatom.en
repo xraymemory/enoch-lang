@@ -1,0 +1,142 @@
+// Byte predicates are sequences of inclusive (low, high) pairs. An empty
+// sequence here means an error, never a predicate accepting the empty word.
+RxAtom{pairs ß,next}
+RxNumber{value,next}
+RxCount{lo,hi,next}
+
+☆ rxAt(src ß,ი){0<=ი&&ი<λsrc?src[ი]:-1}
+☆ rxDigit(c)β{48<=c&&c<=57}
+☆ rxHex(c){rxDigit(c)?c-48:65<=c&&c<=70?c-55:97<=c&&c<=102?c-87:-1}
+☆ rxLetter(c)β{65<=c&&c<=90||97<=c&&c<=122}
+☆ rxControl(c){c==97?7:c==102?12:c==110?10:c==114?13:c==116?9:c==118?11:-1}
+
+// Go's ASCII \s excludes vertical tab. Keep complements in the byte domain
+// so that a shorthand can also be unioned with other terms inside [...].
+☆ rxShorthand(c)ß{
+ c==100?"09":c==68?"\x00\x2f\x3a\xff":
+ c==119?"09AZ__az":c==87?"\x00\x2f\x3a\x40\x5b\x5e\x60\x60\x7b\xff":
+ c==115?"\x09\x0a\x0c\x0d  ":c==83?"\x00\x08\x0b\x0b\x0e\x1f\x21\xff":""
+}
+
+rxChar(src ß,at)RxAtom
+ † 0<=at&&at<λsrc
+ §λ●.pairs==0||at<●.next&&●.next<=λsrc&&λ●.pairs<=10
+{
+ bad←RxAtom("",at)
+ c←src[at]
+ △ c>=128{→ bad}
+ △ c!=92{→ RxAtom(ბc+ბc,at+1)}
+ △ at+1>=λsrc{→ bad}
+ e←src[at+1]
+ △ e>=128{→ bad}
+ ი←at+2
+ group←rxShorthand(e)
+ △λgroup>0{→ RxAtom(group,ი)}
+ value←rxControl(e)
+ △ e==120{
+  △ი+2>λsrc{→ bad}
+  a←rxHex(src[ი])
+  β←rxHex(src[ი+1])
+  △ a<0||β<0{→ bad}
+  value←16×a+β
+  ი←ი+2
+ }▽△ 48<=e&&e<=55{
+  value←e-48
+  ტ ი<λsrc&&ი<at+4&&48<=src[ი]&&src[ი]<=55
+   ¶ at+2<=ი&&ი<=at+4&&ი<=λsrc&&0<=value&&value<=255
+   ▼ at+4-ი{
+   value←value×8+src[ი]-48
+   △ value>255{→ bad}
+   ი←ი+1
+  }
+  △ e!=48&&ი==at+2{→ bad}
+ }▽△¬rxLetter(e)&&¬rxDigit(e){value←e}
+ △ value<0||value>255{→ bad}
+ RxAtom(ბvalue+ბvalue,ი)
+}
+
+rxClass(src ß,at)RxAtom
+ † 0<=at&&at<λsrc
+ §λ●.pairs==0||at<●.next&&●.next<=λsrc&&λ●.pairs<=512
+{
+ bad←RxAtom("",at)
+ ი←at+1
+ △ი<λsrc&&src[ი]==94{ი←ი+1}
+ pairs←""
+ ტ ი<λsrc ¶ at<ი&&ი<=λsrc&&λpairs<=512 ▼λsrc-ი{
+  // A closing bracket in first position is a literal; a trailing dash
+  // does not introduce a range. Don't parse POSIX classes as literals.
+  △ src[ი]==93&&λpairs>0{→ RxAtom(pairs,ი+1)}
+  △ src[ი]==91&&rxAt(src,ი+1)==58{→ bad}
+  first←rxChar(src,ი)
+  △λfirst.pairs==0{→ bad}
+  ი←first.next
+  △ი+1<λsrc&&src[ი]==45&&src[ი+1]!=93{
+   last←rxChar(src,ი+1)
+   △λfirst.pairs!=2||λlast.pairs!=2{→ bad}
+   △ first.pairs[0]!=first.pairs[1]||last.pairs[0]!=last.pairs[1]||first.pairs[0]>last.pairs[0]{→ bad}
+   pairs←pairs+ბfirst.pairs[0]+ბlast.pairs[0]
+   ი←last.next
+  }▽{pairs←pairs+first.pairs}
+  △λpairs>512{→ bad}
+ }
+ bad
+}
+
+rxAtom(src ß,at)RxAtom
+ † 0<=at&&at<λsrc
+ §λ●.pairs==0||at<●.next&&●.next<=λsrc&&λ●.pairs<=512
+{
+ c←src[at]
+ △ c==91{→ rxClass(src,at)}
+ △ c==46{→ RxAtom("\x00\x09\x0b\xff",at+1)}
+ // Reject assertions, stray quantifiers and ambiguous literal braces.
+ △φ"^$?*+{}"ბc>=0{→ RxAtom("",at)}
+ rxChar(src,at)
+}
+
+rxNumber(src ß,at)RxNumber
+ † 0<=at&&at<=λsrc
+ § -1<=●.value&&●.value<=1000&&at<=●.next&&●.next<=λsrc
+{
+ bad←RxNumber(-1,at)
+ △ at==λsrc||¬rxDigit(src[at]){→ bad}
+ △ src[at]==48&&rxDigit(rxAt(src,at+1)){→ bad}
+ value←0
+ ი←at
+ ტ ი<λsrc&&rxDigit(src[ი])
+  ¶ at<=ი&&ი<=λsrc&&0<=value&&value<=1000 ▼λsrc-ი{
+  value←10×value+src[ი]-48
+  △ value>1000{→ bad}
+  ი←ი+1
+ }
+ RxNumber(value,ი)
+}
+
+// hi = -1 means unbounded; lo = -1 signals malformed input.
+rxCount(src ß,at)RxCount
+ † 0<=at&&at<=λsrc
+ §●.lo== -1||0<=●.lo&&●.lo<=1000&&
+  (●.hi== -1||●.lo<=●.hi&&●.hi<=1000)&&at<=●.next&&●.next<=λsrc
+{
+ △ at==λsrc{→ RxCount(1,1,at)}
+ c←src[at]
+ △ c==63{→ RxCount(0,1,at+1)}
+ △ c==42{→ RxCount(0,-1,at+1)}
+ △ c==43{→ RxCount(1,-1,at+1)}
+ △ c!=123{→ RxCount(1,1,at)}
+ bad←RxCount(-1,-1,at)
+ lowerBound←rxNumber(src,at+1)
+ lo←lowerBound.value
+ ი←lowerBound.next
+ △ lo<0||ი==λsrc{→ bad}
+ △ src[ი]==125{→ RxCount(lo,lo,ი+1)}
+ △ src[ი]!=44{→ bad}
+ ი←ი+1
+ △ი<λsrc&&src[ი]==125{→ RxCount(lo,-1,ი+1)}
+ upperBound←rxNumber(src,ი)
+ hi←upperBound.value
+ ი←upperBound.next
+ △ hi<lo||ი==λsrc||src[ი]!=125{→ bad}
+ RxCount(lo,hi,ი+1)
+}

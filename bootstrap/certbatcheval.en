@@ -1,0 +1,128 @@
+Ђ "certbatchstate.en"
+
+// Independent call-by-value semantics for the statically inlined fragment.
+// mode 0 is a statement, 1 is a scalar function tail and 2 is a term.
+// The register numbers attached to bindings propose loop invariants only.
+cbEval(f BatchEnv,st CertState,id,tmp,mode,depth)CertState
+ † 0<=depth&&depth<=128
+ § certLive(●)
+ ▼ depth
+{
+ △ st.error!=""{→ st}
+ △ depth==0||¬cbHealthy(st)||tmp<0||tmp>14||id<0||id>=λ(f.tree.nodes){
+  → certFault(st,"invalid inlined expression")
+ }
+ t←f.tree
+ node←t.nodes[id]
+ kind←node.kind
+ op←node.text
+ x←checkArg(node,0)
+ y←checkArg(node,1)
+ w←checkArg(node,2)
+ △ mode!=2&&kind=="block"{
+  △ mode==1&&λ(node.args)==0{→ certFault(st,"empty inline tail")}
+  out←st
+  ტ j,child ε node.args ¶ certLive(out){
+   tail←mode==1&&j+1==λ(node.args)
+   out←cbEval(f,out,child,tmp,tail?1:0,depth-1)
+  }
+  → out
+ }
+ △ mode==1&&(kind=="expr"||kind=="return"){
+  → cbEval(f,st,x,tmp,2,depth-1)
+ }
+ △ mode==0&&kind=="assign"{
+  lhs←checkNode(t,x)
+  slot←cbInt(f.checks.bindings,x)
+  typ←checkData(f.checks.types,x)
+  △ lhs.kind!="id"||¬certScalar(typ)||slot<0{→ certFault(st,"unsupported batch assignment")}
+  out←cbEval(f,st,y,tmp,2,depth-1)
+  △ out.error!=""{→ out}
+  old←cbName(st,f.scope,lhs.text)
+  △ old>=0{→ certAssign(out,old,out.value)}
+  physical←cbRegister(f.▬<0?slot-3:f.▬+slot)
+  cb←cbBind(out,lhs.text,out.value,typ,physical)
+  → cb
+ }
+ △ mode==0&&kind=="for"{
+  k←λ(st.cuts)
+  head←cbCutStart(st,f.hints)
+  condition←cbEval(f,head,x,tmp+1,2,depth-1)
+  △ condition.error!=""{→ condition}
+  active←certPath(condition,vcAnd(condition.path,certBool(condition.value)))
+  body←cbEval(f,active,w,tmp,0,depth-1)
+  → cbCutFinish(condition,body,f.hints,k)
+ }
+ △ mode!=2||¬certScalar(checkData(f.checks.types,id)){→ certFault(st,"not an inline scalar")}
+ △ kind=="id"{→ certWith(st,checkData(st.words,cbName(st,f.scope,op)))}
+ △ kind=="i"{
+  △ op=="9223372036854775808"||op=="0x8000000000000000"{→ certWith(st,"(_ bv9223372036854775808 64)")}
+  digits←vcDecimal(op)
+  △ digits==""{→ certFault(st,"invalid batch constant")}
+  → certWith(st,"(_ bv"+digits+" 64)")
+ }
+ △ kind=="b"{→ certWith(st,op=="true"?certBV(1):op=="false"?certBV(0):"")}
+ △ kind=="get"{
+  ▬←checkNode(t,x)
+  △ f.▬>=0||▬.kind!="id"||cbName(st,f.scope,▬.text)!=2{
+   → certFault(st,"invalid mail projection")
+  }
+  field←op=="to"?0:op=="from"?8:op=="tag"?16:op=="value"?24:-1
+  → certWith(st,cbField(field))
+ }
+ △ kind=="call"{
+  decl←checkGlobal(t,op)
+  fn←checkNode(t,decl)
+  fields←checkParams(t,fn)
+  slots←cbInt(f.checks.slots,decl)
+  △ ¬certOrdinary(fn)||¬certScalar(checkReturn(t,fn))||λ(fields.args)!=λ(node.args)||
+   slots<λ(node.args)||slots>12-tmp{→ certFault(st,"unsupported inline call")}
+  pos←λ(st.names)
+  z←st
+  ტ j,argId ε node.args{
+   r←cbHint(f,z,checkNode(t,argId),tmp+j)
+   z←cbEval(f,z,argId,tmp+j+1,2,depth-1)
+   typ←checkParameterType(t,fields,j)
+   △ ¬certScalar(typ){→ certFault(z,"non-scalar inline parameter")}
+   z←cbBind(z,"#arg",z.value,typ,r)
+   △ z.error!=""{→ z}
+  }
+  ტ j,param ε fields.args{
+   △ pos+j>=λ(z.names){→ certFault(z,"inline argument underflow")}
+   z.names←Δ(z.names,pos+j,checkNode(t,param).text)
+  }
+  inner←BatchEnv(t,f.checks,f.hints,pos,tmp)
+  value←cbEval(inner,z,checkArg(fn,3),tmp+slots,1,depth-1)
+  → cbTrim(value,pos)
+ }
+ △ kind!="?:"&&kind!="unary"&&kind!="binary"{→ certFault(st,"unexpected inlined operation")}
+ left←cbEval(f,st,x,tmp+1,2,depth-1)
+ △ left.error!=""{→ left}
+ △ kind=="?:"{
+  yes←cbEval(f,certPath(left,vcAnd(left.path,certBool(left.value))),y,tmp,2,depth-1)
+  △ yes.error!=""{→ yes}
+  right←left
+  right.lines←yes.lines
+  right.cuts←yes.cuts
+  right.challenge←yes.challenge
+  no←cbEval(f,certPath(right,vcAnd(left.path,certZero(left.value))),w,tmp,2,depth-1)
+  △ no.error!=""{→ no}
+  joined←certMerge(no,yes.words,yes.path,no.words,no.path,λ(st.words))
+  → certDef(joined,vcIf(yes.path,yes.value,no.value),□)
+ }
+ △ kind=="unary"{
+  △ op=="-"{→ certDef(left,vcOne("bvneg",left.value),□)}
+  △ op=="~"{→ certDef(left,vcOne("bvnot",left.value),□)}
+  △ op=="!"{→ certDef(left,certBit(certZero(left.value)),□)}
+  → certFault(left,"unexpected inlined unary")
+ }
+ △ op=="/"||op=="%"||op=="&&"||op=="||"{→ certFault(left,"unsupported inlined binary")}
+ r←cbHint(f,st,checkNode(t,x),tmp)
+ held←cbBind(left,"#left",left.value,checkData(f.checks.types,x),r)
+ right←cbEval(f,held,y,tmp+2,2,depth-1)
+ △ right.error!=""{→ right}
+ v←checkData(right.words,λ(st.words))
+ z←cbTrim(right,λ(st.words))
+ △ v==""||right.value==""{→ certFault(z,"missing batch operand")}
+ certDef(z,certBinary(op,v,right.value),□)
+}

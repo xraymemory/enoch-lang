@@ -1,0 +1,91 @@
+Ђ "std/platform/db"
+
+dbTestFailure(reason ß) § ●==1{★(reason);1}
+
+○ dbTestPeople()DbReply
+ § dbReplyShape(●)
+{
+ created←dbExec(dbNew(),"CREATE TABLE people(id INT PRIMARY KEY, name TEXT NOT NULL, credit REAL, active BOOL NOT NULL, raw BLOB)",║(DbValue))
+ △ ¬created.ok{→ created}
+ plan←dbPrepare("INSERT INTO people (name,id,active,credit,raw) VALUES (?,?,?,?,?)")
+ current←created
+ ტ ი,name ε ["third","Rin 雪","a'); DROP TABLE people; --"] ¶ dbReplyShape(current){
+  id←[3,1,2][ი]
+  row←Ψ(Ψ(║(DbValue),dbText(name)),dbInteger(id))
+  row←Ψ(row,dbBoolean(id!=2))
+  row←Ψ(row,id==2?dbNull():dbReal(id==1?-0.0:5e-324))
+  row←Ψ(row,dbBlob("\xff\x00"+ბ(id)))
+  current←dbRun(current.database,plan,row)
+  △ ¬current.ok{→ current}
+ }
+ current
+}
+
+►() § ●==0||●==1{
+ dir←გ(1)
+ △ λ(dir)==0||λ(dir)>3900||¬makeDir(dir).ok{→ dbTestFailure("pass a fresh test directory")}
+ path←dir+"/catalog.endb"
+ ▬←dbTestPeople()
+ △ ¬▬.ok{→ dbTestFailure(▬.error)}
+ initial←dbCreateFile(path,▬.database)
+ △ ¬initial.ok{→ dbTestFailure(initial.error)}
+ △ dbCreateFile(path,dbNew()).published{→ dbTestFailure("create overwrote a live database")}
+ first←dbOpen(path)
+ △ ¬first.ok||¬dbSameSnapshot(▬.database,first.database){→ dbTestFailure("reopen mismatch")}
+ info←statFile(path)
+ △ ¬isRegularFile(info)||(info.mode&511)!=384{→ dbTestFailure("unexpected snapshot mode")}
+ allPeople←dbAll(first.database,"people")
+ △ λ(allPeople.rows)!=3||dbGet(allPeople,0,"id").word!=1||dbGet(allPeople,0,"name").data!="Rin 雪"||
+    dbGet(allPeople,1,"name").data!="a'); DROP TABLE people; --"||dbGet(allPeople,1,"credit").kind!="null"||
+    ¬≈(dbGet(allPeople,0,"credit").value,-0.0)||dbGet(allPeople,2,"credit").value!=5e-324||
+    dbGet(allPeople,2,"raw").data!="\xff\x00\x03"{→ dbTestFailure("typed row mismatch")}
+ tx←dbBegin(first.database)
+ a←dbTxExec(tx,"CREATE TABLE posts(id INTEGER PRIMARY KEY,owner INTEGER,title TEXT)",║(DbValue))
+ △ ¬a.reply.ok{→ dbTestFailure(a.reply.error)}
+ postValues←Ψ(Ψ(Ψ(║(DbValue),dbInteger(9)),dbInteger(1)),dbText("first"))
+ β←dbTxExec(a.transaction,"INSERT INTO posts VALUES(?,?,?)",postValues)
+ △ ¬β.reply.ok{→ dbTestFailure(β.reply.error)}
+ c←dbTxExec(β.transaction,"UPDATE people SET name = ? WHERE id = ?",Ψ(Ψ(║(DbValue),dbText("new name")),dbInteger(1)))
+ △ ¬c.reply.ok||c.reply.affected!=1{→ dbTestFailure("failed update")}
+ q←dbTxExec(c.transaction,"SELECT * FROM people JOIN posts ON people.id=posts.owner",║(DbValue))
+ △ ¬q.reply.ok||λ(q.reply.rows)!=1||dbGet(q.reply,0,"people.name").data!="new name"||
+    dbGet(q.reply,0,"posts.title").data!="first"{→ dbTestFailure("join mismatch")}
+ rejected←dbTxExec(q.transaction,"UPDATE people SET id=?",Ψ(║(DbValue),dbInteger(7)))
+ △ rejected.reply.ok||¬dbSameSnapshot(rejected.transaction.work,q.transaction.work){
+  → dbTestFailure("partial update on primary key conflict")
+ }
+ invalid←dbTxExec(q.transaction,"UPDATE people SET name=?",Ψ(║(DbValue),dbText("\xff")))
+ △ invalid.reply.ok{→ dbTestFailure("accepted invalid UTF-8 text")}
+ △ ¬dbSameSnapshot(dbOpen(path).database,tx.▬){→ dbTestFailure("dirty read")}
+ committed←dbCommitFile(q.transaction,path)
+ △ ¬committed.status.ok||committed.transaction.open{→ dbTestFailure(committed.status.error)}
+ stale←dbTxExec(tx,"DELETE FROM people",║(DbValue))
+ conflict←dbCommitFile(stale.transaction,path)
+ △ conflict.status.published||¬conflict.transaction.open||¬dbRollback(conflict.transaction).reply.ok{
+  → dbTestFailure("stale commit accepted")
+ }
+ second←dbOpen(path)
+ △ ¬second.ok||¬dbSameSnapshot(q.transaction.work,second.database){→ dbTestFailure("committed state mismatch")}
+ window←Ψ(Ψ(║(DbValue),dbInteger(2)),dbInteger(1))
+ page←dbExec(second.database,"SELECT id FROM people WHERE credit IS NOT NULL ORDER BY id DESC LIMIT ? OFFSET ?",window)
+ △ ¬page.ok||λ(page.rows)!=1||dbGet(page,0,"id").word!=1{→ dbTestFailure("wrong page")}
+ removed←dbExec(second.database,"DELETE FROM people WHERE active=?",Ψ(║(DbValue),dbBoolean(□)))
+ △ ¬removed.ok||removed.affected!=1||¬dbSave(path,removed.database).ok{→ dbTestFailure("save after delete failed")}
+ stage←dbStageName(path)
+ △ ¬newFile(stage,"busy").ok{→ dbTestFailure("cannot simulate concurrent writer")}
+ △ dbSave(path,dbNew()).published||readFile(stage).data!="busy"{→ dbTestFailure("stage collision overwrote a writer")}
+ △ ¬removeFile(stage).ok{→ dbTestFailure("cannot release own test stage")}
+ alias←dir+"/alias"
+ △ ¬symbolicLink("catalog.endb",alias).ok||dbOpen(alias).ok||dbSave(alias,dbNew()).published{
+  → dbTestFailure("symlink destination accepted")
+ }
+ bad←dir+"/malformed"
+ △ ¬newFile(bad,"not a database").ok||dbOpen(bad).ok||dbSave(bad,dbNew()).published||
+    readFile(bad).data!="not a database"{→ dbTestFailure("invalid file replaced")}
+ last←dbOpen(path)
+ △ ¬last.ok||¬dbSameSnapshot(last.database,removed.database){→ dbTestFailure("failed publish changed state")}
+ △ ¬removeFile(alias).ok||¬removeFile(bad).ok||¬removeFile(path).ok||¬removeDir(dir).ok{
+  → dbTestFailure("test cleanup failed")
+ }
+ ★("ok: typed ENDB persistence, prepared CRUD, join, rollback, stale writer, stage collision and symlink rejection")
+}

@@ -1,0 +1,75 @@
+Ж tcHeapPolicy{
+ none←HRRange(0,0)
+ root←HRRange(32,1024)
+ small←HRRange(4128,8192)
+ large←HRRange(16416,147456)
+ reserve←HRRange(151584,155648)
+ ✔ hrValid(root)&&hrContains(root,32)&&hrContains(root,1024)
+ ✔¬hrContains(root,31)&&¬hrContains(root,1025)
+ ✔ hrCacheable(small)&&¬hrCacheable(large)
+ ✔¬hrSpare(large)&&¬hrSpare(HRRange(1,16))&&hrSpare(HRRange(0,99))
+ ტ bad ε [HRRange(0,0),HRRange(64,64),HRRange(33,4096),HRRange(32,4097),
+  HRRange(32,512),HRRange(32,4294983688)]{✔¬hrValid(bad)}
+ ✔ hrForeign(root,small,small.first)&&hrForeign(large,small,small.past)
+ ✔¬hrFast(root,0,8)&&hrFast(root,1024,0)&&¬hrFast(root,1024,1)
+ ✔ hrFast(root,1016,8)&&¬hrFast(root,1016,9)
+ ✔ hrSame(small,small)&&¬hrSame(small,large)&&¬hrSame(small,HRRange(small.first,8888))
+ ✔¬hrDisjoint(small,HRRange(4096,8192))
+ first←HRNode(root,none,none)
+ middle←HRNode(large,root,none)
+ last←HRNode(small,large,reserve)
+ allNodes←ΨΨΨ║(HRNode)first middle last
+ ✔ hrChain(allNodes)&&¬hrChain(║(HRNode))
+ ✔¬hrMark(allNodes,-1,32)&&¬hrMark(allNodes,3,32)&&¬hrMark(allNodes,0,31)
+ ✔ hrMark(allNodes,0,32)&&hrMark(allNodes,1,large.past)
+ ✔¬hrMark(ΔallNodes 1 first,0,32)
+ ტ bad ε [HRNode(none,none,none),HRNode(root,large,none),HRNode(root,none,small)]{
+  ✔¬hrChain(ΔallNodes 0 bad)
+ }
+ ✔¬hrChain(ΔallNodes 1 HRNode(large,small,none))
+ ✔¬hrChain(ΔallNodes 2 HRNode(small,large,large))
+ ტ j ε ↑3{
+  rolled←hrRetire(allNodes,0,32,j)
+  ✔ rolled.current==0&&rolled.cached== -1&&rolled.unmapped==2&&rolled.oldSpareDropped
+  ✔ rolled.disposition==(j==0?0:2)
+ }
+ ✔ hrTrimVisit(allNodes,□).released==4096&&¬hrTrimVisit(allNodes,■).ok
+ ტ page ε [4096,16384]{
+  ტ old ε [1024,32768,65536,4294983680]{
+   ტ need ε [0,1024,65504,65505,4294967296]{
+    ✔ hrGrowSize(old,need,page)==arenaPlan(old,need,page==16384)
+   }
+  }
+ }
+}
+
+Ж tcSubmissionAndGroupValidation{
+ arch←"linux-amd64"
+ t←bootParse("☆ twice(n){n+n}")
+ c←bootCheck(t)
+ ✔ c.ok
+ missing←nativeSubmission(arch,t,c,"")
+ ✔¬missing.image.ok&&¬missing.request.proof.ok&&missing.request.proof.error=="no main"
+ ✔ nativeSubmission("unrecognized",t,c,"").image.error=="unsupported architecture"
+ ✔ nativeSubmission(arch,t,checkRejected("not checked"),"").image.error=="unchecked program"
+ id←checkGlobal(t,"twice")
+ code←irFunction(t,c,id,║(ი),║(ი),IR(║(Instruction),""),arch)
+ ops←code.ops
+ layout←asmLayout(arch,ops)
+ labels←asmSort(layout.labels)
+ text←encodeNative(arch,ops,imageDisplacement(arch,layout.size))
+ ✔ code.error==""&&layout.ok&&text.ok
+ image←imageELF(62,text.data,"")
+ accepted←certInspected(arch,t,c,ops,layout,labels,text.data,"",image,□)
+ ✔ certRequestShape(accepted)&&accepted.proof.ok&&accepted.count==1
+ ✔ჰaccepted.proof.data"(exit)\n"
+ failed←certInspected(arch,t,c,ops,layout,labels,text.data,"",image[0:256],□)
+ ✔ certRequestShape(failed)&&¬failed.proof.ok&&failed.count==0
+ ✔ certInvocation("",□)==""&&certInvocation("",■)==""
+ ✔ certInvocation("(reset)\n",□)==""&&certInvocation("x(reset)\n",□)==""
+ ✔ certInvocation("x\n(reset)\n",□)=="x\n(exit)\n"
+ ✔ certInvocation(accepted.proof.data,■)==accepted.proof.data
+ chunk←ჯძ32768║(ი)║(ß)"a"""
+ large←ჯძ1025║(ი)║(ß)chunk""
+ ✔λlarge>33554432&&certInvocation(large,□)==""
+}

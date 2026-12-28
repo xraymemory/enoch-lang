@@ -1,0 +1,89 @@
+// The compiler knows these layouts by convention, not by a privileged
+// declaration. Reordering or changing even the tail must invalidate the ABI.
+Ж tcFrontActorLayout{
+ mail←"Mail{to,from,tag,value}"
+ turn←"Turn{state,action,out []Mail}"
+ report←"ActorReport{status,workers,rounds,delivered,sent,dropped,restarts,pending,states []ი}"
+ layout←bootParse(mail+turn+report)
+ ✔ layout.ok&&checkActorABI(layout)&&bootCheck(layout).ok
+ ✔¬checkActorABI(frontInvalid("no tree"))&&¬checkActorABI(bootParse(""))
+ ✔¬checkActorABI(bootParse(mail))&&¬checkActorABI(bootParse(mail+turn))
+ ✔¬checkActorABI(bootParse("Mail{to,from,tag}"+turn+report))
+ ✔¬checkActorABI(bootParse("Mail{from,to,tag,value}"+turn+report))
+ ✔¬checkActorABI(bootParse(mail+"Turn{stateβ,action,out []Mail}"+report))
+ ✔¬checkActorABI(bootParse(mail+"Turn{state,action,out Mail}"+report))
+ ✔¬checkActorABI(bootParse(mail+turn+"ActorReport{status,workers,rounds,delivered,sent,dropped,restarts,pending,states []ß}"))
+ ✔¬checkActorRecord(layout,"Mail",║(ß),"i")
+ wrong←Ψ║(Node)Node("type","to",0,║(ი))
+ wrong←Ψwrong Node("record","Mail",0,frontOne(0))
+ wrong←Ψwrong Node("module","",0,frontOne(1))
+ ✔¬checkActorRecord(Syntax(■,"",wrong,2),"Mail",Ψ║(ß)"to","i")
+}
+
+Ж tcFrontActorInvocation{
+ abi←"Mail{to,from,tag,value} Turn{state,action,out []Mail} ActorReport{status,workers,rounds,delivered,sent,dropped,restarts,pending,states []ი}"
+ cb←"☆▷(id,state,msg Mail,tick)Turn{Turn(state+msg.value,0,║(Mail))}"
+ run←"►()§●==0{r←ქ║(ი)║(Mail)1 2 3▷;r.status}"
+ t←bootParse(abi+cb+run)
+ checked←bootCheck(t)
+ ✔ checked.ok
+ ◎←checkGlobal(t,"step")
+ id←checkGlobal(t,"main")
+ body←checkChild(t,checkNode(t,id),3)
+ invocation←checkArg(checkChild(t,body,0),1)
+ ref←checkArg(checkNode(t,invocation),5)
+ ✔ checked.types[invocation]=="ActorReport"&&checked.bindings[invocation]== -1
+ ✔ checked.types[ref]=="Turn"&&checked.bindings[ref]==◎
+ state←checkActorRef(CheckContext(t,id,"i","fn",0),checkEmpty(║(CheckNote)),ref)
+ ✔ checkStamped(state,ref)&&state.error==""&&state.bind==◎&&state.typ=="Turn"
+ ✔λstate.calls==1&&state.calls[0].◎==◎&&state.calls[0].needPure
+ ✔აbootCheck(bootParse("►()§●==0{ქ1 2 3 4 5 bad}")).error"main: actors requires the std/actors record layout"
+ impure←"▷(a,β,m Mail,t)Turn§●.state==β{★t;Turn(β,0,║(Mail))}"
+ ✔აbootCheck(bootParse(abi+impure+run)).error"main: impure function, test or callback"
+}
+
+Ж tcFrontActorRefusals{
+ abi←bootParse("Mail{to,from,tag,value} Turn{state,action,out []Mail} ActorReport{status,workers,rounds,delivered,sent,dropped,restarts,pending,states []ი}")
+ ✔ checkActorABI(abi)
+ // Isolate the reference check: malformed declarations need not have a
+ // well-typed body to test every position of the required signature.
+ heads←["☆▷(a,β,m Mail,t)","☆▷(a,β,m Mail)Turn","☆▷(aβ,β,m Mail,t)Turn","☆▷(a,βß,m Mail,t)Turn","☆▷(a,β,m,t)Turn","☆▷(a,β,m Mail,tβ)Turn","Ξ▷(a,β,m Mail,t)Turn"]
+ ტ head ε heads{
+  t←bootMerge(abi,bootParse(head+"{}☆ useStep(){▷}"))
+  ✔ t.ok
+  id←checkGlobal(t,"useStep")
+  body←checkChild(t,checkNode(t,id),3)
+  ref←checkArg(checkChild(t,body,0),0)
+  checked←checkActorRef(CheckContext(t,id,"i","spec",0),checkEmpty(║(CheckNote)),ref)
+  ✔აchecked.error"actors requires a named ○ handler (ი,ი,Mail,ი)Turn"&&λchecked.calls==0
+ }
+ invalid←checkActorRef(CheckContext(abi,-1,"i","fn",0),checkEmpty(║(CheckNote)),abi.root)
+ ✔აinvalid.error"actors requires a named ○ handler"
+}
+
+Ж tcFrontAnnotationIntegrity{
+ st←checkEmpty(║(CheckNote))
+ ✔¬checkStamped(st,1)
+ noted←checkStamp(st,1,"i",3,4)
+ ✔ checkStamped(noted,1)&&¬checkStamped(noted,0)&&noted.notes[0].count==4
+ noted.typ←"s"
+ ✔¬checkStamped(noted,1)
+ noted.typ←"i"
+ noted.bind←9
+ ✔¬checkStamped(noted,1)
+ failed←checkError(st,12,frontSpellTable())
+ ✔ checkStamped(failed,-1)&&failed.error=="invalid program at byte 12"
+ ✔λst.notes==0&&st.error==""
+}
+
+Ж tcFrontVectorAnnotations{
+ t←bootParse("R{x}☆ nested()[][2][]R{║([2][]R)}☆ items()[]R{║(R)}")
+ c←bootCheck(t)
+ ✔ c.ok&&c.types[checkGlobal(t,"nested")]=="[][2][]R"&&c.types[checkGlobal(t,"items")]=="[]R"
+ body←checkChild(t,checkNode(t,checkGlobal(t,"nested")),3)
+ call←checkArg(checkChild(t,body,0),0)
+ ✔ c.types[call]=="[][2][]R"&&c.types[checkArg(checkNode(t,call),0)]=="[2][]R"
+ ტ bad ε ["║()","║(ი,β)","║(1)","║(Unknown)","║([]Missing)"]{
+  ✔აbootCheck(bootParse("☆ bad(){"+bad+"}")).error"bad: vec expects one element type"
+ }
+}

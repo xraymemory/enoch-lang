@@ -1,0 +1,83 @@
+Ђ "std/result"
+
+FileStat{ok β,mode,size,modified,inode,uid,gid,error ß}
+☆ statFailure(why ß)FileStat{FileStat(□,0,0,0,0,0,0,why==""?"invalid metadata":why)}
+☆ statOK(x FileStat)β{
+ x.ok==(x.error=="")&&0<=x.mode&&x.mode<=65535&&0<=x.uid&&x.uid<=4294967295&&0<=x.gid&&x.gid<=4294967295
+}
+☆ isDirectory(x FileStat)β{x.ok&&(x.mode&61440)==16384}
+☆ isRegularFile(x FileStat)β{x.ok&&(x.mode&61440)==32768}
+☆ isSymbolicLink(x FileStat)β{x.ok&&(x.mode&61440)==40960}
+
+○ unpackStat(r Θ)FileStat
+ § statOK(●)
+ §¬●.ok||r.ok&&λr.data==48&&●.size==ყr.data 8 8
+{
+ △¬r.ok||λr.data!=48{→ statFailure(r.error)}
+ m←ყr.data 0 8
+ uid←ყr.data 32 8
+ gid←ყr.data 40 8
+ △ m<0||m>65535||uid<0||uid>4294967295||gid<0||gid>4294967295{→ statFailure("bad stat layout")}
+ FileStat(■,m,ყr.data 8 8,ყr.data 16 8,ყr.data 24 8,uid,gid,"")
+}
+
+statFile(path ß)FileStat § statOK(●){unpackStat(█"fs.stat"path""0)}
+statLink(path ß)FileStat § statOK(●){unpackStat(█"fs.lstat"path""0)}
+fileSize(path ß)Θ § validOutcome(●){
+ info←statFile(path)
+ info.ok?success(ςinfo.size):failure("cannot stat file")
+}
+fileInfo(path ß)Θ § validOutcome(●){
+ x←statFile(path)
+ △¬x.ok{→ failure("cannot stat file")}
+ success(ςx.mode+"\t"+ςx.size+"\t"+ςx.modified+"\t"+ςx.inode+"\t"+ςx.uid+"\t"+ςx.gid)
+}
+
+readFile(path ß)Θ § validOutcome(●){რpath}
+// Flush the named file or directory and close the temporary descriptor.
+// The filesystem and device determine persistence after power loss.
+syncFile(path ß)Θ
+ § validOutcome(●)&&λ●.data==0
+{
+ r←█"fs.sync"path""0
+ r.data==""?r:failure("invalid sync status")
+}
+writeFile(path ß,data ß)Θ § validOutcome(●){სpath data 384}
+newFile(path ß,data ß)Θ § validOutcome(●){█"fs.create"path data 384}
+appendFile(path ß,data ß)Θ § validOutcome(●){█"fs.append"path data 384}
+chmodFile(path ß,mode)Θ § validOutcome(●) §¬●.ok||0<=mode&&mode<=511{
+ △ mode<0||mode>511{→ failure("mode outside 0000..0777")}
+ █"fs.chmod"path""mode
+}
+truncateFile(path ß,size)Θ § validOutcome(●) §¬●.ok||size>=0{
+ size<0?failure("negative file length"):█"fs.truncate"path""size
+}
+removeFile(path ß)Θ § validOutcome(●){█"fs.unlink"path""0}
+removeDir(path ß)Θ § validOutcome(●){█"fs.rmdir"path""0}
+makeDir(path ß)Θ § validOutcome(●){█"fs.mkdir"path""448}
+renameFile(src ß,dst ß)Θ § validOutcome(●){█"fs.rename"src dst 0}
+linkFile(src ß,dst ß)Θ § validOutcome(●){█"fs.link"src dst 0}
+symbolicLink(src ß,dst ß)Θ § validOutcome(●){█"fs.symlink"src dst 0}
+readLink(path ß)Θ § validOutcome(●){█"fs.readlink"path""0}
+workingDir()Θ § validOutcome(●){█"fs.cwd"""""0}
+copyFile(src ß,dst ß)Θ § validOutcome(●){
+ x←რsrc
+ x.ok?სdst x.data 384:x
+}
+readPart(path ß,offset,count)Θ
+ § validOutcome(●)
+ §¬●.ok||0<=offset&&0<=count&&count<=33554432&&λ●.data<=count
+{
+ △ offset<0||count<0||count>33554432{→ failure("invalid file range")}
+ x←█"fs.part"pathლoffset 8 count
+ λx.data<=count?x:failure("unexpected read length")
+}
+
+Ж fileModes{
+ record←ლ33152 8+ლ17 8+ლ112 8+ლ47 8+ლ51 8+ლ52 8
+ info←unpackStat(success(record))
+ ✔ isRegularFile(info)&&info.size==17&&info.gid==52&&info.uid==51
+ ✔¬isDirectory(info)&&¬isSymbolicLink(info)
+ ✔¬unpackStat(failure("missing")).ok&&¬unpackStat(success("")).ok
+ ✔¬unpackStat(success(ლ65536 8+record[8:48])).ok
+}

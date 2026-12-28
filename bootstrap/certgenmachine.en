@@ -1,0 +1,121 @@
+Ђ "certgenlayout.en"
+Ђ "certisomachine.en"
+
+// Only words after the two-word instance header survive suspension.
+// Do not let a frame word, register, or uninitialized parameter cross a
+// resume. A yield is an observable event on both sides of the proof.
+cgoInitial(t Syntax,f Node,st CertState,count)CertState
+ § certLive(●)
+ § certFailed(●)||λ(●.words)==count
+{
+ args←checkParams(t,f)
+ start←32+st.nativeWords
+ △ ¬st.generator||st.nativeWords<1||st.nativeWords>8192||count<start+λ(args.args)||
+  count>308224||st.path==""{→ certFault(st,"invalid suspended frame size")}
+ out←st
+ words←ძ(count,║(ი),║(ß),"")
+ ტ j,p ε args.args ¶ λ(words)==count{
+  words←Δ(words,start+j,certInput(t,args,j))
+ }
+ out.words←words
+ out
+}
+
+cgoKeep(st CertState)CertState
+ § certLive(●)
+ § certFailed(●)||λ(●.words)==λ(st.words)
+ § certFailed(●)||●.path==st.path&&λ(●.events)==λ(st.events)
+ § certFailed(●)||∀(j,0,λ(●.words),●.words[j]==(j<32+st.nativeWords?"":st.words[j]))
+{
+ △ st.error!=""{→ st}
+ △ st.path==""||st.nativeWords<1||st.nativeWords>8192||
+  λ(st.words)<32+st.nativeWords{→ certFault(st,"missing native generator frame")}
+ words←║(ß)
+ ტ j,v ε st.words
+  ¶ λ(words)==j
+  ¶ ∀(ი,0,j,words[ი]==(ი<32+st.nativeWords?"":st.words[ი])){
+  words←Ψ(words,j<32+st.nativeWords?"":v)
+ }
+ out←st
+ out.words←words
+ out
+}
+
+// Positive slots name persistent object words. Negative slots encode
+// the expression-local spills used by a bounded predicate, which can
+// never straddle a yield. Refuse missing or overlapping locations.
+cgoMap(cut CertCut,frame,state)CertCut
+ § ●.label== -1||λ(●.slots)==λ(cut.slots)
+ § ●.label== -1||∀(j,0,λ(●.slots),●.slots[j]==
+  (cut.slots[j]<0? -1-cut.slots[j]:frame+cut.slots[j]))
+{
+ out←cut
+ out.label← -1
+ △ frame<1||frame>8192||state<0||state>300000{→ out}
+ slots←║(ი)
+ ტ ი,x ε cut.slots
+  ¶ λ(slots)==ი
+  ¶ ∀(j,0,ი,slots[j]==(cut.slots[j]<0? -1-cut.slots[j]:frame+cut.slots[j])){
+  △ x<0?x>= -1||x< -frame:x>=state{→ out}
+  slot←x<0? -1-x:frame+x
+  △ Э(j,0,λ(slots),slots[j]==slot){→ out}
+  slots←Ψ(slots,slot)
+ }
+ out.slots←slots
+ out.label←cut.label
+ out
+}
+
+cgoStorageStep(st CertState,x Instruction)CertState
+ † certLive(st)
+ § certLive(●)
+{
+ △ st.error!=""{→ st}
+ offset←32+st.nativeWords
+ △ st.nativeWords<1||st.nativeWords>8192||λ(st.words)<offset||¬st.generator||
+  ¬cgoStorage(x,16+8×(λ(st.words)-offset)){→ certFault(st,"invalid persistent access")}
+ slot←offset+(x.imm-16)/8
+ value←x.op==8?checkData(st.words,slot):checkData(st.words,x.a)
+ z←certAssign(st,x.op==8?x.a:slot,value)
+ △ z.error!=""{→ z}
+ z.words←Δ(z.words,6,"")
+ z
+}
+
+cgoPrivate(t Syntax,z CertState,ops []Instruction,pc,stop)CertPackStep
+ § cgStep(●,pc,stop)
+{
+ △ z.error!=""{→ CertPackStep(z,pc)}
+ △ pc<0||pc>=stop||stop>=λ(ops)||pc+2>stop||¬z.generator||¬cgoParentWord(ops[pc])||
+  λ(z.words)<32||z.path==""{→ cgFail(z,"invalid instance access")}
+ △ ops[pc].a==6{
+  ▷←cgoStorageStep(z,ops[pc+1])
+  → CertPackStep(certWith(▷,certBV(0)),pc+2)
+ }
+ △ pc+6>=stop||¬cgoPacket(ops,pc,ops[pc+6].imm,ops[stop].imm)||
+  ¬cgoToken(t,ops[pc+6].imm){→ cgFail(z,"invalid suspension packet")}
+ sent←cgoSend(t,z,(ops[pc+6].imm-1000000)/32,z.words[0])
+ after←cgoKeep(sent)
+ CertPackStep(certWith(after,certBV(0)),pc+7)
+}
+
+// The isolation checker sees only the physical native frame. Its
+// completion clears stale native spill references. Persistent words
+// were inaccessible to that frame and retain their established values.
+cgoIsolate(t Syntax,z CertState,ops []Instruction,labels []AsmSymbol,index []ი,pc,start,stop)CertPackStep
+ § cgStep(●,pc,stop)
+{
+ △ ¬z.generator{→ cxRun(t,z,ops,labels,index,pc,start,stop)}
+ cut←32+z.nativeWords
+ △ z.nativeWords<1||z.nativeWords>8192||cut>λ(z.words){→ cgFail(z,"bad generator isolation frame")}
+ native←z
+ native.words←z.words[0:cut]
+ ▷←cxRun(t,native,ops,labels,index,pc,start,stop)
+ △ ▷.state.error!=""{→ ▷}
+ out←▷.state
+ words←out.words
+ △ λ(words)!=cut{→ cgFail(z,"wrong isolation result width")}
+ ტ j,word ε z.words[cut:λ(z.words)] ¶ λ(words)==cut+j{words←Ψ(words,word)}
+ out.words←words
+ CertPackStep(out,▷.next)
+}

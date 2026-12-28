@@ -1,0 +1,70 @@
+Ђ "std/actorpid"
+
+// A PID names a stable slot at its coordinator, independent of the worker.
+MeshOp{kind,value,dest PID}
+MeshMail{to PID,from,op MeshOp}
+MeshJob{worker,epoch,index,version,state,mail MeshMail}
+MeshAnswer{ok β,state}
+
+☆ meshAdd(value)MeshOp{MeshOp(1,value,PID(0,0))}
+☆ meshSet(value)MeshOp{MeshOp(2,value,PID(0,0))}
+☆ meshTransfer(dest PID,value)MeshOp{MeshOp(3,value,dest)}
+☆ meshFork(value)MeshOp{MeshOp(4,value,PID(0,0))}
+☆ meshStop()MeshOp{MeshOp(5,0,PID(0,0))}
+☆ meshPoison()MeshOp{MeshOp(6,0,PID(0,0))}
+
+☆ meshKnown(node,n,op MeshOp)β{
+ 1<=op.kind&&op.kind<=6&&
+ (op.kind!=3||op.dest.node==node&&0<=op.dest.slot&&op.dest.slot<n)
+}
+☆ meshValue(state,op MeshOp){
+ op.kind==1?state+op.value:op.kind==2?op.value:op.kind==3?state-op.value:state
+}
+☆ meshExecute(state,op MeshOp)MeshAnswer{
+ MeshAnswer(1<=op.kind&&op.kind<=5,meshValue(state,op))
+}
+
+// All words are little-endian signed 64-bit integers. One job per connection.
+○ meshPacket(j MeshJob)ß §λ●==100{
+ m←j.mail
+ "ENT1"+ლj.worker 8+ლm.to.node 8+ლm.to.slot 8+
+ ლj.epoch 8+ლj.index 8+ლj.version 8+ლj.state 8+
+ ლm.from 8+ლm.op.kind 8+ლm.op.value 8+
+ ლm.op.dest.node 8+ლm.op.dest.slot 8
+}
+
+○ meshPeer(data ß,worker)▓
+ §●.used>=0&&●.used<=λdata&&λ●.out<=112
+ §λdata<100?●.used==0&&¬●.close&&λ●.out==0:●.used==λdata&&●.close
+{
+ n←λdata
+ △ n<100{→▓(0,"",□)}
+ bad←▓(n,"ERR",■)
+ △ n!=100||data[0:4]!="ENT1"||worker<=0||ყdata 4 8!=worker{→ bad}
+ node←ყdata 12 8
+ me←ყdata 20 8
+ epoch←ყdata 28 8
+ index←ყdata 36 8
+ version←ყdata 44 8
+ from←ყdata 60 8
+ op←MeshOp(ყdata 68 8,ყdata 76 8,PID(ყdata 84 8,ყdata 92 8))
+ △ node<=0||me<0||me>=4096||from< -1||from>=4096||epoch<0||epoch>=1000000||
+    index<0||index>=4096||version<0||¬meshKnown(node,4096,op){→ bad}
+ answer←meshExecute(ყdata 52 8,op)
+ △¬answer.ok{→ bad}
+ ▓(n,"ENR1"+data+ლanswer.state 8,■)
+}
+
+// A successful transport is not a commit. Check the complete request echo,
+// including the intended worker, sequence, input and version, and the answer.
+○ meshCheck(j MeshJob,r Θ)MeshAnswer
+ §●.ok?j.mail.op.kind>=1&&j.mail.op.kind<=5&&●.state==meshValue(j.state,j.mail.op):●.state==j.state
+ §¬●.ok||r.ok&&λr.data==112&&r.data[0:4]=="ENR1"
+{
+ bad←MeshAnswer(□,j.state)
+ △¬r.ok||λr.data!=112||r.data[0:4]!="ENR1"||r.data[4:104]!=meshPacket(j){→ bad}
+ state←ყr.data 104 8
+ expected←meshExecute(j.state,j.mail.op)
+ △¬expected.ok||state!=expected.state{→ bad}
+ MeshAnswer(■,state)
+}

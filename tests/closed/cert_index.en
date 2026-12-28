@@ -1,0 +1,94 @@
+Ж tcCertReadShapes{
+ t←bootParse("Pair{x,yesβ} Data{pair Pair,items []ი}")
+ ✔ t.ok
+ ✔¬certWordType("")&&certWordType("f64")&&certWordType("s")&&certScalarType("f64")
+ ✔ certScalarType("i")&&certScalarType("b")&&¬certScalarType("s")
+ ✔ certExtent("s")&&certExtent("[]i")&&certExtent("[3]i")&&¬certExtent("Pair")
+ ✔ certTag("","v")=="v"&&certTag("b","v")=="v"&&certTag("Pair","v")=="$Pair:v"
+ ✔ certWord("$:v").term==""&&certWord("$s:").term==""&&certWord("plain").term=="plain"
+ ტ name ε ["Frame","Outcome"]{
+  ტ j,key ε ["used","out","close"]{
+   field←name=="Frame"?key:["ok","data","error"][j]
+   ✔ certOrdinal(t,name,field)==j
+   expected←name=="Frame"?["i","s","b"][j]:["b","s","s"][j]
+   ✔ certProjectionType(t,name,j)==expected
+  }
+  ✔ certOrdinal(t,name,"other")== -1&&certProjectionType(t,name,3)==""
+ }
+ ✔ certProjectionType(t,"i",0)==""&&certProjectionType(t,"Pair",-1)==""
+ ✔ certOrdinal(t,"Data","items")==1
+ z←certStart(║(ß))
+ object←certProject(t,z,"$Data:object",0)
+ ✔ object.error==""&&certWord(object.value).layout=="Pair"
+ v←certProject(t,z,"$Pair:object",1)
+ ✔ v.error==""&&φv.lines[0]"bvand">=0
+ count←certProject(t,z,"$[]i:xs",0)
+ ✔ count.error==""&&φcount.lines[0]"2147483647">=0
+ ტ ref ε ["","@","$s:","$Unknown:v"]{✔ certFailed(certProject(t,z,ref,0))}
+ ✔ certFailed(certProject(t,z,"$Pair:p",2))
+ ✔ certFailed(certSelect(z,"p","$Pair:a","b"))&&certFailed(certSelect(z,"p","","x"))
+ ✔ certFailed(certSelect(z,"p","x",""))
+ merged←certSelect(z,"p","$Pair:a","$Pair:b")
+ ✔ merged.error==""&&certWord(merged.value).layout=="Pair"
+}
+
+Ж tcCertElementReads{
+ z←certStart(║(ß))
+ z.words←ძ6║(ი)║(ß)""
+ z.words←Δz.words 2"delta"
+ ტ typ ε ["[]i","s","[3]b","[]Pair"]{
+  ref←CertWord(typ,"xs")
+  ✔ certFiniteRef(ref)
+  ✔აcertInRange(ref,"k")"(bvult k "&&φcertLengthOf(ref)"memory_word">=0
+  direct←certSourceAt(z,certTag(typ,"xs"),"k")
+  ✔ direct.error==""&&φჯdirect.lines"\n""memory_element">=0
+  △ typ=="s"{✔φჯdirect.lines"\n""255">=0}
+  △ typ=="[]Pair"{✔ certWord(direct.value).layout=="Pair"}
+  ▬←certDataBase(z,1,ref)
+  ✔▬.error==""&&certContent(▬.words[1])&&ა▬.words[1]"$*"
+  plus←certDataPlus(▬,3,▬.words[1],"delta")
+  ✔ plus.error==""&&certContent(plus.words[3])&&აplus.words[3]"$+"
+  readOp←Instruction(typ=="s"?11:8,4,3,0,0)
+  read←certDataLoad(plus,readOp,plus.words[3])
+  ✔ read.error==""&&λread.words[4]>0&&read.returned!="false"
+  wrong←Instruction(typ=="s"?8:11,4,3,0,0)
+  ✔ certFailed(certDataLoad(plus,wrong,plus.words[3]))
+ }
+ ტ invalid ε [CertWord("","xs"),CertWord("s",""),CertWord("Pair","x")]{
+  ✔¬certFiniteRef(invalid)&&certFailed(certDataBase(z,1,invalid))
+  ✔ certFailed(certAt(z,invalid,"k"))
+ }
+ ✔ certFailed(certAt(z,CertWord("s","x"),""))
+ ✔ certFailed(certAt(z,CertWord("[]","x"),"k"))
+ ✔¬certFailed(certAt(z,CertWord("[]f64","x"),"k"))
+ ✔ certFailed(certSourceAt(z,"$s:xs","$s:index"))&&certFailed(certSourceAt(z,"plain","k"))
+ ✔ certFailed(certSourceAt(z,"$s:xs",""))
+ ტ bad ε ["ordinary","$*","$*:term","$*s:bad|value"]{✔ certFailed(certDataPlus(z,0,bad,"delta"))}
+ ტ bad ε ["","$s:value","v|x"]{✔ certFailed(certDataPlus(z,0,"$*s:ref",bad))}
+ load←Instruction(8,4,3,0,0)
+ ტ bad ε ["x","$*s:arr","$+Pair:x|y","$+[]i:arr","$+[]i:arr|","$+[]i:|offset"]{
+  ✔ certFailed(certDataLoad(z,load,bad))
+ }
+ ✔ certFailed(certDataLoad(z,Instruction(8,4,3,0,8),"$+[]i:arr|offset"))
+}
+
+Ж tcCertReferenceMachine{
+ t←bootParse("☆ pick(a []ი,k){a[k]}")
+ c←bootCheck(t)
+ ✔ c.ok
+ fn←checkGlobal(t,"pick")
+ node←t.nodes[fn]
+ params←checkParams(t,node)
+ z←certStart(║(ß))
+ z.words←ძ36 frontTwo(0,1)ΨΨ║(ß)"$[]i:a""k"""
+ head←certMachineStep(t,params,z,Instruction(8,2,0,0,0))
+ ✔ head.error==""&&φჯhead.lines"\n""memory_word">=0
+ ▬←certMachineStep(t,params,z,Instruction(8,2,0,0,8))
+ ✔▬.error==""&&ა▬.words[2]"$*"
+ ▷←certMachineStep(t,params,▬,Instruction(16,3,2,1,0))
+ other←certMachineStep(t,params,▬,Instruction(16,3,1,2,0))
+ ✔▷.error==""&&▷.words[3]==other.words[3]
+ out←certMachineStep(t,params,▷,Instruction(8,5,3,0,0))
+ ✔ out.error==""&&out.returned!="false"&&out.words[5]!=""
+ ✔ certFailed(certMachineStep(t,params,▬,Instruction(8,2,0,0,16)))
+}

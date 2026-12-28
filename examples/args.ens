@@ -1,0 +1,4 @@
+#!/usr/bin/env enochscript
+☆ twice(x){x+x}
+§ ●==0;n←№გ1 21
+★twice(n)

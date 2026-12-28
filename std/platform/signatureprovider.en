@@ -1,0 +1,89 @@
+Ђ "std/platform/provider"
+Ђ "std/platform/fsbase"
+Ђ "std/platform/random"
+
+// PureEdDSA with an explicitly selected OpenSSL 3 executable. Binary keys
+// use RFC 8410 algorithm identifiers with absent parameters. The seed goes
+// only to stdin, never into a process argument or a named key file.
+☆ signingSeedPrefix()ß{"\x30\x2e\x02\x01\x00\x30\x05\x06\x03\x2b\x65\x70\x04\x22\x04\x20"}
+☆ signingKeyPrefix()ß{"\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00"}
+
+○ signingDER(key ß,secret β)ß
+ † λ(key)==32
+ § ●==(secret?signingSeedPrefix():signingKeyPrefix())+key
+ § λ(●)==(secret?48:44)
+{(secret?signingSeedPrefix():signingKeyPrefix())+key}
+
+signingPublicWith(path ß,seed ß)Θ
+ § validOutcome(●)&&(¬●.ok||providerPath(path)&&λ(seed)==32&&λ(●.data)==32)
+{
+ △ λ(seed)!=32{→ failure("expected a 32-byte Ed25519 seed")}
+ args←Ψ(Ψ(Ψ(║(ß),"pkey"),"-inform"),"DER")
+ args←Ψ(Ψ(Ψ(args,"-pubout"),"-outform"),"DER")
+ r←providerRun(path,args,signingDER(seed,■),10000)
+ △ ¬r.ok||λ(r.data)!=44||¬ა(r.data,signingKeyPrefix()){→ failure("invalid Ed25519 public key reply")}
+ success(r.data[12:44])
+}
+
+○ signatureArgs(message ß,proof ß,signing β)[]ß
+ § λ(●)==(signing?9:12)
+ § ●[0]=="pkeyutl"&&●[1]==(signing?"-sign":"-verify")&&●[2]=="-rawin"
+ § ●[3]=="-keyform"&&●[4]=="DER"&&●[5]=="-inkey"&&●[6]=="/dev/stdin"
+ § ●[7]=="-in"&&●[8]==message
+ § signing||●[9]=="-pubin"&&●[10]=="-sigfile"&&●[11]==proof
+{
+ args←Ψ(Ψ(Ψ(║(ß),"pkeyutl"),signing?"-sign":"-verify"),"-rawin")
+ args←Ψ(Ψ(Ψ(Ψ(args,"-keyform"),"DER"),"-inkey"),"/dev/stdin")
+ args←Ψ(Ψ(args,"-in"),message)
+ △ ¬signing{args←Ψ(Ψ(Ψ(args,"-pubin"),"-sigfile"),proof)}
+ args
+}
+
+// The CLI requires a seekable message file for its one-shot operation.
+// Use a new mode-0700 directory and exclusive mode-0600 files. Exit status
+// is authoritative. A cleanup error prevents a successful return.
+signatureJob(path ß,key ß,data ß,proof ß,signing β)Θ
+ § validOutcome(●)
+ § ¬●.ok||providerPath(path)&&λ(key)==32&&λ(data)<=33554432&&λ(●.data)==(signing?64:0)
+ § ¬●.ok||signing||λ(proof)==64
+{
+ △ λ(data)==0{→ failure("OpenSSL one-shot CLI requires a nonempty message")}
+ △ ¬providerPath(path)||λ(key)!=32||λ(data)>33554432||¬signing&&λ(proof)!=64{
+  → failure("invalid Ed25519 parameters or provider")
+ }
+ r←randomBytes(12)
+ △ ¬r.ok{→ failure("private directory name unavailable")}
+ dir←"/tmp/enoch-sign-"+entropyHex(r.data)
+ △ ¬makeDir(dir).ok{→ failure("private directory unavailable")}
+ payload←dir+"/message"
+ sig←dir+"/signature"
+ written←newFile(payload,data)
+ staged←written.ok&&(signing||newFile(sig,proof).ok)
+ resultBytes←failure("signature input unavailable")
+ △ staged{
+  args←signatureArgs(payload,sig,signing)
+  resultBytes←providerRun(path,args,signingDER(key,signing),30000)
+ }
+ cleanProof←signing||removeFile(sig).ok
+ cleanData←removeFile(payload)
+ cleanDir←removeDir(dir)
+ △ ¬cleanProof||¬cleanData.ok||¬cleanDir.ok{→ failure("signature workspace cleanup failed")}
+ △ ¬staged||¬resultBytes.ok{→ failure("Ed25519 operation failed")}
+ △ ¬signing{→ success("")}
+ △ λ(resultBytes.data)!=64{→ failure("invalid signature size")}
+ success(resultBytes.data)
+}
+
+signWith(path ß,seed ß,data ß)Θ
+ § validOutcome(●)&&(¬●.ok||λ(seed)==32&&λ(●.data)==64&&providerPath(path))
+{signatureJob(path,seed,data,"",■)}
+verifySignatureWith(path ß,publicKey ß,data ß,signature ß)β
+ § ¬●||providerPath(path)&&λ(publicKey)==32&&λ(signature)==64
+{signatureJob(path,publicKey,data,signature,□).ok}
+
+Ж signingFormats{
+ key←ჯ(ძ(32,║(ი),║(ß),"k"),"")
+ ✔ signingDER(key,■)==signingSeedPrefix()+key&&signingDER(key,□)==signingKeyPrefix()+key
+ ✔ signatureArgs("input","signature",■)[1]=="-sign"
+ ✔ signatureArgs("input","signature",□)[11]=="signature"
+}

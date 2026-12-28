@@ -1,0 +1,208 @@
+Ђ "std/supervision"
+
+DistReceipt{request DistMail,reply DistReply}
+DistNode{realm,id,session,revision,actors []DistActor,receipts []DistReceipt,outbox []DistMail,sent,settled,dead}
+DistEvent{node DistNode,reply DistReply,changed β,replayed β}
+DistTurn{action,state,body ß,send β,dest PID,tag,value,payload ß}
+DistEffect{actors []DistActor,reply DistReply,out []DistMail}
+
+☆ distReady(n DistNode)β{
+ n.realm>0&&n.id>0&&n.session>0&&distTable(n.ქ,n.revision)&&
+ λ(n.receipts)<=1024&&λ(n.outbox)<=256&&0<=n.sent&&n.sent<=n.revision&&
+ 0<=n.settled&&n.settled<=n.sent&&0<=n.dead&&n.dead<=n.sent&&
+ n.sent==n.settled+n.dead+λ(n.outbox)
+}
+☆ distSameClock(n DistNode,m DistNode)β{
+ n.realm==m.realm&&n.id==m.id&&n.session==m.session
+}
+☆ distOwner(n DistNode)PID{PID(n.id,-1)}
+☆ distStatus(status,pid PID)DistReply{DistReply(status,pid,0,0,0,0,"")}
+☆ distInfo(status,pid PID,a DistActor,body ß)DistReply{
+ DistReply(status,pid,a.state,a.version,a.ა,a.credit,body)
+}
+☆ distChange(next,body ß)DistTurn{DistTurn(0,next,body,□,PID(0,0),0,0,"")}
+☆ distStop(next,body ß)DistTurn{DistTurn(1,next,body,□,PID(0,0),0,0,"")}
+☆ distFault()DistTurn{DistTurn(2,0,"",□,PID(0,0),0,0,"")}
+☆ distForward(next,reply ß,dest PID,tag,value,body ß)DistTurn{
+ DistTurn(0,next,reply,■,dest,tag,value,body)
+}
+☆ distTurnOK(t DistTurn)β{
+ 0<=t.action&&t.action<=2&&λ(t.body)<=4096&&
+ (¬t.send||t.action==0&&distAddress(t.dest)&&t.tag>= -4&&λ(t.payload)<=4096)
+}
+☆ distTransition(n DistNode,t DistEffect)β{
+ λ(n.actors)<=λ(t.actors)&&λ(t.actors)<=λ(n.actors)+1&&distTable(t.ქ,n.revision+1)&&
+ distReplyOK(t.reply)&&t.reply.pid.node==n.id&&λ(t.out)<=1&&
+ λ(n.outbox)+λ(t.out)<=256&&
+ (λ(t.out)==0||distMailOK(t.out[0])&&t.out[0].realm==n.realm&&t.out[0].source.node==n.id&&
+ t.out[0].session==n.session&&t.out[0].serial==n.revision+1)
+}
+
+○ distOpen(realm,node,session)DistNode
+ † realm>0&&node>0&&session>0
+ § distReady(●)&&●.realm==realm&&●.id==node&&●.session==session
+ § ●.revision==0&&λ(●.actors)==0&&λ(●.receipts)==0&&λ(●.outbox)==0
+{DistNode(realm,node,session,0,║(DistActor),║(DistReceipt),║(DistMail),0,0,0)}
+
+// Spawn appends exactly one cell. A stopped subtree cannot acquire a new child.
+○ distCreate(n DistNode,m DistMail)DistEffect
+ † distReady(n)&&n.revision<1000000&&distMailOK(m)&&m.to.node==n.id
+ § distTransition(n,●)&&λ(●.out)==0
+ § λ(●.actors)==λ(n.actors)+(●.reply.status==0?1:0)
+ § ●.reply.status!=0||●.reply.pid.slot==λ(n.actors)&&
+  ●.actors[λ(n.actors)].state==m.value&&●.actors[λ(n.actors)].parent==m.to.slot
+ § ∀(ი,0,λ(n.actors),distSameActor(n.actors[ი],●.actors[ი]))
+{
+ count←λ(n.actors)
+ empty←║(DistMail)
+ △ count>=1024{→ DistEffect(n.ქ,distStatus(4,m.to),empty)}
+ △ m.to.slot!= -1&&¬distLive(n.ქ,m.to.slot){→ DistEffect(n.ქ,distStatus(2,m.to),empty)}
+ settings←distSettings(m.body)
+ △ λ(m.body)!=24||¬distOptionsOK(settings){→ DistEffect(n.ქ,distStatus(3,m.to),empty)}
+ child←distCell(m.to.slot,m.value,settings)
+ DistEffect(Ψ(n.ქ,child),distInfo(0,PID(n.id,count),child,""),empty)
+}
+
+// Only the addressed actor commits a normal turn. It may place one message
+// in its node's outbox. The runtime supplies sender, session and serial.
+○ distCommitTurn(n DistNode,m DistMail,t DistTurn)DistEffect
+ † distReady(n)&&n.revision<1000000&&distMailOK(m)&&m.to.node==n.id
+ † 0<=m.to.slot&&m.to.slot<λ(n.actors)&&¬n.actors[m.to.slot].stopped
+ † distTurnOK(t)&&t.action!=2&&(¬t.send||λ(n.outbox)<256)
+ § distTransition(n,●)&&λ(●.actors)==λ(n.actors)
+ § ●.reply.status==0&&●.reply.value==t.state&&●.reply.body==t.body
+ § λ(●.out)==(t.send?1:0)
+ § ¬t.send||distSamePID(●.out[0].source,m.to)&&distSamePID(●.out[0].to,t.dest)&&
+  ●.out[0].value==t.value&&●.out[0].tag==t.tag&&●.out[0].body==t.payload
+ § ∀(ი,0,λ(n.actors),ი==m.to.slot?
+  ●.actors[ი].state==t.state&&●.actors[ი].version==n.actors[ი].version+1&&●.actors[ი].stopped==(t.action==1):
+  distSameActor(●.actors[ი],n.actors[ი]))
+{
+ id←m.to.slot
+ cell←n.actors[id]
+ cell.state←t.state
+ cell.version←cell.version+1
+ cell.stopped←t.action==1
+ out←║(DistMail)
+ △ t.send{out←Ψ(out,DistMail(n.realm,m.to,n.session,n.revision+1,t.dest,t.tag,t.value,t.payload))}
+ DistEffect(Δ(n.ქ,id,cell),distInfo(0,m.to,cell,t.body),out)
+}
+
+○ distEffect(n DistNode,m DistMail,t DistTurn)DistEffect
+ † distReady(n)&&n.revision<1000000&&distMailOK(m)&&m.to.node==n.id
+ § distTransition(n,●)
+ § m.tag== -1||λ(●.actors)==λ(n.actors)
+{
+ △ m.tag== -1{→ distCreate(n,m)}
+ empty←║(DistMail)
+ id←m.to.slot
+ △ id<0||id>=λ(n.actors){→ DistEffect(n.ქ,distStatus(1,m.to),empty)}
+ △ ¬distLive(n.ქ,id){→ DistEffect(n.ქ,distInfo(2,m.to,n.actors[id],""),empty)}
+ △ m.tag== -4{→ DistEffect(n.ქ,distInfo(0,m.to,n.actors[id],""),empty)}
+ △ m.tag== -2{→ distCommitTurn(n,m,distStop(n.actors[id].state,""))}
+ △ m.tag== -3||t.action==2{
+  fix←distRepair(n.ქ,id,n.revision)
+  status←fix.sponsor<0?8:7
+  report←ლ(fix.sponsor,8)+ლ(fix.restarted,8)
+  → DistEffect(fix.ქ,distInfo(status,m.to,fix.actors[id],report),empty)
+ }
+ △ ¬distTurnOK(t){→ DistEffect(n.ქ,distStatus(9,m.to),empty)}
+ △ t.send&&λ(n.outbox)>=256{→ DistEffect(n.ქ,distStatus(4,m.to),empty)}
+ distCommitTurn(n,m,t)
+}
+
+// Last receipt per source PID and session. A stream is stop-and-wait.
+// Reusing a serial with different content is a conflict, never an update.
+○ distFindIn(receipts []DistReceipt,m DistMail,lo,hi)
+ † 0<=lo&&lo<=hi&&hi<=λ(receipts)
+ § ●== -1?∀(j,lo,hi,¬distSameStream(receipts[j].request,m)):
+  lo<=●&&●<hi&&distSameStream(receipts[●].request,m)
+ ▼ hi-lo
+{
+ △ lo==hi{→ -1}
+ △ hi==lo+1{→ distSameStream(receipts[lo].request,m)?lo:-1}
+ mid←(lo+hi)/2
+ first←distFindIn(receipts,m,lo,mid)
+ first>=0?first:distFindIn(receipts,m,mid,hi)
+}
+
+○ distFind(receipts []DistReceipt,m DistMail)
+ § -1<=●&&●<λ(receipts)
+ § ●<0?∀(j,0,λ(receipts),¬distSameStream(receipts[j].request,m)):
+  distSameStream(receipts[●].request,m)
+{distFindIn(receipts,m,0,λ(receipts))}
+
+☆ distUnchanged(a DistNode,β DistNode)β{
+ distSameClock(a,β)&&a.revision==β.revision&&λ(a.actors)==λ(β.actors)&&
+ λ(a.receipts)==λ(β.receipts)&&λ(a.outbox)==λ(β.outbox)&&
+ a.sent==β.sent&&a.dead==β.dead&&a.settled==β.settled&&
+ ∀(k,0,λ(a.actors),distSameActor(a.actors[k],β.actors[k]))
+}
+☆ distEventOK(n DistNode,e DistEvent)β{
+ distReady(e.node)&&distSameClock(n,e.node)&&distReplyOK(e.reply)&&
+ e.reply.pid.node==n.id&&(¬e.replayed||¬e.changed)&&
+ (e.changed?e.node.revision==n.revision+1:distUnchanged(n,e.node))
+}
+
+○ distPublish(n DistNode,m DistMail,index,t DistEffect)DistEvent
+ † distReady(n)&&n.revision<1000000&&distTransition(n,t)
+ † -1<=index&&index<λ(n.receipts)&&(index>=0||λ(n.receipts)<1024)
+ § distEventOK(n,●)&&●.changed&&¬●.replayed
+ § λ(●.node.receipts)==λ(n.receipts)+(index<0?1:0)
+ § distIdentical(●.node.receipts[index<0?λ(n.receipts):index].request,m)
+ § ●.node.sent==n.sent+λ(t.out)&&λ(●.node.outbox)==λ(n.outbox)+λ(t.out)
+ § ∀(j,0,λ(n.outbox),distIdentical(●.node.outbox[j],n.outbox[j]))
+ § λ(t.out)==0||distIdentical(●.node.outbox[λ(n.outbox)],t.out[0])
+{
+ next←n
+ next.revision←n.revision+1
+ next.actors←t.actors
+ receipt←DistReceipt(m,t.reply)
+ next.receipts←index<0?Ψ(n.receipts,receipt):Δ(n.receipts,index,receipt)
+ △ λ(t.out)>0{
+  next.outbox←Ψ(n.outbox,t.out[0])
+  next.sent←n.sent+1
+ }
+ DistEvent(next,t.reply,■,□)
+}
+
+○ distApply(n DistNode,m DistMail,turn DistTurn)DistEvent
+ † distReady(n)
+ § distEventOK(n,●)
+ § ●.changed||λ(●.node.outbox)==λ(n.outbox)
+ § λ(n.outbox)<=λ(●.node.outbox)&&λ(●.node.outbox)<=λ(n.outbox)+1
+ § ¬●.changed||distMailOK(m)&&m.realm==n.realm&&m.to.node==n.id
+{
+ △ ¬distMailOK(m)||m.realm!=n.realm||m.to.node!=n.id{
+  → DistEvent(n,distStatus(1,distOwner(n)),□,□)
+ }
+ index←distFind(n.receipts,m)
+ △ index>=0{
+  last←n.receipts[index]
+  △ m.serial<last.request.serial{→ DistEvent(n,distStatus(5,m.to),□,□)}
+  △ m.serial==last.request.serial{
+   △ ¬distIdentical(last.request,m)||¬distReplyOK(last.reply)||last.reply.pid.node!=n.id{
+    → DistEvent(n,distStatus(6,m.to),□,□)
+   }
+   → DistEvent(n,last.reply,□,■)
+  }
+ }
+ △ n.revision>=1000000||index<0&&λ(n.receipts)>=1024{
+  → DistEvent(n,distStatus(4,m.to),□,□)
+ }
+ effect←distEffect(n,m,turn)
+ distPublish(n,m,index,effect)
+}
+
+○ distSettle(n DistNode,accepted β)DistNode
+ † distReady(n)&&λ(n.outbox)>0
+ § distReady(●)&&distSameClock(n,●)&&●.revision==n.revision
+ § λ(●.outbox)+1==λ(n.outbox)&&∀(k,0,λ(●.outbox),distIdentical(●.outbox[k],n.outbox[k+1]))
+ § ●.sent==n.sent&&●.settled==n.settled+(accepted?1:0)&&●.dead==n.dead+(accepted?0:1)
+ § λ(●.actors)==λ(n.actors)&&∀(k,0,λ(n.actors),distSameActor(●.actors[k],n.actors[k]))
+{
+ out←n
+ out.outbox←n.outbox[1:λ(n.outbox)]
+ △ accepted{out.settled←n.settled+1}▽{out.dead←n.dead+1}
+ out
+}

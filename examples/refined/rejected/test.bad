@@ -1,0 +1,3 @@
+√ Positive(x ი)←x>0
+keep(x Positive)Positive{x}
+Ж invalid{keep(0)}

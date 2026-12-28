@@ -1,0 +1,92 @@
+// Nominal field names, not just the sizes or the record names, are part
+// of the interface to the reducer. The damaged variants are never invoked.
+Ж tcMetaLibraryLayout{
+ defs←bootParse("Node{kindß,textß,at,args []ი} Syntax{okβ,errorß,nodes []Node,root}")
+ checked←bootCheck(defs)
+ ✔ checked.ok&&metaLibrary(defs,checked).enabled
+ ტ name ε ["Node","Syntax"]{
+  record←checkNode(defs,checkGlobal(defs,name))
+  ✔¬metaField(defs,record,4,"missing","s")
+  ტ id ε record.args{
+   changed←defs
+   field←checkNode(defs,id)
+   field.text←"renamed"
+   changed.nodes←Δdefs.nodes id field
+   other←bootCheck(changed)
+   ✔ other.ok&&¬metaLibrary(changed,other).enabled
+  }
+ }
+ ტ source ε ["Other{x}","Node{x}","Node{kindß,textß,at,args []ი}","Node{kindß,textß,at,args []ი} Syntax{root}","Node{kindი,textß,at,args []ი} Syntax{okβ,errorß,nodes []Node,root}"]{
+  t←bootParse(source)
+  c←bootCheck(t)
+  ✔ c.ok&&¬metaLibrary(t,c).enabled
+ }
+}
+
+Ж tcMetaLibraryConsistency{
+ defs←bootParse("Node{kindß,textß,at,args []ი} Syntax{okβ,errorß,nodes []Node,root}")
+ c←bootCheck(defs)
+ ✔ c.ok&&¬metaLibrary(frontInvalid("parse error"),c).enabled
+ damaged←defs
+ damaged.error←"inconsistent"
+ ✔¬metaLibrary(damaged,c).enabled
+ damaged←defs
+ damaged.nodes←Ψdefs.nodes Node("id","leftover",0,║(ი))
+ ✔¬metaLibrary(damaged,c).enabled
+ damaged.nodes←Δdefs.nodes defs.root Node("module","",0,frontOne(defs.root))
+ ✔¬metaLibrary(damaged,c).enabled
+ mismatch←c
+ mismatch.error←"inconsistent"
+ ✔¬metaLibrary(defs,mismatch).enabled
+ mismatch←c
+ mismatch.types←║(ß)
+ ✔¬metaLibrary(defs,mismatch).enabled
+ mismatch←c
+ mismatch.bindings←║(ი)
+ ✔¬metaLibrary(defs,mismatch).enabled
+ mismatch←c
+ mismatch.slots←║(ი)
+ ✔¬metaLibrary(defs,mismatch).enabled
+}
+
+Ж tcMetaLibraryTargets{
+ defs←bootParse("Node{kindß,textß,at,args []ი} Syntax{okβ,errorß,nodes []Node,root}☆ take(x Syntax)Syntax{x}☆ rootOf(x Syntax){x.root}☆ numeric(x)Syntax{Syntax(□,\"bad\",║(Node),x)} plain(x Syntax)Syntax§●.root==x.root{x}")
+ checked←bootCheck(defs)
+ lib←metaLibrary(defs,checked)
+ id←checkGlobal(defs,"take")
+ ✔ checked.ok&&lib.enabled&&id>=0&&metaTarget(lib,"take",1)==id
+ ✔ metaTarget(lib,"take",0)== -1&&metaTarget(lib,"main",0)== -1
+ ✔ metaTarget(lib,"Node",4)== -1&&metaTarget(lib,"absent",1)== -1
+ ✔ metaTarget(lib,"rootOf",1)== -1&&metaTarget(lib,"numeric",1)== -1&&metaTarget(lib,"plain",1)== -1
+ // Probe target lookup itself with stale or missing binding tables.
+ stale←lib
+ stale.checked.bindings←Δchecked.bindings id-1
+ ✔ metaTarget(stale,"take",1)== -1
+ stale.checked.bindings←║(ი)
+ ✔ metaTarget(stale,"take",1)== -1
+ stale←lib
+ params←checkArg(checkNode(defs,id),0)
+ stale.tree.nodes←Δdefs.nodes params Node("bad","",0,║(ი))
+ ✔ metaTarget(stale,"take",1)== -1
+ stale←lib
+ stale.enabled←□
+ ✔ metaTarget(stale,"take",1)== -1
+}
+
+Ж tcMetaArgumentGuards{
+ defs←bootParse("Node{kindß,textß,at,args []ი} Syntax{okβ,errorß,nodes []Node,root}☆ take(x Syntax)Syntax{x}")
+ lib←metaLibrary(defs,bootCheck(defs))
+ name←Node("id","a",10,║(ი))
+ good←Syntax(■,"",Ψ║(Node)name,0)
+ args←Ψ║(Syntax)good
+ ✔ lib.enabled
+ ✔¬metaInvoke(lib,"take",args,║(ß),255,3,□,"").tree.ok
+ ✔აmetaInvoke(lib,"take",args,║(ß),256,4,□,"").tree.error"macro: test fuel exhausted"
+ bad←Ψ║(Syntax)frontInvalid("bad data")
+ ✔აmetaInvoke(lib,"take",bad,║(ß),5000,5,□,"").tree.error"macro: invalid argument syntax"
+ stmt←Syntax(■,"",Ψ║(Node)Node("return","",1,║(ი)),0)
+ ✔აmetaInvoke(lib,"take",Ψ║(Syntax)stmt,║(ß),5000,6,□,"").tree.error"macro: expected expression arguments"
+ // The node cap applies to the total argument payload before it is encoded.
+ huge←Syntax(■,"",ΨЯ[name;8192]name,8192)
+ ✔¬metaTree(huge)&&¬metaInvoke(lib,"take",Ψ║(Syntax)huge,║(ß),24000000,7,□,"").tree.ok
+}

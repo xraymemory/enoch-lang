@@ -1,0 +1,305 @@
+Ђ "coverage_scope.en"
+Ђ "../bootstrap/verify.en"
+
+// A proposed domain is never sufficient evidence. The bound checker must
+// establish that every admitted argument has a representative. For a
+// comparison partition, also require that *all* reads of this parameter
+// are comparisons with constants or calls passing the unchanged value
+// into another parameter with the same restriction.
+FiniteAxis{kind ß,mode ß,values []ReduceValue,points []ReduceValue}
+FiniteScan{ok β,points []ReduceValue,left}
+FiniteForward{decl,slot}
+FiniteRange{lo,hi}
+FiniteDomain{status ß,axes []FiniteAxis,count}
+☆ finiteOpen()FiniteAxis{FiniteAxis("","",║(ReduceValue),║(ReduceValue))}
+☆ finiteUnbounded()FiniteRange{FiniteRange(-9223372036854775808,9223372036854775807)}
+☆ finiteNone()FiniteScan{FiniteScan(□,║(ReduceValue),0)}
+☆ finiteAbsent(why ß)FiniteDomain{FiniteDomain(why,║(FiniteAxis),0)}
+☆ finiteSame(a ReduceValue,β ReduceValue)β{
+ a.tag==β.tag&&a.word==β.word&&a.data==β.data
+}
+☆ finiteMin(a,β){a<β?a:β}
+☆ finiteMax(a,β){a>β?a:β}
+☆ finiteUses(t Syntax,c Checked,id,slot)β{
+ checkNode(t,id).kind=="id"&&covPermission(c.bindings,id)==slot
+}
+☆ finiteOrder(op ß)β{op=="<"||op=="<="||op==">"||op==">="}
+
+// Include contracts in the closure. A target-dependent precondition
+// could otherwise remove an input on one host and admit it on another.
+finitePortable(t Syntax,c Checked)[]ი
+ § λ(●)==0||λ(●)==λ(t.nodes)
+{
+ n←λ(t.nodes)
+ flags←წ(n,║(ი),║(ი),0)
+ pass←0
+ ტ pass<64 ¶ 0<=pass&&pass<=64&&λ(flags)==n ▼ 64-pass{
+  next←║(ი)
+  changed←□
+  ტ id,node ε t.nodes ¶ λ(next)==id{
+   ref←covPermission(c.bindings,id)
+   depends←(node.kind=="call"&&node.text=="target")||
+    ((node.kind=="id"||node.kind=="call")&&coverageRoutine(checkNode(t,ref).kind)&&covPermission(flags,ref)==1)
+   ტ child ε node.args{
+    △ child<0||child>=id{→ ║(ი)}
+    △ next[child]==1{depends←■}
+   }
+   value←depends?1:0
+   △ flags[id]!=value{changed←■}
+   next←Ψ(next,value)
+  }
+  △ ¬changed{→ next}
+  flags←next
+  pass←pass+1
+ }
+ ║(ი)
+}
+
+finiteLiteral(t Syntax,id)ReduceValue
+ § ●.tag==0||●.tag==1||●.tag==3
+{
+ node←checkNode(t,id)
+ △ node.kind=="s"&&λ(node.args)==0&&λ(node.text)<=256{→ reduceString(node.text)}
+ minus←node.kind=="unary"&&node.text=="-"&&λ(node.args)==1
+ △ minus{node←checkChild(t,node,0)}
+ △ node.kind!="i"||λ(node.args)!=0||λ(node.text)>19{→ reduceEmpty()}
+ // Restrict partition inference to canonical decimal spellings. General
+ // literals still work in the verifier for the exact-domain option.
+ raw←minus?"-"+node.text:node.text
+ value←№(raw,0)
+ raw==ς(value)?reduceInt(value):reduceEmpty()
+}
+
+finitePoint(t Syntax,c Checked,n Node,slot)ReduceValue
+ § ●.tag==0||●.tag==1||●.tag==3
+{
+ △ n.kind!="binary"||λ(n.args)!=2{→ reduceEmpty()}
+ eq←n.text=="=="||n.text=="!="
+ △ ¬eq&&¬finiteOrder(n.text){→ reduceEmpty()}
+ left←finiteUses(t,c,n.args[0],slot)
+ right←finiteUses(t,c,n.args[1],slot)
+ △ left==right{→ reduceEmpty()}
+ v←finiteLiteral(t,left?n.args[1]:n.args[0])
+ △ ¬eq&&v.tag!=1{→ reduceEmpty()}
+ v
+}
+
+// Resolve the precise formal receiving the unchanged argument. No
+// constructor, user-defined overload, intrinsic or indirect callback
+// can substitute for a checked ordinary call at this boundary.
+finiteForward(t Syntax,c Checked,id,parent)FiniteForward
+ § ●.decl== -1||0<=●.decl&&●.decl<λ(t.nodes)&&●.slot>=0
+{
+ call←checkNode(t,parent)
+ decl←covPermission(c.bindings,parent)
+ bad←FiniteForward(-1,-1)
+ △ call.kind!="call"||decl<0||decl>=λ(t.nodes){→ bad}
+ f←t.nodes[decl]
+ △ call.text!=f.text||f.kind!="spec"&&f.kind!="fn"{→ bad}
+ params←checkParams(t,f)
+ △ λ(params.args)!=λ(call.args){→ bad}
+ k← -1
+ ტ j,arg ε call.args ¶ -1<=k&&k<j{
+  △ arg==id{
+   △ k>=0{→ bad}
+   k←j
+  }
+ }
+ △ k<0||covPermission(c.bindings,params.args[k])!=k||
+  checkParameterType(t,params,k)!=checkData(c.types,id){→ bad}
+ FiniteForward(decl,k)
+}
+
+finiteScan(t Syntax,c Checked,id,parent,slot,prior []ReduceValue,depth,hops,steps)FiniteScan
+ † 0<=depth&&depth<=512&&λ(prior)<=24&&0<=hops&&hops<=4&&0<=steps&&steps<=50000
+ § λ(●.points)<=24&&0<=●.left&&●.left<=steps
+ ▼ depth
+{
+ △ depth==0||steps==0||id<0||id>=λ(t.nodes){→ finiteNone()}
+ node←t.nodes[id]
+ points←prior
+ left←steps-1
+ △ finiteUses(t,c,id,slot){
+  cut←finitePoint(t,c,checkNode(t,parent),slot)
+  △ cut.tag==0{
+   link←finiteForward(t,c,id,parent)
+   △ hops==0||link.decl<0||λ(node.args)!=0{→ finiteNone()}
+   → finiteScan(t,c,link.decl,-1,link.slot,points,depth-1,hops-1,left)
+  }
+  △ ¬Э(k,0,λ(points),finiteSame(points[k],cut)){
+   △ λ(points)==24{→ finiteNone()}
+   points←Ψ(points,cut)
+  }
+ }
+ ტ child ε node.args ¶ λ(points)<=24&&0<=left&&left<=steps{
+  nested←finiteScan(t,c,child,id,slot,points,depth-1,hops,left)
+  △ ¬nested.ok{→ nested}
+  points←nested.points
+  left←nested.left
+ }
+ FiniteScan(■,points,left)
+}
+
+finiteLimits(t Syntax,c Checked,id,slot,depth)FiniteRange
+ † 0<=depth&&depth<=256
+ § depth!=0||●.lo== -9223372036854775808&&●.hi==9223372036854775807
+ ▼ depth
+{
+ anyRange←finiteUnbounded()
+ node←checkNode(t,id)
+ △ depth==0||node.kind!="binary"||λ(node.args)!=2{→ anyRange}
+ x←node.args[0]
+ y←node.args[1]
+ op←node.text
+ △ op=="&&"||op=="||"{
+  a←finiteLimits(t,c,x,slot,depth-1)
+  β←finiteLimits(t,c,y,slot,depth-1)
+  △ op=="&&"{→ FiniteRange(finiteMax(a.lo,β.lo),finiteMin(a.hi,β.hi))}
+  → FiniteRange(finiteMin(a.lo,β.lo),finiteMax(a.hi,β.hi))
+ }
+ bound←finitePoint(t,c,node,slot)
+ △ bound.tag!=1{→ anyRange}
+ v←bound.word
+ △ op=="=="{→ FiniteRange(v,v)}
+ △ ¬finiteOrder(op)||v== -9223372036854775808||v==9223372036854775807{→ anyRange}
+ left←finiteUses(t,c,x,slot)
+ upper←left?(op=="<"||op=="<="):(op==">"||op==">=")
+ delta←op=="<"||op==">"?1:0
+ upper?FiniteRange(anyRange.lo,v-delta):FiniteRange(v+delta,anyRange.hi)
+}
+
+finiteRangeAxis(lo,hi)FiniteAxis
+ § λ(●.values)<=256&&λ(●.points)==0
+{
+ △ lo< -1000000||hi>1000000||lo>hi||hi-lo>=256{→ finiteOpen()}
+ out←║(ReduceValue)
+ j←lo
+ ტ j<=hi ¶ lo<=j&&j<=hi+1&&λ(out)==j-lo ▼ hi+1-j{
+  out←Ψ(out,reduceInt(j))
+  j←j+1
+ }
+ FiniteAxis("i","exact",out,║(ReduceValue))
+}
+
+finiteAdd(v []ReduceValue,x ReduceValue)[]ReduceValue
+ † λ(v)<=8192
+ § λ(v)<=λ(●)&&λ(●)<=λ(v)+1
+{
+ Э(k,0,λ(v),finiteSame(v[k],x))?v:Ψ(v,x)
+}
+
+// Representatives for the open intervals immediately below/above every
+// integer cut and the singleton cuts. For a string, add one other value.
+finitePartition(typ ß,points []ReduceValue)FiniteAxis
+ † λ(points)<=24
+ § λ(●.values)<=72&&λ(●.points)<=λ(points)
+{
+ values←║(ReduceValue)
+ △ typ=="i"{
+  ტ j,v ε points ¶ λ(values)<=3×j{
+   △ v.tag!=1{→ finiteOpen()}
+   values←finiteAdd(values,v)
+   △ v.word> -9223372036854775808{values←finiteAdd(values,reduceInt(v.word-1))}
+   △ v.word<9223372036854775807{values←finiteAdd(values,reduceInt(v.word+1))}
+  }
+  △ λ(values)==0{values←Ψ(values,reduceInt(0))}
+ }▽ △ typ=="s"{
+  name←""
+  ტ ი,v ε points ¶ λ(name)<=ი{
+   △ v.tag!=3{→ finiteOpen()}
+   △ Э(k,0,λ(points),points[k].data==name){name←name+"x"}
+  }
+  △ Э(k,0,λ(points),points[k].data==name){→ finiteOpen()}
+  values←Ψ(points,reduceString(name))
+ }▽{→ finiteOpen()}
+ FiniteAxis(typ,"comparison",values,points)
+}
+
+finiteAxis(t Syntax,c Checked,id,j)FiniteAxis
+ § λ(●.values)<=256&&λ(●.points)<=24
+{
+ f←checkNode(t,id)
+ params←checkParams(t,f)
+ typ←checkParameterType(t,params,j)
+ △ typ=="b"{
+  values←Ψ(Ψ(║(ReduceValue),reduceBool(□)),reduceBool(■))
+  → FiniteAxis(typ,"exact",values,║(ReduceValue))
+ }
+ △ typ!="s"&&typ!="i"{→ finiteOpen()}
+ slot←covPermission(c.bindings,checkArg(params,j))
+ △ slot!=j||slot<0{→ finiteOpen()}
+ bounds←finiteUnbounded()
+ targetBound←□
+ ტ clause ε checkChild(t,f,2).args{
+  term←checkNode(t,clause)
+  △ term.kind=="pre"{
+   expr←checkArg(term,0)
+   limit←finiteLimits(t,c,expr,slot,256)
+   bounds.lo←finiteMax(bounds.lo,limit.lo)
+   bounds.hi←finiteMin(bounds.hi,limit.hi)
+   p←checkNode(t,expr)
+   △ p.kind=="call"&&finiteUses(t,c,checkArg(p,0),slot){targetBound←■}
+  }
+ }
+ △ typ=="i"{
+  narrow←finiteRangeAxis(bounds.lo,bounds.hi)
+  △ λ(narrow.values)>0{→ narrow}
+ }
+ scan←finiteScan(t,c,id,-1,slot,║(ReduceValue),512,4,50000)
+ △ scan.ok{→ finitePartition(typ,scan.points)}
+ // A familiar target list is only a proposal. It has to be proved
+ // complete from the actual precondition before any classification.
+ △ targetBound&&typ=="s"{
+  names←Ψ(Ψ(Ψ(║(ReduceValue),reduceString("darwin-arm64")),reduceString("linux-arm64")),reduceString("linux-amd64"))
+  → FiniteAxis("s","exact",names,║(ReduceValue))
+ }
+ finiteOpen()
+}
+
+// Prove the exact product once at word level. The loop can then check
+// the returned value against the caller's limit without a second multiply.
+○ finiteScaled(total,radix)
+ † 1<=total&&total<=1024&&1<=radix&&radix<=256
+ § ●==total×radix&&1<=●&&●<=262144
+{total×radix}
+
+finiteInfer(t Syntax,c Checked,id,limit)FiniteDomain
+ † 1<=limit&&limit<=1024
+ § 0<=●.count&&●.count<=limit&&λ(●.axes)<=16
+{
+ fields←checkParams(t,checkNode(t,id))
+ △ λ(fields.args)>16{→ finiteAbsent("arity-limit")}
+ axes←║(FiniteAxis)
+ count←1
+ status←"finite"
+ ტ j,field ε fields.args ¶ λ(axes)==j&&1<=count&&count<=limit{
+  axis←finiteAxis(t,c,id,j)
+  n←λ(axis.values)
+  △ n==0{→ finiteAbsent("open-domain")}
+  next←finiteScaled(count,n)
+  △ next>limit{→ finiteAbsent("case-limit")}
+  △ axis.mode=="comparison"{status←"partition"}
+  axes←Ψ(axes,axis)
+  count←next
+ }
+ FiniteDomain(status,axes,count)
+}
+
+Ж finiteDomains{
+ src←"a(x)† 1<=x&&x<4§●==x{x}☆ compare(xß)β{x==\"A\"||x==\"Z\"}"+
+  "☆ raw(x){x+1}☆ two(pβ,qβ)β{p!=q}☆ owned()ß{◎()}"+
+  "☆ forward(xß)β{compare(x)}☆ leaking(x){raw(x)}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ a←finiteInfer(t,c,checkGlobal(t,"a"),8)
+ ✔ a.count==3&&a.status=="finite"&&a.axes[0].values[0].word==1&&a.axes[0].values[2].word==3
+ β←finiteInfer(t,c,checkGlobal(t,"compare"),8)
+ ✔ β.count==3&&β.status=="partition"&&β.axes[0].values[2].data==""
+ ✔ finiteInfer(t,c,checkGlobal(t,"raw"),8).count==0
+ ✔ finiteInfer(t,c,checkGlobal(t,"two"),8).count==4
+ ✔ finiteInfer(t,c,checkGlobal(t,"two"),3).status=="case-limit"
+ ✔ finiteInfer(t,c,checkGlobal(t,"forward"),8).count==3
+ ✔ finiteInfer(t,c,checkGlobal(t,"leaking"),8).count==0
+ ✔ finitePortable(t,c)[checkGlobal(t,"owned")]==1
+}

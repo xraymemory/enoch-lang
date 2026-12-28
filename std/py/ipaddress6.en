@@ -1,0 +1,450 @@
+Ђ "std/py/ipaddress"
+
+// IPv6 uses eight network-order unsigned 16-bit words. A scope ID is separate.
+IP6Read{ok β,words [8]ი,zone ß}
+IP6Half{ok β,words [8]ი,count}
+IP6Run{start,size}
+IP6NetworkRead{ok β,words [8]ი,network [8]ი,prefix}
+
+☆ ipWord(n)β{0<=n&&n<=65535}
+☆ ip6OK(words [8]ი)β{∀(j,0,8,ipWord(words[j]))}
+☆ ipHexValue(c){ipDigit(c)?c-48:65<=c&&c<=70?c-55:97<=c&&c<=102?c-87:-1}
+☆ ipHexDigit(d){d<10?48+d:87+d}
+
+ip6Word(raw ß)
+ § ●== -1||ipWord(●)
+ § ●<0||1<=λ(raw)&&λ(raw)<=4&&∀(j,0,λ(raw),ipHexValue(raw[j])>=0)
+{
+ △ λ(raw)==0||λ(raw)>4{→ -1}
+ value←0
+ ტ ი,c ε raw ¶ ipWord(value) ¶ ∀(j,0,ი,ipHexValue(raw[j])>=0){
+  d←ipHexValue(c)
+  △ d<0{→ -1}
+  value←16×value+d
+  △ value>65535{→ -1}
+ }
+ value
+}
+
+ip6Half(raw ß,allowV4 β)IP6Half
+ § 0<=●.count&&●.count<=8&&ip6OK(●.words)
+ § ¬●.ok||(●.count==0)==(λ(raw)==0)
+{
+ out←[0;8]
+ count←0
+ n←λ(raw)
+ pos←0
+ bad←IP6Half(□,[0;8],0)
+ ტ pos<n
+ ¶ 0<=pos&&pos<=n+1
+ ¶ 0<=count&&count<=8&&ip6OK(out)
+ ¶ (count==0)==(pos==0)
+ ¶ n>0||pos==0
+ ▼ n-pos{
+  △ count==8{→ bad}
+  slash←φ(raw[pos:n],":")
+  stop←slash<0?n:pos+slash
+  △ stop==pos||stop+1==n{→ bad}
+  token←raw[pos:stop]
+  △ allowV4&&stop==n&&φ(token,".")>=0{
+   address←ip4Parse(token)
+   △ ¬address.ok||count>6{→ bad}
+   out[count]←address.address/65536
+   out[count+1]←address.address%65536
+   count←count+2
+  }▽{
+   value←ip6Word(token)
+   △ value<0{→ bad}
+   out[count]←value
+   count←count+1
+  }
+  pos←stop+1
+ }
+ IP6Half(■,out,count)
+}
+
+ip6Parse(raw ß)IP6Read
+ § ip6OK(●.words)
+ § ●.ok?λ(raw)>=2&&λ(●.zone)<=λ(raw)-2:●.zone==""
+{
+ bad←IP6Read(□,[0;8],"")
+ percent←φ(raw,"%")
+ end←percent<0?λ(raw):percent
+ △ end<2||end>45{→ bad}
+ zone←percent<0?"":raw[percent+1:λ(raw)]
+ △ percent>=0&&(λ(zone)==0||φ(zone,"%")>=0){→ bad}
+ body←raw[0:end]
+ gap←φ(body,"::")
+ △ gap<0{
+  full←ip6Half(body,■)
+  △ ¬full.ok||full.count!=8{→ bad}
+  → IP6Read(■,full.words,zone)
+ }
+ left←ip6Half(body[0:gap],□)
+ right←ip6Half(body[gap+2:end],■)
+ △ ¬left.ok||¬right.ok||left.count+right.count>=8{→ bad}
+ out←[0;8]
+ ტ ი,w ε left.words ¶ ip6OK(out){
+  △ ი<left.count{out[ი]←w}
+  ▽ △ ი>=8-right.count{out[ი]←right.words[ი-(8-right.count)]}
+ }
+ IP6Read(■,out,zone)
+}
+
+ip6HexWord(word,full β)ß
+ † ipWord(word)
+ § 1<=λ(●)&&λ(●)<=4
+ § λ(●)==(full||word>=4096?4:word>=256?3:word>=16?2:1)
+{
+ a←ბ(ipHexDigit(word/4096))
+ β←ბ(ipHexDigit(word/256%16))
+ c←ბ(ipHexDigit(word/16%16))
+ d←ბ(ipHexDigit(word%16))
+ △ full||word>=4096{→ a+β+c+d}
+ △ word>=256{→ β+c+d}
+ △ word>=16{→ c+d}
+ d
+}
+
+ip6ZeroRun(words [8]ი)IP6Run
+ § 0<=●.start&&●.start<=8&&0<=●.size&&●.size<=8&&●.start+●.size<=8
+ § ●.size==0||●.size>=2
+ § ∀(j,●.start,●.start+●.size,words[j]==0)
+{
+ start←0
+ size←0
+ run←0
+ ტ ი,w ε words
+ ¶ 0<=run&&run<=ი&&0<=start&&start<=ი&&0<=size&&size<=ი&&start+size<=ი
+ ¶ size==0||size>=2
+ ¶ ∀(j,ი-run,ი,words[j]==0)
+ ¶ ∀(j,start,start+size,words[j]==0){
+  run←w==0?run+1:0
+  △ run>=2&&run>size{
+   start←ი+1-run
+   size←run
+  }
+ }
+ IP6Run(start,size)
+}
+
+// Compress exactly one longest run of at least two zero words, first on ties.
+ip6String(words [8]ი)ß
+ † ip6OK(words)
+ § 1<=λ(●)&&λ(●)<=39
+{
+ gap←ip6ZeroRun(words)
+ ი←0
+ out←""
+ ტ ი<8
+ ¶ 0<=ი&&ი<=8
+ ¶ ი==0?λ(out)==0:1<=λ(out)&&λ(out)<=5×ი-1
+ ▼ 8-ი{
+  △ gap.size>0&&ი==gap.start{
+   out←out+"::"
+   ი←ი+gap.size
+  }▽{
+   sep←ი==0||gap.size>0&&ი==gap.start+gap.size?"":":"
+   out←out+sep+ip6HexWord(words[ი],□)
+   ი←ი+1
+  }
+ }
+ out
+}
+
+ip6Exploded(words [8]ი)ß
+ † ip6OK(words)
+ § λ(●)==39
+{
+ out←""
+ ტ ი,w ε words ¶ λ(out)==(ი==0?0:5×ი-1){
+  out←out+(ი==0?"":":")+ip6HexWord(w,■)
+ }
+ out
+}
+
+ip6Packed(words [8]ი)ß
+ † ip6OK(words)
+ § λ(●)==16
+ § ∀(j,0,8,●[2×j]×256+●[2×j+1]==words[j])
+{
+ out←""
+ ტ ი,w ε words
+ ¶ λ(out)==2×ი
+ ¶ ∀(j,0,ი,out[2×j]×256+out[2×j+1]==words[j]){
+  out←out+ბ(w/256)+ბ(w%256)
+ }
+ out
+}
+
+ip6FromPacked(raw ß)[8]ი
+ † λ(raw)==16
+ § ip6OK(●)
+ § ∀(j,0,8,●[j]==raw[2×j]×256+raw[2×j+1])
+{
+ out←[0;8]
+ ი←0
+ ტ ი<8
+ ¶ 0<=ი&&ი<=8&&ip6OK(out)
+ ¶ ∀(j,0,ი,out[j]==raw[2×j]×256+raw[2×j+1])
+ ▼ 8-ი{
+  out[ი]←raw[2×ი]×256+raw[2×ი+1]
+  ი←ი+1
+ }
+ out
+}
+
+ip6ReversePointer(words [8]ი)ß
+ † ip6OK(words)
+ § λ(●)==72
+{
+ out←""
+ ი←8
+ ტ ი>0 ¶ 0<=ი&&ი<=8&&λ(out)==8×(8-ი) ▼ ი{
+  ი←ი-1
+  g←ip6HexWord(words[ი],■)
+  out←out+ბ(g[3])+"."+ბ(g[2])+"."+ბ(g[1])+"."+ბ(g[0])+"."
+ }
+ out+"ip6.arpa"
+}
+
+ip6FromIPv4(a)[8]ი
+ † ip4OK(a)
+ § ip6OK(●)&&∀(j,0,5,●[j]==0)&&●[5]==65535
+ § ●[6]×65536+●[7]==a
+{[0,0,0,0,0,65535,a/65536,a%65536]}
+
+ip6MappedIPv4(words [8]ი)IP4Read
+ † ip6OK(words)
+ § ●.ok==(∀(j,0,5,words[j]==0)&&words[5]==65535)
+ § ip4OK(●.address)&&(●.ok?●.address==words[6]×65536+words[7]:●.address==0)
+{
+ valid←∀(j,0,5,words[j]==0)&&words[5]==65535
+ IP4Read(valid,valid?words[6]×65536+words[7]:0)
+}
+
+Ж ipv6Notation{
+ a←ip6Parse("2001:0db8::1")
+ ✔ a.ok&&ip6String(a.words)=="2001:db8::1"
+ ✔ ip6Exploded(a.words)=="2001:0db8:0000:0000:0000:0000:0000:0001"
+ ✔ ip6String(ip6FromPacked(ip6Packed(a.words)))=="2001:db8::1"
+ ✔ ip6String([0;8])=="::"
+ ✔ ip6String([1,0,0,2,0,0,3,4])=="1::2:0:0:3:4"
+ ✔ ip6Parse("fe80::1%eth0").zone=="eth0"
+ ✔ ¬ip6Parse("::1%").ok&&¬ip6Parse(":::").ok&&¬ip6Parse("a::b::c").ok
+ ✔ ¬ip6Parse("0:1:2:3:4:5:6:7:8").ok&&¬ip6Parse("1:2:3").ok
+ ✔ ¬ip6Parse("::ffff:192.0.002.1").ok
+ ✔ ip6MappedIPv4(ip6Parse("::ffff:192.0.2.1").words).address==ip4New(192,0,2,1)
+ ✔ ip6String(ip6FromIPv4(3221225985))=="::ffff:c000:201"
+}
+
+// A prefix contributes between zero and sixteen high bits to each word.
+☆ ip6Prefix(p)β{0<=p&&p<=128}
+☆ ip6Bits(p,j){p<=16×j?0:p>=16×j+16?16:p-16×j}
+☆ ip6Step(bits){
+ bits<0||bits>16?1:
+ [65536,32768,16384,8192,4096,2048,1024,512,256,128,64,32,16,8,4,2,1][bits]
+}
+☆ ip6Base(word,bits){word/ip6Step(bits)×ip6Step(bits)}
+
+ip6NetworkWord(word,bits)
+ † ipWord(word)&&0<=bits&&bits<=16
+ § ipWord(●)&&●==ip6Base(word,bits)
+ § ●<=word&&word<●+ip6Step(bits)&&●+ip6Step(bits)<=65536
+{
+ ▷←ip6Step(bits)
+ word/▷×▷
+}
+
+// A prefix contains at most one partially masked word. The partial
+// word's bit count depends solely on the prefix. Prove this equivalent
+// to masking each individual word before using the simpler loop formula.
+☆ ip6PrefixValue(word,p,j){
+ p<=16×j?0:p>=16×j+16?word:ip6Base(word,p%16)
+}
+ip6PrefixWord(word,p,j)
+ † ipWord(word)&&ip6Prefix(p)&&0<=j&&j<8
+ § ipWord(●)&&●==ip6Base(word,ip6Bits(p,j))
+ § ●==ip6PrefixValue(word,p,j)
+{
+ △ p<=16×j{→ 0}
+ △ p>=16×j+16{→ word}
+ ✔ p%16==p-16×j
+ ip6NetworkWord(word,p%16)
+}
+
+☆ ip6MaskedWord(words [8]ი,p,j){
+ ¬ip6Prefix(p)||j<0||j>=8?0:
+ j<p/16?words[j]:j>p/16?0:ip6Base(words[j],p%16)
+}
+
+თ ip6MaskEquivalent(words [8]ი,p,j)
+ † ip6OK(words)&&ip6Prefix(p)&&0<=j&&j<8
+ კ ip6MaskedWord(words,p,j)==ip6Base(words[j],ip6Bits(p,j))
+{
+ part←ip6PrefixWord(words[j],p,j)
+ △ j<p/16{✔ part==words[j]}
+ ▽ △ j>p/16{✔ part==0}
+ ▽{✔ part==ip6Base(words[j],p%16)}
+}
+
+ip6Network(words [8]ი,prefix)[8]ი
+ † ip6OK(words)&&ip6Prefix(prefix)
+ § ip6OK(●)
+ § ∀(j,0,8,●[j]==ip6MaskedWord(words,prefix,j))
+{
+ whole←prefix/16
+ partial←whole<8?ip6PrefixWord(words[whole],prefix,whole):0
+ out←[0;8]
+ ტ ი,w ε words
+ ¶ ip6OK(out)
+ ¶ ∀(j,0,ი,out[j]==(j<whole?words[j]:j==whole?partial:0)){
+  out[ი]←ი<whole?w:ი==whole?partial:0
+ }
+ out
+}
+
+ip6BroadcastWord(word,bits)
+ † ipWord(word)&&0<=bits&&bits<=16
+ § ipWord(●)&&word<=●
+ § ●==ip6Base(word,bits)+ip6Step(bits)-1
+{ip6NetworkWord(word,bits)+ip6Step(bits)-1}
+
+ip6Broadcast(words [8]ი,prefix)[8]ი
+ † ip6OK(words)&&ip6Prefix(prefix)
+ § ip6OK(●)
+ § ∀(j,0,8,●[j]>=words[j])
+{
+ out←[0;8]
+ ტ ი,w ε words
+ ¶ ip6OK(out)
+ ¶ ∀(j,0,ი,out[j]>=words[j]){
+  bits←ip6Bits(prefix,ი)
+  out[ი]←ip6BroadcastWord(w,bits)
+ }
+ out
+}
+
+ip6Netmask(prefix)[8]ი
+ † ip6Prefix(prefix)
+ § ∀(j,0,8,●[j]==65536-ip6Step(ip6Bits(prefix,j)))
+ § ip6OK(●)
+{
+ out←[0;8]
+ ტ ი,w ε out ¶ ip6OK(out) ¶ ∀(j,0,ი,out[j]==65536-ip6Step(ip6Bits(prefix,j))){
+  out[ი]←65536-ip6Step(ip6Bits(prefix,ი))
+ }
+ out
+}
+
+ip6CIDR(raw ß,strict β)IP6NetworkRead
+ § ¬●.ok||ip6Prefix(●.prefix)&&ip6OK(●.words)&&ip6OK(●.network)
+ § ¬●.ok||∀(j,0,8,●.network[j]==ip6MaskedWord(●.words,●.prefix,j))
+ § ¬●.ok||¬strict||∀(j,0,8,●.network[j]==●.words[j])
+{
+ k←φ(raw,"/")
+ end←k<0?λ(raw):k
+ ћ←ip6Parse(raw[0:end])
+ bad←IP6NetworkRead(□,[0;8],[0;8],0)
+ △ ¬ћ.ok{→ bad}
+ prefix←128
+ △ k>=0{
+  part←ipReadByte(raw,k+1,■)
+  △ ¬part.ok||part.next!=λ(raw)||part.value>128{→ bad}
+  prefix←part.value
+ }
+ network←ip6Network(ћ.words,prefix)
+ exact←∀(j,0,8,network[j]==ћ.words[j])
+ IP6NetworkRead(¬strict||exact,ћ.words,network,prefix)
+}
+
+// Compare complete words first, then any remaining high-order bits.
+☆ ip6SamePrefix(words [8]ი,prefix,candidate [8]ი)β{
+ ip6Prefix(prefix)&&∀(j,0,prefix/16,words[j]==candidate[j])&&
+ (prefix%16==0||words[prefix/16]/ip6Step(prefix%16)==candidate[prefix/16]/ip6Step(prefix%16))
+}
+
+ip6Contains(words [8]ი,prefix,candidate [8]ი)β
+ † ip6OK(words)&&ip6Prefix(prefix)&&ip6OK(candidate)
+ § ●==ip6SamePrefix(words,prefix,candidate)
+{ip6SamePrefix(words,prefix,candidate)}
+
+ip6Overlaps(a [8]ი,p,β [8]ი,q)β
+ † ip6OK(a)&&ip6OK(β)&&ip6Prefix(p)&&ip6Prefix(q)
+ § ●==ip6SamePrefix(a,p<q?p:q,β)
+{ip6Contains(a,p<q?p:q,β)}
+
+ip6SubnetOf(a [8]ი,p,β [8]ი,q)β
+ † ip6OK(a)&&ip6OK(β)&&ip6Prefix(p)&&ip6Prefix(q)
+ § ●==(p>=q&&ip6SamePrefix(β,q,a))
+{p>=q&&ip6Contains(β,q,a)}
+
+ip6NetworkString(words [8]ი,prefix)ß
+ † ip6OK(words)&&ip6Prefix(prefix)
+ § λ(●)>=3&&λ(●)<=43
+{ip6String(ip6Network(words,prefix))+"/"+ipOctetString(prefix)}
+
+ip6IsUnspecified(words [8]ი)β
+ † ip6OK(words)
+ § ●==∀(j,0,8,words[j]==0)
+{∀(j,0,8,words[j]==0)}
+
+ip6IsLoopback(words [8]ი)β
+ † ip6OK(words)
+ § ●==(∀(j,0,7,words[j]==0)&&words[7]==1)
+{∀(j,0,7,words[j]==0)&&words[7]==1}
+
+ip6IsMulticast(words [8]ი)β
+ † ip6OK(words)
+ § ●==(65280<=words[0])
+{words[0]>=65280}
+
+ip6IsLinkLocal(words [8]ი)β
+ † ip6OK(words)
+ § ●==(65152<=words[0]&&words[0]<65216)
+{words[0]>=65152&&words[0]<65216}
+
+ip6IsSiteLocal(words [8]ი)β
+ † ip6OK(words)
+ § ●==(65216<=words[0]&&words[0]<65280)
+{words[0]>=65216&&words[0]<65280}
+
+goIP6IsPrivate(words [8]ი)β
+ † ip6OK(words)
+ § ●==(64512<=words[0]&&words[0]<65024)
+{words[0]>=64512&&words[0]<65024}
+
+goIP6String(words [8]ი)ß
+ † ip6OK(words)
+ § 1<=λ(●)&&λ(●)<=39
+{
+ mapped←ip6MappedIPv4(words)
+ mapped.ok?ip4String(mapped.address):ip6String(words)
+}
+
+goNetip6String(words [8]ი)ß
+ † ip6OK(words)
+ § 1<=λ(●)&&λ(●)<=39
+{
+ mapped←ip6MappedIPv4(words)
+ mapped.ok?"::ffff:"+ip4String(mapped.address):ip6String(words)
+}
+
+Ж ipv6Networks{
+ ტ p ε ↑(129){
+  ტ ი ε ↑(8){პ ip6MaskEquivalent([65535;8],p,ი)}
+ }
+ n←ip6CIDR("2001:db8:12:abcd::42/52",□)
+ ✔ n.ok&&n.prefix==52&&ip6String(n.network)=="2001:db8:12:a000::"
+ ✔ ip6String(ip6Netmask(52))=="ffff:ffff:ffff:f000::"
+ ✔ ip6String(ip6Broadcast(n.words,52))=="2001:db8:12:afff:ffff:ffff:ffff:ffff"
+ ✔ ¬ip6CIDR("2001:db8::1/32",■).ok
+ ✔ ip6Contains(n.words,52,n.network)
+ ✔ ¬ip6Contains(n.words,52,[0;8])
+ ✔ ip6CIDR("::/0",■).ok
+ ✔ ip6IsLoopback(ip6Parse("::1").words)
+ ✔ ip6IsLinkLocal(ip6Parse("fe80::1").words)
+ ✔ ip6IsMulticast(ip6Parse("ff02::1").words)
+ ✔ goIP6String(ip6FromIPv4(3221225985))=="192.0.2.1"
+ ✔ goNetip6String(ip6FromIPv4(3221225985))=="::ffff:192.0.2.1"
+}

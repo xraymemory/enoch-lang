@@ -1,0 +1,118 @@
+Ж tcNestedFieldReplay{
+ code←"Entry{amount,tagß} Page{id,items [2]Entry} "+
+  "○ revise(old Entry,n)Entry§●.amount==n{p←old;p.amount←n;p} "+
+  "○ amend(old [2]ი,k,n)[2]ი† 0<=k&&k<2§●[k]==n{a←old;a[k]←n;a} "+
+  "○ deep(old Page,k,n)Page† 0<=k&&k<2§●.id==old.id{p←old;p.items[k].amount←n;p}"
+ t←bootParse(code)
+ c←bootCheck(t)
+ ✔ c.ok
+ scope←certCallScope(t,c)
+ ტ j,name ε ["revise","amend","deep"]{
+  fn←checkGlobal(t,name)
+  f←t.nodes[fn]
+  ✔ certIncluded(scope,fn)&&certReason(t,c,scope,fn)==""
+  lhs←checkArg(checkChild(t,checkChild(t,f,3),1),0)
+  path←cfPath(t,lhs)
+  ✔ path.root>=0&&λpath.inside==(j==2?3:1)&&cfWritable(t,c.types,lhs)
+  src←certSource(t,c,f,║(ß))
+  ✔ src.error==""&&λsrc.events==λpath.inside
+  ტ k,e ε src.events{
+   ✔ cfWitness(src.events,k)&&cfPatch(e.◎)&&cfSourceID(e.◎)==path.inside[k]
+  }
+  targetName←j==0?"linux-arm64":"linux-amd64"
+  body←irFunction(t,c,fn,║(ი),║(ი),IR(║(Instruction),""),targetName)
+  ✔ body.error==""
+  stop←cbTarget(body.ops,irLabel(fn)+1)
+  labels←Ψ║(AsmSymbol)AsmSymbol(irLabel(fn)+1,stop)
+  m←certMachinePool(t,f,body.ops,labels,frontOne(stop),0,stop,src.lines,□,src.cuts,
+   certNoMap(),║(ი),c.types,c.bindings,src.events)
+  ✔ m.error==""&&λm.events==λsrc.events
+  ტ k,e ε m.events{
+   ✔ e.◎==src.events[k].◎&&λe.args==λsrc.events[k].args
+  }
+ }
+}
+
+Ж tcFieldMachineGuards{
+ t←bootParse("P{x,y}○ f(p P,n)P§●.y==n{q←p;q.y←n;q}")
+ c←bootCheck(t)
+ f←t.nodes[checkGlobal(t,"f")]
+ id←checkArg(checkChild(t,checkChild(t,f,3),1),0)
+ ✔ t.nodes[id].kind=="get"&&cfWords(t,"P")==2&&cfWords(t,"Frame")==3
+ ✔ cfWords(t,"f")==0&&¬cfPatch(-14999999999)&&¬cfPatch(-17147483648)
+ ✔¬cfFixed("[]i")&&¬cfFixed("i")&&cfFixed("[2]i")
+ z←certStart(║(ß))
+ z.annotations←c.types
+ z.words←ძ34 frontThree(0,32,33)ΨΨΨ║(ß)certBV(16)"$P:base""amount"""
+ event←Ψ║(CertEvent)CertEvent(cfEventID(id),"guard",║(ß))
+ ✔¬cfWitness(event,-1)&&¬cfWitness(event,1)
+ ops←ΨΨΨ║(Instruction)cbStore(0,9,8)cbConst(0,16)ctRuntimeCall(7)
+ ops←ΨΨΨops cbLoad(1,9,0)cbConst(2,16)ctRuntimeCall(14)
+ ops←ΨΨops cbLoad(1,9,8)cbStore(1,0,8)
+ good←cfMachine(t,z,ops,2,8,event)
+ ✔ good.state.error==""&&good.next==8&&certWord(good.state.words[0]).layout=="P"
+ ✔ good.state.events[0].args[0]=="$P:base"&&good.state.events[0].args[1]=="amount"
+ ✔ good.state.words[1]==""&&good.state.words[32]=="$P:base"
+ ტ j ε ↑8{
+  damaged←Δops j cbConst(3,9)
+  ✔ certFailed(cfMachine(t,z,damaged,2,8,event).state)
+ }
+ ტ pc ε [-1,0,1,3,8]{✔ certFailed(cfMachine(t,z,ops,pc,8,event).state)}
+ ✔ certFailed(cfMachine(t,z,ops,2,9,event).state)
+ ✔ certFailed(cfMachine(t,z,ops,2,8,║(CertEvent)).state)
+ ✔ certFailed(cfMachine(t,certStart(║(ß)),ops,2,8,event).state)
+ alternate←z
+ alternate.words←Δz.words 0 certBV(8)
+ ✔ certFailed(cfMachine(t,alternate,ops,2,8,event).state)
+ ✔ certFailed(cfMachine(t,z,Δops 3 cbLoad(1,9,9),2,8,event).state)
+ broken←t
+ broken.nodes←Δt.nodes id Node("get","absent",0,t.nodes[id].args)
+ ✔ certFailed(cfMachine(broken,z,ops,2,8,event).state)
+ ▬←CFPart(id,"$P:base","")
+ ✔ cfReplace(t,certFault(z,"old"),▬,"word",□).error=="old"
+ ✔ cfReplace(broken,z,▬,"word",□).error=="invalid immutable field"
+ ტ wrong ε ["","@","$s:bytes"]{✔ certFailed(cfReplace(t,z,▬,wrong,□))}
+ ტ k ε [-1,λt.nodes]{
+  ✔¬cfWritable(t,c.types,k)&&cfPath(t,k).root== -1
+  ✔ certFailed(cfReplace(t,z,CFPart(k,"$P:base",""),"word",□))
+ }
+}
+
+Ж tcFixedElementWrites{
+ t←bootParse("○ f(a [2]ი,k,n)[2]ი† 0<=k&&k<2§●[k]==n{q←a;q[k]←n;q}")
+ c←bootCheck(t)
+ fn←checkGlobal(t,"f")
+ f←t.nodes[fn]
+ id←checkArg(checkChild(t,checkChild(t,f,3),1),0)
+ lhs←t.nodes[id]
+ ✔ lhs.kind=="index"&&cfWritable(t,c.types,id)
+ st←certStart(║(ß))
+ st.annotations←c.types
+ st.words←ძ32 frontThree(0,1,2)ΨΨΨ║(ß)"$[2]i:old""index""new"""
+ events←Ψ║(CertEvent)CertEvent(cfEventID(id),"guard",║(ß))
+ ops←Ψ║(Instruction)ctRuntimeCall(47)
+ fresh←cfMachine(t,st,ops,0,1,events)
+ ✔ fresh.state.error==""&&fresh.next==1&&fresh.state.events[0].args[1]=="index"
+ ✔ certFailed(cfMachine(t,st,Δops 0 ctRuntimeCall(7),0,1,events).state)
+ ✔ certFailed(cfMachine(t,st,ops,0,1,Ψ║(CertEvent)CertEvent(cfEventID(fn),"p",║(ß))).state)
+ ტ index ε ["","@","$s:letter"]{
+  bad←CFPart(id,"$[2]i:x",index)
+  ✔ cfReplace(t,st,bad,"r",□).error=="invalid replacement index"
+ }
+ ტ typ ε ["i","[]i","[2]s"]{
+  changed←Δc.types lhs.args[0]typ
+  ✔¬cfWritable(t,changed,id)
+ }
+ broken←t
+ broken.nodes←Δt.nodes id Node("index","",0,frontOne(lhs.args[0]))
+ ✔¬cfWritable(broken,c.types,id)
+ ✔¬cfWritable(t,Δc.types id"f64",id)
+ ✔¬cfWritable(t,c.types,t.root)
+ ტ parent ε [-1,id]{
+  malformed←t
+  malformed.nodes←Δt.nodes id Node("get","x",0,frontOne(parent))
+  ✔ cfPath(malformed,id).root== -1
+ }
+ ✔ certFailed(cfAssignSource(t,st,t.root,0))
+ ✔ certFailed(cfAssignSource(t,st,lhs.args[0],0))
+}

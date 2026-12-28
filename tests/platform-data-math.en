@@ -1,0 +1,49 @@
+Ђ "std/platform/math"
+
+
+// Exercise native integer-ratio conversion at every binary exponent and at
+// both representable neighbors of powers of two. The format and parse paths
+// use different decisions: midpoint intervals and remainder comparisons.
+►() § ●==0||●==1{
+ ტ j,x ε [0.0,-0.0,0.1,1.0,1e-4,1e-5,1e5,1e6,1.2345678901234567,
+             5e-324,2.2250738585072014e-308,1.7976931348623157e308]{
+  written←["0","-0","0.1","1","0.0001","1e-05","100000","1e+06","1.2345678901234567",
+           "5e-324","2.2250738585072014e-308","1.7976931348623157e+308"][j]
+  △ formatReal(x)!=written||¬≈(parseReal(written,169.0),x){★("binary64 literal "+written);→ 1}
+ }
+ △ parseReal("1.00000000000000011102230246251565404236316680908203125",0.0)!=1.0||
+    parseReal("1.000000000000000111022302462515654042363166809082031251",0.0)!=1.0000000000000002{
+  ★("decimal midpoint tie");→ 1
+ }
+ △ parseReal("1e309",-1.0)!= -1.0||¬≈(parseReal("-1e-400",9.0),-0.0){★("decimal range");→ 1}
+ △ formatFixed(-1.125,2)!="-1.12"||formatFixed(1.375,2)!="1.38"||
+    formatFixed(1e-6,-1)!="0.000001"||formatFixed(0.1,20)!="0.10000000000000000555"{
+  ★("fixed decimal rounding");→ 1
+ }
+ △ fma(5e-324,0.5,5e-324)!=1e-323||fma(1e308,2.0,-1e308)!=1e308||
+    fma(1.0000000074505806,0.9999999925494194,-1.0)!= -5.551115123125783e-17{
+  ★("single-rounding fused arithmetic");→ 1
+ }
+ ტ j,unused ε ↑(2098){
+  e←j-1074
+  y←exp2(ð(e))
+  △ ¬Ф(y)||y<=0.0||logb(y)!=ð(e){★("power-of-two exponent "+ς(e));→ 1}
+  ტ x ε [y,nextAfter(y,0.0),nextAfter(y,rkInfinity()),-rkScale(1.1373120900332463,e)]{
+   text←formatReal(x)
+   restored←parseReal(text,169.0)
+   △ ¬≈(restored,x){★("round-trip at "+ς(e)+" with "+text);→ 1}
+  }
+ }
+ ტ x ε [-6.0,-2.0,-1.0,-0.25,0.0,0.25,1.0,2.0,6.0]{
+  △ ¬(abs(erf(x)+erfc(x)-1.0)<=1e-14){★("complementary error function");→ 1}
+  △ abs(x)<=2.0&&¬(abs(erfinv(erf(x))-x)<=2e-13){★("inverse error function");→ 1}
+ }
+ ტ p ε [1e-300,1e-120,1e-20,0.01,0.3,0.7,1.0,1.5,1.99999]{
+  △ ¬(abs(erfc(erfcinv(p))-p)<=p×2e-12){★("complementary tail inverse");→ 1}
+ }
+ △ ¬Ф(erfcinv(5e-324))||erfcinv(5e-324)<27.0{★("subnormal inverse tail");→ 1}
+ ტ x ε [0.125,1.0,5.5,11.9,12.0,20.0,45.0,100.0]{
+  △ ¬(abs((j1(x)×y0(x)-j0(x)×y1(x))×x-0.6366197723675814)<=2e-10){★("Bessel Wronskian");→ 1}
+ }
+ ★("ok: 8392 binary64 round trips, midpoint and range edges, fused operations, inverse tails and Bessel identities")
+}

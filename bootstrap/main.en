@@ -1,0 +1,340 @@
+Ђ "native.en"
+Ђ "expand.en"
+Ђ "pretty.en"
+Ђ "run.en"
+Ђ "notation.en"
+Ђ "eval.en"
+Ђ "stream.en"
+Ђ "plugin.en"
+Ђ "linksource.en"
+Ђ "repl.en"
+Ђ "inspect.en"
+Ђ "script.en"
+
+Command{action ß,file ß,dest ß,arch ß,exact β,error ß}
+
+☆ driverError(why ß)Command{Command("","","","",□,why)}
+☆ driverBuild(cmd Command)β{cmd.action=="build"||cmd.action=="certified"||cmd.action=="trace"||cmd.action=="snapshot"}
+☆ driverExec(cmd Command)β{cmd.action=="run"||cmd.action=="-e"}
+☆ driverTree(cmd Command)β{cmd.action=="interpret"||cmd.action=="-i"}
+☆ driverCommand(cmd Command)β{
+ λ(cmd.error)>0||λ(cmd.file)>0&&
+ (driverBuild(cmd)?asmTarget(cmd.arch)&&λ(cmd.dest)>0:
+  driverExec(cmd)?asmTarget(cmd.arch)&&λ(cmd.dest)==0:
+  driverTree(cmd)?cmd.arch==""&&cmd.dest=="":
+  cmd.action=="certificate"?asmTarget(cmd.arch):
+  cmd.action=="attest"?asmTarget(cmd.arch)&&λ(cmd.dest)>0:
+  cmd.action=="smt"||cmd.action=="verify"||cmd.action=="check"||cmd.action=="test"||cmd.action=="coverage"||cmd.action=="expand")
+}
+
+driverDefault(file ß)ß
+ § λ(●)<=4100
+{
+ △ λ(file)==0||λ(file)>4095{→ ""}
+ ▬←0
+ dot←0
+ ტ ი,c ε file ¶ 0<=▬&&▬<=ი&&0<=dot&&dot<=ი{
+  △ c==47{▬←ი+1}
+  △ c==46{dot←ი}
+ }
+ △ dot>▬{→ file[▬:dot]}
+ file[▬:λ(file)]+".out"
+}
+
+driverArgs(args []ß,ћ ß)Command
+ § driverCommand(●)
+{
+ △ λ(args)==0{→ driverError("missing command")}
+ action←args[0]
+ △ action!="build"&&action!="trace"&&action!="snapshot"&&action!="certificate"&&action!="attest"&&action!="verify"&&action!="check"&&action!="test"&&action!="coverage"&&action!="smt"&&action!="expand"{
+  → driverError("expected build, verify, check, test, coverage, certificate, attest, expand, trace, snapshot or smt")
+ }
+ file←""
+ dest←""
+ arch←""
+ exact←□
+ ი←1
+ ტ ი<λ(args) ¶ 1<=ი&&ი<=λ(args)
+  ¶ action==args[0]||args[0]=="build"&&action=="certified" ▼ λ(args)-ი{
+  word←args[ი]
+  ი←ი+1
+  △ word=="-o"||word=="--target"||word=="--image"{
+   △ ი==λ(args)||λ(args[ი])==0{→ driverError("missing option value")}
+   △ word=="--image"{
+    △ action!="attest"||λ(dest)>0{→ driverError("unexpected --image")}
+    dest←args[ი]
+   }▽ △ word=="-o"{
+    △ action=="attest"||λ(dest)>0||action=="check"||action=="test"||action=="coverage"||action=="expand"{→ driverError("unexpected -o")}
+    dest←args[ი]
+   }▽{
+    △ λ(arch)>0||action!="build"&&action!="certified"&&action!="trace"&&action!="snapshot"&&action!="certificate"&&action!="attest"{→ driverError("unexpected --target")}
+    arch←args[ი]
+   }
+   ი←ი+1
+  }▽ △ word=="--exact"{exact←■}
+  ▽ △ word=="--keep-all"&&(action=="build"||action=="certified"||action=="certificate"||action=="attest"||action=="trace"){}
+  ▽ △ word=="--require-equivalence"&&action=="build"{action←"certified"}
+  ▽ △ ა(word,"-")||λ(word)==0||λ(file)>0{→ driverError("unexpected option or argument")}
+  ▽{file←word}
+ }
+ △ λ(file)==0{→ driverError("missing source file")}
+ △ action=="certificate"||action=="attest"{
+  △ action=="attest"&&λ(dest)==0{→ driverError("missing --image")}
+  △ λ(arch)==0{arch←ћ}
+  △ ¬asmTarget(arch){→ driverError("unsupported target")}
+  △ action=="certificate"&&λ(dest)>0&&¬ჰ(dest,".smt2"){→ driverError("certificate output needs a .smt2 extension")}
+ }▽ △ action=="build"||action=="certified"||action=="trace"||action=="snapshot"{
+  △ λ(arch)==0{arch←ћ}
+  △ ¬asmTarget(arch){→ driverError("unsupported target")}
+  △ λ(dest)==0{dest←driverDefault(file)}
+  △ λ(dest)==0{→ driverError("missing output file")}
+ }▽ △ λ(dest)>0&&¬ჰ(dest,".smt2"){→ driverError("proof output needs a .smt2 extension")}
+ Command(action,file,dest,arch,exact,"")
+}
+
+driverFail(message ß)
+ § ●==1
+{
+ ★(λ(message)>0?message:"compilation failed")
+ 1
+}
+
+driverReport(plan ProofSummary)ß
+ § λ(●)>0&&λ(●)<160
+{
+ "verified "+ς(plan.functions)+" functions, "+ς(plan.proofs)+" obligations, "+ς(plan.checks)+" consistency checks and "+ς(plan.tests)+" closed tests"
+}
+
+// Placeholders are proved like any other body, but a reader should know that
+// they are there. Standard error keeps this apart from a program's output.
+driverTodos(t Syntax)
+ § ●==0||●==1
+{
+ names←║(ß)
+ ტ ი,n ε t.nodes ¶ λ(names)<=ი{
+  △ checkFunction(n.kind)&&λ(n.text)<=256&&checkChild(t,n,3).kind=="block"&&checkChild(t,n,3).text=="todo"{
+   names←Ψ(names,"todo "+n.text+"\n")
+  }
+ }
+ △ λ(names)==0{→ 0}
+ █("io.writeStderr",ჯ(names,""),"",0).ok?0:1
+}
+
+// The only route to save an executable is below the complete proof and
+// closed-test gate. Even the compiler itself must take this route each time.
+driverRun(cmd Command,arguments []ß,keepAll β,jobs)
+ † driverCommand(cmd)&&proofWorkers(jobs)
+ § 0<=●&&●<=255
+ § driverTree(cmd)||●<=1
+ § ●!=0||λ(cmd.error)==0
+{
+ △ λ(cmd.error)>0{→ driverFail(cmd.error)}
+ modules←¤(cmd.action=="-e"||cmd.action=="-i"?driverInline(cmd.file):cmd.action=="snapshot"?driverSnapshot(cmd.file):bootLoadInto(cmd.file,cmd.dest))
+ t←modules.tree
+ △ ¬t.ok{→ driverFail(t.error)}
+ △ λ(cmd.dest)>0{
+  path←moduleClean(cmd.dest)
+  △ λ(path)==0||moduleSeen(modules.files,path)||ჰ(ц(path),".en")||ჰ(ц(path),".ens"){
+   → driverFail("invalid output path or would overwrite source")
+  }
+ }
+ policies←pluginCollect(t,moduleClean(cmd.file))
+ △ ¬policies.tree.ok{→ driverFail(policies.tree.error)}
+ export←λ(cmd.dest)>0&&¬driverBuild(cmd)&&cmd.action!="certificate"&&cmd.action!="attest"
+ options←ExtensionRequest(cmd.exact,export||cmd.action=="smt",cmd.dest,jobs)
+ expansion←¤(driverExpand(policies.tree,moduleClean(cmd.file),options))
+ t←expansion.tree
+ △ ¬t.ok{→ driverFail(t.error)}
+ c←¤(bootCheck(t))
+ △ ¬c.ok{→ driverFail(c.error)}
+ extensions←pluginChecks(t,c,policies.files,expansion.library.script,options)
+ △ ¬extensions.ok{→ driverFail(extensions.error)}
+ // smt only exports a request. It grants no permission to build or run.
+ △ cmd.action=="smt"{
+  request←proofPreview(t,c,cmd.exact)
+  △ ¬request.ok{→ driverFail(request.error)}
+  replay←driverReplay(extensions.data,request.data)
+  △ ¬replay.ok{→ driverFail(replay.error)}
+  △ λ(cmd.dest)==0{★(replay.data);→ 0}
+  trace←ს(cmd.dest,replay.data,420)
+  △ ¬trace.ok{→ driverFail(trace.error)}
+  → 0
+ }
+ plan←¤(proofScheduled(t,c,cmd.exact,export,jobs))
+ △ λ(plan.error)>0{→ driverFail(plan.error)}
+ driverTodos(t)
+ // Interpretation is available only after the complete ordinary source
+ // and closed-test gate. A failure is final and cannot retry natively.
+ △ driverTree(cmd){
+  script←¤(scriptEvaluate(t,c,arguments))
+  △ ¬script.ok{→ driverFail(script.error)}
+  driverOutput(script.output)
+  → script.status
+ }
+ △ ¬keepAll&&(driverBuild(cmd)||driverExec(cmd)||cmd.action=="attest"||cmd.action=="certificate"){
+  // A declaration outside the translation model cannot be hidden
+  // by projection, even if the selected entry point never calls it.
+  △ cmd.action!="certificate"{
+   count←¤(certCoverage(t,c))
+   △ ¬nativeAllowed(count,□,■){→ driverFail("not every function has a source-to-machine equivalence proof")}
+  }
+  △ cmd.action=="certified"{
+   // Prove the original inventory as well as the compact linked image.
+   // Reachability cannot turn an unresolved machine obligation into a pass.
+   // Keep only the diagnostic. In particular, retire the first image,
+   // its instructions and proof requests before starting compact linking.
+   problem←¤(nativeWithJobs(cmd.arch,t,c,"",□,■,jobs).error)
+   △ problem!=""{→ driverFail(problem)}
+  }
+  projected←linkProject(t,c)
+  △ projected.ok{t←projected}
+ }
+ △ cmd.action=="attest"{
+  checked←nativeWithJobs(cmd.arch,t,c,"",□,■,jobs)
+  △ ¬checked.ok{→ driverFail(checked.error)}
+  artifact←რ(cmd.dest)
+  △ ¬artifact.ok{→ driverFail(artifact.error)}
+  △ checked.data!=artifact.data{→ driverFail("image differs from the verified compilation")}
+  ★("exact executable match")
+  ★(nativeDigest(checked.data))
+  → nativeReport(cmd.arch,t,c,plan.functions)
+ }
+ △ cmd.action=="certificate"{
+  proof←nativeWithJobs(cmd.arch,t,c,"",■,□,jobs)
+  △ ¬proof.ok{→ driverFail(proof.error)}
+  △ λ(cmd.dest)>0{
+   △ λ(proof.data)==0{→ driverFail("no eligible functions to export")}
+   written←ს(cmd.dest,proof.data,420)
+   △ ¬written.ok{→ driverFail(written.error)}
+  }
+  → nativeReport(cmd.arch,t,c,plan.functions)
+ }
+ △ driverBuild(cmd)||driverExec(cmd){
+  trace←""
+  △ cmd.action=="trace"{
+   △ λ(cmd.dest)>4090{→ driverFail("trace output path too long")}
+   trace←cmd.dest+".hits"
+  }
+  image←¤(nativeWithJobs(cmd.arch,t,c,trace,□,■,jobs))
+  △ ¬image.ok{→ driverFail(image.error)}
+  △ driverExec(cmd){→ driverLaunch(image.data,arguments)}
+  saved←ს(cmd.dest,image.data,493)
+  △ ¬saved.ok{→ driverFail(saved.error)}
+  → 0
+ }
+ △ cmd.action=="expand"{
+  source←bootFormat(t)
+  △ ¬source.ok{→ driverFail(source.error)}
+  shown←pluginDisplay(policies.imports,source.data)
+  △ ¬shown.ok{→ driverFail(shown.error)}
+  ★(shown.data)
+  → 0
+ }
+ △ cmd.action=="coverage"{
+  covered←bootCoverage(t,c)
+  △ ¬covered.ok{→ driverFail(covered.error)}
+  ★(covered.data)
+  → 0
+ }
+ △ cmd.action=="test"&&plan.tests==0{→ driverFail("no test blocks found")}
+ △ λ(cmd.dest)>0{
+  replay←driverReplay(extensions.data,plan.script)
+  △ ¬replay.ok{→ driverFail(replay.error)}
+  trace←ს(cmd.dest,replay.data,420)
+  △ ¬trace.ok{→ driverFail(trace.error)}
+ }
+ △ λ(policies.files)>0{★("verified project plugins "+ς(λ(policies.files)))}
+ △ expansion.library.functions>0{★("macro library: "+driverReport(expansion.library))}
+ ★(driverReport(plan))
+ 0
+}
+
+// A value following -o is a file name, even if it looks like an option.
+driverKeep(args []ß)β
+ § ¬●||Э(k,0,λ(args),args[k]=="--keep-all")
+{
+ skip←□
+ ტ word ε args{
+  △ skip{skip←□}
+  ▽ △ word=="--keep-all"{→ ■}
+  ▽ △ word=="-o"||word=="--image"||word=="--target"{skip←■}
+ }
+ □
+}
+
+☆ driverBatchAction(op ß)β{
+ op=="build"||op=="verify"||op=="check"||op=="test"||op=="trace"||op=="snapshot"||
+ op=="certificate"||op=="attest"||op=="coverage"||op=="expand"||op=="run"||
+ op=="-e"||op=="interpret"||op=="-i"||ჰ(op,".en")||ჰ(op,".ens")
+}
+►() § 0<=●&&●<=255{
+ args←ჟ()
+ jobs←1
+ △ λ(args)>0&&(args[0]=="--jobs"||args[0]=="-j"){
+  △ λ(args)<3||¬driverBatchAction(args[2]){→ driverFail("expected --jobs N before a verification, build or run command")}
+  jobs←№(args[1],0)
+  △ ¬proofWorkers(jobs)||ς(jobs)!=args[1]{→ driverFail("expected 1 through 4 proof workers")}
+  args←args[2:λ(args)]
+ }
+ △ λ(args)==0{
+  exe←█("os.argv0","","",0)
+  △ exe.ok&&(exe.data=="enochscript"||ჰ(exe.data,"/enochscript")){→ replSession(□)}
+ }
+ △ λ(args)>0&&args[0]=="repl"{
+  △ λ(args)==1{→ replSession(□)}
+  △ λ(args)==2&&args[1]=="--batch"{→ replSession(■)}
+  → driverFail("expected repl [--batch]")
+ }
+ △ λ(args)==0||args[0]=="--help"||args[0]=="help"||args[0]=="-h"{
+  ★("Enoch native compiler\n  enochc [--jobs 1..4] COMMAND (default 1)\n  enochc build FILE [-o PATH] [--target darwin-arm64|linux-arm64|linux-amd64] [--require-equivalence]\n  enochc certificate FILE [-o MACHINE.smt2] [--target TARGET]\n  enochc attest FILE --image PROGRAM [--target TARGET]\n  enochc trace FILE -o PROGRAM  (writes PROGRAM.hits at exit)\n  enochc snapshot FILE -o PROGRAM  (one file without imports)\n  enochc repl [--batch]  (verified expression session)\n  enochc eval EXPRESSION  (verified closed scalar)\n  enochc interpret [--exact] FILE [args...]  (verified syntax tree)\n  enochc -i [--exact] SOURCE [args...]\n  enochc run FILE [args...]\n  enochc -e SOURCE [args...]\n  enochc verify FILE [-o PROOF.smt2]\n  enochc check FILE\n  enochc test FILE\n  enochc coverage FILE  (strict closed-test function and branch coverage)\n  enochc expand FILE  (verified source after macro expansion)\n  enochc inspect FILE [--symbol NAME] [--ast] [--tokens] [--exact]\n  enochc smt FILE [-o REQUEST.smt2]\n  enochc spells [--json]\n  enochc spell|alchemy FILE\n  --exact uses SMT strings for byte operations\n  --keep-all on build, certificate, attest and trace retains the complete source inventory")
+  → 0
+ }
+ △ args[0]=="--version"{★("enochc 0.6.0 (Enoch)");→ 0}
+ word←args[0]
+ △ word=="inspect"{→ viewCommand(args)}
+ △ word=="eval"{
+  △ λ(args)!=2{→ driverFail("expected eval EXPRESSION")}
+  → evalCommand(args[1])
+ }
+ △ word=="spells"{
+  △ λ(args)>2||λ(args)==2&&args[1]!="--json"{→ driverFail("expected spells [--json]")}
+  → ★(notationTable(λ(args)==2))
+ }
+ △ notationMode(word){
+  △ λ(args)!=2{→ driverFail("expected exactly one source file")}
+  src←რ(args[1])
+  △ ¬src.ok{→ driverFail(src.error)}
+  written←bootLex(src.data)
+  △ ¬written.ok{→ driverFail(written.error)}
+  text←notationTranslate(src.data,word)
+  △ ¬text.ok{→ driverFail(text.error)}
+  → driverOutput(text.data)
+ }
+ △ word=="interpret"||word=="-i"{
+  exact←λ(args)>1&&args[1]=="--exact"
+  first←exact?2:1
+  △ first>=λ(args)||λ(args[first])==0{→ driverFail("missing script")}
+  → driverRun(Command(word,args[first],"","",exact,""),args[first+1:λ(args)],□,jobs)
+ }
+ △ word=="run"||word=="-e"{
+  △ λ(args)<2||λ(args[1])==0{→ driverFail("missing program")}
+  → driverRun(Command(word,args[1],"",◎(),□,""),args[2:λ(args)],□,jobs)
+ }
+ △ ჰ(word,".ens")||ჰ(word,".en"){
+  △ λ(word)==0{→ driverFail("missing source file")}
+  → driverRun(Command("run",word,"",◎(),□,""),args[1:λ(args)],□,jobs)
+ }
+ driverRun(driverArgs(args,◎()),║(ß),driverKeep(args),jobs)
+}
+
+Ж driverOptions{
+ args←Ψ(Ψ(║(ß),"build"),"src/hello.en")
+ opts←driverArgs(args,"darwin-arm64")
+ ✔ driverKeep(Ψ(args,"--keep-all"))&&¬driverKeep(Ψ(Ψ(args,"-o"),"--keep-all"))
+ ✔ driverArgs(Ψ(args,"--keep-all"),"linux-arm64").error==""
+ ✔ opts.error==""&&opts.dest=="hello"&&opts.arch=="darwin-arm64"
+ ✔ driverArgs(Ψ(args,"--no-verify"),"linux-arm64").error!=""
+ ✔ driverArgs(Ψ(args,"-o"),"linux-arm64").error!=""
+ ✔ driverArgs(Ψ(args,"other.en"),"linux-arm64").error!=""
+ ✔ driverArgs(Ψ(Ψ(args,"--target"),"unsupported"),"linux-arm64").error!=""
+}

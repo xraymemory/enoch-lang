@@ -1,0 +1,17 @@
+☆ add(a,β){a+β}
+☆ positive(x)β{x>0}
+squares(xs[]ი)[]ი
+§ λ●==λxs
+§∀(ი,0,λxs,●[ი]==xs[ი]×xs[ი])
+{☴²xs}
+►()§ ●==0{a←↑6
+total←※☴²a
+✔ total==55
+✔ Ωadd 0 a==15
+✔ Π[2,3,4]==24
+✔ ω(add,0,a)[5]==15
+✔ Ю(add,a,Яa)[2]==5
+✔ λ♀positive[-1,2,3]==2
+★total;}
+Ж composition{ys←squares(ΨΨ║(ი)3 4)
+✔ ※ys==25;}

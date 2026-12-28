@@ -1,0 +1,124 @@
+// Sample only the benchmark controller's child compiler and its children.
+// No process names, command lines or unrelated process records are written.
+WatchRow{pid,parent,kib}
+WatchSample{ok β,alive β,compiler,direct,nested,children}
+☆ watchBad()WatchSample{WatchSample(□,□,0,0,0,0)}
+☆ watchValid(x WatchSample)β{
+ 0<=x.compiler&&0<=x.direct&&0<=x.nested&&0<=x.children&&x.children<=65536&&
+ x.compiler+x.direct+x.nested<=281474976710656
+}
+☆ watchSpace(c)β{c==32||c==9||c==10||c==13}
+
+○ watchRows(raw ß)[]WatchRow
+ § λ(●)<=65536
+ § ∀(k,0,λ(●),0<●[k].pid&&●[k].parent>=0&&0<=●[k].kib&&●[k].kib<=4294967295)
+{
+ empty←║(WatchRow)
+ △ λ(raw)>8388608{→ empty}
+ rows←empty
+ a←0
+ β←0
+ state←0
+ ი←0
+ ტ ი<λ(raw)
+  ¶ 0<=ი&&ი<=λ(raw)&&0<=state&&state<=2&&a>=0&&β>=0&&λ(rows)<=65536
+  ¶ ∀(k,0,λ(rows),0<rows[k].pid&&rows[k].parent>=0&&0<=rows[k].kib&&rows[k].kib<=4294967295)
+  ▼ λ(raw)-ი{
+  △ watchSpace(raw[ი]){ი←ი+1}
+  ▽{
+   k←ი
+   ტ ი<λ(raw)&&¬watchSpace(raw[ი]) ¶ k<=ი&&ი<=λ(raw) ▼ λ(raw)-ი{ი←ი+1}
+   △ ი<=k||ი-k>12{→ empty}
+   x←№(raw[k:ი],-1)
+   △ x<0||x>4294967295{→ empty}
+   △ state==0{a←x;state←1}
+   ▽ △ state==1{β←x;state←2}
+   ▽{
+    △ a==0||λ(rows)>=65536{→ empty}
+    rows←Ψ(rows,WatchRow(a,β,x))
+    state←0
+   }
+  }
+ }
+ state==0?rows:empty
+}
+
+○ watchFamily(rows []WatchRow,pid)WatchSample
+ § watchValid(●)
+{
+ △ pid<=0||λ(rows)==0||λ(rows)>65536{→ watchBad()}
+ alive←□
+ cc←0
+ own←0
+ ტ r ε rows ¶ 0<=cc&&0<=own&&own<=4294967295{
+  △ r.pid==pid{alive←■}
+  △ r.parent==pid{
+   △ cc!=0||r.pid<=0||r.kib<0||r.kib>4294967295{→ watchBad()}
+   cc←r.pid
+   own←r.kib
+  }
+ }
+ △ ¬alive||cc==0{→ WatchSample(■,alive,0,0,0,0)}
+ pids←║(ი)
+ ტ r ε rows ¶ λ(pids)<=16{
+  △ r.parent==cc{
+   △ r.pid<=0||λ(pids)>=16{→ watchBad()}
+   pids←Ψ(pids,r.pid)
+  }
+ }
+ direct←0
+ nested←0
+ children←0
+ ტ r ε rows
+  ¶ 0<=children&&children<=65536&&0<=direct&&0<=nested&&direct<=281474976710656&&nested<=281474976710656
+  ¶ direct+nested+own<=281474976710656{
+  d←r.parent==cc
+  △ d||Э(j,0,λ(pids),pids[j]==r.parent){
+   △ r.kib<0||r.kib>4294967295||children>=65536||direct+nested+own+r.kib>281474976710656{→ watchBad()}
+   △ d{direct←direct+r.kib}▽{nested←nested+r.kib}
+   children←children+1
+  }
+ }
+ WatchSample(■,■,own,direct,nested,children)
+}
+
+watchSnapshot(ps ß,pid)WatchSample
+ § watchValid(●)
+{
+ args←Ψ(Ψ(Ψ(Ψ(Ψ(Ψ(Ψ(║(ß),"-A"),"-o"),"pid="),"-o"),"ppid="),"-o"),"rss=")
+ table←ც(ps,args)
+ △ ¬table.ok{→ watchBad()}
+ watchFamily(watchRows(table.data),pid)
+}
+
+►() § 0<=●&&●<=5{
+ pid←№(გ(1),0)
+ file←გ(2)
+ ps←გ(3)
+ △ pid<=0||λ(file)==0||λ(ps)==0{→ 1}
+ ★("trial\tjobs\tsample\tcompiler_KiB\tdirect_KiB\tnested_KiB\tdescendants\tfamily_KiB")
+ ტ k ε ↑(100000){
+  before←რ(file)
+  n←№(before.data,-2)
+  △ n== -1{→ 0}
+  △ ¬before.ok||n<0||n>400{→ 2}
+  r←¤(watchSnapshot(ps,pid))
+  △ ¬r.ok{→ 3}
+  △ ¬r.alive{→ 0}
+  △ n>0&&r.compiler>0&&რ(file).data==before.data{
+   total←r.compiler+r.direct+r.nested
+   ★(ς(n/10)+"\t"+ς(n%10)+"\t"+ς(k)+"\t"+ς(r.compiler)+"\t"+ς(r.direct)+"\t"+
+    ς(r.nested)+"\t"+ς(r.children)+"\t"+ς(total))
+  }
+  △ …(125)!=0{→ 4}
+ }
+ 5
+}
+
+Ж watcher{
+ rows←watchRows(" 11 3 10\n 12 11 30\n 13 12 11\n 14 13 19\n 15 12 7\n 16 3 1000\n")
+ v←watchFamily(rows,11)
+ ✔ v.ok&&v.alive&&v.compiler==30&&v.direct==18&&v.nested==19&&v.children==3
+ ✔ ¬watchFamily(rows,55).alive&&¬watchFamily(rows,3).ok
+ ✔ λ(watchRows("1 2 3 four"))==0&&λ(watchRows("1 2"))==0
+}

@@ -1,0 +1,41 @@
+Ж tcReplayBlockSizes{
+ rows←CertRows("",ΨΨ║(ß)"first""next",Ψ║(ß)"v1",║(ი),□,0,0)
+ packed←certCompact(rows,1,13,■)
+ uncompressed←certCompact(rows,1,13,□)
+ ✔ certBlockOK(packed,1,13)&&certBlockOK(uncompressed,1,13)
+ ✔ packed.count==2&&packed.rows.lines[0]=="first\nnext"
+ ✔¬certBlockOK(CertBlock(rows,1),1,13)
+ ✔¬certBlockOK(CertBlock(rows,1000000),1,13)
+ ✔¬certBlockOK(packed,2,13)&&¬certBlockOK(packed,1,999999)
+ bad←certCompact(certRowError("bad"),1,13,■)
+ ✔ certBlockOK(bad,1,13)&&bad.rows.error=="bad"
+ incomplete←rows
+ incomplete.lines←Ψ║(ß)""
+ ✔ certCompact(incomplete,1,1,■).rows.error=="invalid machine group text"
+ ტ j ε ↑8{
+  broken←rows
+  △ j==0{broken.lines←║(ß)}
+  △ j==1{broken.flags←║(ß)}
+  △ j==2{broken.events←წ8193║(ი)║(ი)-1}
+  △ j==3{broken.maximum← -1}
+  △ j==4{broken.maximum←8193}
+  △ j==5{broken.arity← -1}
+  △ j==6{broken.arity←100001}
+  ✔¬certRowsValid(broken,1,j==7?999999:1)
+ }
+}
+
+Ж tcQuoteSuffixBoundaries{
+ root←bootParse("☆ f(x){x+1}")
+ plain←frontQuotations(root.nodes,root.root)
+ ✔ plain.ok&&plain.root==root.root&&λplain.nodes==λroot.nodes
+ ✔¬frontQuoteSuffix(root.nodes,root.root,root.nodes).ok
+ leaf←Node("i","7",1,║(ი))
+ raw←ΨΨ║(Node)leaf Node("call","quote",0,frontOne(0))
+ fixed←frontQuotations(raw,1)
+ ✔ fixed.ok&&fixed.nodes[fixed.root].kind=="call"
+ bad←Δraw 1 Node("call","splice",0,frontOne(0))
+ ✔¬frontQuotations(bad,1).ok
+ none←Δraw 1 Node("call","quote",0,║(ი))
+ ✔¬frontQuotations(none,1).ok
+}

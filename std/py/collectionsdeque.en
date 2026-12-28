@@ -1,0 +1,144 @@
+Ђ "std/py/slicesbase"
+
+// maxlen=-1 means no explicit cap. A zero-capacity deque stays empty.
+Deque{values []ი,maxlen}
+DequePop{value,rest Deque}
+
+☆ collCapacity(n)β{-1<=n&&n<=2147483647}
+☆ collValid(d Deque)β{
+ collCapacity(d.maxlen)&&(d.maxlen<0||λ(d.values)<=d.maxlen)
+}
+☆ collClipped(n,cap){cap>=0&&n>cap?cap:n}
+
+collDeque(a []ი,maxlen)Deque
+ † collCapacity(maxlen)
+ § collValid(●)&&●.maxlen==maxlen
+ § λ(●.values)==collClipped(λ(a),maxlen)
+ § ∀(k,0,λ(●.values),●.values[k]==a[λ(a)-λ(●.values)+k])
+{
+ n←λ(a)
+ Deque(a[n-collClipped(n,maxlen):n],maxlen)
+}
+
+collAppend(d Deque,x)Deque
+ † collValid(d)&&(d.maxlen>=0||λ(d.values)<2147483647)
+ § collValid(●)&&●.maxlen==d.maxlen
+ § λ(●.values)==collClipped(λ(d.values)+1,d.maxlen)
+ § d.maxlen==0||●.values[λ(●.values)-1]==x
+ § ∀(j,0,λ(●.values)-1,●.values[j]==d.values[j+(λ(d.values)==d.maxlen?1:0)])
+{
+ △ d.maxlen==0{→ d}
+ n←λ(d.values)
+ first←n==d.maxlen?1:0
+ Deque(Ψ(d.values[first:n],x),d.maxlen)
+}
+
+collAppendLeft(d Deque,x)Deque
+ † collValid(d)&&(d.maxlen>=0||λ(d.values)<2147483647)
+ § collValid(●)&&●.maxlen==d.maxlen
+ § λ(●.values)==collClipped(λ(d.values)+1,d.maxlen)
+ § d.maxlen==0||●.values[0]==x
+ § ∀(j,0,λ(●.values)-1,●.values[j+1]==d.values[j])
+{
+ △ d.maxlen==0{→ d}
+ n←λ(d.values)
+ stop←n==d.maxlen?n-1:n
+ Deque(sliceInsert(d.values[0:stop],0,x),d.maxlen)
+}
+
+collExtend(d Deque,a []ი)Deque
+ † collValid(d)&&λ(d.values)+λ(a)<=2147483647
+ § collValid(●)&&●.maxlen==d.maxlen
+ § λ(●.values)==collClipped(λ(d.values)+λ(a),d.maxlen)
+ § λ(a)==0||d.maxlen==0||●.values[λ(●.values)-1]==a[λ(a)-1]
+{
+ combined←sliceConcat(d.values,a)
+ collDeque(combined,d.maxlen)
+}
+
+collExtendLeft(d Deque,a []ი)Deque
+ † collValid(d)&&λ(d.values)+λ(a)<=2147483647
+ § collValid(●)&&●.maxlen==d.maxlen
+ § λ(●.values)==collClipped(λ(d.values)+λ(a),d.maxlen)
+ § λ(a)==0||d.maxlen==0||●.values[0]==a[λ(a)-1]
+{
+ combined←sliceConcat(Я(a),d.values)
+ Deque(combined[0:collClipped(λ(combined),d.maxlen)],d.maxlen)
+}
+
+collPop(d Deque)DequePop
+ † collValid(d)&&λ(d.values)>0
+ § ●.value==d.values[λ(d.values)-1]
+ § collValid(●.rest)&&●.rest.maxlen==d.maxlen&&λ(●.rest.values)==λ(d.values)-1
+ § ∀(k,0,λ(●.rest.values),●.rest.values[k]==d.values[k])
+{
+ end←λ(d.values)-1
+ DequePop(d.values[end],Deque(d.values[0:end],d.maxlen))
+}
+
+collPopLeft(d Deque)DequePop
+ † collValid(d)&&λ(d.values)>0
+ § ●.value==d.values[0]
+ § collValid(●.rest)&&●.rest.maxlen==d.maxlen&&λ(●.rest.values)==λ(d.values)-1
+ § ∀(k,0,λ(●.rest.values),●.rest.values[k]==d.values[k+1])
+{DequePop(d.values[0],Deque(d.values[1:λ(d.values)],d.maxlen))}
+
+☆ collShift(n,k){n<=0?0:k%n<0?k%n+n:k%n}
+
+collRotateBy(d Deque,shift)Deque
+ † collValid(d)&&0<=shift&&shift<=λ(d.values)
+ § collValid(●)&&●.maxlen==d.maxlen&&λ(●.values)==λ(d.values)
+ § ∀(j,0,shift,
+  ●.values[j]==d.values[λ(d.values)-shift+j])
+ § ∀(j,0,λ(d.values)-shift,
+  ●.values[j+shift]==d.values[j])
+{
+ n←λ(d.values)
+ cut←n-shift
+ Deque(sliceConcat(d.values[cut:n],d.values[0:cut]),d.maxlen)
+}
+
+collRotate(d Deque,k)Deque
+ † collValid(d)
+ § collValid(●)&&●.maxlen==d.maxlen&&λ(●.values)==λ(d.values)
+ § ∀(j,0,collShift(λ(d.values),k),
+  ●.values[j]==d.values[λ(d.values)-collShift(λ(d.values),k)+j])
+ § ∀(j,0,λ(d.values)-collShift(λ(d.values),k),
+  ●.values[j+collShift(λ(d.values),k)]==d.values[j])
+{collRotateBy(d,collShift(λ(d.values),k))}
+
+collReverse(d Deque)Deque
+ † collValid(d)
+ § collValid(●)&&●.maxlen==d.maxlen&&λ(●.values)==λ(d.values)
+ § ∀(j,0,λ(d.values),●.values[j]==d.values[λ(d.values)-1-j])
+{Deque(Я(d.values),d.maxlen)}
+
+collInsert(d Deque,k,x)Deque
+ † collValid(d)&&λ(d.values)<2147483647
+ † d.maxlen<0||λ(d.values)<d.maxlen
+ † 0<=k&&k<=λ(d.values)
+ § collValid(●)&&●.maxlen==d.maxlen&&λ(●.values)==λ(d.values)+1
+ § ●.values[k]==x
+{Deque(sliceInsert(d.values,k,x),d.maxlen)}
+
+collRemove(d Deque,x)Deque
+ † collValid(d)&&sliceHas(d.values,x)
+ § collValid(●)&&●.maxlen==d.maxlen&&λ(●.values)==λ(d.values)-1
+{
+ k←sliceIndex(d.values,x)
+ Deque(sliceDelete(d.values,k,k+1),d.maxlen)
+}
+
+Ж collEnds{
+ a←Ψ(Ψ(Ψ(║(ი),1),2),3)
+ d←collDeque(a,3)
+ right←collAppend(d,4)
+ left←collAppendLeft(d,4)
+ ✔ right.values[0]==2&&right.values[2]==4
+ ✔ left.values[0]==4&&left.values[2]==2
+ ✔ collPopLeft(d).value==1&&collPop(d).value==3
+ ✔ collRotate(d,-1).values[0]==2&&collRotate(d,4).values[0]==3
+ ✔ collReverse(d).values[0]==3
+ ✔ collExtendLeft(d,a).values[0]==3
+ ✔ λ(collAppend(collDeque(a,0),5).values)==0
+}

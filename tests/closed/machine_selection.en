@@ -1,0 +1,118 @@
+Ж tcOptimizerMaskChoices{
+ seed←║(Instruction)
+ ტ mask ε [31,10]{
+  input←ΨΨseed cbConst(1,mask)cbALU(21,0,2,1)
+  chosen←optForward(input,■,□)
+  ✔λchosen==2
+  △ mask==31{✔ cbOp(chosen[1],53,0,2,0,5)}
+  ▽{✔ cbOp(chosen[1],21,0,2,1,0)}
+ }
+ loads←optForward(ΨΨseed cbConst(1,8)cbLoad(0,1,8),■,□)
+ ✔λloads==2&&loads[1].β==1
+ input←seed
+ ტ ი ε ↑13{
+  input←ΨΨinput cbConst(1,5000+ი)cbALU(18,0,0,1)
+ }
+ chosen←optForward(input,□,■)
+ ✔λchosen==38&&chosen[35].c==61&&chosen[37].c==1
+ x←Instruction(54,1,2,0,7)
+ ✔ cbOp(optFold(x,cbALU(23,3,1,4),■),50,3,4,2,7)
+ ✔ optFold(x,cbALU(17,0,1,4),■).op== -1
+ ✔ optFold(x,cbALU(16,0,2,2),■).op== -1
+ ✔ optFold(x,cbALU(16,0,1,1),■).op== -1
+ // Invalid registers and target-specific instructions cannot be published
+ // through the portable register allocator.
+ exit←cbJumpTo(34,0,17)
+ broken←ΨΨseed cbLoad(0,9,800)exit
+ ✔λoptAllocate(broken,17,□,□)==0
+ specific←ΨΨseed Instruction(49,0,1,2,3)exit
+ ✔λoptAllocate(specific,17,□,□)==0
+ ✔λoptAllocate(specific,17,■,□)==2
+ grow←ΨΨΨseed cbConst(1,5000)cbALU(18,0,1,1)exit
+ ✔λoptAllocate(grow,17,□,■)==0&&λoptAllocate(grow,17,□,□)==3
+}
+
+Ж tcBatchRenameAndCopy{
+ seed←║(Instruction)
+ one←cbALU(5,1,2,0)
+ other←cbALU(5,2,1,0)
+ chain←ΨΨseed one other
+ ✔λflatPack(chain,frontTwo(0,optBit(1)),optBit(2))==0
+ chain←Δchain 0 cbConst(1,7)
+ fused←flatPack(chain,frontTwo(0,optBit(1)),optBit(2))
+ ✔λfused==1&&cbOp(fused[0],4,2,0,0,7)
+ ✔λflatTighten(chain,║(ი))==2
+ ✔¬flatFinalCopy(chain,-1)&&¬flatFinalCopy(chain,2)&&¬flatFinalCopy(chain,0)
+ again←cbALU(5,1,1,0)
+ ✔¬flatFinalCopy(Ψseed again,0)
+ ✔¬flatFinalCopy(Ψseed cbALU(5,1,0,0),0)
+ ✔¬flatFinalCopy(ΨΨseed one cbConst(1,42),0)
+ ✔¬flatFinalCopy(ΨΨseed one cbJumpTo(34,0,42),0)
+ ტ op ε [35,36]{
+  branch←flatReplace(cbJumpTo(op,1,42),1,3)
+  ✔ branch.op==op&&branch.a==3&&branch.imm==42
+ }
+ ტ op ε [49,55]{
+  changed←flatReplace(Instruction(op,4,1,1,1),1,3)
+  ✔ cbOp(changed,op,4,3,3,3)
+ }
+ select←flatPick(0,27,1,2,3,4)
+ ✔ flatInputs(select)==(optBit(1)|optBit(2)|optBit(3)|optBit(4))
+ ✔ flatAllowed(select)&&¬flatAllowed(Instruction(63,1,21,2,16))
+ ✔¬flatWindow(ΨΨΨseed cbJumpTo(34,0,42)cbSymbol(42)other,0,2)
+}
+
+Ж tcBatchScheduling{
+ normal←cbALU(18,1,2,3)
+ shift←Instruction(54,1,2,0,7)
+ load←cbLoad(4,20,8)
+ ტ x ε [normal,shift]{
+  ✔ flatCanLift(x,load)
+  ✔¬flatCanLift(x,cbLoad(1,20,8))&&¬flatCanLift(x,cbLoad(2,20,8))
+  ✔¬flatCanLift(x,cbLoad(4,0,8))
+  moved←flatSchedule(ΨΨ║(Instruction)x load)
+  ✔ moved[0].op==8&&moved[1].op==x.op
+ }
+ ✔¬flatCanLift(cbALU(18,20,2,3),load)
+ ტ op ε [16,51,55]{
+  before←Instruction(op,1,2,0,5)
+  after←Instruction(op,4,3,0,5)
+  ✔ flatDirect(before,after)== -1
+ }
+ seed←║(Instruction)
+ guard←cbConst(2,0)
+ cmp←Instruction(56,1,27,2,43)
+ ტ label ε [41,42]{
+  choices←ΨΨΨΨseed guard cmp cbSymbol(label)cbSymbol(43)
+  chosen←flatChoose(choices)
+  ✔ chosen[1].c==(label==42?2:31)
+ }
+ zero←IR(seed,"")
+ ✔¬flatCompared(zero,1)&&flatGuard(irBad(zero,"old"),1,3).error=="old"
+ out←ΨfrontFour(1,13,3,4)5
+ code←FlatCode(seed,out,8)
+ lowered←flatLoop(zero,code,0,4,1000,■)
+ ✔ lowered.error==""
+ ✔Эj 0λlowered.ops cbOp(lowered.ops[j],12,1,20,0,0)
+ ✔¬Эj 0λlowered.ops cbOp(lowered.ops[j],12,13,20,0,8)
+}
+
+Ж tcRuntimeReachabilityStops{
+ seed←║(Instruction)
+ labels←ΨΨseed cbSymbol(5)cbSymbol(7)
+ edges←runtimeEdges(labels,λlabels,60)
+ ✔λedges==1&&edges[0].owner==5&&edges[0].◎==7
+ ✔¬runtimeClosed(║(ი),edges)
+ ✔¬runtimeClosed(წsysLocalBase()║(ი)║(ი)-1,edges)
+ ✔¬runtimeStops(Instruction(39,0,0,0,37),60)
+ ✔ runtimeStops(Instruction(39,0,0,0,60),60)
+ ✔ runtimeStrip("linux-arm64",IR(labels,"bad"),1).error=="bad"
+ ✔ wireSafe(cbJumpTo(36,0,4),128)
+ ✔ wireRuntime("linux-amd64",IR(seed,"prior")).error=="prior"
+ ტ id ε [-1,0,1]{
+  tree←Syntax(■,"",Ψ║(Node)Node("get","field",0,frontOne(id)),0)
+  ✔ irPath(tree,0).root== -1
+ }
+ input←Syntax(■,"",Ψ║(Node)Node("call","other",0,║(ი)),0)
+ ✔λirVectorItems(input,0)==0
+}

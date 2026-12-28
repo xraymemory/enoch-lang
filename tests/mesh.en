@@ -1,0 +1,150 @@
+// Closed, pure adversarial tests. No listener, clock or exchange is needed.
+Ђ "std/meshstate"
+
+Ж meshWireIdentity{
+ op←meshTransfer(PID(17,3),29)
+ job←MeshJob(2,19,4,11,20,MeshMail(PID(17,2),1,op))
+ raw←meshPacket(job)
+ ✔ λ(raw)==100&&ყ(raw,28,8)==19&&ყ(raw,60,8)==1
+ ტ n ε ↑(λ(raw)){
+  partial←meshPeer(raw[0:n],2)
+  ✔ ¬partial.close&&partial.used==0&&λ(partial.out)==0
+ }
+ good←meshPeer(raw,2)
+ ✔ good.used==100&&good.close&&λ(good.out)==112
+ response←Θ(■,good.out,"")
+ answer←meshCheck(job,response)
+ ✔ answer.ok&&answer.state== -9
+ ✔ ¬meshCheck(job,Θ(□,good.out,"lost reply")).ok
+ ✔ ¬meshCheck(job,Θ(■,good.out[0:111],"")).ok
+ ✔ ¬meshCheck(job,Θ(■,good.out+"!","")).ok
+ ✔ ¬meshCheck(job,Θ(■,good.out[0:104]+ლ(7,8),"")).ok
+ ✔ ¬meshCheck(job,Θ(■,"XXXX"+good.out[4:112],"")).ok
+ // The same next state is insufficient: the snapshot, ticket and endpoints
+ // must also agree. Change every echoed field independently.
+ ტ k ε ↑(12){
+  at←8+8×k
+  changed←good.out[0:at]+ლ(ყ(good.out,at,8)+1,8)+good.out[at+8:112]
+  ✔ ¬meshCheck(job,Θ(■,changed,"")).ok
+ }
+ ✔ meshPeer(raw,1).out=="ERR"&&meshPeer(raw+raw,2).out=="ERR"
+ ✔ meshPeer("XXXX"+raw[4:100],2).out=="ERR"
+ ✔ meshPeer(raw[0:68]+ლ(999,8)+raw[76:100],2).out=="ERR"
+ ✔ meshPeer(raw[0:92]+ლ(-1,8),2).out=="ERR"
+ ✔ meshPeer(raw[0:28]+ლ(-1,8)+raw[36:100],2).out=="ERR"
+ ✔ meshPeer(raw[0:36]+ლ(4096,8)+raw[44:100],2).out=="ERR"
+}
+
+Ж meshSlotsAndMail{
+ m←meshOpen(17)
+ root←meshSpawn(m,meshRoot(m),3,meshLocal(1))
+ p←meshSpawn(root.world,root.pid,5,MeshPolicy(2,1,2,3))
+ ✔ root.ok&&p.ok&&p.pid.node==17&&p.pid.slot==1
+ ✔ ¬meshSpawn(p.world,PID(18,0),0,meshLocal(1)).ok
+ ✔ ¬meshSpawn(p.world,PID(17,2),0,meshLocal(1)).ok
+ ✔ ¬meshSpawn(p.world,p.pid,0,MeshPolicy(1,2,9,0)).ok
+ q←meshSend(p.world,PID(18,1),meshSet(0))
+ q←meshSend(q,PID(17,4),meshSet(1))
+ q←meshSend(q,p.pid,meshTransfer(PID(18,0),10))
+ q←meshSend(q,p.pid,MeshOp(7,0,root.pid))
+ ✔ λ(q.inbox)==0&&q.stats.posted==0
+ q←meshSend(q,p.pid,meshSet(7))
+ q←meshSend(q,p.pid,meshAdd(4))
+ ✔ λ(q.inbox)==2&&q.inbox[0].from== -1&&q.inbox[0].op.value==7&&q.inbox[1].op.value==4
+ ✔ λ(p.world.inbox)==0&&p.world.actors[1].state==5
+ ✔ meshReplayLaw(q.ქ,1,9,500)
+ commit←meshCommit(q.ქ,1,0,9,■)
+ replay←meshCommit(commit.ქ,1,1,12,□)
+ ✔ ¬replay.ok&&replay.actors[1].state==9&&replay.actors[1].version==1
+ ✔ replay.actors[0].state==3&&replay.actors[0].version==0
+}
+
+Ж meshEscalation{
+ m←meshOpen(5)
+ root←meshSpawn(m,meshRoot(m),1,meshLocal(1))
+ group←meshSpawn(root.world,root.pid,2,meshLocal(1))
+ child←meshSpawn(group.world,group.pid,9,MeshPolicy(1,2,3,0))
+ sibling←meshSpawn(child.world,group.pid,11,meshLocal(0))
+ a←sibling.world.actors
+ ✔ meshActive(a,2)&&meshActive(a,3)
+ first←meshRecover(a,2,0)
+ ✔ first.sponsor==1&&first.actors[1].policy.credit==0&&first.actors[2].policy.live==2
+ second←meshRecover(first.ქ,2,1)
+ ✔ second.sponsor==0&&second.actors[0].policy.credit==0&&second.actors[2].policy.live==1
+ last←meshRecover(second.ქ,2,2)
+ ✔ last.sponsor== -1&&¬meshActive(last.ქ,2)&&meshActive(last.ქ,3)
+ ✔ last.actors[2].version==0&&last.actors[2].state==9&&a[0].policy.credit==1
+ limited←meshRecover(a,2,3)
+ ✔ limited.sponsor== -1&&limited.actors[1].policy.credit==1
+ stopped←meshCommit(a,1,0,2,■)
+ ✔ meshActive(stopped.ქ,0)&&¬meshActive(stopped.ქ,2)&&¬meshActive(stopped.ქ,3)
+ ✔ ¬meshActive(Δ(a,1,MeshCell(2,2,0,□,meshLocal(1))),2)
+}
+
+Ж meshWireVariants{
+ ✔ ¬meshKnown(1,2,MeshOp(0,1,PID(1,1)))
+ ✔ meshValue(1,meshAdd(2))==3&&meshValue(1,meshSet(8))==8
+ ✔ meshValue(1,meshFork(3))==1&&meshValue(2,meshStop())==2
+ ✔ ¬meshExecute(1,MeshOp(0,0,PID(0,0))).ok
+ job←MeshJob(1,0,0,0,1,MeshMail(PID(1,0),-1,meshAdd(3)))
+ raw←meshPacket(job)
+ ტ ი,offset ε [12,20,20,44,60,60]{
+  value←[0,-1,4096,-1,-2,4096][ი]
+  ✔ meshPeer(raw[0:offset]+ლ(value,8)+raw[offset+8:100],1).out=="ERR"
+ }
+ ✔ meshPeer(raw,0).out=="ERR"
+ job.mail.op←meshPoison()
+ ✔ meshPeer(meshPacket(job),1).out=="ERR"
+ forged←"ENR1"+meshPacket(job)+ლ(1,8)
+ ✔ ¬meshCheck(job,Θ(■,forged,"")).ok
+}
+
+Ж meshAdmissionBounds{
+ n←meshOpen(1)
+ ✔ meshReady(n)&&meshBooks(0,0,n.stats)
+ broken←n
+ broken.node←0
+ ✔ ¬meshReady(broken)
+ fake←MeshCell(-1,0,0,□,meshLocal(0))
+ broken←n
+ broken.actors←Я([fake;4097])
+ ✔ ¬meshReady(broken)
+ full←n
+ full.actors←Я([fake;4096])
+ ✔ ¬meshSpawn(full,meshRoot(n),0,meshLocal(0)).ok
+ ✔ ¬meshPolicyOK(MeshPolicy(-1,0,0,0))
+ ✔ ¬meshPolicyOK(MeshPolicy(0,-1,0,0))
+ ✔ ¬meshPolicyOK(MeshPolicy(0,0,-1,0))
+ ✔ ¬meshPolicyOK(MeshPolicy(0,0,1,-1))
+ ✔ ¬meshPolicyOK(MeshPolicy(0,0,1,1000001))
+ ✔ ¬meshBooks(-1,0,n.stats)
+ ✔ ¬meshActive(║(MeshCell),-1)
+ ✔ ¬meshCanSend(n,PID(1,0),meshAdd(0))
+ full.epoch←1000000
+ ✔ ¬meshCanSend(full,PID(1,0),meshAdd(1))
+ full.epoch←0
+ full.inbox←Я([MeshMail(PID(1,0),-1,meshSet(0));4096])
+ ✔ ¬meshCanSend(full,PID(1,0),meshSet(0))
+ ტ mail ε [MeshMail(PID(1,-1),0,meshAdd(0)),MeshMail(PID(1,0),-2,meshAdd(0)),MeshMail(PID(1,0),2,meshAdd(0))]{
+  ✔ ¬meshValidMail(1,2,mail)
+ }
+ ✔ ¬meshValidMail(1,2,MeshMail(PID(1,0),0,meshTransfer(PID(1,-1),0)))
+ ✔ ¬meshValidMail(1,2,MeshMail(PID(1,0),0,meshTransfer(PID(1,2),0)))
+}
+
+Ж meshBrokenLinks{
+ a←MeshCell(-1,0,0,□,meshLocal(0))
+ β←a
+ cells←Ψ(Ψ(║(MeshCell),a),β)
+ ✔ meshActive(cells,1)&&meshSponsor(cells,1)== -1
+ β.parent← -2
+ cells←Δ(cells,1,β)
+ ✔ ¬meshActive(cells,1)&&meshSponsor(cells,1)== -1
+ β.parent←1
+ cells←Δ(cells,1,β)
+ ✔ meshSponsor(cells,1)== -1
+ β.parent←0
+ a.stopped←■
+ cells←Δ(Δ(cells,0,a),1,β)
+ ✔ meshSponsor(cells,1)== -1
+}

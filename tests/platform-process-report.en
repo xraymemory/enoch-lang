@@ -1,0 +1,57 @@
+Ђ "std/platform/process"
+Ђ "std/platform/io"
+
+reportChild(mode ß) § 0<=●&&●<=255{
+ △ mode=="--output"{
+  data←readStdin()
+  △ ¬data.ok{→ 2}
+  △ ¬writeStderr("err\x00\n").ok{→ 3}
+  ★(data.data)
+  → 37
+ }
+ △ mode=="--timeout"{…(10000);→ 3}
+ △ mode=="--success"{★("ok");→ 0}
+ △ mode=="--empty"{→ 255}
+ △ mode=="--exit127"{→ 127}
+ 1
+}
+
+☆ reportArgs(self ß,runner ß,mode ß)[]ß{
+ runner==""?Ψ(Ψ(║(ß),self),mode):Ψ(Ψ(Ψ(║(ß),runner),self),mode)
+}
+
+reportDriver(self ß,runner ß)
+ § 0<=●&&●<=18
+{
+ input←"binary\x00text\xff"
+ argv0←reportArgs(self,runner,"--output")
+ △ λ(argv0)<2{→ 1}
+ a←runReported(argv0,input,5000,■)
+ △ ¬a.completed||a.ok||¬a.exited||a.code!=37||a.signal!=0||
+  a.status!=37×256||a.output!="err\x00\n"+input+"\n"{★(a.error);★(a.output);→ 2}
+ β←runReported(argv0,input,5000,□)
+ △ ¬β.completed||β.ok||β.code!=37||β.output!=input+"\n"{→ 3}
+ args←argv0[1:λ(argv0)]
+ raw←ћ(argv0[0],args,input,5000,□,■)
+ △ ¬raw.ok||raw.data!=ლ(37×256,4)+input+"\n"{→ 4}
+ △ ћ(argv0[0],args,input,5000,□,□).ok{→ 5}
+ △ ც(argv0[0],args,input,5000,■,□).ok{→ 6}
+ △ ც(argv0[0],args,input,5000).ok||ც(argv0[0],args,input,5000,□).ok{→ 7}
+ ok←runReported(reportArgs(self,runner,"--success"),"",5000,■)
+ △ ¬ok.ok||ok.code!=0||ok.output!="ok\n"||¬ok.exited{→ 8}
+ empty←runReported(reportArgs(self,runner,"--empty"),"",5000,■)
+ △ ¬empty.completed||empty.ok||empty.code!=255||empty.output!=""{→ 9}
+ missing←runReported(reportArgs(self,runner,"--exit127"),"",5000,■)
+ △ ¬missing.completed||missing.code!=127{→ 10}
+ △ runReported(║(ß),"",5000,■).completed||runReported(argv0,"",0,■).completed{→ 11}
+ △ runReported(Ψ(argv0,"bad\x00arg"),"",5000,■).completed{→ 12}
+ slow←runReported(reportArgs(self,runner,"--timeout"),"",60,■)
+ △ slow.completed||slow.error!="capture timed out"{→ 13}
+ second←runReported(reportArgs(self,runner,"--success"),"",5000,■)
+ △ ¬second.ok||second.output!="ok\n"{→ 14}
+ ★("ok zero and nonzero exits, binary diagnostic recovery, stderr selection, timeout and reuse")
+}
+►() § 0<=●&&●<=255{
+ △ ა(გ(1),"--"){→ reportChild(გ(1))}
+ reportDriver(გ(1),გ(2))
+}

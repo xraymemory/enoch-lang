@@ -1,0 +1,38 @@
+// A missing value has no observable payload. Use a match when absence and
+// a supplied fallback must remain distinguishable.
+Γ[T]ე Option{None;Some(T)}
+
+Γ[T]☆ optionOr(value Option::[T],fallback T)T{
+ ╗ value{Option::[T]::Some(item)←>item;Option::[T]::None←>fallback}
+}
+
+Γ[T]☆ optionElse(value Option::[T],fallback Option::[T])Option::[T]{
+ Option::[T]::isSome(value)?value:fallback
+}
+
+Γ[T]☆ optionFlatten(value Option::[Option::[T]])Option::[T]{
+ ╗ value{Option::[Option::[T]]::Some(inner)←>inner;Option::[Option::[T]]::None←>Option::[T]::None()}
+}
+
+Γ[T]☆ optionAt(items []T,index)Option::[T]{
+ 0<=index&&index<λitems?Option::[T]::Some(items[index]):Option::[T]::None()
+}
+
+Ж optionCases{
+ empty←Option::[ß]::None()
+ present←Option::[ß]::Some("")
+ ✔ Option::[ß]::isNone(empty)&&Option::[ß]::isSome(present)
+ ✔ optionOr::[ß](present,"fallback")==""&&optionOr::[ß](empty,"fallback")=="fallback"
+ other←optionElse::[ß](empty,Option::[ß]::Some("ok"))
+ ✔ optionOr::[ß](other,"")=="ok"
+ ✔ optionOr::[ß](optionElse::[ß](present,other),"missing")==""
+ wrapped←Option::[Option::[ß]]::Some(other)
+ ✔ optionOr::[ß](optionFlatten::[ß](wrapped),"")=="ok"
+ none←Option::[Option::[ß]]::None()
+ ✔ Option::[Option::[ß]]::isNone(none)&&Option::[ß]::isNone(optionFlatten::[ß](none))
+ ✔ Option::[ß]::isNone(optionFlatten::[ß](Option::[Option::[ß]]::Some(empty)))
+ numbers←Ψ║(ი)42
+ ✔ optionOr::[ი](optionAt::[ი](numbers,0),-1)==42
+ ✔ optionOr::[ი](optionAt::[ი](numbers,1),-1)== -1
+ ✔ Option::[ი]::isNone(optionAt::[ი](numbers,-1))&&Option::[ი]::isNone(optionAt::[ი](numbers,1))
+}

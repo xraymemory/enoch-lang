@@ -1,0 +1,83 @@
+Ђ "std/platform/memory"
+
+RegionPiece{name ß,values []ი}
+RegionResult{parts []RegionPiece,labels [2]ß,raw ß,ok β,measure ф,frame ▓,reply Θ}
+☆ sampleRegion(p RegionPiece,x ß,raw ß)RegionResult{
+ RegionResult(Ψ(Ψ(║(RegionPiece),p),p),[p.name,x],raw,■,1.25,
+  ▓(3,x,■),Θ(■,p.name,""))
+}
+
+regionProducer(parent ß,n)RegionResult
+ † 0<=n&&n<=4194304&&λ(parent)<=128
+ § λ(●.parts)==2&&●.parts[0].name==parent
+ § ∀(j,0,λ(●.parts),λ(●.parts[j].values)==2&&●.parts[j].values[0]==12)
+ § ●.labels[0]==parent&&●.ok&&●.frame.close
+{
+ scratch←ჯ(ძ(n,║(ი),║(ß),"x"),"")
+ payload←λ(scratch)>9?scratch[3:9]:""
+ piece←RegionPiece(parent,Ψ(Ψ(║(ი),12),λ(scratch)))
+ sampleRegion(piece,payload,"prefix:"+parent)
+}
+
+regionCheck(parent ß,n)
+ † 0<=n&&n<=4194304&&λ(parent)<=128
+ § ●==0||●==1
+{
+ before←memoryUsage()
+ value←¤(regionProducer(parent,n))
+ after←memoryUsage()
+ △ ¬before.ok||¬after.ok{→ 1}
+ △ n>=2097152&&after.activeHeapBytes-before.activeHeapBytes>=n{→ 1}
+ △ ¬value.ok||¬≈(value.measure,1.25)||value.raw!="prefix:"+parent{→ 1}
+ △ value.labels[0]!=parent||value.labels[1]!=(n>9?"xxxxxx":""){→ 1}
+ △ value.frame.out!=value.labels[1]||¬value.frame.close||value.frame.used!=3{→ 1}
+ △ ¬value.reply.ok||value.reply.data!=parent||value.reply.error!=""{→ 1}
+ ტ part ε value.parts{
+  △ λ(part.values)!=2||part.values[0]!=12||part.values[1]!=n||part.name!=parent{→ 1}
+  longer←Ψ(part.values,7)
+  △ λ(longer)!=3||longer[2]!=7||λ(part.values)!=2{→ 1}
+ }
+ △ λ(value.parts)!=2||value.parts[0].values[1]!=n||value.parts[1].values[1]!=n{→ 1}
+ 0
+}
+
+// The small logical vector deliberately aliases a large input 64 times.
+// Copying it would be wasteful. The interrupted copy must unwind safely.
+regionShared(x ß)[]ß
+ † λ(x)==50000
+ § λ(●)==64
+{
+ pad←ჯ(ძ(262144,║(ი),║(ß),"z"),"")
+ repeated←ძ(64,║(ი),║(ß),x)
+ △ λ(pad)!=262144{→ ძ(64,║(ი),║(ß),x)}
+ repeated
+}
+
+regionAliasing() § ●==0||●==1{
+ x←ჯ(ძ(50000,║(ი),║(ß),"q"),"")
+ △ λ(x)!=50000{→ 1}
+ repeated←¤(regionShared(x))
+ grown←Ψ(repeated,"new")
+ △ λ(grown)!=65||grown[64]!="new"{→ 1}
+ ტ v ε repeated{△ v!=x{→ 1}}
+ nick←¤(regionProducer("ok",900000).raw)
+ △ nick!="prefix:ok"||λ(repeated)!=64||repeated[31]!=x{→ 1}
+ 0
+}
+
+►() § ●==0||●==1{
+ ტ n ε [0,1,16,8192,131072,131073,1048575,2097152,4194304]{
+  △ regionCheck("live\x00data",n)!=0{★(n);→ 1}
+ }
+ △ regionAliasing()!=0{★("alias");→ 1}
+ a←¤(¤(regionProducer("token",4194304)))
+ △ a.parts[0].name!="token"||a.frame.out!="xxxxxx"{→ 1}
+ △ ¤(λ(a.parts))!=2||¤(a.labels)[1]!="xxxxxx"{→ 1}
+ ★("ok isolated aggregates, array slices, caller data, nested regions and alias fallback")
+}
+
+Ж regionDefinition{
+ x←¤(regionProducer("hi",16))
+ ✔ x.parts[0].name=="hi"&&x.parts[1].values[1]==16&&x.raw=="prefix:hi"
+ ✔ ¤(λ(x.parts))==2
+}

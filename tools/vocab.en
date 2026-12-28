@@ -1,0 +1,19 @@
+// Lookup by exact base64 byte string in a local tiktoken ranks file.
+Ђ "std/py/base64"
+
+spellRank(vocab ß,token ß)
+ § ●>= -1
+{
+ △ λ(token)==0||λ(token)>32{→ -1}
+ key←base64Encode(token)+" "
+ k←ა(vocab,key)?0:φ(vocab,"\n"+key)+1
+ △ k==0&&¬ა(vocab,key){→ -1}
+ start←k+λ(key)
+ △ start<0||start>=λ(vocab){→ -1}
+ j←start
+ ტ j<λ(vocab)&&48<=vocab[j]&&vocab[j]<=57
+  ¶ start<=j&&j<=λ(vocab) ▼ λ(vocab)-j{j←j+1}
+ △ j-start>10||j<λ(vocab)&&vocab[j]!=10{→ -1}
+ v←№(vocab[start:j],-1)
+ v<0? -1:v
+}

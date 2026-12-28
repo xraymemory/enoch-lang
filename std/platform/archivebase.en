@@ -1,0 +1,108 @@
+Ђ "std/result"
+Ђ "std/py/json"
+
+// Archives are interpreted entirely in memory. Names are logical keys.
+// Parsing or looking up a member never opens a path on the filesystem.
+ArchiveEntry{name ß,data ß}
+ArchiveEntries{ok β,entries []ArchiveEntry,error ß}
+ArchiveList{ok β,names []ß,error ß}
+☆ archiveLimit(){33554432}
+☆ archiveCount(){65534}
+☆ archiveName(name ß)β{0<λ(name)&&λ(name)<=65535&&φ(name,"\x00")<0}
+☆ archiveFailure(why ß)Θ{
+ Θ(□,"",0<λ(why)&&λ(why)<=4096?why:"invalid archive")
+}
+☆ archiveValue(data ß)Θ{
+ λ(data)<=archiveLimit()?Θ(■,data,""):archiveFailure("archive size limit")
+}
+☆ archiveNoEntries(why ß)ArchiveEntries{ArchiveEntries(□,║(ArchiveEntry),why)}
+☆ archiveNoList(why ß)ArchiveList{ArchiveList(□,║(ß),why)}
+☆ archiveValid(x ArchiveEntries)β{
+ x.ok?x.error==""&&λ(x.entries)<=archiveCount():λ(x.entries)==0&&x.error!=""
+}
+☆ archiveListed(x ArchiveList)β{
+ x.ok?x.error==""&&λ(x.names)<=archiveCount():λ(x.names)==0&&x.error!=""
+}
+
+○ archiveEntries(names []ß,contents []ß)ArchiveEntries
+ § archiveValid(●)
+ § ●.ok==(λ(names)==λ(contents)&&λ(names)<=archiveCount())
+ § ¬●.ok||λ(●.entries)==λ(names)&&
+  ∀(j,0,λ(names),●.entries[j].name==names[j]&&●.entries[j].data==contents[j])
+{
+ △ λ(names)!=λ(contents)||λ(names)>archiveCount(){→ archiveNoEntries("invalid member count")}
+ entries←║(ArchiveEntry)
+ ტ ი,name ε names ¶ λ(entries)==ი
+  ¶ ∀(j,0,ი,entries[j].name==names[j]&&entries[j].data==contents[j]){
+  entries←Ψ(entries,ArchiveEntry(name,contents[ი]))
+ }
+ ArchiveEntries(■,entries,"")
+}
+
+○ archiveList(entries []ArchiveEntry)ArchiveList
+ § archiveListed(●)
+ § ●.ok==(λ(entries)<=archiveCount())
+ § ¬●.ok||λ(●.names)==λ(entries)&&∀(ი,0,λ(entries),●.names[ი]==entries[ი].name)
+{
+ △ λ(entries)>archiveCount(){→ archiveNoList("too many archive members")}
+ names←║(ß)
+ ტ j,e ε entries ¶ λ(names)==j ¶ ∀(k,0,j,names[k]==entries[k].name){
+  names←Ψ(names,e.name)
+ }
+ ArchiveList(■,names,"")
+}
+
+// The compatibility Names operation returns compact JSON. The typed List
+// interface keeps the original byte strings, even for non-UTF-8 names.
+○ archiveQuoted(name ß)ß
+ † λ(name)<=65535
+ § ●==""||2<=λ(●)&&λ(●)<=12×λ(name)+2
+{
+ △ λ(name)<=8192{→ goJSONMarshalString(name)}
+ pieces←║(ß)
+ n←0
+ k←0
+ ტ k<λ(name)
+  ¶ 0<=k&&k<=λ(name)&&λ(pieces)<=k&&0<=n&&n<=12×k
+  ▼ λ(name)-k{
+  r←utf8At(name,k)
+  part←jsonEscapeRune(r.code,□,■)
+  pieces←Ψ(pieces,part)
+  n←n+λ(part)
+  k←k+r.width
+ }
+ flat←ჯ(pieces,"")
+ △ λ(flat)!=n{→ ""}
+ "\""+flat+"\""
+}
+
+○ archiveNamesJSON(list ArchiveList)Θ
+ § validOutcome(●)
+ § ¬●.ok||list.ok&&λ(●.data)>=2
+ § ¬list.ok||λ(list.names)!=0||●.ok&&●.data=="[]"
+{
+ △ ¬list.ok{→ archiveFailure(list.error)}
+ △ λ(list.names)==0{→ archiveValue("[]")}
+ pieces←║(ß)
+ n←0
+ ტ ი,name ε list.names ¶ λ(pieces)==ი&&0<=n&&n<=archiveLimit()-2{
+  △ λ(name)>65535{→ archiveFailure("archive member name too long")}
+  part←archiveQuoted(name)
+  △ part==""{→ archiveFailure("archive name encoding failed")}
+  n←n+λ(part)+(ი==0?0:1)
+  △ n>archiveLimit()-2{→ archiveFailure("name list exceeds output limit")}
+  pieces←Ψ(pieces,part)
+ }
+ body←ჯ(pieces,",")
+ △ λ(body)!=n{→ archiveFailure("invalid archive name list")}
+ archiveValue("["+body+"]")
+}
+
+Ж archiveListExample{
+ names←Ψ(Ψ(║(ß),"one"),"two\"\n")
+ values←Ψ(Ψ(║(ß),"hello"),"\x00")
+ entries←archiveEntries(names,values)
+ ✔ entries.ok&&entries.entries[1].data=="\x00"
+ ✔ archiveNamesJSON(archiveList(entries.entries)).data=="[\"one\",\"two\\\"\\n\"]"
+ ✔ ¬archiveEntries(names,║(ß)).ok&&¬archiveName("")&&¬archiveName("x\x00y")
+}

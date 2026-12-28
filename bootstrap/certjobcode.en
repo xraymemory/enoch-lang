@@ -1,0 +1,82 @@
+Ђ "certisocopy.en"
+Ђ "certjobshape.en"
+
+// Distances count decoded instructions and labels. No assembly templates
+// are shared with lowerasync.en. The compiler has already checked the
+// platform entry, including the exit syscall at this fixed position.
+cjPlatform(ops []Instruction)ß
+ §●==""||certTarget(●)
+{
+ △ cxSame(ops,25,Instruction(39,0,0,0,1)){→ "darwin-arm64"}
+ △ cxSame(ops,33,Instruction(39,0,0,0,60)){→ "linux-amd64"}
+ △ cxSame(ops,33,Instruction(39,0,0,0,93)){→ "linux-arm64"}
+ ""
+}
+☆ cjSystem(arch ß,darwin,amd,arm)Instruction{
+ Instruction(39,0,0,0,arch=="darwin-arm64"?darwin:arch=="linux-amd64"?amd:arm)
+}
+// The caller closes the launch budget at eight while evaluating an
+// inline task. Restoring it is mandatory even for a returned reference.
+☆ cjInlineCode(◎,area,saved)[10]Instruction{
+ [cxLoad(1,8,64),cxStore(1,9,saved),cxNumber(1,8),cxStore(1,8,64),
+  cxMath(5,0,9,0),cxNumber(7,area),cxMath(16,0,0,7),cxCall(◎),
+  cxLoad(1,9,saved),cxStore(1,8,64)]
+}
+cjInline(ops []Instruction,k,◎,area,saved)β
+ §¬●||0<=k&&k<=λops-10
+{
+ △ k<0||k>λops-10{→□}
+ ტ j,x ε cjInlineCode(◎,area,saved){
+  △¬cxSame(ops,k+j,x){→□}
+ }
+ ■
+}
+cjFree(ops []Instruction,k,arch ß)β
+ §¬●||0<=k&&k<=λops-5&&certTarget(arch)
+{
+ △ k<0||k>λops-5||¬certTarget(arch){→□}
+ ტ j,x ε [cxNumber(1,4096),cjSystem(arch,73,11,215),cxNumber(7,0),
+  cxMath(29,1,0,7),cxEdge(36,1,3)]{
+  △¬cxSame(ops,k+j,x){→□}
+ }
+ ■
+}
+
+cjParallel(ops []Instruction,k,arch ß,label,◎,flag,area,saved)β
+ §¬●||0<=k&&k<=λops-71&&certTarget(arch)
+{
+ △ k<0||k>λops-71||¬certTarget(arch){→□}
+ // Only a non-actor parent with a free slot tries the shared mapping.
+ // A failed mmap goes directly inline. Fork failure drops the mapping.
+ ტ j,x ε [
+  cxLoad(0,8,56),cxEdge(36,0,label),cxLoad(0,8,64),cxNumber(7,8),cxMath(32,1,0,7),cxEdge(36,1,label),
+  cxNumber(0,0),cxNumber(1,4096),cxNumber(2,3),cxNumber(3,arch=="darwin-arm64"?4097:33),
+  cxNumber(4,-1),cxNumber(5,0),cjSystem(arch,197,9,222),cxNumber(7,0),cxMath(29,1,0,7),
+  cxEdge(36,1,label),cxStore(0,9,saved),
+  cxNumber(0,17),cxNumber(1,0),cxNumber(2,0),cxNumber(3,0),cxNumber(4,0),cxNumber(5,0),
+  cjSystem(arch,2,57,220),cxEdge(35,0,label+1),cxNumber(7,0),cxMath(29,1,0,7),cxEdge(36,1,label+2)
+ ]{△¬cxSame(ops,k+j,x){→□}}
+ // The parent stores the PID at offset zero. Only the child writes the
+ // result at offset eight. It must not fall through into parent code.
+ ტ j,x ε [
+  cxLoad(1,9,saved),cxStore(0,1,0),cxLoad(2,8,64),cxNumber(7,1),cxMath(16,2,2,7),cxStore(2,8,64),
+  cxMath(5,0,1,0),cxNumber(2,1),cxStore(2,9,flag),cxEdge(34,0,label+3),cxLabel(label+1),
+  cxNumber(1,8),cxStore(1,8,64),cxMath(5,0,9,0),cxNumber(7,area),cxMath(16,0,0,7),cxCall(◎),
+  cxLoad(1,9,saved),cxStore(0,1,8),cxNumber(0,0),cjSystem(arch,1,60,93),cxEdge(34,0,3),
+  cxLabel(label+2),cxLoad(0,9,saved)
+ ]{△¬cxSame(ops,k+28+j,x){→□}}
+ cjFree(ops,k+52,arch)&&cxSame(ops,k+57,cxLabel(label))&&
+ cjInline(ops,k+58,◎,area,saved)&&cxSame(ops,k+68,cxNumber(2,0))&&
+ cxSame(ops,k+69,cxStore(2,9,flag))&&cxSame(ops,k+70,cxLabel(label+3))
+}
+
+cjWait(ops []Instruction,k,arch ß,label,flag,area)β
+ §¬●||0<=k&&k<=λops-14&&certTarget(arch)
+{
+ △ k<0||k>λops-14||¬certTarget(arch){→□}
+ ტ j,x ε [cxLoad(1,9,flag),cxEdge(35,1,label),cxStore(0,9,area),cxCall(10),
+  cxLoad(1,9,area),cxStore(0,9,area),cxMath(5,0,1,0)]{
+  △¬cxSame(ops,k+j,x){→□}
+ }
+ cjFree(ops,k+7,arch)&&cxSame(ops,k+12,cxLoad(0,9,area))&&cxSame(ops,k+13,cxLabel(label))
+}

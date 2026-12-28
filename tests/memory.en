@@ -1,0 +1,82 @@
+Ђ "memory-values.en"
+
+// Run as DRIVER PROBE TINY PRIVATE_EXISTING_DIR. The probe and tiny
+// executables are built from memory-probe.en and memory-tiny.en.
+// The driver creates or replaces PRIVATE_EXISTING_DIR/memory-io.bin.
+☆ memoryArgs(x ß,y ß)[]ß{Ψ(Ψ(║(ß),x),y)}
+☆ memoryExact(o Θ,expected ß)β{o.ok&&o.error==""&&o.data==expected}
+☆ memoryReject(o Θ)β{¬o.ok&&o.data==""&&o.error!=""}
+
+memoryFailure(stage ß)
+ § ●==1
+{
+ ★("failed memory check")
+ ★(stage)
+ 1
+}
+
+// Keep the first read and capture alive while obtaining several more
+// results. Every byte, including embedded NULs, must survive the calls.
+memoryIO(probe ß,path ß,n)
+ † 0<=n&&n<=memoryLimit()
+ § ●==0||●==1
+{
+ input←memoryPayload(n)
+ △ ¬memoryBytes(input,n){→ memoryFailure("generated input")}
+ △ ¬ს(path,input,384).ok{→ memoryFailure("save")}
+ a←რ(path)
+ △ ¬memoryExact(a,input){→ memoryFailure("initial read")}
+ expected←input+"\n"
+ request←memoryArgs("--file",path)
+ first←ც(probe,request)
+ △ ¬memoryExact(first,expected){→ memoryFailure("initial captured file")}
+ again←რ(path)
+ △ ¬memoryExact(again,input){→ memoryFailure("repeated read")}
+ generated←ც(probe,memoryArgs("--emit",ς(n)))
+ △ ¬memoryExact(generated,expected){→ memoryFailure("captured generation")}
+ last←ც(probe,request)
+ △ ¬memoryExact(last,expected){→ memoryFailure("repeated captured file")}
+ △ ¬memoryBytes(a.data,n)||¬memoryBytes(again.data,n){→ memoryFailure("retained reads")}
+ △ ¬memoryExact(first,expected)||¬memoryExact(generated,expected){→ memoryFailure("retained captures")}
+ 0
+}
+
+►() § ●==0||●==1{
+ probe←გ(1)
+ tiny←გ(2)
+ dir←გ(3)
+ △ ღ()!=3||λ(probe)==0||λ(tiny)==0||λ(dir)==0||λ(dir)>2048{
+  → memoryFailure("usage DRIVER PROBE TINY PRIVATE_EXISTING_DIR")
+ }
+ △ ¬memoryExact(ც(tiny,║(ß)),"7\n"){→ memoryFailure("tiny print")}
+ △ ¬memoryReject(ც(probe,memoryArgs("--emit","-1"))){→ memoryFailure("rejected child")}
+ △ ¬memoryReject(ც(probe,memoryArgs("--emit","0\x00"))){→ memoryFailure("rejected argument")}
+ show←ც(probe,Ψ(║(ß),"--show"))
+ △ ¬memoryExact(show,"71\n1025\n1025\n4.25\ntrue\nintact\n"){
+  → memoryFailure("retained vector, record, text and float")
+ }
+ △ ¬memoryExact(ც(probe,Ψ(║(ß),"--scratch")),"384\n"){→ memoryFailure("scratch reuse")}
+ △ ¬memoryExact(ც(probe,Ψ(║(ß),"--regions")),"384\n"){→ memoryFailure("loop-local scratch and escaping values")}
+ path←dir+"/memory-io.bin"
+ △ path==probe||path==tiny{→ memoryFailure("path conflict")}
+ ტ size ε [0,1,7,8,9,1023,1024,1025,4095,4096,4097,16383,16384,16385,
+              65535,65536,65537,1048575,1048576,1048593,3]{
+  △ size<0||size>memoryLimit(){→ memoryFailure("size")}
+  △ memoryIO(probe,path,size)!=0{★(size);→ 1}
+ }
+ △ ¬memoryExact(show,"71\n1025\n1025\n4.25\ntrue\nintact\n"){→ memoryFailure("retained initial output")}
+ ★("ok memory, sharing, 384 MiB cumulative scratch, binary reads and captures")
+ 0
+}
+
+Ж memoryOutputExamples{
+ ✔ memoryExact(Θ(■,"a\x00\n",""),"a\x00\n")
+ ✔ ¬memoryExact(Θ(■,"a\n",""),"a\x00\n")
+ ✔ ¬memoryExact(Θ(■,"a\n","failed"),"a\n")
+ ✔ ¬memoryExact(Θ(□,"","failed"),"")
+ ✔ memoryReject(Θ(□,"","failed"))
+ ✔ ¬memoryReject(Θ(■,"",""))&&¬memoryReject(Θ(□,"x","failed"))
+ ✔ ¬memoryReject(Θ(□,"",""))
+ args←memoryArgs("a","b")
+ ✔ λ(args)==2&&args[0]=="a"&&args[1]=="b"
+}

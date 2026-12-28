@@ -1,0 +1,34 @@
+Ђ"std/mesh"
+☆ demoOK(m Mesh)β{m.epoch==3&&λm.actors==4&&λm.inbox==0&&m.stats.posted==6&&m.stats.sent==2&&m.stats.committed==8&&m.stats.dropped==0&&m.actors[1].state==100&&m.actors[1].version==4&&m.actors[2].state==13&&m.actors[2].version==3&&m.actors[3].parent==1&&m.actors[3].state==9&&m.actors[3].version==1;}
+demoReport(m Mesh)
+† λm.actors>=3
+§ ●==(demoOK(m)?0:2)
+{r←m.stats
+★("epochs="+ςm.epoch+" posted="+ςr.posted+" sent="+ςr.sent+" committed="+ςr.committed+" dropped="+ςr.dropped+" pending="+ςλm.inbox)
+★("worker="+ςm.actors[1].policy.live+" remote="+ςr.remote+" failures="+ςr.failures+" restarts="+ςr.restarts+" credit="+ςm.actors[0].policy.credit)
+★("balance="+ςm.actors[1].state+" version="+ςm.actors[1].version+" recipient="+ςm.actors[2].state+" child="+(λm.actors>3?ςm.actors[3].state:"absent"))
+demoOK(m)?0:2;}
+►()§0<=●&&●<=2{primary←№გ1 38191
+backup←№გ2 38192
+pause←№გ3 0
+credit←№გ4 1
+△ primary<0||primary>65535||backup<0||backup>65535||pause<0||pause>60000||credit<0||credit>1000000{→1}
+sites←Ψ║(MeshSite)MeshSite(1,"127.0.0.1",primary)
+net←MeshNet(Ψsites MeshSite(2,"127.0.0.1",backup),500)
+route←MeshPolicy(primary==0?0:1,backup==0?0:2,2,0)
+m←meshOpen(7)
+supervisor←meshSpawn(m,meshRoot(m),0,meshLocal(credit))
+source←meshSpawn(supervisor.world,supervisor.pid,100,route)
+recipient←meshSpawn(source.world,supervisor.pid,0,meshLocal(0))
+△¬supervisor.ok||¬source.ok||¬recipient.ok{→1}
+ready←meshSend(recipient.world,source.pid,meshAdd(7))
+ready←meshSend(ready,recipient.pid,meshSet(2))
+first←meshTick(ready,net)
+★("checkpoint pid="+ςsource.pid.node+":"+ςsource.pid.slot+" worker="+ςfirst.actors[1].policy.live+" balance="+ςfirst.actors[1].state+" version="+ςfirst.actors[1].version)
+△ pause>0&&…pause!=0{→1}
+next←meshSend(first,source.pid,meshTransfer(recipient.pid,10))
+next←meshSend(next,source.pid,meshFork(9))
+next←meshSend(next,source.pid,meshAdd(3))
+next←meshSend(next,recipient.pid,meshAdd(1))
+demoReport(meshRun(next,net,2))
+}

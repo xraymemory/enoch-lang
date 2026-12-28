@@ -1,0 +1,359 @@
+Ђ "certcallscope.en"
+
+// A diagnostic cannot make a function eligible. The source-only scope
+// calculation has already finished before this reporting pass runs.
+☆ certBrief(name ß)ß{λname<=96?name:"(long name)"}
+
+certOutsideFrom(t Syntax,c Checked,scope []ი,id,depth,owner)ß
+ † 0<=depth&&depth<=1024
+ §λ●<=196
+ ▼ depth
+{
+ △ id<0||id>=λt.nodes||depth==0{→ "expression depth or malformed node"}
+ n←t.nodes[id]
+ k←n.kind
+ op←n.text
+ typ←checkData(c.types,id)
+ △ k=="each"{
+  source←checkArg(n,0)
+  △ cgoActivation(t,c.bindings,n)>=0{
+   △λn.args!=3{→ "malformed generator iteration"}
+  }▽△¬certWordType(checkElement(checkData(c.types,source))){→ "unsupported collection element"}
+  why←certOutsideFrom(t,c,scope,source,depth-1,owner)
+  △ why!=""{→ why}
+  → certOutsideFrom(t,c,scope,checkArg(n,2),depth-1,owner)
+ }
+ △ k=="assign"&&checkChild(t,n,0).kind!="id"&&¬cfWritable(t,c.types,checkArg(n,0)){
+  → "field or element update"
+ }
+ △ cdaSite(t,n){→ certOutsideFrom(t,c,scope,checkArg(n,1),depth-1,owner)}
+ △ ciOperation(t,n)>0{
+  ტ child ε ciInputs(t,n){
+   why←certOutsideFrom(t,c,scope,child,depth-1,owner)
+   △ why!=""{→ why}
+  }
+  → ""
+ }
+ △ cvAction(t,c.types,id)>0||cfreshKind(t,c.types,id)>0{
+  ტ child ε n.args{
+   why←certOutsideFrom(t,c,scope,child,depth-1,owner)
+   △ why!=""{→ why}
+  }
+  → ""
+ }
+ △ k=="slice"{→ "slice construction"}
+ △ k=="array"&&¬checkArray(typ){→ "invalid array layout"}
+ △ cadSite(n){
+  △¬certIncluded(scope,cadReceiver(t,n)){→ "excluded actor receiver"}
+  ტ j,arg ε n.args{
+   △ j<5{
+    why←certOutsideFrom(t,c,scope,გ,depth-1,owner)
+    △ why!=""{→ why}
+   }
+  }
+  → ""
+ }
+ △ cfillNode(n){→ certOutsideFrom(t,c,scope,checkArg(n,0),depth-1,owner)}
+ △ cfillHost(n,typ){
+  ◎←cfillTarget(t,n)
+  △◎<0||certIndex(c.bindings,id)!=◎||¬certIncluded(scope,◎){→ "excluded numeric kernel"}
+  ტ arg ε n.args{
+   why←certOutsideFrom(t,c,scope,გ,depth-1,owner)
+   △ why!=""{→ why}
+  }
+  → ""
+ }
+ △ csEmpty(t,n){→ ""}
+ △ csReduction(n){→ certOutsideFrom(t,c,scope,checkArg(n,0),depth-1,owner)}
+ △ cdKind(t,n)>0{→ certOutsideFrom(t,c,scope,cdInput(t,n),depth-1,owner)}
+ △ cqNamed(n){
+  ◎←cqCheckedCall(t,c.bindings,n)
+  △¬certIncluded(scope,◎){→ "excluded sequence callback "+certBrief(checkChild(t,n,0).text)}
+  ტ j,value ε n.args{
+   △ j>0{
+    why←certOutsideFrom(t,c,scope,value,depth-1,owner)
+    △ why!=""{→ why}
+   }
+  }
+  → ""
+ }
+ △ cgEmpty(n){→ ""}
+ △ cgPush(n){
+  items←cgItems(t,id)
+  △λitems==0{→ "push requires a fresh chain of at most 32 items"}
+  ტ value ε items{
+   why←certOutsideFrom(t,c,scope,value,depth-1,owner)
+   △ why!=""{→ why}
+  }
+  → ""
+ }
+ △ k=="unary"&&op!="-"&&op!="~"&&op!="!"&&¬cjAsync(n)&&¬cjJoin(n){→ "unsupported unary operation"}
+ △ cfpFormat(t,n,c.types){→ certOutsideFrom(t,c,scope,checkArg(n,0),depth-1,owner)}
+ △ k=="s"&&checkData(c.patterns,id)!=""{→ "compiled pattern payload"}
+ △ k=="binary"{
+  left←checkData(c.types,checkArg(n,0))
+  △ left=="s"&&op=="+"{→ "string concatenation"}
+  △¬certScalarType(left)&&left!="s"{→ "non-scalar binary operand"}
+ }
+ △ k=="call"&&op=="serve"&&¬certIncluded(scope,cwCallee(t,n)){
+  → "excluded service handler "+certBrief(checkChild(t,n,3).text)
+ }
+ △ k=="call"&&cwOperation(t,n,typ)==0&&¬certPrimitive(n)&&¬cgRecord(t,c.types,id){
+  ◎←checkGlobal(t,op)
+  △ checkNode(t,◎).kind=="record"||checkPrimitiveRecord(op){→ "record construction "+certBrief(op)}
+  △◎<0{→ "primitive outside fragment "+certBrief(op)}
+  △ certIndex(c.bindings,id)!=◎{→ "non-direct call "+certBrief(op)}
+  △◎!=owner&&¬certIncluded(scope,◎){→ "depends on excluded routine "+certBrief(op)}
+ }
+ ტ j,child ε n.args{
+  △ k!="for"&&k!="each"||j!=1{
+   why←certOutsideFrom(t,c,scope,child,depth-1,owner)
+   △ why!=""{→ why}
+  }
+ }
+ ""
+}
+
+certOutside(t Syntax,c Checked,scope []ი,id,depth)ß
+ † 0<=depth&&depth<=1024
+ §λ●<=196
+{certOutsideFrom(t,c,scope,id,depth,-1)}
+
+certReason(t Syntax,c Checked,scope []ი,id)ß
+ §λ●<=196&&(certIncluded(scope,id)==(●==""))
+{
+ △ certIncluded(scope,id){→ ""}
+ f←checkNode(t,id)
+ △¬certOrdinary(f)&&f.kind!="gen"{→ "not an ordinary routine"}
+ △¬certOutputWord(checkReturn(t,f)){→ "unsupported result type "+certBrief(checkReturn(t,f))}
+ p←checkParams(t,f)
+ ტ j,param ε p.args{
+  typ←checkParameterType(t,p,j)
+  △¬certWordType(typ){→ "unsupported parameter type "+certBrief(typ)}
+ }
+ reason←certOutsideFrom(t,c,scope,checkArg(f,3),1024,id)
+ reason==""?"unsupported source form or dependency":reason
+}
+
+// Take the strongest dependency used by the routine and all its callees.
+// Level one uses only scalar words. Two needs typed immutable data. Three
+// also uses checked runtime summaries or their observable I/O. Four
+// requires a fresh-storage contract for verified constructor writes.
+certUse(t Syntax,c Checked,levels []ი,id,returnsText β,depth)
+ † 0<=depth&&depth<=1024
+ § 1<=●&&●<=4
+ ▼ depth
+{
+ △ depth==0||id<0||id>=λt.nodes{→ 3}
+ n←t.nodes[id]
+ k←n.kind
+ typ←checkData(c.types,id)
+ level←typ!=""&&¬certScalarType(typ)||k=="index"||k=="get"||k=="s"||k=="each"?2:1
+ △ k=="assign"&&checkChild(t,n,0).kind!="id"{→ 4}
+ △ cgoActivation(t,c.bindings,n)>=0{→ 4}
+ △ cadSite(n)||cjAsync(n)||cjJoin(n)||cfillNode(n)||cxScopeNode(n)||cwOperation(t,n,typ)>0||cfpFormat(t,n,c.types){→ 4}
+ inputOp←ciOperation(t,n)
+ △ inputOp>0{
+  △ inputOp==31||inputOp==53||inputOp==62{
+   ტ child ε n.args{
+    △ certUse(t,c,levels,child,returnsText,depth-1)==4{→ 4}
+   }
+   → 3
+  }
+  → 4
+ }
+ textOp←cfreshKind(t,c.types,id)
+ △ textOp==1{→ certUse(t,c,levels,checkArg(n,0),returnsText,depth-1)}
+ △ textOp==11{level←3}
+ ▽△ textOp>0{→ 4}
+ △ csEmpty(t,n){→ 1}
+ △ cdKind(t,n)>0{→ 4}
+ △ cqKernel(t,n){
+  p←cqPlan(t,n)
+  △¬cqFolds(p.mode){→ 4}
+  △ certUse(t,c,levels,p.source,returnsText,depth-1)==4{→ 4}
+  △ p.mode==3{
+   △ certUse(t,c,levels,p.second,returnsText,depth-1)==4{→ 4}
+   △ certIndex(levels,cqCheckedCall(t,c.bindings,n))==4{→ 4}
+  }
+  ტ stage ε p.stages{
+   △ certIndex(levels,cqCheckedCall(t,c.bindings,checkNode(t,stage)))==4{→ 4}
+  }
+  → 3
+ }
+ △ csReduction(n){
+  input←certUse(t,c,levels,csFoldPlan(t,n).source,returnsText,depth-1)
+  → input==4?4:3
+ }
+ △ cgEmpty(n){→ 2}
+ △ cgRecord(t,c.types,id)||cgPush(n)||cgArray(n)||cvAction(t,c.types,id)>0{→ 4}
+ △ k=="binary"&&checkData(c.types,checkArg(n,0))=="s"{level←3}
+ △ k=="call"{
+  △ ctByteName(n.text)||n.text=="matches"{level←3}
+  △ n.text=="len"{level←2}
+  △¬certPrimitive(n){
+   △ returnsText{level←3}
+   other←certIndex(levels,certIndex(c.bindings,id))
+   △ other>=4{→ 4}
+   △ other>level{level←other}
+  }
+ }
+ ტ j,child ε n.args ¶ 1<=level&&level<=4{
+  △ k!="for"||j!=1{
+   more←certUse(t,c,levels,child,returnsText,depth-1)
+   △ more>level{level←more}
+  }
+ }
+ level
+}
+
+certRoutineLevel(t Syntax,c Checked,levels []ი,id)
+ § 1<=●&&●<=4
+{
+ f←checkNode(t,id)
+ △ f.kind=="gen"{→ 4}
+ output←checkReturn(t,f)
+ level←certUse(t,c,levels,checkArg(f,3),output=="s",1024)
+ △ level>1{→ level}
+ △¬certScalarType(output){→ 2}
+ p←checkParams(t,f)
+ ტ j,arg ε p.args{△¬certScalarType(checkParameterType(t,p,j)){→ 2}}
+ 1
+}
+
+certLevels(t Syntax,c Checked,scope []ი)[]ი
+ §λ●==λt.nodes
+{
+ ids←║(ი)
+ ტ j,id ε checkNode(t,t.root).args ¶λids<=j{
+  △ certIncluded(scope,id){ids←Ψids id}
+ }
+ levels←წλt.nodes║(ი)║(ი)0
+ // After n rounds every simple path through the n eligible routines has
+ // been considered. A repeated vertex cannot increase a maximum.
+ left←λids
+ ტ left>0 ¶ 0<=left&&left<=λids&&λlevels==λt.nodes ▼ left{
+  next←║(ი)
+  changed←□
+  ტ j,id ε ids ¶λnext==j{
+   level←certRoutineLevel(t,c,levels,id)
+   △ level!=certIndex(levels,id){changed←■}
+   next←Ψnext level
+  }
+  △¬changed{→ levels}
+  levels←წλt.nodes ids next 0
+  left←left-1
+ }
+ levels
+}
+
+CertProfile{scalar,immutable,runtime,packed}
+certProfile(t Syntax,c Checked,scope []ი)CertProfile
+ §●.scalar>=0&&●.immutable>=0&&●.runtime>=0&&●.packed>=0
+ §●.scalar+●.immutable+●.runtime+●.packed<=λt.nodes
+{
+ a←0
+ β←0
+ r←0
+ p←0
+ ტ ი,tier ε certLevels(t,c,scope)
+  ¶ 0<=a&&a<=ი&&0<=β&&β<=ი&&0<=r&&r<=ი&&0<=p&&p<=ი&&a+β+r+p<=ი{
+  △ tier==1{a←a+1}
+  △ tier==2{β←β+1}
+  △ tier==3{r←r+1}
+  △ tier==4{p←p+1}
+ }
+ CertProfile(a,β,r,p)
+}
+
+Ж certReporting{
+ t←bootParse("☆ a(n){n+1}☆ lengthOf(xß){λx}☆ c(xß)β{x==\"z\"}"+
+  "☆ d(vß)β{c(v)}☆ indirect(x){bad(x)}☆ bad(x){a(x)}")
+ c←bootCheck(t)
+ ✔ t.ok&&c.ok
+ ✔ certIncluded(certCallScope(t,c),checkGlobal(t,"bad"))
+ // Damage only the resolved callee annotation. Eligibility must also
+ // disappear for callers, even through constructed values and callbacks.
+ ტ j,node ε t.nodes{
+  △ node.kind=="call"&&node.text=="a"{c.bindings←Δc.bindings j-1}
+ }
+ scope←certCallScope(t,c)
+ sizes←certProfile(t,c,scope)
+ ✔ sizes.scalar==1&&sizes.immutable==1&&sizes.runtime==2
+ ✔ certReason(t,c,scope,checkGlobal(t,"d"))==""
+ ✔ certReason(t,c,scope,checkGlobal(t,"bad"))=="non-direct call a"
+ ✔ certReason(t,c,scope,checkGlobal(t,"indirect"))=="depends on excluded routine bad"
+}
+
+ciEnvironment(t Syntax,id,depth)β
+ † 0<=depth&&depth<=1024
+ §¬●||0<=id&&id<λt.nodes
+ ▼ depth
+{
+ △ depth==0||id<0||id>=λt.nodes{→□}
+ n←t.nodes[id]
+ △ n.kind=="call"&&ciExternal(ciKind(n.text)){→■}
+ ტ j,child ε n.args{
+  △ (n.kind!="for"&&n.kind!="each"||j!=1)&&ciEnvironment(t,child,depth-1){→■}
+ }
+ □
+}
+
+ciEnvironmentUsed(t Syntax,scope []ი)β
+ §¬●||λt.nodes>0
+{
+ ტ id ε checkNode(t,t.root).args{
+  △ certIncluded(scope,id)&&ciEnvironment(t,checkArg(checkNode(t,id),3),1024){→■}
+ }
+ □
+}
+
+cfpExpressionUsed(t Syntax,types []ß,id,depth)β
+ † 0<=depth&&depth<=1024
+ §¬●||0<=id&&id<λt.nodes
+ ▼ depth
+{
+ △ depth==0||id<0||id>=λt.nodes{→□}
+ n←t.nodes[id]
+ △ checkData(types,id)=="f64"{→■}
+ ტ j,child ε n.args{
+  △ (n.kind!="for"&&n.kind!="each"||j!=1)&&cfpExpressionUsed(t,types,child,depth-1){→■}
+ }
+ □
+}
+
+cfpReported(t Syntax,c Checked,scope []ი)β
+ §¬●||λt.nodes>0
+{
+ ტ id ε checkNode(t,t.root).args{
+  △ certIncluded(scope,id)&&0<=id&&id<λt.nodes{
+   f←t.nodes[id]
+   △ checkReturn(t,f)=="f64"||cfpExpressionUsed(t,c.types,checkArg(f,3),1024){→■}
+   params←checkParams(t,f)
+   ტ j,param ε params.args{△ checkParameterType(t,params,j)=="f64"{→■}}
+  }
+ }
+ □
+}
+
+cwContains(t Syntax,c Checked,id,depth)β
+ † 0<=depth&&depth<=1024
+ §¬●||0<=id&&id<λt.nodes
+ ▼ depth
+{
+ △ depth==0||id<0||id>=λt.nodes{→□}
+ n←t.nodes[id]
+ △ cwOperation(t,n,checkData(c.types,id))>0{→■}
+ ტ j,child ε n.args{
+  △ (n.kind!="for"&&n.kind!="each"||j!=1)&&cwContains(t,c,child,depth-1){→■}
+ }
+ □
+}
+cwReported(t Syntax,c Checked,scope []ი)β
+ §¬●||λt.nodes>0
+{
+ ტ id ε checkNode(t,t.root).args{
+  △ certIncluded(scope,id)&&cwContains(t,c,checkArg(checkNode(t,id),3),1024){→■}
+ }
+ □
+}

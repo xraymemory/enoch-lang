@@ -1,0 +1,59 @@
+Ђ "coverage_map.en"
+
+// A measurement tool. The regular compiler verifies the program before
+// measurements. An added file contains only test declarations, never code
+// that can replace a production declaration, import or contract.
+CovOptions{error ß,audit β,closed []ß,extended []ß,world []ß,native []ß,gaps []ß}
+☆ covBadOptions(why ß)CovOptions{CovOptions(why,□,║(ß),║(ß),║(ß),║(ß),║(ß))}
+☆ covPathCount(o CovOptions){λ(o.closed)+λ(o.extended)+λ(o.world)+λ(o.native)}
+covHasPath(o CovOptions,p ß)β
+ § ¬●||covPathCount(o)>0
+{
+ moduleSeen(o.closed,p)||moduleSeen(o.extended,p)||moduleSeen(o.world,p)||moduleSeen(o.native,p)
+}
+☆ covGapSlot(option ß){
+ option=="--gaps"?0:option=="--extended-gaps"?1:option=="--world-gaps"?2:option=="--native-gaps"?3:option=="--combined-gaps"?4:-1
+}
+
+covArgs(args []ß)CovOptions
+ § λ(●.error)>0||λ(●.closed)>0&&covPathCount(●)<=1024&&λ(●.gaps)==5
+{
+ out←covBadOptions("")
+ out.gaps←ძ(5,║(ი),║(ß),"")
+ ი←0
+ ტ ი<λ(args) ¶ 0<=ი&&ი<=λ(args)&&covPathCount(out)<=ი&&λ(out.gaps)==5 ▼ λ(args)-ი{
+  word←args[ი]
+  ი←ი+1
+  slot←covGapSlot(word)
+  △ word=="--audit"&&¬out.audit{out.audit←■}
+  ▽ △ word=="--native"||word=="--world"||word=="--extended"||slot>=0{
+   △ ი==λ(args)||ა(args[ი],"-"){→ covBadOptions("missing report option value")}
+   path←moduleClean(args[ი])
+   △ λ(path)==0{→ covBadOptions("invalid report path")}
+   ი←ი+1
+   △ word=="--native"{out.native←Ψ(out.native,path)}
+   ▽ △ word=="--world"{out.world←Ψ(out.world,path)}
+   ▽ △ word=="--extended"{out.extended←Ψ(out.extended,path)}
+   ▽ △ 0<=slot&&slot<5&&λ(out.gaps[slot])==0{out.gaps←Δ(out.gaps,slot,path)}
+   ▽{→ covBadOptions("duplicate report option")}
+  }▽{
+   path←moduleClean(word)
+   △ ა(word,"-")||λ(path)==0{→ covBadOptions("invalid map or unknown report option")}
+   out.closed←Ψ(out.closed,path)
+  }
+ }
+ △ λ(out.closed)==0{→ covBadOptions("report requires a closed map")}
+ △ covPathCount(out)>1024{→ covBadOptions("more than 1024 coverage maps")}
+ out
+}
+
+covOutput(path ß,sources []ß)β
+ § ¬●||0<λ(path)&&λ(path)<=4000
+{
+ △ λ(path)==0||λ(path)>4000{→ □}
+ name←ц(path)
+ ¬ჰ(name,".en")&&¬ჰ(name,".ens")&&¬ჰ(name,".id")&&¬moduleSeen(sources,path)&&¬moduleSeen(sources,path+".id")
+}
+covFail(why ß)
+ § ●==1
+{★(λ(why)==0?"coverage failed":why);1}

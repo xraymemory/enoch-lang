@@ -1,0 +1,21 @@
+მ "readers.en"
+Д dataSQLRecord¬(ҧ`records.sql`)
+Д declareCatalog¬(ҧ`records.sql`)
+
+►() §●==0 ♪ "Catalog 🐈"{
+ a←catalogJSON¬(ҧ`records.sql`,ҧ`config.json`)
+ β←catalogTOML¬(ҧ`records.sql`,ҧ`config.toml`)
+ rows←itemCSV¬(ҧ`records.sql`,ҧ`rows.csv`)
+ fixed←itemTSV¬(ҧ`records.sql`,ҧ`rows.tsv`)
+ ✔ a.title==β.title&&a.ports[1]==8080
+ ✔λa.items==2&&a.items[0].id==7
+ ✔λβ.items==2&&β.items[1].name=="Ada \"A\""
+ ✔λrows==2&&rows[0].name==fixed[0].name
+ ✔¬rows[1].enabled&&rows[1].ratio==2.0
+ ★a.title
+}
+
+Ж embedded{
+ config←catalogJSON¬(ҧ`records.sql`,ҧ`config.json`)
+ ✔ config.items[1].name=="Ada \"A\""
+}

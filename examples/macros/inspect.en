@@ -1,0 +1,21 @@
+Ђ"std/syntax"
+☆ displayTemplate()Syntax{«display(score+1)}
+○ renameScore(tree Syntax)Syntax
+§ ●.ok==tree.ok&&●.root==tree.root&&λ●.nodes==λtree.nodes
+§∀(k,0,λtree.nodes,●.nodes[k].text==syntaxRenameNode(tree.nodes[k],"score","points").text)
+{syntaxRename(tree,"score","points")}
+►()§ ●==0 ♪"display"♪"points"{tree←displayTemplate()
+✔ tree.ok&&tree.root==3&&syntaxKind(tree)=="call"
+edited←renameScore(tree)
+★syntaxText(edited)
+★edited.nodes[0].text
+0;}
+Ж ordinarySyntax{code←«★"not executed"
+✔ syntaxKind(code)=="call"&&syntaxText(code)=="print"
+✔ syntaxOperand(code,0).text=="not executed"
+x←«score
+before←«display(»x+1)
+after←renameScore(before)
+✔ syntaxOperand(syntaxChild(before,0),0).text=="score"
+✔ syntaxOperand(syntaxChild(after,0),0).text=="points"
+✔ syntaxOperand(syntaxChild(before,0),0).at==syntaxRoot(x).at;}

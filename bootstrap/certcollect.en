@@ -1,0 +1,180 @@
+Ђ "certcollectlaw.en"
+Ђ "certseq.en"
+
+// Accept precisely one complete direct materialization. The result is a
+// fresh vector, with length and owner initialized by the checked newV ABI.
+cdAllocator(ops []Instruction,k)β
+ § ¬●||λ(ops)>=20
+{
+ △ k<0||k+19>=λ(ops){→ □}
+ △ ¬cgMatch(ops,k,0,0,0,0,30)||¬cgMatch(ops,k+1,1,0,0,0,0)||
+  ¬cgMatch(ops,k+2,5,1,0,0,0)||¬cgLiteral(ops,k+3,7,3)||¬cgMatch(ops,k+4,24,0,0,7,0)||
+  ¬cgLiteral(ops,k+5,7,40)||¬cgAdd(ops,k+6,0,0)||¬cgMatch(ops,k+7,37,0,0,0,7){→ □}
+ cgLiteral(ops,k+8,7,40)&&cgAdd(ops,k+9,2,0)&&cgLiteral(ops,k+10,7,24)&&cgAdd(ops,k+11,3,0)&&
+ cgWrite(ops,k+12,1,0,0)&&cgWrite(ops,k+13,2,0,8)&&cgWrite(ops,k+14,3,0,16)&&
+ cgWrite(ops,k+15,1,3,0)&&cgWrite(ops,k+16,1,3,8)&&ops[k+17].op==0&&
+ cgMatch(ops,k+18,2,0,0,0,0)&&cgMatch(ops,k+19,3,0,0,0,0)
+}
+
+☆ cdEdge(ops []Instruction,j,x Instruction,n)β{
+ ¬certRef(x.op)||¬cdMarker(x.imm,n)&&
+ (¬cdMarker(x.imm-1,n)||x.op==36&&x.a==2&&cgMatch(ops,j+1,0,0,0,0,x.imm+1))&&
+ (¬cdMarker(x.imm-2,n)||x.op==35&&x.a==2&&cgMatch(ops,j+1,0,0,0,0,x.imm-1))
+}
+cdTargets(ops []Instruction,n)β
+ † 0<=n&&n<=2147483647
+ § ●==∀(k,0,λ(ops),cdEdge(ops,k,ops[k],n))
+{∀(j,0,λ(ops),cdEdge(ops,j,ops[j],n))}
+
+cdObserve(t Syntax,st CertState,id,operand ß,machine β)CertState
+ § certExprState(●)
+ § certFailed(●)||λ(●.events)==λ(st.events)+1
+{
+ △ st.error!=""{→ st}
+ n←checkNode(t,id)
+ mode←cdKind(t,n)
+ typ←checkData(st.annotations,id)
+ arg←checkData(st.annotations,cdInput(t,n))
+ range←cdRange(t,n)
+ raw←certWord(operand)
+ △ mode==0||id<0||id>=λ(t.nodes)||¬checkVec(typ)||λ(st.events)>=8192||
+  ¬certArgument(raw.term)||¬certAccepts(raw,certLayoutOf(arg))||
+  (range?arg!="i":¬certExtent(arg)){→ certFault(st,"invalid vector producer input")}
+ z←st
+ △ range{
+  ok←machine?vcTwo("bvult",raw.term,certBV(2147483648)):
+   vcAnd(vcTwo("bvsge",raw.term,certBV(0)),vcTwo("bvsle",raw.term,certBV(2147483647)))
+  z←certPath(z,vcAnd(st.path,ok))
+  △ z.error!=""{→ z}
+ }
+ out←certWith(z,certTag(typ,certCallValue(λ(st.events))))
+ out.events←Ψ(st.events,CertEvent(cdEventID(id),z.path,Ψ(║(ß),operand)))
+ out
+}
+
+// Return the first countdown setup instruction. A non-range producer
+// protects its input descriptor in an ordinary, checked frame word.
+cdSetup(ops []Instruction,pc,slot,kind,range β,bytes β)
+ † 0<=pc&&pc<λ(ops)&&1<=kind&&kind<=4
+ § ●== -1||pc<●&&●<=pc+12
+{
+ at←pc+1
+ △ range{
+  △ ¬cgLiteral(ops,at,7,2147483648)||¬cgMatch(ops,at+1,33,1,0,7,0)||
+   ¬cgMatch(ops,at+2,35,1,0,0,3){→ -1}
+  at←at+3
+ }▽{
+  △ slot<0||slot%8!=0||¬cgWrite(ops,at,0,9,slot)||¬cgMatch(ops,at+1,8,0,0,0,0){→ -1}
+  at←at+2
+ }
+ △ ¬cgMatch(ops,at,37,0,0,0,30)||¬cgMatch(ops,at+1,8,1,0,0,8)||
+  ¬cgMatch(ops,at+2,8,2,0,0,0){→ -1}
+ at←at+3
+ △ range{
+  △ kind==2?¬cgMatch(ops,at,5,3,2,0,0):¬cgLiteral(ops,at,3,0){→ -1}
+  → at+1
+ }
+ △ ¬cgMatch(ops,at,8,3,9,0,slot)||¬cgMatch(ops,at+1,8,3,3,0,8){→ -1}
+ at←at+2
+ △ kind!=2{→ at}
+ △ bytes{→ cgMatch(ops,at,16,3,3,2,0)?at+1:-1}
+ △ ¬cgLiteral(ops,at,7,3)||¬cgMatch(ops,at+1,24,4,2,7,0)||¬cgMatch(ops,at+2,16,3,3,4,0){→ -1}
+ at+3
+}
+
+cdLoop(ops []Instruction,at,label,kind,range β,bytes β)
+ † 0<=at&&at<λ(ops)&&1<=kind&&kind<=4
+ § ●== -1||at<●&&●<=at+16
+{
+ △ ¬cgLiteral(ops,at,5,range||bytes?1:8)||¬cgLiteral(ops,at+1,6,8)||¬cgLiteral(ops,at+2,7,1)||
+  ¬cgMatch(ops,at+3,35,2,0,0,label+2)||¬cgMatch(ops,at+4,0,0,0,0,label+1){→ -1}
+ k←at+5
+ △ kind==2{
+  △ ¬cgMatch(ops,k,17,3,3,5,0){→ -1}
+  k←k+1
+ }
+ △ ¬range{
+  △ ¬cgMatch(ops,k,bytes?11:8,4,3,0,0){→ -1}
+  k←k+1
+ }
+ △ kind==3{
+  △ ¬cgMatch(ops,k,18,4,range?3:4,range?3:4,0){→ -1}
+  k←k+1
+ }
+ △ kind==4{
+  △ range{
+   △ ¬cgMatch(ops,k,18,4,3,3,0)||¬cgMatch(ops,k+1,18,4,4,3,0){→ -1}
+   k←k+2
+  }▽{
+   △ ¬cgMatch(ops,k,18,7,4,4,0)||¬cgMatch(ops,k+1,18,4,4,7,0)||¬cgLiteral(ops,k+2,7,1){→ -1}
+   k←k+3
+  }
+ }
+ △ ¬cgWrite(ops,k,range&&kind<=2?3:4,1,0){→ -1}
+ k←k+1
+ △ kind!=2{
+  △ ¬cgMatch(ops,k,16,3,3,5,0){→ -1}
+  k←k+1
+ }
+ △ ¬cgMatch(ops,k,16,1,1,6,0)||¬cgMatch(ops,k+1,17,2,2,7,0)||
+  ¬cgMatch(ops,k+2,36,2,0,0,label+1)||¬cgMatch(ops,k+3,0,0,0,0,label+2){→ -1}
+ k+4
+}
+
+cdRun(t Syntax,z CertState,ops []Instruction,pc,stop)CertPackStep
+ § cgStep(●,pc,stop)
+{
+ △ pc<0||pc>=stop||pc+1>=stop||stop>λ(ops)||λ(z.words)<32{→ cgFail(z,"truncated vector producer")}
+ label←ops[pc].imm
+ id←(label-1000028)/32
+ n←checkNode(t,id)
+ kind←cdKind(t,n)
+ △ ¬cdMarker(label,λ(t.nodes))||kind<1||kind>4{→ cgFail(z,"unknown vector producer")}
+ range←cdRange(t,n)
+ bytes←checkData(z.annotations,cdInput(t,n))=="s"
+ slot←range?0:ops[pc+1].imm
+ at←cdSetup(ops,pc,slot,kind,range,bytes)
+ △ at<0||at>=stop{→ cgFail(z,"invalid collection setup")}
+ next←cdLoop(ops,at,label,kind,range,bytes)
+ △ next<0||next>stop{→ cgFail(z,"invalid collection traversal")}
+ out←cdObserve(t,z,id,z.words[0],■)
+ △ out.error!=""{→ CertPackStep(out,0)}
+ words←z.words
+ △ ¬range{
+  △ slot<0||slot%8!=0||32+slot/8>=λ(words){→ cgFail(z,"collection spill leaves frame")}
+  words←Δ(words,32+slot/8,z.words[0])
+ }
+ j←1
+ ტ j<32 ¶ 1<=j&&j<=32&&λ(words)==λ(z.words) ▼ 32-j{
+  words←Δ(words,j,"")
+  j←j+1
+ }
+ out.words←Δ(words,0,out.value)
+ CertPackStep(out,next)
+}
+
+☆ cdReplay()ß{
+ "; Fresh vector layout and both cursor directions.\n"+
+ "(declare-const collect_n W)\n"+
+ "(declare-const collect_i W)\n"+
+ "(declare-const collect_base W)\n"+
+ "(define-fun collect_word ((x W)) W (bvshl x (_ bv3 64)))\n"+
+ "(define-fun collect_size () W (bvadd (_ bv40 64) (collect_word collect_n)))\n"+
+ "(define-fun collect_next () W (bvadd collect_i (_ bv1 64)))\n"+
+ "(define-fun collect_last () W (bvsub collect_n collect_next))\n"+
+ "(define-fun collect_valid () Bool (bvult collect_n (_ bv2147483648 64)))\n"+
+ "(define-fun collect_extent () Bool (and\n"+
+ " (bvule collect_size (_ bv17179869216 64))\n"+
+ " (= (bvule collect_size (_ bv4294967296 64)) (bvule collect_n (_ bv536870907 64)))))\n"+
+ "(define-fun collect_at () Bool (and\n"+
+ " (bvult collect_last collect_n)\n"+
+ " (bvule (collect_word collect_next) (collect_word collect_n))\n"+
+ " (= (bvsub (bvadd collect_base (bvsub collect_n collect_i)) (_ bv1 64))\n"+
+ "    (bvadd collect_base collect_last))\n"+
+ " (= (bvsub (bvadd collect_base (collect_word (bvsub collect_n collect_i))) (_ bv8 64))\n"+
+ "    (bvadd collect_base (collect_word collect_last)))\n"+
+ " (= (bvadd (bvadd collect_base (collect_word collect_i)) (_ bv8 64))\n"+
+ "    (bvadd collect_base (collect_word collect_next)))))\n"+
+ "(define-fun collect_bad () Bool (and collect_valid (or (not collect_extent)\n"+
+ " (and (bvult collect_i collect_n) (not collect_at)))))"
+}

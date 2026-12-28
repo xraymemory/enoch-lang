@@ -1,0 +1,227 @@
+Ђ "../bootstrap/load.en"
+Ђ "../bootstrap/reduce.en"
+Ђ "../bootstrap/imagehash.en"
+
+// A domain is always made from the original closure, never the appended
+// tests. Use the very same structural walk and slot numbering as bootCoverage.
+CovDomain{error ß,treeID ß,sites []CoverageSite,legal []ი}
+CovKeys{error ß,keys []ი}
+☆ covBadDomain(why ß)CovDomain{CovDomain(why,"",║(CoverageSite),║(ი))}
+☆ covBadKeys(why ß)CovKeys{CovKeys(why,║(ი))}
+
+// Hash the actual loaded nodes, including local offsets and ordered child
+// IDs. Do not reread the source files, or assume that equal sizes mean equal
+// trees. Lengths delimit all byte strings (which can themselves contain NUL).
+covTreeID(t Syntax)ß
+ § λ(●)==0||λ(●)==32
+{
+ parts←Ψ(║(ß),ლ(t.root,4))
+ size←4
+ ტ n ε t.nodes ¶ 4<=size&&size<=33554432{
+  size←size+20+λ(n.kind)+λ(n.text)+4×λ(n.args)
+  △ size>33554432||λ(parts)+1+λ(n.args)>8388608{→ ""}
+  head←ლ(λ(n.kind),4)+ლ(λ(n.text),4)+ლ(n.at,8)+ლ(λ(n.args),4)
+  parts←Ψ(parts,head+n.kind+n.text)
+  ტ child ε n.args ¶ λ(parts)<=8388608{
+   △ λ(parts)>=8388608{→ ""}
+   parts←Ψ(parts,ლ(child,4))
+  }
+ }
+ data←ჯ(parts,"")
+ △ λ(data)!=size{→ ""}
+ sha256Bytes(data)
+}
+
+covDomain(t Syntax)CovDomain
+ § λ(●.error)>0||λ(●.treeID)==32&&λ(●.legal)==3×λ(t.nodes)&&λ(●.sites)<=1000000
+{
+ n←λ(t.nodes)
+ △ ¬frontHasRoot(t)||n>1000000{→ covBadDomain("invalid or oversized coverage source")}
+ plan←CoveragePlan("",n,║(CoverageSite))
+ ტ id ε checkNode(t,t.root).args{
+  decl←checkNode(t,id)
+  △ coverageRoutine(decl.kind){
+   plan←coverageVisit(t,plan,id,decl.text,512)
+   △ λ(plan.error)>0{→ covBadDomain(plan.error)}
+  }
+ }
+ △ λ(plan.sites)>1000000{→ covBadDomain("too many coverage sites")}
+ keys←║(ი)
+ ტ j,site ε plan.sites ¶ λ(keys)<=2×j{
+  key←3×site.id
+  △ site.kind=="function"{keys←Ψ(keys,key)}▽{keys←Ψ(Ψ(keys,key+1),key+2)}
+ }
+ identity←¤(covTreeID(t))
+ △ λ(identity)!=32{→ covBadDomain("coverage tree identity exceeds 32 MiB")}
+ CovDomain("",identity,plan.sites,წ(3×n,keys,keys,-1))
+}
+
+// The sidecar includes an exact sparse copy of the hit set. Renaming a raw
+// map, mixing trees of the same size, or pairing it with a stale sidecar must
+// not silently change the answer. This is not authentication of the producer.
+covKeys(legal []ი,raw ß)CovKeys
+ § λ(●.error)>0||λ(raw)==λ(legal)&&λ(●.keys)<=λ(raw)&&λ(●.keys)<=3000000
+{
+ △ λ(raw)!=λ(legal)||λ(raw)>3000000{→ covBadKeys("wrong coverage map length")}
+ keys←║(ი)
+ ტ ი,value ε raw ¶ λ(keys)<=ი{
+  △ value!=0{
+   △ value!=1||¬coverageSeen(legal,ი){→ covBadKeys("invalid coverage bit at slot "+ς(ი))}
+   keys←Ψ(keys,ი)
+  }
+ }
+ CovKeys("",keys)
+}
+
+☆ covChannel(kind ß)β{kind=="closed"||kind=="extended"||kind=="native"||kind=="world"}
+
+covIdentity(treeID ß,keys []ი,kind ß)ß
+ † λ(treeID)==32&&λ(keys)<=3000000&&covChannel(kind)
+ § λ(●)==0||λ(●)>32
+{
+ entries←║(ß)
+ ტ j,key ε keys ¶ λ(entries)==j{entries←Ψ(entries,ლ(key,4))}
+ packed←ჯ(entries,"")
+ △ λ(packed)!=4×λ(keys){→ ""}
+ "enoch-"+kind+"-v1\n"+treeID+packed
+}
+
+// No imports, helper definitions, entry point or other declarations. Parsing
+// rather than loading the shard prevents it from bringing in another tree.
+covAppend(▬ Syntax,source ß)Syntax
+ § ¬●.ok||frontHasRoot(●)&&λ(●.nodes)>λ(▬.nodes)&&λ(●.nodes)<=1000000
+{
+ △ λ(source)>1048576{→ frontInvalid("test shard exceeds 1 MiB")}
+ shard←bootParse(source)
+ △ ¬shard.ok{→ shard}
+ decls←checkNode(shard,shard.root).args
+ △ λ(decls)==0{→ frontInvalid("empty test shard")}
+ ტ id ε decls{
+  △ checkNode(shard,id).kind!="test"{→ frontInvalid("shards may contain only test declarations")}
+ }
+ △ λ(▬.nodes)+λ(shard.nodes)>=1000000{→ frontInvalid("coverage node limit exceeded")}
+ bootMerge(▬,shard)
+}
+
+// Keep the old trace visible to the reducer so its event cap still spans
+// all tests. Only the newly appended suffix and unused fuel leave the
+// isolated region. No per-test pools, frames or world values are retained.
+CovTrial{error ß,fuel,events []ი}
+covTrial(ctx ReduceContext,id,fuel,prior []ი)CovTrial
+ † 0<=fuel&&fuel<=300000000&&1<=λ(prior)&&λ(prior)<=1000001
+ § 0<=●.fuel&&●.fuel<=fuel
+ § λ(●.events)+λ(prior)<=1000001
+ § ●.error==""||λ(●.events)==0
+{
+ start←reduceInitial(fuel)
+ start.hits←prior
+ end←reduceEval(ctx,start,id,□,1024)
+ △ end.error!=""{→ CovTrial(end.error,end.fuel,║(ი))}
+ △ λ(end.hits)<λ(prior)||λ(end.hits)>1000001||
+    ¬∀(j,0,λ(prior),end.hits[j]==prior[j]){
+  → CovTrial("incomplete coverage trace",end.fuel,║(ი))
+ }
+ CovTrial("",end.fuel,end.hits[λ(prior):λ(end.hits)])
+}
+
+// bootMerge leaves the original nodes in place. With first=0 run all tests;
+// with first=len(base.nodes) run precisely the appended ones. Keep reducer
+// limits and the normal contract, fuel, error and tracing semantics.
+covTrace(t Syntax,c Checked,first,legal []ი,budget)Θ
+ † 0<budget&&budget<=300000000
+ § ●.ok?●.error==""&&λ(●.data)==λ(legal):λ(●.error)>0&&●.data==""
+{
+ n←λ(t.nodes)
+ △ ¬c.ok||¬frontHasRoot(t)||¬frontEdges(t.nodes)||λ(c.types)!=n||λ(c.bindings)!=n||λ(c.slots)!=n||λ(c.patterns)!=n{
+  → Θ(□,"","coverage requires a checked tree")
+ }
+ △ n>1000000||first<0||first>=n||λ(legal)!=3×(first==0?n:first){→ Θ(□,"","invalid coverage domain")}
+ ctx←ReduceContext(t,c,-1,-1,reduceEmpty())
+ hits←frontOne(-1)
+ remaining←300000000
+ ტ id ε checkNode(t,t.root).args
+  ¶ 0<=remaining&&remaining<=300000000&&1<=λ(hits)&&λ(hits)<=1000001{
+  decl←checkNode(t,id)
+  △ id>=first&&decl.kind=="test"{
+   fuel←remaining<budget?remaining:budget
+   end←¤(covTrial(ctx,id,fuel,hits))
+   △ λ(end.error)>0{→ reduceDiagnostic(decl.text,end.error)}
+   before←λ(hits)
+   ტ j,k ε end.events ¶ λ(hits)==before+j{hits←Ψ(hits,k)}
+   remaining←remaining-(fuel-end.fuel)
+  }
+ }
+ △ λ(hits)==0||λ(hits)>1000001||hits[0]!= -1{→ Θ(□,"","invalid coverage trace")}
+ ტ j,key ε hits{
+  △ j!=0&&¬coverageSeen(legal,key){→ Θ(□,"","test hit outside coverage sites")}
+ }
+ // The sentinel -1 is ignored by scatterS. Duplicate visits set the same bit.
+ ones←ძ(λ(hits),║(ი),║(ß),"\x01")
+ raw←ჯ(ძ(λ(legal),hits,ones,"\x00"),"")
+ △ λ(raw)!=λ(legal){→ Θ(□,"","invalid coverage encoding")}
+ Θ(■,raw,"")
+}
+// Keep only the validated sparse hits. A campaign has one full bitmap
+// and one sidecar per shard, but needs only one pair resident at a time.
+covReadMap(d CovDomain,path ß,kind ß)CovKeys
+ † λ(d.treeID)==32&&covChannel(kind)
+ § λ(●.error)>0||λ(●.keys)<=3000000
+{
+ △ λ(path)==0||λ(path)>4000{→ covBadKeys("invalid map path")}
+ input←რ(path)
+ △ ¬input.ok{→ covBadKeys(path+": "+input.error)}
+ seen←covKeys(d.legal,input.data)
+ △ λ(seen.error)>0{
+  △ λ(seen.error)>1024{→ covBadKeys("invalid coverage map")}
+  → covBadKeys(path+": "+seen.error)
+ }
+ side←რ(path+".id")
+ △ ¬side.ok{→ covBadKeys(path+".id: "+side.error)}
+ expected←covIdentity(d.treeID,seen.keys,kind)
+ △ λ(expected)==0||side.data!=expected{→ covBadKeys(path+": map, tree or coverage type mismatch")}
+ seen
+}
+
+covCollect(d CovDomain,paths []ß,kind ß)CovKeys
+ † λ(d.treeID)==32&&covChannel(kind)
+ § λ(●.error)>0||λ(●.keys)<=4000000
+{
+ keys←║(ი)
+ ტ path ε paths ¶ λ(keys)<=4000000{
+  seen←¤(covReadMap(d,path,kind))
+  △ λ(seen.error)>0{→ seen}
+  △ λ(keys)+λ(seen.keys)>4000000{→ covBadKeys("coverage hit-set limit exceeded")}
+  ტ hit ε seen.keys ¶ λ(keys)<=4000000{
+   △ λ(keys)>=4000000{→ covBadKeys("coverage hit-set limit exceeded")}
+   keys←Ψ(keys,hit)
+  }
+ }
+ CovKeys("",keys)
+}
+
+// No header. One line per missing outcome, in production traversal order:
+// declaration, source-local byte offset, construct, missing outcome.
+covGaps(sites []CoverageSite,table []ი)Θ
+ § ●.ok?λ(●.data)<=33554432&&●.error=="":●.data==""&&λ(●.error)>0
+{
+ lines←║(ß)
+ size←0
+ ტ j,site ε sites ¶ 0<=size&&size<=33554432&&λ(lines)<=j{
+  key←3×site.id
+  fn←site.kind=="function"
+  entry←fn&&¬coverageSeen(table,key)
+  yes←¬fn&&¬coverageSeen(table,key+1)
+  no←¬fn&&¬coverageSeen(table,key+2)
+  △ entry||yes||no{
+   △ λ(site.name)>4096||λ(site.kind)>64{→ Θ(□,"","coverage label too long")}
+   prefix←site.name+"\t"+ς(site.at)+"\t"+site.kind+"\t"
+   row←entry?prefix+"unentered\n":(yes?prefix+"true\n":"")+(no?prefix+"false\n":"")
+   size←size+λ(row)
+   △ size>33554432{→ Θ(□,"","coverage gaps exceed 32 MiB")}
+   lines←Ψ(lines,row)
+  }
+ }
+ data←ჯ(lines,"")
+ △ λ(data)!=size{→ Θ(□,"","coverage gap encoding failed")}
+ Θ(■,data,"")
+}

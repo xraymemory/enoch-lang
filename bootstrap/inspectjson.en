@@ -1,0 +1,140 @@
+Ђ "pretty.en"
+Ђ "verify.en"
+
+// JSON metadata is UTF-8. The bytes of a literal that would be invalid
+// Unicode are carried in a separate hex field, never silently repaired.
+viewQuote(raw ß)ß
+ § 2<=λ(●)&&λ(●)<=50331650
+{
+ △ λ(raw)>8388608||frontUTF8Error(raw)>=0{→ "null"}
+ parts←║(ß)
+ start←0
+ ტ ი,c ε raw ¶ 0<=start&&start<=ი&&λ(parts)<=ი{
+  △ c<32||c==34||c==92{
+   escape←c==34?"\\\"":c==92?"\\\\":"\\u00"+ბ(prettyDigit(c/16))+ბ(prettyDigit(c%16))
+   parts←Ψ(parts,raw[start:ი]+escape)
+   start←ი+1
+  }
+ }
+ value←ჯ(Ψ(parts,raw[start:λ(raw)]),"")
+ △ λ(value)>50331648||λ(value)<λ(raw){→ "null"}
+ "\""+value+"\""
+}
+
+viewLabel(raw ß)ß
+ § 10<=λ(●)&&λ(●)<=50331660
+{
+ value←viewQuote(raw)
+ △ value!="null"||λ(raw)==0||λ(raw)>8388608{→ ",\"text\":"+value}
+ digits←║(ß)
+ ტ ი,c ε raw ¶ λ(digits)==ი{
+  digits←Ψ(digits,ბ(prettyDigit(c/16))+ბ(prettyDigit(c%16)))
+ }
+ encoded←ჯ(digits,"")
+ △ λ(encoded)!=2×λ(raw){→ ",\"hex\":null"}
+ ",\"hex\":\""+encoded+"\""
+}
+
+viewIds(ids []ი)ß
+ § 2<=λ(●)&&λ(●)<=23068674
+{
+ △ λ(ids)>1048576{→ "null"}
+ words←║(ß)
+ ტ ი,id ε ids ¶ λ(words)==ი{words←Ψ(words,ς(id))}
+ out←ჯ(words,",")
+ △ λ(out)>23068672||λ(out)<λ(ids){→ "null"}
+ "["+out+"]"
+}
+
+viewFiles(files []ß)ß
+ § 2<=λ(●)&&λ(●)<=104857602
+{
+ items←║(ß)
+ ტ ი,path ε files ¶ λ(items)==ი{items←Ψ(items,viewQuote(path))}
+ joined←ჯ(items,",")
+ △ λ(joined)>104857600||λ(joined)<λ(files){→ "null"}
+ "["+joined+"]"
+}
+
+☆ viewFlag(x β)ß{x?"true":"false"}
+☆ viewBlank()Pretty{Pretty(║(ß),0,"")}
+
+viewFormatted(w Pretty)ß
+ § 2<=λ(●)&&λ(●)<=50331650
+{
+ △ w.error!=""||w.size<0||w.size>8388608{→ "null"}
+ text←ჯ(w.parts,"")
+ △ λ(text)!=w.size{→ "null"}
+ spelled←notationTranslate(text,"spell")
+ viewQuote(spelled.ok?spelled.data:text)
+}
+
+viewFields(t Syntax,fields Node)ß
+ § 2<=λ(●)&&λ(●)<=8388610
+{
+ items←║(ß)
+ ტ ი,id ε fields.args ¶ λ(items)==ი{
+  n←checkNode(t,id)
+  items←Ψ(items,"{\"name\":"+viewQuote(n.text)+",\"type\":"+viewQuote(checkChild(t,n,0).text)+"}")
+ }
+ body←ჯ(items,",")
+ △ λ(body)>8388608||λ(body)<λ(items){→ "null"}
+ "["+body+"]"
+}
+
+viewClauses(t Syntax,decl Node)ß
+ § 2<=λ(●)&&λ(●)<=8388610
+{
+ △ decl.kind=="record"{→ "[]"}
+ items←║(ß)
+ ტ ი,id ε checkChild(t,decl,2).args ¶ λ(items)==ი{
+  n←checkNode(t,id)
+  clause←"{\"kind\":"+viewQuote(n.kind)+",\"id\":"+ς(id)
+  △ n.kind!="pure"{
+   expr←prettyExpr(t,checkArg(n,0),viewBlank(),256)
+   clause←clause+",\"expr\":"+viewFormatted(expr)
+  }
+  items←Ψ(items,clause+"}")
+ }
+ body←ჯ(items,",")
+ △ λ(body)>8388608||λ(body)<λ(items){→ "null"}
+ "["+body+"]"
+}
+
+viewDeclaration(t Syntax,id,detail β)ß
+ § 0<λ(●)&&λ(●)<=230000000
+{
+ n←checkNode(t,id)
+ fields←viewFields(t,checkParams(t,n))
+ clauses←viewClauses(t,n)
+ code←detail?",\"source\":"+viewFormatted(prettyDecl(t,n,viewBlank())):""
+ "{\"id\":"+ς(id)+",\"kind\":"+viewQuote(n.kind)+",\"name\":"+viewQuote(n.text)+
+ ",\"at\":"+ς(n.at)+(n.kind=="record"?",\"fields\":" : ",\"params\":")+fields+
+ ",\"returns\":"+viewQuote(checkReturn(t,n))+",\"contracts\":"+clauses+code+"}"
+}
+
+viewNode(t Syntax,c Checked,id)ß
+ † vcChecked(t,c)&&0<=id&&id<λ(t.nodes)
+ § 0<λ(●)&&λ(●)<=180000000
+{
+ n←t.nodes[id]
+ "{\"id\":"+ς(id)+",\"kind\":"+viewQuote(n.kind)+viewLabel(n.text)+",\"at\":"+ς(n.at)+
+ ",\"args\":"+viewIds(n.args)+",\"type\":"+viewQuote(c.types[id])+
+ ",\"binding\":"+ς(c.bindings[id])+",\"slots\":"+ς(c.slots[id])+"}"
+}
+
+viewToken(x BootToken,file)ß
+ § 0<λ(●)&&λ(●)<=110000000
+{
+ "{\"file\":"+ς(file)+",\"at\":"+ς(x.at)+",\"end\":"+ς(x.end)+
+ ",\"kind\":"+viewQuote(x.kind)+viewLabel(x.text)+",\"arity\":"+ς(x.arity)+"}"
+}
+
+Ж inspectionEncoding{
+ ✔ viewQuote("月\n\\\"")=="\"月\\u000a\\\\\\\"\""
+ ✔ viewQuote("")=="\"\""&&viewQuote("\xff")=="null"&&viewQuote("\x00")=="\"\\u0000\""
+ ✔ viewLabel("\xf2\xfe")==",\"hex\":\"f2fe\""&&viewLabel("a")==",\"text\":\"a\""
+ ✔ viewIds(frontTwo(5,-6))=="[5,-6]"&&viewIds(║(ი))=="[]"
+ ✔ viewFiles(Ψ(Ψ(║(ß),"a"),"b"))=="[\"a\",\"b\"]"&&viewFlag(□)=="false"&&viewFlag(■)=="true"
+ ✔ viewFormatted(prettyBad("bad"))=="null"&&viewFormatted(Pretty(║(ß),7,""))=="null"
+}

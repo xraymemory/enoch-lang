@@ -1,0 +1,33 @@
+Ђ "certtaskshape.en"
+
+// These labels delimit a complete launch or join. They have no native
+// bytes and lie outside the runtime, ordinary function and copier ranges.
+☆ cjBase(id){2000000000000000+32×id}
+☆ cjIndex(label){label<2000000000000000? -1:(label-2000000000000000)/32}
+☆ cjPhase(label){label<2000000000000000? -1:(label-2000000000000000)%32}
+☆ cjMarker(label,n)β{0<=cjIndex(label)&&cjIndex(label)<n&&(cjPhase(label)==0||cjPhase(label)==2)}
+☆ cjAction(id,finish β){-70000000000-2×id-(finish?1:0)}
+☆ cjEvent(x)β{ -74294967295<=x&&x<= -70000000000}
+☆ cjAsync(n Node)β{n.kind=="unary"&&n.text=="async"&&λn.args==1}
+☆ cjJoin(n Node)β{n.kind=="unary"&&n.text=="await"&&λn.args==1}
+☆ cjWidth(typ ß)β{typ=="i"||typ=="b"||typ=="f64"}
+
+// Task handles are opaque checker values. Enoch code cannot inspect
+// the shared page or use its address as an ordinary word or record.
+cjHandle(typ ß,slot)ß
+ §●==""||λ●>1&&λ●<8192
+{
+ △ slot<0||slot>=8192||λtyp==0||λtyp>4096{→ ""}
+ "?job"+ςslot+"!"+typ
+}
+
+Ж cjNames{
+ ტ id ε [0,11,2147483646]{
+  ✔ cjMarker(cjBase(id),2147483647)&&cjMarker(cjBase(id)+2,2147483647)
+  ✔¬cjMarker(cjBase(id)+1,2147483647)&&¬cjMarker(cjBase(id)+3,2147483647)
+  ✔ cjEvent(cjAction(id,■))&&cjEvent(cjAction(id,□))
+ }
+ ✔¬cjEvent(-60000000040)&&¬cjEvent(-80000000000)&&cjBase(0)>1000000000000000+32768×2147483647
+ ✔ cjHandle("i",0)!=cjHandle("b",0)&&cjHandle("s",0)!=cjHandle("s",1)
+ ✔ cjHandle("",42)==""&&cjHandle("i",8192)==""
+}

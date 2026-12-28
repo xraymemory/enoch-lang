@@ -1,0 +1,148 @@
+Ђ "std/distributedstate"
+
+// A checkpoint contains live state, restart budgets, stream receipts and
+// the unsent outbox in one atomic replacement. It is local to one node.
+DistRestore{ok β,node DistNode}
+☆ distStorageError()Θ{Θ(□,"","invalid node checkpoint")}
+
+// A rolling error detector for torn or accidentally changed snapshots.
+// External requests are never interpreted as checkpoint files.
+○ distCheckBytes(data ß)ß § λ(●)==8{
+ x←1
+ ტ c ε data{x←x×65599+c+1}
+ ლ(x,8)
+}
+
+○ distHeader(n DistNode)ß § λ(●)==84{
+ "EDC2"+ლ(n.realm,8)+ლ(n.id,8)+ლ(n.session,8)+ლ(n.revision,8)+
+ ლ(n.sent,8)+ლ(n.settled,8)+ლ(n.dead,8)+ლ(λ(n.actors),8)+
+ ლ(λ(n.receipts),8)+ლ(λ(n.outbox),8)
+}
+
+○ distCellBytes(a DistActor)ß § λ(●)==72{
+ ლ(a.parent,8)+ლ(a.kind,8)+ლ(a.initial,8)+ლ(a.state,8)+
+ ლ(a.version,8)+ლ(a.ა,8)+ლ(a.credit,8)+ლ(a.policy,8)+ლ(a.stopped?1:0,8)
+}
+
+○ distCellAt(raw ß,k)DistActor
+ † 0<=k&&k<=λ(raw)-72
+ § ●.parent==ყ(raw,k,8)&&●.kind==ყ(raw,k+8,8)
+ § ●.initial==ყ(raw,k+16,8)&&●.state==ყ(raw,k+24,8)
+ § ●.version==ყ(raw,k+32,8)&&●.starts==ყ(raw,k+40,8)
+ § ●.credit==ყ(raw,k+48,8)&&●.policy==ყ(raw,k+56,8)&&●.stopped==(ყ(raw,k+64,8)==1)
+{
+ DistActor(ყ(raw,k,8),ყ(raw,k+8,8),ყ(raw,k+16,8),ყ(raw,k+24,8),
+  ყ(raw,k+32,8),ყ(raw,k+40,8),ყ(raw,k+48,8),ყ(raw,k+56,8),ყ(raw,k+64,8)==1)
+}
+
+☆ distPending(n DistNode,m DistMail)β{
+ distMailOK(m)&&m.realm==n.realm&&m.source.node==n.id&&
+ 0<=m.source.slot&&m.source.slot<λ(n.actors)&&m.session==n.session&&m.serial<=n.revision
+}
+☆ distStored(realm,id,r DistReceipt)β{
+ distMailOK(r.request)&&r.request.realm==realm&&r.request.to.node==id&&
+ distReplyOK(r.reply)&&r.reply.pid.node==id
+}
+
+○ distSeal(raw ß)ß
+ † 84<=λ(raw)&&λ(raw)<=16777204
+ § λ(●)==λ(raw)+12
+{raw+distCheckBytes(raw)+"END2"}
+
+○ distWrapCheckpoint(raw ß)Θ
+ § ●.ok==(84<=λ(raw)&&λ(raw)<=16777204)
+ § ●.ok?λ(●.data)==λ(raw)+12&&●.error=="":●.data==""&&λ(●.error)>0
+{
+ △ λ(raw)<84||λ(raw)>16777204{→ distStorageError()}
+ Θ(■,distSeal(raw),"")
+}
+
+○ distCheckpoint(n DistNode)Θ
+ † distReady(n)
+ § ●.ok?96<=λ(●.data)&&λ(●.data)<=16777216&&●.error=="":●.data==""&&λ(●.error)>0
+{
+ parts←Ψ(║(ß),distHeader(n))
+ ტ ი,cell ε n.actors ¶ λ(parts)==1+ი{
+  parts←Ψ(parts,distCellBytes(cell))
+ }
+ ტ ი,r ε n.receipts ¶ λ(parts)==1+λ(n.actors)+ი{
+  △ ¬distStored(n.realm,n.id,r)||distFind(n.receipts[0:ი],r.request)>=0{→ distStorageError()}
+  request←distPacket(r.request)
+  record←distReplyPacket(request,□,r.reply)
+  parts←Ψ(parts,ლ(λ(request),4)+ლ(λ(record),4)+record)
+ }
+ previous←0
+ ტ ი,m ε n.outbox ¶ λ(parts)==1+λ(n.actors)+λ(n.receipts)+ი{
+  △ ¬distPending(n,m)||m.serial<=previous{→ distStorageError()}
+  previous←m.serial
+  raw←distPacket(m)
+  parts←Ψ(parts,ლ(λ(raw),4)+raw)
+ }
+ distWrapCheckpoint(ჯ(parts,""))
+}
+
+○ distRestore(raw ß,realm,id,session)DistRestore
+ † realm>0&&id>0&&session>0
+ § distReady(●.node)&&●.node.realm==realm&&●.node.id==id&&●.node.session==session
+ § ●.ok?●.node.revision==ყ(raw,28,8)&&λ(●.node.actors)==ყ(raw,60,8)&&
+  λ(●.node.receipts)==ყ(raw,68,8)&&λ(●.node.outbox)==ყ(raw,76,8):
+  ●.node.revision==0&&λ(●.node.actors)==0
+{
+ empty←distOpen(realm,id,session)
+ bad←DistRestore(□,empty)
+ n←λ(raw)
+ △ n<96||n>16777216||raw[0:4]!="EDC2"||raw[n-4:n]!="END2"{→ bad}
+ end←n-12
+ △ raw[end:end+8]!=distCheckBytes(raw[0:end]){→ bad}
+ △ ყ(raw,4,8)!=realm||ყ(raw,12,8)!=id||ყ(raw,20,8)!=session{→ bad}
+ rev←ყ(raw,28,8)
+ sent←ყ(raw,36,8)
+ settled←ყ(raw,44,8)
+ dead←ყ(raw,52,8)
+ size←ყ(raw,60,8)
+ streams←ყ(raw,68,8)
+ pending←ყ(raw,76,8)
+ △ size<0||size>1024||streams<0||streams>1024||pending<0||pending>256{→ bad}
+ k←84
+ cells←║(DistActor)
+ ტ λ(cells)<size ¶ λ(cells)<=size&&84<=k&&k<=end ▼ size-λ(cells){
+  △ end-k<72{→ bad}
+  stopped←ყ(raw,k+64,8)
+  △ stopped!=0&&stopped!=1{→ bad}
+  cells←Ψ(cells,distCellAt(raw,k))
+  k←k+72
+ }
+ history←║(DistReceipt)
+ ტ λ(history)<streams ¶ λ(history)<=streams&&84<=k&&k<=end ▼ streams-λ(history){
+  △ end-k<8{→ bad}
+  length←ყ(raw,k,4)
+  packet←ყ(raw,k+4,4)
+  k←k+8
+  △ length<84||length>4180||packet<length+76||packet>end-k{→ bad}
+  rawMail←raw[k+4:k+4+length]
+  r←distReadPacket(rawMail)
+  a←distReadReply(rawMail,raw[k:k+packet])
+  receipt←DistReceipt(r.mail,a.reply)
+  △ ¬r.ok||¬a.ok||a.replayed||¬distStored(realm,id,receipt){→ bad}
+  △ distFind(history,r.mail)!= -1{→ bad}
+  history←Ψ(history,receipt)
+  k←k+packet
+ }
+ previous←0
+ out←║(DistMail)
+ ▬←DistNode(realm,id,session,rev,cells,history,out,sent,settled,dead)
+ ტ λ(out)<pending ¶ λ(out)<=pending&&84<=k&&k<=end ▼ pending-λ(out){
+  △ end-k<4{→ bad}
+  length←ყ(raw,k,4)
+  k←k+4
+  △ length>end-k{→ bad}
+  r←distReadPacket(raw[k:k+length])
+  △ ¬r.ok||¬distPending(▬,r.mail)||r.mail.serial<=previous{→ bad}
+  previous←r.mail.serial
+  out←Ψ(out,r.mail)
+  k←k+length
+ }
+ world←DistNode(realm,id,session,rev,cells,history,out,sent,settled,dead)
+ △ k!=end||¬distReady(world){→ bad}
+ DistRestore(■,world)
+}

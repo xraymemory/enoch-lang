@@ -1,0 +1,86 @@
+Ђ "certtext.en"
+
+// Negate the cutpoint lemmas on word equality, count progression,
+// arbitrary pointer updates and little-endian access guards. No premise
+// is added to any user routine's equivalence query.
+☆ ctSharedFacts()ß{
+ "; Byte-loop induction, descriptor stride and optimized access guards.\n"+
+ "(declare-const text_x W)\n"+
+ "(declare-const text_y W)\n"+
+ "(declare-const text_n W)\n"+
+ "(declare-const text_m W)\n"+
+ "(declare-const text_i W)\n"+
+ "(declare-const text_w W)\n"+
+ "(define-fun text_word () Bool (= (= text_x text_y) (and\n"+
+ " (= ((_ extract 7 0) text_x) ((_ extract 7 0) text_y))\n"+
+ " (= ((_ extract 15 8) text_x) ((_ extract 15 8) text_y))\n"+
+ " (= ((_ extract 23 16) text_x) ((_ extract 23 16) text_y))\n"+
+ " (= ((_ extract 31 24) text_x) ((_ extract 31 24) text_y))\n"+
+ " (= ((_ extract 39 32) text_x) ((_ extract 39 32) text_y))\n"+
+ " (= ((_ extract 47 40) text_x) ((_ extract 47 40) text_y))\n"+
+ " (= ((_ extract 55 48) text_x) ((_ extract 55 48) text_y))\n"+
+ " (= ((_ extract 63 56) text_x) ((_ extract 63 56) text_y)))))\n"+
+ "(define-fun text_valid () Bool (and (bvule text_n (_ bv2147483647 64))\n"+
+ " (bvule text_m (_ bv2147483647 64))))\n"+
+ "(define-fun text_step ((w W)) Bool (and\n"+
+ " (bvult (bvsub text_m w) text_m)\n"+
+ " (= (bvadd (bvadd text_i w) (bvsub text_m w)) (bvadd text_i text_m))\n"+
+ " (= (bvadd (bvadd text_x text_i) w) (bvadd text_x (bvadd text_i w)))))\n"+
+ "(define-fun text_parts () Bool (and\n"+
+ " (= (bvslt text_m (_ bv8 64)) (bvult text_m (_ bv8 64)))\n"+
+ " (= (bvslt text_n text_m) (bvult text_n text_m))\n"+
+ " (=> (bvuge text_m (_ bv8 64)) (text_step (_ bv8 64)))\n"+
+ " (=> (distinct text_m (_ bv0 64)) (text_step (_ bv1 64)))))\n"+
+ "(define-fun text_width () Bool (or (= text_w (_ bv1 64)) (= text_w (_ bv2 64))\n"+
+ " (= text_w (_ bv4 64)) (= text_w (_ bv8 64))))\n"+
+ "(define-fun text_limit () W (bvsub text_n text_w))\n"+
+ "(define-fun text_unlittle () Bool (=\n"+
+ " (and (bvsge text_limit (_ bv0 64)) (not (bvult text_limit text_x)))\n"+
+ " (and (bvule text_x text_n) (bvule text_w (bvsub text_n text_x)))))\n"+
+ "(define-fun text_table () Bool (=> (bvult text_i (_ bv178956970 64))\n"+
+ " (let ((off (bvmul text_i (_ bv24 64))))\n"+
+ "  (and (bvule (bvadd off (_ bv24 64)) (_ bv4294967296 64))\n"+
+ "   (= (bvadd off (_ bv24 64)) (bvmul (bvadd text_i (_ bv1 64)) (_ bv24 64)))))))\n"+
+ "(define-fun text_common_bad () Bool (or (not text_word) (not text_table)\n"+
+ " (and text_valid (or (not text_parts) (and text_width (not text_unlittle))))))"
+}
+
+// Each equality, prefix and suffix wrapper must agree for arbitrary
+// immutable descriptors. Empty strings, unequal lengths and disjoint
+// ranges are covered before granting a shared result at a call site.
+ctReplay()ß
+ §λ●<=131072
+ §●==""||λ●>λctSharedFacts()
+{
+ x←CertWord("s","text_x")
+ y←CertWord("s","text_y")
+ checks←║(ß)
+ ტ ი,op ε [16,17,51] ¶λchecks==ი{
+  source←ctCompare(op,x,y,□)
+  machine←ctCompare(op,x,y,■)
+  equal←vcEqual(source,machine)
+  △ source==""||machine==""||equal==""{→ ""}
+  checks←Ψchecks equal
+ }
+ sourceRead←ctLittle(x,"text_i","text_w",□)
+ actualRead←ctLittle(x,"text_i","text_w",■)
+ guard←vcEqual(sourceRead,actualRead)
+ △ sourceRead==""||actualRead==""||guard==""{→ ""}
+ checks←Ψchecks guard
+ terms←ჯchecks"\n "
+ △ terms==""||λterms>65536{→ ""}
+ ctSharedFacts()+"\n(define-fun text_compare () Bool (and\n "+terms+"))\n"+
+  "(define-fun text_bad () Bool (or text_common_bad (not text_compare)))"
+}
+
+Ж ctComparisonWitnesses{
+ replay←ctReplay()
+ ✔φreplay"(memory_element text_x">0&&φreplay"(bvshl ">0
+ ✔φreplay"(define-fun text_compare">0&&φreplay"(byte_match text_x">0
+ z←certStart(║(ß))
+ args←ΨΨ║(ß)"$s:a""$s:b"
+ p←ctEvent(z,17,args,□)
+ q←ctEvent(p,17,args,□)
+ ✔ p.error==""&&q.error==""&&λq.lines==2
+ ✔φq.lines[0]"call_value_0">0&&φq.lines[1]"call_value_1">0
+}

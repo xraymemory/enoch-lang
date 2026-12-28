@@ -1,0 +1,161 @@
+Ђ "std/py/imagebinary"
+
+// Netpbm P6 binary and P3 plain RGB. The normalized form is row-major RGB8.
+ImageRGB{ok β,width,height,pixels ß}
+PPMHeader{ok β,binary β,width,height,maximum,offset}
+PPMToken{ok β,value,next}
+
+☆ imageRGBSize(w,h)β{1<=w&&w<=65535&&1<=h&&h<=65535&&3×w×h<=2147483647}
+☆ imageRGBValid(img ImageRGB)β{
+ img.ok&&imageRGBSize(img.width,img.height)&&λ(img.pixels)==3×img.width×img.height
+}
+
+☆ ppmWS(c)β{c==32||9<=c&&c<=13}
+☆ ppmDigit(c)β{48<=c&&c<=57}
+
+ppmSkip(raw ß,start)
+ † 0<=start&&start<=λ(raw)
+ § start<=●&&●<=λ(raw)
+ § ●==λ(raw)||¬ppmWS(raw[●])&&raw[●]!=35
+{
+ ი←start
+ comment←□
+ ტ ი<λ(raw)
+ ¶ start<=ი&&ი<=λ(raw)
+ ▼ λ(raw)-ი{
+  c←raw[ი]
+  △ comment{
+   △ c==10||c==13{comment←□}
+  }▽ △ c==35{comment←■}
+  ▽ △ ¬ppmWS(c){→ ი}
+  ი←ი+1
+ }
+ ი
+}
+
+ppmNumber(raw ß,start)PPMToken
+ † 0<=start&&start<=λ(raw)
+ § start<=●.next&&●.next<=λ(raw)
+ § ¬●.ok||●.next>start&&mediaU16(●.value)
+ § ¬●.ok||●.next==λ(raw)||ppmWS(raw[●.next])||raw[●.next]==35
+{
+ k←ppmSkip(raw,start)
+ △ k==λ(raw)||¬ppmDigit(raw[k]){→ PPMToken(□,0,k)}
+ ი←k
+ x←0
+ ტ ი<λ(raw)&&ppmDigit(raw[ი])
+ ¶ k<=ი&&ი<=λ(raw)&&mediaU16(x)
+ ▼ λ(raw)-ი{
+  x←x×10+raw[ი]-48
+  △ x>65535{→ PPMToken(□,0,ი)}
+  ი←ი+1
+ }
+ △ ი<λ(raw)&&¬ppmWS(raw[ი])&&raw[ი]!=35{→ PPMToken(□,0,ი)}
+ PPMToken(■,x,ი)
+}
+
+imagePPMHeader(raw ß)PPMHeader
+ § ●.ok?imageRGBSize(●.width,●.height)&&1<=●.maximum&&●.maximum<=65535:●.offset==0
+ § ¬●.ok||3<=●.offset&&●.offset<=λ(raw)&&●.binary==(raw[1]==54)
+{
+ bad←PPMHeader(□,□,0,0,0,0)
+ n←λ(raw)
+ △ n<3||raw[0]!=80||(raw[1]!=51&&raw[1]!=54)||¬ppmWS(raw[2]){→ bad}
+ x←ppmNumber(raw,2)
+ △ ¬x.ok{→ bad}
+ y←ppmNumber(raw,x.next)
+ △ ¬y.ok||¬imageRGBSize(x.value,y.value){→ bad}
+ m←ppmNumber(raw,y.next)
+ △ ¬m.ok||m.value==0||m.next==n||¬ppmWS(raw[m.next]){→ bad}
+ offset←m.next+1
+ △ raw[1]==54&&raw[m.next]==13&&offset<n&&raw[offset]==10{
+  // Treat CRLF as one separator only when there is one extra byte.
+  expected←3×x.value×y.value×(m.value>255?2:1)
+  △ n-offset==expected+1{offset←offset+1}
+ }
+ PPMHeader(■,raw[1]==54,x.value,y.value,m.value,offset)
+}
+
+imageScale8(sample,maximum)
+ † 1<=maximum&&maximum<=65535&&0<=sample&&sample<=maximum
+ § 0<=●&&●<=255
+ § ●==(sample×255+maximum/2)/maximum
+{(sample×255+maximum/2)/maximum}
+
+imagePPMRead(raw ß)ImageRGB
+ § ●.ok?imageRGBValid(●):●.pixels==""
+ § ¬●.ok||λ(●.pixels)<=λ(raw)
+{
+ bad←ImageRGB(□,0,0,"")
+ header←imagePPMHeader(raw)
+ △ ¬header.ok{→ bad}
+ w←header.width
+ h←header.height
+ maximum←header.maximum
+ n←λ(raw)
+ pos←header.offset
+ count←w×h×3
+ △ header.binary&&maximum==255{
+  △ n-pos!=count{→ bad}
+  → ImageRGB(■,w,h,raw[pos:n])
+ }
+ △ count>65536||count>n-pos{→ bad}
+ out←""
+ chunk←""
+ ი←0
+ ტ ი<count
+ ¶ 0<=ი&&ი<=count&&λ(out)+λ(chunk)==ი
+ ¶ 0<=pos&&pos<=n
+ ▼ count-ი{
+  sample←0
+  △ header.binary{
+   △ maximum>255{
+    △ pos>n-2{→ bad}
+    sample←mediaReadBE16(raw,pos)
+    pos←pos+2
+   }▽{
+    △ pos==n{→ bad}
+    sample←raw[pos]
+    pos←pos+1
+   }
+  }▽{
+   token←ppmNumber(raw,pos)
+   △ ¬token.ok{→ bad}
+   sample←token.value
+   pos←token.next
+  }
+  △ sample>maximum{→ bad}
+  chunk←chunk+ბ(imageScale8(sample,maximum))
+  △ λ(chunk)>=512{out←out+chunk;chunk←""}
+  ი←ი+1
+ }
+ △ header.binary?pos!=n:ppmSkip(raw,pos)!=n{→ bad}
+ ImageRGB(■,w,h,out+chunk)
+}
+
+imagePPMWrite(width,height,pixels ß)ß
+ † imageRGBSize(width,height)&&λ(pixels)==3×width×height&&λ(pixels)<=2147483590
+ § ●=="P6\n"+ς(width)+" "+ς(height)+"\n255\n"+pixels
+ § λ(●)>λ(pixels)&&∀(j,0,λ(pixels),●[λ(●)-λ(pixels)+j]==pixels[j])
+{"P6\n"+ς(width)+" "+ς(height)+"\n255\n"+pixels}
+
+imagePixel(img ImageRGB,x,y)[3]ი
+ † imageRGBValid(img)&&0<=x&&x<img.width&&0<=y&&y<img.height
+ § ∀(j,0,3,●[j]==img.pixels[3×(y×img.width+x)+j])
+{
+ k←3×(y×img.width+x)
+ [img.pixels[k],img.pixels[k+1],img.pixels[k+2]]
+}
+
+Ж ppmExamples{
+ data←" \x23\n\xff\x7f\x00"
+ raw←imagePPMWrite(2,1,data)
+ rgb←imagePPMRead(raw)
+ ✔ rgb.ok&&rgb.width==2&&rgb.height==1&&rgb.pixels==data
+ ✔ imagePixel(rgb,1,0)[1]==127
+ ✔ imagePPMRead("P3\n# 4 bit\n1 1\n15\n15 3 0 # end").pixels=="\xff\x33\x00"
+ ✔ imagePPMRead("P6\n1 1\n65535\n\xff\xff\x80\x00\x00\x00").pixels=="\xff\x80\x00"
+ ✔ ¬imagePPMRead("P6\n1 1\n255\nx").ok
+ ✔ ¬imagePPMRead("P3\n1 1\n42\n43 2 3").ok
+ ✔ ¬imagePPMRead("P3 1 1 1 1 0 0 0").ok
+}

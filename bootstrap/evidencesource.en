@@ -1,0 +1,65 @@
+Ђ "evidencedigest.en"
+Ђ "certverify.en"
+Ђ "certreport.en"
+Ђ "plugin.en"
+Ђ "linksource.en"
+Ђ "stream.en"
+
+// Evidence binds the entire expanded syntax, before link projection. This
+// includes result clauses, assertions, tests, declaration order, literal
+// bytes, offsets and every child ID. Only the source is authoritative.
+EVSource{error ß,t Syntax,c Checked,digest ß,total,emitted,proofs,tests}
+☆ evFailed(why ß)EVSource{
+ EVSource(why==""?"invalid source evidence":why,frontInvalid("source"),checkRejected("source"),"",0,0,0,0)
+}
+☆ evSourceOK(a EVSource)β{
+ a.error==""&&frontHasRoot(a.t)&&a.c.ok&&λa.digest==32&&
+ λa.c.types==λa.t.nodes&&λa.c.bindings==λa.t.nodes&&
+ λa.c.slots==λa.t.nodes&&λa.c.patterns==λa.t.nodes&&
+ 1<=a.emitted&&a.emitted<=a.total&&0<=a.proofs&&0<=a.tests
+}
+
+// The reader reconstructs the complete proof request, checks every
+// consistency answer, and runs every closed test before reading hints.
+evSource(path ß,keep β,exact β)EVSource
+ §●.error!=""||evSourceOK(●)
+{
+ file←moduleClean(path)
+ modules←¤bootLoad(file)
+ △¬modules.tree.ok{→ evFailed(modules.tree.error)}
+ policies←pluginCollect(modules.tree,file)
+ △¬policies.tree.ok{→ evFailed(policies.tree.error)}
+ options←ExtensionRequest(exact,□,"",1)
+ expanded←¤driverExpand(policies.tree,file,options)
+ t←expanded.tree
+ △¬t.ok{→ evFailed(t.error)}
+ c←¤bootCheck(t)
+ △¬c.ok{→ evFailed(c.error)}
+ accepted←pluginChecks(t,c,policies.files,expanded.library.script,options)
+ △¬accepted.ok{→ evFailed(accepted.error)}
+ proof←¤proofSummary(t,c,exact,□)
+ △ proof.error!=""{→ evFailed(proof.error)}
+ original←¤certCoverage(t,c)
+ △ original.eligible!=original.total{→ evFailed("incomplete translation model")}
+ stamp←evStamp(t)
+ △λstamp!=32{→ evFailed("source stamp exceeds limits")}
+ △¬keep{
+  projected←linkProject(t,c)
+  △ projected.ok{t←projected}
+ }
+ body←checkNode(t,checkGlobal(t,"main"))
+ △ body.kind!="fn"||λcheckParams(t,body).args!=0||checkReturn(t,body)!="i"{→ evFailed("missing main function")}
+ inventory←¤certCoverage(t,c)
+ △ inventory.eligible!=inventory.total{→ evFailed("incomplete linked inventory")}
+ answer←EVSource("",t,c,stamp,original.total,inventory.total,proof.proofs,proof.tests)
+ △¬evSourceOK(answer){→ evFailed("source inventory disagreement")}
+ answer
+}
+
+Ж evStampIdentity{
+ a←bootParse("►()§●==0{0}")
+ b1←bootParse("►()§●==1{1}")
+ c←bootParse("►()§●==0{0}Ж intact{✔■}")
+ ✔λevStamp(a)==32&&evStamp(a)!=evStamp(b1)&&evStamp(a)!=evStamp(c)
+ ✔ evNode(Node("x","",0,frontOne(-1)))==""
+}

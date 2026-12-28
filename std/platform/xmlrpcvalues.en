@@ -1,0 +1,194 @@
+Ђ "std/platform/xml"
+Ђ "std/py/calendar"
+
+// The XML-RPC value arena is postorder. An array owns ordered child IDs.
+// A struct adds one distinct string key for each child in the same order.
+XmlRpcNode{kind ß,word,value ф,text ß,keys []ß,children []ი}
+XmlRpcValue{ok β,error ß,nodes []XmlRpcNode,root}
+XmlRpcMessage{ok β,error ß,kind ß,method ß,values []XmlRpcValue,faultCode,faultString ß}
+
+☆ xmlRpcHeader(v XmlRpcValue)β{
+ v.ok?v.error==""&&0<λ(v.nodes)&&λ(v.nodes)<=4096&&v.root==λ(v.nodes)-1:
+  0<λ(v.error)&&λ(v.error)<=4096&&λ(v.nodes)==0&&v.root== -1
+}
+☆ xmlRpcBad(reason ß)XmlRpcValue{
+ XmlRpcValue(□,λ(reason)==0||λ(reason)>4096?"invalid XML-RPC value":reason,║(XmlRpcNode),-1)
+}
+☆ xmlRpcLeaf(kind ß,word,value ф,text ß)XmlRpcValue{
+ XmlRpcValue(■,"",Ψ(║(XmlRpcNode),XmlRpcNode(kind,word,value,text,║(ß),║(ი))),0)
+}
+☆ xmlRpcWord(n)β{ -2147483648<=n&&n<=2147483647}
+☆ xmlRpcInt(n)XmlRpcValue{
+ xmlRpcWord(n)?xmlRpcLeaf("int",n,0.0,""):xmlRpcBad("XML-RPC integer outside signed 32-bit range")
+}
+☆ xmlRpcBool(value β)XmlRpcValue{xmlRpcLeaf("boolean",value?1:0,0.0,"")}
+☆ xmlRpcDouble(value ф)XmlRpcValue{
+ Ф(value)?xmlRpcLeaf("double",0,value,""):xmlRpcBad("non-finite XML-RPC double")
+}
+☆ xmlRpcString(text ß)XmlRpcValue{
+ λ(text)<=8388608?xmlRpcLeaf("string",0,0.0,text):xmlRpcBad("XML-RPC string exceeds 8 MiB")
+}
+☆ xmlRpcBytes(bytes ß)XmlRpcValue{
+ λ(bytes)<=8388608?xmlRpcLeaf("base64",0,0.0,bytes):xmlRpcBad("XML-RPC bytes exceed 8 MiB")
+}
+☆ xmlRpcDigits(text ß)β{
+ λ(text)>0&&∀(ი,0,λ(text),48<=text[ი]&&text[ი]<=57)
+}
+☆ xmlRpcMethod(name ß)β{
+ 0<λ(name)&&λ(name)<=1024&&∀(ი,0,λ(name),65<=name[ი]&&name[ი]<=90||
+  97<=name[ი]&&name[ი]<=122||48<=name[ი]&&name[ი]<=57||
+  name[ი]==95||name[ი]==46||name[ი]==58||name[ი]==47)
+}
+
+○ xmlRpcDateOK(text ß)β
+ § ¬●||λ(text)==17&&text[8]==84&&text[11]==58&&text[14]==58
+{
+ △ λ(text)!=17||text[8]!=84||text[11]!=58||text[14]!=58{→ □}
+ △ ¬xmlRpcDigits(text[0:8])||¬xmlRpcDigits(text[9:11])||¬xmlRpcDigits(text[12:14])||¬xmlRpcDigits(text[15:17]){
+  → □
+ }
+ y←№(text[0:4],-1)
+ m←№(text[4:6],-1)
+ d←№(text[6:8],-1)
+ h←№(text[9:11],-1)
+ minute←№(text[12:14],-1)
+ second←№(text[15:17],-1)
+ calDayOK(y,m,d)&&0<=h&&h<24&&0<=minute&&minute<60&&0<=second&&second<60
+}
+
+○ xmlRpcDate(text ß)XmlRpcValue
+ § xmlRpcHeader(●)
+ § ¬●.ok||λ(text)==17&&●.nodes[●.root].text==text&&●.nodes[●.root].kind=="dateTime.iso8601"
+{xmlRpcDateOK(text)?xmlRpcLeaf("dateTime.iso8601",0,0.0,text):xmlRpcBad("invalid XML-RPC date")}
+
+☆ xmlRpcNodeAt(v XmlRpcValue,id)XmlRpcNode{
+ v.ok&&0<=id&&id<λ(v.nodes)?v.nodes[id]:XmlRpcNode("",0,0.0,"",║(ß),║(ი))
+}
+☆ xmlRpcRoot(v XmlRpcValue)XmlRpcNode{xmlRpcNodeAt(v,v.root)}
+☆ xmlRpcChild(v XmlRpcValue,id,index){
+ 0<=index&&index<λ(xmlRpcNodeAt(v,id).children)?xmlRpcNodeAt(v,id).children[index]:-1
+}
+
+○ xmlRpcMember(v XmlRpcValue,id,key ß)
+ § ●== -1||0<=●&&●<id&&●<λ(v.nodes)
+{
+ parent←xmlRpcNodeAt(v,id)
+ △ parent.kind!="struct"||λ(parent.children)!=λ(parent.keys){→ -1}
+ ტ j,k ε parent.keys{
+  △ k==key{
+   child←parent.children[j]
+   → 0<=child&&child<id&&child<λ(v.nodes)?child:-1
+  }
+ }
+ -1
+}
+
+○ xmlRpcNodeValid(n XmlRpcNode)β
+ § ¬●||λ(n.children)<=256&&λ(n.text)<=8388608&&λ(n.kind)<=16
+ § ¬●||n.kind!="struct"||λ(n.keys)==λ(n.children)
+{
+ △ λ(n.kind)>16||λ(n.text)>8388608||λ(n.children)>256{→ □}
+ △ n.kind!="struct"&&λ(n.keys)>0{→ □}
+ △ n.kind!="array"&&n.kind!="struct"&&λ(n.children)>0{→ □}
+ △ n.kind!="double"&&n.value!=0.0{→ □}
+ △ n.kind=="int"{→ n.text==""&&xmlRpcWord(n.word)}
+ △ n.kind=="boolean"{→ n.text==""&&(n.word==0||n.word==1)}
+ △ n.word!=0{→ □}
+ △ n.kind=="double"{→ n.text==""&&Ф(n.value)}
+ △ n.kind=="string"||n.kind=="base64"{→ ■}
+ △ n.kind=="dateTime.iso8601"{→ xmlRpcDateOK(n.text)}
+ △ n.kind=="array"{→ n.text==""}
+ △ n.kind!="struct"||n.text!=""||λ(n.keys)!=λ(n.children){→ □}
+ ტ j,key ε n.keys{
+  △ λ(key)>1024||Э(k,0,j,n.keys[k]==key){→ □}
+ }
+ ■
+}
+
+// Backward edges guarantee termination. Exactly n-1 links covering every
+// earlier node exclude aliases, hidden nodes and exponential duplication.
+○ xmlRpcValid(v XmlRpcValue)β
+ § ¬●||xmlRpcHeader(v)&&v.ok
+{
+ △ ¬v.ok||¬xmlRpcHeader(v){→ □}
+ n←λ(v.nodes)
+ edges←║(ი)
+ levels←║(ი)
+ ტ j,node ε v.nodes
+  ¶ λ(edges)<n&&λ(levels)==j
+  ¶ ∀(k,0,j,1<=levels[k]&&levels[k]<=32){
+  △ ¬xmlRpcNodeValid(node){→ □}
+  height←1
+  ტ child ε node.children ¶ λ(edges)<n&&1<=height&&height<=32{
+   △ child<0||child>=j||λ(edges)>=n-1||levels[child]>=32{→ □}
+   edges←Ψ(edges,child)
+   △ height<=levels[child]{height←levels[child]+1}
+  }
+  levels←Ψ(levels,height)
+ }
+ △ λ(edges)!=n-1{→ □}
+ covered←წ(n,edges,edges,-1)
+ △ λ(covered)!=n{→ □}
+ ∀(k,0,n-1,covered[k]==k)
+}
+
+○ xmlRpcRebase(ids []ი,▬)[]ი
+ § λ(●)==λ(ids)&&∀(j,0,λ(ids),●[j]==ids[j]+▬)
+{
+ out←║(ი)
+ ტ j,id ε ids ¶ λ(out)==j&&∀(k,0,j,out[k]==ids[k]+▬){out←Ψ(out,id+▬)}
+ out
+}
+
+○ xmlRpcCompound(kind ß,keys []ß,items []XmlRpcValue)XmlRpcValue
+ § xmlRpcHeader(●)
+ § ¬●.ok||xmlRpcRoot(●).kind==kind&&λ(xmlRpcRoot(●).children)==λ(items)
+{
+ △ kind!="array"&&kind!="struct"||λ(items)>256{→ xmlRpcBad("XML-RPC container limit")}
+ nodes←║(XmlRpcNode)
+ ids←║(ი)
+ ტ j,v ε items ¶ λ(ids)==j&&λ(nodes)<=4095{
+  △ ¬xmlRpcValid(v)||λ(nodes)+λ(v.nodes)>4095{→ xmlRpcBad("invalid or oversized XML-RPC child")}
+  ▬←λ(nodes)
+  ტ k,item ε v.nodes ¶ λ(nodes)==▬+k{
+   node←item
+   node.children←xmlRpcRebase(item.children,▬)
+   nodes←Ψ(nodes,node)
+  }
+  ids←Ψ(ids,▬+v.root)
+ }
+ group←XmlRpcNode(kind,0,0.0,"",keys,ids)
+ tree←XmlRpcValue(■,"",Ψ(nodes,group),λ(nodes))
+ xmlRpcValid(tree)?tree:xmlRpcBad("invalid XML-RPC members, names or depth")
+}
+
+○ xmlRpcArray(items []XmlRpcValue)XmlRpcValue
+ § xmlRpcHeader(●)
+ § ¬●.ok||xmlRpcRoot(●).kind=="array"&&λ(xmlRpcRoot(●).children)==λ(items)
+{xmlRpcCompound("array",║(ß),items)}
+
+○ xmlRpcStruct(keys []ß,items []XmlRpcValue)XmlRpcValue
+ § xmlRpcHeader(●)
+ § ¬●.ok||xmlRpcRoot(●).kind=="struct"&&λ(xmlRpcRoot(●).children)==λ(items)
+{xmlRpcCompound("struct",keys,items)}
+
+Ж xmlRpcTypedData{
+ ✔ xmlRpcValid(xmlRpcDate("20240229T23:59:59"))&&¬xmlRpcDate("20230229T00:00:00").ok
+ ✔ ¬xmlRpcDate("20240101T24:00:00").ok
+ ✔ ¬xmlRpcInt(2147483648).ok&&xmlRpcInt(-2147483648).ok
+ fields←Ψ(Ψ(║(ß),"ok"),"name")
+ items←Ψ(Ψ(║(XmlRpcValue),xmlRpcBool(■)),xmlRpcString("A&B"))
+ record←xmlRpcStruct(fields,items)
+ ✔ xmlRpcValid(record)&&xmlRpcNodeAt(record,xmlRpcMember(record,record.root,"name")).text=="A&B"
+ seq←xmlRpcArray(Ψ(Ψ(║(XmlRpcValue),record),record))
+ ✔ xmlRpcValid(seq)&&xmlRpcChild(seq,seq.root,0)!=xmlRpcChild(seq,seq.root,1)
+ ✔ ¬xmlRpcStruct(Ψ(Ψ(║(ß),"v"),"v"),items).ok
+ aliased←record
+ node←xmlRpcRoot(record)
+ node.children←Ψ(Ψ(║(ი),0),0)
+ aliased.nodes←Δ(aliased.nodes,aliased.root,node)
+ ✔ ¬xmlRpcValid(aliased)
+ node.children←Ψ(Ψ(║(ი),1),2)
+ aliased.nodes←Δ(aliased.nodes,aliased.root,node)
+ ✔ ¬xmlRpcValid(aliased)
+}

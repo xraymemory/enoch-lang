@@ -1,0 +1,856 @@
+Ђ "lowerbase.en"
+
+// Standalone TCP client and delay. Exchange: r0 address, r1 port, r2 request,
+// r3 budget (ms). No resolver, foreign ABI, library, background thread or fd
+// escapes. Bounds are checked before committing the received payload.
+WireLabels{invalid,nofd,fail,timeout,large,wait,send,receive}
+
+// Keep existing calls in syskernel.en. These four are client-only.
+wireKernel(t ß,key ß) § -1<=●&&●<=260{
+ mac←t=="darwin-arm64"
+ amd←t=="linux-amd64"
+ △ key=="connect"{→ mac?98:amd?42:203}
+ △ key=="getsockopt"{→ mac?118:amd?55:209}
+ △ key=="shutdown"{→ mac?134:amd?48:210}
+ △ key=="recvfrom"{→ mac?29:amd?45:207}
+ △ key=="sendto"{→ mac?133:amd?44:206}
+ △ key=="clock_gettime"{→ mac?-1:amd?228:113}
+ sysKernel(t,key)
+}
+wireSys(t ß,input IR,key ß)IR § irStep(input,●){
+ n←wireKernel(t,key)
+ △ n<0{→ irBad(input,"missing wire syscall")}
+ ir(input,39,0,0,0,n)
+}
+wireReturn(a IR,frame)IR § irStep(a,●){ir(ir(a,2,0,0,0,frame),3,0,0,0,0)}
+wireNegative(a IR,bad)IR § irStep(a,●){irJump(irConst(a,29,6,0,0),36,6,bad)}
+
+// r2 is a nonnegative millisecond count. Linux arm64 has ppoll rather
+// than poll; write a fresh timespec since the syscall may overwrite it.
+wirePoll(t ß,input IR,peer β)IR § irStep(input,●){
+ a←peer?irPtr(input,0,80):irI(input,0,0)
+ a←irI(a,1,peer?1:0)
+ △ t=="linux-arm64"{
+  slot←peer?64:0
+  a←irPut(irConst(a,19,3,2,1000),3,slot)
+  a←irConst(a,20,3,2,1000)
+  a←irPut(irConst(a,18,3,3,1000000),3,slot+8)
+  a←irPtr(a,2,slot)
+  a←irI(irI(a,3,0),4,8)
+ }
+ wireSys(t,a,"poll")
+}
+
+wirePause(t ß,input IR)IR § irStep(input,●){
+ bad←901070
+ done←901071
+ a←ir(irHere(input,901001),1,0,0,0,16)
+ a←irJump(irConst(a,33,1,0,60001),35,1,bad)
+ a←wirePoll(t,irM(a,2,0),□)
+ a←irJump(a,35,0,done)
+ a←irI(irHere(a,bad),0,1)
+ wireReturn(irHere(a,done),16)
+}
+
+// Exchange frame (128 bytes): fd 0; unsent pointer/count 8/16; received 24;
+// last clock/deadline 32/40; sockaddr_in 48..63; clock or ppoll scratch
+// 64..79; pollfd 80; option value/length 88/96; phase 104 (connect/send/
+// receive = 0/1/2); no-progress budget 112; response capacity + probe 120.
+// Parse exactly four canonical decimal octets directly into sin_addr. Each
+// dot requires a digit and a remaining octet. Reject a second digit after 0.
+wireAddress(input IR,bad,▬)IR § irStep(input,●){
+ octet←▬
+ digit←▬+1
+ append←▬+2
+ dot←▬+3
+ end←▬+4
+ a←ir(input,8,1,0,0,0)
+ a←irJump(irConst(a,33,6,1,16),35,6,bad)
+ a←ir(a,8,0,0,0,8)
+ a←irPtr(a,2,52)
+ a←irI(a,3,4)
+ a←irHere(a,octet)
+ a←irI(irI(a,4,0),5,0)
+ a←irHere(a,digit)
+ a←irJump(a,35,1,end)
+ a←ir(a,11,6,0,0,0)
+ a←irConst(a,16,0,0,1)
+ a←irConst(a,17,1,1,1)
+ a←irJump(irConst(a,27,7,6,46),36,7,dot)
+ a←irConst(a,17,6,6,48)
+ a←irJump(irConst(a,33,7,6,10),35,7,bad)
+ a←irJump(a,35,5,append)
+ a←irJump(a,35,4,bad)
+ a←irHere(a,append)
+ a←irOp(irConst(a,18,4,4,10),16,4,4,6)
+ a←irJump(irConst(a,33,5,4,256),35,5,bad)
+ a←irJump(a,34,0,digit)
+ a←irHere(a,dot)
+ a←irJump(a,35,5,bad)
+ a←irJump(irConst(a,17,3,3,1),35,3,bad)
+ a←ir(a,15,4,2,0,0)
+ a←irJump(irConst(a,16,2,2,1),34,0,octet)
+ a←irHere(a,end)
+ a←irJump(a,35,5,bad)
+ a←irJump(irConst(a,28,6,3,1),36,6,bad)
+ ir(a,15,4,2,0,0)
+}
+
+// The 6-argument form adds an optional datagram reply limit in r4 and a
+// packed-IPv6 flag in r5. The transport never interprets a text address
+// as binary by length alone. The IPv6 flow and scope words start at zero.
+wireExtendedAddress(t ß,input IR,l WireLabels)IR § irStep(input,●){
+ a←irJump(irGet(input,5,136),35,5,901230)
+ a←irJump(irConst(ir(a,8,4,0,0,0),28,4,4,16),36,4,l.invalid)
+ a←ir(a,8,0,0,0,8)
+ a←irPut(irI(a,4,t=="darwin-arm64"?7708:10),4,144)
+ a←ir(irConst(a,25,4,1,8),15,4,9,0,146)
+ a←ir(a,15,1,9,0,147)
+ a←irPut(ir(a,8,4,0,0,0),4,152)
+ a←irPut(ir(a,8,4,0,0,8),4,160)
+ a←irPut(irI(a,4,0),4,168)
+ a←irJump(a,34,0,901231)
+ a←wireAddress(irHere(a,901230),l.invalid,901010)
+ irHere(a,901231)
+}
+
+wireArguments(t ß,input IR,l WireLabels,extended β)IR § irStep(input,●){
+ a←input
+ △ extended{
+  a←irPut(irPut(a,4,128),5,136)
+  a←irJump(irConst(a,33,6,4,65508),35,6,l.invalid)
+ }
+ a←irConst(a,17,4,1,1)
+ a←irJump(irConst(a,33,4,4,65535),35,4,l.invalid)
+ a←irConst(a,17,4,3,1)
+ a←irJump(irConst(a,33,4,4,60000),35,4,l.invalid)
+ a←irPut(irConst(a,18,3,3,1000),3,40)
+ a←ir(a,8,4,2,0,0)
+ a←irJump(irConst(a,33,6,4,1048577),35,6,l.invalid)
+ a←irPut(a,4,16)
+ a←irPut(ir(a,8,4,2,0,8),4,8)
+ // Darwin has sin_len + a one-byte family. Linux has a 16-bit family.
+ a←irPut(irI(a,4,t=="darwin-arm64"?528:2),4,48)
+ a←ir(irConst(a,25,4,1,8),15,4,9,0,50)
+ a←ir(a,15,1,9,0,51)
+ a←irI(a,4,0)
+ ტ k ε [24,56,104] ¶ irStep(input,a){a←irPut(a,4,k)}
+ △ extended{
+  a←wireExtendedAddress(t,a,l)
+  // One extra byte distinguishes a full answer from a truncated packet.
+  a←irJump(irGet(a,0,128),35,0,901232)
+  a←irJump(irConst(irGet(a,4,16),33,6,4,65508),35,6,l.invalid)
+  a←irPut(irConst(a,16,0,0,1),0,120)
+  a←irJump(irRuntime(a,"reserve"),34,0,901239)
+  a←irHere(a,901232)
+ }▽{a←wireAddress(a,l.invalid,901010)}
+ a←wireCapacity(a,l.nofd,901015)
+ extended?irHere(a,901239):a
+}
+
+wireCapacity(input IR,full,room)IR § irStep(input,●){
+ // A listener only needs one word. A reader starts with the free bytes
+ // in this block and grows only when a read fills all of them.
+ a←irRuntime(irI(input,0,8),"reserve")
+ a←ir(ir(a,8,0,8,0,8),8,1,8,0,0)
+ a←irOp(a,17,0,0,1)
+ a←irJump(irConst(a,30,1,0,0),36,1,full)
+ a←irJump(irConst(a,33,1,0,1048577),36,1,room)
+ a←irI(a,0,1048577)
+ irPut(irHere(a,room),0,120)
+}
+
+// Microseconds in r0: CLOCK_MONOTONIC on Linux. Darwin gettimeofday has a
+// 32-bit fraction. Leave enough headroom to add the maximum budget safely.
+wireNow(t ß,input IR,bad)IR § irStep(input,●){
+ mac←t=="darwin-arm64"
+ a←input
+ △ mac{
+  a←irI(irI(irPtr(a,0,64),1,0),2,0)
+  a←wireSys(t,a,"gettimeofday")
+ }▽{
+  a←wireSys(t,irPtr(irI(a,0,1),1,64),"clock_gettime")
+ }
+ a←wireNegative(a,bad)
+ a←irGet(a,0,64)
+ a←ir(a,mac?9:8,1,9,0,72)
+ a←irJump(irConst(a,33,2,0,9223372036000),35,2,bad)
+ a←irJump(irConst(a,33,2,1,mac?1000000:1000000000),35,2,bad)
+ △¬mac{a←irConst(a,19,1,1,1000)}
+ irOp(irConst(a,18,0,0,1000000),16,0,0,1)
+}
+
+// One deadline across connect, every short write, read and retry. Check
+// both sides of poll; ceiling the millisecond timeout cannot authorize late I/O.
+wireRemaining(t ß,input IR,l WireLabels)IR § irStep(input,●){
+ a←wireNow(t,input,l.fail)
+ a←irJump(irOp(irGet(a,1,32),29,2,0,1),36,2,l.fail)
+ a←irPut(a,0,32)
+ a←irOp(irGet(a,1,40),17,2,1,0)
+ a←irJump(irConst(a,30,1,2,0),36,1,l.timeout)
+ irConst(irConst(a,16,2,2,999),19,2,2,1000)
+}
+
+wireOpen(t ß,input IR,l WireLabels,extended β)IR § irStep(input,●){
+ wireOpenAt(t,input,l,extended,901020)
+}
+wireOpenAt(t ß,input IR,l WireLabels,extended β,pending)IR § irStep(input,●){
+ mac←t=="darwin-arm64"
+ a←wireNow(t,input,l.nofd)
+ a←irPut(a,0,32)
+ a←irPut(irOp(irGet(a,1,40),16,1,1,0),1,40)
+ a←irI(irI(irI(a,0,2),1,1),2,0)
+ △ extended{
+  a←irJump(irGet(a,3,136),35,3,901233)
+  a←irHere(irI(a,0,mac?30:10),901233)
+  a←irJump(irGet(a,3,128),35,3,901234)
+  a←irHere(irI(a,1,2),901234)
+ }
+ a←wireNegative(wireSys(t,a,"socket"),l.nofd)
+ a←irPut(irPut(a,0,0),0,80)
+ // F_SETFL(O_NONBLOCK) before connect, not after it.
+ a←irI(irI(a,1,4),2,mac?4:2048)
+ a←irJump(wireSys(t,a,"fcntl"),36,0,l.fail)
+ △ mac{
+  // SO_NOSIGPIPE is mandatory. Linux uses MSG_NOSIGNAL on every send.
+  a←irPut(irI(a,1,1),1,88)
+  a←irGet(a,0,0)
+  a←irI(irI(a,1,65535),2,4130)
+  a←irI(irPtr(a,3,88),4,4)
+  a←irJump(wireSys(t,a,"setsockopt"),36,0,l.fail)
+ }
+ a←irI(irPtr(irGet(a,0,0),1,48),2,16)
+ △ extended{
+  a←irJump(irGet(a,3,136),35,3,901235)
+  a←irHere(irI(irPtr(a,1,144),2,28),901235)
+ }
+ a←irJump(wireSys(t,a,"connect"),35,0,pending)
+ a←irJump(irConst(a,28,1,0,mac?-36:-115),36,1,l.fail)
+ a←irHere(a,pending)
+ a←ir(irI(a,1,4),14,1,9,0,84)
+ irPut(irI(a,1,32),1,112)
+}
+
+// One polling site. A writable socket can mean a failed connection; require
+// SO_ERROR == 0 as well. Read through POLLHUP so final bytes aren't dropped.
+wireWait(t ß,input IR,l WireLabels)IR § irStep(input,●){
+ mac←t=="darwin-arm64"
+ a←irHere(input,l.wait)
+ a←irJump(irGet(a,1,112),35,1,l.fail)
+ a←irPut(irConst(a,17,1,1,1),1,112)
+ a←wirePoll(t,wireRemaining(t,a,l),■)
+ a←irJump(irConst(a,27,1,0,-4),36,1,l.wait)
+ a←irJump(a,35,0,l.timeout)
+ a←irJump(irConst(a,28,1,0,1),36,1,l.fail)
+ a←wireRemaining(t,a,l)
+ a←ir(a,10,1,9,0,86)
+ a←irJump(irConst(a,21,2,1,40),36,2,l.fail) // POLLERR | POLLNVAL
+ a←irGet(a,0,104)
+ a←irJump(irConst(a,27,2,0,2),36,2,l.receive)
+ a←irJump(irConst(a,21,2,1,4),35,2,l.fail)
+ a←irJump(a,36,0,l.send)
+ a←irPut(irI(a,1,4),1,96)
+ a←irPut(a,1,88)
+ a←irGet(a,0,0)
+ a←irI(irI(a,1,mac?65535:1),2,mac?4103:4)
+ a←irPtr(irPtr(a,3,88),4,96)
+ a←irJump(wireSys(t,a,"getsockopt"),36,0,l.fail)
+ a←irJump(irConst(ir(a,9,1,9,0,96),28,1,1,4),36,1,l.fail)
+ irJump(ir(a,9,1,9,0,88),36,1,l.fail)
+}
+
+wireProgress(t ß,input IR,l WireLabels)IR § irStep(input,●){
+ a←irJump(irConst(input,27,1,0,-4),36,1,l.wait)
+ a←irJump(irConst(a,27,1,0,t=="darwin-arm64"?-35:-11),36,1,l.wait)
+ a←wireNegative(a,l.fail)
+ irPut(irI(a,1,32),1,112)
+}
+
+wireSend(t ß,input IR,l WireLabels,extended β)IR § irStep(input,●){
+ shutdown←901031
+ a←irPut(irI(input,1,1),1,104)
+ △ extended{a←irJump(irGet(a,3,128),36,3,l.send)}
+ a←irJump(irGet(a,2,16),35,2,shutdown)
+ a←irHere(a,l.send)
+ a←irGet(irGet(irGet(a,0,0),1,8),2,16)
+ △ t=="darwin-arm64"{a←wireSys(t,a,"write")}
+ ▽{
+  a←irI(irI(irI(a,3,16384),4,0),5,0)
+  a←wireSys(t,a,"sendto")
+ }
+ a←wireProgress(t,a,l)
+ △ extended{
+  // UDP sends exactly one datagram, including a zero-length request.
+  a←irJump(irGet(a,3,128),35,3,901236)
+  a←irJump(irOp(irGet(a,1,16),28,1,0,1),36,1,l.fail)
+  a←irJump(a,34,0,901237)
+  a←irHere(a,901236)
+ }
+ a←irJump(a,35,0,l.fail)
+ a←irPut(irOp(irGet(a,1,8),16,1,1,0),1,8)
+ a←irPut(irOp(irGet(a,2,16),17,2,2,0),2,16)
+ a←irJump(a,36,2,l.wait)
+ // Finish even a zero-byte request. A peer may use EOF as its delimiter.
+ a←irI(irGet(irHere(a,shutdown),0,0),1,1)
+ a←irJump(wireSys(t,a,"shutdown"),36,0,l.fail)
+ △ extended{a←irHere(a,901237)}
+ a←irPut(irI(a,1,2),1,104)
+ a←ir(irI(a,1,1),14,1,9,0,84)
+ irJump(a,34,0,l.wait)
+}
+
+// Operation 5 is one HTTP header exchange. Stop at CRLF CRLF, peer EOF,
+// or the rejection limit. The scan resumes at the first unexamined byte,
+// including a delimiter split across two or more read syscalls.
+wireHeaderLimit(input IR)IR § irStep(input,●){
+ a←irJump(irConst(irGet(input,5,144),28,5,5,5),36,5,901221)
+ a←irOp(irI(a,5,8192),17,5,5,3)
+ a←irJump(irOp(a,33,6,5,2),35,6,901221)
+ irHere(irM(a,2,5),901221)
+}
+
+wireHeaderScan(input IR,eof)IR § irStep(input,●){
+ a←irJump(irConst(irGet(input,5,144),28,5,5,5),36,5,901224)
+ a←irJump(irConst(a,33,5,1,8192),35,5,eof)
+ a←irGet(a,3,152)
+ a←ir(a,8,4,8,0,0)
+ a←irHere(a,901222)
+ a←irConst(a,16,5,3,4)
+ a←irJump(irOp(a,33,6,1,5),36,6,901223)
+ a←irOp(a,16,5,4,3)
+ a←ir(a,9,5,5,0,0)
+ a←irJump(irConst(a,27,5,5,0x0a0d0a0d),36,5,eof)
+ a←irJump(irConst(a,16,3,3,1),34,0,901222)
+ irHere(irPut(irHere(a,901223),3,152),901224)
+}
+
+wireRead(t ß,input IR,l WireLabels,eof,extended β)IR § irStep(input,●){
+ a←irHere(input,l.receive)
+ a←irJump(irConst(a,21,2,1,17),35,2,l.fail) // POLLIN | POLLHUP
+ a←irGet(a,0,0)
+ a←irGet(a,3,24)
+ a←irOp(ir(a,8,1,8,0,0),16,1,1,3)
+ a←irOp(irGet(a,2,120),17,2,2,3)
+ △ eof==901189{a←wireHeaderLimit(a)}
+ a←wireProgress(t,wireSys(t,a,"read"),l)
+ a←irJump(a,35,0,eof)
+ a←irPut(irOp(irGet(a,1,24),16,1,1,0),1,24)
+ △ extended{
+  a←irJump(irGet(a,3,128),35,3,901238)
+  a←irJump(irOp(a,33,3,3,1),36,3,l.large)
+  a←irJump(a,34,0,eof)
+  a←irHere(a,901238)
+ }
+ △ eof==901189{a←wireHeaderScan(a,eof)}
+ a←irJump(irOp(irGet(a,2,120),33,3,1,2),36,3,l.wait)
+ a←irJump(irConst(a,33,3,1,1048577),35,3,l.large)
+ // Preserve the previous unpublished bytes across a possible block move.
+ // R1 and R2 survive reserve. No partial prefix becomes an Outcome.
+ next←eof==901189?901210:901080
+ a←irConst(irOp(a,16,0,1,1),16,0,0,1)
+ a←irJump(irConst(a,33,3,0,1048577),36,3,next)
+ a←irI(a,0,1048577)
+ a←irPut(irHere(a,next),0,120)
+ a←ir(irM(a,2,1),8,1,8,0,0)
+ a←irRuntime(irRuntime(a,"reserve"),"copy")
+ irJump(a,34,0,l.wait)
+}
+
+// Each diagnostic is exactly two immediate little-endian words, never a
+// pointer into compiler memory or an index into the platform literal pool.
+wireMessage(input IR,text ß,report)IR †λtext==16 § irStep(input,●){
+ a←irI(input,1,ყtext 0 8)
+ irJump(irI(a,2,ყtext 8 8),34,0,report)
+}
+
+wireFinish(t ß,input IR,l WireLabels,eof,frame)IR § irStep(input,●){
+ close←901050
+ expired←901051
+ excess←901052
+ // Every path with an open socket converges here. No allocation or runtime
+ // call until the descriptor has been closed, including on oversized replies.
+ a←irJump(irI(irHere(input,eof),1,0),34,0,close)
+ a←irJump(irI(irHere(a,l.fail),1,1),34,0,close)
+ a←irJump(irI(irHere(a,l.timeout),1,2),34,0,close)
+ a←irI(irHere(a,l.large),1,3)
+ a←irPut(irHere(a,close),1,104)
+ a←irJump(wireSys(t,irGet(a,0,0),"close"),36,0,l.nofd)
+ a←irGet(a,0,104)
+ a←irJump(irConst(a,27,1,0,2),36,1,expired)
+ a←irJump(irConst(a,27,1,0,3),36,1,excess)
+ a←irJump(a,36,0,l.nofd)
+ wireResult(a,l.invalid,l.nofd,expired,excess,901053,frame)
+}
+
+wireResult(input IR,invalid,failure,expired,excess,report,frame)IR § irStep(input,●){
+ finish←report+1
+ // Commit exactly the bytes seen before EOF. Failed exchanges never publish
+ // scratch bytes, not even a prefix already read before a timeout or reset.
+ a←irRuntime(irGet(input,0,24),"alloc")
+ a←irRuntime(irGet(a,1,24),"view")
+ a←irM(a,1,0)
+ a←ir(a,8,2,8,0,40)
+ a←irJump(irI(a,3,1),34,0,finish)
+ a←wireMessage(irHere(a,invalid),"invalid exchange",report)
+ a←wireMessage(irHere(a,failure),"socket I/O error",report)
+ a←wireMessage(irHere(a,expired),"exchange timeout",report)
+ a←wireMessage(irHere(a,excess),"reply over limit",report)
+ a←irFixed(irHere(a,report),5)
+ a←ir(ir(a,12,1,0,0,24),12,2,0,0,32)
+ a←ir(irI(a,1,16),12,1,0,0,0)
+ a←ir(irConst(a,16,1,0,24),12,1,0,0,8)
+ a←ir(irI(a,3,0),12,3,0,0,16)
+ a←ir(a,8,1,8,0,40)
+ a←irM(a,2,0)
+ a←irFixed(irHere(a,finish),3)
+ a←ir(a,12,3,0,0,0)
+ a←ir(a,12,1,0,0,8)
+ a←ir(a,12,2,0,0,16)
+ wireReturn(a,frame)
+}
+
+wireExchange(t ß,input IR)IR § irStep(input,●){
+ wireClient(t,input,□)
+}
+
+wireClient(t ß,input IR,extended β)IR § irStep(input,●){
+ l←WireLabels(901060,901061,901062,901063,901064,901021,901030,901040)
+ eof←901041
+ frame←extended?176:128
+ a←ir(irHere(input,901000),1,0,0,0,frame)
+ a←wireArguments(t,a,l,extended)
+ a←wireOpen(t,a,l,extended)
+ a←wireWait(t,a,l)
+ a←wireSend(t,a,l,extended)
+ a←wireRead(t,a,l,eof,extended)
+ wireFinish(t,a,l,eof,frame)
+}
+
+// Stateful, half-duplex request endpoint. CTX+96 and CTX+104 hold fd+1 for
+// one listener and one accepted client respectively. No caller can manufacture
+// a file descriptor. All four operations share the client's deadline, retry,
+// error and byte-limit rules. Slots 0..127 have the same layout as exchange.
+// The additional words are status at 128 and temporary ownership at 136.
+//
+// meshSocket(op,address,port,data,timeout)Outcome
+//   1 bind/listen, returning the actual port in one little-endian word
+//   2 accept and receive through EOF, retaining the socket for one response
+//   3 respond and close the accepted socket, even if the write fails
+//   4 close any client and listener, idempotently
+//   5 accept one HTTP header and retain the connection for response
+//   6 bind a UDP endpoint (the stored handle is -(fd+1))
+//   7 read one packet with a two-byte port and four-byte address prefix
+//   8 send one packet from the bound endpoint
+//   9 dial IPv4 and retain the socket, 10 write all without closing
+//  11 read some bytes, 12 close the session, 13 accept a raw stream
+//
+// The node calls op 2 again only after its prior op 3. In between, the Enoch
+// application can commit a durable state transition and send outbound jobs.
+
+wireConfigure(t ß,input IR,bad)IR § irStep(input,●){
+ // Nonblocking and close-on-exec, also on accepted sockets where inheritance
+ // differs between kernels. The active process owns these sockets alone.
+ a←irI(irI(irGet(input,0,0),1,2),2,1)
+ a←irJump(wireSys(t,a,"fcntl"),36,0,bad)
+ a←irI(irI(irGet(a,0,0),1,4),2,t=="darwin-arm64"?4:2048)
+ irJump(wireSys(t,a,"fcntl"),36,0,bad)
+}
+
+wireOption(t ß,input IR,option,bad)IR § irStep(input,●){
+ a←irPut(irI(input,1,1),1,88)
+ a←irI(irI(irGet(a,0,0),1,t=="darwin-arm64"?65535:1),2,option)
+ a←irI(irPtr(a,3,88),4,4)
+ irJump(wireSys(t,a,"setsockopt"),36,0,bad)
+}
+
+wireListener(t ß,input IR,l WireLabels,success)IR § irStep(input,●){
+ mac←t=="darwin-arm64"
+ a←irHere(input,901101)
+ a←irJump(ir(a,8,5,8,0,96),36,5,l.invalid)
+ a←irJump(ir(a,8,5,8,0,104),36,5,l.invalid)
+ a←irJump(irConst(a,33,5,2,65536),35,5,l.invalid)
+ a←irPut(irI(a,4,mac?528:2),4,48)
+ a←ir(irConst(a,25,4,2,8),15,4,9,0,50)
+ a←ir(a,15,2,9,0,51)
+ a←irPut(irI(a,4,0),4,56)
+ a←wireAddress(irM(a,0,1),l.invalid,901110)
+ a←wireCapacity(a,l.nofd,901115)
+ a←irJump(irConst(irGet(a,0,120),33,1,0,8),36,1,l.nofd)
+ a←irI(irI(irI(a,0,2),1,1),2,0)
+ a←irJump(irConst(irGet(a,3,144),28,3,3,6),36,3,901241)
+ a←irHere(irI(a,1,2),901241)
+ a←wireNegative(wireSys(t,a,"socket"),l.nofd)
+ a←irPut(irPut(a,0,0),0,80)
+ a←irPut(irI(a,1,1),1,136)
+ a←wireConfigure(t,a,l.fail)
+ a←irJump(irConst(irGet(a,3,144),27,3,3,6),36,3,901242)
+ a←wireOption(t,a,mac?4:2,l.fail)
+ a←irHere(a,901242)
+ a←irI(irPtr(irGet(a,0,0),1,48),2,16)
+ a←irJump(wireSys(t,a,"bind"),36,0,l.fail)
+ a←irJump(irConst(irGet(a,3,144),27,3,3,6),36,3,901243)
+ a←irI(irGet(a,0,0),1,128)
+ a←irJump(wireSys(t,a,"listen"),36,0,l.fail)
+ a←irHere(a,901243)
+ a←irPut(irI(a,1,16),1,64)
+ a←irPtr(irPtr(irGet(a,0,0),1,48),2,64)
+ a←irJump(wireSys(t,a,"getsockname"),36,0,l.fail)
+ a←ir(ir(a,11,0,9,0,50),11,1,9,0,51)
+ a←irOp(irConst(a,24,0,0,8),22,0,0,1)
+ a←ir(ir(a,8,1,8,0,0),12,0,1,0,0)
+ a←irPut(irI(a,1,8),1,24)
+ a←irConst(irGet(a,0,0),16,0,0,1)
+ a←irJump(irConst(irGet(a,3,144),28,3,3,6),36,3,901244)
+ a←irOp(irI(a,1,0),17,0,1,0)
+ a←ir(irHere(a,901244),12,0,8,0,96)
+ irJump(a,34,0,success)
+}
+
+wireRelease(t ß,input IR,offset,next)IR § irStep(input,●){
+ a←irJump(ir(input,8,0,8,0,offset),35,0,next)
+ a←ir(irI(a,1,0),12,1,8,0,offset)
+ △ offset==96{
+  a←irJump(irOp(a,29,2,0,1),35,2,901245)
+  a←irHere(irOp(a,17,0,1,0),901245)
+ }
+ a←wireSys(t,irConst(a,17,0,0,1),"close")
+ a←irOp(irGet(a,1,128),22,0,0,1)
+ irHere(irPut(a,0,128),next)
+}
+
+// Datagram calls keep the listener open on timeout, invalid destination
+// and oversize. The peer address comes from recvfrom, never from a caller
+// supplied descriptor. No source address is published for a truncated read.
+wirePacketStart(t ß,input IR,l WireLabels)IR § irStep(input,●){
+ a←irHere(input,901246)
+ a←irJump(ir(a,8,5,8,0,104),36,5,l.invalid)
+ a←irJump(irConst(ir(a,8,5,8,0,96),29,6,5,0),35,6,l.invalid)
+ a←irPut(irConst(irOp(irI(a,6,0),17,5,6,5),17,5,5,1),5,0)
+ a←irPut(a,4,40)
+ a←irJump(irConst(a,27,5,0,8),36,5,901247)
+ a←irJump(irConst(a,33,5,2,65508),35,5,l.invalid)
+ // Allow an extra byte so a long packet cannot look exactly full.
+ a←irPut(irConst(a,16,2,2,1),2,120)
+ a←irPut(irI(a,0,0),0,104)
+ a←irRuntime(irConst(a,16,0,2,6),"reserve")
+ a←irJump(a,34,0,901119)
+ a←irHere(a,901247)
+ a←irJump(irConst(irConst(a,17,4,2,1),33,5,4,65535),35,5,l.invalid)
+ a←ir(a,8,5,3,0,0)
+ a←irJump(irConst(a,33,6,5,65508),35,6,l.invalid)
+ a←irPut(irPut(ir(a,8,4,3,0,8),4,8),5,16)
+ a←irPut(irI(a,4,t=="darwin-arm64"?528:2),4,48)
+ a←ir(irConst(a,25,4,2,8),15,4,9,0,50)
+ a←ir(a,15,2,9,0,51)
+ a←irPut(irI(a,4,0),4,56)
+ a←wireAddress(irM(a,0,1),l.invalid,901248)
+ a←irPut(irI(a,4,1),4,104)
+ irJump(a,34,0,901119)
+}
+
+wirePacketTransfer(t ß,input IR,l WireLabels,success)IR § irStep(input,●){
+ a←irHere(input,901255)
+ a←irJump(irConst(a,21,2,1,1),35,2,l.fail)
+ a←irGet(a,0,0)
+ a←irConst(ir(a,8,1,8,0,0),16,1,1,6)
+ a←irI(irGet(a,2,120),3,0)
+ a←irPut(irI(a,4,16),4,96)
+ a←irPtr(irPtr(a,4,48),5,96)
+ a←wireProgress(t,wireSys(t,a,"recvfrom"),l)
+ a←irJump(irOp(irGet(a,2,120),33,3,0,2),35,3,l.large)
+ a←irJump(irConst(ir(a,9,3,9,0,96),28,3,3,16),36,3,l.fail)
+ a←irJump(irConst(ir(a,10,3,9,0,48),28,3,3,t=="darwin-arm64"?528:2),36,3,l.fail)
+ a←irPut(irConst(a,16,0,0,6),0,24)
+ a←ir(a,8,1,8,0,0)
+ a←ir(ir(a,10,2,9,0,50),14,2,1,0,0)
+ a←ir(ir(a,9,2,9,0,52),13,2,1,0,2)
+ a←irJump(a,34,0,success)
+ a←irHere(a,901256)
+ a←irJump(irConst(a,21,2,1,4),35,2,l.fail)
+ a←irGet(irGet(irGet(a,0,0),1,8),2,16)
+ a←irI(irPtr(irI(a,3,t=="darwin-arm64"?0:16384),4,48),5,16)
+ a←wireProgress(t,wireSys(t,a,"sendto"),l)
+ a←irJump(irOp(irGet(a,2,16),28,3,0,2),36,3,l.fail)
+ irJump(a,34,0,success)
+}
+
+// The stream client owns one nonblocking descriptor. An active request
+// temporarily removes it from CTX+104 and sets the close-on-failure bit.
+// Success restores it at the common handoff. Empty reads represent EOF.
+☆ wireChunk(limit){limit<65536?limit:65536}
+☆ wireStreamLength(n)β{1<=n&&n<=33554432}
+☆ wireStreamBudget(ms)β{1<=ms&&ms<=60000}
+wireStreamOpen(t ß,input IR,l WireLabels,eof)IR § irStep(input,●){
+ a←irHere(input,901300)
+ a←irJump(ir(a,8,5,8,0,104),36,5,l.invalid)
+ a←irJump(irConst(irConst(a,17,5,2,1),33,5,5,65535),35,5,l.invalid)
+ a←irJump(irConst(irConst(a,17,5,4,1),33,5,5,60000),35,5,l.invalid)
+ a←irPut(irConst(a,18,4,4,1000),4,40)
+ a←irPut(irI(a,4,t=="darwin-arm64"?528:2),4,48)
+ a←ir(irConst(a,25,4,2,8),15,4,9,0,50)
+ a←ir(a,15,2,9,0,51)
+ a←irPut(irPut(irI(a,4,0),4,56),4,104)
+ a←wireAddress(irM(a,0,1),l.invalid,901306)
+ a←irPut(irI(a,5,1),5,136)
+ dial←WireLabels(l.invalid,l.nofd,l.fail,l.timeout,l.large,901322,l.fail,l.fail)
+ a←wireOpenAt(t,a,dial,□,901321)
+ a←wireWait(t,a,dial)
+ a←wireConfigure(t,a,l.fail)
+ irJump(a,34,0,eof)
+}
+
+wireStreamStart(t ß,input IR,l WireLabels,success,eof)IR § irStep(input,●){
+ a←wireStreamOpen(t,input,l,eof)
+ // A read-some request commits at most 64 KiB, and reserves only after
+ // poll signals data or hangup. No allocation is based on peer input.
+ a←irHere(a,901301)
+ a←irJump(irConst(irConst(a,17,5,2,1),33,5,5,33554432),35,5,l.invalid)
+ a←irJump(irConst(irConst(a,17,5,4,1),33,5,5,60000),35,5,l.invalid)
+ a←irJump(ir(a,8,0,8,0,104),35,0,l.invalid)
+ a←irPut(irConst(a,17,0,0,1),0,0)
+ a←irPut(irI(a,5,1),5,136)
+ a←irPut(ir(irI(a,5,0),12,5,8,0,104),5,104)
+ a←irPut(a,4,40)
+ a←irJump(irConst(a,33,5,2,65536),36,5,901323)
+ a←irI(a,2,65536)
+ a←irPut(irHere(a,901323),2,120)
+ a←irJump(a,34,0,901119)
+ // Closing a session has no effect on the listener, including UDP.
+ a←wireRelease(t,irHere(a,901302),104,901327)
+ a←irJump(irGet(a,0,128),36,0,l.nofd)
+ a←irJump(a,34,0,success)
+ // Non-empty and empty writes have the same timeout contract.
+ a←irHere(a,901303)
+ a←irJump(irConst(irConst(a,17,5,4,1),33,5,5,60000),35,5,l.invalid)
+ irJump(a,34,0,901103)
+}
+
+wireStreamRead(t ß,input IR,l WireLabels,eof)IR § irStep(input,●){
+ a←irHere(input,901326)
+ a←irJump(irConst(a,21,2,1,17),35,2,l.fail)
+ a←irRuntime(irGet(a,0,120),"reserve")
+ a←irGet(irGet(irM(a,1,0),0,0),2,120)
+ a←wireProgress(t,wireSys(t,a,"read"),l)
+ a←irJump(irOp(irGet(a,2,120),33,6,2,0),36,6,l.fail)
+ irJump(irPut(a,0,24),34,0,eof)
+}
+
+Ж streamBudgets{
+ ✔ wireStreamLength(1)&&wireStreamLength(33554432)&&¬wireStreamLength(0)&&¬wireStreamLength(33554433)
+ ✔ wireStreamBudget(1)&&wireStreamBudget(60000)&&¬wireStreamBudget(0)&&¬wireStreamBudget(60001)
+ ✔ wireChunk(1)==1&&wireChunk(65535)==65535&&wireChunk(33554432)==65536
+}
+
+wireServerStart(t ß,input IR,l WireLabels,success,sent)IR § irStep(input,●){
+ a←ir(irHere(input,901002),1,0,0,0,160)
+ a←irPut(irPut(irPut(irI(a,5,0),5,24),5,128),5,136)
+ a←irPut(irPut(a,0,144),5,152)
+ a←irJump(irConst(a,27,5,0,5),36,5,901102)
+ a←irJump(irConst(a,27,5,0,6),36,5,901101)
+ a←irJump(irConst(a,27,5,0,7),36,5,901246)
+ a←irJump(irConst(a,27,5,0,8),36,5,901246)
+ a←irJump(irConst(a,27,5,0,9),36,5,901300)
+ a←irJump(irConst(a,27,5,0,10),36,5,901303)
+ a←irJump(irConst(a,27,5,0,11),36,5,901301)
+ a←irJump(irConst(a,27,5,0,12),36,5,901302)
+ a←irJump(irConst(a,27,5,0,13),36,5,901102)
+ ტ k ε [1,2,3,4] ¶ irStep(input,a){
+  a←irJump(irConst(a,27,5,0,k),36,5,901100+k)
+ }
+ a←irJump(a,34,0,l.invalid)
+ a←wireListener(t,a,l,success)
+ // Closing never interprets a caller-provided value as a descriptor.
+ a←wireRelease(t,irHere(a,901104),104,901116)
+ a←wireRelease(t,a,96,901117)
+ a←irJump(irGet(a,0,128),36,0,l.nofd)
+ a←irJump(a,34,0,success)
+ a←wirePacketStart(t,a,l)
+ a←wireStreamStart(t,a,l,success,901189)
+
+ // Accept or resume a reply. An invalid timeout on an outstanding response
+ // retires the accepted client rather than stranding it in the process.
+ a←irHere(a,901102)
+ a←irJump(ir(a,8,1,8,0,104),36,1,l.invalid)
+ a←irJump(irConst(ir(a,8,0,8,0,96),30,5,0,0),36,5,l.invalid)
+ a←irPut(irConst(a,17,0,0,1),0,0)
+ a←irPut(irI(a,0,0),0,104)
+ a←irPut(a,4,40)
+ a←wireCapacity(a,l.nofd,901118)
+ a←irJump(a,34,0,901119)
+
+ a←irHere(a,901103)
+ a←irJump(ir(a,8,0,8,0,104),35,0,l.invalid)
+ a←ir(irI(a,1,0),12,1,8,0,104)
+ a←irPut(irConst(a,17,0,0,1),0,0)
+ a←irPut(irPut(irI(a,1,1),1,136),1,104)
+ a←irPut(a,4,40)
+ a←ir(a,8,1,3,0,0)
+ a←irJump(irConst(irGet(a,5,144),27,5,5,10),36,5,901324)
+ a←irJump(irConst(a,33,2,1,1048577),35,2,l.fail)
+ a←irJump(irConst(irHere(a,901324),33,2,1,33554433),35,2,l.fail)
+ a←irPut(irPut(ir(a,8,2,3,0,8),2,8),1,16)
+ a←irJump(a,35,1,sent)
+
+ a←irGet(irHere(a,901119),4,40)
+ a←irJump(irConst(irConst(a,17,3,4,1),33,3,3,60000),35,3,l.fail)
+ a←irPut(irConst(a,18,4,4,1000),4,40)
+ a←wireNow(t,a,l.fail)
+ a←irPut(a,0,32)
+ a←irPut(irOp(irGet(a,1,40),16,1,1,0),1,40)
+ a←irPut(irGet(a,0,0),0,80)
+ a←irConst(irGet(a,1,104),18,1,1,3)
+ a←ir(irConst(a,16,1,1,1),14,1,9,0,84)
+ irPut(irI(a,1,32),1,112)
+}
+
+wireServerWait(t ß,input IR,l WireLabels)IR § irStep(input,●){
+ a←irHere(input,l.wait)
+ a←irJump(irGet(a,1,112),35,1,l.fail)
+ a←irPut(irConst(a,17,1,1,1),1,112)
+ a←wirePoll(t,wireRemaining(t,a,l),■)
+ a←irJump(irConst(a,27,1,0,-4),36,1,l.wait)
+ a←irJump(a,35,0,l.timeout)
+ a←irJump(irConst(a,28,1,0,1),36,1,l.fail)
+ a←wireRemaining(t,a,l)
+ a←ir(a,10,1,9,0,86)
+ a←irJump(irConst(a,21,2,1,40),36,2,l.fail)
+ a←irJump(irConst(irGet(a,2,144),27,2,2,7),36,2,901255)
+ a←irJump(irConst(irGet(a,2,144),27,2,2,8),36,2,901256)
+ a←irJump(irConst(irGet(a,2,144),27,2,2,11),36,2,901326)
+ a←irGet(a,0,104)
+ a←irJump(irConst(a,27,2,0,2),36,2,l.receive)
+ a←irJump(a,36,0,l.send)
+ a←irJump(irConst(a,21,2,1,1),35,2,l.fail)
+ a←irI(irI(irGet(a,0,0),1,0),2,0)
+ a←wireProgress(t,wireSys(t,a,"accept"),l)
+ a←irPut(irPut(a,0,0),0,80)
+ a←irPut(irI(a,1,1),1,136)
+ a←wireConfigure(t,a,l.fail)
+ △ t=="darwin-arm64"{a←wireOption(t,a,4130,l.fail)}
+ a←irJump(irConst(irGet(a,2,144),27,2,2,13),36,2,901189)
+ a←irPut(irI(a,1,2),1,104)
+ a←ir(irI(a,1,1),14,1,9,0,84)
+ irJump(a,34,0,l.wait)
+}
+
+wireServerSend(t ß,input IR,l WireLabels,sent,success)IR § irStep(input,●){
+ a←irHere(input,l.send)
+ a←irJump(irConst(a,21,2,1,4),35,2,l.fail)
+ a←irGet(irGet(irGet(a,0,0),1,8),2,16)
+ △ t=="darwin-arm64"{a←wireSys(t,a,"write")}
+ ▽{
+  a←irI(irI(irI(a,3,16384),4,0),5,0)
+  a←wireSys(t,a,"sendto")
+ }
+ a←irJump(wireProgress(t,a,l),35,0,l.fail)
+ a←irPut(irOp(irGet(a,1,8),16,1,1,0),1,8)
+ a←irPut(irOp(irGet(a,2,16),17,2,2,0),2,16)
+ a←irJump(a,36,2,l.wait)
+ a←irJump(irConst(irGet(irHere(a,sent),2,144),27,2,2,10),36,2,901189)
+ a←irI(irGet(a,0,0),1,1)
+ a←irJump(wireSys(t,a,"shutdown"),36,0,l.fail)
+ a←irJump(wireSys(t,irGet(a,0,0),"close"),36,0,l.nofd)
+ irJump(a,34,0,success)
+}
+
+wireServer(t ß,input IR)IR § irStep(input,●){
+ l←WireLabels(901180,901181,901182,901183,901184,901185,901186,901187)
+ success←901188
+ eof←901189
+ sent←901190
+ close←901191
+ a←wireServerStart(t,input,l,success,sent)
+ a←wireServerWait(t,a,l)
+ a←wireServerSend(t,a,l,sent,success)
+ a←wirePacketTransfer(t,a,l,success)
+ a←wireStreamRead(t,a,l,eof)
+ a←wireRead(t,a,l,eof,□)
+ // Retain the accepted client only after a complete request. Partial bytes
+ // vanish on failure. The listener remains usable after a bad client.
+ a←irConst(irGet(irHere(a,eof),0,0),16,0,0,1)
+ a←irJump(ir(a,12,0,8,0,104),34,0,success)
+ a←irJump(irI(irHere(a,l.fail),1,1),34,0,close)
+ a←irJump(irI(irHere(a,l.timeout),1,2),34,0,close)
+ a←irI(irHere(a,l.large),1,3)
+ a←irPut(irHere(a,close),1,128)
+ a←irJump(irGet(a,0,136),35,0,901192)
+ a←wireSys(t,irGet(a,0,0),"close")
+ a←irGet(irHere(a,901192),0,128)
+ a←irJump(irConst(a,27,1,0,2),36,1,901193)
+ a←irJump(irConst(a,27,1,0,3),36,1,901194)
+ a←irJump(a,34,0,l.nofd)
+ wireResult(irHere(a,success),l.invalid,l.nofd,901193,901194,901195,160)
+}
+
+☆ wireLocal(label)β{901010<=label&&label<=901999}
+☆ wireSafe(x Instruction,frame)β{
+ asmPortable(x)&&
+ (x.op==0?x.imm==(frame==128||frame==176?901000:frame==160?901002:901001)||wireLocal(x.imm):
+  x.op==1||x.op==2?x.imm==frame:
+  x.op==6||x.op==7||x.op==38?□:
+  34<=x.op&&x.op<=36?wireLocal(x.imm)||x.op==36&&x.imm==4:
+  x.op==37?(frame==128||frame==160||frame==176)&&(x.imm==7||x.imm==14||x.imm==57||x.imm==59):
+  x.op==39?0<=x.imm&&x.imm<=260:
+  8<=x.op&&x.op<=15&&x.β==9?0<=x.imm&&x.imm<=frame-8:■)
+}
+☆ wireEntry(a IR,k,id)β{0<=k&&k<λa.ops&&a.ops[k].op==0&&a.ops[k].imm==id}
+
+wireRuntime(t ß,input IR)IR
+ § irStep(input,●)
+ §●.error!=""||wireEntry(●,λinput.ops,901000)
+{
+ wireSelect(t,input,■,□,■,■)
+}
+
+// Keep a pause-only program independent of both network endpoints. All
+// selected components validate their own stack frame, entry and branches.
+wireSelect(t ß,input IR,client β,extended β,delay β,listener β)IR
+ § irStep(input,●)
+ §●.error!=""||¬client||wireEntry(●,λinput.ops,901000)
+ §●.error!=""||client||¬delay||wireEntry(●,λinput.ops,901001)
+ §●.error!=""||client||delay||¬listener||wireEntry(●,λinput.ops,901002)
+{
+ △¬asmTarget(t){→ irBad(input,"unsupported wire target")}
+ a←input
+ △ client{a←extended?wireClient(t,a,■):wireExchange(t,a)}
+ split←λa.ops
+ △ delay{a←wirePause(t,a)}
+ server←λa.ops
+ △ listener{a←wireServer(t,a)}
+ △ a.error!=""{→ a}
+ △ client&&¬wireEntry(a,λinput.ops,901000)||delay&&¬wireEntry(a,split,901001)||listener&&¬wireEntry(a,server,901002){→ irBad(a,"bad wire entries")}
+ frame←extended?176:128
+ △¬∀იλinput.ops split wireSafe(a.ops[ი],frame)||¬∀იsplit server wireSafe(a.ops[ი],16)||
+    ¬∀იserverλa.ops wireSafe(a.ops[ი],160){
+  → irBad(a,"invalid wire instruction")
+ }
+ a
+}
+
+Ж wireLayout{
+ ✔ wireKernel("darwin-arm64","recvfrom")==29&&wireKernel("darwin-arm64","sendto")==133
+ ✔ wireKernel("linux-arm64","recvfrom")==207&&wireKernel("linux-amd64","recvfrom")==45
+ empty←IR(║(Instruction),"")
+ ✔ wireSelect("linux-amd64",empty,□,□,■,□).ops[1].imm==16
+ ✔λwireSelect("linux-arm64",empty,□,□,□,□).ops==0
+ ✔ wireKernel("darwin-arm64","connect")==98
+ ✔ wireKernel("linux-amd64","getsockopt")==55
+ ✔ wireKernel("linux-arm64","shutdown")==210
+ ✔¬wireSafe(Instruction(34,0,0,0,900001),128)
+ ✔¬wireSafe(Instruction(12,0,9,0,16),16)
+ ✔¬wireSafe(Instruction(38,0,0,0,0),128)
+ ✔ wireSafe(Instruction(39,0,0,0,0),128)
+ ✔ systemCallLabel("alloc")==7&&systemCallLabel("view")==57
+}
+
+// Each independent assembly case returns its temporary graph before
+// the next closed test. Keep the large complete-runtime check intact.
+Ж wireExtendedLayout{
+ ✔ wireSelect("darwin-arm64",IR(║(Instruction),""),■,■,□,□).ops[1].imm==176
+}
+Ж wireListenerLayout{
+ ✔ wireSelect("linux-arm64",IR(║(Instruction),""),□,□,□,■).ops[1].imm==160
+}
+Ж wireTransportLayout{
+ ✔ wireRuntime("linux-arm64",IR(║(Instruction),"")).error==""
+}

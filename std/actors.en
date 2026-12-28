@@ -1,0 +1,310 @@
+// Immutable envelopes, a single receiver's response and the scheduler's result.
+Mail{to,from,tag,value}
+Turn{state,action,out []Mail}
+ActorReport{status,workers,rounds,delivered,sent,dropped,restarts,pending,states []ი}
+
+// The outside world uses sender -1. Only responses may name an actor as sender.
+☆ initialMail(to,tag,value)Mail{Mail(to,-1,tag,value)}
+☆ initialInbox(n,inbox []Mail)β{
+ ∀(k,0,λ(inbox),inbox[k].from== -1&&0<=inbox[k].to&&inbox[k].to<n)
+}
+☆ actorConfigOK(n,inbox []Mail,workers,cap,limit)β{
+ 1<=n&&n<=1048576&&1<=workers&&workers<=64&&1<=cap&&cap<=1048576&&
+ 1<=limit&&limit<=1000000&&λ(inbox)<=cap&&initialInbox(n,inbox)
+}
+☆ sameMail(x Mail,y Mail)β{
+ x.to==y.to&&x.from==y.from&&x.tag==y.tag&&x.value==y.value
+}
+☆ turnOK(me,n,t Turn)β{
+ 0<=t.action&&t.action<=2&&λ(t.out)<=8&&∀(k,0,λ(t.out),
+  t.out[k].from==me&&0<=t.out[k].to&&t.out[k].to<n)
+}
+
+// Stop commits the last state. Restart ignores the returned state. Both can send.
+☆ stay(state)Turn{Turn(state,0,║(Mail))}
+☆ stopActor(state)Turn{Turn(state,1,║(Mail))}
+☆ restartActor()Turn{Turn(0,2,║(Mail))}
+
+// No clipping: the caller must prove room for the next envelope.
+○ sendMail(t Turn,me,n,to,tag,value)Turn
+ † 0<=me&&me<n&&0<=to&&to<n
+ † turnOK(me,n,t)&&λ(t.out)<8
+ § turnOK(me,n,●)
+ § ●.state==t.state&&●.action==t.action
+ § λ(●.out)==λ(t.out)+1
+ § sameMail(●.out[λ(t.out)],Mail(to,me,tag,value))
+ § ∀(k,0,λ(t.out),sameMail(●.out[k],t.out[k]))
+{Turn(t.state,t.action,Ψ(t.out,Mail(to,me,tag,value)))}
+
+// Start one identical job per actor without sharing a mutable mailbox.
+ActorStart{states []ი,inbox []Mail}
+○ startActors(n,state,tag,value)ActorStart
+ † 1<=n&&n<=1048576
+ § λ(●.states)==n&&λ(●.inbox)==n&&initialInbox(n,●.inbox)
+ § ∀(k,0,n,●.states[k]==state&&sameMail(●.inbox[k],initialMail(k,tag,value)))
+{
+ states←║(ი)
+ inbox←║(Mail)
+ ტ λ(states)<n
+  ¶ λ(states)<=n&&λ(inbox)==λ(states)
+  ¶ ∀(k,0,λ(states),states[k]==state&&sameMail(inbox[k],initialMail(k,tag,value)))
+  ▼ n-λ(states){
+  inbox←Ψ(inbox,initialMail(λ(states),tag,value))
+  states←Ψ(states,state)
+ }
+ ActorStart(states,inbox)
+}
+
+// Reference laws, not the worker implementation. A mailbox is a projection of
+// the current queue: each addressed index occurs exactly once, in input order.
+○ actorMailbox(inbox []Mail,me)[]ი
+ § λ(●)<=λ(inbox)
+ § ∀(j,0,λ(●),0<=●[j]&&●[j]<λ(inbox)&&inbox[●[j]].to==me)
+ § ∀(j,1,λ(●),●[j-1]<●[j])
+ § ∀(k,0,λ(inbox),inbox[k].to!=me||Э(j,0,λ(●),●[j]==k))
+{
+ indicesForMe←║(ი)
+ // rank[k] witnesses the position of k whenever k addresses me.
+ rank←║(ი)
+ ტ k,m ε inbox
+  ¶ λ(indicesForMe)<=k
+  ¶ ∀(j,0,λ(indicesForMe),0<=indicesForMe[j]&&indicesForMe[j]<k&&inbox[indicesForMe[j]].to==me)
+  ¶ ∀(j,1,λ(indicesForMe),indicesForMe[j-1]<indicesForMe[j])
+  ¶ λ(rank)==k&&∀(h,0,k,inbox[h].to!=me||0<=rank[h]&&rank[h]<λ(indicesForMe)&&indicesForMe[rank[h]]==h){
+  rank←Ψ(rank,λ(indicesForMe))
+  △ m.to==me{indicesForMe←Ψ(indicesForMe,k)}
+ }
+ indicesForMe
+}
+
+☆ actorSent(n,q []Mail)β{
+ ∀(k,0,λ(q),0<=q[k].from&&q[k].from<n&&0<=q[k].to&&q[k].to<n)
+}
+
+// Append in output order, preserving the entire prior prefix and both endpoints.
+○ actorMerge(q []Mail,me,n,t Turn)[]Mail
+ † 0<=me&&me<n&&actorSent(n,q)&&turnOK(me,n,t)
+ † λ(q)+λ(t.out)<=2147483647
+ § λ(●)==λ(q)+λ(t.out)&&actorSent(n,●)
+ § ∀(k,0,λ(q),sameMail(●[k],q[k]))
+ § ∀(k,0,λ(t.out),sameMail(●[λ(q)+k],t.out[k]))
+{
+ next←q
+ ტ j,m ε t.out
+  ¶ λ(next)==λ(q)+j&&actorSent(n,next)
+  ¶ ∀(k,0,λ(q),sameMail(next[k],q[k]))
+  ¶ ∀(k,0,j,sameMail(next[λ(q)+k],t.out[k])){
+  next←Ψ(next,m)
+ }
+ next
+}
+
+// Only one recipient can change. Stops are sticky. A live restart always
+// restores the original state, not the state at the start of this round.
+ActorCells{states []ი,stopped []β}
+○ actorApply(initial []ი,old ActorCells,me,t Turn)ActorCells
+ † λ(old.states)==λ(initial)&&λ(old.stopped)==λ(initial)
+ † 0<=me&&me<λ(initial)&&turnOK(me,λ(initial),t)
+ § λ(●.states)==λ(initial)&&λ(●.stopped)==λ(initial)
+ § ∀(k,0,λ(initial),●.stopped[k]==(old.stopped[k]||k==me&&t.action==1))
+ § ∀(k,0,λ(initial),●.states[k]==(k!=me||old.stopped[k]?old.states[k]:t.action==2?initial[k]:t.state))
+{
+ △ old.stopped[me]{→ old}
+ state←t.action==2?initial[me]:t.state
+ ActorCells(Δ(old.states,me,state),Δ(old.stopped,me,t.action==1))
+}
+
+// Exchanging two distinct recipients preserves every state and stop bit.
+// Sends are NOT concatenated in this exchanged order; see actorMerge.
+○ actorCommute(initial []ი,old ActorCells,x,a Turn,y,β Turn)β
+ † λ(old.states)==λ(initial)&&λ(old.stopped)==λ(initial)
+ † 0<=x&&x<λ(initial)&&0<=y&&y<λ(initial)&&x!=y
+ † turnOK(x,λ(initial),a)&&turnOK(y,λ(initial),β)
+ § ●
+{
+ xy←actorApply(initial,actorApply(initial,old,x,a),y,β)
+ yx←actorApply(initial,actorApply(initial,old,y,β),x,a)
+ ∀(k,0,λ(initial),xy.states[k]==yx.states[k]&&xy.stopped[k]==yx.stopped[k])
+}
+
+// -1 is an internal marker only: another full epoch may be drained. Check
+// overflow before the round limit; do not enter a partial next epoch.
+☆ actorPhase(pending,cap,rounds,limit){
+ pending==0?0:pending>cap?3:rounds==limit?2:-1
+}
+
+// Bound delivered before adding dropped. This rules out wrapped sums as
+// witnesses of conservation even when the report is supplied by a caller.
+☆ actorAccounting(opened,cap,r ActorReport)β{
+ 1<=cap&&cap<=1048576&&0<=opened&&opened<=cap&&
+ 0<=r.rounds&&r.rounds<=1000000&&
+ 0<=r.delivered&&r.delivered<=r.rounds×cap&&
+ 0<=r.dropped&&r.dropped<=r.rounds×cap-r.delivered&&
+ 0<=r.restarts&&r.restarts<=r.delivered&&0<=r.sent&&r.sent<=8×r.delivered&&
+ 0<=r.pending&&r.pending<=8×cap&&opened+r.sent==r.delivered+r.dropped+r.pending
+}
+
+// Accounting induction step, including an oversized would-be next queue.
+○ actorCharge(opened,cap,limit,r ActorReport,states []ი,delivered,restarts,sent)ActorReport
+ † actorAccounting(opened,cap,r)&&r.rounds<limit&&limit<=1000000
+ † 0<r.pending&&r.pending<=cap&&λ(states)==λ(r.states)
+ † 0<=delivered&&delivered<=r.pending&&0<=restarts&&restarts<=delivered
+ † 0<=sent&&sent<=8×delivered
+ § actorAccounting(opened,cap,●)
+ § ●.rounds==r.rounds+1&&●.pending==sent&&●.sent==r.sent+sent
+ § ●.delivered==r.delivered+delivered&&●.dropped==r.dropped+(r.pending-delivered)
+ § ●.restarts==r.restarts+restarts&&●.workers==r.workers
+ § λ(●.states)==λ(states)&&∀(k,0,λ(states),●.states[k]==states[k])
+ § ●.status==actorPhase(sent,cap,●.rounds,limit)
+{
+ status←actorPhase(sent,cap,r.rounds+1,limit)
+ ActorReport(status,r.workers,r.rounds+1,r.delivered+delivered,r.sent+sent,
+  r.dropped+(r.pending-delivered),r.restarts+restarts,sent,states)
+}
+
+// A pure reference machine consumes a vector of proposed turns. Each live
+// proposal may be any valid response, regardless of how it was computed.
+// Proposals for stopped actors are ignored (use stay(0) as a placeholder).
+ActorModel{report ActorReport,stopped []β,inbox []Mail}
+☆ actorModelOK(n,opened,cap,limit,x ActorModel)β{
+ 1<=n&&n<=1048576&&1<=limit&&limit<=1000000&&
+ λ(x.report.states)==n&&λ(x.stopped)==n&&1<=x.report.workers&&x.report.workers<=64&&
+ actorAccounting(opened,cap,x.report)&&x.report.rounds<=limit&&(opened>0||x.report.rounds==0)&&
+ x.report.pending==λ(x.inbox)&&x.report.status==actorPhase(λ(x.inbox),cap,x.report.rounds,limit)&&
+ (x.report.rounds==0?initialInbox(n,x.inbox):actorSent(n,x.inbox))
+}
+
+○ actorOpen(initial []ი,inbox []Mail,workers,cap,limit)ActorModel
+ † actorConfigOK(λ(initial),inbox,workers,cap,limit)
+ § actorModelOK(λ(initial),λ(inbox),cap,limit,●)
+ § ●.report.rounds==0&&●.report.workers==workers&&●.report.pending==λ(inbox)
+ § ∀(k,0,λ(initial),●.report.states[k]==initial[k]&&¬●.stopped[k])
+ § ∀(k,0,λ(inbox),sameMail(●.inbox[k],inbox[k]))
+{
+ stopped←║(β)
+ ტ j,x ε initial ¶ λ(stopped)==j&&∀(k,0,j,¬stopped[k]){stopped←Ψ(stopped,□)}
+ status←actorPhase(λ(inbox),cap,0,limit)
+ ActorModel(ActorReport(status,workers,0,0,0,0,0,λ(inbox),initial),stopped,inbox)
+}
+
+☆ actorRowOK(n,inbox []Mail,turns []Turn)β{
+ λ(turns)==λ(inbox)&&∀(k,0,λ(turns),turnOK(inbox[k].to,n,turns[k]))
+}
+
+○ actorDrain(initial []ი,opened,cap,limit,x ActorModel,turns []Turn)ActorModel
+ † actorModelOK(λ(initial),opened,cap,limit,x)
+ † x.report.status!= -1||actorRowOK(λ(initial),x.inbox,turns)
+ § actorModelOK(λ(initial),opened,cap,limit,●)
+ § ●.report.rounds==x.report.rounds+(x.report.status== -1?1:0)&&●.report.workers==x.report.workers
+ § x.report.status!= -1||●.report.delivered+●.report.dropped==x.report.delivered+x.report.dropped+λ(x.inbox)
+ § x.report.status!= -1||●.report.sent==x.report.sent+λ(●.inbox)
+ § x.report.delivered<=●.report.delivered&&x.report.dropped<=●.report.dropped
+ § x.report.restarts<=●.report.restarts&&●.report.restarts-x.report.restarts<=●.report.delivered-x.report.delivered
+ § ∀(k,0,λ(initial),¬x.stopped[k]||●.stopped[k]&&●.report.states[k]==x.report.states[k])
+{
+ △ x.report.status!= -1{→ x}
+ cells←ActorCells(x.report.states,x.stopped)
+ next←║(Mail)
+ delivered←0
+ restarts←0
+ ტ j,m ε x.inbox
+  ¶ λ(cells.states)==λ(initial)&&λ(cells.stopped)==λ(initial)
+  ¶ ∀(k,0,λ(initial),¬x.stopped[k]||cells.stopped[k]&&cells.states[k]==x.report.states[k])
+  ¶ 0<=delivered&&delivered<=j&&0<=restarts&&restarts<=delivered
+  ¶ λ(next)<=8×delivered&&actorSent(λ(initial),next){
+  me←m.to
+  △ ¬cells.stopped[me]{
+   t←turns[j]
+   cells←actorApply(initial,cells,me,t)
+   delivered←delivered+1
+   △ t.action==2{restarts←restarts+1}
+   next←actorMerge(next,me,λ(initial),t)
+  }
+ }
+ r←actorCharge(opened,cap,limit,x.report,cells.states,delivered,restarts,λ(next))
+ ActorModel(r,cells.stopped,next)
+}
+
+// Exact terminal alternatives for a non-failing run. No promise that an OS
+// operation succeeds, or that an arbitrary supplied trace reaches a terminal.
+☆ actorFinished(opened,cap,limit,r ActorReport)β{
+ actorAccounting(opened,cap,r)&&1<=limit&&limit<=1000000&&r.rounds<=limit&&
+ (r.rounds==0)==(opened==0)&&
+ (r.status==0&&r.pending==0||
+  r.status==2&&r.rounds==limit&&0<r.pending&&r.pending<=cap||
+  r.status==3&&r.pending>cap)
+}
+
+// Replay whole epochs only. A missing or malformed row leaves the model at
+// the last valid boundary, with status -1 and the offending row index in rounds.
+○ actorReplay(initial []ი,inbox []Mail,workers,cap,limit,rows [][]Turn)ActorModel
+ † actorConfigOK(λ(initial),inbox,workers,cap,limit)
+ § actorModelOK(λ(initial),λ(inbox),cap,limit,●)
+ § ●.report.rounds<=λ(rows)&&●.report.workers==workers
+ § ●.report.status== -1?●.report.rounds==λ(rows)||
+  ¬actorRowOK(λ(initial),●.inbox,rows[●.report.rounds]):
+  actorFinished(λ(inbox),cap,limit,●.report)
+{
+ x←actorOpen(initial,inbox,workers,cap,limit)
+ ტ x.report.status== -1
+  ¶ actorModelOK(λ(initial),λ(inbox),cap,limit,x)
+  ¶ x.report.rounds<=λ(rows)&&x.report.workers==workers
+  ▼ limit-x.report.rounds{
+  △ x.report.rounds==λ(rows){→ x}
+  row←rows[x.report.rounds]
+  △ ¬actorRowOK(λ(initial),x.inbox,row){→ x}
+  x←actorDrain(initial,λ(inbox),cap,limit,x,row)
+ }
+ x
+}
+
+Ж actorTurnBounds{
+ t←restartActor()
+ ტ k ε ↑(8){t←sendMail(t,0,1,0,k,k×k)}
+ ✔ turnOK(0,1,t)&&λ(t.out)==8&&t.action==2&&t.out[7].value==49
+ ✔ ¬turnOK(0,1,Turn(0,2,Ψ(t.out,Mail(0,0,8,64))))
+ ✔ ¬turnOK(0,1,Turn(0,0,Ψ(║(Mail),initialMail(0,1,2))))
+ ✔ ¬turnOK(0,1,Turn(0,0,Ψ(║(Mail),Mail(1,0,1,2))))
+ ✔ ¬turnOK(0,1,Turn(0,3,║(Mail)))
+ forged←Ψ(Ψ(║(Mail),Mail(1,0,0,0)),Mail(0,1,0,0))
+ ✔ ¬turnOK(0,2,Turn(0,0,forged))
+ a←startActors(1,7,0,0)
+ x←actorOpen(a.states,a.inbox,1,1,1)
+ full←actorDrain(a.states,1,1,1,x,Ψ(║(Turn),t))
+ ✔ full.report.status==3&&full.report.sent==8&&full.report.pending==8
+ ✔ full.report.restarts==1&&full.report.states[0]==7
+ one←sendMail(stay(9),0,1,0,1,2)
+ cut←actorDrain(a.states,1,1,1,x,Ψ(║(Turn),one))
+ ✔ cut.report.status==2&&cut.report.pending==1&&cut.report.states[0]==9
+ ✔ actorOpen(a.states,║(Mail),1,1,1).report.status==0
+}
+
+Ж actorOrderAndRecovery{
+ states←Ψ(Ψ(║(ი),7),4)
+ q←Ψ(Ψ(║(Mail),initialMail(0,1,4)),initialMail(1,2,8))
+ q←Ψ(Ψ(q,initialMail(0,3,0)),initialMail(1,1,100))
+ p←actorMailbox(q,0)
+ ✔ λ(p)==2&&p[0]==0&&p[1]==2&&λ(actorMailbox(q,2))==0
+ x←actorOpen(states,q,2,4,3)
+ a←sendMail(stay(11),0,2,1,1,100)
+ β←sendMail(stopActor(8),1,2,0,2,4)
+ c←sendMail(sendMail(restartActor(),0,2,1,3,5),0,2,0,4,6)
+ ignored←sendMail(restartActor(),1,2,0,99,999)
+ turns←Ψ(Ψ(Ψ(Ψ(║(Turn),a),β),c),ignored)
+ y←actorDrain(states,4,4,3,x,turns)
+ ✔ y.report.states[0]==7&&y.report.states[1]==8&&y.stopped[1]
+ ✔ y.report.delivered==3&&y.report.dropped==1&&y.report.restarts==1
+ ✔ λ(y.inbox)==4&&∀(k,0,4,y.inbox[k].tag==k+1)
+ tail←Ψ(Ψ(Ψ(Ψ(║(Turn),stay(1)),stay(11)),stay(2)),stopActor(17))
+ z←actorDrain(states,4,4,3,y,tail)
+ ✔ z.report.status==0&&z.report.rounds==2&&z.report.sent==4
+ ✔ z.report.delivered==5&&z.report.dropped==3&&z.report.restarts==1
+ ✔ z.report.states[0]==17&&z.report.states[1]==8&&z.stopped[0]&&z.stopped[1]
+ ✔ x.report.states[0]==7&&¬x.stopped[1]&&λ(x.inbox)==4
+ ✔ actorCommute(states,ActorCells(states,x.stopped),0,a,1,β)
+ rows←Ψ(║([]Turn),turns)
+ partial←actorReplay(states,q,1,4,3,Ψ(rows,║(Turn)))
+ ✔ partial.report.status== -1&&partial.report.rounds==1
+ final←actorReplay(states,q,1,4,3,Ψ(rows,tail))
+ ✔ actorFinished(4,4,3,final.report)&&final.report.states[0]==17
+}

@@ -1,0 +1,132 @@
+Ђ "std/py/maps"
+Ђ "std/py/statisticsorder"
+
+☆ collBaseCounts(m IntMap)β{
+ dictValid(m)&&λ(m.keys)<=1000000&&
+ ∀(k,0,λ(m.values),-1000000000<=m.values[k]&&m.values[k]<=1000000000)
+}
+
+☆ collCounts(m IntMap)β{
+ dictValid(m)&&λ(m.keys)<=2000000&&
+ ∀(k,0,λ(m.values),-2000000000<=m.values[k]&&m.values[k]<=2000000000)
+}
+
+collCounter(a []ი)IntMap
+ † λ(a)<=1000000
+ § collBaseCounts(●)&&collCounts(●)&&λ(●.keys)<=λ(a)
+ § setIncluded(●.keys,a)&&setIncluded(a,●.keys)
+ § ∀(k,0,λ(●.values),1<=●.values[k]&&●.values[k]<=λ(a))
+{
+ t←dictEmpty()
+ slots←║(ი)
+ ტ ი,x ε a
+  ¶ dictValid(t)&&λ(t.keys)<=ი
+  ¶ ∀(k,0,λ(t.values),1<=t.values[k]&&t.values[k]<=ი)
+  ¶ setIncluded(t.keys,a)
+  ¶ λ(slots)==ი&&∀(j,0,ი,0<=slots[j]&&slots[j]<λ(t.keys)&&t.keys[slots[j]]==a[j]){
+  hit←dictLookup(t,x,0)
+  slots←Ψ(slots,hit.found?hit.index:λ(t.keys))
+  t←dictSet(t,x,hit.value+1)
+ }
+ t
+}
+
+collCount(m IntMap,key)
+ † dictValid(m)
+ § sliceHas(m.keys,key)?dictBinds(m,key,●):●==0
+{dictGet(m,key,0)}
+
+collTotal(m IntMap)
+ † collCounts(m)
+ § ●==※(m.values)
+{※(m.values)}
+
+Ξ collElements(m IntMap)
+ † collCounts(m)
+ § Э(j,0,λ(m.keys),●==m.keys[j]&&m.values[j]>0)
+{
+ ტ ი,key ε m.keys{
+  k←0
+  ტ k<m.values[ი] ¶ k>=0 ▼ m.values[ი]-k{
+   ↓ key
+   k←k+1
+  }
+ }
+}
+
+☆ collDescending(x){-x}
+
+collMostCommon(m IntMap,n)[]DictPair
+ † collCounts(m)&&n>=0
+ § λ(●)==(n<λ(m.keys)?n:λ(m.keys))
+ § ∀(j,0,λ(●),dictBinds(m,●[j].key,●[j].value))
+ § ∀(j,1,λ(●),●[j-1].value>=●[j].value)
+{
+ order←statOrder(☴(collDescending,m.values))
+ count←n<λ(order)?n:λ(order)
+ pairs←║(DictPair)
+ ტ λ(pairs)<count
+  ¶ λ(pairs)<=count
+  ¶ ∀(j,0,λ(pairs),pairs[j].key==m.keys[order[j]]&&pairs[j].value==m.values[order[j]])
+  ▼ count-λ(pairs){
+  k←order[λ(pairs)]
+  pairs←Ψ(pairs,DictPair(m.keys[k],m.values[k]))
+ }
+ pairs
+}
+
+☆ collArithmetic(a,β,op ß){
+ op=="+"?a+β:op=="-"?a-β:op=="&"?(a<β?a:β):(a>β?a:β)
+}
+
+collInput(m IntMap,key)
+ † collBaseCounts(m)
+ § -1000000000<=●&&●<=1000000000
+ § sliceHas(m.keys,key)?dictBinds(m,key,●):●==0
+{dictGet(m,key,0)}
+
+collCombine(a IntMap,β IntMap,op ß,keep β)IntMap
+ † collBaseCounts(a)&&collBaseCounts(β)
+ † op=="+"||op=="-"||op=="&"||op=="|"
+ § collCounts(●)&&λ(●.keys)<=λ(a.keys)+λ(β.keys)
+ § keep||∀(k,0,λ(●.values),●.values[k]>0)
+ § ∀(k,0,λ(●.keys),sliceHas(a.keys,●.keys[k])||sliceHas(β.keys,●.keys[k]))
+{
+ keys←sliceConcat(a.keys,β.keys)
+ ✔ ∀(j,0,λ(keys),j<λ(a.keys)?keys[j]==a.keys[j]:keys[j]==β.keys[j-λ(a.keys)])
+ out←║(ი)
+ values←║(ი)
+ ტ ი,k ε keys
+  ¶ setUnique(out)&&λ(out)==λ(values)&&λ(out)<=ი
+  ¶ ∀(j,0,λ(values),-2000000000<=values[j]&&values[j]<=2000000000)
+  ¶ keep||∀(j,0,λ(values),values[j]>0)
+  ¶ ∀(j,0,λ(out),sliceHas(a.keys,out[j])||sliceHas(β.keys,out[j])){
+  x←collInput(a,k)
+  y←collInput(β,k)
+  v←collArithmetic(x,y,op)
+  ✔ -2000000000<=v&&v<=2000000000
+  △ (keep||v>0)&&¬sliceHas(out,k){
+   out←Ψ(out,k)
+   values←Ψ(values,v)
+  }
+ }
+ IntMap(out,values)
+}
+
+Ж collCountsExamples{
+ a←Ψ(Ψ(Ψ(Ψ(║(ი),4),7),7),4)
+ β←Ψ(Ψ(Ψ(║(ი),4),9),7)
+ p←collCounter(a)
+ q←collCounter(β)
+ ✔ collCount(p,4)==2&&collCount(p,5)==0&&collTotal(p)==4
+ high←collMostCommon(p,2)
+ ✔ λ(high)==2&&high[0].key==4&&high[1].key==7
+ ✔ collCount(collCombine(p,q,"+",□),4)==3
+ ✔ collCount(collCombine(p,q,"-",■),9)==-1
+ ✔ collCount(collCombine(p,q,"-",□),9)==0
+ ✔ collCount(collCombine(p,q,"&",□),4)==1
+ ✔ collCount(collCombine(p,q,"|",□),4)==2
+ total←0
+ ტ x ε collElements(p){total←total+x}
+ ✔ total==22
+}

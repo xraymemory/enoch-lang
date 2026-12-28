@@ -1,0 +1,264 @@
+Ђ "std/py/imagebinary"
+
+// PCM RIFF/WAVE. Width counts bytes per sample. Frames interleave channels.
+WaveFormat{channels,width,rate}
+WaveInfo{ok β,format WaveFormat,offset,size,frames}
+WaveClip{ok β,format WaveFormat,data ß}
+WaveChunk{id ß,offset,size}
+
+☆ waveStride(fmt WaveFormat){fmt.channels×fmt.width}
+☆ waveValid(fmt WaveFormat)β{
+ 1<=fmt.channels&&fmt.channels<=65535&&1<=fmt.width&&fmt.width<=4&&
+ 1<=fmt.rate&&fmt.rate<=4294967295&&waveStride(fmt)<=65535&&
+ fmt.rate×waveStride(fmt)<=4294967295
+}
+
+☆ waveInfoOK(raw ß,info WaveInfo)β{
+ waveValid(info.format)&&12<=info.offset&&info.offset<=λ(raw)&&
+ 0<=info.size&&info.size<=λ(raw)-info.offset&&0<=info.frames&&info.frames<=info.size&&
+ info.frames×waveStride(info.format)==info.size
+}
+
+waveParams(channels,width,rate)WaveFormat
+ † waveValid(WaveFormat(channels,width,rate))
+ § waveValid(●)&&●.channels==channels&&●.width==width&&●.rate==rate
+{WaveFormat(channels,width,rate)}
+
+// Return the exclusive RIFF end, or -1 for a bad signature or truncated file.
+waveEnd(raw ß)
+ § ●== -1||12<=●&&●<=λ(raw)&&ა(raw,"RIFF")&&raw[8:12]=="WAVE"
+{
+ △ λ(raw)<12||¬ა(raw,"RIFF")||raw[8:12]!="WAVE"{→ -1}
+ end←mediaReadLE32(raw,4)+8
+ end<12||end>λ(raw)?-1:end
+}
+
+// Yields only complete chunks. Unknown chunks and odd-length padding are skipped.
+Ξ waveChunks(raw ß)WaveChunk
+ § λ(●.id)==4&&20<=●.offset&&●.offset<=λ(raw)
+ § 0<=●.size&&●.size<=λ(raw)-●.offset
+ § ●.id==raw[●.offset-8:●.offset-4]
+{
+ end←waveEnd(raw)
+ △ end<0{→}
+ k←12
+ ტ k+8<=end ¶ 12<=k&&k<=end+1 ▼ end+1-k{
+  size←mediaReadLE32(raw,k+4)
+  start←k+8
+  △ size>end-start{→}
+  ↓ WaveChunk(raw[k:k+4],start,size)
+  k←start+size+size%2
+ }
+}
+
+// WAVE_FORMAT_PCM and WAVE_FORMAT_EXTENSIBLE with the PCM subtype GUID.
+waveFormatAt(raw ß,start,size)WaveFormat
+ † 0<=start&&start<=λ(raw)&&0<=size&&size<=λ(raw)-start
+ § waveValid(●)||●.channels==0&&●.width==0&&●.rate==0
+ § ¬waveValid(●)||size>=16&&
+ ●.channels==raw[start+2]+256×raw[start+3]&&
+ ●.width×8==raw[start+14]+256×raw[start+15]
+{
+ bad←WaveFormat(0,0,0)
+ △ size<16{→ bad}
+ tag←mediaReadLE16(raw,start)
+ channels←mediaReadLE16(raw,start+2)
+ rate←mediaReadLE32(raw,start+4)
+ avg←mediaReadLE32(raw,start+8)
+ align←mediaReadLE16(raw,start+12)
+ bits←mediaReadLE16(raw,start+14)
+ △ tag==65534{
+  △ size<40{→ bad}
+  extra←mediaReadLE16(raw,start+16)
+  valid←mediaReadLE16(raw,start+18)
+  △ extra<22||extra>size-18||valid!=bits{→ bad}
+  △ raw[start+24:start+40]!="\x01\x00\x00\x00\x00\x00\x10\x00\x80\x00\x00\xaa\x00\x38\x9b\x71"{→ bad}
+ }▽ △ tag!=1{→ bad}
+ fmt←WaveFormat(channels,bits/8,rate)
+ △ ¬waveValid(fmt)||fmt.width×8!=bits||align!=waveStride(fmt)||avg!=rate×align{→ bad}
+ fmt
+}
+
+waveInfo(raw ß)WaveInfo
+ § ●.ok?waveInfoOK(raw,●):●.offset==0&&●.size==0&&●.frames==0
+{
+ fmt←WaveFormat(0,0,0)
+ bad←WaveInfo(□,fmt,0,0,0)
+ ტ c ε waveChunks(raw){
+  △ c.id=="fmt "{
+   fmt←waveFormatAt(raw,c.offset,c.size)
+   △ ¬waveValid(fmt){→ bad}
+  }▽ △ c.id=="data"{
+   △ ¬waveValid(fmt){→ bad}
+   stride←waveStride(fmt)
+   frames←c.size/stride
+   △ frames<0||frames>c.size||frames×stride!=c.size{→ bad}
+   → WaveInfo(■,fmt,c.offset,c.size,frames)
+  }
+ }
+ bad
+}
+
+waveRead(raw ß)WaveClip
+ § ●.ok?waveValid(●.format)&&λ(●.data)<=λ(raw):●.data==""
+{
+ info←waveInfo(raw)
+ △ ¬info.ok{→ WaveClip(□,info.format,"")}
+ WaveClip(■,info.format,raw[info.offset:info.offset+info.size])
+}
+
+// Read up to count frames from a zero-based position.
+waveReadFrames(raw ß,start,count)WaveClip
+ † 0<=start&&0<=count
+ § ●.ok?waveValid(●.format)&&λ(●.data)<=λ(raw):●.data==""
+{
+ info←waveInfo(raw)
+ bad←WaveClip(□,info.format,"")
+ △ ¬info.ok||start>info.frames{→ bad}
+ n←count>info.frames-start?info.frames-start:count
+ stride←waveStride(info.format)
+ a←info.offset+start×stride
+ β←a+n×stride
+ △ a<info.offset||β<a||β>info.offset+info.size{→ bad}
+ WaveClip(■,info.format,raw[a:β])
+}
+
+waveHeader(fmt WaveFormat,size,pad β)ß
+ † waveValid(fmt)&&0<=size&&size<=2147483602
+ § λ(●)==44
+ § ∀(j,0,4,●[40+j]==mediaByte(size,j))
+{
+ stride←waveStride(fmt)
+ riff←36+size+(pad?size%2:0)
+ prefix←"RIFF"+mediaLE32(riff)+"WAVEfmt "+mediaLE32(16)+mediaLE16(1)
+ params←mediaLE16(fmt.channels)+mediaLE32(fmt.rate)+mediaLE32(fmt.rate×stride)
+ prefix+params+mediaLE16(stride)+mediaLE16(8×fmt.width)+"data"+mediaLE32(size)
+}
+
+waveWriteWith(fmt WaveFormat,pcm ß,pad β)ß
+ † waveValid(fmt)&&λ(pcm)<=2147483602
+ † λ(pcm)%waveStride(fmt)==0
+ § λ(●)==44+λ(pcm)+(pad?λ(pcm)%2:0)
+ § ∀(j,0,λ(pcm),●[44+j]==pcm[j])
+ § ∀(j,0,4,●[40+j]==mediaByte(λ(pcm),j))
+{
+ header←waveHeader(fmt,λ(pcm),pad)
+ header+pcm+(pad&&λ(pcm)%2==1?"\x00":"")
+}
+
+// Python's wave writer omits a trailing pad byte on an odd final data chunk.
+waveWrite(fmt WaveFormat,pcm ß)ß
+ † waveValid(fmt)&&λ(pcm)<=2147483602
+ † λ(pcm)%waveStride(fmt)==0
+ § λ(●)==44+λ(pcm)
+ § ∀(j,0,λ(pcm),●[44+j]==pcm[j])
+ § ∀(j,0,4,●[40+j]==mediaByte(λ(pcm),j))
+{waveWriteWith(fmt,pcm,□)}
+
+Ж waveBasics{
+ fmt←waveParams(2,2,44100)
+ raw←waveWrite(fmt,"\x01\x02\x03\x04\x05\x06\x07\x08")
+ ✔ λ(raw)==52&&raw[0:4]=="RIFF"&&raw[8:12]=="WAVE"
+ info←waveInfo(raw)
+ ✔ info.ok&&info.frames==2&&info.size==8
+ ✔ info.format.rate==44100&&info.format.channels==2&&info.format.width==2
+ ✔ waveReadFrames(raw,1,9).data=="\x05\x06\x07\x08"
+ ✔ ¬waveReadFrames(raw,3,1).ok
+ ✔ ¬waveInfo(raw[0:51]).ok&&¬waveInfo("RIFF").ok
+ mono←waveParams(1,1,8000)
+ ✔ waveRead(waveWriteWith(mono,"abc",■)).data=="abc"
+ ✔ waveRead(waveWrite(mono,"abc")).data=="abc"
+ ✔ waveInfo(waveWrite(mono,"")).frames==0
+}
+
+// A sample value is signed for every width, including unsigned 8-bit PCM.
+☆ waveHalf(width){width==1?128:width==2?32768:width==3?8388608:2147483648}
+☆ waveSampleOK(x,width)β{1<=width&&width<=4&&-waveHalf(width)<=x&&x<waveHalf(width)}
+☆ waveRaw(x,width){width==1?x+128:x<0?x+2×waveHalf(width):x}
+☆ waveSigned(u,width){width==1?u-128:u<waveHalf(width)?u:u-2×waveHalf(width)}
+
+waveEncodeSample(x,width)ß
+ † waveSampleOK(x,width)
+ § λ(●)==width
+ § ∀(j,0,width,●[j]==mediaByte(waveRaw(x,width),j))
+{
+ raw←waveRaw(x,width)
+ △ width==1{→ ბ(raw)}
+ △ width==2{→ mediaLE16(raw)}
+ △ width==3{→ mediaLE24(raw)}
+ mediaLE32(raw)
+}
+
+☆ waveUnsigned(pcm ß,k,width){
+ width<1||width>4||k<0||k>λ(pcm)-width?0:
+ pcm[k]+(width>=2?256×pcm[k+1]:0)+(width>=3?65536×pcm[k+2]:0)+
+ (width==4?16777216×pcm[k+3]:0)
+}
+
+waveReadSample(pcm ß,k,width)
+ † 1<=width&&width<=4&&0<=k&&k<=λ(pcm)-width
+ § waveSampleOK(●,width)
+ § ●==waveSigned(waveUnsigned(pcm,k,width),width)
+{
+ △ width==1{→ pcm[k]-128}
+ △ width==2{→ waveSigned(mediaReadLE16(pcm,k),2)}
+ △ width==3{→ waveSigned(mediaReadLE24(pcm,k),3)}
+ mediaReadInt32LE(pcm,k)
+}
+
+wavePackSamples(samples []ი,width)ß
+ † 1<=width&&width<=4&&λ(samples)<=16384
+ † ∀(j,0,λ(samples),waveSampleOK(samples[j],width))
+ § λ(●)==λ(samples)×width
+{
+ out←""
+ chunk←""
+ ტ ი,x ε samples ¶ λ(out)+λ(chunk)==ი×width{
+  chunk←chunk+waveEncodeSample(x,width)
+  △ λ(chunk)>=512{out←out+chunk;chunk←""}
+ }
+ out+chunk
+}
+
+Ξ waveSamples(pcm ß,width)
+ † 1<=width&&width<=4&&λ(pcm)%width==0
+ § waveSampleOK(●,width)
+{
+ k←0
+ ტ k<=λ(pcm)-width ¶ 0<=k&&k<=λ(pcm) ▼ λ(pcm)-k{
+  ↓ waveReadSample(pcm,k,width)
+  k←k+width
+ }
+}
+
+waveUnpackSamples(pcm ß,width)[]ი
+ † 1<=width&&width<=4&&λ(pcm)<=65536&&λ(pcm)%width==0
+ § λ(●)==λ(pcm)/width
+ § ∀(j,0,λ(●),waveSampleOK(●[j],width))
+{
+ n←λ(pcm)/width
+ out←║(ი)
+ ი←0
+ ტ ი<n
+ ¶ 0<=ი&&ი<=n&&λ(out)==ი
+ ¶ ∀(j,0,ი,waveSampleOK(out[j],width))
+ ▼ n-ი{
+  out←Ψ(out,waveReadSample(pcm,ი×width,width))
+  ი←ი+1
+ }
+ out
+}
+
+Ж waveSamplesRoundtrip{
+ ✔ waveEncodeSample(-128,1)=="\x00"&&waveEncodeSample(127,1)=="\xff"
+ ✔ waveEncodeSample(-32768,2)=="\x00\x80"
+ ✔ waveEncodeSample(8388607,3)=="\xff\xff\x7f"
+ ✔ waveReadSample(waveEncodeSample(-2147483648,4),0,4)== -2147483648
+ values←Ψ(Ψ(Ψ(║(ი),-300),0),300)
+ data←wavePackSamples(values,2)
+ restored←waveUnpackSamples(data,2)
+ ✔ λ(restored)==3&&restored[0]== -300&&restored[1]==0&&restored[2]==300
+ total←0
+ ტ x ε waveSamples(data,2){total←total+x}
+ ✔ total==0
+}

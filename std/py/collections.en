@@ -1,0 +1,49 @@
+Ђ "std/py/collectionsdeque"
+Ђ "std/py/collectionscounter"
+Ђ "std/py/collectionsordered"
+Ђ "std/py/mapsstring"
+
+// Ring views start at the current element. A positive offset advances.
+RingSplit{ring []ი,detached []ი}
+
+collRingAt(a []ი,k)
+ † λ(a)>0
+ § ●==a[collShift(λ(a),k)]
+{a[collShift(λ(a),k)]}
+
+collRingMove(a []ი,k)[]ი
+ § λ(●)==λ(a)
+ § λ(a)==0||●[0]==a[collShift(λ(a),k)]
+{
+ △ λ(a)==0{→ a}
+ offset←collShift(λ(a),k)
+ sliceConcat(a[offset:λ(a)],a[0:offset])
+}
+
+collRingLink(a []ი,β []ი)[]ი
+ † λ(a)>0&&λ(a)+λ(β)<=2147483647
+ § λ(●)==λ(a)+λ(β)&&●[0]==a[0]
+ § ∀(j,0,λ(β),●[j+1]==β[j])
+ § ∀(j,0,λ(a)-1,●[j+(1+λ(β))]==a[1+j])
+{sliceReplace(a,1,1,β)}
+
+collRingUnlink(a []ი,n)RingSplit
+ † λ(a)>0&&n>=0
+ § λ(●.ring)>0&&●.ring[0]==a[0]
+ § λ(●.ring)+λ(●.detached)==λ(a)&&λ(●.detached)==n%λ(a)
+ § ∀(j,0,λ(●.detached),●.detached[j]==a[1+j])
+{
+ stop←1+n%λ(a)
+ RingSplit(sliceDelete(a,1,stop),a[1:stop])
+}
+
+Ж collRingCases{
+ a←Ψ(Ψ(Ψ(║(ი),1),2),3)
+ ✔ collRingAt(a,-1)==3&&collRingAt(a,4)==2
+ ✔ collRingMove(a,-2)[1]==3
+ β←Ψ(Ψ(║(ი),8),9)
+ linked←collRingLink(a,β)
+ ✔ linked[1]==8&&linked[2]==9&&linked[3]==2
+ split←collRingUnlink(linked,2)
+ ✔ sliceSame(split.ring,a)&&sliceSame(split.detached,β)
+}

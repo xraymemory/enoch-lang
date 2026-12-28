@@ -1,0 +1,132 @@
+// Verify the real reducer representation used at the syntax-value boundary.
+Ж tcMetaValueEncoding{
+ nodes←ΨΨ║(Node)Node("i","7",1,║(ი))Node("unary","-",0,frontOne(0))
+ expr←Syntax(■,"",nodes,1)
+ st←metaEncode(reduceInitial(100000),expr,0)
+ ✔ st.error==""
+ value←metaDecode(st,0)
+ ✔ value.tree.ok&&value.fuel<st.fuel&&prettySame(expr,1,value.tree,1,□,16)
+ ტ n ε [0,512,559,610]{
+  small←metaEncode(reduceInitial(n),expr,0)
+  ✔ small.error!=""&&¬metaDecode(small,0).tree.ok
+ }
+ ტ n ε [0,2048,2079]{
+  before←st
+  before.fuel←n
+  ✔¬metaDecode(before,0).tree.ok
+ }
+ closed←st
+ closed.done←■
+ ✔¬metaDecode(closed,0).tree.ok
+ paused←reduceContinue(st,ReduceStep(0,║(ReduceValue)))
+ ✔¬metaDecode(paused,0).tree.ok
+ suspended←st
+ suspended.consumers←Ψ║(ReduceConsumer)ReduceConsumer(0,0,0,║(ReduceValue))
+ ✔¬metaDecode(suspended,0).tree.ok
+ ✔¬metaDecode(reduceWith(st,reduceInt(1)),0).tree.ok
+ ✔¬metaDecode(reduceWith(st,reduceGroup(6,║(ი))),0).tree.ok
+ ტ k ε ↑4{
+  invalid←st
+  wrong←k==3?reduceBool(■):reduceInt(3)
+  invalid.pool←Δst.pool st.value.items[k]wrong
+  ✔¬metaDecode(invalid,0).tree.ok
+ }
+ ტ word ε [0,2,8192]{
+  invalid←st
+  invalid.pool←Δst.pool st.value.items[3]reduceInt(word)
+  ✔¬metaDecode(invalid,0).tree.ok
+ }
+ recorded←st
+ recorded.pool←Δst.pool st.value.items[1]reduceString("rejected")
+ ✔¬metaDecode(recorded,0).tree.ok
+ recorded.pool←Δrecorded.pool st.value.items[0]reduceBool(□)
+ ✔φmetaDecode(recorded,0).tree.error"rejected">=0
+ recorded.pool←Δrecorded.pool st.value.items[1]reduceInt(77)
+ ✔¬metaDecode(recorded,0).tree.ok
+}
+
+Ж tcMetaValueNodeShapes{
+ nodes←ΨΨ║(Node)Node("i","7",1,║(ი))Node("unary","-",0,frontOne(0))
+ st←metaEncode(reduceInitial(100000),Syntax(■,"",nodes,1),0)
+ entries←reduceItem(st.pool,st.value,2)
+ second←reduceItem(st.pool,entries,1)
+ children←reduceItem(st.pool,second,3)
+ ✔ entries.tag==4&&second.tag==6&&children.tag==4
+ ტ altered ε [reduceGroup(4,║(ი)),reduceGroup(4,წ8193║(ი)║(ი)0)]{
+  bad←st
+  bad.pool←Δst.pool st.value.items[2]altered
+  ✔¬metaDecode(bad,0).tree.ok
+ }
+ ტ altered ε [reduceInt(1),reduceGroup(6,frontOne(0))]{
+  bad←st
+  bad.pool←Δst.pool entries.items[1]altered
+  ✔¬metaDecode(bad,0).tree.ok
+ }
+ ტ k ε ↑4{
+  bad←st
+  bad.pool←Δst.pool second.items[k]reduceBool(■)
+  ✔¬metaDecode(bad,0).tree.ok
+ }
+ ტ altered ε [reduceString("0"),reduceInt(-1),reduceInt(1)]{
+  bad←st
+  bad.pool←Δst.pool children.items[0]altered
+  ✔¬metaDecode(bad,0).tree.ok
+ }
+ ტ edgeSet ε [║(ი),frontTwo(0,0)]{
+  bad←st
+  bad.pool←Δst.pool second.items[3]reduceGroup(4,edgeSet)
+  ✔¬metaDecode(bad,0).tree.ok
+ }
+ fallback←"macro rejected its arguments"
+ ✔ metaMessage("clean")=="clean"&&metaMessage("π")=="π"
+ ტ bad ε ["","\x7f","\t","\xff","a\nb",ჯძ257║(ი)║(ß)"a"""]{
+  ✔ metaMessage(bad)==fallback
+ }
+}
+
+Ж tcSumVariableReads{
+ names←ΨΨ║(ß)"x""y"
+ ტ text ε ["x","x+y","x.field","║(x)","☴x y","∀(k,0,n,x>k)","Э(k,0,n,y>k)",
+  "შ1 2 3 x","ქx y 1 2 3 x","other(y)"]{
+  tokens←sumView(bootLex(text).tokens)
+  expr←frontExpr(tokens,0,║(Node),0,64)
+  ✔ expr.ok
+  slots←sumSlots(expr,0,names)
+  ✔λslots==λtokens
+  △ text=="x+y"{✔ slots[0]==0&&slots[1]== -1&&slots[2]==1}
+  △ text=="☴x y"{✔ slots[2]== -1&&slots[4]==1}
+  △ text=="║(x)"{✔ slots[2]== -1}
+  △ text=="serve(1,2,3,x)"{✔ slots[8]== -1}
+  △ text=="ქx y 1 2 3 x"{✔ slots[2]==0&&slots[4]==1&&slots[12]== -1}
+ }
+ ტ text ε ["«x","»x","m¬(x)","∀x 0 2■","Эy 0 3□"]{
+  tokens←sumView(bootLex(text).tokens)
+  expr←frontExpr(tokens,0,║(Node),0,64)
+  ✔ expr.ok&&λsumSlots(expr,0,names)==0
+ }
+ ტ link ε [-1,1]{
+  node←Node("call","vec",0,frontOne(link))
+  ✔λsumSlots(Front(■,"",Ψ║(Node)node,1,0),0,names)==0
+  name←Node("id","x",link,║(ი))
+  ✔λsumSlots(Front(■,"",Ψ║(Node)name,1,0),0,names)==0
+ }
+}
+
+Ж tcSumArmChecks{
+ none←SumCase("None",0,║(ß))
+ some←SumCase("Some",0,Ψ║(ß)"i")
+ defs←ΨΨ║(SumCase)none some
+ valid←sumView(bootLex("None←>0,Some(x)←>x}").tokens)
+ resultArms←sumArms(valid,0,defs)
+ ✔ resultArms.error==""&&λresultArms.arms==2
+ ტ invalid ε ["Other=>0}","None=>0;None=>0}","Some=>1}","Some(,)=>0}","Some(x) x}",
+  "None=0}","None=>}","Some(x)←>«x}","None=>0 Some(x)=>x}","None=>0","None=>0}"]{
+  tokens←sumView(bootLex(invalid).tokens)
+  ✔ sumArms(tokens,0,defs).error!=""
+ }
+ subj←BootToken("name","v",0,1,0)
+ ტ k ε [-1,λvalid,λvalid+1]{
+  invalid←SumArm(0,"Some",1,Ψ║(ß)"x",k,frontOne(0))
+  ✔¬sumMatch(║(BootToken),valid,subj,Ψ║(SumArm)invalid).ok
+ }
+}

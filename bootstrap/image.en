@@ -1,0 +1,220 @@
+Ђ "imagepages.en"
+
+// Instructions are relative to the actual entry, not the ELF file header.
+// ELF text starts after its program headers, in the same immutable RX mapping.
+// Keep constants in a separately aligned read-only, non-executable mapping.
+☆ imageEntry(t ß){t=="darwin-arm64"?16384:256}
+☆ imageELFData(machine,n){machine==62?((n+256+4095)/4096)×4096:imageAlign(n+256)}
+☆ imageConstantFile(t ß,n){
+ t=="darwin-arm64"?16384+imageAlign(n):imageELFData(t=="linux-arm64"?183:62,n)
+}
+imageDisplacement(t ß,n)
+ † 0<=n&&n<=2147483647
+ § ●==imageConstantFile(t,n)-imageEntry(t)&&n<=●&&●<n+16384
+{imageConstantFile(t,n)-imageEntry(t)}
+
+☆ imageAlign(n){(n+16383)/16384×16384}
+☆ imageLimit(code ß,data ß)β{λ(code)>0&&λ(code)+λ(data)<=2100000000}
+☆ imageTarget(t ß)β{t=="darwin-arm64"||t=="linux-arm64"||t=="linux-amd64"}
+☆ imageAccept(t ß,code ß,data ß)β{
+ imageTarget(t)&&imageLimit(code,data)&&(t=="linux-amd64"||λ(code)%4==0)
+}
+
+imageDataOffset(textLen)
+ † 0<=textLen&&textLen<=2147483647
+ § ●==imageAlign(textLen)&&textLen<=●&&●<textLen+16384
+ § ●%16384==0&&●%4096==0
+{imageAlign(textLen)}
+
+imageZeros(n)ß
+ † 0<=n&&n<=16384
+ § λ(●)==n
+ ▼ n
+{
+ △ n==0{→ ""}
+ △ n==1{→ "\x00"}
+ half←imageZeros(n/2)
+ half+half+(n%2==0?"":"\x00")
+}
+
+imagePad(data ß)ß
+ † λ(data)<=2100000000
+ § λ(●)==imageAlign(λ(data))&&λ(●)%4096==0
+ § λ(●)>=λ(data)&&λ(●)<λ(data)+16384
+ § ∀(j,0,λ(data),●[j]==data[j])
+{
+ n←λ(data)
+ data+imageZeros(imageDataOffset(n)-n)
+}
+
+// One ELF64 program header. p_filesz and p_memsz are equal.
+imageELFProgram(kind,flags,offset,address,size,alignment)ß
+ § λ(●)==56
+{
+ ლ(kind,4)+ლ(flags,4)+ლ(offset,8)+ლ(address,8)+
+ ლ(address,8)+ლ(size,8)+ლ(size,8)+ლ(alignment,8)
+}
+
+imageELFHeader(machine,codeLen,dataLen)ß
+ † (machine==62||machine==183)&&0<codeLen&&0<=dataLen&&codeLen+dataLen<=2100000000
+ † codeLen<=2100000000&&dataLen<=2100000000
+ § λ(●)==256
+{
+ dataAt←imageELFData(machine,codeLen)
+ alignment←machine==62?4096:16384
+ count←dataLen==0?2:3
+ ident←"\x7fELF\x02\x01\x01"+imageZeros(9)
+ header←ident+ლ(2,2)+ლ(machine,2)+ლ(1,4)+
+ ლ(0x400100,8)+ლ(64,8)+imageZeros(12)+ლ(64,2)+
+ ლ(56,2)+ლ(count,2)+imageZeros(6)
+ text←imageELFProgram(1,5,0,0x400000,256+codeLen,alignment)
+ data←dataLen==0?"":imageELFProgram(1,4,dataAt,0x400000+dataAt,dataLen,alignment)
+ stack←imageELFProgram(0x6474e551,6,0,0,0,16)
+ commands←header+text+data+stack
+ commands+imageZeros(256-λ(commands))
+}
+
+imageELF(machine,code ß,data ß)ß
+ † (machine==62||machine==183)&&imageLimit(code,data)
+ § λ(●)==(λ(data)==0?256+λ(code):imageELFData(machine,λ(code))+λ(data))
+ § ∀(j,0,λ(code),●[256+j]==code[j])
+ § ∀(j,0,λ(data),●[imageELFData(machine,λ(code))+j]==data[j])
+{
+ header←imageELFHeader(machine,λ(code),λ(data))
+ △ λ(data)==0{→ header+code}
+ padding←imageELFData(machine,λ(code))-256-λ(code)
+ header+code+imageZeros(padding)+data
+}
+
+// Mach-O segment and section commands.
+imageName(name ß)ß
+ † λ(name)<=16
+ § λ(●)==16
+{name+imageZeros(16-λ(name))}
+
+imageCommand(kind,size)ß § λ(●)==8{ლ(kind,4)+ლ(size,4)}
+
+imageSegment(name ß,address,vmSize,offset,size,prot,section β)ß
+ † λ(name)<=16
+ § λ(●)==72
+{
+ count←section?1:0
+ imageCommand(0x19,72+80×count)+imageName(name)+ლ(address,8)+
+ ლ(vmSize,8)+ლ(offset,8)+ლ(size,8)+ლ(prot,4)+
+ ლ(prot,4)+ლ(count,4)+ლ(0,4)
+}
+
+imageSection(name ß,seg ß,offset,size,align,flags)ß
+ † λ(name)<=16&&λ(seg)<=16
+ § λ(●)==80
+{
+ imageName(name)+imageName(seg)+ლ(4294967296+offset,8)+
+ ლ(size,8)+ლ(offset,4)+ლ(align,4)+imageZeros(8)+
+ ლ(flags,4)+imageZeros(12)
+}
+
+imageMachSegments(codeLen,dataLen,textEnd,signAt,signatureLen)ß
+ † 0<=signatureLen&&signatureLen<=2147483647
+ § λ(●)==(dataLen==0?296:448)
+{
+ ▬←4294967296
+ pagezero←imageSegment("__PAGEZERO",0,▬,0,0,0,□)
+ text←imageSegment("__TEXT",▬,textEnd,0,textEnd,5,■)+
+ imageSection("__text","__TEXT",16384,codeLen,2,0x80000400)
+ span←signAt-textEnd
+ ro←dataLen==0?"":
+ imageSegment("__RODATA",▬+textEnd,span,textEnd,span,1,■)+
+ imageSection("__const","__RODATA",textEnd,dataLen,3,0)
+ linkedit←imageSegment("__LINKEDIT",▬+signAt,imageDataOffset(signatureLen),signAt,signatureLen,1,□)
+ pagezero+text+ro+linkedit
+}
+
+// LC_MAIN enters through the system loader with x0=argc, x1=argv.
+// The image contains no dylib commands, external references or relocations.
+imageMachCommands(uuid ß,signAt,signatureLen)ß
+ † λ(uuid)==16
+ § λ(●)==272
+{
+ version←imageCommand(0x32,24)+ლ(1,4)+ლ(720896,4)+ლ(720896,4)+ლ(0,4)
+ dyldInfo←imageCommand(0x80000022,48)+imageZeros(40)
+ sym←imageCommand(2,24)+ლ(signAt,4)+ლ(0,4)+ლ(signAt,4)+ლ(0,4)
+ dynamic←imageCommand(11,80)+imageZeros(72)
+ loader←imageCommand(14,32)+ლ(12,4)+"/usr/lib/dyld"+imageZeros(7)
+ identity←imageCommand(0x1b,24)+uuid
+ entry←imageCommand(0x80000028,24)+ლ(16384,8)+ლ(0,8)
+ signature←imageCommand(0x1d,16)+ლ(signAt,4)+ლ(signatureLen,4)
+ version+dyldInfo+sym+dynamic+loader+identity+entry+signature
+}
+
+imageMachHeader(codeLen,dataLen,textEnd,signAt,signatureLen,uuid ß)ß
+ † λ(uuid)==16&&0<=signatureLen&&signatureLen<=2147483647
+ § λ(●)==16384
+{
+ segments←imageMachSegments(codeLen,dataLen,textEnd,signAt,signatureLen)
+ commands←segments+imageMachCommands(uuid,signAt,signatureLen)
+ count←dataLen==0?11:12
+ header←ლ(0xfeedfacf,4)+ლ(0x0100000c,4)+ლ(0,4)+ლ(2,4)+
+ ლ(count,4)+ლ(λ(commands),4)+ლ(0x00200005,4)+ლ(0,4)
+ header+commands+imageZeros(16384-32-λ(commands))
+}
+
+// Embedded ad hoc CodeDirectory. Signature fields are big endian.
+imageSignature(signAt,textEnd,size)ß
+ § λ(●)==128
+{
+ blob←hWrite32(0xfade0cc0)+hWrite32(size)+hWrite32(1)+hWrite32(0)+hWrite32(20)
+ directory←hWrite32(0xfade0c02)+hWrite32(size-20)+hWrite32(0x20400)+hWrite32(0x20002)+
+ hWrite32(108)+hWrite32(88)+hWrite32(0)+hWrite32(signAt/4096)+hWrite32(signAt)
+ fields←"\x20\x02\x00\x0c"+imageZeros(32)+hWrite32(0)+hWrite32(textEnd)+hWrite32(0)+hWrite32(1)
+ blob+directory+fields+"enoch.direct"+imageZeros(8)
+}
+
+// Signing uses 4 KiB slots irrespective of the 16 KiB mapping granularity.
+// Divide the string of pages into two ranges for logarithmic stack use.
+☆ imageSignAt(codeLen,dataLen){16384+imageAlign(codeLen)+imageAlign(dataLen)}
+☆ imageMachSize(codeLen,dataLen){
+ imageSignAt(codeLen,dataLen)+128+imageSignAt(codeLen,dataLen)/4096×32
+}
+
+imageMach(code ß,data ß)ß
+ † imageLimit(code,data)&&λ(code)%4==0
+ § λ(●)==imageMachSize(λ(code),λ(data))
+ § ∀(j,0,λ(code),●[16384+j]==code[j])
+ § ∀(j,0,λ(data),●[16384+imageAlign(λ(code))+j]==data[j])
+{
+ text←imagePad(code)
+ body←text+imagePad(data)
+ textEnd←16384+λ(text)
+ signAt←16384+λ(body)
+ hashes←imageHashPages(body)
+ digest←sha256Bytes(ლ(λ(code),8)+ლ(λ(data),8)+hashes)
+ size←128+128+λ(hashes)
+ header←imageMachHeader(λ(code),λ(data),textEnd,signAt,size,digest[0:16])
+ directory←imageSignature(signAt,textEnd,size)
+ header+body+directory+imageHashPages(header)+hashes
+}
+
+buildImage(◎ ß,code ß,data ß)Θ
+ § ●.ok==imageAccept(◎,code,data)
+ § ●.ok?λ(●.data)>imageEntry(◎)&&●.error=="":●.data==""&&λ(●.error)>0
+ § ¬●.ok||∀(j,0,λ(code),●.data[imageEntry(◎)+j]==code[j])
+ § ¬●.ok||∀(j,0,λ(data),●.data[imageConstantFile(◎,λ(code))+j]==data[j])
+{
+ △ ¬imageTarget(◎){→ Θ(□,"","unknown native target")}
+ △ ¬imageLimit(code,data){→ Θ(□,"","invalid text or data size")}
+ △ ◎!="linux-amd64"&&λ(code)%4!=0{→ Θ(□,"","unaligned arm64 text")}
+ △ ◎=="darwin-arm64"{→ Θ(■,imageMach(code,data),"")}
+ machine←◎=="linux-arm64"?183:62
+ Θ(■,imageELF(machine,code,data),"")
+}
+
+Ж imageLayout{
+ ✔ imageDataOffset(1)==16384&&imageDataOffset(16384)==16384&&imageDataOffset(16385)==32768
+ ✔ ¬buildImage("darwin-arm64","a","").ok
+ a←buildImage("linux-amd64","\xc3","abc")
+ ✔ a.ok&&a.data[0:4]=="\x7fELF"
+ ✔ ყ(a.data,18,2)==62&&ყ(a.data,24,8)==0x400100
+ ✔ a.data[256]==195&&a.data[4096:4099]=="abc"
+ β←buildImage("linux-arm64","\x00\x00\x00\x00","")
+ ✔ β.ok&&λ(β.data)==260&&ყ(β.data,18,2)==183
+}

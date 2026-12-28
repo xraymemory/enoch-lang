@@ -1,0 +1,96 @@
+Ђ "frontquotestatic.en"
+
+// A negative parts ID denotes an atom, including a zero-argument call.
+frontQuoteApply(nodes []Node,n Node,parts)Front
+ § frontDone(●,0)
+ §¬●.ok||●.id==λnodes+3&&●.id+1==λ●.nodes
+{
+ frontQuoteMake(nodes,n,parts,parts<0?"syntaxAtom":"syntaxForm")
+}
+
+// The same traversal copies executable code and constructs the expressions
+// producing quoted data. A splice switches back to executable code for its
+// single operand. Building into a fresh arena leaves no template debris.
+frontQuoteMode(src []Node,id,before []Node,quoted β,private β,depth)Front
+ † 0<=depth&&depth<=512
+ § frontDone(●,0)
+ §¬●.ok||●.id>=λbefore&&●.id+1==λ●.nodes
+ ▼ depth
+{
+ △ id<0||id>=λsrc{→ frontFail(0,"invalid template index")}
+ n←src[id]
+ △ depth==0{→ frontFail(n.at,"template nesting limit")}
+ △ n.kind=="call"&&(n.text=="quote"||n.text=="splice"){
+  △λn.args!=1||n.args[0]<0||n.args[0]>=id{→ frontFail(n.at,"quote and splice require one expression")}
+  △ n.text=="quote"{
+   △ quoted{→ frontFail(n.at,"use »(«(...)) for a nested template")}
+   △ src[n.args[0]].kind=="block"{→ frontQuoteMode(src,n.args[0],before,■,■,depth-1)}
+   first←frontQuoteFirst(src,n.args[0])
+   △ first>=0&&first<n.args[0]{→ frontQuoteStatic(src,first,n.args[0],before)}
+   → frontQuoteMode(src,n.args[0],before,■,□,depth-1)
+  }
+  △¬quoted{→ frontFail(n.at,"splice outside quote")}
+  value←frontQuoteMode(src,n.args[0],before,□,□,depth-1)
+  △¬value.ok{→ value}
+  → frontStore(value.nodes,"call","syntaxSplice",n.at,frontOne(value.id),0)
+ }
+ △ quoted{
+  △ n.kind=="expand"||n.kind=="inject"{→ frontFail(n.at,"cannot generate a macro invocation")}
+  △ private&&n.kind=="id"&&n.text!="result"{n.kind←"bound"}
+  △λn.args==0{→ frontQuoteApply(before,n,-1)}
+  parts←frontQuoteVector(before,"Syntax",n.at)
+  △¬parts.ok{→ parts}
+  ტ k,child ε n.args
+   ¶ parts.ok&&λparts.nodes>λbefore&&parts.id+1==λparts.nodes{
+   △ child<0||child>=id{→ frontFail(n.at,"invalid template edge")}
+   named←n.kind=="call"&&(n.text=="vec"||frontNameOperand(n.text,k)&&n.text!="all"&&n.text!="any")
+   item←frontQuoteMode(src,child,parts.nodes,■,private&&¬named,depth-1)
+   △¬item.ok{→ item}
+   parts←frontStore(item.nodes,"call","push",n.at,frontTwo(parts.id,item.id),0)
+   △¬parts.ok{→ parts}
+  }
+  → frontQuoteApply(parts.nodes,n,parts.id)
+ }
+ nodes←before
+ args←║(ი)
+ ტ j,child ε n.args ¶λargs==j&&λnodes>=λbefore{
+  △ child<0||child>=id{→ frontFail(n.at,"invalid syntax edge")}
+  copied←frontQuoteMode(src,child,nodes,□,□,depth-1)
+  △¬copied.ok{→ copied}
+  nodes←copied.nodes
+  args←Ψargs copied.id
+ }
+ frontStore(nodes,n.kind,n.text,n.at,args,0)
+}
+
+frontQuoteNode(src []Node,id,before []Node,quoted β,depth)Front
+ † 0<=depth&&depth<=512
+ § frontDone(●,0)
+ §¬●.ok||●.id>=λbefore&&●.id+1==λ●.nodes
+{frontQuoteMode(src,id,before,quoted,□,depth)}
+
+frontQuotations(nodes []Node,root)Syntax
+ † 0<=root&&root<λnodes
+ §●.ok?●.error==""&&0<=●.root&&●.root<λ●.nodes:
+   λ●.error>0&&●.root== -1&&λ●.nodes==0
+{
+ frontQuoteSuffix(nodes,root,║(Node))
+}
+
+// A quotation rewrites only this module. Reuse the already checked
+// prefix unchanged, including the IDs of all earlier declarations.
+frontQuoteSuffix(nodes []Node,root,prefix []Node)Syntax
+ † 0<=root&&root<λnodes
+ §●.ok?●.error==""&&0<=●.root&&●.root<λ●.nodes:
+   λ●.error>0&&●.root== -1&&λ●.nodes==0
+{
+ △ root<λprefix{→ Syntax(□,"invalid quotation prefix",║(Node),-1)}
+ ტ n ε nodes[λprefix:λnodes]{
+  △ n.kind=="call"&&(n.text=="quote"||n.text=="splice"){
+   tree←frontQuoteNode(nodes,root,prefix,□,512)
+   △¬tree.ok{→ Syntax(□,tree.error,║(Node),-1)}
+   → Syntax(■,"",tree.nodes,tree.id)
+  }
+ }
+ Syntax(■,"",nodes,root)
+}

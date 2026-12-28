@@ -1,0 +1,141 @@
+Ђ "std/platform/recordfields"
+Ђ "std/py/textstruct"
+
+WireRow{ok β,need β,items []WireValue,used,error ß}
+☆ wireRowError(message ß)WireRow{WireRow(□,□,║(WireValue),0,message)}
+☆ wireRowMore()WireRow{WireRow(□,■,║(WireValue),0,"")}
+☆ wireRowStatus(r WireRow,fields []WireField)β{
+ r.ok?¬r.need&&r.error==""&&1<=λ(fields)&&λ(fields)<=128&&λ(r.items)==λ(fields)&&
+  λ(fields)<=r.used&&r.used<=1048576&&∀(ი,0,λ(fields),r.items[ი].kind==fields[ი].kind):
+ λ(r.items)==0&&r.used==0&&r.need==(r.error=="")
+}
+☆ wireSame(a WireValue,β WireValue)β{
+ a.kind==β.kind&&a.word==β.word&&≈(a.realValue,β.realValue)&&a.data==β.data
+}
+☆ wireRowSame(a []WireValue,β []WireValue)β{
+ λ(a)==λ(β)&&∀(ი,0,λ(a),wireSame(a[ი],β[ი]))
+}
+
+○ wireSchema(fields []WireField)β
+ § ¬●||1<=λ(fields)&&λ(fields)<=128&&∀(ი,0,λ(fields),wireFieldOK(fields[ი]))
+{
+ △ λ(fields)==0||λ(fields)>128||¬∀(ი,0,λ(fields),wireFieldOK(fields[ი])){→ □}
+ ტ ი,f ε fields{
+  △ ¬utf8Valid(f.name)||Э(j,0,λ(f.name),f.name[j]<32||f.name[j]==127)||
+   Э(k,0,ი,fields[k].name==f.name){→ □}
+ }
+ ■
+}
+
+○ wireRead(fields []WireField,data ß,offset)WireRow
+ § wireRowStatus(●,fields)
+ § ¬●.ok||0<=offset&&offset<=λ(data)-●.used
+{
+ △ offset<0||offset>λ(data)||¬wireSchema(fields){→ wireRowError("invalid record schema or offset")}
+ values←║(WireValue)
+ pos←offset
+ ტ j,f ε fields
+  ¶ λ(values)==j&&offset+j<=pos&&pos<=λ(data)&&pos-offset<=1048576
+  ¶ ∀(ი,0,j,values[ი].kind==fields[ი].kind){
+  △ pos-offset==1048576{→ wireRowError("record exceeds 1 MiB")}
+  cell←wireReadField(f,data,pos)
+  △ cell.need{→ wireRowMore()}
+  △ ¬cell.ok{→ wireRowError(cell.error)}
+  pos←pos+cell.used
+  △ pos-offset>1048576{→ wireRowError("record exceeds 1 MiB")}
+  values←Ψ(values,cell.value)
+ }
+ WireRow(■,□,values,pos-offset,"")
+}
+
+○ wireUnpack(fields []WireField,data ß)WireRow
+ § wireRowStatus(●,fields)&&(¬●.ok||●.used==λ(data))
+{
+ row←wireRead(fields,data,0)
+ △ row.ok&&row.used!=λ(data){→ wireRowError("trailing bytes after record")}
+ row
+}
+
+○ wirePack(fields []WireField,items []WireValue)Θ
+ § validOutcome(●)
+ § ¬●.ok||1<=λ(fields)&&λ(fields)==λ(items)&&λ(items)<=128&&λ(items)<=λ(●.data)&&λ(●.data)<=1048576
+{
+ △ ¬wireSchema(fields)||λ(fields)!=λ(items){→ failure("invalid schema or field count")}
+ parts←║(ß)
+ size←0
+ ტ ი,f ε fields ¶ λ(parts)==ი&&ი<=size&&size<=1048576{
+  encoded←wirePackField(f,items[ი])
+  △ ¬encoded.ok{→ encoded}
+  size←size+λ(encoded.data)
+  △ size>1048576{→ failure("record exceeds 1 MiB")}
+  parts←Ψ(parts,encoded.data)
+ }
+ data←ჯ(parts,"")
+ △ λ(data)!=size{→ failure("record assembly failed")}
+ check←wireUnpack(fields,data)
+ △ ¬check.ok||¬wireRowSame(items,check.items){→ failure("record round trip failed")}
+ success(data)
+}
+
+○ wireByName(fields []WireField,row WireRow,name ß)WireValue
+ § ●.kind==""||row.ok&&Э(ი,0,λ(fields),fields[ი].name==name&&fields[ი].kind==●.kind)
+{
+ △ ¬row.ok||¬wireRowStatus(row,fields){→ wireMissingValue()}
+ ტ ი,f ε fields{△ f.name==name{→ row.items[ი]}}
+ wireMissingValue()
+}
+
+// Reuse the existing struct parser for a padding-free, explicitly ordered
+// integer/byte layout. A schema has one name per logical argument.
+○ wireStructSchema(format ß,names []ß)[]WireField
+ § λ(●)==0||1<=λ(●)&&λ(●)<=128&&λ(●)==λ(names)
+{
+ fail←║(WireField)
+ △ λ(format)<2||λ(format)>1024||λ(names)>128||
+  format[0]!=60&&format[0]!=62&&format[0]!=33&&format[0]!=61{→ fail}
+ parsed←textStructLayout(format)
+ △ ¬parsed.ok||parsed.arity!=λ(names)||parsed.size>1048576{→ fail}
+ fields←║(WireField)
+ ტ member ε parsed.fields ¶ λ(fields)<=λ(names){
+  c←member.kind
+  △ c==120||c==112||member.count==0{→ fail}
+  △ c==115{
+   j←λ(fields)
+   △ j==λ(names){→ fail}
+   fields←Ψ(fields,wireFixed(names[j],member.count))
+  }▽{
+   △ member.count<1||member.count>128{→ fail}
+   ტ unused ε ↑(member.count) ¶ λ(fields)<=λ(names){
+    j←λ(fields)
+    △ j==λ(names){→ fail}
+    field←c==63?wireBoolean(names[j]):c==99?wireFixed(names[j],1):
+      wireIntField(names[j],member.width,parsed.ლ,textStructSigned(c))
+    fields←Ψ(fields,field)
+   }
+  }
+ }
+ △ λ(fields)!=λ(names)||¬wireSchema(fields){→ fail}
+ fields
+}
+
+Ж wireRecords{
+ fields←Ψ(Ψ(Ψ(║(WireField),wireVar("id",□)),wireText("name",128)),wireBoolean("live"))
+ values←Ψ(Ψ(Ψ(║(WireValue),wireU(300)),wireS("abc")),wireB(■))
+ raw←wirePack(fields,values)
+ ✔ raw.ok&&raw.data=="\xac\x02\x03abc\x01"
+ one←wireUnpack(fields,raw.data)
+ ✔ one.ok&&one.used==7&&wireByName(fields,one,"name").data=="abc"
+ ✔ wireRead(fields,"!"+raw.data+"tail",1).ok&&¬wireUnpack(fields,raw.data+"tail").ok
+ ✔ wireRead(fields,"\xac",0).need&&¬wireRead(fields,"\x80\x00",0).need
+ ✔ ¬wireSchema(Ψ(fields,wireVar("id",■)))&&¬wirePack(fields,Ψ(values,wireI(1))).ok
+}
+
+Ж wireStructCases{
+ names←Ψ(Ψ(Ψ(║(ß),"magic"),"port"),"count")
+ fields←wireStructSchema(">2sHi",names)
+ values←Ψ(Ψ(Ψ(║(WireValue),wireBytes("OK")),wireU(8080)),wireI(-3))
+ expected←textStructPack(">2sHi",Ψ(Ψ(Ψ(║(TextStructValue),textBytesArg("OK")),textIntArg(8080)),textIntArg(-3)))
+ ✔ expected.ok&&wirePack(fields,values).data==expected.value
+ ✔ wireRowSame(wireUnpack(fields,expected.value).items,values)
+ ✔ λ(wireStructSchema("@2sHi",names))==0&&λ(wireStructSchema(">2sxi",names))==0
+}

@@ -1,0 +1,115 @@
+Ђ "std/channelswait"
+
+Γ[T] ChannelDelivery{ticket,status ß,index,lane,cursor,item Option::[T],reason ß}
+Γ[T] ChannelRound{status ß,pool ChannelPool::[T],done []ChannelDelivery::[T],deadline}
+
+Γ[T] ☆ channelRoundBad(why ß)ChannelRound::[T]{
+ ChannelRound::[T]("invalid",channelPoolBad::[T](why),║(ChannelDelivery::[T]),-1)
+}
+Γ[T] ☆ channelRoundOK(r ChannelRound::[T],before ChannelPool::[T])β{
+ channelPoolShape::[T](r.pool)&&
+ (r.status=="invalid"?¬r.pool.ok&&λ(r.done)==0:
+  r.pool.ok&&λ(r.pool.channels)==λ(before.channels)&&
+  λ(r.pool.waiting)+λ(r.done)==λ(before.waiting)&&
+  (r.status=="progress"?1<=λ(r.done)&&λ(r.done)<=2:
+   λ(r.done)==0&&(r.status=="idle"?λ(r.pool.waiting)==0:r.status=="parked"&&λ(r.pool.waiting)>0)))
+}
+
+Γ[T] ○ channelFinishRound(before ChannelPool::[T],lanes []Channel::[T],first,second,done []ChannelDelivery::[T])ChannelRound::[T]
+ † before.ok&&channelPoolShape::[T](before)&&λ(lanes)==λ(before.channels)&&channelLanesOK::[T](lanes)
+ † 0<=first&&first<λ(before.waiting)&&(second== -1||first<second&&second<λ(before.waiting))
+ † λ(done)==(second<0?1:2)
+ § channelRoundOK::[T](●,before)&&●.status=="progress"
+ § λ(●.done)==λ(done)&&∀(k,0,λ(done),●.done[k].ticket==done[k].ticket&&●.done[k].status==done[k].status)
+{
+ waiting←channelRemove::[T](before.waiting,first,second)
+ ChannelRound::[T]("progress",ChannelPool::[T](■,"",lanes,waiting),done,-1)
+}
+
+// For an unbuffered transfer exactly one side has an offer. Give that
+// option to the receiver, leave the sender empty and store no channel item.
+Γ[T] ☆ channelTransfer(w ChannelWait::[T],index,peer ChannelCase::[T])ChannelDelivery::[T]{
+ index<0||index>=λ(w.cases)?
+ ChannelDelivery::[T](w.ticket,"invalid",-1,-1,w.cursor,Option::[T]::None(),"invalid case"):
+ ChannelDelivery::[T](w.ticket,channelSending::[T](w.cases[index].offer)?"sent":"received",index,w.cases[index].lane,
+ channelNext(index,λ(w.cases)),peer.offer,"")
+}
+
+Γ[T] ○ channelRendezvous(pool ChannelPool::[T],a,left,β,right)ChannelRound::[T]
+ † pool.ok&&channelPoolShape::[T](pool)&&0<=a&&a<β&&β<λ(pool.waiting)
+ † 0<=left&&left<λ(pool.waiting[a].cases)&&0<=right&&right<λ(pool.waiting[β].cases)
+ † channelOpposite::[T](pool.waiting[a].cases[left],pool.waiting[β].cases[right])
+ † 0<=pool.waiting[a].cases[left].lane&&pool.waiting[a].cases[left].lane<λ(pool.channels)
+ † pool.channels[pool.waiting[a].cases[left].lane].capacity==0&&¬pool.channels[pool.waiting[a].cases[left].lane].closed
+ § channelRoundOK::[T](●,pool)&&●.status=="progress"&&λ(●.done)==2
+ § ●.done[0].ticket==pool.waiting[a].ticket&&●.done[1].ticket==pool.waiting[β].ticket
+ § ●.done[0].status==(channelSending::[T](pool.waiting[a].cases[left].offer)?"sent":"received")
+ § ●.done[1].status==(●.done[0].status=="sent"?"received":"sent")
+{
+ one←pool.waiting[a]
+ two←pool.waiting[β]
+ x←channelTransfer::[T](one,left,two.cases[right])
+ y←channelTransfer::[T](two,right,one.cases[left])
+ batch←Ψ(Ψ(║(ChannelDelivery::[T]),x),y)
+ channelFinishRound::[T](pool,pool.channels,a,β,batch)
+}
+
+// One deterministic turn. Retire stopped waiters before attempting any
+// transfer. Among active waiters use registration order, then each local
+// cursor. A parked result exposes the earliest finite wake-up time.
+Γ[T] ○ channelTurn(pool ChannelPool::[T],tree CancelTree)ChannelRound::[T]
+ § channelRoundOK::[T](●,pool)
+ § ●.status!="parked"||●.deadline== -1||●.deadline>tree.now
+{
+ △ ¬channelPoolValid::[T](pool)||¬tree.ok||¬cancelTreeOK(tree){→ channelRoundBad::[T]("invalid channel pool or cancellation tree")}
+ empty←║(ChannelDelivery::[T])
+ △ λ(pool.waiting)==0{→ ChannelRound::[T]("idle",pool,empty,-1)}
+ deadline← -1
+ ტ ი,w ε pool.waiting ¶ deadline== -1||deadline>tree.now{
+  view←cancelView(tree,w.scope)
+  △ ¬view.ok{→ channelRoundBad::[T]("invalid cancellation scope")}
+  △ ¬cancelActive(view){
+   delivery←ChannelDelivery::[T](w.ticket,view.status,-1,-1,w.cursor,Option::[T]::None(),view.reason)
+   → channelFinishRound::[T](pool,pool.channels,ი,-1,Ψ(empty,delivery))
+  }
+  △ view.deadline>=0&&(deadline<0||view.deadline<deadline){deadline←view.deadline}
+ }
+ ტ ი,w ε pool.waiting{
+  △ ¬channelWaitOK::[T](w,λ(pool.channels)){→ channelRoundBad::[T]("invalid parked operation")}
+  n←λ(w.cases)
+  ტ k,unused ε ↑(n){
+   index←channelIndex(w.cursor,k,n)
+   op←w.cases[index]
+   △ channelReadyAt::[T](pool.channels,w.cases,index){
+    ▷←channelCommit::[T](pool.channels,w.cases,index)
+    delivery←ChannelDelivery::[T](w.ticket,▷.status,index,▷.lane,▷.cursor,▷.item,"")
+    → channelFinishRound::[T](pool,▷.channels,ი,-1,Ψ(empty,delivery))
+   }
+   lane←pool.channels[op.lane]
+   △ lane.capacity==0&&¬lane.closed{
+    pair←channelPartner::[T](pool.waiting,ი,op)
+    △ pair.other>=0{→ channelRendezvous::[T](pool,ი,index,pair.other,pair.index)}
+   }
+  }
+ }
+ ChannelRound::[T]("parked",pool,empty,deadline)
+}
+
+Ж rendezvousAndClose{
+ lane←channelNew::[ი](0)
+ start←channelPool::[ი](Ψ(║(Channel::[ი]),lane))
+ listener←channelSingle::[ი](20,0,channelReceiveCase::[ი](0))
+ sender←channelSingle::[ი](21,0,channelSendCase::[ი](0,42))
+ tree←cancelRoot(20,100)
+ first←channelPark::[ი](start,listener)
+ quiet←channelTurn::[ი](first,tree)
+ ✔ quiet.status=="parked"&&quiet.deadline==120
+ second←channelPark::[ი](first,sender)
+ round←channelTurn::[ი](second,tree)
+ ✔ round.status=="progress"&&λ(round.done)==2&&λ(round.pool.channels[0].items)==0
+ ✔ round.done[0].ticket==20&&optionOr::[ი](round.done[0].item,0)==42
+ ✔ round.done[1].ticket==21&&round.done[1].status=="sent"
+ ✔ channelTurn::[ი](round.pool,tree).status=="idle"
+ ✔ channelTurn::[ი](channelCloseLane::[ი](first,0),tree).done[0].status=="closed"
+ ✔ channelTurn::[ი](second,cancelAdvance(tree,120)).done[0].status=="timeout"
+}

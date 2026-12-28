@@ -1,0 +1,235 @@
+Ђ "verify.en"
+
+// Isolation closes the arena region of each proof group. No syntax,
+// declaration, assumption or solver response escapes the group. Retain
+// counts only. Full replay exports still preserve the actual query bytes.
+ProofSummary{error ß,script ß,functions,proofs,checks,tests}
+☆ proofSummaryFailure(why ß)ProofSummary{ProofSummary(why,"",0,0,0,0)}
+☆ proofWindow(){32}
+☆ proofRadix(){1048576}
+
+proofTallies(plan VCPlan)
+ †λplan.goals<=1000000
+ § 0<=●&&●<=1000000×proofRadix()
+ §●/proofRadix()+●%proofRadix()==λplan.goals
+{
+ sat←0
+ ტ ი,g ε plan.goals ¶ 0<=sat&&sat<=ი{
+  △ g.sat{sat←sat+1}
+ }
+ sat×proofRadix()+λplan.goals-sat
+}
+
+ProofGroup{error ß,tally}
+proofSlice(t Syntax,c Checked,u VCUnits,lo,hi)ProofGroup
+ † 0<=lo&&lo<hi&&hi<=λu.ids&&hi-lo<=proofWindow()
+ §●.error==""?0<=●.tally&&●.tally<=1000000×proofRadix():●.tally== -1
+ §●.tally<0||●.tally/proofRadix()+●.tally%proofRadix()<=1000000
+{
+ plan←vcDischarge(vcUnitPlan(t,c,u,lo,hi))
+ △ plan.error!=""{→ ProofGroup(plan.error,-1)}
+ △λplan.goals>1000000{→ ProofGroup("too many proof obligations",-1)}
+ ProofGroup("",proofTallies(plan))
+}
+
+// Internal length-independent tally prefix. A reset separates the last
+// context of a nonterminal group from the first context of the next one.
+proofPack(p VCPlan,last β)ß
+ §λ●==0||λ●>8
+{
+ △ p.error!=""{★p.error;→ ""}
+ n←λp.script
+ △ n<=6||n>2147483628||¬ჰp.script"(exit)"||λp.goals>1000000{→ ""}
+ part←last?p.script:p.script[0:n-6]+"(reset)\n"
+ △λpart==0||λpart>2147483639{→ ""}
+ ლproofTallies(p)8+part
+}
+
+// The two entry points deliberately have different names. Only the
+// verified path is available to proofSummary. Raw output is diagnostic.
+proofPiece(t Syntax,c Checked,u VCUnits,lo,hi)ß
+ † 0<=lo&&lo<hi&&hi<=λu.ids&&hi-lo<=proofWindow()
+ §λ●==0||λ●>8
+{proofPack(vcDischarge(vcUnitPlan(t,c,u,lo,hi)),hi==λu.ids)}
+
+proofRawPiece(t Syntax,c Checked,u VCUnits,lo,hi)ß
+ † 0<=lo&&lo<hi&&hi<=λu.ids&&hi-lo<=proofWindow()
+ §λ●==0||λ●>8
+{proofPack(vcUnitPlan(t,c,u,lo,hi),hi==λu.ids)}
+
+// Generate the same requests as verify -o before any retry or execution
+// of tests. Keep generator scratch local even when the target is a file.
+proofPreview(t Syntax,c Checked,exact β)Θ
+ §●.ok?λ●.data>0&&●.error=="":●.data==""&&λ●.error>0
+ §¬●.ok||vcChecked(t,c)
+{
+ u←vcUnits(t,c,exact)
+ △ u.error!=""{→Θ(□,"",u.error)}
+ n←λu.ids
+ △ n<=proofWindow(){
+  p←vcUnitPlan(t,c,u,0,n)
+  → p.error==""?Θ(■,p.script,""):Θ(□,"",p.error)
+ }
+ lo←0
+ total←0
+ parts←║(ß)
+ ტ lo<n ¶ 0<=lo&&lo<=n&&λparts<=lo&&0<=total&&total<=1000000 ▼ n-lo{
+  hi←n-lo>proofWindow()?lo+proofWindow():n
+  piece←proofRawPiece(t,c,u,lo,hi)
+  △λpiece<=8{→Θ(□,"","cannot generate proof group at "+ςlo)}
+  count←ყpiece 0 8
+  △ count<0||count>1000000×proofRadix(){→Θ(□,"","invalid proof counters")}
+  total←total+count/proofRadix()+count%proofRadix()
+  △ total>1000000{→Θ(□,"","too many proof obligations")}
+  parts←Ψparts piece[8:λpiece]
+  lo←hi
+ }
+ script←ჯparts""
+ △λscript==0{→Θ(□,"","empty or oversized proof preview")}
+ △¬vcChecked(t,c){→Θ(□,"","unchecked tree")}
+ Θ(■,script,"")
+}
+
+// One immutable input, one independent solver per window. All scripts
+// are built before dispatch. Each reply is checked against the very plan
+// from which its script came. A failed slot cancels publication.
+ProofWave{error ß,script ß,tally}
+☆ proofWaveFail(why ß)ProofWave{ProofWave(why==""?"invalid proof wave":why,"",-1)}
+☆ proofWaveReady(r ProofWave,export β)β{
+ r.error!=""?r.tally== -1&&r.script=="":
+ 0<=r.tally&&r.tally<=1000000×proofRadix()&&
+ r.tally/proofRadix()+r.tally%proofRadix()<=1000000&&(export==(λr.script>0))
+}
+
+proofParallel(t Syntax,c Checked,u VCUnits,lo,hi,export β)ProofWave
+ † 0<=lo&&lo<hi&&hi<=λu.ids&&hi-lo<=4×proofWindow()
+ § proofWaveReady(●,export)
+{
+ at←lo
+ plans←║(VCPlan)
+ scripts←║(ß)
+ large←□
+ ტ at<hi
+  ¶ lo<=at&&at<=hi&&λplans==λscripts&&λplans<=4
+  ▼ hi-at{
+  end←hi-at>proofWindow()?at+proofWindow():hi
+  plan←¤vcUnitPlan(t,c,u,at,end)
+  △ plan.error!=""{→ proofWaveFail(plan.error)}
+  △λplans>=4||λplan.goals>1000000{→ proofWaveFail("invalid parallel plan size")}
+  plans←Ψplans plan
+  scripts←Ψscripts plan.script
+  △λplan.goals>8190{large←■}
+  at←end
+ }
+ submitted←¤proofDispatch(scripts,large)
+ △¬submitted.ok||λsubmitted.values!=λplans{→ proofWaveFail("parallel source solver failed")}
+ parts←║(ß)
+ proofs←0
+ checks←0
+ ტ k,plan ε plans
+  ¶ 0<=proofs&&0<=checks&&proofs+checks<=1000000&&proofs<=1000000&&checks<=1000000&&λparts<=k{
+  △¬vcPlanned(plan)||plan.error!=""{→ proofWaveFail("unplanned source group")}
+  solved←vcConclude(plan,Θ(■,submitted.values[k],""))
+  △ solved.error!=""{→ proofWaveFail(solved.error)}
+  △λsolved.goals>1000000{→ proofWaveFail("too many proof obligations")}
+  sum←proofTallies(solved)
+  proofs←proofs+sum%proofRadix()
+  checks←checks+sum/proofRadix()
+  △ proofs+checks>1000000{→ proofWaveFail("proof count limit")}
+  △ export{
+   piece←proofPack(solved,k+1==λplans&&hi==λu.ids)
+   △λpiece<=8{→ proofWaveFail("incomplete parallel proof export")}
+   parts←Ψparts piece[8:λpiece]
+  }
+ }
+ script←export?ჯparts"":""
+ △ export&&λscript==0{→ proofWaveFail("empty parallel proof export")}
+ ProofWave("",script,checks×proofRadix()+proofs)
+}
+
+// Even a large closure is checked against exactly one annotated tree. Every
+// declaration or actor registration appears in one adjacent half-open slice.
+// The root's closed tests run once, after *all* the slices succeed.
+proofScheduled(t Syntax,c Checked,exact β,export β,jobs)ProofSummary
+ † proofWorkers(jobs)
+ §●.error!=""||vcChecked(t,c)&&●.functions>=0&&●.tests>=0&&
+  0<=●.proofs&&0<=●.checks&&●.proofs+●.checks<=1000000
+ §●.error!=""||¬export||λ●.script>0
+{
+ △λcheckNode(t,t.root).args<=proofWindow(){
+  p←bootVerify(t,c,exact)
+  △ p.error!=""{→ proofSummaryFailure(p.error)}
+  △λp.goals>1000000{→ proofSummaryFailure("too many proof obligations")}
+  tally←proofTallies(p)
+  → ProofSummary("",p.script,p.functions,tally%proofRadix(),tally/proofRadix(),p.tests)
+ }
+ u←¤vcUnits(t,c,exact)
+ △ u.error!=""{→ proofSummaryFailure(u.error)}
+ △λu.ids==0{
+  p←bootVerify(t,c,exact)
+  △ p.error!=""{→ proofSummaryFailure(p.error)}
+  △λp.goals>1000000{→ proofSummaryFailure("too many proof obligations")}
+  tally←proofTallies(p)
+  → ProofSummary("",p.script,p.functions,tally%proofRadix(),tally/proofRadix(),p.tests)
+ }
+ lo←0
+ n←λu.ids
+ proofs←0
+ checks←0
+ pieces←║(ß)
+ ტ lo<n
+  ¶ 0<=lo&&lo<=n&&λpieces<=lo&&0<=proofs&&proofs<=1000000&&0<=checks&&checks<=1000000&&proofs+checks<=1000000
+  ▼ n-lo{
+  width←jobs×proofWindow()
+  hi←n-lo>width?lo+width:n
+  tally← -1
+  △ jobs>1&&hi-lo>proofWindow(){
+   wave←¤proofParallel(t,c,u,lo,hi,export)
+   △ wave.error!=""{→ proofSummaryFailure(wave.error)}
+   tally←wave.tally
+   △ export{pieces←Ψpieces wave.script}
+  }▽△ export{
+   piece←proofPiece(t,c,u,lo,hi)
+   △λpiece>8{
+    tally←ყpiece 0 8
+    △ tally>1000000×proofRadix(){→ proofSummaryFailure("invalid proof counters")}
+    pieces←Ψpieces piece[8:λpiece]
+   }
+  }▽{
+   group←¤proofSlice(t,c,u,lo,hi)
+   △ group.error!=""{→ proofSummaryFailure(group.error)}
+   tally←group.tally
+  }
+  △ tally<0{→ proofSummaryFailure("verification failed in declaration group at "+ςlo)}
+  proofs←proofs+tally%proofRadix()
+  checks←checks+tally/proofRadix()
+  △ proofs+checks>1000000{→ proofSummaryFailure("too many proof obligations")}
+  lo←hi
+ }
+ tested←bootTests(t,c)
+ △¬tested.ok{→ proofSummaryFailure(tested.error)}
+ script←export?ჯpieces"":""
+ △ export&&λscript==0{→ proofSummaryFailure("empty or oversized proof replay")}
+ ProofSummary("",script,u.functions,proofs,checks,u.tests)
+}
+
+proofSummary(t Syntax,c Checked,exact β,export β)ProofSummary
+ §●.error!=""||vcChecked(t,c)&&●.functions>=0&&●.tests>=0&&
+  0<=●.proofs&&0<=●.checks&&●.proofs+●.checks<=1000000
+ §●.error!=""||¬export||λ●.script>0
+{proofScheduled(t,c,exact,export,1)}
+
+Ж proofRanges{
+ t←bootParse("☆ yes()β{■} one()§●==1{1} two()§●==2{2}Ж p{✔ one()+two()==3}")
+ c←bootCheck(t)
+ u←vcUnits(t,c,□)
+ ✔ u.error==""&&u.functions==3&&u.tests==1&&λu.ids==3
+ ✔ vcUnitPlan(t,c,u,-1,2).error!=""&&vcUnitPlan(t,c,u,3,4).error!=""
+ ✔ vcUnitPlan(t,c,u,2,1).error!=""
+ ტ ი,id ε u.ids{
+  p←vcUnitPlan(t,c,u,ი,ი+1)
+  ✔ p.error==""&&λp.goals==1
+  ✔ proofTallies(p)==(ი==0?proofRadix():1)
+ }
+ ✔ proofTallies(vcPlan(t,c,□))==2
+}

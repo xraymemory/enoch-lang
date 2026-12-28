@@ -1,0 +1,42 @@
+// These examples exercise supported semantics even in functions which
+// the executable entry point never reaches. Check the entire inventory.
+☆ strictImage()ß{"build/proof-check/strict-image"}
+☆ strictProof()ß{"build/proof-check/strict.smt2"}
+☆ strictRequest(action ß,path ß,arch ß,dest ß)[]ß{
+ Ψ(Ψ(Ψ(Ψ(Ψ(Ψ(Ψ(║(ß),action),path),"--keep-all"),"--target"),arch),"-o"),dest)
+}
+
+strictCase(cc ß,replay ß,arch ß,file ß,service β)β
+ § ¬●||λ(file)>0
+{
+ △ λ(file)==0{→ □}
+ build←Ψ(strictRequest("build",file,arch,strictImage()),"--require-equivalence")
+ △ ¬ც(cc,build).ok{→ □}
+ bytes←რ(strictImage())
+ △ ¬bytes.ok||λ(bytes.data)<256{→ □}
+ // Long-running servers have a real protocol client in test-platform.
+ △ ¬service&&arch==◎()&&¬ც(strictImage(),║(ß)).ok{→ □}
+ proof←ც(cc,strictRequest("certificate",file,arch,strictProof()))
+ △ ¬proof.ok||φ(proof.data,"outside equivalence fragment")>=0||φ(proof.data,"source-to-machine equivalence: ")<0{→ □}
+ checked←ც(replay,Ψ(║(ß),strictProof()))
+ checked.ok&&ა(checked.data,"replayed ")&&ჰ(checked.data," unsat answers\n")
+}
+
+►() § ●==0||●==1{
+ △ ღ()<3{→ 1}
+ service←□
+ total←0
+ ტ file ε ჟ()[2:ღ()]{
+  △ file=="--service"{
+   △ service{→ 1}
+   service←■
+  }▽{
+   ტ arch ε ["darwin-arm64","linux-arm64","linux-amd64"]{
+    △ ¬strictCase(გ(1),გ(2),arch,file,service){★(arch);★(file);→ 1}
+   }
+   total←total+1
+  }
+ }
+ △ total<=0||გ(ღ())=="--service"{→ 1}
+ ★("ok full inventory and replay for "+ς(total)+" programs on three backends")
+}

@@ -1,0 +1,16 @@
+☆ first(a[8]ი,x,k)β{k==-1?∀(j,0,8,a[j]!=x):k>=0&&k<8&&a[k]==x&&∀(j,0,k,a[j]!=x);}
+search(a[8]ი,x)
+§ first(a,x,●)
+{ტი,value ε a ¶∀(j,0,ი,a[j]!=x){△ value==x{→ ი}
+}
+-1;}
+►()§ ●==0{a←[7,5,9,5,4,1,7,2]
+ი←search(a,5)
+✔ ი==1
+✔ search(a,6)==-1
+★ი;}
+Ж boundaries{a←[0;8]
+a[7]←1
+✔ search(a,1)==7
+✔ search(a,0)==0
+✔ Э(k,0,8,a[k]==1);}

@@ -1,0 +1,43 @@
+Ђ "certcall.en"
+
+☆ cfmEvent(id){-50000000000-id}
+☆ cfmEffect(event)β{-52147483647<=event&&event<= -50000000000}
+☆ cfmSite(event){-50000000000-event}
+☆ cfmLabel(name ß){name=="print"?36:name=="str"?96:0}
+
+// The caller sees zero after a checked print and an immutable byte result
+// after str. Both operations observe the complete input bit pattern.
+cfmRecord(t Syntax,st CertState,id,arg ß)CertState
+ § certExprState(●)
+ § certFailed(●)||λ●.events==λst.events+1&&●.path==st.path
+{
+ △ st.error!=""{→ st}
+ n←checkNode(t,id)
+ k←λst.events
+ △ k>=8192||id<0||id>=λt.nodes||¬cfpFormat(t,n,st.annotations)||
+  ¬certArgument(arg)||certWord(arg).layout!=""{→ certFault(st,"invalid binary64 format event")}
+ value←n.text=="print"?certBV(0):certTag("s",certCallValue(k))
+ out←certWith(st,value)
+ out.events←Ψst.events CertEvent(cfmEvent(id),st.path,Ψ║(ß)arg)
+ out
+}
+
+cfmRun(t Syntax,st CertState,events []CertEvent,label)CertState
+ § certExprState(●)
+ § certFailed(●)||λ●.words==λst.words&&λ●.words>=32&&●.words[0]==●.value
+{
+ k←λst.events
+ △ k>=λevents||λst.words<32||¬cfmEffect(events[k].◎){→ certFault(st,"unmatched format call")}
+ id←cfmSite(events[k].◎)
+ △ cfmLabel(checkNode(t,id).text)!=label{→ certFault(st,"wrong binary64 format target")}
+ out←cfmRecord(t,st,id,st.words[0])
+ △ out.error!=""{→ out}
+ words←st.words
+ r←1
+ ტ r<32 ¶ 1<=r&&r<=32&&λwords==λst.words ▼ 32-r{
+  words←Δwords r""
+  r←r+1
+ }
+ out.words←Δwords 0 out.value
+ out
+}

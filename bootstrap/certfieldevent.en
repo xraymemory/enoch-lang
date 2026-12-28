@@ -1,0 +1,47 @@
+Ђ "certcall.en"
+Ђ "certcollection.en"
+
+CFPart{id,▬ß,index ß}
+☆ cfWitness(events []CertEvent,k)β{
+ 0<=k&&k<λevents&&cfPatch(events[k].◎)
+}
+
+// Each path component becomes an immutable value update. The previous
+// container and the replacement value are separate event arguments.
+// Array indices also have to match, including when the result is unused.
+cfReplace(t Syntax,st CertState,part CFPart,value ß,machine β)CertState
+ § certExprState(●)
+ § certFailed(●)||λ●.events==λst.events+1
+{
+ △ st.error!=""{→ st}
+ at←λst.events
+ n←checkNode(t,part.id)
+ old←certWord(part.▬)
+ new←certWord(value)
+ typ←checkData(st.annotations,checkArg(n,0))
+ element←checkData(st.annotations,part.id)
+ △ at>=8192||part.id<0||part.id>=λt.nodes||old.layout!=typ||¬certArgument(old.term)||
+  ¬certWordType(element)||¬certAccepts(new,certLayoutOf(element))||¬certArgument(new.term){
+  → certFault(st,"invalid immutable update layout")
+ }
+ args←Ψ║(ß)part.▬
+ current←st
+ △ n.kind=="get"{
+  ordinal←certOrdinal(t,typ,n.text)
+  △ ordinal<0||ordinal>=cfWords(t,typ)||element!=certProjectionType(t,typ,ordinal){
+   → certFault(st,"invalid immutable field")
+  }
+ }▽△ n.kind=="index"&&cfFixed(typ)&&checkElement(typ)==element{
+  ix←certWord(part.index)
+  △ ix.layout!=""||¬certArgument(ix.term){→ certFault(st,"invalid replacement index")}
+  valid←certInRange(old,ix.term)
+  △¬machine{valid←vcAnd(vcTwo("bvsge",ix.term,certBV(0)),vcTwo("bvslt",ix.term,certLengthOf(old)))}
+  current←certPath(st,vcAnd(st.path,valid))
+  △ current.error!=""{→ current}
+  args←Ψargs part.index
+ }▽{→ certFault(st,"unsupported immutable update")}
+ args←Ψargs value
+ out←certWith(current,certTag(typ,certCallValue(at)))
+ out.events←Ψst.events CertEvent(cfEventID(part.id),st.path,args)
+ out
+}

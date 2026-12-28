@@ -1,0 +1,32 @@
+Ђ"std/actors"
+☆ tokenTag(){1}
+☆ nextActor(me,n){me+1==n?0:me+1}
+○ receive(me,state,m Mail,n)Turn
+†0<=me&&me<n&&n<=1048576
+§ turnOK(me,n,●)
+§ ●.action==0&&●.state==(m.tag==tokenTag()&&m.value>0?state+1:state)
+§ λ●.out==(m.tag==tokenTag()&&m.value>1?1:0)
+§ λ●.out==0||sameMail(●.out[0],Mail(nextActor(me,n),me,tokenTag(),m.value-1))
+{△ m.tag!=tokenTag()||m.value<=0{→ stay(state)}
+counted←stay(state+1)
+△ m.value==1{→ counted}
+sendMail(counted,me,n,nextActor(me,n),tokenTag(),m.value-1);}
+►()§0<=●&&●<=4{n←№გ1 32
+hops←№გ2 16
+workers←№გ3 4
+△ n<1||n>1048576||hops<1||hops>1000000||workers<1||workers>64{★"ring: actors 1..1048576, hops 1..1000000, workers 1..64"
+→1;}
+a←startActors(n,0,tokenTag(),hops)
+r←ქa.states a.inbox workers n hops receive
+✔ λr.states==n
+✔ r.status==4||r.workers==workers&&actorFinished(n,n,hops,r)
+★("status="+ςr.status+" workers="+ςr.workers+" rounds="+ςr.rounds)
+★("delivered="+ςr.delivered+" sent="+ςr.sent+" pending="+ςr.pending)
+★("first="+ςr.states[0]+" total="+ς※r.states)
+r.status;}
+Ж ringTurns{t←receive(3,6,initialMail(3,tokenTag(),2),4)
+✔ t.state==7&&sameMail(t.out[0],Mail(0,3,tokenTag(),1))
+end←receive(0,9,t.out[0],4)
+✔ end.state==10&&λend.out==0
+✔ receive(0,0,initialMail(0,tokenTag(),2),1).out[0].to==0
+✔ receive(0,10,initialMail(0,42,100),4).state==10;}

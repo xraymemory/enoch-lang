@@ -1,0 +1,103 @@
+Ђ "std/platform/dbtypes"
+Ђ "std/platform/dbfloat"
+Ђ "std/platform/digest32"
+Ђ "std/result"
+
+// ENDB format version one. All integer fields use little-endian byte order.
+// A versioned snapshot has one canonical encoding, including typed NULLs,
+// binary64 signed zero and length-delimited text and binary fields.
+☆ dbMagic()ß{"ENDB\x01\r\n\x1a"}
+☆ dbTag(kind ß){
+ kind=="null"?0:kind=="integer"?1:kind=="boolean"?2:kind=="real"?3:kind=="text"?4:kind=="blob"?5:-1
+}
+☆ dbTagName(tag)ß{
+ tag==0?"null":tag==1?"integer":tag==2?"boolean":tag==3?"real":tag==4?"text":tag==5?"blob":""
+}
+☆ dbCellSize(v DbValue){
+ v.kind=="null"?1:v.kind=="boolean"?2:v.kind=="text"||v.kind=="blob"?λ(v.data)+5:9
+}
+☆ dbFormatResult(r Θ)β{
+ validOutcome(r)&&λ(r.data)<=16777216&&(¬r.ok||λ(r.data)>=25)
+}
+
+○ dbEncodeCell(v DbValue)ß
+ § λ(●)==0||dbValueShape(v)&&λ(●)==dbCellSize(v)
+ § v.kind!="integer"||¬dbValueShape(v)||●=="\x01"+ლ(v.word,8)
+{
+ △ ¬dbValueShape(v){→ ""}
+ △ v.kind=="null"{→ "\x00"}
+ △ v.kind=="integer"{→ "\x01"+ლ(v.word,8)}
+ △ v.kind=="boolean"{→ "\x02"+ბ(v.word)}
+ △ v.kind=="real"{
+  bits←dbRealBits(v.value)
+  △ ¬≈(dbRealFromBits(bits),v.value){→ ""}
+  → "\x03"+ლ(bits,8)
+ }
+ ბ(dbTag(v.kind))+ლ(λ(v.data),4)+v.data
+}
+
+○ dbEncodeField(field DbField)ß
+ † dbIdentifier(field.name)&&dbKind(field.kind)
+ § λ(●)==λ(field.name)+3
+{
+ flags←field.primary?2:field.nullable?1:0
+ ბ(λ(field.name))+field.name+ბ(dbTag(field.kind))+ბ(flags)
+}
+
+○ dbEncodeTable(t DbTable)ß
+ § λ(●)<=16777184
+ § λ(●)==0||dbTableBounds(t)
+{
+ △ ¬dbTableBounds(t)||¬dbSchema(t.fields){→ ""}
+ header←ბ(λ(t.name))+t.name+ბ(λ(t.fields))+ლ(λ(t.rows),4)
+ parts←Ψ(║(ß),header)
+ total←λ(header)
+ ტ j,field ε t.fields ¶ λ(parts)==j+1&&λ(parts)<=total&&total<=16777184{
+  part←dbEncodeField(field)
+  total←total+λ(part)
+  △ total>16777184{→ ""}
+  parts←Ψ(parts,part)
+ }
+ ტ row ε t.rows ¶ λ(parts)<=total&&total<=16777184{
+  ტ v ε row.values ¶ λ(parts)<=total&&total<=16777184{
+   raw←dbEncodeCell(v)
+   △ λ(raw)==0||total+λ(raw)>16777184{→ ""}
+   total←total+λ(raw)
+   parts←Ψ(parts,raw)
+  }
+ }
+ body←ჯ(parts,"")
+ λ(body)==total?body:""
+}
+
+○ dbEncode(db Database)Θ
+ § dbFormatResult(●)
+ § ¬●.ok||dbBounds(db)
+{
+ issue←dbProblem(db)
+ △ issue!=""{→ failure(issue)}
+ parts←Ψ(║(ß),ლ(db.version,8)+ბ(λ(db.tables)))
+ total←9
+ ტ j,table ε db.tables ¶ λ(parts)==j+1&&9<=total&&total<=16777200{
+  raw←dbEncodeTable(table)
+  △ λ(raw)==0||total+λ(raw)>16777200{→ failure("database snapshot size or value error")}
+  total←total+λ(raw)
+  parts←Ψ(parts,raw)
+ }
+ payload←ჯ(parts,"")
+ △ λ(payload)!=total{→ failure("database snapshot assembly failed")}
+ header←dbMagic()+ლ(total,4)+ლ(crc32IEEEWord(payload),4)
+ success(header+payload)
+}
+
+Ж dbEncodedCells{
+ ✔ dbEncodeCell(dbNull())=="\x00"
+ ✔ dbEncodeCell(dbBoolean(■))=="\x02\x01"
+ ✔ dbEncodeCell(dbInteger(-1))=="\x01\xff\xff\xff\xff\xff\xff\xff\xff"
+ ✔ dbEncodeCell(dbReal(1.0))=="\x03\x00\x00\x00\x00\x00\x00\xf0\x3f"
+ ✔ dbEncodeCell(dbText("a"))=="\x04\x01\x00\x00\x00a"
+ ✔ dbEncodeCell(dbBlob("\x00"))=="\x05\x01\x00\x00\x00\x00"
+ ✔ dbEncodeCell(dbMissing())==""
+ empty←dbEncode(dbNew())
+ ✔ empty.ok&&λ(empty.data)==25&&ა(empty.data,dbMagic())
+}

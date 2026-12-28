@@ -1,0 +1,115 @@
+// Synthetic file boundaries are never lexer output. After the type pass
+// imports must still agree with the first scan of each module.
+Ж tcModuleBoundaries{
+ roots←║(ß)
+ imports←║([]ß)
+ tokens←║(BootToken)
+ empty←ModuleInput("",roots,imports,tokens)
+ ✔ moduleInputOK(empty)&&moduleParse(empty).tree.ok
+ ✔¬moduleInputOK(ModuleInput("",Ψroots"x.en",imports,tokens))
+ bad←moduleInputFail("broken.en","invalid tokens")
+ ✔ moduleInputOK(bad)&&¬moduleParse(bad).tree.ok
+ ✔ moduleInputFail("","").error!=""
+ ✔ moduleInputFail("x",ჯძ4097║(ი)║(ß)"¬""").error=="invalid module"
+ ტ text ε ["Ђ","Ђ()","Ђ 4",")","}","[(","☆ x(){0"]{
+  ✔ moduleHeader(bootLex(text).tokens).error!=""
+ }
+ edge←BootToken(";",";",0,0,-1)
+ ✔ moduleEdge(edge)&&¬moduleEdge(BootToken(";",";",0,0,0))
+ names←Ψroots"lib.en"
+ refs←Ψimports roots
+ left←bootLex("☆ id(x){x}").tokens
+ right←bootLex("Ђ \"lib.en\"Ж t{✔ id(7)==7}").tokens
+ ✔¬moduleEdge(left[0])
+ ✔λmoduleHeader(left).uses==0&&moduleHeader(right).uses[0]=="lib.en"
+ ✔ moduleHeader(bootLex("☆ id(x){Ђ(ß)}").tokens).error==""
+ ✔¬moduleAgree(frontInvalid("bad"),roots,■)
+ ✔ moduleAgree(bootParse("Ђ \"lib.en\""),names,■)
+ ✔¬moduleAgree(bootParse("Ђ \"other.en\""),names,■)
+ ✔¬moduleAgree(bootParse("Ђ \"lib.en\""),roots,■)
+ ✔¬moduleAgree(bootParse("მ \"lib.en\""),roots,□)
+ ✔¬moduleAgree(bootParse("☆ x(){0}"),names,■)
+ ✔ moduleParse(ModuleInput("",roots,imports,Ψtokens edge)).tree.error=="unexpected module boundary"
+ ✔ moduleParse(ModuleInput("",names,refs,tokens)).tree.error=="missing module boundary"
+ ✔¬moduleParse(ModuleInput("",names,refs,left)).tree.ok
+ ✔¬moduleParse(ModuleInput("",names,refs,Ψright edge)).tree.ok
+ ✔¬moduleParse(ModuleInput("",names,refs,ΨbootLex("☆ bad(").tokens edge)).tree.ok
+ both←Ψleft edge
+ ტ tok ε right{both←Ψboth tok}
+ out←moduleParse(ModuleInput("",Ψnames"root.en",Ψrefs names,Ψboth edge))
+ ✔ out.tree.ok&&λout.files==2&&out.files[0]=="lib.en"&&out.files[1]=="root.en"
+ c←bootCheck(out.tree)
+ ✔ c.ok&&bootTests(out.tree,c).ok
+}
+
+Ж tcGenericAggregateCases{
+ inputs←[
+  "Γ[T]ე A{None;Some(T)}Γ[T]ე B{None;Some(T)}Ж t{a←A::[ი]::Some(42);β←B::[ი]::None();✔ B::[ი]::isNone(β);✔ (╗ a{A::[ი]::Some(x)←>x;A::[ი]::None←>0})==42}",
+  "Point{x,y}ე Reply{Ok(Point);Err(ß)}☆ size(x Reply){╗ x{Ok(p)←>p.x;Err(msg)←>λmsg}}Ж t{✔ size(Ok(Point(7,9)))==7&&size(Err(\"ok\"))==2}",
+  "ე Mixed{Empty;Tuple([2]ი);Group([]ß)}☆ count(x Mixed){╗ x{Empty←>0;Tuple(t)←>t[0];Group(v)←>λv}}Ж t{✔ count(Group(Ψ║(ß)\"match\"))+count(Tuple([6,8]))==7}",
+  "Γ[T]☆ id(x T)T{x}Ж t{a←id::[[]ი](Ψ║(ი)4);β←id::[[2]ი]([6,8]);✔ a[0]+β[0]==10}"
+ ]
+ ტ src ε inputs{
+  t←bootParse(src)
+  c←bootCheck(t)
+  ✔ c.ok&&bootTests(t,c).ok
+ }
+ ✔ polyShapeLabel("[]i")=="v2_AZ_1_i"
+ ✔ polyShapeLabel("[32][]Foo")=="v6_A32ZAZ_3_Foo"
+ ✔ polyShapeLabel("[]")==""&&polyShapeLabel("42")==""
+ ✔ polyCaseName("A","",□)==""
+ ✔ polyCaseName("AB","Left",■)=="is__poly_case_2_AB_Left"
+ ✔ polyCaseName("A",ჯძ97║(ი)║(ß)"x""",□)==""
+ ✔ polyCaseName(ჯძ1025║(ი)║(ß)"x""","B",□)==""
+ ტ src ε [
+  "Γ[T]ე E{A;B(T)}►()§●==0{E::[ß]::Missing();0}",
+  "Γ[T]ე A{None;Some(T)}Γ[T]ე B{None;Some(T)}►()§●==0{Some::[ი](1);0}",
+  "ე Recursive{Leaf;Branch(Recursive)}►()§●==0{0}"
+ ]{
+  t←bootParse(src)
+  ✔¬t.ok||¬bootCheck(t).ok
+ }
+}
+
+Ж tcGenericLaws{
+ begin←"Σ Eq(A){eq(A,A)β;"
+ end←"}☆ eq_i(x,y)β{x==y}Γ[T:Eq] Pair{x T,y T}Ж t{p←Pair::[ი](3,4);✔ p.x==3}"
+ rule←"უ same(x){A::eq(x,x)}უ swap(x A,y A){A::eq(x,y)==A::eq(y,x)}"
+ source←begin+rule+end
+ t←bootParse(source)
+ c←bootCheck(t)
+ ✔ c.ok&&bootTests(t,c).ok
+ plan←vcPlan(t,c,□)
+ ✔ plan.error==""&&φplan.script"__poly_law_">=0
+ ტ bad ε ["უ check(a){A::missing(a)}","უ check(a){●}","უ check(a){«a}",
+  "უ check(a){»a}","უ x(a){■}უ x(β){□}","უ check(a){A::eq(a,a);□}",
+  "უ check(a){B::eq(a,a)}","უ check(a){A::eq}","უ check(a){f¬(a)}"]{
+  ✔¬bootParse(begin+bad+end).ok
+ }
+ ტ invalid ε ["უ","უ (){}","უ same a","უ same(","უ same(x","უ same(x)","უ same(x){}",
+  "უ same(x,){■}","უ same(x,x){■}","უ same(3){■}","უ same(x 1){■}",
+  "უ same(a,β,c,d,e,f,g,h,ი){■}","უ same(x→){■}","უ same(a){;}",
+  "უ same(a){■"]{
+  tokens←bootLex(invalid).tokens
+  ✔λtokens>0&&polyReadLaw(tokens,0,"A").error!=""
+ }
+ raw←bootLex("უ ok(a,β T){a==β}").tokens
+ parsed←polyReadLaw(raw,0,"A")
+ ✔ parsed.error==""&&parsed.უ.name=="ok"
+ ✔ parsed.უ.types[0]=="A"&&parsed.უ.types[1]=="T"
+ ✔¬polyLawInstance(polyEmpty(),polyDefault(polyEmpty(),║(ß),"p"),0,"i",parsed.უ).ok
+}
+
+Ж tcSumInitialValues{
+ tokens←bootLex("Point{x,y} Parent{p Point,more []Point}").tokens
+ decls←║(SumDecl)
+ ტ typ ε ["i","b","f64","s","Frame","Outcome","Point","Parent","[]i","[3]Point","[]Point"]{
+  ✔λsumInitial(tokens,decls,typ,7,32)>0
+ }
+ ტ typ ε ["","[", "[]","[0]i","[bad]i","Unknown","[2]Unknown"]{
+  ✔λsumInitial(tokens,decls,typ,7,32)==0
+ }
+ ✔λsumInitial(tokens,decls,"Parent",0,0)==0
+ ✔λsumInitial(tokens,decls,"Parent",0,1)==0
+ ✔ sumDefaultIndex(║(SumSeed),"Point")== -1
+}

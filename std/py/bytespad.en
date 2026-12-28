@@ -1,0 +1,93 @@
+Ђ "std/py/stringbase"
+
+// Doubling avoids a linear recursion depth and repeated copying of the prefix.
+textRepeat(x ß,count)ß
+ † 0<=count&&count<=2147483647&&count×λ(x)<=2147483647
+ § λ(●)==count×λ(x)
+ § count!=1||●==x
+ ▼ count
+{
+ △ count==1{→ x}
+ △ count==0||λ(x)==0{→ ""}
+ unit←textRepeat(x,count/2)
+ twice←unit+unit
+ count%2==0?twice:twice+x
+}
+
+textPadding(fill ß,n)ß
+ † λ(fill)==1&&0<=n&&n<=2147483647
+ § λ(●)==n&&∀(j,0,n,●[j]==fill[0])
+ ▼ n
+{
+ △ n==0{→ ""}
+ △ n==1{→ fill}
+ half←textPadding(fill,n/2)
+ both←half+half
+ n%2==0?both:both+fill
+}
+
+☆ textPadWidth(x ß,width){width<=λ(x)?0:width-λ(x)}
+☆ textCenterLeft(pad,width){pad/2+(pad%2==1&&width%2==1?1:0)}
+☆ textLeftWidth(x ß,width,mode){
+ mode==0?0:
+ mode==1?textPadWidth(x,width):textCenterLeft(textPadWidth(x,width),width)
+}
+
+☆ textPlaced(x ß,fill ß,width,mode,y ß)β{
+ λ(fill)==1&&width<=2147483647&&
+ λ(y)==λ(x)+textPadWidth(x,width)&&
+ ∀(j,0,λ(y),
+  j<textLeftWidth(x,width,mode)||j>=textLeftWidth(x,width,mode)+λ(x)?
+   y[j]==fill[0]:y[j]==x[j-textLeftWidth(x,width,mode)])
+}
+
+// mode 0 = left, 1 = right, 2 = Python's centering rule.
+textAlign(x ß,width,fill ß,mode)ß
+ † λ(fill)==1&&width<=2147483647
+ § textPlaced(x,fill,width,mode,●)
+{
+ △ width<=λ(x){→ x}
+ left←textLeftWidth(x,width,mode)
+ right←width-λ(x)-left
+ ✔ 0<=left&&0<=right&&left+λ(x)+right==width
+ textPadding(fill,left)+x+textPadding(fill,right)
+}
+textLJust(x ß,width,fill ß)ß
+ † λ(fill)==1&&width<=2147483647
+ § textPlaced(x,fill,width,0,●)
+{textAlign(x,width,fill,0)}
+textRJust(x ß,width,fill ß)ß
+ † λ(fill)==1&&width<=2147483647
+ § textPlaced(x,fill,width,1,●)
+{textAlign(x,width,fill,1)}
+textCenter(x ß,width,fill ß)ß
+ † λ(fill)==1&&width<=2147483647
+ § textPlaced(x,fill,width,2,●)
+{textAlign(x,width,fill,2)}
+
+☆ textSignLength(x ß){λ(x)>0&&(x[0]==43||x[0]==45)?1:0}
+textZfill(x ß,width)ß
+ † width<=2147483647
+ § λ(●)==λ(x)+textPadWidth(x,width)
+ § ∀(j,0,textSignLength(x),●[j]==x[j])
+ § ∀(j,textSignLength(x),textSignLength(x)+textPadWidth(x,width),●[j]==48)
+ § ∀(j,textSignLength(x)+textPadWidth(x,width),λ(●),●[j]==x[j-textPadWidth(x,width)])
+{
+ △ width<=λ(x){→ x}
+ sign←textSignLength(x)
+ x[0:sign]+textPadding(ბ(48),width-λ(x))+x[sign:λ(x)]
+}
+
+Ж textPadCases{
+ ✔ textRepeat("ab",5)=="ababababab"
+ ✔ textRepeat("abc",0)==""
+ ✔ textPadding("_",7)=="_______"
+ ✔ textLJust("a",4,".")=="a..."
+ ✔ textRJust("ab",3,"_")=="_ab"
+ ✔ textCenter("abc",6,".")==".abc.."
+ ✔ textCenter("ab",5,".")=="..ab."
+ ✔ textCenter("a",-2,".")=="a"
+ ✔ textZfill("-3",4)=="-003"
+ ✔ textZfill("+",3)=="+00"
+ ✔ textZfill("",3)=="000"
+}

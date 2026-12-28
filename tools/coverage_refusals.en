@@ -1,0 +1,319 @@
+Ђ "coverage_world.en"
+
+// Model a diagnostic request at the layer which owns it. These calls use
+// the same closed interpreter and untouched declarations as the CLI trials.
+// No malformed plan, syntax tree or simulated result can authorize a build.
+virtualFailure(v VirtualSession,out ReduceState,want ß,field,consumed)
+ § ●==0||●==1
+{
+ △ out.error!=""{→ virtualError(out.error)}
+ △ out.world.cursor!=consumed||λ(out.world.tape)!=consumed||
+  λ(out.world.output)!=0||out.value.tag!=6{→ virtualError("unexpected refusal effects")}
+ actual←virtualField(out,out.value,field)
+ △ actual.tag!=3||actual.data!=want{→ virtualError("unexpected refusal reason")}
+ △ ¬virtualRecord(v,out.hits){→ virtualError("invalid refusal map")}
+ 0
+}
+
+virtualLoader(v VirtualSession,scenario)
+ † 0<=scenario&&scenario<=2
+ § ●==0||●==1
+{
+ start←reduceInitial(50000000)
+ start.hits←frontOne(-1)
+ names←║(ReduceValue)
+ dependencies←║(ReduceValue)
+ ტ ი,j ε ↑(scenario==0?0:scenario==1?256:4096)
+  ¶ λ(names)==ი&&λ(dependencies)==ი{
+  names←Ψ(names,reduceString("dep"+ς(j)+".en"))
+  dependencies←Ψ(dependencies,virtualEmpty())
+ }
+ st←reducePack(start,4,names,0)
+ paths←st.value
+ st←reducePack(st,4,dependencies,0)
+ uses←st.value
+ files←scenario==2?paths:virtualEmpty()
+ deps←scenario==2?uses:virtualEmpty()
+ active←scenario==1?paths:virtualEmpty()
+ fields←Ψ(Ψ(virtualTwo(reduceString(""),files),deps),virtualEmpty())
+ st←reducePack(st,6,fields,0)
+ input←st.value
+ tape←║(WorldCall)
+ △ scenario==2{tape←Ψ(tape,WorldCall("read","candidate.en",Θ(■,"","")))}
+ st.world←simulated(║(ß),tape)
+ args←Ψ(Ψ(Ψ(virtualTwo(input,reduceString("candidate.en")),reduceBool(□)),active),reduceInt(scenario==0?0:1))
+ out←virtualCall(v.ctx,st,"moduleVisit",Ψ(args,reduceString("")))
+ want←scenario==2?"candidate.en: too many modules":"candidate.en: imports exceed 256 levels"
+ virtualFailure(v,out,want,0,λ(tape))
+}
+
+virtualInvalid(v VirtualSession,scenario)
+ † 0<=scenario&&scenario<=5
+ § ●==0||●==1
+{
+ st←reduceInitial(50000000)
+ st.hits←frontOne(-1)
+ st.world←simulated(║(ß),║(WorldCall))
+ △ scenario==0{
+  out←virtualCall(v.ctx,st,"driverFail",virtualOne(reduceString("")))
+  △ out.error!=""||out.value.tag!=1||out.value.word!=1||λ(out.world.output)!=1||
+   out.world.output[0].tag!=3||out.world.output[0].data!="compilation failed"{
+   → virtualError("empty compiler failure diagnostic")
+  }
+  △ ¬virtualRecord(v,out.hits){→ virtualError("invalid driver failure trace")}
+  → 0
+ }
+ △ scenario==1{
+  st←virtualCall(v.ctx,st,"frontInvalid",virtualOne(reduceString("broken")))
+  broken←st.value
+  request←Ψ(Ψ(virtualTwo(reduceBool(□),reduceBool(□)),reduceString("")),reduceInt(1))
+  st←reducePack(st,6,request,0)
+  args←Ψ(virtualTwo(broken,reduceString("x.en")),st.value)
+  out←virtualCall(v.ctx,st,"driverExpand",args)
+  out.value←virtualField(out,out.value,0)
+  → virtualFailure(v,out,"invalid source module",1,0)
+ }
+ △ scenario==2{
+  st←virtualCall(v.ctx,st,"vcRejected",virtualOne(reduceString("no request")))
+  out←virtualCall(v.ctx,st,"vcDischarge",virtualOne(st.value))
+  → virtualFailure(v,out,"no request",0,0)
+ }
+ // One well-shaped goal with an intentionally malformed request. Neither
+ // an incomplete reset group nor a missing terminator can be retried.
+ goal←Ψ(Ψ(virtualTwo(reduceBool(■),reduceString("f")),reduceInt(0)),reduceString("domain"))
+ st←reducePack(st,6,goal,0)
+ st←reducePack(st,4,virtualOne(st.value),0)
+ text←scenario==3?"(exit)":scenario==4?"(check-sat)":"(check-sat)\n"
+ args←virtualTwo(reduceString(""),reduceString(text))
+ fields←Ψ(Ψ(Ψ(args,st.value),reduceInt(1)),reduceInt(0))
+ st←reducePack(st,6,fields,0)
+ △ scenario<=4{
+  out←virtualCall(v.ctx,st,"proofPack",virtualTwo(st.value,reduceBool(■)))
+  △ out.error!=""||out.value.tag!=3||out.value.data!=""||λ(out.world.output)!=0{→ virtualError("bad proof export accepted")}
+  △ ¬virtualRecord(v,out.hits){→ virtualError("invalid proof export trace")}
+  → 0
+ }
+ rejected←WorldCall("solve",text,Θ(■,"unknown\n",""))
+ st.world←simulated(║(ß),Ψ(║(WorldCall),rejected))
+ out←virtualCall(v.ctx,st,"vcDischarge",virtualOne(st.value))
+ virtualFailure(v,out,"cannot isolate unresolved obligations",0,1)
+}
+
+// Invalid replay boundaries must fail before a solver is asked. Only the
+// last recovery case consumes a simulated reply. It can only test refusal.
+virtualMachineError(v VirtualSession,scenario)
+ † 0<=scenario&&scenario<=8
+ § ●==0||●==1
+{
+ st←reduceInitial(10000000)
+ st.hits←frontOne(-1)
+ st.world←simulated(║(ß),║(WorldCall))
+ △ scenario<=5{
+  st←virtualCall(v.ctx,st,"bootParse",virtualOne(reduceString("☆ value(){42}")))
+  tree←st.value
+  st←virtualCall(v.ctx,st,"bootCheck",virtualOne(tree))
+  check←st.value
+  st←virtualCall(v.ctx,st,"certHeader",║(ReduceValue))
+  △ st.error!=""||st.value.tag!=3||λ(st.value.data)>512{→ virtualError("missing replay header")}
+  script←scenario==0?"":scenario==2?"x\n(reset)\n":scenario==4?st.value.data:"wrong header"
+  claims←scenario==1?0:scenario==5?25:1
+  args←virtualTwo(reduceString(script),reduceInt(claims))
+  args←Ψ(Ψ(Ψ(args,reduceInt(claims)),tree),check)
+  args←Ψ(Ψ(args,reduceString("linux-arm64")),reduceBool(□))
+  out←virtualCall(v.ctx,st,"certCheckAll",args)
+  expected←scenario<=1?"invalid machine replay size":
+   scenario==2||scenario==5?"unexpected machine group boundary":"invalid machine group"
+  △ reduceTrue(virtualField(out,out.value,0)){→ virtualError("accepted malformed replay")}
+  → virtualFailure(v,out,expected,2,0)
+ }
+ st←reducePack(st,4,virtualTwo(reduceString("sat\n"),reduceString("unsat\n")),0)
+ script←scenario==6?"":"(check-sat)\n(exit)\n"
+ wanted←scenario==7?virtualEmpty():st.value
+ △ scenario==8{
+  reject←WorldCall("solve",script,Θ(■,"sat\nunknown\n",""))
+  st.world←simulated(║(ß),Ψ(║(WorldCall),reject))
+ }
+ out←virtualCall(v.ctx,st,"certTryPart",virtualTwo(reduceString(script),wanted))
+ △ out.error!=""||virtualField(out,out.value,0).word!=3{→ virtualError("unexpected retry result")}
+ out.value←virtualField(out,out.value,1)
+ virtualFailure(v,out,scenario==8?"invalid retry":"invalid challenge",2,scenario==8?1:0)
+}
+
+// Drive the worksheet at its typed boundaries. Oversized active or prior
+// revisions must leave the saved bytes intact, even after an undo would
+// otherwise become available. A rejected checker result has no authority
+// to enter code generation and must consume no OS or solver responses.
+virtualBoundary(v VirtualSession,scenario)
+ † 0<=scenario&&scenario<=5
+ § ●==0||●==1
+{
+ st←reduceInitial(50000000)
+ st.hits←frontOne(-1)
+ st.world←simulated(║(ß),║(WorldCall))
+ △ scenario==5{
+  st←virtualCall(v.ctx,st,"bootParse",virtualOne(reduceString("☆ inc(x){x+1}")))
+  tree←st.value
+  st←virtualCall(v.ctx,st,"checkRejected",virtualOne(reduceString("missing bindings")))
+  inputs←Ψ(virtualTwo(reduceString("linux-amd64"),tree),st.value)
+  args←Ψ(Ψ(Ψ(inputs,reduceString("")),reduceBool(□)),reduceBool(■))
+  resultState←virtualCall(v.ctx,st,"nativeGate",args)
+  △ reduceTrue(virtualField(resultState,resultState.value,0)){→ virtualError("missing source proof accepted")}
+  → virtualFailure(v,resultState,"not every function has a source-to-machine equivalence proof",2,0)
+ }
+ △ scenario==4{
+  st←virtualCall(v.ctx,st,"replReject",virtualOne(reduceString("damaged edit")))
+  failure←virtualCall(v.ctx,st,"replEvaluate",virtualOne(st.value))
+  △ reduceTrue(virtualField(failure,failure.value,0)){→ virtualError("invalid worksheet evaluated")}
+  → virtualFailure(v,failure,"invalid worksheet",3,0)
+ }
+ long←ჯ(ძ(65537,║(ი),║(ß),"x"),"")
+ △ λ(long)!=65537{→ virtualError("cannot prepare worksheet limit")}
+ old←scenario==0?long:scenario==1?"x=1\n\x00"+long:"prior"
+ expected←scenario==3?"s (65537 bytes)":scenario==2?"! invalid worksheet":"! invalid session history"
+ △ scenario==3{
+  st←virtualCall(v.ctx,st,"reduceString",virtualOne(reduceString(long)))
+  value←Ψ(Ψ(virtualTwo(reduceBool(■),st.value),reduceString("s")),reduceString(""))
+  st←reducePack(st,6,value,0)
+  st←virtualCall(v.ctx,st,"replDisplay",virtualOne(st.value))
+ }▽{
+  call←scenario==2?"replError":"replTurn"
+  st←virtualCall(v.ctx,st,call,virtualTwo(reduceString(old),reduceString(scenario==2?long:":undo")))
+ }
+ △ st.error!=""{→ virtualError(st.error)}
+ output←st.world.output
+ △ st.world.cursor!=0||λ(output)!=1||output[0].tag!=3||output[0].data!=expected{
+  → virtualError("unexpected worksheet limit diagnostic")
+ }
+ △ scenario==3{
+  △ st.value.tag!=1||st.value.word!=0{→ virtualError("large value display failed")}
+ }▽{
+  prior←virtualField(st,st.value,0)
+  △ prior.tag!=3||prior.data!=old||¬reduceTrue(virtualField(st,st.value,1))||
+    reduceTrue(virtualField(st,st.value,2)){→ virtualError("invalid revision changed worksheet history")}
+ }
+ △ ¬virtualRecord(v,st.hits){→ virtualError("invalid worksheet boundary trace")}
+ 0
+}
+
+// Boundary calls bypass the command parser, so each checks the exact
+// typed result, diagnostic and absence of any unrequested external call.
+virtualInspectBoundary(v VirtualSession,scenario)
+ † 0<=scenario&&scenario<=4
+ § ●==0||●==1
+{
+ // Replaying the full 64 KiB history requires parsing all eight saved
+ // cells. This is a world-only case with its own finite step budget.
+ st←reduceInitial(scenario==4?240000000:50000000)
+ st.hits←frontOne(-1)
+ st.world←simulated(║(ß),║(WorldCall))
+ △ scenario==0{
+  st←virtualCall(v.ctx,st,"viewInput",virtualTwo(reduceString(""),reduceBool(■)))
+  files←virtualField(st,st.value,0)
+  tree←virtualField(st,files,0)
+  tokens←virtualField(st,st.value,1)
+  △ reduceTrue(virtualField(st,tree,0))||tokens.tag!=4||λ(tokens.items)!=0{
+   → virtualError("empty inspection path was accepted")
+  }
+  st.value←tree
+  → virtualFailure(v,st,"invalid source path",1,0)
+ }
+ △ scenario==3{
+  st←virtualCall(v.ctx,st,"bootParse",virtualOne(reduceString("☆ checked(n){n+1}")))
+  t←st.value
+  st←virtualCall(v.ctx,st,"bootCheck",virtualOne(t))
+  verified←st.value
+  △ ¬reduceTrue(virtualField(st,verified,0)){→ virtualError("inspection witness fixture failed")}
+  st←reducePack(st,6,Ψ(virtualTwo(reduceBool(■),reduceString("")),reduceString("")),0)
+  st←reducePack(st,6,virtualTwo(st.value,reduceInt(0)),0)
+  inputs←Ψ(Ψ(Ψ(virtualTwo(reduceString("linux-arm64"),t),verified),st.value),reduceBool(■))
+  bad←virtualCall(v.ctx,st,"certDecide",inputs)
+  △ reduceTrue(virtualField(bad,bad.value,0)){→ virtualError("empty declaration witness accepted")}
+  → virtualFailure(v,bad,"incomplete equivalence challenges",2,0)
+ }
+ △ scenario==4{
+  statement←"✔■ //"
+  fill←ჯ(ძ(8191-λ(statement),║(ი),║(ß),"x"),"")
+  △ λ(fill)!=8191-λ(statement){→ virtualError("invalid line padding")}
+  prior←ჯ(ძ(8,║(ი),║(ß),statement+fill+"\n"),"")
+  △ λ(prior)!=65536{→ virtualError("invalid worksheet size")}
+  st←virtualCall(v.ctx,st,"replTurn",virtualTwo(reduceString(prior),reduceString("v=4")))
+  △ st.error!=""{→ virtualError(st.error)}
+  △ st.world.cursor!=0||λ(st.world.output)!=1||st.world.output[0].data!="! session size limit"||
+   ¬reduceTrue(virtualField(st,st.value,1))||virtualField(st,st.value,0).data!=prior{
+   → virtualError("failed worksheet update was committed")
+  }
+ }▽{
+  // An empty row cannot be serialized as a nonempty joined buffer. The
+  // emitter must still output the row and any required preceding comma.
+  st←reducePack(st,4,virtualOne(reduceString("")),0)
+  st←virtualCall(v.ctx,st,"viewEmit",virtualTwo(st.value,reduceBool(scenario==1)))
+  △ st.error!=""{→ virtualError(st.error)}
+  lines←st.world.output
+  △ st.world.cursor!=0||st.value.tag!=1||st.value.word!=0||λ(lines)!=scenario||λ(lines)<1||
+   lines[λ(lines)-1].tag!=3||lines[λ(lines)-1].data!=""||scenario==2&&lines[0].data!=","{
+   → virtualError("incorrect inspector row separator")
+  }
+ }
+ △ ¬virtualRecord(v,st.hits){→ virtualError("invalid inspector boundary trace")}
+ 0
+}
+
+// These requests are deliberately damaged copies of real checked data.
+// They enter only the diagnostic routines. The verifier still has to reject
+// the incomplete bindings; neither scenario may contact a solver.
+virtualEmission(v VirtualSession,scenario)
+ † 0<=scenario&&scenario<=3
+ § ●==0||●==1
+{
+ st←reduceInitial(50000000)
+ st.hits←frontOne(-1)
+ st.world←simulated(║(ß),║(WorldCall))
+ name←scenario==1?ჯ(ძ(2050,║(ი),║(ß),"q"),""):"caller"
+ △ λ(name)>2050{→ 1}
+ parts←Ψ(Ψ(║(ß),"☆ helper(x){x}"),"spec "+name+"(n){helper(n)}")
+ △ scenario==3{
+  ტ ი ε ↑(31) ¶ 2<=λ(parts)&&λ(parts)<=33{
+   △ λ(parts)>=33{→ 1}
+   parts←Ψ(parts,"spec extra"+ς(ი)+"(x){x}")
+  }
+ }
+ st←virtualCall(v.ctx,st,"bootParse",virtualOne(reduceString(ჯ(parts,"\n"))))
+ tree←st.value
+ st←virtualCall(v.ctx,st,"bootCheck",virtualOne(tree))
+ checked←st.value
+ △ st.error!=""||¬reduceTrue(virtualField(st,checked,0)){→ virtualError("bad diagnostic source")}
+ refs←virtualField(st,checked,3)
+ broken←║(ReduceValue)
+ ტ ი,x ε refs.items ¶ λ(broken)==ი{broken←Ψ(broken,reduceInt(-1))}
+ st←reducePack(st,4,broken,0)
+ bindings←st.value
+ fields←║(ReduceValue)
+ ტ j ε ↑(6) ¶ λ(fields)<=6{
+  △ λ(fields)==6{→ 1}
+  fields←Ψ(fields,j==3?bindings:virtualField(st,checked,j))
+ }
+ st←reducePack(st,6,fields,0)
+ input←st.value
+ △ scenario<2{
+  args←Ψ(Ψ(virtualTwo(reduceString("linux-amd64"),tree),input),reduceInt(2))
+  st←virtualCall(v.ctx,st,"nativeReport",args)
+  label←scenario==0?"caller":"(long name)"
+  expected←"outside equivalence fragment\t"+label+"\tnon-direct call helper"
+  △ st.value.tag!=1||st.value.word!=0||¬Э(k,0,λ(st.world.output),st.world.output[k].tag==3&&st.world.output[k].data==expected){
+   → virtualError("missing excluded routine diagnostics")
+  }
+ }▽{
+  st←virtualCall(v.ctx,st,"proofPreview",Ψ(virtualTwo(tree,input),reduceBool(□)))
+  reason←virtualField(st,st.value,2)
+  △ st.value.tag!=6||reduceTrue(virtualField(st,st.value,0))||reason.tag!=3{→ virtualError("damaged preview accepted")}
+  △ scenario==2{
+   △ φ(reason.data,"inconsistent parameter layout")<0||λ(st.world.output)!=0{→ virtualError("invalid preview diagnostics")}
+  }▽{
+   △ reason.data!="cannot generate proof group at 0"||λ(st.world.output)!=1||
+    φ(st.world.output[0].data,"inconsistent parameter layout")<0{→ virtualError("invalid grouped preview diagnostics")}
+  }
+ }
+ △ st.error!=""||st.world.cursor!=0{→ virtualError("unexpected diagnostic effects")}
+ △ ¬virtualRecord(v,st.hits){→ virtualError("invalid diagnostic trace")}
+ 0
+}

@@ -1,0 +1,22 @@
+// Names and signs survive calls which reuse the formatter's stack frame.
+○ realText(x ф)ß § ●==ς(x)&&1<=λ(●)&&λ(●)<=24{ς(x)}
+○ boolText(x β)ß § ●==(x?"true":"false"){ς(x)}
+►() § ●==0||●==1{
+ first←realText(1.25)
+ second←realText(-0.0)
+ tiny←realText(5e-324)
+ large←realText(1.7976931348623157e308)
+ △ first!="1.25"||second!="-0"||tiny!="4.9406564584124654e-324"||large!="1.7976931348623157e+308"{
+  ★(first);★(second);★(tiny);★(large);→ 1
+ }
+ overflow←1e308×2.0
+ △ ς(overflow-overflow)!="nan"||ς(overflow)!="inf"||ς(-overflow)!="-inf"{→ 1}
+ △ ς(■)!="true"||boolText(□)!="false"||ς("x\x00y")!="x\x00y"{→ 1}
+ ★("ok boolean and binary64 string conversions and buffer lifetimes")
+}
+Ж rendering{
+ ✔ realText(1.25)=="1.25"&&realText(-0.0)=="-0"
+ ✔ ς(5e-324)=="4.9406564584124654e-324"&&ς(1.7976931348623157e308)=="1.7976931348623157e+308"
+ ✔ ς(■)=="true"&&ς(□)=="false"&&boolText(■)=="true"
+ ✔ ς("x\x00y")=="x\x00y"
+}

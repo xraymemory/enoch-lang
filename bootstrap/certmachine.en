@@ -1,0 +1,503 @@
+Ђ "certgenpull.en"
+Ђ "certmatchmachine.en"
+Ђ "certquantmachine.en"
+Ђ "certisomachine.en"
+Ђ "certjobmachine.en"
+Ђ "certactormachine.en"
+Ђ "certfillmachine.en"
+Ђ "certfieldmachine.en"
+Ђ "certstreammachine.en"
+Ђ "certpackmachine.en"
+Ђ "certpackregion.en"
+Ђ "certmark.en"
+Ђ "certloop.en"
+Ђ "certthreadmachine.en"
+
+CertEdge{dest,path ß,words []ß}
+☆ certStored(st CertState,r)ß{
+ checkData(st.words,r)=="@"?"":checkData(st.words,r)
+}
+☆ certRead(st CertState,r)ß{
+ აcertStored(st,r)"$"?"":certStored(st,r)
+}
+☆ certShift(x ß)ß{vcOne("(_ zero_extend 58)",vcOne("(_ extract 5 0)",x))}
+
+certPredicate(op,x ß,y ß)ß
+ § x!=""&&y!=""||●==""
+{
+ △ x==""||y==""{→ ""}
+ pred←isaPredicate(op)
+ pred==""?"":vcTwo(pred,x,y)
+}
+
+// Interpret the effects of a successfully decoded packet. This side sees
+// no syntax and no stack allocation hints except the frame it checked.
+certArithmetic(x Instruction,z CertState)ß
+ §●==""||16<=x.op&&x.op<=33||49<=x.op&&x.op<=59
+{
+ l←certRead(z,x.β)
+ △ l==""{→ ""}
+ op←x.op
+ n←x.imm
+ △ op==51||op==52{→ vcTwo(op==51?"bvadd":"bvsub",l,certBV(n))}
+ △ op==53{→ vcTwo("bvand",l,certBV((1<<n)-1))}
+ △ op==54{→ vcTwo("bvashr",l,certBV(n))}
+ r←certRead(z,x.c)
+ △ r==""{→ ""}
+ △ op==49||op==55{
+  addend←certRead(z,x.imm)
+  △ addend==""{→ ""}
+  v←vcTwo("bvadd",certProduct(z,l,r),addend)
+  → op==49?v:vcTwo("bvand",v,certBV(4294967295))
+ }
+ △ op==50||op==57||op==58||op==59{
+  rhs←vcTwo(op==59?"bvshl":"bvashr",r,certBV(n))
+  → vcTwo(op==50?"bvxor":op==58?"bvsub":"bvadd",l,rhs)
+ }
+ △ op<16||op>33{→ ""}
+ △ op>=27{→ certBit(certPredicate(op,l,r))}
+ △ op>=24{→ vcTwo(op==24?"bvshl":op==25?"bvashr":"bvlshr",l,certShift(r))}
+ △ op==18{→ certProduct(z,l,r)}
+ △ z.abstractDivision&&(op==19||op==20){→ vcTwo(op==19?"signed_quotient":"signed_remainder",l,r)}
+ cmd←op==16?"bvadd":op==17?"bvsub":op==19?"bvsdiv":
+  op==20?"bvsrem":op==21?"bvand":op==22?"bvor":"bvxor"
+ vcTwo(cmd,l,r)
+}
+
+certMachineStep(t Syntax,params Node,z CertState,x Instruction)CertState
+ † certLive(z)
+ § certLive(●)
+{
+ △ z.error!=""{→ z}
+ △ x.a==8&&x.op!=12{→ certFault(z,"write to the context register")}
+ △ x.op==51&&x.β==8&&x.imm==72||x.op==16&&x.β==8&&certRead(z,x.c)==certBV(72){
+  → certAssign(z,x.a,certEmptyRef())
+ }
+ △ x.op==8&&x.β==8&&x.imm==16{
+  read←ciEvent(z,62,║(ß),■)
+  △ read.error!=""{→ read}
+  → certAssign(რ,x.a,read.value)
+ }
+ △ x.op==8&&x.β==8&&x.imm==48{
+  △λz.literals==0{→ certFault(z,"missing literal table")}
+  → certAssign(z,x.a,certTableWord())
+ }
+ △ x.op==51&&certStored(z,x.β)==certTableWord(){→ certLiteralAt(z,x.a,x.imm)}
+ △ x.op==4{→ certAssign(z,x.a,certBV(x.imm))}
+ △ x.op==5{→ certAssign(z,x.a,checkData(z.words,x.β))}
+ △ x.op==16{
+  left←certStored(z,x.β)
+  right←certStored(z,x.c)
+  △ left==certTableWord(){→ certLiteralAt(z,x.a,certLiteralOffset(right))}
+  △ right==certTableWord(){→ certLiteralAt(z,x.a,certLiteralOffset(left))}
+  △აleft"$*"{→ certDataPlus(z,x.a,left,certRead(z,x.c))}
+  △აright"$*"{→ certDataPlus(z,x.a,right,certRead(z,x.β))}
+ }
+ △ (x.op==8||x.op==11)&&certContent(certStored(z,x.β)){
+  → certDataLoad(z,x,certStored(z,x.β))
+ }
+ △ x.op==8||x.op==12{
+  off←x.imm
+  △ off<0||off%8!=0{→ certFault(z,"unaligned leaf access")}
+  index←off/8
+  △ x.β==9{
+   △ index>=λz.words-32{→ certFault(z,"leaf frame access out of bounds")}
+   △ x.op==12{→ certAssign(z,32+index,certStored(z,x.a))}
+   → certAssign(z,x.a,certStored(z,32+index))
+  }
+  △ x.op==8&&checkData(z.words,x.β)=="@"&&index<λparams.args{
+   → certAssign(z,x.a,certInput(t,params,index))
+  }
+  △ x.op==8&&აcertStored(z,x.β)"$"{
+   ▬←certWord(certStored(z,x.β))
+   △ index==1&&certExtent(▬.layout){→ certDataBase(z,x.a,▬)}
+   loaded←certProject(t,z,certStored(z,x.β),index)
+   △ loaded.error!=""{→ loaded}
+   → certAssign(loaded,x.a,loaded.value)
+  }
+  → certFault(z,"unexpected scalar memory operand")
+ }
+ △ x.op>=40&&x.op<=48{
+  floating←cfpMachine(z,x.op,certRead(z,x.β),certRead(z,x.c))
+  △ floating.error!=""{→ floating}
+  → certAssign(floating,x.a,floating.value)
+ }
+ term←certArithmetic(x,z)
+ △ term==""{→ certFault(z,"unsupported instruction or undefined register")}
+ ß←z
+ △ x.op==19||x.op==20{
+  // Do not silently use the SMT totalization of division by zero. A
+  // reachable unguarded machine division is itself a counterexample.
+  ß←certDef(z,certUnion(z.returned,vcAnd(z.path,certZero(certRead(z,x.c)))),■)
+  △ß.error!=""{→ß}
+  ß.returned←ß.value
+ }
+ r←certDef(ß,term,□)
+ △ r.error!=""{→ r}
+ certAssign(r,x.a,r.value)
+}
+
+certBranch(z CertState,x Instruction)ß
+ § x.op==34||x.op==35||x.op==36||x.op==56||●==""
+{
+ △ x.op==34{→ "true"}
+ a←certRead(z,x.a)
+ △ a==""{→ ""}
+ △ x.op==35{→ certZero(a)}
+ △ x.op==36{→ certBool(a)}
+ △ x.op==56{→ certPredicate(x.β,a,x.c==31?certBV(0):certRead(z,x.c))}
+ ""
+}
+
+
+certIncoming(▬ CertState,edges []CertEdge,pc,count)CertState
+ † certLive(▬)
+ § certLive(●)
+{
+ z←▬
+ ტ e ε edges ¶ certLive(z){
+  △ e.dest==pc{
+   z←certMerge(z,e.words,e.path,z.words,z.path,count)
+   △ z.error!=""{→ z}
+  }
+ }
+ z
+}
+
+☆ certTransfer(op)β{op==34||op==35||op==36||op==56}
+
+
+// A tracing build may write one byte only in the disjoint bitmap behind
+// CTX+112. It cannot carry live scalar values in R6/R7 across this packet.
+☆ certProbeStart(x Instruction)β{x.op==8&&x.a==6&&x.β==8&&x.imm==112}
+☆ certProbeRange(count,pc,stop,n)β{
+ 0<=pc&&pc<=count-3&&stop>=pc+3&&stop<count&&n>0&&n<=1000000
+}
+☆ certProbeFlag(x Instruction)β{x.op==4&&x.a==7&&x.imm==0}
+☆ certProbePredicate(x Instruction)β{
+ (x.op==27||x.op==28)&&x.a==7&&0<=x.β&&x.β<=5&&x.c==7
+}
+☆ certProbeAddress(x Instruction)β{x.op==16&&x.a==6&&x.β==6&&x.c==7}
+☆ certProbeValue(x Instruction)β{x.op==4&&x.a==7&&x.imm==1}
+☆ certProbeSlot(x Instruction,▬,n)β{
+ x.op==15&&x.a==7&&x.β==6&&x.imm>=0&&x.imm%3==▬&&x.imm<3×n-▬
+}
+
+certProbe(ops []Instruction,pc,stop,n)
+ §●== -1||pc<●&&●<=stop
+{
+ △¬certProbeRange(λops,pc,stop,n){→ -1}
+ △¬certProbeStart(ops[pc]){→ -1}
+ k←pc+1
+ ▬←0
+ △ certProbeFlag(ops[k]){
+  △ stop-pc<6{→ -1}
+  △¬certProbePredicate(ops[k+1])||¬certProbeAddress(ops[k+2]){→ -1}
+  k←k+3
+  ▬←1
+ }
+ △ k<0||k+1>=stop{→ -1}
+ △¬certProbeValue(ops[k])||¬certProbeSlot(ops[k+1],▬,n){→ -1}
+ k+2
+}
+
+certClobber(st CertState)CertState
+ † certLive(st)
+ § certLive(●)
+{
+ △λst.words<8{→ certFault(st,"invalid trace state")}
+ z←st
+ z.words←ΔΔst.words 6""7""
+ z
+}
+
+// Recognize the complete checked word-index packet, including its trap
+// edge. Preserve the physical scaled register and prove that the decoded
+// element index is the original word index under the actual guard. Using
+// that equal index directly avoids multiplying unrelated memory summaries.
+cePacket(z CertState,ops []Instruction,pc,stop)
+ §●== -1||0<=pc&&●==pc+8&&●<=stop
+{
+ △ pc<0||pc>=stop||stop>λops||ops[pc].op!=8||ops[pc].a!=2||
+  ¬checkArray(certWord(certStored(z,0)).layout){→ -1}
+ next←cqIndex(ops,pc,□)
+ next>pc&&next<=stop?next:-1
+}
+
+ceReadWord(st CertState)CertState
+ † certLive(st)
+ § certLive(●)
+{
+ △ st.error!=""{→ st}
+ ▬←certWord(certStored(st,0))
+ index←certRead(st,1)
+ △¬checkArray(▬.layout)||index==""{→ certFault(st,"invalid checked word index")}
+ z←certPath(st,vcAnd(st.path,certInRange(▬,index)))
+ △ z.error!=""{→ z}
+ scaled←vcTwo("bvshl",index,certBV(3))
+ inverse←vcTwo("bvlshr",scaled,certBV(3))
+ aligned←certZero(vcTwo("bvand",scaled,certBV(7)))
+ safe←vcAnd(aligned,vcEqual(inverse,index))
+ z←certDef(z,certUnion(z.returned,vcAnd(z.path,vcNot(safe))),■)
+ △ z.error!=""{→ z}
+ z.returned←z.value
+ z←certAssign(z,1,scaled)
+ z←certAssign(z,2,certLengthOf(▬))
+ z←certAssign(z,3,certBV(1))
+ z←certAssign(z,7,certBV(3))
+ △ z.error!=""{→ z}
+ read←certAt(z,▬,index)
+ △ read.error!=""{→ read}
+ certAssign(რ,0,read.value)
+}
+
+// The block ends at the exit label. Every local edge must go forward,
+// target a real decoded label and land before or at that same exit.
+certMachineWithSlots(t Syntax,f Node,ops []Instruction,labels []AsmSymbol,index []ი,
+ start,stop,lines []ß,traced β,cuts []CertCut,locations CertLocations,literals []ი,
+ annotations []ß,sourceSlots []ი,slotCounts []ი,events []CertEvent)CertState
+ § certExprState(●)
+{
+ z←certRoutineStart(t,f,lines)
+ z.literals←literals
+ z.annotations←annotations
+ z.sourceSlots←sourceSlots
+ z.slotCounts←slotCounts
+ owner←checkGlobal(t,f.text)
+ z.generator←f.kind=="gen"
+ z.taskSlots←caSlots(t,owner)?certIndex(slotCounts,owner):0
+ △ start<0||start>=λops||stop<start+3||stop>=λops-2||
+  ops[start].op!=0||ops[start+1].op!=1||ops[stop].op!=0||
+  ops[stop+2].op!=3&&ops[stop+2].op!=12&&ops[stop+2].op!=37{
+  → certFault(z,"invalid leaf frame boundaries")
+ }
+ size←ops[start+1].imm
+ layout←z.generator?"":certLayoutOf(checkReturn(t,f))
+ bytes←layout=="s"
+ aggregate←z.generator||layout!=""&&¬bytes
+ scoped←¬aggregate&&certRoutineFrame(ops,start,stop,size,bytes)
+ △ size<0||size>65536||size%16!=0||
+  ¬scoped&&(ops[stop+1].op!=2||ops[stop+1].imm!=size||ops[stop+2].op!=3){
+  → certFault(z,"invalid or oversized leaf frame")
+ }
+ params←checkParams(t,f)
+ z.nativeWords←size/8-(scoped?2:0)
+ count←32+z.nativeWords
+ edges←║(CertEdge)
+ pc←start+(scoped?4:2)
+ △ z.generator{
+  state←cgoSize(t,slotCounts,owner)
+  pc←cgoEntry(t,owner,ops,labels,index,start,stop)
+  △ state<16||pc<start+5||¬cgoFrame(t,ops,pc,stop,state,size){
+   → certFault(z,"invalid suspension table or generator frame")
+  }
+  count←count+(state-16)/8
+  z←cgoInitial(t,f,z,count)
+  △ z.error!=""{→ z}
+ }▽{z.words←ძcountΨ║(ი)0Ψ║(ß)"@"""}
+ △ pc>=stop{→ certFault(z,"empty translated routine")}
+ △ z.taskSlots!=0&&¬cjGuard(t,ops,labels,index,pc,stop,z.taskSlots){
+  → certFault(z,"invalid task flag or control flow")
+ }
+ control←certTurns(cuts,ops,labels,index,pc,stop)
+ △ control.error!=""{→ certFault(z,control.error)}
+ marks←cmCheck(t,ops,labels,index,pc,stop,count,control.turns,cuts)
+ △ marks.error!=""{→ certFault(z,marks.error)}
+ △ z.generator&&λmarks.items!=0{→ certFault(z,"unsafe rewind in generator")}
+ △¬cgActiveRegions(t,sourceSlots,annotations,marks.items,control.turns,cuts,ops){
+  → certFault(z,"reference may survive loop rewind")
+ }
+ ტ pc<=stop
+  ¶ start+2<=pc&&pc<=stop+1&&λedges<pc&&certLive(z)
+  ▼ stop+1-pc{
+  x←ops[pc]
+  handled←□
+  k←certTurnAt(control.turns,pc)
+  △ k>=0{
+   turn←control.turns[k]
+   △ turn.cut<0||turn.cut>=λcuts{→ certFault(z,"invalid cutpoint")}
+   △ turn.rotated&&pc==turn.head{
+    // The entry guard has moved across a zero-width label.
+    x←ops[pc-1]
+   }▽{
+    before←z
+    cut←cuts[turn.cut]
+    △ z.generator{
+     cut←cgoMap(cut,z.nativeWords,count-32-z.nativeWords)
+     △ cut.label<0{→ certFault(z,"invalid generator loop layout")}
+    }
+    z←certLinkState(z,locations,cut,pc!=turn.latch,count)
+    △ pc!=turn.latch&&cqnLocal(t,cut.label){
+     z←cqnEnter(before,z,ops,turn,locations,cut,labels,index,start,stop)
+    }
+    handled←■
+   }
+  }
+  △ handled{
+   △ z.error!=""{→ z}
+  }▽△ x.op==0&&cjMarker(x.imm,λt.nodes){
+   job←ctrRun(t,z,ops,labels,index,pc,stop,traced)
+   z←job.state
+   △ z.error!=""{→ z}
+   pc←job.next-1
+  }▽△ x.op==0&&cxMarker(x.imm,λt.nodes){
+   isolated←cgoIsolate(t,z,ops,labels,index,pc,start,stop)
+   z←isolated.state
+   △ z.error!=""{→ z}
+   pc←isolated.next-1
+  }▽△ x.op==0&&cqMarker(x.imm,λt.nodes)&&z.path!="false"{
+   △¬scoped&&¬aggregate{→ certFault(z,"missing callback frame")}
+   folded←cqRun(t,z,ops,pc,stop)
+   z←folded.state
+   △ z.error!=""{→ z}
+   pc←folded.next-1
+  }▽△ x.op==0&&cdMarker(x.imm,λt.nodes)&&z.path!="false"{
+   △¬scoped&&¬aggregate{→ certFault(z,"missing vector producer frame")}
+   built←cdRun(t,z,ops,pc,stop)
+   z←built.state
+   △ z.error!=""{→ z}
+   pc←built.next-1
+  }▽△ x.op==0&&csLabel(x.imm,λt.nodes)&&z.path!="false"{
+   folded←csRun(t,z,ops,pc,stop)
+   z←folded.state
+   △ z.error!=""{→ z}
+   pc←folded.next-1
+  }▽△ x.op==0{
+   z←certIncoming(z,edges,pc,count)
+  }▽△ z.path!="false"{
+   site←cmTransition(t,ops,marks.items,pc)
+   packet←cePacket(z,ops,pc,stop)
+   △ z.generator&&cgoParentWord(x){
+    privateStep←cgoPrivate(t,z,ops,pc,stop)
+    △ privateStep.state.error!=""{→ privateStep.state}
+    z←privateStep.state
+    pc←privateStep.next-1
+   }▽△ cgoReadPayload(z,x){
+    z←cgoPayload(t,z)
+   }▽△ cdaStart(t,ops,pc,stop){
+    matching←cdaRun(t,z,ops,pc,stop)
+    △ matching.state.error!=""{→ matching.state}
+    z←matching.state
+    pc←matching.next-1
+   }▽△ packet>pc{
+    z←ceReadWord(z)
+    pc←packet-1
+   }▽△ site>=0{
+    △¬scoped&&¬aggregate||pc>=stop-1{→ certFault(z,"missing loop region frame")}
+    mark←marks.items[site]
+    retained←pc!=mark.head-2&&cmCarried(t,ops,mark.head,mark.latch)
+    △ retained{
+     outer←cmSurvivor(t,ops,mark)
+     △ outer<0||pc>=stop-3||certWord(certStored(z,32+outer)).layout!="s"{
+      → certFault(z,"invalid string carry state")
+     }
+    }
+    z←cgDiscard(z,mark,pc,control.turns,cuts)
+    pc←pc+(retained?3:1)
+   }▽△ traced&&certProbeStart(x){
+    next←certProbe(ops,pc,stop,λt.nodes)
+    △ next<0{→ certFault(z,"unrecognized coverage instrumentation")}
+    z←certClobber(z)
+    pc←next-1
+   }▽△ x.op==37&&x.imm==7&&cgoPending(events,λz.events){
+    △¬scoped&&¬aggregate{→ certFault(z,"missing generator allocation frame")}
+    activation←cgoAllocate(t,z,events,ops,pc,stop)
+    △ activation.state.error!=""{→ activation.state}
+    z←activation.state
+    pc←activation.next-1
+   }▽△ cgoConsumer(t,x){
+    △¬scoped&&¬aggregate{→ certFault(z,"missing generator pull frame")}
+    z←cgoPullMachine(t,z,x,events)
+   }▽△ x.op==37&&(x.imm==7||x.imm==47)&&cfWitness(events,λz.events){
+    △¬scoped&&¬aggregate{→ certFault(z,"missing value update frame")}
+    assignment←cfMachine(t,z,ops,pc,stop,events)
+    z←assignment.state
+    △ z.error!=""{→ z}
+    pc←assignment.next-1
+   }▽△ x.op==37&&x.imm==30{
+    △¬scoped&&¬aggregate{→ certFault(z,"missing repeated array frame")}
+    repeated←cfillMachine(t,z,ops,pc,stop,events)
+    z←repeated.state
+    △ z.error!=""{→ z}
+    pc←repeated.next-1
+   }▽△ x.op==37&&x.imm==7{
+    △¬scoped&&¬aggregate{→ certFault(z,"missing constructor frame")}
+    building←cgMaterial(t,z,ops,pc,stop,events)
+    z←building.state
+    △ z.error!=""{→ z}
+    pc←building.next-1
+   }▽△ x.op==7&&x.a==5{
+    △¬scoped&&¬aggregate{→ certFault(z,"missing actor call frame")}
+    schedule←cadRun(t,z,ops,pc,stop,traced)
+    z←schedule.state
+    △ z.error!=""{→ z}
+    pc←schedule.next-1
+   }▽△ x.op==7&&x.a==3{
+    △¬scoped&&¬aggregate||pc+1>=stop||ops[pc+1].op!=37||ops[pc+1].imm!=46{
+     → certFault(z,"invalid service packet")
+    }
+    handler←(x.imm-1000000)/32
+    △¬cwHandler(t,handler)||x.imm!=certLabelFor(handler){→ certFault(z,"invalid service address")}
+    z←cwMachine(z,46,handler)
+    pc←pc+1
+   }▽△ x.op==37&&cwNative(x.imm){
+    △¬scoped&&¬aggregate{→ certFault(z,"missing external call frame")}
+    z←cwMachine(z,x.imm,-1)
+   }▽△ x.op==37&&(x.imm==36||x.imm==96){
+    △¬scoped&&¬aggregate{→ certFault(z,"missing format call frame")}
+    z←cfmRun(t,z,events,x.imm)
+   }▽△ x.op==37&&ciNative(x.imm){
+    △¬scoped&&¬aggregate{→ certFault(z,"missing input call frame")}
+    z←ciRun(z,x.imm)
+   }▽△ x.op==37&&cfreshNative(x.imm){
+    △¬scoped&&¬aggregate{→ certFault(z,"missing byte operation frame")}
+    z←cfreshDispatch(t,z,events,x.imm)
+   }▽△ x.op==37&&cvPrimitive(x.imm){
+    △¬scoped&&¬aggregate{→ certFault(z,"missing vector update frame")}
+    z←cvDispatch(t,z,x.imm,events)
+   }▽△ x.op==37&&ctNative(x.imm){
+    △¬scoped&&¬aggregate{→ certFault(z,"missing primitive call frame")}
+    z←ctDispatch(z,x.imm)
+   }▽△ certCallPrefix(x){
+    △¬scoped&&¬aggregate||pc>=stop-3{→ certFault(z,"missing scalar call frame")}
+    z←certCallMachine(t,z,ops,pc,stop)
+    pc←pc+3
+   }▽△ certTransfer(x.op){
+    take←certBranch(z,x)
+    △ take==""{→ certFault(z,"invalid branch input")}
+    △ x.imm!=3{
+     dest←certPosition(labels,index,x.imm)
+     △ dest<=pc||dest>stop||ops[dest].op!=0||ops[dest].imm!=x.imm{
+      → certFault(z,"uncertified edge in scalar leaf")
+     }
+     sent←certPath(z,vcAnd(z.path,take))
+     △ sent.error!=""{→ sent}
+     z.lines←sent.lines
+     edges←Ψedges CertEdge(dest,sent.path,z.words)
+    }
+    z←certPath(z,x.op==34?"false":vcAnd(z.path,vcNot(take)))
+   }▽{
+    z←certMachineStep(t,params,z,x)
+   }
+  }
+  △ z.error!=""{→ z}
+  pc←pc+1
+ }
+ △ z.path=="false"{→ certWith(z,certBV(0))}
+ answer←certWord(certStored(z,0))
+ △¬certAccepts(answer,layout)||¬certArgument(answer.term){
+  → certFault(z,"invalid machine result layout")
+ }
+ certWith(z,answer.term)
+}
+
+certMachinePool(t Syntax,f Node,ops []Instruction,labels []AsmSymbol,index []ი,
+ start,stop,lines []ß,traced β,cuts []CertCut,locations CertLocations,literals []ი,
+ annotations []ß,sourceSlots []ი,events []CertEvent)CertState
+ § certExprState(●)
+{certMachineWithSlots(t,f,ops,labels,index,start,stop,lines,traced,cuts,locations,literals,annotations,sourceSlots,║(ი),events)}
+
+certMachine(t Syntax,f Node,ops []Instruction,labels []AsmSymbol,index []ი,
+ start,stop,lines []ß,traced β,cuts []CertCut,locations CertLocations)CertState
+ § certExprState(●)
+{certMachinePool(t,f,ops,labels,index,start,stop,lines,traced,cuts,locations,certLiteralIDs(t),║(ß),║(ი),║(CertEvent))}

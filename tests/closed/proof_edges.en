@@ -1,0 +1,101 @@
+Ж tcProofSlotMerges{
+ t←bootParse("☆ f(a){a}")
+ c←bootCheck(t)
+ ✔ c.ok
+ ctx←VCContext(t,c,checkGlobal(t,"f"))
+ z←vcStart(║(ß))
+ z.vars←Ψ║(VCSlot)VCSlot("i","original")
+ failed←vcFault(z,0,"previous")
+ ✔ vcWritten(failed)&&vcValued(failed)
+ ✔ vcMerge(ctx,z,z,failed,"choice").error==failed.error
+ ✔ vcMerge(ctx,z,failed,z,"choice").error==failed.error
+ yes←z
+ yes.vars←Δyes.vars 0 VCSlot("i","selected")
+ yes.path←"guard"
+ no←z
+ no.path←"false"
+ merged←vcMerge(ctx,z,yes,no,"guard")
+ ✔ merged.error==""&&merged.vars[0].value=="selected"&&merged.path=="guard"
+ wrong←z
+ wrong.vars←Ψ║(VCSlot)VCSlot("b","false")
+ ✔ vcMerge(ctx,z,z,wrong,"choice").error!=""
+ ✔ vcMerge(ctx,z,wrong,z,"choice").error!=""
+ node←Node("contracts","",0,frontTwo(-1,λt.nodes))
+ ✔ vcClause(t,node,"post")== -1
+ ✔ vcInvariants(ctx,z,t.nodes[t.root],□).error!=""
+ ✔ vcInvariants(ctx,z,node,■).error!=""
+ ✔ vcBind(ctx,z,-1,"x").error!=""
+ c.bindings←frontOne(1000000)
+ ctx.checked←c
+ ✔ vcBind(ctx,z,0,"x").error!=""
+ c.bindings←frontOne(0)
+ ctx.checked←c
+ z.bound←ძ256║(ი)║(ß)"outer"
+ ✔ vcBind(ctx,z,0,"x").error!=""&&vcSeqBind(z,"k","n",0).error!=""
+}
+
+Ж tcProofOperators{
+ z←vcStart(║(ß))
+ bad←Node("binary","bad",7,║(ი))
+ ✔ vcBinary(z,bad,"s","a","b",□).error!=""
+ ✔ vcBinary(z,bad,"i","a","b",□).error!=""
+ ✔ vcFloatBinary(z,bad,"a","b",□).error!=""
+ ✔ vcFloatBuiltin(z,bad,"a","b",□).error!=""
+ eq←Node("binary","==",7,║(ი))
+ expr←vcFloatBinary(z,eq,"a","b",□)
+ ✔ expr.error==""&&φჯexpr.lines"\n""fp.eq">=0
+ z.laws←□
+ ✔ vcCat(z,"left","right",1,■).error==""
+ t←bootParse("☆ first(a []ი){a[0]}")
+ values←ΨΨΨ║(VCSlot)VCSlot("[]i","v")VCSlot("i","0")VCSlot("i","1")
+ update←Node("call","setAt",0,frontThree(0,1,2))
+ unknown←vcStore(t,z,update,values,□)
+ ✔ unknown.error==""&&φჯunknown.lines"\n""store">=0&&λunknown.known==0
+ known←vcRemember(vcValue(z,"v"),║(VCSlot),5)
+ after←vcStore(t,known,update,values,■)
+ ✔ after.error==""&&vcCount(after,"[]i",after.value)==5
+ slice←vcAccess(t,z,Node("slice","",0,frontThree(0,1,2)),values,□)
+ ✔ slice.error==""&&φჯslice.lines"\n""lambda">=0
+}
+
+Ж tcSequenceCountsAndUnsupportedOperations{
+ expr←evalUnit("↑3")
+ checked←bootCheck(expr.tree)
+ ✔ checked.ok
+ ctx←VCContext(expr.tree,checked,-1)
+ state←vcStart(║(ß))
+ ტ n ε ["symbolic","-1","100000000000","007","0","2147483647"]{
+  values←Ψ║(VCSlot)VCSlot("i",n)
+  p←vcSequencePlan(ctx,state,expr.id,values)
+  ✔ p.count==(n=="0"||n=="2147483647"?№n-1:-1)
+  ✔ p.symbolic&&p.limit==n
+  ✔ vcSeqOpaque(expr.tree,state,p,0).error!=""
+ }
+ source←bootParse("☆ add(x,y){x+y}☆ zip(a [1]ი,β [2]ი)[]ი{Юadd aβ}")
+ c←bootCheck(source)
+ ✔ c.ok
+ zipped←VCContext(source,c,checkGlobal(source,"zip"))
+ values←ΨΨΨ║(VCSlot)vcEmpty()VCSlot("[1]i","v")VCSlot("[2]i","w")
+ count←0
+ ტ id,node ε source.nodes{
+  △ node.kind=="call"&&node.text=="zipWith"{
+   p←vcSequencePlan(zipped,state,id,values)
+   ✔ p.count==1&&p.symbolic
+   count←count+1
+  }
+ }
+ ✔ count==1
+}
+
+Ж tcLoopAssignmentFootprints{
+ members←Ψ║(Node)Node("assign","",0,║(ი))
+ members←Ψmembers Node("for","",0,frontThree(0,0,0))
+ members←Ψmembers Node("each","",0,frontThree(0,0,1))
+ view←VCContext(Syntax(■,"",members,2),checkRejected("incomplete"),-1)
+ ✔ vcWrites(view,0,0,0)&&vcWrites(view,2,0,8)
+ t←bootParse("►()§●==0♪ 3{★\"text\";0}")
+ c←bootCheck(t)
+ ✔ c.ok
+ p←vcPlan(t,c,□)
+ ✔ p.error==""&&φp.script"false">=0
+}

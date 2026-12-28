@@ -1,0 +1,2 @@
+√ Positive(x ი)←x>0
+empty(x Positive)ივ(●==x)† x<=0{x}

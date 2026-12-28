@@ -1,0 +1,119 @@
+// OS operations are syntax, annotation and machine data here. No kernel
+// operation is performed by these closed tests.
+Ж tcOSRegistry{
+ ✔ checkExternal("osCall")&&checkBuiltinName("osCall")&&worldABI("osCall")
+ types←Ψ(Ψ(Ψ(Ψ(║(ß),"s"),"s"),"s"),"i")
+ ✔ checkBuiltin("osCall",types)=="Outcome"
+ ტ ი ε ↑(4){✔ checkBuiltin("osCall",Δ(types,ი,"b"))==""}
+ ✔ metaCall(frontInvalid(""),Node("call","osCall",0,frontFour(0,1,2,3)))
+ ✔ ¬metaCall(frontInvalid(""),Node("call","osCall",0,frontThree(0,1,2)))
+ names←["os.pid","os.ppid","os.uid","os.gid","os.env","os.hostname","os.processors","os.argv0","io.readStdin","io.writeStderr","io.line",
+  "fs.cwd","fs.mkdir","fs.unlink","fs.rmdir","fs.rename","fs.link","fs.symlink","fs.readlink","fs.chmod",
+  "fs.truncate","fs.stat","fs.lstat","fs.create","fs.append","fs.part","fs.entries","fs.sync","os.random","clock.elapsed","os.memory","os.trim","proof.batch","os.executable"]
+ entrypoints←║(ი)
+ code←sysOperating("linux-arm64")+sysCommon("linux-arm64")
+ ტ name ε names{
+  label←systemCallLabel(name)
+  ✔ osPublic(name)&&label>=5&&label<sysLocalBase()
+  ✔ sysSymbol(name,sysLocalBase())==label&&φ(code,"label "+name+";")>=0
+  ✔ ∀(j,0,λ(entrypoints),entrypoints[j]!=label)
+  entrypoints←Ψ(entrypoints,label)
+  key←Node("s",name,0,║(ი))
+  call←Node("call","osCall",0,frontFour(0,1,2,3))
+  body←Ψ(Ψ(Ψ(Ψ(Ψ(║(Node),key),Node("s","path",0,║(ი))),Node("s","payload",0,║(ი))),Node("i","0",0,║(ი))),call)
+  tree←Syntax(■,"",body,4)
+  env←Lower(tree,checkRejected("no local bindings"),║(ი),║(ი),0,0,"linux-arm64",0)
+  out←irInvoke(env,4,64,IR(║(Instruction),""))
+  ✔ out.error==""&&λ(out.ops)==4
+  ტ reg ε ↑(3){✔ cbOp(out.ops[reg],8,reg,9,0,72+8×reg)}
+  ✔ cbOp(out.ops[3],37,0,0,0,label)
+ }
+ ტ name ε ["","fs.open","os.status","os.success","os.failure","os.invalid","os.PID","io.read","os.pid\x00suffix"]{
+  ✔ ¬osPublic(name)
+ }
+ ✔ λ(systemSelected("unknown",■))==0
+}
+
+Ж tcOSCheckerAndEffects{
+ src←"►()§●==0{p←█\"os.pid\"\"\"\"\"0;"+
+  "q←█\"fs.stat\"\"sample\"\"\"0;r←█\"os.random\"\"\"\"\"4;0}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ fn←checkGlobal(t,"main")
+ ctx←VCContext(t,c,fn)
+ plan←vcPlan(t,c,□)
+ ✔ plan.error==""
+ pool←irPool("linux-amd64",t,c.patterns)
+ code←irFunction(t,c,fn,pool.offsets,║(ი),IR(║(Instruction),""),"linux-amd64")
+ ✔ code.error==""
+ hits←0
+ ტ id,n ε t.nodes{
+  △ n.kind=="call"&&n.text=="osCall"{
+   ✔ c.types[id]=="Outcome"&&c.bindings[id]== -1
+   symbol←systemCallLabel(checkChild(t,n,0).text)
+   ✔ Э(k,0,λ(code.ops),code.ops[k].op==37&&code.ops[k].imm==symbol)
+   ✔ vcExpr(ctx,vcStart(║(ß)),id,0,32).error==""
+   hits←hits+1
+  }
+ }
+ ✔ hits==3
+ ტ invalid ε ["►()§●==0{op←\"os.pid\";█op\"\"\"\"0;0}",
+  "►()§●==0{█\"os.failure\"\"\"\"\"0;0}",
+  "►()§●==0{█\"not-an-op\"\"\"\"\"0;0}",
+  "►()§ ●==0{█(\"os.pid\",\"\",0);0}",
+  "Ж t{█\"os.uid\"\"\"\"\"0}",
+  "○ f()§●==0{█\"os.pid\"\"\"\"\"0;0}",
+  "f()§ ●==0&&█(\"os.pid\",\"\",\"\",0).ok{0}"]{
+  tree←bootParse(invalid)
+  ✔ tree.ok&&¬bootCheck(tree).ok
+ }
+ spell←bootLex("█\"os.pid\" \"\" \"\" 0")
+ ✔ spell.ok&&notationSame(spell.tokens,bootLex("█\"os.pid\"\"\"\"\"0").tokens)
+}
+
+Ж tcOSMalformedLowering{
+ t←evalUnit("█\"os.uid\"\"\"\"\"0")
+ node←t.tree.nodes[t.id]
+ env←Lower(t.tree,checkRejected("untrusted"),║(ი),║(ი),0,0,"linux-arm64",0)
+ bad←env
+ bad.tree.nodes←Δ(env.tree.nodes,t.id,Node("call","osCall",0,║(ი)))
+ ✔ irInvoke(bad,t.id,0,IR(║(Instruction),"")).error=="invalid OS operation"
+ ტ fake ε [Node("id","os.uid",0,║(ი)),Node("s","os.invalid",0,║(ი))]{
+  bad←env
+  bad.tree.nodes←Δ(env.tree.nodes,node.args[0],fake)
+  ✔ irInvoke(bad,t.id,0,IR(║(Instruction),"")).error=="invalid OS operation"
+ }
+ // Nested reduction in a finite model returns an Outcome. The real
+ // primitive is still forbidden without that model.
+ ctx←ReduceContext(t.tree,env.checked,-1,-1,reduceEmpty())
+ start←reduceInitial(10000)
+ ✔ φ(reduceEval(ctx,start,t.id,□,32).error,"external test primitive")>=0
+ tape←WorldCall("osCall","os.uid",Θ(■,"1234",""))
+ start.world←simulated(║(ß),Ψ(║(WorldCall),tape))
+ out←reduceEval(ctx,start,t.id,□,32)
+ ✔ out.error==""&&out.world.cursor==1&&out.value.tag==6
+ ✔ reduceItem(out.pool,out.value,1).data=="1234"
+ tape.key←"os.gid"
+ start.world←simulated(║(ß),Ψ(║(WorldCall),tape))
+ ✔ φ(reduceEval(ctx,start,t.id,□,32).error,"request mismatch")>=0
+}
+
+Ж tcOSNumericABI{
+ keys←["uid","gid","cwd","mkdir","rmdir","link","symlink","readlink","chmod","truncate","stat","lstat","entries",
+  "sysctl","uname","affinity","bootclock","getrusage","fsync"]
+ numbers←[[24,47,-1,136,137,9,57,58,15,200,338,340,344,202,-1,-1,-1,117,95],
+  [102,104,79,83,84,86,88,89,90,76,4,6,217,-1,63,204,228,98,74],
+  [174,176,17,34,35,37,36,78,53,45,79,79,61,-1,160,123,113,165,82]]
+ ტ j,arch ε ["darwin-arm64","linux-amd64","linux-arm64"]{
+  ტ k,key ε keys{
+   value←osNumber(arch,key)
+   ✔ value==numbers[j][k]
+   call←sysInstruction(arch,"syscall "+key,sysLocalBase())
+   △ value<0{✔ call.op== -1}
+   ▽{✔ cbOp(call,39,0,0,0,value)}
+  }
+  ✔ osNumber(arch,"bogus")== -1
+ }
+ ✔ osNumber("unknown","stat")== -1
+}

@@ -1,0 +1,23 @@
+// A rejected law or contract must be well typed and reach proof planning.
+// The remaining fixtures deliberately fail during elaboration or checking.
+☆ collectionCheck(mode ß,file ß)[]ß{Ψ(Ψ(║(ß),mode),file)}
+
+►() § ●==0||●==1{
+ compiler←გ(1)
+ △ λ(compiler)==0{★("supply the Enoch compiler path");→ 1}
+ ტ ი,name ε ["equivalence","ordering","associativity","cursor","invalidheap","invalidmap","missing","exhaustive","callback"]{
+  △ λ(name)>32{→ 1}
+  file←"tests/collections-rejected/"+name+".bad"
+  query←ც(compiler,collectionCheck("smt",file))
+  △ ი<6{
+   △ ¬query.ok||φ(query.data,"check-sat")<0{★("expected proof request");★(file);→ 1}
+   △ ი<4&&φ(query.data,"__poly_law_")<0{★("missing law obligations");→ 1}
+  }▽ △ query.ok{★("expected type rejection");★(file);→ 1}
+  △ ც(compiler,collectionCheck("verify",file)).ok{
+   ★("unexpected successful verification")
+   ★(file)
+   → 1
+  }
+ }
+ ★("ok: four invalid trait instances, two invalid container states and three rejected type forms")
+}

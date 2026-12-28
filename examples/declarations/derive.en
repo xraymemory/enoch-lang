@@ -1,0 +1,27 @@
+Ђ"std/syntax"
+○ counter(recordName Syntax,reader Syntax,offset Syntax)Syntax
+§ syntaxShape(●,"module","",0,3)
+{△ syntaxKind(recordName)!="id"||syntaxKind(reader)!="id"||syntaxKind(offset)!="i"{→ syntaxError("counter expects two identifiers and an integer literal")
+}
+name←syntaxText(recordName)
+get←syntaxText(reader)
+fields←Ψ║(Syntax)syntaxField("value","i")
+box←syntaxRecord(name,fields)
+params←Ψ║(Syntax)syntaxParameter("k",name)
+key←syntaxBound("k")
+term←«(»(key).value+»offset)
+clauses←Ψ║(Syntax)syntaxPure()
+clauses←Ψclauses syntaxContract("pre",«(»(key).value>=0))
+clauses←Ψclauses syntaxContract("post",«(●==»term))
+fn←syntaxFunction(get,params,"i",clauses,term)
+sample←syntaxCall(name,Ψ║(Syntax)syntaxInt(40))
+actual←syntaxCall(get,Ψ║(Syntax)sample)
+check←syntaxTest("counterExample",«(»actual==40+»offset))
+syntaxModule(ΨΨΨ║(Syntax)box fn check)
+}
+○ aboveFirstThree(x Syntax)Syntax
+§ syntaxShape(●,"call","all",0,4)
+{index←syntaxBound("k")
+predicate←«(»index<»x)
+syntaxQuantifier("all","k",syntaxInt(0),syntaxInt(3),predicate);}
+☆ two()Syntax{syntaxInt(2)}

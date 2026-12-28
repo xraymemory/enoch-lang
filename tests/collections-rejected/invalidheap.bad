@@ -1,0 +1,7 @@
+Ђ "std/heaps"
+
+►() §●==0{
+ malformed←Heap::[ი](ΨΨ║(ი)2 1)
+ heapExtract::[ი](malformed)
+ 0
+}

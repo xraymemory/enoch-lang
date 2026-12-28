@@ -1,0 +1,72 @@
+Ђ "std/platform/resolver"
+
+// A logical name is retained independently of the selected numeric peer.
+// Never replay a request on a second connection after possible delivery.
+NetPeer{ok β,name ß,ip ß,port,literal β}
+☆ netPeerBad()NetPeer{NetPeer(□,"","",0,□)}
+☆ netPeerOK(p NetPeer)β{
+ ¬p.ok||netPort(p.port)&&1<=λ(p.name)&&λ(p.name)<=253&&1<=λ(p.ip)&&λ(p.ip)<=104
+}
+
+○ netPreferred(values []ß)ß
+ § λ(●)<=104
+ § λ(●)==0||Э(j,0,λ(values),●==values[j])
+{
+ ipv6←""
+ ტ ი,item ε values
+  ¶ λ(ipv6)<=104&&(ipv6==""||Э(j,0,ი,values[j]==ipv6)){
+  △ isIPv4(item){→ item}
+  △ ipv6==""&&λ(item)<=104&&isIPv6(item)&&φ(item,"%")<0{ipv6←item}
+ }
+ ipv6
+}
+
+netPeer(endpoint ß,timeoutMs)NetPeer
+ § netPeerOK(●)&&(¬●.ok||netTimeout(timeoutMs))
+{
+ parts←splitHostPort(endpoint)
+ △ λ(parts)!=2||¬netTimeout(timeoutMs){→ netPeerBad()}
+ ћ←parts[0]
+ port←netPortNumber(parts[1])
+ △ ¬netPort(port)||λ(ћ)==0||λ(ћ)>254{→ netPeerBad()}
+ address←canonicalIP(ћ)
+ △ address.ok&&φ(address.data,"%")<0{
+  → NetPeer(■,address.data,address.data,port,■)
+ }
+ △ ა(endpoint,"[")||Щ("[0-9.]+",ћ){→ netPeerBad()}
+ key←dnsNormalize(ћ)
+ △ λ(key)==0{→ netPeerBad()}
+ r←lookupHost(key,timeoutMs)
+ △ ¬r.ok{→ netPeerBad()}
+ peer←netPreferred(r.values)
+ △ peer==""{→ netPeerBad()}
+ NetPeer(■,key,peer,port,□)
+}
+
+netExchange(address ß,data ß,timeoutMs,udpLimit)Θ
+ § validOutcome(●)
+ § ¬●.ok||netTimeout(timeoutMs)&&0<=udpLimit&&udpLimit<=65507
+ § ¬●.ok||(udpLimit==0?λ(●.data)<=1048576:λ(●.data)<=udpLimit)
+{
+ △ ¬netTimeout(timeoutMs)||udpLimit<0||udpLimit>65507||λ(data)>(udpLimit==0?1048576:65507){
+  → failure("invalid transport budget")
+ }
+ start←µ()
+ peer←netPeer(address,timeoutMs)
+ △ ¬peer.ok{→ failure("invalid address or failed lookup")}
+ left←netLeft(start,µ(),timeoutMs)
+ △ left<=0{→ failure("exchange deadline")}
+ netExchangeIP(peer.ip,peer.port,data,left,udpLimit)
+}
+tcpExchange(address ß,data ß,timeoutMs)Θ
+ § validOutcome(●)&&(¬●.ok||netTimeout(timeoutMs)&&λ(●.data)<=1048576)
+{netExchange(address,data,timeoutMs,0)}
+udpExchange(address ß,data ß,timeoutMs)Θ
+ § validOutcome(●)&&(¬●.ok||netTimeout(timeoutMs)&&λ(●.data)<=65507)
+{netExchange(address,data,timeoutMs,65507)}
+
+Ж peerSelection{
+ ✔ netPreferred(Ψ(Ψ(║(ß),"::1"),"127.0.0.1"))=="127.0.0.1"
+ ✔ netPreferred(Ψ(Ψ(║(ß),"fe80::1%en0"),"2001:db8::1"))=="2001:db8::1"
+ ✔ netPreferred(Ψ(║(ß),"bad"))==""
+}

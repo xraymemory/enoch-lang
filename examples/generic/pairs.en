@@ -1,0 +1,30 @@
+Σ Eq(A){eq(A,A)β}
+Meter{value}
+☆ eq_i(a,β)β{a==β}
+☆ eq_s(aß,βß)β{a==β}
+☆ eq_Meter(a Meter,β Meter)β{a.value==β.value}
+Γ[L,R]Pair{left L,right R}
+Γ[L,R]☆ swap(p Pair::[L,R])Pair::[R,L]{Pair::[R,L](p.right,p.left)}
+Γ[T:Eq]○ same(p Pair::[T,T])β
+§ ●==T::eq(p.left,p.right)
+{T::eq(p.left,p.right)}
+Γ[T]○ singleton(x T)[]T
+§ λ●==1
+§ ●[0]==x
+{Ψ║(T)x}
+Γ[T]☆ identity(x T)T{x}
+Ж instances{mixed←Pair::[ß,ი]("left",7)
+reversedPair←swap::[ß,ი](mixed)
+✔ reversedPair.left==7&&reversedPair.right=="left"
+again←identity::[Pair::[ß,ი]](mixed)
+✔ again.left=="left"&&again.right==7
+✔ same::[ი](Pair::[ი,ი](2,2))
+✔¬same::[ß](Pair::[ß,ß]("left","right"))
+✔ same::[Meter](Pair::[Meter,Meter](Meter(9),Meter(9)))
+✔ singleton::[ß]("T::eq")[0]=="T::eq"
+✔ singleton::[ი](12)[0]==12;}
+►()§ ●==0{p←swap::[ß,ი](Pair::[ß,ი]("items",42))
+★p.left
+★p.right
+★(same::[Meter](Pair::[Meter,Meter](Meter(5),Meter(5))))
+}

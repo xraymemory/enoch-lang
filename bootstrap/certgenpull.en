@@ -1,0 +1,99 @@
+Ђ "certgenmachine.en"
+
+☆ cgoPending(events []CertEvent,k)β{
+ 0<=k&&k<λevents&&cgoNew(events[k].◎)
+}
+
+cgoReturned(st CertState)CertState
+ § certExprState(●)
+ § certFailed(●)||λ●.words==λst.words&&●.words[0]==●.value
+{
+ △ st.error!=""{→ st}
+ △ st.path==""||st.value==""||λst.words<32{→ certFault(st,"missing generator call result")}
+ words←st.words
+ r←1
+ ტ r<32 ¶λwords==λst.words&&1<=r&&r<=32 ▼ 32-r{
+  words←Δwords r""
+  r←r+1
+ }
+ out←st
+ out.words←Δwords 0 st.value
+ out
+}
+
+// A new instance has exactly two header words and the declaration's
+// persistent slots. No payload read is permitted before a successful
+// resume. The allocation is fresh and arguments are copied by value.
+cgoAllocate(t Syntax,z CertState,events []CertEvent,ops []Instruction,pc,stop)CertPackStep
+ § cgStep(●,pc,stop)
+{
+ k←λz.events
+ △ pc<1||pc>=stop||stop>λops||¬cgoPending(events,k){→ cgFail(z,"missing generator start")}
+ call←cgoCallID(events[k].◎)
+ ◎←cgoRoutine(t,z.sourceSlots,call)
+ size←cgoSize(t,z.slotCounts,◎)
+ args←checkNode(t,call).args
+ end←pc+3+2×λargs
+ △ end>stop||size<16||checkData(z.words,0)!=certBV(size)||
+  ¬cgLiteral(ops,pc-1,0,size)||¬cgMatch(ops,pc,37,0,0,0,7)||
+  ¬cgLiteral(ops,pc+1,1,0)||¬cgWrite(ops,pc+2,1,0,0){
+  → cgFail(z,"invalid generator allocation or initial token")
+ }
+ values←║(ß)
+ ტ ი,a ε args ¶λvalues==ი{
+  pos←pc+3+2×ი
+  △ pos+1>=end{→ cgFail(z,"incomplete generator arguments")}
+  off←ops[pos].imm
+  △ off<0||off%8!=0||off/8>=z.nativeWords||z.generator&&off==0||
+   ¬cgMatch(ops,pos,8,1,9,0,off)||¬cgWrite(ops,pos+1,1,0,16+8×ი){
+   → cgFail(z,"wrong generator parameter store")
+  }
+  values←Ψvalues cgFrameWord(z,off)
+ }
+ out←cgoReturned(cgoBegin(t,z,call,values))
+ CertPackStep(out,end)
+}
+
+☆ cgoConsumer(t Syntax,x Instruction)β{
+ x.op==37&&x.imm>=1000000&&(x.imm-1000000)%32==0&&checkNode(t,(x.imm-1000000)/32).kind=="gen"
+}
+
+cgoPullMachine(t Syntax,z CertState,x Instruction,events []CertEvent)CertState
+ § certExprState(●)
+{
+ k←λz.events
+ △ k>=λevents||¬cgoPull(events[k].◎)||¬cgoConsumer(t,x){
+  → certFault(z,"unmatched generator pull")
+ }
+ id←cgoLoopID(events[k].◎)
+ ◎←cgoActivation(t,z.sourceSlots,checkNode(t,id))
+ △◎<0||certLabelFor(◎)!=x.imm{→ certFault(z,"wrong generator entry")}
+ cgoReturned(cgoResume(t,z,id,checkData(z.words,0)))
+}
+
+☆ cgoReadPayload(z CertState,x Instruction)β{
+ x.op==8&&x.a==0&&x.β==1&&x.imm==8&&აcheckData(z.words,1)"$#generator_"
+}
+
+// A payload is current only after a pull that returned one on this path.
+// Verify both the actual instance and the success guard before reading.
+cgoPayload(t Syntax,z CertState)CertState
+ § certLive(●)
+{
+ k←λz.events-1
+ △ k<0||¬cgoPull(z.events[k].◎)||λz.events[k].args!=2{→ certFault(z,"unmatched yield read")}
+ last←z.events[k]
+ ◎←cgoActivation(t,z.sourceSlots,checkNode(t,cgoLoopID(last.◎)))
+ expected←certWord(last.args[1])
+ observed←certWord(checkData(z.words,1))
+ △◎<0||expected.layout!=cgoType(◎)||observed.layout!=expected.layout||
+  expected.term==""||observed.term==""{→ certFault(z,"invalid yield source")}
+ live←vcAnd(last.when,vcAnd(certCallSuccess(k),cgoHas(k)))
+ same←vcEqual(expected.term,observed.term)
+ wrong←vcAnd(z.path,vcNot(vcAnd(live,same)))
+ out←certDef(z,certUnion(z.challenge,wrong),■)
+ △ out.error!=""{→ out}
+ out.challenge←out.value
+ typ←checkReturn(t,checkNode(t,◎))
+ certAssign(out,0,certTypedWord(typ,certCallValue(k)))
+}

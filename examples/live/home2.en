@@ -1,0 +1,11 @@
+Ђ"std/livepage"
+☆ migrate(old LiveState)LiveReply{LiveReply(old.version==0||old.version==1||old.version==2,LiveState(2,old.version==1?old.value×10:old.value))
+}
+○ route(x LiveState,pathß)LivePage
+† x.version>0&&λpath<=4096
+§ ●.ok&&●.state.version==x.version&&●.state.value==x.value+5
+§ ●.body=="v2 "+path+" "+ς(x.value+5)+"\n"&&λ●.body<=8192
+{LivePage(■,LiveState(x.version,x.value+5),"v2 "+path+" "+ς(x.value+5)+"\n")}
+Ж migration{x←migrate(LiveState(1,7))
+✔ x.ok&&x.state.value==70
+✔ route(x.state,"/").body=="v2 / 75\n";}

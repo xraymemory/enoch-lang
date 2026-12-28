@@ -1,0 +1,67 @@
+Ж tcPersistentProjection{
+ t←bootParse("Row{n,tagß}Ξ once(p Row)Row§●.n==p.n{↓ Row(p.n,p.tag)}")
+ c←bootCheck(t)
+ ✔ c.ok
+ fn←checkGlobal(t,"once")
+ f←t.nodes[fn]
+ z←certStart(║(ß))
+ z.generator←■
+ z.annotations←c.types
+ z.nativeWords←2
+ z.words←ძ35 frontOne(34)Ψ║(ß)"$Row:r"""
+ ops←ΨΨΨ║(Instruction)cbLoad(6,9,0)cbLoad(1,6,16)cbLoad(1,1,8)
+ field←cgField(t,z,ops,0,3)
+ ✔ field.state.error==""&&field.next==3&&certWord(field.state.value).layout=="s"
+ ✔φfield.state.lines[0]"memory_word r">=0
+ raw←cgField(t,z,ops,0,2)
+ ✔ raw.state.error==""&&raw.next==2&&raw.state.value=="$Row:r"
+ ✔ cgField(t,z,Δops 2 cbConst(7,0),0,3).next==2
+ ✔ cgField(t,z,ops,0,1).state.error=="missing persistent field"
+ ტ bad ε [0,8193]{
+  changed←z
+  changed.nativeWords←bad
+  ✔ cgField(t,changed,ops,0,3).state.error=="missing persistent field"
+ }
+ ტ x ε [cbStore(1,6,16),cbLoad(2,6,16),cbLoad(1,9,16),cbLoad(1,6,8),cbLoad(1,6,17)]{
+  ✔ cgField(t,z,Δops 1 x,0,3).state.error=="invalid persistent field offset"
+ }
+ ✔ cgField(t,z,Δops 1 cbLoad(1,6,24),0,3).state.error=="uninitialized persistent field"
+ ტ x ε [cbLoad(0,1,0),cbLoad(1,0,0),cbLoad(1,1,-8),cbLoad(1,1,1)]{
+  ✔ cgField(t,z,Δops 2 x,0,3).state.error=="invalid persistent projection"
+ }
+ ✔ cgField(t,z,Δops 2 cbLoad(1,1,16),0,3).state.error=="invalid word projection"
+ src←certSource(t,c,f,║(ß))
+ ✔ src.error==""&&λsrc.events==2&&cgPacked(src.events[0].◎)&&cgoSent(src.events[1].◎)
+ ir←irFunction(t,c,fn,║(ი),frontOne(-2),IR(║(Instruction),""),"linux-arm64")
+ code←ir.ops
+ ✔ ir.error==""
+ labels←║(AsmSymbol)
+ ტ j,x ε code{△ x.op==0{labels←Ψlabels AsmSymbol(x.imm,j)}}
+ labels←asmSort(labels)
+ index←║(ი)
+ ტ row ε labels{index←Ψindex cbTarget(code,row.name)}
+ stop←cbTarget(code,certLabelFor(fn)+1)
+ m←certMachineWithSlots(t,f,code,labels,index,0,stop,src.lines,■,src.cuts,certNoMap(),
+  certLiteralIDs(t),c.types,c.bindings,c.slots,src.events)
+ ✔ m.error==""&&λm.events==2&&m.events[1].◎==src.events[1].◎
+}
+
+Ж tcNestedStoragePaths{
+ t←bootParse("P{n,tagß} update(p P)P§●.n==7{q←p;q.n←7;q}")
+ c←bootCheck(t)
+ ✔ c.ok
+ fn←checkGlobal(t,"update")
+ body←checkChild(t,t.nodes[fn],3)
+ expr←checkArg(checkChild(t,body,1),0)
+ get←t.nodes[expr]
+ ✔ get.kind=="get"&&cfWritable(t,c.types,expr)
+ ტ typ ε ["","b","s"]{✔¬cfWritable(t,Δc.types expr typ,expr)}
+ changed←t
+ changed.nodes←Δt.nodes expr Node("get","other",0,get.args)
+ ✔¬cfWritable(changed,c.types,expr)
+ nodes←Ψ║(Node)Node("id","root",0,║(ი))
+ ტ k ε ↑257{nodes←Ψnodes Node("get","field",0,frontOne(k))}
+ nested←Syntax(■,"",nodes,257)
+ ✔ cfPath(nested,256).root==0&&λcfPath(nested,256).inside==256
+ ✔ cfPath(nested,257).root== -1
+}

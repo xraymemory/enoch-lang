@@ -1,0 +1,80 @@
+// proof.batch(a,b,n) accepts 2..4 independent solver requests. a holds
+// concatenated scripts and b holds n little-endian 64-bit byte counts.
+// Every length and the complete partition are checked before mmap/fork.
+// A child can only publish into its own 64 KiB slot. The first eight bytes
+// are the reply length. Parent acceptance requires all n successful waits.
+//
+// Stack: input cursor 0, length vector 8, n 16, bytes 24, map 32,
+// launched 40, failure 48, status 56, pids 64..95, child string 96..119,
+// output 120. The inherited input and length storage are read-only.
+sysProofBatch(mac β)ß
+ § 0<λ●&&λ●<=8192
+{
+ parts←[
+  "label proof.batch; enter 128;",
+  "imm r7 2; sub r6 r2 r7; imm r7 3; ult r6 r6 r7; jz r6 L20;",
+  "load r3 r1 0; imm r7 3; shl r4 r2 r7; ne r6 r3 r4; jnz r6 L20;",
+  "load r4 r0 0; imm r7 33554432; ult r6 r7 r4; jnz r6 L20;",
+  "load r0 r0 8; store r0 sp 0; load r5 r1 8; store r5 sp 8; store r2 sp 16; mov r3 r2;",
+  "label L1; load r6 r5 0; jz r6 L20; ult r7 r4 r6; jnz r7 L20;",
+  "sub r4 r4 r6; imm r7 8; add r5 r5 r7; imm r7 1; sub r3 r3 r7; jnz r3 L1; jnz r4 L20;",
+
+  "imm r7 16; shl r1 r2 r7; store r1 sp 24;",
+  "imm r0 0; store r0 sp 40; store r0 sp 48; imm r2 3;",
+  mac?"imm r3 4097;":"imm r3 33;",
+  "imm r4 -1; imm r5 0; syscall mmap; imm r7 0; lt r6 r0 r7; jnz r6 L21; store r0 sp 32;",
+
+  // fork has the established runtime convention: positive PID in parent,
+  // zero in child, negative error in parent without a child.
+  "label L2; load r0 sp 40; load r1 sp 16; eq r6 r0 r1; jnz r6 L5;",
+  "imm r0 17; imm r1 0; imm r2 0; imm r3 0; imm r4 0; imm r5 0; syscall fork;",
+  "imm r7 0; lt r6 r0 r7; jnz r6 L4; jz r0 L12;",
+  "load r1 sp 40; imm r7 3; shl r2 r1 r7; mov r3 sp; add r3 r3 r2; store r0 r3 64;",
+  "load r3 sp 8; add r3 r3 r2; load r3 r3 0; load r4 sp 0; add r4 r4 r3; store r4 sp 0;",
+  "imm r7 1; add r1 r1 r7; store r1 sp 40; jmp L2;",
+
+  // A failed spawn or nonzero child status still drains all launched jobs.
+  "label L4; imm r0 1; store r0 sp 48;",
+  "label L5; load r0 sp 40; jz r0 L8; imm r7 1; sub r0 r0 r7; store r0 sp 40;",
+  "label L6; load r0 sp 40; imm r7 3; shl r0 r0 r7; mov r1 sp; add r0 r0 r1; load r0 r0 64;",
+  "imm r7 56; add r1 r1 r7; imm r2 0; imm r3 0; syscall wait4;",
+  "imm r7 -4; eq r6 r0 r7; jnz r6 L6; load r1 sp 40; imm r7 3; shl r1 r1 r7;",
+  "mov r2 sp; add r1 r1 r2; load r1 r1 64; ne r6 r0 r1; jnz r6 L4;",
+  "load32 r0 sp 56; jnz r0 L4; jmp L5;",
+
+  // Copy only the complete family. Even on a child failure the parent
+  // unmaps the shared pages before returning.
+  "label L8; load r0 sp 48; jnz r0 L9; load r0 sp 24; call alloc; store r0 sp 120;",
+  "load r1 sp 32; load r2 sp 24; call copy;",
+  "label L9; load r0 sp 32; load r1 sp 24; syscall munmap; jnz r0 L21;",
+  "load r0 sp 48; jnz r0 L10; load r0 sp 120; load r1 sp 24; call view; call os.success; jmp L0;",
+  "label L10; imm r0 -5; jmp L21;",
+
+  // A solver invocation owns its own scratch files. The worker inherits
+  // the input cursor as it stood at fork, before the parent advances it.
+  "label L12; load r0 sp 40; imm r7 3; shl r1 r0 r7; load r2 sp 8; add r1 r1 r2;",
+  "load r1 r1 0; store r1 sp 96; load r0 sp 0; store r0 sp 104; imm r0 0; store r0 sp 112;",
+  "mov r0 sp; imm r7 96; add r0 r0 r7; call solve;",
+  "load r1 r0 0; jz r1 L13; load r0 r0 8; load r2 r0 0; jz r2 L13;",
+  "imm r7 65528; ult r6 r7 r2; jnz r6 L13; load r1 r0 8;",
+  "load r0 sp 40; imm r7 16; shl r0 r0 r7; load r3 sp 32; add r0 r0 r3;",
+  "store r2 r0 0; imm r7 8; add r0 r0 r7; call copy; imm r0 0; syscall exit;",
+  "label L13; imm r0 125; syscall exit;",
+  "label L20; call os.invalid; jmp L0; label L21; call os.failure;",
+  "label L0; leave 128; ret;"
+ ]
+ rows←║(ß)
+ ტ j,part ε parts ¶λrows==j{rows←Ψrows part}
+ text←ჯrows""
+ △ 0<λtext&&λtext<=8192{→ text}
+ "invalid;"
+}
+
+Ж proofBatchDefinition{
+ ტ mac ε [■,□]{
+  text←sysProofBatch(mac)
+  ✔აtext"label proof.batch; enter 128;"&&ჰtext"leave 128; ret;"
+  ✔φtext"syscall fork;">=0&&φtext"call solve;">=0&&φtext"syscall wait4;">=0
+  ✔φtext"imm r7 65528;">=0&&φtext"syscall munmap;">=0
+ }
+}

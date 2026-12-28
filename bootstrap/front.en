@@ -1,0 +1,267 @@
+Ђ "frontstmt.en"
+Ђ "frontquote.en"
+Ђ "poly.en"
+Ђ "sum.en"
+Ђ "refine.en"
+Ђ "lemma.en"
+Ђ "declparse.en"
+
+// A top-level post starts an implicit main()i. Keep the user's mandatory
+// contracts and every operand position; only the block braces are synthetic.
+frontScript(t []BootToken,start,nodes []Node)Front
+ † 0<=start&&start<λt
+ § frontMoved(●,start,λt)
+{
+ at←t[start].at
+ △ frontWord(t,start)!="post"{→ frontFail(at,"script requires a postcondition")}
+ params←frontStore(nodes,"params","",at,║(ი),start)
+ △¬params.ok{→ params}
+ output←frontStore(params.nodes,"type","i",at,║(ი),start)
+ △¬output.ok{→ output}
+ clauses←frontContractList(t,start,output.nodes,□,□,■)
+ △¬clauses.ok{→ clauses}
+ n←λt
+ △ n-clauses.next>2147483645{→ frontFail(at,"script body too large")}
+ begin←frontAt(t,clauses.next)
+ end←frontAt(t,n)
+ block←Ψ║(BootToken)BootToken("{","{",begin,begin,0)
+ ტ j,token ε t[clauses.next:n] ¶λblock==j+1{block←Ψblock token}
+ block←Ψblock BootToken("}","}",end,end,0)
+ body←frontStatement(block,0,clauses.nodes,128)
+ △¬body.ok{→ body}
+ △ body.next!=λblock{→ frontFail(frontAt(block,body.next-1),"unexpected closing brace in script")}
+ args←frontFour(params.id,output.id,clauses.id,body.id)
+ frontStore(body.nodes,"fn","main",at,args,n)
+}
+
+// A todo is a placeholder that runs. It returns the zero value of its type,
+// or the fallback written after it. The result is an ordinary body with an
+// ordinary proof, so it is accepted only when doing nothing is honest.
+frontTodo(t []BootToken,start,nodes []Node,kind ß,typ ß)Front
+ † 0<=start&&start<λt
+ § frontMoved(●,start,λt)
+{
+ at←t[start].at
+ stop←start+1
+ △ kind=="gen"||kind=="test"{
+  body←frontStore(nodes,"block","todo",at,║(ი),stop)
+  → body
+ }
+ value←Front(□,"missing value",nodes,0,-1)
+ △ stop<λt&&t[stop].kind!=";"{
+  value←frontExpr(t,stop,nodes,0,128)
+  △¬value.ok{→ value}
+  stop←value.next
+ }▽{
+  △λtyp>4096{→ frontFail(at,"result type too long")}
+  zero←typ=="i"?"0":typ=="b"?"false":typ=="s"?"\"\"":typ=="f64"?"0.0":აtyp"[]"&&λtyp>2?"vec("+typ[2:λtyp]+")":""
+  lexed←frontScan(zero)
+  △ zero==""||¬lexed.ok||λlexed.tokens==0{→ frontFail(at,"todo needs a fallback value for this result type")}
+  words←║(BootToken)
+  ტ j,x ε lexed.tokens ¶λwords==j{words←Ψwords BootToken(x.kind,x.text,at,t[start].end,0)}
+  △λwords==0{→ frontFail(at,"todo needs a fallback value for this result type")}
+  value←frontExpr(words,0,nodes,0,128)
+ }
+ △¬value.ok{→ value}
+ last←frontStore(value.nodes,"return","",at,frontOne(value.id),stop)
+ △¬last.ok{→ last}
+ frontStore(last.nodes,"block","todo",at,frontOne(last.id),stop)
+}
+
+frontDeclaration(t []BootToken,start,nodes []Node)Front
+ † 0<=start&&start<λt
+ § frontMoved(●,start,λt)
+{
+ n←λt
+ at←t[start].at
+ prefix←frontWord(t,start)
+ △ prefix=="derive"&&frontIdentifier(t,start+1){→ declInvocation(t,start,nodes)}
+ △ prefix=="post"{→ frontScript(t,start,nodes)}
+ △ prefix=="macro"&&frontKind(t,start+1)!="("&&frontKind(t,start+1)!="{"{
+  △ start+1>=n||t[start+1].kind!="string"{→ frontFail(at,"expected a quoted macro path")}
+  → frontStore(nodes,"macro",t[start+1].text,at,║(ი),start+2)
+ }
+ △ prefix=="plugin"{
+  △ start+1>=n||t[start+1].kind!="string"{→ frontFail(at,"expected a quoted plugin path")}
+  → frontStore(nodes,"plugin",t[start+1].text,at,║(ი),start+2)
+ }
+ △ prefix=="use"{
+  △ start+1>=n||t[start+1].kind!="string"{→ frontFail(at,"expected use path")}
+  → frontStore(nodes,"use",t[start+1].text,at,║(ი),start+2)
+ }
+ ი←start
+ kind←"fn"
+ pureFn←□
+ △ prefix=="test"||prefix=="spec"{kind←prefix;ი←ი+1}▽{
+  △ prefix=="pure"{pureFn←■;ი←ი+1}
+  △ი<n&&frontWord(t,ი)=="gen"{kind←"gen";ი←ი+1}
+ }
+ △¬frontIdentifier(t,ი)||frontKeyword(frontText(t,ი)){→ frontFail(frontAt(t,ი),"expected a declaration name")}
+ name←t[ი].text
+ idAt←t[ი].at
+ ი←ი+1
+ △ kind=="fn"&&¬pureFn&&ი<n&&t[ი].kind=="{"{
+  → frontFields(t,ი+1,nodes,name,idAt)
+ }
+ empty←kind=="test"
+ params←Front(□,"",nodes,ი,-1)
+ △ empty{
+  params←frontStore(nodes,"params","",idAt,║(ი),ი)
+ }▽{
+  △ი>=n||t[ი].kind!="("{→ frontFail(frontAt(t,ი),"expected ( after function name")}
+  params←frontFields(t,ი+1,nodes,"",t[ი].at)
+ }
+ △¬params.ok{→ params}
+ open←frontWord(t,params.next)=="quest"||frontWord(t,params.next)=="todo"
+ out←empty&&open?frontStore(params.nodes,"type","i",idAt,║(ი),params.next):frontReadType(t,params.next,params.nodes,■)
+ △¬out.ok{→ out}
+ △ empty&&out.next!=params.next{→ frontFail(idAt,"test has no result type")}
+ clauses←frontContracts(t,out.next,out.nodes,□,pureFn)
+ △¬clauses.ok{→ clauses}
+ // A quest is a contract whose body is still to be written. No path in the
+ // compiler accepts one. tools/quest.en checks the code around it.
+ △ frontWord(t,clauses.next)=="quest"{
+  → frontFail(frontAt(t,clauses.next),λname<=128?"open quest "+name:"open quest")
+ }
+ △ frontKind(t,clauses.next)!="{"&&(frontWord(t,clauses.next)!="todo"||kind=="spec"){→ frontFail(frontAt(t,clauses.next),"expected function body")}
+ body←frontWord(t,clauses.next)=="todo"?frontTodo(t,clauses.next,clauses.nodes,kind,out.id>=0&&out.id<λout.nodes?out.nodes[out.id].text:""):
+  frontStatement(t,clauses.next,clauses.nodes,128)
+ △¬body.ok{→ body}
+ args←frontFour(params.id,out.id,clauses.id,body.id)
+ frontStore(body.nodes,kind,name,idAt,args,body.next)
+}
+
+// The loader invokes the same declaration passes once on the complete,
+// dependency-ordered token stream. The segment markers are preserved until
+// each expanded file is parsed, so script bodies cannot cross files.
+frontTypePass(tokens []BootToken)BootLex
+ §●.ok?●.error=="":λ●.error>0
+{
+ genericPass←polyExpand(tokens)
+ △¬genericPass.ok{→ genericPass}
+ enums←sumExpand(genericPass.tokens)
+ △¬enums.ok{→ enums}
+ refined←refineExpand(enums.tokens)
+ △¬refined.ok{→ refined}
+ lemmaExpand(refined.tokens)
+}
+
+bootParse(source ß)Syntax
+ §●.ok?●.error==""&&0<=●.root&&●.root<λ●.nodes:
+   λ●.error>0&&●.root== -1&&λ●.nodes==0
+{
+ scanned←bootLex(source)
+ △¬scanned.ok{→ Syntax(□,scanned.error,║(Node),-1)}
+ expanded←frontTypePass(scanned.tokens)
+ △¬expanded.ok{→ Syntax(□,expanded.error,║(Node),-1)}
+ frontCore(expanded.tokens)
+}
+
+frontCore(t []BootToken)Syntax
+ §●.ok?●.error==""&&0<=●.root&&●.root<λ●.nodes:
+   λ●.error>0&&●.root== -1&&λ●.nodes==0
+{frontWithPrefix(t,║(Node))}
+
+// The parser always allocates in postorder. Starting after the earlier
+// modules assigns final IDs on the first pass. Each new module has its
+// own token interval and declaration list.
+frontWithPrefix(t []BootToken,prefix []Node)Syntax
+ §●.ok?●.error==""&&0<=●.root&&●.root<λ●.nodes:
+   λ●.error>0&&●.root== -1&&λ●.nodes==0
+{
+ n←λt
+ ი←frontSkip(t,0)
+ nodes←prefix
+ decls←║(ი)
+ ტ ი<n ¶λdecls<=ი&&ი<=n ▼ n-ი{
+  decl←frontDeclaration(t,ი,nodes)
+  △¬decl.ok{→ Syntax(□,decl.error,║(Node),-1)}
+  nodes←decl.nodes
+  decls←Ψdecls decl.id
+  ი←frontSkip(t,decl.next)
+ }
+ root←frontStore(nodes,"module","",0,decls,n)
+ △¬root.ok{→ Syntax(□,root.error,║(Node),-1)}
+ frontQuoteSuffix(root.nodes,root.id,prefix)
+}
+
+Ж frontProgramCases{
+ p←bootParse("Ђ \"base.en\"\nPair{left,rightß}\nmax(a,β)§●>=a§●>=β{a>β?a:β}\nЖ pair{✔ max(1,2)==2}")
+ ✔ p.ok
+ root←p.nodes[p.root]
+ ✔ root.kind=="module"&&λroot.args==4&&p.root+1==λp.nodes
+ ✔ p.nodes[root.args[0]].kind=="use"&&p.nodes[root.args[0]].text=="base.en"
+ ✔ p.nodes[root.args[1]].kind=="record"
+ f←p.nodes[root.args[2]]
+ ✔ f.kind=="fn"&&λf.args==4&&p.nodes[f.args[1]].text=="i"
+ ✔λp.nodes[f.args[2]].args==2
+ ✔¬bootParse("broken(x){x+}").ok&&¬bootParse("f(){△■ {}").ok
+}
+
+Ж frontScriptCases{
+ src←"#!/usr/bin/env enochscript\n☆double(x){x×2}\n§●==0\n♪42\n★double(21)"
+ tree←bootParse(src)
+ ✔ tree.ok
+ root←tree.nodes[tree.root]
+ ✔λroot.args==2&&tree.nodes[root.args[0]].text=="double"
+ entry←tree.nodes[root.args[1]]
+ ✔ entry.kind=="fn"&&entry.text=="main"&&entry.at==φsrc"§"
+ ✔λtree.nodes[entry.args[0]].args==0&&tree.nodes[entry.args[1]].text=="i"
+ ✔λtree.nodes[entry.args[2]].args==2
+ body←tree.nodes[entry.args[3]]
+ ✔λbody.args==1&&tree.nodes[body.args[0]].at==φsrc"★"
+ ✔¬bootParse("§●==0★1").ok&&¬bootParse("♪ 1;★1").ok
+ ✔¬bootParse("§●==0;}").ok&&¬bootParse("§●==0;†■;0").ok
+}
+
+Ж frontQuestCases{
+ ტ src ε ["f(x)§●>x¿","Ж f¿","○ f(x)† x>0\n§●>x\n¿\n►()§●==0{0}"]{
+  open←bootParse(src)
+  ✔¬open.ok&&φopen.error"open quest f">=0
+ }
+ // The word is contextual. It is an ordinary name anywhere else.
+ ✔ bootParse("¿(¿)§●==¿{¿}").ok
+}
+
+Ж frontTodoCases{
+ ტ src ε ["f(x)§●==xξ x","f()β§¬●ξ","f()ß§●==\"\"\n🜴","f()[]ß§λ●==0ξ\n","f()ф§Ф●ξ","►()§●==0ξ","Ж laterξ","Ξ g()§●>0ξ"]{
+  tree←bootParse(src)
+  ✔ tree.ok&&λtree.nodes[tree.root].args==1
+  body←tree.nodes[tree.nodes[tree.nodes[tree.root].args[0]].args[3]]
+  ✔ body.kind=="block"&&body.text=="todo"
+ }
+ ✔¬bootParse("P{x} f()P§●.x==0ξ").ok&&bootParse("P{x} f()P§●.x==0ξ P(0)").ok
+ ✔¬bootParse("☆ f(x)ξ").ok&&¬bootParse("f(x)§●==xξ x y").ok
+}
+
+Ж frontMacroForms{
+ tree←bootParse("მ \"ops.en\"\n☆ yes(xß)β{ok¬(re`[a-z]+`(x),zero¬())}")
+ ✔ tree.ok
+ decls←tree.nodes[tree.root].args
+ ✔ tree.nodes[decls[0]].kind=="macro"&&tree.nodes[decls[0]].text=="ops.en"
+ body←tree.nodes[tree.nodes[decls[1]].args[3]]
+ outer←tree.nodes[tree.nodes[body.args[0]].args[0]]
+ ✔ outer.kind=="expand"&&outer.text=="ok"&&λouter.args==2
+ ✔ tree.nodes[outer.args[1]].kind=="expand"&&λtree.nodes[outer.args[1]].args==0
+ regex←tree.nodes[outer.args[0]]
+ ✔ regex.kind=="call"&&regex.text=="matches"&&λregex.args==2
+ ✔ tree.nodes[regex.args[0]].kind=="s"&&tree.nodes[regex.args[0]].text=="[a-z]+"
+ ✔ tree.nodes[regex.args[1]].text=="x"
+ ✔¬bootParse("f(){re`x`}").ok&&¬bootParse("f(){re`x`(1,2)}").ok
+}
+
+Ж frontTemplateCases{
+ tree←bootParse("f(x){«(»(x)+1)} g(){«(x+1)}")
+ ✔ tree.ok
+ static←□
+ dynamic←□
+ ტ n ε tree.nodes{
+  △ n.kind=="call"{
+   ✔ n.text!="quote"&&n.text!="splice"
+   △ n.text=="Syntax"{static←■}
+   △ n.text=="syntaxForm"{dynamic←■}
+  }
+ }
+ ✔ static&&dynamic
+ ✔¬bootParse("f(){»x}").ok&&¬bootParse("f(){«(x,y)}").ok
+}

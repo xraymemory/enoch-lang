@@ -1,0 +1,81 @@
+Ж tcLemmaConstruction{
+ good←"თ advance(a,n)† n>=0კ n+0==nკ a==aნ n {▬{}▷{✔ n>0}}"+
+  "Ж holds{პ advance(3,5)}"
+ t←bootParse(good)
+ c←bootCheck(t)
+ ✔ c.ok&&bootTests(t,c).ok
+ id←checkGlobal(t,"advance")
+ ✔ lemmaPureTarget(t,id,■)
+ plan←vcPlan(t,c,□)
+ ✔ plan.error==""&&φ(plan.script,"recursive call decreases")>=0
+ ✔ Э(ი,0,λ(plan.goals),plan.goals[ი].reason=="call precondition")
+ ✔ lemmaApplications(t,c.bindings)==""
+ ✔ lemmaApplications(t,║(ი))!=""
+ ✔ lemmaNode(t,-1).kind==""&&lemmaNode(t,λ(t.nodes)).kind==""
+ ტ bad ε ["თ","თ wrong","თ△(n)კ■{}","თ x(3)კ■{}",
+  "თ x(n)კ■† n>0{}","თ x(n)კ {}","თ x(n)კ■",
+  "თ x(n)კ■ {","თ x(n)კ■ {→■}","თ x(n)კ■ {↓ 1}"]{
+  tokens←bootLex(bad).tokens
+  ✔ lemmaDeclaration(tokens,0).error!=""
+ }
+ ტ expr ε ["პ x(","a←პ x()","Ђპ x()","პ x()+1","პ x() y"]{
+  ✔ ¬lemmaCalls(bootLex(expr).tokens).ok
+ }
+ ტ expr ε ["პ x()","პ x();","{პ x()}",";პ x()","{}პ x()"]{
+  ✔ lemmaCalls(bootLex(expr).tokens).ok
+ }
+ ✔ ¬lemmaForm(bootLex("თ +").tokens,0,"თ")
+ ✔ lemmaProof(║(BootToken),0,║(BootToken)).error!=""
+ ✔ lemmaProof(bootLex("{").tokens,0,║(BootToken)).error!=""
+}
+
+Ж tcLemmaInductionSyntax{
+ tokens←bootLex("f(n)").tokens
+ fields←frontFields(tokens,2,║(Node),"",0)
+ ✔ fields.ok&&lemmaPredecessor(fields,"n",0).ok
+ ✔ ¬lemmaPredecessor(fields,"missing",0).ok
+ ტ bad ε ["ნ","ნ 3","ნ n","ნ n▷","ნ n {","ნ n {▬",
+  "ნ n {▬{}","ნ n {▬{}▷","ნ n {▬{}▷{}",
+  "ნ n {▬{}▷{}other{}}","ნ n {▬{□}▷{}}","ნ n {▬{}▷{□}}"]{
+  probe←bootLex(bad).tokens
+  ✔ lemmaInduction(probe,0,fields,"f").error!=""
+ }
+ ✔ lemmaInduction(bootLex("ნ n {▬{}▷{}}").tokens,0,fields,"f").error==""
+ ტ id ε [-1,λ(fields.nodes)]{
+  broken←fields
+  broken.id←id
+  ✔ ¬lemmaPredecessor(broken,"n",0).ok
+ }
+ fieldID←fields.nodes[fields.id].args[0]
+ ტ args ε [frontOne(-1),frontOne(λ(fields.nodes)),frontTwo(fieldID,fieldID),წ(1025,║(ი),║(ი),fieldID)]{
+  broken←fields
+  broken.nodes←Δ(fields.nodes,fields.id,Node("params","",0,args))
+  ✔ ¬lemmaPredecessor(broken,"n",0).ok
+ }
+ ტ args ε [║(ი),frontOne(-1),frontOne(λ(fields.nodes))]{
+  broken←fields
+  broken.nodes←Δ(fields.nodes,fieldID,Node("field","n",0,args))
+  ✔ ¬lemmaPredecessor(broken,"n",0).ok
+ }
+ nonInteger←frontFields(bootLex("f(nβ)").tokens,2,║(Node),"",0)
+ ✔ ¬lemmaPredecessor(nonInteger,"n",0).ok
+}
+
+Ж tcLemmaActualEffects{
+ head←"თ identity(n)კ n==n{}"
+ ტ x ε ["★1","ღ()","²ღ()","№გ1 0"]{
+  t←bootParse(head+"►()§●==0{პ identity("+x+");0}")
+  checked←bootCheck(t)
+  ✔ t.ok&&¬checked.ok&&φ(checked.error,"pure arguments")>=0
+ }
+ normal←bootParse("f(x)§●==x{x}"+head+"►()§●==0{პ identity(f(1));0}")
+ ✔ normal.ok&&¬bootCheck(normal).ok
+ ✔ ¬lemmaPureTarget(normal,checkGlobal(normal,"f"),□)
+ ტ text ε ["◇ f(1)","await t"]{
+  expr←evalUnit(text)
+  ids←წ(λ(expr.tree.nodes),║(ი),║(ი),-1)
+  ✔ ¬lemmaArgument(expr.tree,ids,expr.id,32)
+ }
+ invalid←evalUnit(ჯ(ძ(42,║(ი),║(ß),"x"),"")+"(1)")
+ ✔ ¬lemmaArgument(invalid.tree,წ(λ(invalid.tree.nodes),║(ი),║(ი),-1),invalid.id,32)
+}

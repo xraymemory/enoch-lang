@@ -1,0 +1,126 @@
+Ђ "certisaflags.en"
+
+// Condition fields read from SUBS/CMP users. The x86 borrow flag is
+// the opposite of AArch64 carry for an unsigned subtraction.
+☆ isaArmAdmits(c)β{0<=c&&c<=3||10<=c&&c<=13}
+☆ isaXAdmits(c)β{c==2||c==4||c==5||12<=c&&c<=15}
+☆ isaArmHolds(c,f ISAFlags)β{
+ c==0?f.z:c==1?¬f.z:c==2?f.c:c==3?¬f.c:c==10?f.n==f.v:c==11?f.n!=f.v:
+ c==12?¬f.z&&f.n==f.v:c==13&&(f.z||f.n!=f.v)
+}
+☆ isaXHolds(c,f ISAFlags)β{
+ c==2?f.c:c==4?f.z:c==5?¬f.z:c==12?f.n!=f.v:c==13?f.n==f.v:
+ c==14?f.z||f.n!=f.v:c==15&&(¬f.z&&f.n==f.v)
+}
+
+○ isaSelectorDomain(c)β
+ § (caPred(c)>=0)==isaArmAdmits(c)&&(cxCC(c)>=0)==isaXAdmits(c)
+ § isaArmAdmits(c)?27<=caPred(c)&&caPred(c)<=34:caPred(c)== -1
+ § isaXAdmits(c)?27<=cxCC(c)&&cxCC(c)<=33:cxCC(c)== -1
+ §●==(isaArmAdmits(c)||isaXAdmits(c))
+{caPred(c)>=0||cxCC(c)>=0}
+
+○ isaArmDecision(a,β,c)β
+ † 27<=caPred(c)&&caPred(c)<=34
+ §●==isaTruth(caPred(c),a,β)
+{
+ flags←isaArmSubtract(a,β)
+ value←isaArmHolds(c,flags)
+ ✔ value==isaSource(caPred(c),a,β)
+ value
+}
+
+○ isaXDecision(a,β,c)β
+ † 27<=cxCC(c)&&cxCC(c)<=33
+ §●==isaTruth(cxCC(c),a,β)
+{
+ flags←isaXSubtract(a,β)
+ value←isaXHolds(c,flags)
+ ✔ value==isaSource(cxCC(c),a,β)
+ value
+}
+
+○ isaInverse(c)
+ † 0<=c&&c<=15
+ §●==(c^1)&&●==(c%2==0?c+1:c-1)
+ § 0<=●&&●<=15&&isaArmAdmits(●)==isaArmAdmits(c)
+{c^1}
+
+// CSINC Rd,XZR,XZR,cc selects zero on true and increments zero on
+// false. The public comparison uses the opposite condition.
+○ isaArmBit(a,β,cc)
+ † 0<=cc&&cc<=15&&isaArmAdmits(cc)
+ § 0<=●&&●<=1
+ §●==isaBit(isaTruth(caPred(cc^1),a,β))
+{
+ flags←isaArmSubtract(a,β)
+ inverse←isaInverse(cc)
+ ✔ isaSelectorDomain(inverse)
+ value←isaArmHolds(cc,flags)?0:1
+ ✔ value==isaBit(isaArmDecision(a,β,inverse))
+ value
+}
+
+○ isaArmSet(a,β,w)
+ † 0<=w&&w<=4294967295
+ §●==(caPred(caSetCond(w))<0? -1:isaBit(isaTruth(caPred(caSetCond(w)),a,β)))
+{
+ c←isaArmCond(w)
+ ✔ 0<=c&&c<=15
+ inverse←isaInverse(c)
+ ✔ isaSelectorDomain(inverse)==(isaArmAdmits(inverse)||isaXAdmits(inverse))
+ △¬isaArmAdmits(c){→ -1}
+ isaArmBit(a,β,c)
+}
+
+○ isaChoice(a,β,cc,left,right)
+ † 27<=caPred(cc)&&caPred(cc)<=34
+ §●==(isaTruth(caPred(cc),a,β)?left:right)
+{
+ flags←isaArmSubtract(a,β)
+ ✔ isaArmHolds(cc,flags)==isaArmDecision(a,β,cc)
+ isaArmHolds(cc,flags)?left:right
+}
+
+// SETcc writes only AL. MOVZX into a 32-bit destination discards every
+// other bit of the old RAX and clears the destination's upper half.
+☆ isaHigh(word){word/256-(word%256<0?1:0)}
+☆ isaByte(word){word%256<0?word%256+256:word%256}
+○ isaAL(before,condition β)
+ § isaByte(●)==isaBit(condition)&&isaHigh(●)==isaHigh(before)
+ §●==isaHigh(before)×256+isaBit(condition)
+{
+ high←isaHigh(before)
+ ✔ -36028797018963968<=high&&high<=36028797018963967
+ high×256+isaBit(condition)
+}
+○ isaMovzx(before,condition β)
+ §●==isaBit(condition)
+{isaByte(isaAL(before,condition))}
+
+○ isaSetcc(a,β,cc,before)
+ † 27<=cxCC(cc)&&cxCC(cc)<=33
+ §●==isaBit(isaTruth(cxCC(cc),a,β))
+{
+ flags←isaXSubtract(a,β)
+ ✔ isaXHolds(cc,flags)==isaXDecision(a,β,cc)
+ isaMovzx(before,isaXHolds(cc,flags))
+}
+
+Ж isaConditionTable{
+ ტ c ε ↑16{
+  △ c>=0&&c<16{
+   △ isaArmAdmits(c){
+    ✔ isaSelectorDomain(c)
+    ✔ isaArmSet(-1,0,c<<12)==isaArmBit(-1,0,c)
+   }
+   △ isaXAdmits(c){
+    ✔ isaSelectorDomain(c)
+    ✔ isaSetcc(0,-1,c,-1)==isaBit(isaTruth(cxCC(c),0,-1))
+   }
+  }
+ }
+ ✔ isaArmSet(6,6,0x9a9f17e0)==1
+ ✔ isaSetcc(-9223372036854775808,1,12,0x123456)==1
+ ✔ isaChoice(-1,2,3,3,5)==5
+}

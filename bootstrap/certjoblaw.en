@@ -1,0 +1,91 @@
+// A fresh mapping carries two separate words. The parent and child
+// may publish in either order. A successful wait makes the result visible.
+CJWords{pid,value}
+○ cjPublish(id,x,childFirst β)CJWords
+ † id>0
+ §●.pid==id&&●.value==x
+{
+ page←CJWords(0,0)
+ △ childFirst{page.value←x;page.pid←id}
+ ▽{page.pid←id;page.value←x}
+ page
+}
+
+CJChoice{parallel β,release β,parent,nested}
+○ cjChoose(inActor β,scalar β,live,mapped β,forked β)CJChoice
+ † 0<=live&&live<=8
+ §●.parallel==(scalar&&¬inActor&&live<8&&mapped&&forked)
+ §●.release==(scalar&&¬inActor&&live<8&&mapped&&¬forked)
+ §¬●.parallel||¬●.release
+ §●.parent==live+(●.parallel?1:0)&&0<=●.parent&&●.parent<=8&&●.nested==8
+{
+ △ inActor||¬scalar||live>=8||¬mapped{→ CJChoice(□,□,live,8)}
+ △¬forked{→ CJChoice(□,■,live,8)}
+ CJChoice(■,□,live+1,8)
+}
+
+// An arbitrary trace of launches and joins can never retain more than
+// eight active mappings. A failed fork releases its own allocation
+// immediately. A successful join releases exactly one shared page.
+CJOperation{launch β,actor β,scalar β,mapped β,forked β}
+CJBalance{ok β,used,acquired,released,active}
+○ cjLedger(plan []CJOperation)CJBalance
+ § 0<=●.used&&●.used<=λplan&&0<=●.active&&●.active<=8
+ §●.active==●.acquired-●.released&&0<=●.released&&●.acquired<=●.used
+ §●.ok==(●.used==λplan)&&(●.ok||¬plan[●.used].launch&&●.active==0)
+{
+ live←0
+ total←0
+ free←0
+ ტ j,op ε plan
+  ¶ 0<=live&&live<=8&&0<=free&&free<=total&&total<=j
+  ¶ live==total-free{
+  △ op.launch{
+   choice←cjChoose(op.actor,op.scalar,live,op.mapped,op.forked)
+   △ choice.parallel||choice.release{total←total+1}
+   △ choice.release{free←free+1}
+   live←choice.parent
+  }▽{
+   △ live==0{→ CJBalance(□,j,total,free,0)}
+   live←live-1
+   free←free+1
+  }
+ }
+ CJBalance(■,λplan,total,free,live)
+}
+
+☆ cjReplay()ß{
+ "; task budget, mapping ownership, publication and location ranges\n"+
+ "(declare-const job_running W)\n(declare-const job_slots W)\n(declare-const job_local W)\n"+
+ "(declare-const job_actor Bool)\n(declare-const job_shared Bool)\n(declare-const job_mapped Bool)\n"+
+ "(declare-const job_forked Bool)\n(declare-const job_pid W)\n(declare-const job_word W)\n"+
+ "(define-fun job_try () Bool (and job_shared (not job_actor) (bvslt job_running (_ bv8 64))))\n"+
+ "(define-fun job_live () Bool (and job_try job_mapped job_forked))\n"+
+ "(define-fun job_drop () Bool (and job_try job_mapped (not job_forked)))\n"+
+ "(define-fun job_after () W (ite job_live (bvadd job_running (_ bv1 64)) job_running))\n"+
+ "(define-fun job_flag () W (bvshl (bvadd job_slots job_local) (_ bv3 64)))\n"+
+ "(define-fun job_page () (_ BitVec 128) (concat job_word job_pid))\n"+
+ "(define-fun job_bad () Bool (or\n"+
+ " (and (bvule job_running (_ bv8 64)) (or\n"+
+ "  (bvugt job_after (_ bv8 64))\n"+
+ "  (and job_live (distinct (bvsub job_after (_ bv1 64)) job_running))\n"+
+ "  (xor job_try (and job_shared (not job_actor) (bvult job_running (_ bv8 64))))))\n"+
+ " (xor (and job_try job_mapped) (or job_live job_drop)) (and job_live job_drop)\n"+
+ " (and (bvult job_local job_slots) (bvule job_slots (_ bv4096 64)) (or\n"+
+ "  (bvult job_flag (bvmul job_slots (_ bv8 64)))\n"+
+ "  (bvugt (bvadd job_flag (_ bv8 64)) (bvmul job_slots (_ bv16 64)))))\n"+
+ " (distinct ((_ extract 63 0) job_page) job_pid) (distinct ((_ extract 127 64) job_page) job_word)))"
+}
+
+Ж cjScheduler{
+ spawn←CJOperation(■,□,■,■,■)
+ fail←CJOperation(■,□,■,■,□)
+ wait←CJOperation(□,□,■,□,□)
+ ß←ΨΨΨ║(CJOperation)spawn fail wait
+ b1←cjLedger(ß)
+ ✔ b1.ok&&b1.acquired==2&&b1.released==2&&b1.active==0
+ ✔¬cjLedger(Ψßwait).ok
+ ✔¬cjChoose(□,■,8,■,■).parallel&&¬cjChoose(■,■,0,■,■).parallel
+ ✔¬cjChoose(□,□,0,■,■).parallel&&¬cjChoose(□,■,0,□,□).release
+ ✔ cjPublish(9,-9223372036854775808,■).pid==9&&cjPublish(7,0,□).value==0
+}

@@ -1,0 +1,390 @@
+Ђ "proveblock.en"
+Ђ "provelaws.en"
+Ђ "vcsplit.en"
+
+// A plan is a proof request, never a success certificate. The driver must
+// check the complete transcript and reduce every test on the same tree.
+VCPlan{error ß,script ß,goals []VCGoal,functions,tests}
+☆ vcRejected(why ß)VCPlan{VCPlan(λ(why)>0?why:"proof generation failed","",║(VCGoal),0,0)}
+☆ vcPlanned(p VCPlan)β{
+ λ(p.error)>0?λ(p.script)==0:λ(p.script)>0&&λ(p.goals)>0&&p.tests>=0&&p.functions>=0
+}
+☆ vcChecked(t Syntax,c Checked)β{
+ t.ok&&c.ok&&λ(t.nodes)==λ(c.types)&&λ(c.types)==λ(c.bindings)&&λ(c.bindings)==λ(c.slots)&&λ(c.slots)==λ(c.patterns)
+}
+
+vcMentions(ctx VCContext,id,depth)β
+ † 0<=depth&&depth<=256
+ § depth!=0||●
+ ▼ depth
+{
+ △ depth==0{→ ■}
+ node←checkNode(ctx.tree,id)
+ △ node.kind=="id"{→ vcBinding(ctx,id)== -2}
+ ტ child ε node.args{△ vcMentions(ctx,child,depth-1){→ ■}}
+ □
+}
+
+vcResultField(ctx VCContext,id,depth)β
+ † 0<=depth&&depth<=256
+ § depth!=0||¬●
+ ▼ depth
+{
+ △ depth==0{→ □}
+ node←checkNode(ctx.tree,id)
+ △ node.kind=="get"{→ vcResultField(ctx,checkArg(node,0),depth-1)}
+ node.kind=="id"&&vcBinding(ctx,id)== -2
+}
+
+// Empty and singleton values always witness two different lengths for a
+// string or vector. A fixed-size array cannot supply those witnesses.
+vcVariableLength(ctx VCContext,id)β
+ § ¬●||checkNode(ctx.tree,id).text=="len"
+{
+ node←checkNode(ctx.tree,id)
+ △ node.kind!="call"||node.text!="len"||λ(node.args)!=1{→ □}
+ v←node.args[0]
+ typ←vcType(ctx,v)
+ (typ=="s"||checkVec(typ))&&vcResultField(ctx,v,256)
+}
+
+// A conjunct fixing a scalar result or field to an input-only term already
+// excludes other values. This is the same syntactic proof as in the seed.
+vcFixed(ctx VCContext,id,depth)β
+ † 0<=depth&&depth<=256
+ § depth!=0||¬●
+ ▼ depth
+{
+ △ depth==0{→ □}
+ n←checkNode(ctx.tree,id)
+ x←checkArg(n,0)
+ y←checkArg(n,1)
+ △ n.kind=="binary"&&n.text=="&&"{→ vcFixed(ctx,x,depth-1)||vcFixed(ctx,y,depth-1)}
+ △ n.kind=="unary"&&n.text=="!"{→ vcResultField(ctx,x,256)}
+ △ n.kind=="binary"&&(n.text=="<"||n.text==">"){
+  zero←checkNode(ctx.tree,n.text=="<"?x:y)
+  △ zero.kind=="i"&&zero.text=="0"&&vcVariableLength(ctx,n.text=="<"?y:x){→ ■}
+ }
+ // The primitive sameReal is exact equality on the binary64 value
+ // domain (including a distinct negative zero and a single NaN class).
+ // Like ==, equating a field to an input-only value excludes other values.
+ △ n.kind=="binary"&&n.text=="=="||n.kind=="call"&&n.text=="sameReal"&&λ(n.args)==2{
+  → (vcResultField(ctx,x,256)||vcVariableLength(ctx,x))&&¬vcMentions(ctx,y,256)||
+   (vcResultField(ctx,y,256)||vcVariableLength(ctx,y))&&¬vcMentions(ctx,x,256)
+ }
+ vcResultField(ctx,id,256)
+}
+
+vcParameters(ctx VCContext,state VCState)VCState
+ § λ(●.error)>0||0<=ctx.fn&&ctx.fn<λ(ctx.checked.slots)&&λ(●.vars)==ctx.checked.slots[ctx.fn]
+{
+ f←vcDecl(ctx)
+ △ ctx.fn<0||ctx.fn>=λ(ctx.checked.slots){→ vcFault(state,f.at,"missing function slots")}
+ count←ctx.checked.slots[ctx.fn]
+ params←checkChild(ctx.tree,f,0)
+ △ params.kind!="params"||count<λ(params.args)||count>1000000{→ vcFault(state,f.at,"invalid parameter layout")}
+ z←state
+ slots←║(VCSlot)
+ ტ ი,id ε params.args ¶ λ(slots)==ი{
+  field←checkNode(ctx.tree,id)
+  typ←checkChild(ctx.tree,field,0).text
+  △ field.kind!="field"||vcBinding(ctx,id)!=ი{→ vcFault(z,f.at,"inconsistent parameter layout")}
+  z←vcFresh(ctx.tree,z,typ,field.at)
+  △ λ(z.error)>0{→ z}
+  slots←Ψ(slots,VCSlot(typ,z.value))
+ }
+ ტ λ(slots)<count ¶ λ(slots)<=count ▼ count-λ(slots){
+  slots←Ψ(slots,vcEmpty())
+ }
+ z.vars←slots
+ z
+}
+
+// Probe non-vacuity without any body facts. Discard literal bindings made
+// in this scope too: their defining assertions vanish at the pop.
+vcMeaningful(ctx VCContext,state VCState,typ ß)VCState
+ § vcWritten(●)
+{
+ f←vcDecl(ctx)
+ clauses←vcContracts(ctx)
+ z←vcLine(state,"(push 1)")
+ z←vcFresh(ctx.tree,z,typ,f.at)
+ z.answer←z.value
+ holds←"true"
+ ტ id ε clauses.args{
+  item←checkNode(ctx.tree,id)
+  △ item.kind=="post"{
+   z.path←holds
+   z←vcExpr(ctx,z,checkArg(item,0),2,256)
+   z←vcDef(z,"Bool",vcAnd(holds,z.value))
+   holds←z.value
+  }
+ }
+ z←vcLine(z,vcOne("assert",vcNot(holds)))
+ z←vcQuery(z,f.at,"postconditions must exclude a result",■)
+ z.path←state.path
+ z.answer←state.answer
+ z.value←state.value
+ z.literals←state.literals
+ z.known←state.known
+ z.ops←state.ops
+ vcLine(z,"(pop 1)")
+}
+
+vcLabel(name ß,id)ß
+ § 0<λ(●)&&λ(●)<=128
+{
+ △ λ(name)==0||λ(name)>128{→ ς(id)}
+ ტ c ε name{△ c>=128||¬frontNameChar(c){→ ς(id)}}
+ name
+}
+
+// Each receiver has a separate universal proof, independent of any caller's
+// path, workload or worker count. Even a dead call or an empty first queue
+// must provide a safe protocol for all possible later arrivals.
+vcReceiver(ctx VCContext,state VCState)VCState
+ § vcWritten(●)
+{
+ t←ctx.tree
+ f←vcDecl(ctx)
+ mail←vcRecordID(t,"Mail")
+ turn←vcRecordID(t,"Turn")
+ △ mail<0||turn<0||λ(checkParams(t,f).args)!=4{→ vcFault(state,f.at,"invalid receiver ABI")}
+ z←vcStart(state.lines)
+ z.goals←state.goals
+ z.exact←state.exact
+ z.name←vcLabel(f.text,ctx.fn)
+ z←vcLine(z,vc2("; actor receiver ",z.name))
+ z←vcLine(z,"(push 1)")
+ z←vcParameters(ctx,z)
+ △ λ(z.error)>0{→ z}
+ me←vcVariable(z,0).value
+ msg←vcVariable(z,2).value
+ n←vcVariable(z,3).value
+ from←vcFieldAt(mail,1,msg)
+ z←vcAssume(z,vcThree("<=","1",n,"1048576"))
+ z←vcAssume(z,vcRange(me,n))
+ z←vcAssume(z,vcEqual(vcFieldAt(mail,0,msg),me))
+ z←vcAssume(z,vcAnd(vcTwo("<=","(- 1)",from),vcTwo("<",from,n)))
+ clauses←vcContracts(ctx)
+ ტ id ε clauses.args{
+  node←checkNode(t,id)
+  △ node.kind=="pre"{
+   z←vcExpr(ctx,z,checkArg(node,0),1,256)
+   z←vcAssert(z,z.value,node.at,"actor receiver precondition",□)
+  }
+ }
+ △ f.kind=="spec"{
+  stmt←checkChild(t,checkChild(t,f,3),0)
+  z←vcExpr(ctx,z,checkArg(stmt,0),1,256)
+  z.answer←z.value
+ }▽{
+  z←vcFresh(t,z,"Turn",f.at)
+  z.answer←z.value
+  ტ id ε clauses.args{
+   node←checkNode(t,id)
+   △ node.kind=="post"{
+    z←vcExpr(ctx,z,checkArg(node,0),2,256)
+    z←vcAssume(z,z.value)
+   }
+  }
+ }
+ action←vcFieldAt(turn,1,z.answer)
+ out←vcFieldAt(turn,2,z.answer)
+ count←vcOne("vlen",out)
+ z←vcAssert(z,vcThree("<=","0",action,"2"),f.at,"actor action",□)
+ z←vcAssume(z,vcThree("<=","0",count,"2147483647"))
+ z←vcAssert(z,vcTwo("<=",count,"8"),f.at,"actor outbox limit",□)
+ z←vcFresh(t,z,"i",f.at)
+ index←z.value
+ z←vcBranch(z,vcRange(index,count))
+ item←vcTwo("select",vcOne("vdata",out),index)
+ z←vcAssert(z,vcRange(vcFieldAt(mail,0,item),n),f.at,"actor destination in range",□)
+ z←vcAssert(z,vcEqual(vcFieldAt(mail,1,item),me),f.at,"actor sender must be self",□)
+ vcLine(z,"(pop 1)")
+}
+
+vcFunction(ctx VCContext,state VCState,laws β)VCState
+ § vcWritten(●)
+{
+ tree←ctx.tree
+ f←vcDecl(ctx)
+ △ f.kind!="fn"&&f.kind!="spec"&&f.kind!="gen"{→ vcFault(state,f.at,"unsupported declaration in proof")}
+ △ λ(f.args)!=4{→ vcFault(state,f.at,"invalid function shape")}
+ clauses←vcContracts(ctx)
+ typ←checkChild(tree,f,1).text
+ △ λ(vcSort(tree,typ))==0{→ vcFault(state,f.at,"unsupported proof result type")}
+ z←vcStart(state.lines)
+ z.goals←state.goals
+ z.exact←state.exact
+ z.laws←laws
+ z.name←vcLabel(f.text,ctx.fn)
+ z←vcLine(z,vc2("; function ",z.name))
+ z←vcLine(z,"(push 1)")
+ z←vcParameters(ctx,z)
+ △ λ(z.error)>0{→ z}
+ referenced←□
+ fixed←□
+ preconditions←□
+ ტ id ε clauses.args{
+  node←checkNode(tree,id)
+  arg←checkArg(node,0)
+  △ node.kind=="pre"{
+   △ f.text=="main"{→ vcFault(z,node.at,"entry point cannot assume input conditions")}
+   preconditions←■
+   z←vcExpr(ctx,z,გ,1,256)
+   z←vcAssume(z,z.value)
+  }▽ △ node.kind=="post"{
+   referenced←referenced||vcMentions(ctx,გ,256)
+   fixed←fixed||vcFixed(ctx,გ,256)
+  }▽ △ node.kind=="emits"{
+   z.tracing←■
+  }▽ △ node.kind!="dec"&&node.kind!="pure"{
+   → vcFault(z,node.at,"invalid function contract")
+  }
+ }
+ △ preconditions{z←vcQuery(z,f.at,"consistent input domain",■)}
+ △ f.kind=="fn"||f.kind=="gen"{
+  △ ¬referenced{→ vcFault(z,f.at,"function requires a postcondition on result")}
+  △ ¬fixed{z←vcMeaningful(ctx,z,typ)}
+ }
+ rank←vcClause(tree,clauses,"dec")
+ △ rank>=0{
+  node←checkNode(tree,rank)
+  z←vcExpr(ctx,z,checkArg(node,0),1,256)
+  z.rank←z.value
+  z←vcAssert(z,vcTwo(">=",z.value,"0"),node.at,"nonnegative recursive measure",□)
+ }
+ z←vcBlock(ctx,z,checkArg(f,3),■,256)
+ vcLine(z,"(pop 1)")
+}
+
+// Choose a search order, not a different encoding or acceptance rule.
+// False-first helps quantified array domains and speculative Int division;
+// phase caching works better on bit vectors and quantified byte projections.
+☆ vcFalseFirst(section ß)β{
+ φ(section,"(bits ")<0&&
+ (φ(section,"(quot ")>=0||φ(section,"(forall ")>=0&&φ(section,"(select ")>=0)&&
+ φ(section,"(forall ((bi Int))")<0
+}
+
+vcSerialize(lines []ß,header ß,records []VCProduct)ß
+ § λ(lines)>0||●==""
+{
+ △ λ(lines)==0||λ(lines)>1000000||λ(header)==0{→ ""}
+ pieces←║(ß)
+ direct←vcFlatHeader(header)
+ first←0
+ ტ ი,line ε lines ¶ 0<=first&&first<=ი&&λ(pieces)<=4×ი{
+  △ line=="(reset)"||ი+1==λ(lines){
+   section←ჯ(lines[first:ი+1],"\n")
+   △ λ(section)==0{→ ""}
+   group←vcRecordGroup(records,section)
+   △ λ(group)==0{→ ""}
+   pieces←Ψ(pieces,vcFalseFirst(section)?"(set-option :smt.phase_selection 0)":"(set-option :smt.phase_selection 3)")
+   pieces←Ψ(pieces,vcAdditionChain(section)?direct:header)
+   pieces←Ψ(pieces,group)
+   pieces←Ψ(pieces,section)
+   first←ი+1
+  }
+ }
+ ჯ(pieces,"\n")
+}
+
+// A single declaration order is shared by the full replay and the
+// bounded-memory path. Actor receiver obligations follow ordinary routines
+// exactly once, even if the same handler is registered at many call sites.
+VCUnits{error ß,header ß,records []VCProduct,laws []ი,ids []ი,functions,tests,exact β}
+☆ vcInvalidUnits(why ß)VCUnits{
+ VCUnits(why,"",║(VCProduct),║(ი),║(ი),0,0,□)
+}
+☆ vcUnitsValid(u VCUnits)β{
+ 0<=u.functions&&u.functions<=λ(u.ids)&&u.tests>=0&&u.functions+u.tests>0&&λ(u.header)>0
+}
+
+vcUnits(t Syntax,c Checked,exact β)VCUnits
+ § ●.error!=""||vcChecked(t,c)&&vcUnitsValid(●)
+{
+ △ ¬frontHasRoot(t)||¬vcChecked(t,c)||¬frontEdges(t.nodes){→ vcInvalidUnits("proof requires a checked syntax tree")}
+ prelude←vcPrelude(exact)
+ △ λ(prelude.error)>0{→ vcInvalidUnits(prelude.error)}
+ products←vcRecordSorts(t)
+ △ λ(products.error)>0{→ vcInvalidUnits(products.error)}
+ header←ჯ(prelude.lines,"\n")
+ △ λ(header)==0{→ vcInvalidUnits("empty solver prelude")}
+ root←checkNode(t,t.root)
+ ids←║(ი)
+ tests←0
+ ტ ი,id ε root.args ¶ λ(ids)<=ი&&0<=tests&&tests<=ი{
+  n←checkNode(t,id)
+  △ n.kind=="test"{tests←tests+1}
+  ▽ △ n.kind!="record"&&n.kind!="use"{ids←Ψ(ids,id)}
+ }
+ count←λ(ids)
+ △ count+tests==0{→ vcInvalidUnits("no functions or tests to verify")}
+ callers←VCContext(t,c,-1)
+ ტ ი,node ε t.nodes ¶ λ(ids)>=count{
+  △ node.kind=="call"&&node.text=="actors"&&vcType(callers,ი)=="ActorReport"{
+   id←vcBinding(callers,checkArg(node,5))
+   △ id<0{→ vcInvalidUnits("missing actor receiver")}
+   △ ¬Э(j,count,λ(ids),ids[j]==id){
+    △ λ(ids)>=2147483647{→ vcInvalidUnits("too many proof units")}
+    ids←Ψ(ids,id)
+   }
+  }
+ }
+ VCUnits("",header,products.items,vcLawFlags(t,c),ids,count,tests,exact)
+}
+
+vcUnitPlan(t Syntax,c Checked,u VCUnits,lo,hi)VCPlan
+ § vcPlanned(●)
+ § λ(●.error)>0||vcChecked(t,c)
+{
+ △ ¬vcChecked(t,c)||u.error!=""||¬vcUnitsValid(u)||lo<0||lo>hi||hi>λ(u.ids){
+  → vcRejected("invalid proof unit range")
+ }
+ z←vcStart(║(ß))
+ z.exact←u.exact
+ ტ ი,id ε u.ids[lo:hi]{
+  △ ი>0{
+   z←vcLine(z,"(reset)")
+   △ λ(z.error)>0{→ vcRejected(z.error)}
+  }
+  ctx←VCContext(t,c,id)
+  z←ი+lo<u.functions?vcFunction(ctx,z,vcMarked(u.laws,id)):vcReceiver(ctx,z)
+  △ λ(z.error)>0{→ vcRejected(z.error)}
+ }
+ △ λ(z.goals)==0{z←vcQuery(z,0,"consistent proof context",■)}
+ z←vcLine(z,"(exit)")
+ △ λ(z.error)>0{→ vcRejected(z.error)}
+ script←vcSerialize(z.lines,u.header,u.records)
+ △ λ(script)==0||λ(z.goals)==0{→ vcRejected("empty or oversized proof")}
+ VCPlan("",script,z.goals,u.functions,u.tests)
+}
+
+vcPlan(t Syntax,c Checked,exact β)VCPlan
+ § vcPlanned(●)
+ § λ(●.error)>0||vcChecked(t,c)
+{
+ u←vcUnits(t,c,exact)
+ △ u.error!=""{→ vcRejected(u.error)}
+ vcUnitPlan(t,c,u,0,λ(u.ids))
+}
+
+bootProof(t Syntax,c Checked)Θ
+ § ●.ok?λ(●.data)>0&&●.error=="":●.data==""&&λ(●.error)>0
+ § ¬●.ok||vcChecked(t,c)
+{
+ plan←vcPlan(t,c,□)
+ △ λ(plan.error)>0{→ Θ(□,"",plan.error)}
+ Θ(■,plan.script,"")
+}
+
+Ж proofLiterals{
+ ✔ vcDecimal("0x2a")=="42"
+ ✔ vcDecimal("9223372036854775807")=="9223372036854775807"
+ ✔ vcDecimal("9223372036854775808")==""
+ ✔ vcDecimal("1) (assert false)")==""
+ ✔ vcQuote("\"\\\x00")=="\"\\u{22}\\u{5c}\\u{00}\""
+ ✔ ¬bootProof(bootParse("f(){1}"),checkRejected("bad")).ok
+}

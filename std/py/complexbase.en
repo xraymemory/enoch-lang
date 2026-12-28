@@ -1,0 +1,108 @@
+Ђ "std/real"
+
+Complex{re ф,im ф}
+Polar{radius ф,phase ф}
+
+// Observe NaNs as one result class and preserve signed zeros.
+☆ cxSame(a Complex,β Complex)β{
+ ≈a.re β.re&&≈a.im β.im
+}
+☆ cxFinite(z Complex)β{Фz.re&&Фz.im}
+☆ cxNonzero(z Complex)β{z.re!=0.0||z.im!=0.0}
+☆ cxWithin(z Complex,bound ф)β{
+ -bound<=z.re&&z.re<=bound&&-bound<=z.im&&z.im<=bound
+}
+☆ cxInfinity(x ф)β{¬Фx&&¬øx}
+☆ cxInfValue()ф{1e308×1e308}
+☆ cxNanValue()ф{cxInfValue()-cxInfValue()}
+
+cxIsfinite(z Complex)β §●==cxFinite(z){cxFinite(z)}
+cxIsinf(z Complex)β
+ §●==(cxInfinity(z.re)||cxInfinity(z.im))
+{cxInfinity(z.re)||cxInfinity(z.im)}
+cxIsnan(z Complex)β
+ §●==(øz.re||øz.im)
+{øz.re||øz.im}
+cxGoIsNaN(z Complex)β
+ §●==(¬cxInfinity(z.re)&&¬cxInfinity(z.im)&&(øz.re||øz.im))
+{¬cxInfinity(z.re)&&¬cxInfinity(z.im)&&(øz.re||øz.im)}
+
+cxInf()Complex
+ § cxInfinity(●.re)&&cxInfinity(●.im)
+{Complex(cxInfValue(),cxInfValue())}
+cxNaN()Complex
+ §ø●.re&&ø●.im
+{Complex(cxNanValue(),cxNanValue())}
+
+☆ cxPlus(a Complex,β Complex)Complex{Complex(a.re+β.re,a.im+β.im)}
+☆ cxMinus(a Complex,β Complex)Complex{Complex(a.re-β.re,a.im-β.im)}
+☆ cxTimes(a Complex,β Complex)Complex{
+ Complex(a.re×β.re-a.im×β.im,a.re×β.im+a.im×β.re)
+}
+☆ cxNorm(z Complex)ф{z.re×z.re+z.im×z.im}
+☆ cxAbsOf(z Complex)ф{hypot(z.re,z.im)}
+☆ cxAngle(z Complex)ф{atan2(z.im,z.re)}
+☆ cxCartesian(r ф,t ф)Complex{Complex(r×cos(t),r×sin(t))}
+
+cxAdd(a Complex,β Complex)Complex
+ † cxFinite(a)&&cxFinite(β)
+ §≈●.re cxPlus(a,β).re&&≈●.im cxPlus(a,β).im
+{cxPlus(a,β)}
+cxSub(a Complex,β Complex)Complex
+ † cxFinite(a)&&cxFinite(β)
+ §≈●.re cxMinus(a,β).re&&≈●.im cxMinus(a,β).im
+{cxMinus(a,β)}
+cxMul(a Complex,β Complex)Complex
+ † cxWithin(a,1e100)&&cxWithin(β,1e100)
+ §≈●.re cxTimes(a,β).re&&≈●.im cxTimes(a,β).im
+{cxTimes(a,β)}
+cxConj(z Complex)Complex
+ §≈●.re z.re&&≈●.im-z.im
+{Complex(z.re,-z.im)}
+cxAbs(z Complex)ф
+ §≈●cxAbsOf(z)
+{cxAbsOf(z)}
+cxPhase(z Complex)ф
+ §≈●cxAngle(z)
+{cxAngle(z)}
+cxPolar(z Complex)Polar
+ §≈●.radius cxAbsOf(z)&&≈●.phase cxAngle(z)
+{Polar(cxAbsOf(z),cxAngle(z))}
+cxRect(radius ф,phase ф)Complex
+ †Фradius&&Фphase
+ §≈●.re cxCartesian(radius,phase).re&&≈●.im cxCartesian(radius,phase).im
+{cxCartesian(radius,phase)}
+
+// Division reports a zero or underflowed squared denominator explicitly.
+ComplexQuotient{ok β,value Complex}
+☆ cxRatio(a Complex,β Complex,d ф)Complex{
+ d==0.0?Complex(cxNanValue(),cxNanValue()):
+ Complex((a.re×β.re+a.im×β.im)/d,(a.im×β.re-a.re×β.im)/d)
+}
+☆ cxDivideBy(a Complex,β Complex)ComplexQuotient{
+ ComplexQuotient(cxNorm(β)!=0.0,cxRatio(a,β,cxNorm(β)))
+}
+cxDiv(a Complex,β Complex)ComplexQuotient
+ † cxWithin(a,1e100)&&cxWithin(β,1e100)
+ §●.ok==(cxNorm(β)!=0.0)
+ § cxSame(●.value,cxRatio(a,β,cxNorm(β)))
+{cxDivideBy(a,β)}
+
+cxIsclose(a Complex,β Complex,rel ф,tolerance ф)β
+ † cxFinite(a)&&cxFinite(β)&&Фrel&&Фtolerance&&rel>=0.0&&tolerance>=0.0
+ §●==(cxAbsOf(cxMinus(a,β))<=maxReal(tolerance,rel×maxReal(cxAbsOf(a),cxAbsOf(β))))
+{
+ d←cxAbsOf(cxMinus(a,β))
+ d<=maxReal(tolerance,rel×maxReal(cxAbsOf(a),cxAbsOf(β)))
+}
+
+Ж complexBasic{
+ a←Complex(3.0,4.0)
+ β←Complex(1.0,-2.0)
+ ✔ cxAbs(a)==5.0
+ ✔ cxSame(cxMul(a,β),Complex(11.0,-2.0))
+ ✔ cxDiv(a,β).ok&&cxSame(cxDiv(a,β).value,Complex(-1.0,2.0))
+ ✔¬cxDiv(a,Complex(0.0,0.0)).ok
+ ✔ cxIsinf(cxInf())&&cxIsnan(cxNaN())
+ ✔ signBit(cxConj(Complex(1.0,0.0)).im)
+}

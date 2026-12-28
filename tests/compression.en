@@ -1,0 +1,97 @@
+Ђ "std/platform/compress"
+
+// Interchange driver for binary fixtures. Decoding writes only after
+// the entire input and the selected integrity checks have succeeded.
+►() § ●==0||●==1{
+ △ ღ()==0{→ codecBoundaryExamples()}
+ △ ღ()<4||ღ()>5||გ(3)==გ(4){→ 1}
+ action←გ(1)
+ format←გ(2)
+ input←რ(გ(3))
+ △ ¬input.ok{→ 1}
+ limit←ღ()==5?№(გ(5),-1):codecLimit()
+ out←action=="pack"?compressPack(format,input.data):
+  action=="unpack"?compressUnpackLimit(format,input.data,limit):codecFailure("expected pack or unpack")
+ △ ¬out.ok{★(out.error);→ 1}
+ △ ¬ს(გ(4),out.data,384).ok{→ 1}
+ 0
+}
+
+// Native checks include streams too large to reduce with every contract
+// assertion enabled. The ordinary functions are still verified at build.
+○ codecPattern(n)ß
+ † 0<=n&&n<=32769
+ § ●==""||λ(●)==n
+{
+ parts←║(ß)
+ ტ ი,k ε ↑(n) ¶ λ(parts)==ი{
+  parts←Ψ(parts,ბ((ი×17+ი×ი/313+ი/7)&255))
+ }
+ text←ჯ(parts,"")
+ λ(text)==n?text:""
+}
+
+○ codecBoundaryRoundTrip(value ß,format ß)β
+ § ¬●||λ(value)>0
+{
+ △ λ(value)==0{→ □}
+ pack←compressPack(format,value)
+ △ ¬pack.ok{→ □}
+ out←compressUnpackLimit(format,pack.data,λ(value))
+ out.ok&&out.data==value&&¬compressUnpackLimit(format,pack.data,λ(value)-1).ok
+}
+
+○ codecBoundaryExamples() § ●==0||●==1{
+ ტ size ε [254,255,256,767,1791,3838,3839,3840,8191,8192,8193,32769]{
+  △ size<0||size>32769{→ 1}
+  value←codecPattern(size)
+  △ λ(value)!=size{→ 1}
+  ტ format ε ["deflate","gzip","zlib","lzw"]{
+   △ ¬codecBoundaryRoundTrip(value,format){→ 1}
+  }
+ }
+ ტ width ε [2,3,4,5,6,7,8]{△ ¬codecPaletteExample(width){→ 1}}
+ // 65,537 non-final empty stored blocks, then 8,193 one-byte blocks.
+ // A length-three distance-three match crosses the final batch boundary.
+ empty←ჯ(ძ(65537,║(ი),║(ß),"\x00\x00\x00\xff\xff"),"")
+ blocks←ჯ(ძ(8193,║(ი),║(ß),"\x00\x01\x00\xfe\xffx"),"")
+ expected←ჯ(ძ(8196,║(ი),║(ß),"x"),"")
+ △ λ(empty)!=65537×5||λ(blocks)!=8193×6{→ 1}
+ out←deflateUnpackLimit(empty+blocks+"\x03\x22\x00",8196)
+ out.ok&&out.data==expected&&λ(expected)==8196?0:1
+}
+
+// Exercise every literal width across dictionary width transitions and
+// non-byte-aligned CLEAR resets. The decoder must consume the entire raster.
+○ codecPaletteExample(width)β
+ § ¬●||2<=width&&width<=8
+{
+ △ width<2||width>8{→ □}
+ parts←║(ß)
+ alphabet←lzwAlphabet(width)
+ △ alphabet<4||alphabet>256{→ □}
+ ტ ი,n ε ↑(16385) ¶ λ(parts)==ი{
+  parts←Ψ(parts,ბ((n×13+n×n/47+n/11)&(alphabet-1)))
+ }
+ raw←ჯ(parts,"")
+ △ λ(raw)!=16385{→ □}
+ pack←lzwPackWidth(raw,width)
+ △ ¬pack.ok||λ(pack.data)<2{→ □}
+ out←lzwUnpackWidthLimit(pack.data,width,λ(raw))
+ △ ¬out.ok||out.data!=raw{→ □}
+ △ lzwUnpackWidthLimit(pack.data,width,λ(raw)-1).ok{→ □}
+ △ lzwUnpackWidthLimit(pack.data[0:λ(pack.data)-1],width,λ(raw)).ok{→ □}
+ ■
+}
+
+Ж compressionRoundTrips{
+ ტ format ε ["deflate","gzip","zlib","lzw"]{
+  original←"Enoch\t\x00Enoch\t\x00Enoch\t\x00"
+  packed←compressPack(format,original)
+  ✔ packed.ok
+  decoded←compressUnpack(format,packed.data)
+  ✔ decoded.ok&&decoded.data==original
+  ✔ ¬compressUnpackLimit(format,packed.data,λ(original)-1).ok
+  ✔ ¬compressUnpack(format,packed.data[0:λ(packed.data)-1]).ok
+ }
+}

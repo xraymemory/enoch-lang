@@ -1,0 +1,100 @@
+Ђ "std/platform/httpwire"
+Ђ "std/platform/dnswire"
+Ђ "std/py/urllib"
+
+HTTPOrigin{ok β,secure β,endpoint ß,authority ß,◎ ß}
+HTTPRequestWire{ok β,secure β,endpoint ß,data ß,error ß}
+☆ noHTTPOrigin()HTTPOrigin{HTTPOrigin(□,□,"","","")}
+☆ requestFailure(msg ß)HTTPRequestWire{HTTPRequestWire(□,□,"","",msg==""?"invalid HTTP request":msg)}
+☆ httpOriginOK(o HTTPOrigin)β{
+ ¬o.ok||1<=λ(o.endpoint)&&λ(o.endpoint)<=1024&&1<=λ(o.authority)&&λ(o.authority)<=300&&
+ 1<=λ(o.◎)&&λ(o.◎)<=8192&&ა(o.◎,"/")&&httpTargetBytes(o.authority)&&httpTargetBytes(o.◎)
+}
+☆ requestWireOK(r HTTPRequestWire)β{
+ r.ok?r.error==""&&λ(r.data)>0&&λ(r.data)<=1048576&&λ(r.endpoint)>0&&λ(r.endpoint)<=1024:
+ r.data==""&&r.error!=""
+}
+
+○ httpOrigin(url ß)HTTPOrigin
+ § httpOriginOK(●)
+ § ¬●.ok||λ(url)<=8192
+{
+ △ λ(url)==0||λ(url)>8192||φ(url,"\\")>=0||¬∀(c,0,λ(url),33<=url[c]&&url[c]<=126){→ noHTTPOrigin()}
+ ref←urlReference(url,"",■)
+ u←ref.parts
+ △ ¬ref.authority||u.scheme!="http"&&u.scheme!="https"{→ noHTTPOrigin()}
+ tls←u.scheme=="https"
+ authority←u.netloc
+ △ λ(authority)<1||λ(authority)>300||φ(authority,"@")>=0||¬httpTargetBytes(authority){→ noHTTPOrigin()}
+ ћ←authority
+ port←tls?443:80
+ bracket←ა(authority,"[")
+ △ bracket&&ჰ(authority,"]"){
+  △ λ(authority)<3{→ noHTTPOrigin()}
+  ћ←authority[1:λ(authority)-1]
+ }▽ △ φ(authority,":")>=0{
+  parts←splitHostPort(authority)
+  △ λ(parts)!=2{→ noHTTPOrigin()}
+  ћ←parts[0]
+  port←netPortNumber(parts[1])
+ }
+ △ λ(ћ)==0||λ(ћ)>254||¬netPort(port){→ noHTTPOrigin()}
+ △ bracket{
+  v6←ip6Parse(ћ)
+  △ ¬v6.ok||λ(v6.zone)>0{→ noHTTPOrigin()}
+ }▽ △ ¬isIPv4(ћ)&&(dnsNormalize(ћ)==""||Щ("[0-9.]+",ћ)){
+  → noHTTPOrigin()
+ }
+ endpoint←hostPort(ћ,port)
+ path←(u.path==""?"/":u.path)+(ref.hasQuery?"?"+u.query:"")
+ △ endpoint==""||¬ა(path,"/")||¬httpTargetBytes(path)||λ(path)<1||λ(path)>8192{→ noHTTPOrigin()}
+ HTTPOrigin(■,tls,endpoint,authority,path)
+}
+
+○ httpCustomFields(fields []ß)Θ
+ § validOutcome(●)
+ § ¬●.ok||λ(fields)%2==0&&λ(fields)<=256&&λ(●.data)<=32768
+ § ¬●.ok||∀(k,0,λ(fields),k%2==0?httpToken(fields[k])&&¬httpManaged(ц(fields[k])):httpOctets(fields[k]))
+{
+ △ λ(fields)>256||λ(fields)%2!=0{→ failure("expected alternating header names and values")}
+ out←""
+ ტ ი,text ε fields
+  ¶ λ(out)<=32768
+  ¶ ∀(k,0,ი,k%2==0?httpToken(fields[k])&&¬httpManaged(ц(fields[k])):httpOctets(fields[k])){
+  △ λ(text)>8192{→ failure("field too large")}
+  △ ი%2==0{
+   △ ¬httpToken(text)||httpManaged(ц(text)){→ failure("invalid or managed header")}
+   out←out+text+": "
+  }▽{
+   △ ¬httpOctets(text){→ failure("invalid field value")}
+   out←out+text+"\r\n"
+  }
+  △ λ(out)>32768{→ failure("too many header bytes")}
+ }
+ success(out)
+}
+
+○ httpEncode(method ß,url ß,fields []ß,body ß)HTTPRequestWire
+ § requestWireOK(●)
+ § ¬●.ok||httpToken(method)&&λ(method)<=32&&λ(●.data)>λ(body)&&λ(url)<=8192
+ § ¬●.ok||method!="HEAD"||λ(body)==0
+{
+ △ ¬httpToken(method)||λ(method)>32||method=="CONNECT"||method=="TRACE"{→ requestFailure("unsupported HTTP method")}
+ △ λ(body)>1048576||method=="HEAD"&&λ(body)!=0{→ requestFailure("invalid HTTP body")}
+ o←httpOrigin(url)
+ △ ¬o.ok{→ requestFailure("invalid HTTP URL")}
+ h←httpCustomFields(fields)
+ △ ¬h.ok{→ requestFailure(h.error)}
+ start←method+" "+o.◎+" HTTP/1.1\r\nHost: "+o.authority+"\r\nConnection: close\r\nAccept-Encoding: identity\r\n"
+ size←λ(body)>0||method=="POST"||method=="PUT"||method=="PATCH"?"Content-Length: "+ς(λ(body))+"\r\n":""
+ head←start+size+h.data+"\r\n"
+ △ λ(head)+λ(body)>1048576{→ requestFailure("HTTP request too large")}
+ HTTPRequestWire(■,o.secure,o.endpoint,head+body,"")
+}
+
+○ resolveURL(▬ ß,relative ß)Θ
+ § validOutcome(●)&&(¬●.ok||λ(▬)+λ(relative)<=4096&&λ(●.data)<=4105)
+{
+ △ λ(▬)+λ(relative)>4096||¬httpOctets(▬)||¬httpOctets(relative){→ failure("invalid reference")}
+ success(urlJoin(▬,relative))
+}

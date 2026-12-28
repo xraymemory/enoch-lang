@@ -1,0 +1,104 @@
+Ђ "std/platform/mailaddress"
+Ђ "std/platform/maildate"
+Ђ "std/platform/mime"
+
+// Message construction and inspection only. No endpoint, account or
+// transport policy is implicit in a message value.
+MailEnvelope{ok β,error ß,from MailAddress,to MailList,subject ß,date MailDate,message MailMessage}
+
+☆ mailEnvelopeError(reason ß)MailEnvelope{
+ MailEnvelope(□,λ(reason)==0||λ(reason)>4096?"invalid mail envelope":reason,
+  mailNoAddress(),mailNoList(),"",mailNoDate(),mailFailure(reason))
+}
+☆ mailEnvelopeOK(e MailEnvelope)β{
+ e.ok?e.error==""&&e.from.ok&&e.to.ok&&λ(e.to.items)>0&&mailDateOK(e.date)&&
+  textHeaderContent(e.subject)&&e.message.ok:0<λ(e.error)&&λ(e.error)<=4096
+}
+
+○ mailRecipientLine(raw ß)Θ
+ § validOutcome(●)&&λ(●.data)<=65532
+ § ¬●.ok||textHeaderContent(●.data)
+{
+ addresses←mailAddressList(raw)
+ △ ¬addresses.ok{→ failure("invalid recipient list")}
+ pieces←║(ß)
+ total←0
+ ტ ი,address ε addresses.items ¶ λ(pieces)==ი&&0<=total&&total<=65532{
+  value←mailFormatAddress(address.name,address.address)
+  △ ¬value.ok{→ failure(value.error)}
+  total←total+λ(value.data)+(ი==0?0:2)
+  △ total>65532{→ failure("recipient list too long")}
+  pieces←Ψ(pieces,value.data)
+ }
+ line←ჯ(pieces,", ")
+ △ λ(line)!=total||¬textHeaderContent(line){→ failure("invalid recipient field")}
+ success(line)
+}
+
+○ mailSubject(text ß)Θ
+ § validOutcome(●)&&λ(●.data)<=65532&&(¬●.ok||textHeaderContent(●.data))
+{
+ △ λ(text)>8192||¬textHeaderContent(text)||¬utf8Valid(text){→ failure("invalid subject")}
+ △ ჭ(text)==text&&φ(text,"=?")<0&&∀(j,0,λ(text),text[j]<127){→ success(text)}
+ mimeEncodeHeader(text,■)
+}
+
+○ mailBuild(from ß,to ß,subject ß,stamp MailDate,entity MailMessage)MailMessage
+ § mailShape(●)
+ § ¬●.ok||entity.ok&&mailDateOK(stamp)&&λ(●.headers)==5+λ(entity.headers)&&●.body==entity.body
+{
+ △ ¬entity.ok||¬mailShape(entity){→ mailFailure("invalid MIME entity")}
+ sender←mailParseAddress(from)
+ △ ¬sender.ok{→ mailFailure("invalid From field")}
+ address←mailFormatAddress(sender.name,sender.address)
+ recipients←mailRecipientLine(to)
+ topic←mailSubject(subject)
+ date←mailFormatDate(stamp)
+ △ ¬address.ok||¬recipients.ok||¬topic.ok||¬date.ok{→ mailFailure("invalid message metadata")}
+ fields←Ψ(║(TextHeader),TextHeader("Date",date.data))
+ fields←Ψ(fields,TextHeader("From",address.data))
+ fields←Ψ(fields,TextHeader("To",recipients.data))
+ fields←Ψ(fields,TextHeader("Subject",topic.data))
+ fields←Ψ(fields,TextHeader("MIME-Version","1.0"))
+ ტ j,field ε entity.headers ¶ λ(fields)==j+5{
+  △ ¬ა(ц(field.name),"content-"){→ mailFailure("only content fields belong on an entity")}
+  fields←Ψ(fields,field)
+ }
+ mailMake(fields,entity.body)
+}
+
+○ mailCompose(from ß,to ß,subject ß,stamp MailDate,text ß)Θ
+ § mailBytes(●)&&(¬●.ok||mailDateOK(stamp)&&λ(text)<=1048576)
+{mailRender(mailBuild(from,to,subject,stamp,mimeText(text,□)))}
+
+○ mailReadEnvelope(raw ß)MailEnvelope
+ § mailEnvelopeOK(●)
+ § ¬●.ok||1<=λ(raw)&&λ(raw)<=8388608
+{
+ msg←mailParse(raw)
+ △ ¬msg.ok{→ mailEnvelopeError(msg.error)}
+ sender←mailParseAddress(mailHeader(msg,"From",""))
+ △ ¬sender.ok{→ mailEnvelopeError("missing or invalid From field")}
+ recipients←mailAddressList(mailHeader(msg,"To",""))
+ △ ¬recipients.ok{→ mailEnvelopeError("missing or invalid To field")}
+ topic←mimeDecodeHeader(mailHeader(msg,"Subject",""))
+ △ ¬topic.ok{→ mailEnvelopeError(topic.error)}
+ date←mailParseDate(mailHeader(msg,"Date",""))
+ △ ¬date.ok{→ mailEnvelopeError("missing or invalid Date field")}
+ MailEnvelope(■,"",sender,recipients,topic.data,date,msg)
+}
+
+Ж mailEnvelopeRoundTrip{
+ stamp←MailDate(■,2024,1,1,3,4,5,90,■)
+ from←"雪 <snow@example.test>"
+ to←"\"A, B\" <a@example.test>, second@example.test"
+ bytes←mailCompose(from,to,"A note ☕",stamp,"Hello world\nsecond line")
+ ✔ bytes.ok
+ parsed←mailReadEnvelope(bytes.data)
+ ✔ parsed.ok&&parsed.from.name=="雪"&&parsed.subject=="A note ☕"
+ ✔ λ(parsed.to.items)==2&&parsed.to.items[0].name=="A, B"&&parsed.date.offset==90
+ tree←mimeReadMessage(parsed.message)
+ ✔ tree.ok&&mimeDecodedText(tree.nodes[0]).data=="Hello world\r\nsecond line"
+ ✔ ¬mailCompose(from,to,"hello\r\nBcc: stray@example.test",stamp,"x").ok
+ ✔ ¬mailReadEnvelope("From: a@example.test\r\n\r\n").ok
+}

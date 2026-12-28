@@ -1,0 +1,66 @@
+// The runtime keeps the unformatted magnitude nonpositive, including the
+// one signed input whose positive magnitude is not representable. Extract
+// the least-significant decimal digit, and write it towards lower addresses.
+○ ctDecimalDigit(x)
+ † x<=0
+ § 48<=●&&●<=57
+ § x==10×(x/10)-(●-48)
+ § x/10<=0&&(x==0||x<x/10)
+{48-x%10}
+
+☆ ctDecimalRoom(k,x)β{
+ x<=0&&(k==1?x>= -999999999999999999:
+  k==2?x>= -99999999999999999:
+  k==3?x>= -9999999999999999:
+  k==4?x>= -999999999999999:
+  k==5?x>= -99999999999999:
+  k==6?x>= -9999999999999:
+  k==7?x>= -999999999999:
+  k==8?x>= -99999999999:
+  k==9?x>= -9999999999:
+  k==10?x>= -999999999:
+  k==11?x>= -99999999:
+  k==12?x>= -9999999:
+  k==13?x>= -999999:
+  k==14?x>= -99999:
+  k==15?x>= -9999:
+  k==16?x>= -999:
+  k==17?x>= -99:
+  k==18?x>= -9:k==19&&x==0)
+}
+
+☆ ctMagnitude(x){x<0?x:-x}
+
+○ ctDecimalCount(value)
+ § 1<=●&&●<=20
+ § value!=0||●==1
+ § value>=0||●>=2
+{
+ x←ctMagnitude(value)
+ first←ctDecimalDigit(x)
+ left←x/10
+ used←1
+ ტ left!=0
+  ¶ 1<=used&&used<=19&&ctDecimalRoom(used,left)
+  ¶ value!=0||used==1&&left==0
+  ▼ 19-used{
+  digit←ctDecimalDigit(left)
+  left←left/10
+  used←used+1
+ }
+ used+(value<0?1:0)
+}
+
+// A positive short write advances by exactly the accepted byte count.
+// EINTR leaves both cursor and remaining count unchanged in the stub.
+○ ctWriteProgress(n,k,accepted)
+ † 0<=k&&k<n&&n<=2147483647&&1<=accepted&&accepted<=n-k
+ § k<●&&●<=n&&n-●==n-k-accepted
+{k+accepted}
+
+Ж ctDecimalLimits{
+ ✔ ctDecimalCount(0)==1&&ctDecimalCount(-1)==2&&ctDecimalDigit(-1)==49
+ ✔ ctDecimalCount(9223372036854775807)==19
+ ✔ ctDecimalCount(-9223372036854775808)==20&&ctDecimalDigit(-9223372036854775808)==56
+ ✔ ctWriteProgress(7,3,4)==7
+}

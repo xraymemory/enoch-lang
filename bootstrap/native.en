@@ -1,0 +1,104 @@
+Ђ "certreport.en"
+Ђ "lower.en"
+Ђ "cert.en"
+Ђ "run.en"
+
+nativeDigest(image ß)ß § λ(●)==64{driverImagePath(image)[10:74]}
+
+// Retain just the image and its challenges across solver invocations.
+// Decoding and proposal checks happen inside the same isolated region
+// as lowering, so the large instruction, relocation and layout tables
+// can be retired before a proof process starts.
+NativeSubmission{image Θ,request CertRequest}
+nativeSubmission(arch ß,t Syntax,c Checked,trace ß)NativeSubmission
+ § certStatus(●.image)&&certRequestShape(●.request)
+ § ¬●.image.ok||asmTarget(arch)&&frontHasRoot(t)&&c.ok&&λ(●.image.data)>0
+ § ●.request.proof.ok==●.image.ok
+{
+ work←¤(bootProduct(arch,t,c,trace))
+ image←work.image
+ △ ¬image.ok{→ NativeSubmission(image,certInvalidRequest(image.error))}
+ challenge←certInspected(arch,t,c,work.ops,work.layout,work.labels,work.text,work.data,image.data,trace!="")
+ △ ¬challenge.proof.ok{→ NativeSubmission(challenge.proof,challenge)}
+ NativeSubmission(image,challenge)
+}
+
+// Return the precise checked image or its replay request. Every path from
+// a program to save/execute passes through this function, including eval
+// scripts, live snapshots and self-compilation. An empty request is valid
+// only for a product without any eligible source functions.
+nativeGate(arch ß,t Syntax,c Checked,trace ß,replay β,whole β)Θ
+ § certStatus(●)
+ § ¬●.ok||asmTarget(arch)&&frontHasRoot(t)&&c.ok
+ § ¬●.ok||replay||λ(●.data)>0
+ § ¬●.ok||¬replay||λ(●.data)<=33554432
+{nativeWithJobs(arch,t,c,trace,replay,whole,1)}
+
+nativeWithJobs(arch ß,t Syntax,c Checked,trace ß,replay β,whole β,jobs)Θ
+ † proofWorkers(jobs)
+ § certStatus(●)
+ § ¬●.ok||asmTarget(arch)&&frontHasRoot(t)&&c.ok
+ § ¬●.ok||replay||λ(●.data)>0
+ § ¬●.ok||¬replay||λ(●.data)<=33554432
+{
+ count←¤(certCoverage(t,c))
+ △ ¬nativeAllowed(count,replay,whole){→ certErr("not every function has a source-to-machine equivalence proof")}
+ submitted←¤(nativeSubmission(arch,t,c,trace))
+ image←submitted.image
+ △ ¬image.ok{→ image}
+ challenge←certDecideWith(arch,t,c,submitted.request,■,jobs)
+ △ ¬challenge.ok{→ challenge}
+ △ count.eligible>0&&challenge.data==""{→ certErr("missing backend challenge")}
+ △ ¬replay{→ image}
+ △ λ(challenge.data)==0{→ challenge}
+ header←"; Enoch machine replay\n; target "+arch+"\n; image-sha256 "+nativeDigest(image.data)+"\n"
+ △ λ(header)+λ(challenge.data)>33554432{→ certErr("machine replay too large")}
+ Θ(■,header+challenge.data,"")
+}
+
+// A diagnostic may describe a partial inventory. A native image
+// always requires a complete translation proof, independent of flags.
+☆ nativeAllowed(n CertCoverage,diagnostic β,whole β)β{
+ 0<=n.eligible&&n.eligible<=n.total&&(n.total==n.eligible||diagnostic&&¬whole)
+}
+
+Ж completeNativeInventory{
+ ტ whole ε [□,■]{
+  ✔ ¬nativeAllowed(CertCoverage(10,9),□,whole)
+  ✔ nativeAllowed(CertCoverage(10,10),□,whole)
+  ✔ ¬nativeAllowed(CertCoverage(2,3),■,whole)
+ }
+ ✔ nativeAllowed(CertCoverage(10,9),■,□)
+ ✔ ¬nativeAllowed(CertCoverage(10,9),■,■)
+}
+
+nativeReport(arch ß,t Syntax,c Checked,original)
+ § ●==0
+{
+ n←certCoverage(t,c)
+ scope←certCallScope(t,c)
+ ★(arch)
+ ★("image and instruction checks passed")
+ ★("source-to-machine equivalence: "+ς(n.eligible)+"/"+ς(n.total)+" functions")
+ ★("emitted "+ς(n.total)+" of "+ς(original)+" verified source functions")
+ profile←certProfile(t,c,scope)
+ ★("proof scope\tpure scalar "+ς(profile.scalar)+"\timmutable memory "+ς(profile.immutable)+
+  "\tchecked runtime "+ς(profile.runtime)+"\tfresh storage "+ς(profile.packed))
+ △ cfpReported(t,c,scope){
+  ★("binary64 assumptions\tIEEE round-to-nearest ties-to-even, masked exceptions and gradual underflow")
+ }
+ △ cwReported(t,c,scope){
+  ★("external effects\tmatching requests in order, conditional on the platform ABI and identical environment replies")
+ }
+ △ ciEnvironmentUsed(t,scope){
+  ★("process assumptions\tvalid program slot and stable NUL-terminated argv byte strings")
+ }
+ ტ id ε checkNode(t,t.root).args{
+  f←checkNode(t,id)
+  △ (f.kind=="fn"||f.kind=="gen"||f.kind=="spec")&&¬certIncluded(scope,id){
+   name←λ(f.text)<=2048?f.text:"(long name)"
+   ★("outside equivalence fragment\t"+name+"\t"+certReason(t,c,scope,id))
+  }
+ }
+ 0
+}

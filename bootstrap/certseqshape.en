@@ -1,0 +1,77 @@
+Ђ "provebase.en"
+
+☆ cqnBinder(n Node)β{n.kind=="call"&&(n.text=="all"||n.text=="any")&&λn.args==4}
+
+// A literal empty range has no evaluated predicate and no live index.
+// Parse the source magnitudes separately from native integer lowering.
+csEmpty(t Syntax,n Node)β
+ §¬●||n.kind=="call"&&(n.text=="all"||n.text=="any")&&λn.args==4
+{
+ △ n.kind!="call"||n.text!="all"&&n.text!="any"||λn.args!=4{→□}
+ a←checkChild(t,n,1)
+ β←checkChild(t,n,2)
+ △ a.kind!="i"||β.kind!="i"{→□}
+ lo←№vcDecimal(a.text)-1
+ hi←№vcDecimal(β.text)-1
+ 0<=hi&&hi<=lo
+}
+
+☆ csReduction(n Node)β{
+ n.kind=="call"&&(n.text=="sum"||n.text=="product")&&λn.args==1
+}
+☆ csRange(n Node)β{n.kind=="call"&&n.text=="indices"&&λn.args==1}
+☆ csInput(t Syntax,n Node){
+ csRange(checkChild(t,n,0))?checkArg(checkChild(t,n,0),0):checkArg(n,0)
+}
+☆ csEventID(id){-3000000000-id}
+☆ csEffect(◎)β{-5147483647<=◎&&◎<= -3000000000}
+☆ csLabel(label,n)β{
+ 1000025<=label&&label<1000025+32×n&&(label-1000025)%32==0
+}
+☆ csSource(label){(label-1000025)/32}
+
+☆ cdKind(t Syntax,n Node){
+ n.kind!="call"?0:csRange(n)?1:n.text=="reversed"&&λn.args==1?2:
+ n.text!="map"||λn.args!=2?0:checkChild(t,n,0).text=="cube"?4:checkChild(t,n,0).text=="square"?3:0
+}
+☆ cdSource(t Syntax,n Node){checkArg(n,n.text=="map"?1:0)}
+☆ cdRange(t Syntax,n Node)β{csRange(n)||csRange(checkNode(t,cdSource(t,n)))}
+☆ cdInput(t Syntax,n Node){
+ csRange(checkNode(t,cdSource(t,n)))?checkArg(checkNode(t,cdSource(t,n)),0):cdSource(t,n)
+}
+☆ cdEventID(id){-6000000000-id}
+☆ cdEffect(◎)β{-8147483647<=◎&&◎<= -6000000000}
+☆ cdMarker(name,n)β{
+ 1000028<=name&&name<1000028+32×n&&(name-1000028)%32==0
+}
+
+CSFold{source,range β,powers []ი}
+
+// Reconstruct a direct input and the ordered unary powers from the syntax.
+// The opcode stream is checked independently against this candidate.
+csFoldPlan(t Syntax,n Node)CSFold
+ §●.source== -1||0<=●.source&&●.source<λt.nodes
+ §λ●.powers<=λt.nodes
+{
+ empty←CSFold(-1,□,║(ი))
+ △¬csReduction(n){→ empty}
+ cur←checkArg(n,0)
+ ops←║(ი)
+ ტ cur>=0&&cur<λt.nodes
+  ¶λops<=λt.nodes
+  ▼ cur{
+  x←t.nodes[cur]
+  △ csRange(x){
+   value←checkArg(x,0)
+   △ value<0||value>=cur{→ empty}
+   → CSFold(value,■,Яops)
+  }
+  △ x.kind!="call"||x.text!="map"&&x.text!="filter"{→ CSFold(cur,□,Яops)}
+  next←checkArg(x,1)
+  kind←cdKind(t,x)
+  △ next<0||next>=cur||kind<3||λops>=λt.nodes{→ empty}
+  ops←Ψops kind
+  cur←next
+ }
+ empty
+}

@@ -1,0 +1,179 @@
+Ђ "lowerbase.en"
+
+// isolate(x) evaluates x once. The source value is unchanged. A scalar
+// needs no deep copy and a string already has the ordinary retain path.
+// Reference graphs use a short specialized copier for the exact checked
+// type. A type expansion limit, a small region or an exceeded copy budget
+// all permit the original value and its original storage to survive.
+☆ isoWord(typ ß)β{typ=="i"||typ=="b"||typ=="f64"}
+☆ isoTag(id){1000000000000000+id×32768}
+☆ isoFrame(){64}
+☆ isoLimit(){8192}
+IsoPlan{tree Syntax,meta,▬,first}
+
+isoEntry(input IR,area,typ ß)IR § irStep(input,●){
+ △ checkCore(typ){→ irPut(ir(input,8,6,8,0,0),6,area)}
+ // Normalize the cursor before saving the ancestor block. Reserve the
+ // whole metadata area even if all accesses to its tail are indirect.
+ a←irRuntime(irI(input,0,0),"reserve")
+ a←irPut(ir(a,8,6,8,0,120),6,area)
+ a←irPut(ir(a,8,6,8,0,8),6,area+8)
+ // Preserve a useful free tail for the returning graph. If it is big
+ // enough, force the operand's first allocation into a new block. The
+ // marker at +56 is then the old cursor, otherwise it is the block end.
+ a←irOp(a,17,1,6,0)
+ a←irConst(a,33,2,1,32768)
+ a←irConst(a,23,2,2,1)
+ a←irOp(a,18,1,1,2)
+ a←irPut(irOp(a,17,2,6,1),2,area+56)
+ ir(irOp(a,16,0,0,1),12,0,8,0,0)
+}
+
+// Input R0 is the requested byte count. Use the same eight-byte rounding
+// as alloc and reject excessive sharing before allocating even one byte
+// over the budget. An original array can contain repeated references.
+isoTake(p IsoPlan,input IR)IR § irStep(input,●){
+ a←irConst(irConst(input,16,0,0,7),21,0,0,-8)
+ a←irJump(irConst(a,33,2,0,4294967297),35,2,p.▬)
+ a←irGet(a,1,p.meta+48)
+ a←irJump(irOp(a,33,2,1,0),36,2,p.▬)
+ a←irPut(irOp(a,17,1,1,0),1,p.meta+48)
+ irRuntime(a,"alloc")
+}
+
+// R0 points at an immutable descriptor. Store an ownerless descriptor
+// followed by its backing bytes. A future append must take a new owner.
+isoBuffer(p IsoPlan,input IR,slot,unit)IR
+ † unit==1||unit==8
+ § irStep(input,●)
+{
+ a←irPut(input,0,slot)
+ a←irConst(ir(a,8,0,0,0,0),18,0,0,unit)
+ a←irPut(a,0,slot+24)
+ a←isoTake(p,irConst(a,16,0,0,24))
+ a←irPut(a,0,slot+8)
+ a←ir(irGet(a,1,slot),8,1,1,0,0)
+ a←ir(a,12,1,0,0,0)
+ a←ir(irConst(a,16,2,0,24),12,2,0,0,8)
+ ir(irI(a,1,0),12,1,0,0,16)
+}
+isoBufferCopy(input IR,slot)IR § irStep(input,●){
+ a←ir(irGet(input,1,slot),8,1,1,0,8)
+ a←ir(irGet(a,0,slot+8),8,0,0,0,8)
+ a←irGet(a,2,slot+24)
+ irGet(irRuntime(a,"copy"),0,slot+8)
+}
+
+isoFields(t Syntax,typ ß)[]ß §λ●<=1024{
+ △ typ=="Frame"{→ΨΨΨ║(ß)"i""s""b"}
+ △ typ=="Outcome"{→ΨΨΨ║(ß)"b""s""s"}
+ decl←checkNode(t,checkGlobal(t,typ))
+ △ decl.kind!="record"||λdecl.args>1024{→║(ß)}
+ out←║(ß)
+ ტ j,id ε decl.args ¶λout==j{
+  field←checkNode(t,id)
+  △ field.kind!="field"{→║(ß)}
+  out←Ψout checkChild(t,field,0).text
+ }
+ out
+}
+
+// Each child can only use scratch at a larger offset. No byte in the
+// source region is changed, including an append owner's logical length.
+// Fresh labels occupy a disjoint interval per source node.
+isoCopy(p IsoPlan,input IR,slot,typ ß,depth)IR
+ † 0<=depth&&depth<=64
+ § irStep(input,●)
+ ▼ depth
+{
+ △ input.error!=""{→ input}
+ △ depth==0||λinput.ops-p.first>isoLimit()||λtyp==0{→ irBad(input,"isolation shape budget")}
+ △ isoWord(typ){→ input}
+ △ typ=="s"{
+  empty←p.▬+8+2×(λinput.ops-p.first)
+  a←irJump(ir(input,8,1,0,0,0),35,1,empty)
+  a←irJump(isoBufferCopy(isoBuffer(p,a,slot,1),slot),34,0,empty+1)
+  a←ir(irHere(a,empty),8,0,8,0,40)
+  → irHere(a,empty+1)
+ }
+ △ checkArray(typ){
+  elem←checkElement(typ)
+  empty←p.▬+8+2×(λinput.ops-p.first)
+  a←irJump(ir(input,8,1,0,0,0),35,1,empty)
+  a←isoBuffer(p,a,slot,8)
+  △ isoWord(elem){
+   a←irJump(isoBufferCopy(a,slot),34,0,empty+1)
+   a←irConst(irHere(a,empty),16,0,8,72)
+   → irHere(a,empty+1)
+  }
+  loop←empty+2
+  a←irPut(irI(a,1,0),1,slot+16)
+  a←irHere(a,loop)
+  a←irGet(irGet(a,1,slot+16),2,slot+24)
+  a←irJump(irOp(a,33,2,1,2),35,2,loop+1)
+  a←ir(irGet(a,0,slot),8,0,0,0,8)
+  a←ir(irOp(a,16,0,0,1),8,0,0,0,0)
+  a←isoCopy(p,a,slot+32,elem,depth-1)
+  a←ir(irGet(a,1,slot+8),8,1,1,0,8)
+  a←irGet(a,2,slot+16)
+  a←ir(irOp(a,16,1,1,2),12,0,1,0,0)
+  a←irPut(irConst(a,16,2,2,8),2,slot+16)
+  a←irHere(irJump(a,34,0,loop),loop+1)
+  a←irJump(irGet(a,0,slot+8),34,0,empty+1)
+  a←irConst(irHere(a,empty),16,0,8,72)
+  → irHere(a,empty+1)
+ }
+ fields←isoFields(p.tree,typ)
+ △λfields==0{→ irBad(input,"unknown isolation layout")}
+ a←irPut(input,0,slot)
+ a←isoTake(p,irI(a,0,λfields×8))
+ a←irPut(a,0,slot+8)
+ ტ j,kind ε fields ¶ irStep(input,a){
+  △λa.ops-p.first>isoLimit(){→ irBad(a,"isolation shape budget")}
+  a←ir(irGet(a,0,slot),8,0,0,0,8×j)
+  △¬isoWord(kind){a←isoCopy(p,a,slot+32,kind,depth-1)}
+  a←ir(irGet(a,1,slot+8),12,0,1,0,8×j)
+  △ a.error!=""{→ a}
+ }
+ irGet(a,0,slot+8)
+}
+
+isoComplete(t Syntax,id,area,typ ß,input IR)IR § irStep(input,●){
+ △ input.error!=""{→ input}
+ △ checkCore(typ){
+  a←irGet(input,6,area)
+  → typ=="s"?irRuntime(a,"retain"):ir(a,12,6,8,0,0)
+ }
+ △ id<0||id>=λt.nodes{→ irBad(input,"missing isolation node")}
+ fail←isoTag(id)
+ skip←fail+1
+ finish←fail+2
+ done←fail+3
+ a←irPut(input,0,area+40)
+ a←irRuntime(irPtr(a,0,area),"isoBegin")
+ a←irJump(a,35,0,skip)
+ a←irGet(a,0,area+40)
+ proposal←isoCopy(IsoPlan(t,area,fail,λa.ops),a,area+isoFrame(),typ,64)
+ // No partial copy IR is retained if a shape is outside our limits.
+ △ proposal.error!=""||λproposal.ops-λa.ops>isoLimit(){→ input}
+ a←irJump(proposal,34,0,finish)
+ a←irI(irHere(a,fail),0,0)
+ a←irPtr(irHere(a,finish),1,area)
+ a←irJump(irRuntime(a,"isoFinish"),34,0,done)
+ a←irGet(irHere(a,skip),0,area+40)
+ irHere(a,done)
+}
+
+Ж isoShapes{
+ t←bootParse("Item{first,bodyß} Outer{items []Item,readyβ}")
+ ✔λisoFields(t,"Outer")==2&&isoFields(t,"Outer")[0]=="[]Item"
+ ✔λisoFields(t,"Frame")==3&&isoFields(t,"Outcome")[2]=="s"
+ ✔λisoFields(t,"Unknown")==0
+ a←IR(║(Instruction),"")
+ p←IsoPlan(t,0,isoTag(1),0)
+ ✔ isoCopy(p,a,64,"Outer",5).error==""&&isoCopy(p,a,64,"Outer",1).error!=""
+ ✔ isoCopy(p,a,64,"s",0).error!=""&&isoCopy(p,a,64,"Unknown",1).error!=""
+ ✔λisoComplete(t,0,0,"Missing",a).ops==0
+ ✔ isoComplete(t,-1,0,"Outer",a).error!=""
+ ✔ isoTag(0)>irLabel(2147483647)&&isoTag(1)-isoTag(0)>2×isoLimit()+8
+}

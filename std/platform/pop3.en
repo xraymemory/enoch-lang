@@ -1,0 +1,69 @@
+Ђ "std/platform/mailproto"
+
+// The first entry is status text. Multiline data follows, with exactly
+// one leading dot removed from each doubled-dot line.
+○ popReply(raw ß,multiline β)MailReply
+ § mailReplyShape(●,λraw)
+ §¬●.done||λ●.lines>=1&&(●.code=="+OK"||●.code=="-ERR")
+{
+ n←λraw
+ △ n>1048576{→ mailBadReply("POP3 reply exceeds 1 MiB")}
+ status←mailReadLine(raw,0,510)
+ △¬status.ok{→ mailBadReply("invalid POP3 status line")}
+ △¬status.done{→ mailNeedReply()}
+ line←status.text
+ good←აline"+OK"
+ width←good?3:4
+ △¬good&&¬აline"-ERR"||λline<width||λline>width&&line[width]!=32{
+  → mailBadReply("invalid POP3 status")
+ }
+ code←good?"+OK":"-ERR"
+ info←λline>width?line[width+1:λline]:""
+ lines←Ψ║(ß)info
+ ი←status.next
+ △¬good||¬multiline{→ MailReply(■,■,good,□,code,lines,║(MailFeature),║(ß),ი,"")}
+ ტ ი<n
+  ¶ 0<ი&&ი<=n&&1<=λlines&&λlines<=256
+  ▼ n-ი{
+  item←mailReadLine(raw,ი,510)
+  △¬item.ok{→ mailBadReply("invalid POP3 multiline data")}
+  △¬item.done{→ mailNeedReply()}
+  text←item.text
+  △ text=="."{→ MailReply(■,■,■,□,"+OK",lines,║(MailFeature),║(ß),item.next,"")}
+  △λlines==256{→ mailBadReply("POP3 line count limit")}
+  △λtext>0&&text[0]==46{
+   △¬აtext".."{→ mailBadReply("unstuffed POP3 line")}
+   text←text[1:λtext]
+  }
+  lines←Ψlines text
+  ი←item.next
+ }
+ mailNeedReply()
+}
+
+○ popCapabilities(raw ß)MailReply
+ § mailReplyShape(●,λraw)
+ §¬●.done||¬●.positive||λ●.lines==λ●.features+1
+{
+ reply←popReply(raw,■)
+ △¬reply.done||¬reply.positive{→ reply}
+ features←║(MailFeature)
+ ტ j,line ε reply.lines[1:λreply.lines] ¶λfeatures==j{
+  feature←mailFeature(line,□)
+  △ feature.name==""{→ mailBadReply("invalid POP3 capability")}
+  features←Ψfeatures feature
+ }
+ reply.features←features
+ reply
+}
+
+Ж popTranscript{
+ raw←"+OK capabilities\r\nTOP\r\nUIDL\r\nEXPIRE 30\r\n.\r\n"
+ reply←popCapabilities(raw)
+ ✔ reply.positive&&reply.used==λraw&&mailCapability(reply.features,"expire").data=="30"
+ ✔¬popCapabilities("+OK data\r\nTOP\r\n").done
+ ✔¬popReply("+OKoops\r\n",□).ok&&¬popReply("+OK\r\n.bad\r\n.\r\n",■).ok
+ a←popReply("+OK body\r\n..\r\n...x\r\n.\r\n",■)
+ ✔ a.positive&&λa.lines==3&&a.lines[1]=="."&&a.lines[2]=="..x"
+ ✔ popReply("-ERR no extensions\r\n",■).done&&¬popReply("-ERR no extensions\r\n",■).positive
+}

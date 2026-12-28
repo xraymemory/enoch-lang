@@ -1,0 +1,106 @@
+Ђ "certiosubmit.en"
+
+// The two open files are strictly ordered in the child. A descriptor
+// already in its final slot is neither duplicated nor closed. Closing
+// input before installing output handles the case input used fd 1.
+iyRedirect(arch ß,ops []Instruction,z HRBlock,β)HRBlock
+ § hrGood(●)
+{
+ duplicate←iyNumber(arch,90,33,24)
+ a←hrFixed(ops,z,0,β+4)
+ a←hrLive(a,"","","","","","","","")
+ a←hrLoad(ops,a,"heap_sp",8,"io_input")
+ a←hrLoad(ops,a,"heap_sp",24,"io_reply")
+ a←hrBranch(ops,hrMath(ops,a,1),β+8,vcNot(hrBefore("io_input","io_reply")))
+ a←hrBranch(ops,a,β+6,certZero("io_input"))
+ args←iyThree("io_input",hrZero(),hrZero())
+ a←hrSys(ops,hrMath(ops,a,2),duplicate,args,"io_dup_input")
+ a←hrBranch(ops,hrMath(ops,a,2),β+8,iyNegative("io_dup_input"))
+ a←hrBranch(ops,iyClose(arch,ops,a,8,"io_input"),β+8,certBool("io_closed"))
+ a←hrFixed(ops,a,0,β+6)
+ a←hrLive(a,"","","","","","","","")
+ a←hrLoad(ops,a,"heap_sp",24,"io_reply")
+ a←hrBranch(ops,hrMath(ops,a,2),β+7,vcEqual("io_reply",certBV(1)))
+ args←iyThree("io_reply",certBV(1),hrZero())
+ a←hrSys(ops,hrMath(ops,a,1),duplicate,args,"io_dup_output")
+ a←hrBranch(ops,hrMath(ops,a,2),β+8,iyNegative("io_dup_output"))
+ a←hrBranch(ops,iyClose(arch,ops,a,24,"io_reply"),β+8,certBool("io_closed"))
+ hrFixed(ops,a,0,β+7)
+}
+
+iyConstant(ops []Instruction,z HRBlock)HRBlock
+ § hrProgress(z,●,1)
+{
+ △ z.error!=""{→ z}
+ △¬hrAvailable(ops,z)||ops[z.pc].op!=6{→ hrFault(z,"missing solver byte reference")}
+ x←ops[z.pc]
+ hrAssign(z,x.a,hrAddress("io_data",x.imm))
+}
+
+// waStrings independently pins the bytes at these offsets. Every failed
+// execve can fall through to the next absolute path, then to exit(127).
+iyExecute(arch ß,ops []Instruction,z HRBlock,β)HRBlock
+ § hrGood(●)
+{
+ a←hrLive(z,"","","","","","","","")
+ ტ j,off ε [134,137,141,147] ¶ hrGood(a){
+  a←hrStore(ops,iyConstant(ops,a),"heap_sp",64+8×j,hrAddress("io_data",off))
+ }
+ a←hrStore(ops,hrMath(ops,a,1),"heap_sp",96,hrZero())
+ // The local solver can only be selected inside the installed layout.
+ // A null path skips this execve. Failure proceeds to absolute OS paths.
+ a←hrFixed(ops,hrReg(hrMath(ops,a,1),0,certBV(1)),37,101)
+ a←hrLive(a,"io_sidecar","","","","","","","")
+ a←hrBranch(ops,a,β+9,certZero("io_sidecar"))
+ a←hrLoad(ops,hrMath(ops,a,3),"heap_ctx",32,"io_env")
+ link←iyThree("io_sidecar",hrAddress("heap_sp",64),"io_env")
+ a←hrSys(ops,a,iyNumber(arch,59,59,221),link,"io_exec_rc")
+ a←hrFixed(ops,a,0,β+9)
+ a←hrLive(a,"","","","","","","","")
+ ტ path ε [159,180,198,210] ¶ hrGood(a){
+  a←hrMath(ops,iyConstant(ops,a),3)
+  a←hrLoad(ops,a,"heap_ctx",32,"io_env")
+  args←iyThree(hrAddress("io_data",path),hrAddress("heap_sp",64),"io_env")
+  a←hrSys(ops,a,iyNumber(arch,59,59,221),args,"io_exec_rc")
+ }
+ a←hrFixed(ops,a,0,β+8)
+ a←hrLive(a,"","","","","","","","")
+ hrSys(ops,hrMath(ops,a,1),iyNumber(arch,1,60,93),iyOne(certBV(127)),"io_exit")
+}
+
+iyFailure(arch ß,ops []Instruction,z HRBlock,β)HRBlock
+ § hrGood(●)
+{
+ a←hrFixed(ops,z,0,β+3)
+ a←hrLive(a,"","","","","","","","")
+ a←iyClose(arch,ops,a,24,"io_reply")
+ a←hrFixed(ops,a,0,β+2)
+ a←hrLive(a,"","","","","","","","")
+ a←iyClose(arch,ops,a,8,"io_input")
+ a←hrFixed(ops,a,0,β+1)
+ a←hrLive(a,"","","","","","","","")
+ a←hrLoad(ops,a,"heap_ctx",40,"io_empty")
+ a←hrLoad(ops,hrMath(ops,a,3),"heap_ctx",40,"io_empty")
+ a←iyResult(ops,hrMath(ops,a,1),hrAddress("io_empty",432),□)
+ a←hrFixed(ops,a,34,β)
+ a←hrFixed(ops,a,0,β)
+ a←hrFixed(ops,a,2,112)
+ hrFixed(ops,a,3,0)
+}
+
+iySolver(arch ß,ops []Instruction,k)HRBlock
+ § hrGood(●)
+ §●.error!=""||●.pc==k+(arch=="linux-arm64"?187:183)
+{
+ width←arch=="linux-arm64"?187:183
+ △¬certTarget(arch)||k<0||k>λops-width{→ hrFault(hrStart(k),"missing solver implementation")}
+ β←ops[k+width-3].imm
+ △¬hrClosed(ops,k,k+width,50,β,10){→ hrFault(hrStart(k),"invalid solver edge")}
+ a←iySubmit(arch,ops,k,β)
+ a←iyWait(arch,ops,a,β)
+ a←iyRedirect(arch,ops,a,β)
+ a←iyExecute(arch,ops,a,β)
+ a←iyFailure(arch,ops,a,β)
+ △ a.error==""&&a.pc!=k+width{→ hrFault(a,"incomplete solver implementation")}
+ a
+}

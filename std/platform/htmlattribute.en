@@ -1,0 +1,163 @@
+Ђ "std/platform/htmltoken"
+
+// An incomplete reference at a chunk boundary is retained. Named references
+// use the same longest-match table as the standalone HTML escape library.
+○ htmlReference(raw ß,start,convert β,final β)HtmlToken
+ † 0<=start&&start<λraw&&raw[start]==38
+ § htmlTokenOK(●,start,λraw,final)
+ §¬●.ok||●.kind=="data"||¬convert&&(●.kind=="entity"||●.kind=="charref")
+{
+ n←λraw
+ ი←start+1
+ △ი==n{→ final?htmlTextToken(ი,"&"):htmlNeed()}
+ numeric←raw[ი]==35
+ △ numeric{
+  ი←ი+1
+  hex←ი<n&&(raw[ი]==120||raw[ი]==88)
+  △ hex{ი←ი+1}
+  begin←ი
+  ტ ი<n&&(hex?textHexValue(raw[ი])>=0:textDigitByte(raw[ი]))
+   ¶ begin<=ი&&ი<=n ▼ n-ი{
+   △ი-begin>=64{→ htmlTokenError("numeric character reference limit")}
+   ი←ი+1
+  }
+  △ი==n&&¬final{→ htmlNeed()}
+  △ი==begin{→ htmlTextToken(start+1,"&")}
+ }▽{
+  ტ ი<n&&ი-start<=32&&(textAlphaByte(raw[ი])||textDigitByte(raw[ი]))
+   ¶ start<ი&&ი<=n ▼ n-ი{ი←ი+1}
+  △ი==n&&ი-start<=32&&¬final{→ htmlNeed()}
+ }
+ item←textHtmlAt(raw,start,□)
+ △ convert{→ htmlTextToken(item.next,item.value)}
+ △ numeric{
+  △ item.next<ი{→ htmlTokenError("invalid numeric character reference")}
+  → htmlSimpleToken(item.next,"charref",raw[start+2:ი],item.value)
+ }
+ △ი>start+1&&ი<n&&raw[ი]==59&&textAlphaByte(raw[start+1]){
+  text←item.next==ი+1?item.value:raw[start:ი+1]
+  → htmlSimpleToken(ი+1,"entity",raw[start+1:ი],text)
+ }
+ △ item.next>start+1{→ htmlSimpleToken(item.next,"entity",raw[start+1:item.next],item.value)}
+ htmlTextToken(start+1,"&")
+}
+
+// In attributes, a legacy semicolon-free named entity immediately
+// followed by an ASCII alphanumeric or '=' is literal.
+○ htmlAttributeText(raw ß)Θ
+ § validOutcome(●)&&(¬●.ok||λraw<=8192&&λ●.data<=65536)
+{
+ n←λraw
+ △ n>8192{→ failure("attribute value limit")}
+ parts←║(ß)
+ ი←0
+ start←0
+ size←0
+ ტ ი<n
+  ¶ 0<=start&&start<=ი&&ი<=n&&λparts<=2×ი&&0<=size&&size<=65536
+  ▼ n-ი{
+  △ raw[ი]!=38{ი←ი+1}
+  ▽{
+   ref←textHtmlAt(raw,ი,□)
+   j←ref.next
+   literal←ი+1<n&&raw[ი+1]!=35&&raw[j-1]!=59&&j<n&&
+    (raw[j]==61||textAlphaByte(raw[j])||textDigitByte(raw[j]))
+   △ literal{ი←ი+1}
+   ▽{
+    parts←ΨΨparts raw[start:ი]ref.value
+    size←size+ი-start+λref.value
+    △ size>65536{→ failure("expanded attribute value limit")}
+    ი←j
+    start←ი
+   }
+  }
+ }
+ value←ჯΨparts raw[start:n]""
+ △λvalue!=size+n-start||λvalue>65536{→ failure("attribute assembly failed")}
+ success(value)
+}
+
+HtmlAttributeRead{ok β,need β,next,attr HtmlAttr}
+☆ htmlAttributeError(need β)HtmlAttributeRead{HtmlAttributeRead(□,need,0,HtmlAttr("","",□,0))}
+
+○ htmlAttribute(raw ß,start,final β)HtmlAttributeRead
+ † 0<=start&&start<λraw
+ §●.ok?start<●.next&&●.next<=λraw&&1<=λ●.attr.name&&λ●.attr.name<=256:
+  ●.next==0&&(¬final||¬●.need)
+{
+ n←λraw
+ end←htmlNameEnd(raw,start)
+ △ end==start||end-start>256{→ htmlAttributeError(□)}
+ name←цraw[start:end]
+ j←htmlSpaceEnd(raw,end)
+ △ j==n{→ htmlAttributeError(¬final)}
+ △ raw[j]!=61{→ HtmlAttributeRead(■,□,end,HtmlAttr(name,"",□,0))}
+ ი←htmlSpaceEnd(raw,j+1)
+ △ი==n{→ htmlAttributeError(¬final)}
+ quote←htmlQuote(raw[ი])?raw[ი]:0
+ first←ი+(quote==0?0:1)
+ ი←first
+ ტ ი<n&&(quote==0?¬htmlBlank(raw[ი])&&raw[ი]!=62:raw[ი]!=quote)
+  ¶ first<=ი&&ი<=n ▼ n-ი{
+  c←raw[ი]
+  △ quote==0&&(htmlQuote(c)||c==60||c==61||c==96){→ htmlAttributeError(□)}
+  △ი-first>=8192{→ htmlAttributeError(□)}
+  ი←ი+1
+ }
+ △ი==n{→ htmlAttributeError(¬final)}
+ △ quote==0&&ი==first{→ htmlAttributeError(□)}
+ value←htmlAttributeText(raw[first:ი])
+ △¬value.ok{→ htmlAttributeError(□)}
+ HtmlAttributeRead(■,□,ი+(quote==0?0:1),HtmlAttr(name,value.data,■,quote))
+}
+
+○ htmlTag(raw ß,start,closing β,final β)HtmlToken
+ † 0<=start&&start<λraw&&raw[start]==60
+ § htmlTokenOK(●,start,λraw,final)
+ §¬●.ok||●.kind=="start"||●.kind=="empty"||●.kind=="end"
+ §¬●.ok||1<=λ●.name&&λ●.name<=256
+{
+ n←λraw
+ first←start+(closing?2:1)
+ △ first>=n{→ htmlWait(final,"incomplete tag")}
+ △¬textAlphaByte(raw[first]){→ htmlTokenError("invalid tag name")}
+ ი←htmlNameEnd(raw,first)
+ △ი==first||ი-first>256{→ htmlTokenError("invalid tag name length")}
+ name←цraw[first:ი]
+ △ closing{
+  stop←htmlSpaceEnd(raw,ი)
+  △ stop==n{→ htmlWait(final,"incomplete closing tag")}
+  △ raw[stop]!=62{→ htmlTokenError("unexpected end-tag content")}
+  → htmlSimpleToken(stop+1,"end",name,"")
+ }
+ attrs←║(HtmlAttr)
+ ტ ი<n
+  ¶ first<ი&&ი<=n&&λattrs<=128
+  ▼ n-ი{
+  j←htmlSpaceEnd(raw,ი)
+  △ j==n{→ htmlWait(final,"incomplete tag")}
+  △ raw[j]==62{→ HtmlToken(■,□,"",j+1,"start",name,"",attrs)}
+  △ raw[j]==47{
+   △ j+1==n{→ htmlWait(final,"incomplete self-closing tag")}
+   △ raw[j+1]!=62{→ htmlTokenError("invalid self-closing tag")}
+   → HtmlToken(■,□,"",j+2,"empty",name,"",attrs)
+  }
+  △ი==j||λattrs==128{→ htmlTokenError("missing separator or attribute limit")}
+  field←htmlAttribute(raw,j,final)
+  △¬field.ok{→ field.need?htmlNeed():htmlTokenError("invalid HTML attribute")}
+  attrs←Ψattrs field.attr
+  ი←field.next
+ }
+ htmlWait(final,"incomplete tag")
+}
+
+Ж htmlAttributeCases{
+ tag←htmlTag("<INPUT checked title='a &amp; b' data-key=x />",0,□,■)
+ ✔ tag.ok&&tag.kind=="empty"&&tag.name=="input"&&λtag.attrs==3
+ ✔¬tag.attrs[0].present&&tag.attrs[1].value=="a & b"&&tag.attrs[2].quote==0
+ ✔ htmlAttributeText("&notit;&amp=ok&amp;").data=="&notit;&amp=ok&"
+ ✔ htmlTag("<a x='abc",0,□,□).need&&¬htmlTag("<a x='abc",0,□,■).ok
+ ✔ htmlReference("&amp",0,■,□).need&&htmlReference("&amp;",0,■,■).text=="&"
+ ✔ htmlReference("&#x3c;",0,□,■).name=="x3c"
+ ✔ htmlReference("&bogus;",0,□,■).kind=="entity"
+}

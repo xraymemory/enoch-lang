@@ -1,0 +1,15 @@
+Accounts{from,to}
+move(a Accounts,amount)Accounts
+† a.from>=0&&a.to>=0&&0<=amount&&amount<=a.from
+† a.from<=9223372036854775807-a.to
+§ ●.from>=0&&●.to>=0
+§ ●.from+●.to==a.from+a.to
+§ ●.from==a.from-amount&&●.to==a.to+amount
+{Accounts(a.from-amount,a.to+amount)}
+►()§ ●==0{a←Accounts(500,100)
+β←move(a,225)
+✔ β.from==275&&β.to==325
+★β.to;}
+Ж edge{a←Accounts(100,1)
+✔ move(a,0).from==100
+✔ move(a,100).to==101;}

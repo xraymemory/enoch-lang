@@ -1,0 +1,105 @@
+Ж tcCallbackTraversalPlans{
+ src←"☆ twice(x){x+x}☆ odd(x)β{(x&1)==1}☆ plus(x,y){x+y} "+
+  "☆ mapped(xs []ი)[]ი{☴twice xs}☆ filtered(xs []ი)[]ი{♀odd xs} "+
+  "☆ reduced(xs []ი){Ωplus 7 xs}☆ scanAll(xs []ი)[]ი{ωplus 9 xs} "+
+  "☆ paired(xs []ი,ysß)[]ი{Юplus xs ys} "+
+  "☆ fused(xs []ი){※☴²♀odd xs} "+
+  "☆ ranged(n){Π☴³♀odd↑n}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ scope←certCallScope(t,c)
+ env←Lower(t,c,║(ი),║(ი),0,0,"linux-arm64",0)
+ ტ j,name ε ["mapped","filtered","reduced","scanAll","paired","fused","ranged"]{
+  fn←checkGlobal(t,name)
+  f←t.nodes[fn]
+  id←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+  call←t.nodes[id]
+  ✔ certIncluded(scope,fn)&&certOutside(t,c,scope,id,64)==""
+  stream←cqPlan(t,call)
+  ✔ cqKernel(t,call)&&stream.mode==j+1&&stream.range==(j==6)
+  ✔ cqNamed(call)==(j<5)&&cqFolds(stream.mode)==(j==2||j>=5)
+  △ j<5{✔ cqCheckedCall(t,c.bindings,call)>=0}
+  compiled←irExpression(env,id,32,IR(║(Instruction),""),64)
+  ✔ compiled.error==""
+  ops←compiled.ops
+  pc←cbTarget(ops,certLabelFor(id)+31)
+  ✔ pc>=0&&cqMarker(ops[pc].imm,λ(t.nodes))
+  ▬←32+ops[pc+1].imm/8
+  a←certTag(checkData(c.types,stream.source),"a")
+  β←stream.second<0?"":certTag(checkData(c.types,stream.second),"b")
+  state←certStart(║(ß))
+  state.annotations←c.types
+  state.sourceSlots←c.bindings
+  state.words←ძ(128,frontTwo(▬,▬+1),Ψ(Ψ(║(ß),a),β),"alive")
+  event←cqObserve(t,state,id,stream,a,β,□)
+  machine←cqRun(t,state,ops,pc,λ(ops))
+  ✔ event.error==""&&λ(event.events)==1&&event.events[0].◎==cqEvent(id)
+  ✔ cqEffect(event.events[0].◎)&&cqID(event.events[0].◎)==id
+  ✔ machine.state.error==""&&machine.next==λ(ops)
+  ✔ machine.state.words[0]==machine.state.value&&machine.state.words[7]==""&&machine.state.words[127]=="alive"
+  ✔ machine.state.events[0].◎==event.events[0].◎
+  ✔ machine.state.events[0].args[0]==a
+  △ stream.second>=0{✔ machine.state.events[0].args[1]==β}
+  ✔ cqClosed(t,ops,║(AsmSymbol),║(ი))
+  ✔ ¬cqClosed(t,Ψ(ops,cbJumpTo(34,0,ops[pc].imm)),║(AsmSymbol),║(ი))
+  ✔ certFailed(cqRun(t,state,ops,pc,λ(ops)-1).state)
+  ✔ certFailed(cqObserve(t,state,id,stream,"@","@",■))
+  △ stream.second>=0{✔ certFailed(cqObserve(t,state,id,stream,a,"@",■))}
+ }
+}
+
+Ж tcCallbackCodeMutations{
+ src←"☆ plus(x,y){x+y}☆ odd(x)β{(x&1)==1}☆ twice(x){x+x} "+
+  "☆ zipped(xs []ი,ysß)[]ი{Юplus xs ys} "+
+  "☆ stopped(xs []ი)[]ი{♀odd xs} "+
+  "☆ fused(n){Ωplus 0☴³☴²♀odd↑n} "+
+  "☆ scanAll(xs []ი)[]ი{ωplus 7 xs}☆ total(xs []ი){※☴twice xs}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ env←Lower(t,c,║(ი),║(ი),0,0,"linux-arm64",0)
+ ტ name ε ["zipped","stopped","fused","scanAll","total"]{
+  fn←t.nodes[checkGlobal(t,name)]
+  id←checkArg(checkChild(t,checkChild(t,fn,3),0),0)
+  plan←cqPlan(t,t.nodes[id])
+  code←irExpression(env,id,32,IR(║(Instruction),""),64)
+  ✔ code.error==""
+  ops←code.ops
+  mark←cbTarget(ops,certLabelFor(id)+31)
+  ✔ mark>=0
+  ▬←32+ops[mark+1].imm/8
+  source←certTag(checkData(c.types,plan.source),"a")
+  other←plan.second<0?"":certTag(checkData(c.types,plan.second),"b")
+  st←certStart(║(ß))
+  st.annotations←c.types
+  st.sourceSlots←c.bindings
+  st.words←ძ(128,frontTwo(▬,▬+1),Ψ(Ψ(║(ß),source),other),"alive")
+  end←λ(ops)
+  ✔ cqRun(t,st,ops,mark,end).state.error==""
+  ტ ი ε ↑(end-mark){
+   corrupted←Δ(ops,mark+ი,cbSymbol(0))
+   ✔ certFailed(cqRun(t,st,corrupted,mark,end).state)
+  }
+ }
+}
+
+Ж tcCallbackDomainChecks{
+ trace←Ψ(Ψ(Ψ(║(CQVisit),CQVisit(■,2,1)),CQVisit(□,3,21)),CQVisit(■,7,0))
+ ტ mode ε [1,2,3,4,5,6,7]{
+  ტ watch ε [0,1,3]{
+   pair←cqTraversal(mode,3,trace,watch)
+   ✔ cqEqual(pair.source,pair.machine)&&pair.source.cursor==3
+   ✔ pair.source.written==[2,1,0,2,2,0,0][mode-1]
+   ✔ pair.source.acc==[3,3,0,0,3,12,42][mode-1]
+  }
+ }
+ ✔ ¬cqEqual(CQState(1,0,0,0),CQState(0,0,0,0))
+ ✔ ¬cqEqual(CQState(1,0,0,0),CQState(1,1,0,0))
+ ✔ ¬cqEqual(CQState(1,0,0,0),CQState(1,0,1,0))
+ ✔ ¬cqEqual(CQState(1,0,0,0),CQState(1,0,0,1))
+ ✔ cqElement(9,║(CQAnswer)).value==9
+ ✔ ¬cqEffect(-8999999999)&&¬cqEffect(-11147483648)
+ ✔ ¬cqMarker(1000030,1)&&¬cqMarker(1000032,2)&&¬cqMarker(1000031,0)
+ ✔ φ(cqReplay(),"stream_bad")>=0
+}

@@ -1,0 +1,190 @@
+Ђ "std/platform/unicodecasedata"
+Ђ "std/platform/unicodeclasses"
+Ђ "std/platform/unicodecut"
+
+// Two 63-bit words per mapped scalar. Fields are the code, simple uppercase,
+// lowercase, titlecase, cyclic fold successor and canonical fold key.
+☆ unicodeCaseKey(rows ß,k){ყ(rows,k×16,8)%2097152}
+☆ unicodeASCIILower(code){65<=code&&code<=90?code+32:code}
+☆ unicodeASCIIUpper(code){97<=code&&code<=122?code-32:code}
+☆ unicodeASCIIFold(code){
+ code==107?8490:code==115?383:65<=code&&code<=90?code+32:unicodeASCIIUpper(code)
+}
+☆ unicodeASCIIMap(code,mode){
+ mode==1||mode==4?unicodeASCIILower(code):mode==3?unicodeASCIIFold(code):unicodeASCIIUpper(code)
+}
+
+○ unicodeCaseSlot(rows ß,code)
+ § 0<=●&&●<=λ(rows)/16
+ § ●==0||unicodeCaseKey(rows,●-1)<code
+ § ●==λ(rows)/16||unicodeCaseKey(rows,●)>=code
+{
+ lo←0
+ hi←λ(rows)/16
+ ტ lo<hi
+  ¶ 0<=lo&&lo<=hi&&hi<=λ(rows)/16
+  ¶ lo==0||unicodeCaseKey(rows,lo-1)<code
+  ¶ hi==λ(rows)/16||unicodeCaseKey(rows,hi)>=code
+  ▼ hi-lo{
+  mid←(lo+hi)/2
+  △ unicodeCaseKey(rows,mid)<code{lo←mid+1}▽{hi←mid}
+ }
+ lo
+}
+
+○ unicodeCaseMap(code,mode)
+ † 0<=mode&&mode<=4
+ § utf8Scalar(code)?utf8Scalar(●):●==code
+ § code>=128||●==unicodeASCIIMap(code,mode)
+{
+ △ code<128{→ unicodeASCIIMap(code,mode)}
+ △ ¬utf8Scalar(code){→ code}
+ rows←ucdCaseRows()
+ slot←unicodeCaseSlot(rows,code)
+ △ slot==λ(rows)/16||unicodeCaseKey(rows,slot)!=code{→ code}
+ word←ყ(rows,slot×16+(mode<2?0:8),8)
+ v←mode==2?word%2097152:mode==1||mode==4?word/4398046511104:word/2097152%2097152
+ utf8Scalar(v)?v:code
+}
+
+○ runeUpper(code)
+ § utf8Scalar(code)?utf8Scalar(●):●==code
+ § code>=128||●==unicodeASCIIUpper(code)
+{unicodeCaseMap(code,0)}
+
+○ runeLower(code)
+ § utf8Scalar(code)?utf8Scalar(●):●==code
+ § code>=128||●==unicodeASCIILower(code)
+{unicodeCaseMap(code,1)}
+
+○ runeTitle(code)
+ § utf8Scalar(code)?utf8Scalar(●):●==code
+ § code>=128||●==unicodeASCIIUpper(code)
+{unicodeCaseMap(code,2)}
+
+○ runeFold(code)
+ § utf8Scalar(code)?utf8Scalar(●):●==code
+ § code>=128||●==unicodeASCIIFold(code)
+{unicodeCaseMap(code,3)}
+
+○ equalFold(left ß,right ß)β
+ § ●||left!=right
+ § ¬●||λ(left)<=4×λ(right)&&λ(right)<=4×λ(left)
+ § λ(left)>0&&λ(right)>0||●==(λ(left)==λ(right))
+{
+ △ left==right{→ ■}
+ ი←0
+ j←0
+ ტ ი<λ(left)&&j<λ(right)
+  ¶ 0<=ი&&ი<=λ(left)&&0<=j&&j<=λ(right)&&ი<=4×j&&j<=4×ი
+  ▼ λ(left)-ი{
+  a←utf8At(left,ი)
+  β←utf8At(right,j)
+  △ a.code!=β.code&&unicodeCaseMap(a.code,4)!=unicodeCaseMap(β.code,4){→ □}
+  ი←ი+a.width
+  j←j+β.width
+ }
+ ი==λ(left)&&j==λ(right)
+}
+
+○ runeCodes(text ß)[]ი
+ § λ(●)<=λ(text)&&λ(text)<=4×λ(●)
+ § ∀(j,0,λ(●),utf8Scalar(●[j]))
+{
+ out←║(ი)
+ k←0
+ ტ k<λ(text)
+  ¶ λ(out)<=k&&k<=λ(text)&&k<=4×λ(out)
+  ¶ ∀(j,0,λ(out),utf8Scalar(out[j]))
+  ▼ λ(text)-k{
+  r←utf8At(text,k)
+  out←Ψ(out,r.code)
+  k←k+r.width
+ }
+ out
+}
+
+○ unicodeEncodeRange(codes []ი,start,end)ß
+ † 0<=start&&start<=end&&end<=λ(codes)&&end-start<=536870911
+ § end-start<=λ(●)&&λ(●)<=4×(end-start)
+ § end!=start+1||●==utf8Encoded(codes[start])
+ ▼ end-start
+{
+ △ end==start+1{→ utf8EncodeRune(codes[start])}
+ △ end-start>32{
+  mid←(start+end)/2
+  → unicodeEncodeRange(codes,start,mid)+unicodeEncodeRange(codes,mid,end)
+ }
+ k←start
+ out←""
+ ტ k<end ¶ start<=k&&k<=end&&k-start<=λ(out)&&λ(out)<=4×(k-start) ▼ end-k{
+  out←out+utf8EncodeRune(codes[k])
+  k←k+1
+ }
+ out
+}
+
+○ fromRunes(codes []ი)ß
+ † λ(codes)<=536870911
+ § λ(codes)<=λ(●)&&λ(●)<=4×λ(codes)
+ § λ(codes)!=1||●==utf8Encoded(codes[0])
+{unicodeEncodeRange(codes,0,λ(codes))}
+
+
+○ unicodeCased(text ß,lo,hi,mode)ß
+ † 0<=mode&&mode<=2&&0<=lo&&lo<=hi&&hi<=λ(text)&&hi-lo<=536870911
+ § λ(●)<=4×(hi-lo)&&hi-lo<=4×λ(●)
+ ▼ hi-lo
+{
+ △ hi-lo>32{
+  mid←unicodeCut(text,lo,hi)
+  → unicodeCased(text,lo,mid,mode)+unicodeCased(text,mid,hi,mode)
+ }
+ k←lo
+ out←""
+ ტ k<hi
+  ¶ lo<=k&&k<=hi&&λ(out)<=4×(k-lo)&&k-lo<=4×λ(out)
+  ▼ hi-k{
+  r←utf8At(text,k)
+  △ k+r.width>hi{r←UTF8Rune(65533,1,□)}
+  mapped←unicodeCaseMap(r.code,mode)
+  out←out+utf8EncodeRune(mapped)
+  k←k+r.width
+ }
+ out
+}
+
+○ upperUnicode(text ß)ß
+ † λ(text)<=536870911
+ § λ(●)<=4×λ(text)&&λ(text)<=4×λ(●)
+{unicodeCased(text,0,λ(text),0)}
+
+○ lowerUnicode(text ß)ß
+ † λ(text)<=536870911
+ § λ(●)<=4×λ(text)&&λ(text)<=4×λ(●)
+{unicodeCased(text,0,λ(text),1)}
+
+○ titleUnicode(text ß)ß
+ † λ(text)<=536870911
+ § λ(●)<=4×λ(text)&&λ(text)<=4×λ(●)
+{unicodeCased(text,0,λ(text),2)}
+
+Ж unicodeCases{
+ ✔ runeUpper(0xe9)==0xc9&&runeLower(0x130)==105&&runeUpper(0x131)==73
+ ✔ runeUpper(0xdf)==0xdf&&runeLower(0x1e9e)==0xdf
+ ✔ runeTitle(0x1c4)==0x1c5&&runeTitle(0x1c6)==0x1c5&&runeTitle(0x1c5)==0x1c5
+ ✔ runeFold(75)==107&&runeFold(107)==8490&&runeFold(8490)==75
+ ✔ runeFold(0x3a3)==0x3c2&&runeFold(0x3c2)==0x3c3&&runeFold(0x3c3)==0x3a3
+ ✔ runeFold(0xdf)==0x1e9e&&runeFold(0x1e9e)==0xdf
+ ✔ runeFold(-1)== -1&&runeFold(0xd800)==0xd800&&runeUpper(0x110000)==0x110000
+ ✔ equalFold("Straße","STRAẞE")&&¬equalFold("straße","STRASSE")
+ ✔ equalFold("KſΣ","Ksς")&&¬equalFold("İ","i")&&¬equalFold("ı","I")
+ ✔ equalFold("","")&&¬equalFold("x","")&&¬equalFold("","x")
+ ✔ equalFold("\xff","�")&&¬equalFold("\xff","��")
+ ✔ lowerUnicode("ΑΒΓ 𐐀 É")=="αβγ 𐐨 é"&&upperUnicode("Hello, κόσμε")=="HELLO, ΚΌΣΜΕ"
+ ✔ titleUnicode("Ǆǆabc")=="ǅǅABC"
+ text←"abcdefghij12345🐈abcdefg猫abcdefg🐈"
+ ✔ upperUnicode(text)=="ABCDEFGHIJ12345🐈ABCDEFG猫ABCDEFG🐈"
+ ✔ fromRunes(runeCodes(text))==text&&fromRunes(runeCodes("\xff\xff"))=="��"
+ ✔ fromRunes(Ψ(Ψ(║(ი),-1),0xd800))=="��"
+}

@@ -1,0 +1,107 @@
+Ж tcThreadBoundaryFailures{
+ t←bootParse("○▷(x)§●==x{x}○ task(n)§●==n{handle←◇▷(n);◆ handle}")
+ c←bootCheck(t)
+ ✔ c.ok
+ id←checkGlobal(t,"task")
+ body←checkChild(t,t.nodes[id],3)
+ launch←checkArg(checkChild(t,body,0),1)
+ finish←checkArg(checkChild(t,body,1),0)
+ prefix←Δ(Я([cbConst(2,0);34]),33,ctFrame(39,93))
+ code←irFunction(t,c,id,║(ი),║(ი),IR(prefix,""),"linux-arm64")
+ ✔ code.error==""
+ ops←code.ops
+ start←cbTarget(ops,certLabelFor(id))
+ stop←cbTarget(ops,certLabelFor(id)+1)
+ enter←cbTarget(ops,cjBase(launch))
+ ready←cbTarget(ops,cjBase(launch)+1)
+ wait←cbTarget(ops,cjBase(finish)+2)
+ done←cbTarget(ops,cjBase(finish)+3)
+ ✔ start==34&&enter>start&&ready==enter+166&&wait>ready&&done==wait+57&&done<stop
+ labels←Ψ(Ψ(║(AsmSymbol),AsmSymbol(cjBase(launch)+1,ready)),AsmSymbol(cjBase(finish)+3,done))
+ index←frontTwo(ready,done)
+ z←certStart(║(ß))
+ z.nativeWords←ops[start+1].imm/8-2
+ z.words←ძ(32+z.nativeWords,║(ი),║(ß),"word")
+ z.taskSlots←c.slots[id]
+ z.annotations←c.types
+ active←ctrLaunch(t,z,ops,labels,index,enter,ready,launch,■)
+ ✔ active.error==""&&ctrJoin(t,active,ops,wait,done,finish,■).error==""
+ ტ pc ε [-1,start,stop]{✔ ctrRun(t,z,ops,labels,index,pc,stop,□).state.error=="invalid task marker"}
+ ✔ ctrRun(t,z,ops,labels,index,enter,λ(ops),□).state.error=="invalid task marker"
+ ტ endpoint ε [enter,enter+1,stop]{
+  ✔ ctrRun(t,z,ops,labels,frontTwo(endpoint,done),enter,stop,□).state.error=="missing Linux thread boundary"
+ }
+ ტ pc ε [-1,λ(ops),enter+1]{
+  ✔ ctrLaunch(t,z,ops,labels,index,pc,ready,launch,■).error=="invalid Linux thread launch extent"
+ }
+ ✔ ctrLaunch(t,z,ops,labels,index,enter,ready,id,■).error=="invalid Linux thread launch extent"
+ ✔ ctrLaunch(t,z,ops[0:ready],labels,index,enter,ready,launch,■).error=="invalid Linux thread launch extent"
+ ტ pc ε [0,λ(ops),wait+1]{✔ ctrJoin(t,active,ops,pc,done,finish,■).error=="invalid Linux thread join extent"}
+ ✔ ctrJoin(t,z,ops,wait,done,id,■).error=="invalid Linux thread join extent"
+ ✔ ctrJoin(t,z,ops[0:done],wait,done,finish,■).error=="invalid Linux thread join extent"
+ ✔ ctrJoin(t,certStart(║(ß)),ops,wait,done,finish,■).error=="invalid Linux thread join extent"
+ ✔ ctrJoin(t,z,Δ(ops,wait+3,cbStore(0,9,0)),wait,done,finish,■).error=="invalid Linux thread result slot"
+ ✔ ctrJoin(t,z,Δ(ops,wait+2,cbConst(1,0)),wait,done,finish,■).error=="invalid task wait or release for Linux thread"
+ ტ ◎ ε [1,certLabelFor(λ(t.nodes)),certLabelFor(id)+1]{
+  bad←Δ(ops,enter+120,cxCall(◎))
+  ✔ ctrLaunch(t,z,bad,labels,index,enter,ready,launch,■).error=="invalid Linux thread frame or target"
+ }
+ ✔ ctrLaunch(t,z,Δ(ops,enter+37,cbConst(7,2)),labels,index,enter,ready,launch,■).error=="invalid Linux thread frame or target"
+ compact←z
+ compact.nativeWords←ops[enter+37].imm/8+2
+ ✔ ctrLaunch(t,compact,ops,labels,index,enter,ready,launch,■).error=="unproved Linux thread stack depth"
+ ტ j,slot ε [2,34,70,113,149]{
+  damaged←Δ(ops,enter+slot,cbConst(3,1234567))
+  want←["invalid Linux thread mapping or guard","invalid Linux thread argument capture",
+   "invalid Linux clone or signal mask","invalid Linux thread execution or publication",
+   "invalid Linux thread cleanup or fallback"]
+  ✔ ctrLaunch(t,z,damaged,labels,index,enter,ready,launch,■).error==want[j]
+ }
+ ტ x ε [cbStore(1,9,0),cbConst(2,8650752),cbConst(1,123)]{
+  rejected←irFitThreads(t,c,IR(Δ(ops,enter+8,x),""))
+  ✔ rejected.error=="missing Linux stack reservation"
+ }
+ ტ ◎ ε [-1,λ(t.nodes)]{
+  missing←c
+  missing.bindings←Δ(c.bindings,launch,◎)
+  ✔ irFitThreads(t,missing,code).error=="invalid Linux stack target"
+ }
+ ✔ irFitThreads(t,c,IR(║(Instruction),"earlier")).error=="earlier"
+ short←IR(Ψ(║(Instruction),cbSymbol(cjBase(launch))),"")
+ ✔ irFitThreads(t,c,short).error==""
+ ✔ irFitThreads(t,c,IR(Ψ(ops,cbSymbol(cjBase(λ(t.nodes)))),"")).error==""
+}
+
+Ж tcThreadFromGenerator{
+ t←bootParse("○▷(x)§●==x+1{x+1}Ξ next(x)§●==x+1{job←◇▷(x);n←◆ job;↓ n}")
+ c←bootCheck(t)
+ ✔ c.ok
+ id←checkGlobal(t,"next")
+ f←t.nodes[id]
+ z←certSource(t,c,f,║(ß))
+ ✔ z.error==""&&λ(z.events)==3&&cgoSent(z.events[2].◎)
+ arch←"linux-arm64"
+ ops←║(Instruction)
+ text←sysEntry(arch)
+ at←0
+ ტ k,x ε text{
+  △ x==59{
+   ops←Ψ(ops,sysInstruction(arch,text[at:k],sysLocalBase()))
+   at←k+1
+  }
+ }
+ code←irFunction(t,c,id,║(ი),║(ი),IR(ops,""),arch)
+ ✔ code.error==""
+ ops←code.ops
+ labels←║(AsmSymbol)
+ ტ k,x ε ops{△ x.op==0{labels←Ψ(labels,AsmSymbol(x.imm,k))}}
+ labels←asmSort(labels)
+ index←║(ი)
+ ტ p ε labels{index←Ψ(index,p.pc)}
+ start←certPosition(labels,index,certLabelFor(id))
+ stop←certPosition(labels,index,certLabelFor(id)+1)
+ proof←certMachineWithSlots(t,f,ops,labels,index,start,stop,z.lines,□,z.cuts,certNoMap(),
+  certLiteralIDs(t),c.types,c.bindings,c.slots,z.events)
+ ✔ proof.error==""&&λ(proof.events)==3
+ ტ k,x ε proof.events{✔ x.◎==z.events[k].◎}
+}

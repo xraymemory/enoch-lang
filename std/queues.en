@@ -1,0 +1,79 @@
+Ђ "std/option"
+Ђ "std/equal"
+
+// The logical order is reverse(front) followed by back. Move a complete
+// stack only when the requested end is empty. A single-ended FIFO stream
+// pays for each reversal at most once along that version history.
+Γ[T] Queue{front []T,back []T}
+Γ[T] QueueTake{item Option::[T],rest Queue::[T]}
+
+Γ[T] ☆ queueNew()Queue::[T]{Queue::[T](║(T),║(T))}
+Γ[T] ☆ queueSize(q Queue::[T]){λ(q.front)+λ(q.back)}
+Γ[T] ☆ queueReverse(q Queue::[T])Queue::[T]{Queue::[T](q.back,q.front)}
+
+Γ[T] ☆ queueAt(q Queue::[T],index)Option::[T]{
+ index<0?Option::[T]::None():
+ index<λ(q.front)?Option::[T]::Some(q.front[λ(q.front)-1-index]):
+ optionAt::[T](q.back,index-λ(q.front))
+}
+
+Γ[T] ○ queuePush(q Queue::[T],value T)Queue::[T]
+ † queueSize::[T](q)<2147483647
+ § queueSize::[T](●)==queueSize::[T](q)+1
+ § λ(●.front)==λ(q.front)&&λ(●.back)==λ(q.back)+1
+{Queue::[T](q.front,Ψ(q.back,value))}
+
+Γ[T] ○ queuePushFront(q Queue::[T],value T)Queue::[T]
+ † queueSize::[T](q)<2147483647
+ § queueSize::[T](●)==queueSize::[T](q)+1
+ § λ(●.front)==λ(q.front)+1&&λ(●.back)==λ(q.back)
+{Queue::[T](Ψ(q.front,value),q.back)}
+
+Γ[T] ☆ queuePop(q Queue::[T])QueueTake::[T]{
+ λ(q.front)>0?
+  QueueTake::[T](Option::[T]::Some(q.front[λ(q.front)-1]),Queue::[T](q.front[0:λ(q.front)-1],q.back)):
+ λ(q.back)>0?
+  QueueTake::[T](Option::[T]::Some(q.back[0]),Queue::[T](Я(q.back[1:λ(q.back)]),║(T))):
+  QueueTake::[T](Option::[T]::None(),q)
+}
+
+Γ[T] ☆ queuePopBack(q Queue::[T])QueueTake::[T]{
+ λ(q.back)>0?
+  QueueTake::[T](Option::[T]::Some(q.back[λ(q.back)-1]),Queue::[T](q.front,q.back[0:λ(q.back)-1])):
+ λ(q.front)>0?
+  QueueTake::[T](Option::[T]::Some(q.front[0]),Queue::[T](║(T),Я(q.front[1:λ(q.front)]))):
+  QueueTake::[T](Option::[T]::None(),q)
+}
+
+Γ[T:Equatable] ○ queueItems(q Queue::[T])[]T
+ † queueSize::[T](q)<=2147483647
+ § λ(●)==queueSize::[T](q)
+ § ∀(ი,0,λ(q.front),T::same(●[ი],q.front[λ(q.front)-1-ი]))
+ § ∀(j,0,λ(q.back),T::same(●[λ(q.front)+j],q.back[j]))
+{
+ out←Я(q.front)
+ ტ j,value ε q.back
+  ¶ λ(out)==λ(q.front)+j
+  ¶ ∀(ი,0,λ(q.front),T::same(out[ი],q.front[λ(q.front)-1-ი]))
+  ¶ ∀(ი,0,j,T::same(out[λ(q.front)+ი],q.back[ი])){
+  out←Ψ(out,value)
+ }
+ out
+}
+
+Ж persistentQueue{
+ empty←queueNew::[ß]()
+ ✔ Option::[ß]::isNone(queuePop::[ß](empty).item)&&Option::[ß]::isNone(queuePopBack::[ß](empty).item)
+ q←queuePush::[ß](queuePush::[ß](empty,"a"),"b")
+ a←queuePop::[ß](q)
+ ✔ optionOr::[ß](a.item,"")=="a"&&queueSize::[ß](a.rest)==1
+ full←queuePushFront::[ß](queuePush::[ß](a.rest,"c"),"a")
+ ✔ queueSize::[ß](full)==3&&queueSize::[ß](q)==2
+ ✔ optionOr::[ß](queueAt::[ß](full,0),"")=="a"&&optionOr::[ß](queueAt::[ß](full,2),"")=="c"
+ ✔ Option::[ß]::isNone(queueAt::[ß](full,-1))&&Option::[ß]::isNone(queueAt::[ß](full,3))
+ expected←Ψ(Ψ(Ψ(║(ß),"a"),"b"),"c")
+ ✔ seqEqual::[ß](queueItems::[ß](full),expected)
+ ✔ seqEqual::[ß](queueItems::[ß](queueReverse::[ß](full)),Я(expected))
+ ✔ optionOr::[ß](queuePopBack::[ß](full).item,"")=="c"
+ ✔ optionOr::[ß](queuePopBack::[ß](a.rest).item,"")=="b"
+}

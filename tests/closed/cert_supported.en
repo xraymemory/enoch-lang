@@ -1,0 +1,92 @@
+// Runtime-specific checks use separate mismatch obligations. No rejected
+// support request is allowed to leave rows in the accepted transcript.
+Ж tcRuntimeClaims{
+ no←║(ß)
+ empty←║(ი)
+ ✔ certValidSupport(CertSupport("",no,no))
+ ✔¬certValidSupport(CertSupport("",Ψno"row",no))
+ long←ძ17 empty no"x"
+ ✔¬certValidSupport(CertSupport("",long,long))
+ ✔ certValidSupport(certSupportError(""))&&certSupportError("").error=="runtime proof failed"
+ t←bootParse("☆ fill(x)[3]ი{[x;3]}☆ testWord(ßß)β{Щ\"a\"ß}")
+ c←bootCheck(t)
+ ✔ c.ok
+ arch←"linux-amd64"
+ labels←║(AsmSymbol)
+ ops←║(Instruction)
+ ტ k ε ↑8{
+  // In order, missing float context, missing format code, no pattern
+  // startup, no actor code, no task code, no OS code and missing copy code.
+  bad←certServices(arch,t,c,ops,labels,empty,1,k==1,k<=1,□,□,k==2,□,k==4,k==7,k==3,k==5,k==6,k==6)
+  want←["missing binary64 proof context","missing binary64 formatter","invalid source automaton",
+   "actor runtime code disagrees with ABI","task runtime code disagrees with ABI",
+   "external runtime code disagrees with ABI","invalid isolation or deallocation routine","invalid Linux argument block copier"]
+  ✔ certValidSupport(bad)&&bad.error==want[k]&&λbad.lines==0&&λbad.flags==0
+ }
+ g←bootParse("Ξ feed()§●==0{↓ 0}")
+ ✔ certServices(arch,g,bootCheck(g),ops,labels,empty,1,□,□,□,■,□,□,□,□,□,□,□,□).error=="foreign suspension target"
+ genID←checkGlobal(g,"feed")
+ head←certLabelFor(genID)
+ unit←irFunction(g,bootCheck(g),genID,empty,empty,IR(ops,""),arch)
+ ✔ unit.error==""
+ positive←certServices(arch,g,bootCheck(g),unit.ops,Ψlabels AsmSymbol(head,0),frontOne(0),
+  1,□,□,□,■,□,□,□,□,□,□,□,□)
+ ✔ certValidSupport(positive)&&positive.error==""&&positive.flags[0]=="generator_bad"
+ fill←t.nodes[checkGlobal(t,"fill")]
+ fillID←checkArg(checkChild(t,checkChild(t,fill,3),0),0)
+ protected←Ψops cxCall(certLabelFor(fillID))
+ ✔ certServices(arch,t,c,protected,labels,empty,1,□,□,□,□,□,■,□,□,□,□,□,□).error=="transfer into repeated array"
+ ╗←t.nodes[checkGlobal(t,"testWord")]
+ matchID←checkArg(checkChild(t,checkChild(t,╗,3),0),0)
+ entry←Ψlabels AsmSymbol(1,0)
+ unsafe←ΨΨops cbSymbol(1)cxCall(certLabelFor(matchID))
+ ✔ certServices(arch,t,c,unsafe,entry,frontOne(0),2,□,□,□,□,■,□,□,□,□,□,□,□).error=="external edge into automaton"
+ valid←certServices(arch,t,c,Ψops cbSymbol(1),entry,frontOne(0),2,□,□,□,□,■,■,□,□,□,□,□,□)
+ ✔ valid.error==""&&λvalid.flags==2&&valid.flags[0]=="match_bad"&&valid.flags[1]=="fill_bad"
+}
+
+Ж tcCollectionClaims{
+ arch←"linux-arm64"
+ t←bootParse("☆ sumX(xs []ი){※xs}")
+ c←bootCheck(t)
+ ops←║(Instruction)
+ labels←║(AsmSymbol)
+ index←║(ი)
+ ტ k ε ↑6{
+  bad←certContainers(arch,t,c,ops,labels,index,k==0?1:0,k==1,k==2,k==3?1<<47:k==4?1<<49:0,□,k==5,□)
+  want←["missing startup for process inputs","invalid record copy routine","invalid filter append or copy ABI",
+   "invalid vector replacement or copy","invalid vector slice or view","invalid collection edge or newV ABI"]
+  ✔ bad.error==want[k]
+ }
+ ✔ certContainers(arch,t,c,Ψops cxCall(1000031),labels,index,0,□,□,0,■,□,□).error=="external edge into callback traversal"
+ ✔ certContainers(arch,t,c,Ψops cxCall(1000028),labels,index,0,□,□,0,□,■,□).error=="invalid collection edge or newV ABI"
+ ✔ certContainers(arch,t,c,Ψops cxCall(1000025),labels,index,0,□,□,0,□,□,■).error=="invalid external reduction edge"
+ ok←certContainers(arch,t,c,ops,labels,index,0,□,□,0,■,□,■)
+ ✔ ok.error==""&&ok.flags[0]=="stream_bad"&&ok.flags[1]=="fold_bad"
+ labels←Ψlabels AsmSymbol(1,0)
+ index←frontOne(0)
+ ops←Ψops cbSymbol(1)
+ ✔ certContainers(arch,t,c,ops,labels,index,1<<9,□,□,0,□,□,□).error!=""
+ ✔ certStrings(arch,ops,labels,index,1<<60,0,□).error=="invalid borrowed return path"
+ ✔ certStrings(arch,ops,labels,index,1<<7,1<<25,□).error!=""
+ ✔ certStrings(arch,ops,labels,index,1<<17,0,□).error!=""
+ ✔ certStrings(arch,ops,labels,index,0,0,■).flags[0]=="text_bad"
+}
+
+Ж tcModularHeaderSelection{
+ row←"(wrap (+ x 1))"
+ five←row+row+row+row+row
+ six←five+row
+ ✔¬vcAdditionChain(five)&&vcAdditionChain(six)
+ ✔¬vcAdditionChain("ordinary inequalities with no modular arithmetic in this section")
+ ტ guard ε ["(ite ","(forall ","(exists ","(quot ","(bits ","(<= ","(< ","(> ","(>= ","(fp."]{
+  ✔¬vcAdditionChain(six+guard)
+ }
+ before←"header\n"+vcWrapLine(□)+"\nend"
+ after←"header\n"+vcWrapLine(■)+"\nend"
+ groups←ΨΨΨ║(ß)six"(reset)"five
+ resultScript←vcSerialize(groups,before,║(VCProduct))
+ ✔φresultScript after>=0&&φresultScript before>φresultScript after
+ huge←before+ჯძ1024║(ი)║(ß)ჯძ1024║(ი)║(ß)"x"""""
+ ✔λhuge>1048576&&vcFlatHeader(huge)==huge
+}

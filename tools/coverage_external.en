@@ -1,0 +1,58 @@
+Ђ "coverage_map.en"
+
+// A scalar return releases each producer's large transient state. Keep the
+// cumulative bit set in a private work file. Only the complete campaign may
+// publish a map and its identity. No external producer can issue a closed ID.
+☆ covExternalMode(kind ß)β{kind=="native"||kind=="world"}
+☆ covPrivate(path ß)β{
+ 0<λ(path)&&λ(path)<=3990&&φ(path,"\x00")<0&&φ(path,"\n")<0&&φ(path,"\t")<0
+}
+
+covPendingStart(domain CovDomain,work ß)β
+ § ¬●||0<λ(domain.legal)&&λ(domain.legal)<=3000000
+{
+ n←λ(domain.legal)
+ △ n==0||n>3000000||domain.error!=""||¬covPrivate(work){→ □}
+ raw←ჯ(ძ(n,║(ი),║(ß),"\x00"),"")
+ λ(raw)==n&&ს(work,raw,384).ok
+}
+
+covPendingAdd(domain CovDomain,work ß,keys []ი)β
+ § ¬●||0<λ(keys)&&λ(keys)<=3000000
+{
+ n←λ(domain.legal)
+ △ n==0||n>3000000||λ(keys)==0||λ(keys)>3000000{→ □}
+ prior←რ(work)
+ △ ¬prior.ok{→ □}
+ parsed←covKeys(domain.legal,prior.data)
+ △ parsed.error!=""{→ □}
+ union←parsed.keys
+ ტ ი,key ε keys ¶ λ(union)<=3000000+ი{
+  △ ¬coverageSeen(domain.legal,key){→ □}
+  union←Ψ(union,key)
+ }
+ ones←ძ(λ(union),║(ი),║(ß),"\x01")
+ raw←ჯ(ძ(n,union,ones,"\x00"),"")
+ λ(raw)==n&&ს(work,raw,384).ok
+}
+
+covPendingFinish(domain CovDomain,work ß,dest ß,kind ß)β
+ § ¬●||covExternalMode(kind)&&covPrivate(dest)&&λ(domain.treeID)==32
+{
+ △ ¬covExternalMode(kind)||¬covPrivate(dest)||λ(domain.treeID)!=32{→ □}
+ bytes←რ(work)
+ △ ¬bytes.ok{→ □}
+ parsed←covKeys(domain.legal,bytes.data)
+ △ parsed.error!=""||λ(parsed.keys)==0{→ □}
+ side←covIdentity(domain.treeID,parsed.keys,kind)
+ △ λ(side)==0{→ □}
+ △ ¬ს(dest,bytes.data,384).ok||¬ს(dest+".id",side,384).ok{→ □}
+ checked←covCollect(domain,Ψ(║(ß),dest),kind)
+ checked.error==""&&λ(checked.keys)==λ(parsed.keys)
+}
+
+Ж covExternalChannels{
+ ✔ covExternalMode("world")&&covExternalMode("native")
+ ✔ ¬covExternalMode("closed")&&¬covExternalMode("extended")
+ ✔ covPrivate("work/map")&&¬covPrivate("work/\nmap")&&¬covPrivate("")
+}

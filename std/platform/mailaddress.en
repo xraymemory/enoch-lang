@@ -1,0 +1,143 @@
+Ђ "std/platform/mailaddr"
+Ђ "std/platform/mimetransfer"
+
+MailAddress{ok β,name ß,address ß}
+MailList{ok β,items []MailAddress}
+☆ mailNoAddress()MailAddress{MailAddress(□,"","")}
+☆ mailNoList()MailList{MailList(□,║(MailAddress))}
+☆ mailAddressShape(a MailAddress)β{
+ a.ok?3<=λ(a.address)&&λ(a.address)<=254&&λ(a.name)<=4096&&textHeaderContent(a.name):
+  a.address==""&&a.name==""
+}
+
+○ mailDisplayName(raw ß)Θ
+ § validOutcome(●)&&λ(●.data)<=4096
+ § ¬●.ok||textHeaderContent(●.data)
+{
+ △ λ(raw)>4096||¬textHeaderContent(raw)||¬utf8Valid(raw){→ failure("invalid display name")}
+ △ λ(raw)==0{→ success("")}
+ △ raw[0]==34{
+  quoted←textMediaValue(raw,0)
+  △ ¬quoted.ok||quoted.next!=λ(raw)||λ(quoted.value)>4096||¬textHeaderContent(quoted.value){
+   → failure("malformed quoted display name")
+  }
+  → success(quoted.value)
+ }
+ ტ c ε raw{
+  △ c==40||c==41||c==60||c==62||c==44||c==59||c==58||c==34||c==92||c==64{
+   → failure("unsupported mailbox phrase")
+  }
+ }
+ text←mimeDecodeHeader(raw)
+ △ ¬text.ok||λ(text.data)>4096{→ failure("invalid encoded display name")}
+ text
+}
+
+// Dot-atoms and quoted local parts use the platform mailbox parser. The
+// list scanner treats commas inside quoted strings as ordinary content.
+○ mailParseAddress(text ß)MailAddress
+ § mailAddressShape(●)
+ § ¬●.ok||1<=λ(text)&&λ(text)<=4096
+{
+ bad←mailNoAddress()
+ △ λ(text)==0||λ(text)>4096||¬textHeaderContent(text)||¬utf8Valid(text){→ bad}
+ raw←ჭ(text)
+ n←λ(raw)
+ open← -1
+ quoted←□
+ escape←□
+ ტ ი,c ε raw ¶ -1<=open&&open<ი{
+  △ escape{escape←□}
+  ▽ △ quoted&&c==92{escape←■}
+  ▽ △ c==34{quoted←¬quoted}
+  ▽ △ ¬quoted{
+   △ c==60{
+    △ open>=0{→ bad}
+    open←ი
+   }▽ △ c==62{
+    △ open<0||ი+1!=n{→ bad}
+   }▽ △ c==44||c==59{→ bad}
+  }
+ }
+ △ quoted||escape{→ bad}
+ label←""
+ address←raw
+ △ open>=0{
+  △ open+1>=n||raw[n-1]!=62{→ bad}
+  display←mailDisplayName(ჭ(raw[0:open]))
+  △ ¬display.ok{→ bad}
+  label←display.data
+  address←ჭ(raw[open+1:n-1])
+ }
+ △ φ(address,"<")>=0||φ(address,">")>=0{→ bad}
+ parsed←parseAddress(address)
+ △ ¬parsed.ok||parsed.data!=address{→ bad}
+ MailAddress(■,label,address)
+}
+
+○ mailAddressList(text ß)MailList
+ § ●.ok?0<λ(●.items)&&λ(●.items)<=128:λ(●.items)==0
+ § ∀(j,0,λ(●.items),●.items[j].ok&&mailAddressShape(●.items[j]))
+{
+ △ λ(text)==0||λ(text)>65536||¬textHeaderContent(text){→ mailNoList()}
+ items←║(MailAddress)
+ quoted←□
+ escape←□
+ start←0
+ ტ ი,c ε text
+  ¶ 0<=start&&start<=ი&&λ(items)<=127
+  ¶ ∀(j,0,λ(items),items[j].ok&&mailAddressShape(items[j])){
+  △ escape{escape←□}
+  ▽ △ quoted&&c==92{escape←■}
+  ▽ △ c==34{quoted←¬quoted}
+  ▽ △ ¬quoted&&c==44{
+   item←mailParseAddress(text[start:ი])
+   △ ¬item.ok||λ(items)>=127{→ mailNoList()}
+   items←Ψ(items,item)
+   start←ი+1
+  }
+ }
+ △ quoted||escape||start==λ(text){→ mailNoList()}
+ last←mailParseAddress(text[start:λ(text)])
+ △ ¬last.ok{→ mailNoList()}
+ MailList(■,Ψ(items,last))
+}
+
+○ mailFormatAddress(name ß,address ß)Θ
+ § validOutcome(●)&&λ(●.data)<=4096
+ § ¬●.ok||3<=λ(address)&&λ(address)<=254&&textHeaderContent(●.data)
+{
+ valid←parseAddress(address)
+ △ ¬valid.ok||valid.data!=address||φ(address,"<")>=0||φ(address,">")>=0||
+  λ(name)>1024||¬textHeaderContent(name)||¬utf8Valid(name){→ failure("invalid mailbox or display name")}
+ △ name==""{
+  △ ¬textHeaderContent(address){→ failure("invalid mailbox")}
+  → success(address)
+ }
+ phrase←""
+ △ φ(name,"=?")>=0||Э(j,0,λ(name),name[j]>=127){
+  encoded←mimeEncodeHeader(name,■)
+  △ ¬encoded.ok{→ failure(encoded.error)}
+  phrase←encoded.data
+ }▽{
+  quoted←textMediaQuote(name)
+  △ ¬quoted.ok||λ(quoted.value)>2048{→ failure("invalid mailbox phrase")}
+  phrase←quoted.value
+ }
+ out←phrase+" <"+address+">"
+ △ λ(out)>4096||¬textHeaderContent(out){→ failure("mailbox field too long")}
+ success(out)
+}
+
+Ж mailboxLists{
+ seq←mailAddressList("\"Last, First\" <first@example.test>, \"a,b\"@example.test, =?utf-8?b?54yr?= <cat@example.test>")
+ ✔ seq.ok&&λ(seq.items)==3&&seq.items[0].name=="Last, First"&&seq.items[1].address=="\"a,b\"@example.test"
+ ✔ seq.items[2].name=="猫"
+ name←mailFormatAddress("A, B","test@example.test")
+ ✔ name.ok&&mailParseAddress(name.data).name=="A, B"
+ ✔ mailParseAddress(mailFormatAddress("雪","x@example.test").data).name=="雪"
+ ტ bad ε ["",",a@example.test","a@example.test,","a..b@example.test","a@invalid..zone",
+  "a@example.test\nBcc: x@example.test","\"x <a@example.test>","X <x@example.test> trailing"]{
+  ✔ ¬mailAddressList(bad).ok
+ }
+}

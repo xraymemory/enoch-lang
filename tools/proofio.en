@@ -1,0 +1,52 @@
+Ђ "proofsource.en"
+
+proofDiagnostic(ვ ß,line,reason ß)
+ § ●==1
+{
+ △ λ(ვ)<=16&&λ(reason)<=1024{
+  ★(ვ+(line>0?":"+ς(line):"")+": "+reason)
+ }▽{★("proof rejected")}
+ 1
+}
+
+proofInspect(d ProofInput,source ß)
+ § ●==0||●==1
+{
+ p←proofReadScript(d,source)
+ △ λ(p.error)>0{→ proofDiagnostic("proof",p.line,p.error)}
+ △ proofReplay(d,p){
+  ★("checked "+ς(λ(p.steps))+" steps, "+ς(λ(d.goal.given))+" hypotheses")
+  → 0
+ }
+ △ ¬proofStatement(d.goal){→ proofDiagnostic("goal",0,"malformed term graph")}
+ ტ k,x ε p.steps{
+  △ ¬proofRule(d.goal,p.steps,k,x){→ proofDiagnostic("proof",p.lines[k],"invalid rule or premises")}
+ }
+ proofDiagnostic("proof",0,"last step must prove the stated goal")
+}
+
+// Include the whole canonical statement, not just a goal number. Replaying
+// derives this header anew from the checked function. It is never read as
+// evidence or parsed for assumptions.
+proofHeader(name ß,goal ß)ß
+ § λ(●)<=16384
+{
+ △ name==""{→ ""}
+ △ ¬proofName(name)||λ(goal)>8192{→ ""}
+ lines←Ψ(║(ß),"# enoch-i64-v1 "+name)
+ ტ ი,line ε proofLines(goal) ¶ λ(lines)==ი+1{
+  △ λ(line)>256{→ ""}
+  lines←Ψ(lines,"# "+line)
+ }
+ out←ჯ(lines,"\n")
+ λ(out)>16383?"":out+"\n"
+}
+
+proofWrite(path ß,text ß)
+ § ●==0||●==1
+{
+ △ λ(text)==0||λ(text)>65536{→ proofDiagnostic("proof",0,"invalid output length")}
+ status←ს(path,text,420)
+ △ ¬status.ok{→ proofDiagnostic("proof",0,status.error)}
+ 0
+}

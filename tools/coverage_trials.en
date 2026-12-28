@@ -1,0 +1,151 @@
+Ђ "coverage_bounds.en"
+
+// The enumeration is a diagnostic channel. It never writes map bits.
+FiniteOutcome{mode ß,first []ი,runs []ß,accepted,script ß,expected ß}
+☆ finiteSkipped(why ß)FiniteOutcome{FiniteOutcome(why,║(ი),║(ß),0,"","")}
+☆ finiteComplete(o FiniteOutcome)β{
+ (o.mode=="finite"||o.mode=="partition")&&λ(o.first)>0&&
+ o.accepted>0&&o.accepted<=λ(o.runs)&&λ(o.script)>0&&λ(o.expected)>0
+}
+
+finiteBytes(raw ß)ß
+ † λ(raw)<=256
+ § λ(●)==2×λ(raw)
+{
+ digits←"0123456789abcdef"
+ out←""
+ ტ j,n ε raw ¶ λ(out)==2×j{
+  out←out+ბ(digits[n/16])+ბ(digits[n%16])
+ }
+ out
+}
+
+finiteArguments(values []ReduceValue)ß
+ † λ(values)<=16
+ § λ(●)<=8300
+{
+ out←""
+ ტ j,v ε values ¶ λ(out)<=515×j{
+  text←""
+  △ v.tag==1{text←"i="+ς(v.word)}
+  ▽ △ v.tag==2{text←v.word==1?"b=1":"b=0"}
+  ▽ △ v.tag==3&&λ(v.data)<=256{text←"s="+finiteBytes(v.data)}
+  ▽{→ ""}
+  △ λ(text)>514{→ ""}
+  out←out+(j==0?"":",")+text
+ }
+ λ(values)==0?"()":out
+}
+
+// A failed precondition is a *rejected argument*. Distinguish it from
+// inability to reduce a guard, including a failing nested call. No error
+// based on matching the words "precondition failed" can remove a case.
+finiteAdmitted(ctx ReduceContext,id,values []ReduceValue)
+ § -1<=●&&●<=1
+{
+ start←reduceCallee(reduceInitial(50000000),values)
+ st←reduceEnter(ctx,start,id)
+ △ st.error!=""{→ -1}
+ local←ReduceContext(ctx.tree,ctx.checked,id,-1,reduceEmpty())
+ clauses←checkChild(ctx.tree,checkNode(ctx.tree,id),2)
+ ტ ref ε clauses.args{
+  clause←checkNode(ctx.tree,ref)
+  △ clause.kind=="pre"{
+   st←reduceEval(local,st,checkArg(clause,0),□,1024)
+   △ st.error!=""||st.value.tag!=2{→ -1}
+   △ ¬reduceTrue(st.value){→ 0}
+  }
+ }
+ 1
+}
+
+// Release the interpreter pool after each tuple. Keep only the tape of
+// outcomes belonging to the declaration under analysis. The leading entry
+// bit must be set on a successful call.
+finiteTrial(ctx ReduceContext,id,values []ReduceValue,keys []ი)ß
+ † 0<λ(keys)&&λ(keys)<=3000000
+ § ●=="?"||●=="x"||λ(●)==λ(keys)&&●[0]==49
+{
+ accepted←finiteAdmitted(ctx,id,values)
+ △ accepted<0{→ "?"}
+ △ accepted==0{→ "x"}
+ start←reduceCallee(reduceInitial(50000000),values)
+ start.hits←frontOne(-1)
+ run←reduceEval(ctx,start,id,□,1024)
+ △ run.error!=""||λ(run.hits)<2||run.hits[0]!= -1||λ(ctx.tree.nodes)>1000000{→ "?"}
+ table←წ(3×λ(ctx.tree.nodes),run.hits,run.hits,-1)
+ flags←║(ß)
+ ტ j,key ε keys ¶ λ(flags)==j{
+  flags←Ψ(flags,coverageSeen(table,key)?"1":"0")
+ }
+ row←ჯ(flags,"")
+ △ λ(row)!=λ(keys)||row[0]!=49{→ "?"}
+ row
+}
+
+finiteFirst(before []ი,mask ß,trial)[]ი
+ † λ(before)==λ(mask)
+ § λ(●)==λ(before)
+{
+ out←║(ი)
+ ტ k,value ε before ¶ λ(out)==k{
+  out←Ψ(out,value<0&&mask[k]==49?trial:value)
+ }
+ out
+}
+
+finiteExecute(ctx VCContext,units VCUnits,keys []ი,limit)FiniteOutcome
+ † 1<=limit&&limit<=1024&&0<λ(keys)&&λ(keys)<=3000000
+ § λ(●.first)==0||λ(●.first)==λ(keys)
+ § ¬finiteComplete(●)||λ(●.runs)<=limit
+{
+ proposal←finiteInfer(ctx.tree,ctx.checked,ctx.fn,limit)
+ △ proposal.count==0{→ finiteSkipped(proposal.status)}
+ △ finiteProduct(proposal.axes)!=proposal.count{→ finiteSkipped("invalid-product")}
+ request←finitePlan(ctx,units,proposal)
+ △ request.error!=""||λ(request.script)>33000000{→ finiteSkipped("unsupported-bound")}
+ answer←ზ(request.script)
+ △ ¬answer.ok||¬vcMatch(vcAnswers(request.goals),answer.data){→ finiteSkipped("unproved-bound")}
+ args←ReduceContext(ctx.tree,ctx.checked,-1,-1,reduceEmpty())
+ first←წ(λ(keys),║(ი),║(ი),-1)
+ rows←║(ß)
+ admitted←0
+ ი←0
+ ტ ი<proposal.count
+  ¶ 0<=ი&&ი<=proposal.count&&0<=admitted&&admitted<=ი&&λ(rows)==ი&&λ(first)==λ(keys)
+  ▼ proposal.count-ი{
+  tuple←finiteTuple(proposal.axes,ი)
+  △ λ(tuple)!=λ(proposal.axes){→ finiteSkipped("invalid-tuple")}
+  spelling←finiteArguments(tuple)
+  △ spelling==""{→ finiteSkipped("invalid-argument")}
+  // Each tuple keeps only a mask. The interpreted frame, event log and
+  // temporary values must be released before the next concrete call.
+  mask←¤(finiteTrial(args,ctx.fn,tuple,keys))
+  △ mask=="?"{→ finiteSkipped("reduction-failed")}
+  △ mask!="x"{
+   △ λ(mask)!=λ(keys){→ finiteSkipped("incomplete-mask")}
+   first←finiteFirst(first,mask,ი)
+   admitted←admitted+1
+  }
+  rows←Ψ(rows,ς(ი)+"\t"+spelling+"\t"+mask)
+  ი←ი+1
+ }
+ △ admitted==0{→ finiteSkipped("no-admitted-input")}
+ FiniteOutcome(proposal.status,first,rows,admitted,request.script,answer.data)
+}
+
+Ж finiteAdmissionDistinguishesFailure{
+ t←bootParse("f(n)† n>=0§●==n{n}g(n)† 1/n>0§●==n{n}")
+ c←bootCheck(t)
+ ✔ c.ok
+ ctx←ReduceContext(t,c,-1,-1,reduceEmpty())
+ f←checkGlobal(t,"f")
+ g←checkGlobal(t,"g")
+ one←Ψ(║(ReduceValue),reduceInt(1))
+ ✔ finiteTrial(ctx,f,one,frontOne(3×f))=="1"
+ ✔ finiteTrial(ctx,f,║(ReduceValue),frontOne(3×f))=="?"
+ ✔ finiteTrial(ctx,f,Ψ(║(ReduceValue),reduceInt(-1)),frontOne(3×f))=="x"
+ ✔ finiteTrial(ctx,g,Ψ(║(ReduceValue),reduceInt(0)),frontOne(3×g))=="?"
+ ✔ finiteArguments(Ψ(one,reduceString("x\x00\xff")))=="ი←1,ß←7800 ff"
+ ✔ finiteArguments(║(ReduceValue))=="()"
+}

@@ -1,0 +1,30 @@
+Ђ "checkbase.en"
+
+// Reserved labels are outside the ordinary function, actor and runtime
+// ranges. A pair of source events covers the same ID and the same slot.
+☆ cxBase(id){1000000000000000+32768×id}
+☆ cxMark(n,id,phase)β{
+ 0<=id&&id<n&&(phase==4||phase==6)
+}
+☆ cxMarkerID(label){label<1000000000000000? -1:(label-1000000000000000)/32768}
+☆ cxPhase(label){label<1000000000000000? -1:(label-1000000000000000)%32768}
+☆ cxMarker(label,n)β{cxMark(n,cxMarkerID(label),cxPhase(label))}
+☆ cxEvent(id,finish β){-30000000000-2×id-(finish?1:0)}
+☆ cxEffect(event)β{-34294967295<=event&&event<= -30000000000}
+☆ cxEventID(event){(-30000000000-event)/2}
+☆ cxScopeNode(n Node)β{n.kind=="call"&&n.text=="isolate"&&λn.args==1}
+☆ cxAtomic(t ß)β{t=="i"||t=="f64"||t=="b"}
+
+// Scalar bodies carry the allocator cursor. Aggregates additionally carry
+// addresses and a budget in the full 64-byte metadata object.
+☆ cxMeta(typ ß){cxAtomic(typ)||typ=="s"?8:64}
+
+Ж cxNames{
+ ✔ cxBase(0)>1000000000000+16384×2147483647
+ ტ id ε [0,7,2147483646]{
+  ✔ cxMarker(cxBase(id)+4,2147483647)&&cxMarker(cxBase(id)+6,2147483647)
+  ✔¬cxMarker(cxBase(id)+5,2147483647)&&¬cxMarker(cxBase(id)+7,2147483647)
+  ✔ cxMarkerID(cxBase(id)+4)==id&&cxPhase(cxBase(id)+6)==6
+  ✔ cxEffect(cxEvent(id,□))&&cxEventID(cxEvent(id,■))==id
+ }
+}

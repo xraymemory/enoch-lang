@@ -1,0 +1,86 @@
+Ђ "certiowrite.en"
+
+// The source may be a stream, or its extent can change after the seek.
+// A successful first seek requires restoration to exactly that offset
+// before reading. An over-limit positive hint reports failure.
+iyHint(arch ß,ops []Instruction,k,β)HRBlock
+ § hrGood(●)
+{
+ a←hrLive(hrStart(k),"io_reader","","","","","","","")
+ a←hrFixed(ops,a,0,41)
+ a←hrFixed(ops,a,1,48)
+ a←hrStore(ops,a,"heap_sp",0,"io_reader")
+ a←hrStore(ops,hrMath(ops,a,1),"heap_sp",16,hrZero())
+ a←hrFixed(ops,hrReg(a,0,hrZero()),37,59)
+ a←hrLive(a,"io_mark","","","","","","","")
+ a←hrStore(ops,a,"heap_sp",8,"io_mark")
+ a←hrStore(ops,a,"heap_sp",24,"io_mark")
+ a←hrLoad(ops,a,"heap_sp",0,"io_reader")
+ a←hrSys(ops,hrMath(ops,a,2),iySeek(arch),iyThree("io_reader",hrZero(),certBV(1)),"io_position")
+ a←hrBranch(ops,hrMath(ops,a,2),β+1,iyNegative("io_position"))
+ a←hrStore(ops,a,"heap_sp",32,"io_position")
+ a←hrLoad(ops,a,"heap_sp",0,"io_reader")
+ a←hrSys(ops,hrMath(ops,a,2),iySeek(arch),iyThree("io_reader",hrZero(),certBV(2)),"io_end")
+ a←hrStore(ops,a,"heap_sp",40,"io_end")
+ a←hrLoad(ops,a,"heap_sp",0,"io_reader")
+ a←hrLoad(ops,a,"heap_sp",32,"io_position")
+ a←hrSys(ops,hrMath(ops,a,1),iySeek(arch),iyThree("io_reader","io_position",hrZero()),"io_restored")
+ a←hrLoad(ops,a,"heap_sp",32,"io_position")
+ a←hrBranch(ops,hrMath(ops,a,1),β+2,vcTwo("distinct","io_restored","io_position"))
+ a←hrLoad(ops,a,"heap_sp",40,"io_end")
+ a←hrBranch(ops,hrMath(ops,a,1),β+1,vcTwo("bvsle","io_end","io_position"))
+ hint←vcTwo("bvsub","io_end","io_position")
+ a←hrBranch(ops,hrMath(ops,a,3),β+2,vcTwo("bvsgt",hint,certBV(33554432)))
+ a←hrFixed(ops,hrReg(hrMath(ops,a,2),0,hrAddress(hint,1)),37,59)
+ a←hrLive(a,"io_reserved","","","","","","","")
+ hrStore(ops,a,"heap_sp",8,"io_reserved")
+}
+
+☆ iyMin(a ß,β ß)ß{vcIf(hrBefore(β,a),β,a)}
+☆ iyHead()ß{hrEnd("io_buffer","io_used")}
+☆ iySpace()ß{vcTwo("bvsub","io_limit",iyHead())}
+☆ iyLeft()ß{vcTwo("bvsub",certBV(33554433),"io_used")}
+☆ iyChunk()ß{iyMin(iySpace(),certBV(65536))}
+☆ iyTake()ß{iyMin(iyChunk(),iyLeft())}
+
+// At the clipping join, a fallthrough assignment can only replace the
+// request size. The current destination address and progress are live.
+iyClip(z HRBlock,size ß)HRBlock
+ § hrProgress(z,●,0)
+{
+ a←hrReg(z,1,iyHead())
+ a←hrReg(a,2,size)
+ hrReg(a,3,"io_used")
+}
+
+iyReadStep(arch ß,ops []Instruction,z HRBlock,β)HRBlock
+ § hrGood(●)
+{
+ a←hrFixed(ops,z,0,β+1)
+ a←hrLive(a,"","","","","","","","")
+ a←hrLoad(ops,a,"heap_sp",8,"io_buffer")
+ a←hrLoad(ops,a,"heap_sp",16,"io_used")
+ a←hrLoad(ops,hrMath(ops,a,1),"heap_ctx",8,"io_limit")
+ a←iyClip(hrMath(ops,a,1),iySpace())
+ a←hrBranch(ops,a,β+4,certZero(iySpace()))
+ a←iyClip(hrMath(ops,a,2),iySpace())
+ a←hrBranch(ops,a,β+5,vcNot(hrBefore(certBV(65536),iySpace())))
+ a←iyClip(hrMath(ops,a,1),certBV(65536))
+ a←hrFixed(ops,a,0,β+5)
+ a←hrLive(a,"",iyHead(),iyChunk(),"io_used","","","","")
+ a←iyClip(hrMath(ops,a,3),iyChunk())
+ a←hrBranch(ops,a,β+6,vcNot(hrBefore(iyLeft(),iyChunk())))
+ a←iyClip(hrMath(ops,a,1),iyLeft())
+ a←hrFixed(ops,a,0,β+6)
+ a←hrLive(a,"",iyHead(),iyTake(),"","","","","")
+ a←hrLoad(ops,a,"heap_sp",0,"io_reader")
+ a←hrSys(ops,a,iyNumber(arch,3,0,63),iyThree("io_reader",iyHead(),iyTake()),"io_read")
+ a←hrBranch(ops,hrMath(ops,a,2),β+1,iyInterrupted("io_read"))
+ a←hrBranch(ops,hrMath(ops,a,2),β+2,iyNegative("io_read"))
+ a←hrBranch(ops,a,β+3,certZero("io_read"))
+ a←hrLoad(ops,a,"heap_sp",16,"io_used")
+ after←hrEnd("io_used","io_read")
+ a←hrStore(ops,hrMath(ops,a,1),"heap_sp",16,after)
+ a←hrBranch(ops,hrMath(ops,a,2),β+2,vcTwo("bvsgt",after,certBV(33554432)))
+ hrFixed(ops,a,34,β+1)
+}

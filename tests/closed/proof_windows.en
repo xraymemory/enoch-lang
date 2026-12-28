@@ -1,0 +1,52 @@
+Ж tcProofWindows{
+ ✔ proofWindow()>0&&proofRadix()>1000000
+ failure←proofSummaryFailure("incomplete")
+ ✔ failure.error=="incomplete"&&failure.script==""&&failure.functions==0
+ ✔ failure.proofs==0&&failure.checks==0&&failure.tests==0
+ lines←║(ß)
+ ტ j ε ↑(proofWindow()+1){
+  lines←Ψ(lines,"f"+ς(j)+"()§●=="+ς(j)+"{"+ς(j)+"}")
+ }
+ t←bootParse(ჯ(lines,"\n"))
+ c←bootCheck(t)
+ u←vcUnits(t,c,□)
+ ✔ c.ok&&u.error==""&&u.functions==proofWindow()+1
+ all←vcPlan(t,c,□)
+ first←vcUnitPlan(t,c,u,0,proofWindow())
+ last←vcUnitPlan(t,c,u,proofWindow(),λ(u.ids))
+ ✔ first.error==""&&last.error==""&&all.error==""
+ ✔ proofTallies(first)+proofTallies(last)==proofTallies(all)
+ ✔ ¬vcUnitsValid(vcInvalidUnits("missing"))
+ ✔ ¬vcUnitsValid(VCUnits("","x",║(VCProduct),║(ი),║(ი),1,0,□))
+ ✔ vcUnitPlan(t,c,vcInvalidUnits("bad"),0,0).error!=""
+ ✔ vcUnitPlan(t,c,u,-1,0).error!=""
+ ✔ vcUnitPlan(t,c,u,1,0).error!=""
+ ✔ vcUnitPlan(t,c,u,0,λ(u.ids)+1).error!=""
+ ✔ vcUnitPlan(t,checkRejected("bad"),u,0,0).error!=""
+}
+
+Ж tcRetryDiscipline{
+ wanted←Ψ(║(ß),"unsat\n")
+ ✔ ¬vcRetryable(║(ß),"unknown\n")
+ ✔ ¬vcRetryable(Ψ(║(ß),"bad\n"),"unknown\n")
+ ✔ ¬vcRetryable(wanted,"unknown\nunsat\n")
+ ✔ vcRetryable(wanted,"unknown\n")
+ ✔ vcRetryRequest("")==""
+ ✔ vcRetryRequest("head\n(set-option :timeout 5000)\n")=="head\n(set-option :timeout 20000)\n"
+ ✔ ¬vcRecoverable(vcNoRetry(),0)
+ ✔ ¬vcRecoverable(VCRetryGroups("full","",║(β)),0)
+ ✔ ¬vcRecoverable(VCRetryGroups("full","part",║(β)),1)
+ ✔ ¬vcRecoverable(VCRetryGroups("full","part",Ψ(║(β),□)),1)
+ ✔ vcRetryGroups("",wanted).full==""
+ ✔ vcRetryGroups("bad",wanted).full==""
+ ✔ vcRetryGroups("(exit)",║(ß)).full==""
+ ✔ vcRetryGroups("head\n(check-sat)\n(exit)",Ψ(║(ß),"unknown\n")).full==""
+ ✔ vcRetryGroups("head\n(check-sat)\n(check-sat)\n(exit)",wanted).full==""
+ ✔ vcRetryMerge(║(ß),║(β),"")==""
+ ✔ vcRetryMerge(wanted,║(β),"")==""
+ ✔ vcRetryMerge(wanted,Ψ(║(β),□),"")=="unsat\n"
+ ✔ vcRetryMerge(wanted,Ψ(║(β),■),"unknown\n")=="unknown\n"
+ ✔ certUnresolved(Θ(■,"unknown\nunsat\n",""))
+ ✔ certUnresolved(Θ(■,"unknown\nunknown\n",""))
+ ✔ ¬certUnresolved(Θ(■,"unknown\nsat\n",""))
+}

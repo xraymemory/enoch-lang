@@ -1,0 +1,138 @@
+Ђ "prove.en"
+Ђ "reduce.en"
+Ђ "retrygroups.en"
+Ђ "provebits.en"
+Ђ "proofjobs.en"
+
+☆ vcWanted(g VCGoal)ß{g.sat?"sat\n":"unsat\n"}
+☆ vcExpected(goals []VCGoal,replies []ß)β{
+ λ(replies)==λ(goals)&&∀(ი,0,λ(goals),replies[ი]==vcWanted(goals[ი]))
+}
+☆ vcMatch(expected []ß,actual ß)β{
+ λ(expected)>0&&λ(actual)>0&&actual==ჯ(expected,"")
+}
+
+vcAnswers(goals []VCGoal)[]ß
+ § vcExpected(goals,●)
+{
+ out←║(ß)
+ ტ ი,goal ε goals
+  ¶ λ(out)==ი
+  ¶ ∀(k,0,ი,out[k]==vcWanted(goals[k])){
+  out←Ψ(out,vcWanted(goal))
+ }
+ out
+}
+
+// Match the entire transcript, not a prefix, substring, success count, or
+// solver-supplied echo. This rejects unknown, timeout, missing/extra lines,
+// diagnostics and reversed polarity. The scan below is for diagnostics only.
+vcReview(goals []VCGoal,expected []ß,actual ß)Θ
+ † vcExpected(goals,expected)
+ § ●.ok==vcMatch(expected,actual)
+ § ●.data==""&&(●.ok?●.error=="":λ(●.error)>0)
+{
+ △ vcMatch(expected,actual){→ Θ(■,"","")}
+ offset←0
+ ტ ი,g ε goals ¶ 0<=offset&&offset<=λ(actual){
+  end←offset+λ(expected[ი])
+  △ end>λ(actual)||actual[offset:end]!=expected[ი]{
+   why←g.sat?"failed consistency check: ":"unproved "
+   △ ა(actual[offset:λ(actual)],"unknown\n"){why←"unknown or timed out: "}
+   △ λ(g.fn)>128||λ(g.reason)>256{→ Θ(□,"","invalid proof response")}
+   → Θ(□,"",g.fn+": "+why+g.reason+" at byte "+ς(g.at))
+  }
+  offset←end
+ }
+ Θ(□,"","empty or extra solver output")
+}
+
+// SMT output is never accepted as input. There is no mode that reuses a
+// proof from disk, executes tests instead of proving, or trusts the seed.
+vcDischarge(request VCPlan)VCPlan
+ † vcPlanned(request)
+ § vcPlanned(●)
+ § ●.error!=""||●.functions==request.functions&&●.tests==request.tests&&λ(●.goals)==λ(request.goals)
+{
+ △ request.error!=""{→ request}
+ vcConclude(request,ზ(request.script))
+}
+
+// A serial submission and a slot in a concurrent submission both enter
+// the same exact transcript and retry checks. No CLI accepts these bytes.
+vcConclude(request VCPlan,initial Θ)VCPlan
+ † vcPlanned(request)
+ § vcPlanned(●)
+ § ●.error!=""||●.functions==request.functions&&●.tests==request.tests&&λ(●.goals)==λ(request.goals)
+{
+ △ request.error!=""{→ request}
+ plan←request
+ wanted←vcAnswers(plan.goals)
+ reply←initial
+ △ ¬reply.ok{→ vcRejected(reply.error)}
+ // An alternative 5-second phase can resolve a search-order stall in
+ // milliseconds. Return to the original phase with a 20-second budget only
+ // for remaining unknowns. Neither pass can retry a counterexample.
+ script←plan.script
+ // First try an unresolved function about bits in the pure-bit encoding.
+ // Whatever it does not settle completely returns to the original request.
+ △ vcRetryable(wanted,reply.data){
+  prior←vcTranscript(reply.data)
+  bitwise←bitGroups(script,prior)
+  △ vcRecoverable(bitwise,λ(wanted)){
+   again←ზ(bitwise.subset)
+   △ ¬again.ok{→ vcRejected(again.error)}
+   merged←vcRetryMerge(prior,bitwise.selected,again.data)
+   △ λ(merged)>0{
+    choice←bitChoose(script,bitwise.full,prior,vcTranscript(merged))
+    △ λ(choice.script)>0&&λ(choice.answer)>0{
+     script←choice.script
+     reply←Θ(■,choice.answer,"")
+    }
+   }
+  }
+ }
+ ტ attempt ε ↑(2) ¶ λ(script)>0&&reply.ok{
+  △ vcRetryable(wanted,reply.data){
+   prior←vcTranscript(reply.data)
+   retry←vcAttemptGroups(script,prior,■,attempt==1)
+   △ ¬vcRecoverable(retry,λ(wanted)){→ vcRejected("cannot isolate unresolved obligations")}
+   again←ზ(retry.subset)
+   △ ¬again.ok{→ vcRejected(again.error)}
+   answer←vcRetryMerge(prior,retry.selected,again.data)
+   △ λ(answer)==0{→ vcRejected("malformed solver retry transcript")}
+   script←retry.full
+   reply←Θ(■,answer,"")
+  }
+ }
+ plan.script←script
+ checked←vcReview(plan.goals,wanted,reply.data)
+ △ ¬checked.ok{→ vcRejected(checked.error)}
+ plan
+}
+
+bootVerify(t Syntax,c Checked,exact β)VCPlan
+ § vcPlanned(●)
+ § λ(●.error)>0||vcChecked(t,c)
+{
+ request←vcPlan(t,c,exact)
+ △ λ(request.error)>0{→ request}
+ plan←vcDischarge(request)
+ △ λ(plan.error)>0{→ plan}
+ tests←bootTests(t,c)
+ △ ¬tests.ok{→ vcRejected(tests.error)}
+ plan
+}
+
+Ж transcriptChecks{
+ goals←Ψ(Ψ(║(VCGoal),VCGoal(■,"f",0,"domain")),VCGoal(□,"f",1,"assertion"))
+ answers←vcAnswers(goals)
+ ✔ vcReview(goals,answers,"sat\nunsat\n").ok
+ ✔ ¬vcReview(goals,answers,"sat\nsat\n").ok
+ ✔ ¬vcReview(goals,answers,"unsat\nsat\n").ok
+ ✔ ¬vcReview(goals,answers,"sat\nunknown\n").ok
+ ✔ ¬vcReview(goals,answers,"sat\n").ok
+ ✔ ¬vcReview(goals,answers,"sat\nunsat\nsat\n").ok
+ ✔ ¬vcReview(goals,answers,"sat\n(error)\nunsat\n").ok
+ ✔ ¬vcReview(║(VCGoal),║(ß),"").ok
+}

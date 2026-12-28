@@ -1,0 +1,144 @@
+Ђ "../bootstrap/cert.en"
+Ђ "../bootstrap/certreport.en"
+Ђ "../bootstrap/lower.en"
+Ђ "../bootstrap/load.en"
+
+// Never execute a changed image. Reassemble every mutation with fresh
+// branch displacements and seals, pass the byte decoder, and require an
+// independent semantic rejection from the translator.
+IsoCheck{arch ß,t Syntax,c Checked,w NativeProduct,trace β}
+isoAdmit(ß IsoCheck,w NativeProduct)Θ
+ § certStatus(●)
+{
+ △¬w.image.ok{→ certErr("image")}
+ certBackendTrace(ß.arch,ß.t,ß.c,w.ops,w.layout,w.labels,w.text,w.data,w.image.data,ß.trace)
+}
+
+isoReject(ß IsoCheck,pos,x Instruction,why ß)β
+ §¬●||pos>=0&&pos<λß.w.ops
+{
+ △ pos<0||pos>=λß.w.ops||why==""{→□}
+ code←Δß.w.ops pos x
+ w←irProduct(ß.arch,IR(code,""),ß.w.data)
+ △¬w.image.ok||w.image.data==ß.w.image.data{★"no change";★pos;→□}
+ decode←certInspect(ß.arch,w.ops,w.layout,w.labels,w.text,w.data,w.image.data)
+ △¬decode.ok{★"decoder";★decode.error;→□}
+ reject←isoAdmit(ß,w)
+ △ reject.ok||φreject.error why<0{
+  ★pos
+  ★why
+  ★reject.error
+  →□
+ }
+ ■
+}
+
+isoLocate(t Syntax,ops []Instruction,f ß,point)
+ §●== -1||●>=0&&●<λops
+{
+ first←certLabelFor(checkGlobal(t,f))
+ active←□
+ ტ j,x ε ops{
+  △ x.op==0&&x.imm==first{active←■}
+  △ x.op==0&&x.imm==first+1{→ -1}
+  △ active&&x.op==0&&cxPhase(x.imm)==point{→ j}
+ }
+ -1
+}
+
+isoDamage(ß IsoCheck)β
+ §¬●||asmTarget(ß.arch)
+{
+ △¬asmTarget(ß.arch){→□}
+ t←ß.t
+ ops←ß.w.ops
+ save←"invalid isolation checkpoint"
+ restore←"invalid isolation recovery"
+ support←"invalid isolation or deallocation routine"
+ left←isoLocate(t,ops,"isoScalar",4)
+ right←isoLocate(t,ops,"isoScalar",6)
+ borrow←isoLocate(t,ops,"isoBorrow",6)
+ △ left<0||right<=left||borrow<0{→□}
+ △¬isoReject(ß,left+1,cxLoad(6,8,8),save){→□}
+ △¬isoReject(ß,right+2,cxStore(6,8,8),restore){→□}
+ △¬isoReject(ß,borrow+2,cxCall(14),restore){→□}
+
+ p←isoLocate(t,ops,"isoFixed",4)
+ q←isoLocate(t,ops,"isoFixed",6)
+ r←isoLocate(t,ops,"isoString",6)
+ △ p<0||q<p||r<0{→□}
+ △¬isoReject(ß,p+3,cxLoad(6,8,8),save){→□}
+ △¬isoReject(ß,p+7,cxNumber(6,1),save){→□}
+ △¬isoReject(ß,p+8,cxNumber(7,8),save){→□}
+ △¬isoReject(ß,p+14,cxStore(2,9,0),save){→□}
+ △¬isoReject(ß,p+16,cxStore(0,8,8),save){→□}
+ △¬isoReject(ß,q+1,cxStore(0,9,0),restore){→□}
+ △¬isoReject(ß,q+5,cxCall(95),restore){→□}
+ △¬isoReject(ß,q+12,cxNumber(7,1),restore){→□}
+ △¬isoReject(ß,q+21,cxNumber(7,17),restore){→□}
+ △¬isoReject(ß,q+24,cxLoad(1,9,0),restore){→□}
+ △¬isoReject(ß,q+37,cxNumber(1,1),restore){→□}
+ △¬isoReject(ß,r+9,cxNumber(0,16),restore){→□}
+ △¬isoReject(ß,r+25,cxLoad(0,0,8),restore){→□}
+
+ // A value with nested control must not bypass the cleanup or use its
+ // frame for its own temporary storage.
+ open←isoLocate(t,ops,"isoSame",5)
+ close←isoLocate(t,ops,"isoSame",6)
+ △ open<0||close<=open||close>=λops{→□}
+ branch← -1
+ store← -1
+ ტ j,x ε ops ¶ -1<=branch&&branch<j&& -1<=store&&store<j{
+  △ open<j&&j<close{
+   △ x.op==35||x.op==36{branch←j}
+   △ x.op==12&&x.β==9{store←j}
+  }
+ }
+ △ branch<0||store<0{→□}
+ y←ops[branch]
+ y.imm←ops[close].imm+1
+ △¬isoReject(ß,branch,y,save){→□}
+ △¬isoReject(ß,store,cxStore(ops[store].a,9,0),save){→□}
+
+ entry←cbTarget(ops,94)
+ finish←cbTarget(ops,95)
+ △ entry<0||finish<0{→□}
+ △¬isoReject(ß,entry+28,cxLoad(6,4,48),support){→□}
+ △¬isoReject(ß,entry+37,cxNumber(7,8),support){→□}
+ △¬isoReject(ß,entry+46,cxStore(2,8,0),support){→□}
+ △¬isoReject(ß,entry+52,cxMath(16,1,1,5),support){→□}
+ △¬isoReject(ß,entry+43,cxStore(0,4,40),support){→□}
+ △¬isoReject(ß,finish+16,cxLoad(2,1,24),support){→□}
+ △¬isoReject(ß,finish+23,cxStore(2,9,8),support){→□}
+ △¬isoReject(ß,finish+37,cxNumber(7,-16),support){→□}
+ △¬isoReject(ß,finish+48,cxNumber(7,65537),support){→□}
+ △¬isoReject(ß,finish+51,cxLoad(3,8,8),support){→□}
+ △¬isoReject(ß,finish+56,cxStore(7,2,-32),support){→□}
+ △¬isoReject(ß,finish+58,cxStore(2,3,-32),support){→□}
+ △¬isoReject(ß,finish+64,cxEdge(35,0,4),support){→□}
+ ■
+}
+
+isoTrial(arch ß,traced β)β
+ §¬●||asmTarget(arch)
+{
+ △¬asmTarget(arch){→□}
+ t←bootLoad("tests/backend-isolate.en").tree
+ △¬t.ok{★t.error;→□}
+ c←bootCheck(t)
+ △¬c.ok{★c.error;→□}
+ count←certCoverage(t,c)
+ △ count.total!=16||count.eligible!=count.total{★count.eligible;→□}
+ w←bootProduct(arch,t,c,traced?"private.trace":"")
+ ß←IsoCheck(arch,t,c,w,traced)
+ before←isoAdmit(ß,w)
+ △¬before.ok||φbefore.data"(assert isolate_bad)"<0{★before.error;→□}
+ isoDamage(ß)
+}
+
+►() §●==0||●==1{
+ ტ arch ε ["darwin-arm64","linux-arm64","linux-amd64"]{
+  △¬isoTrial(arch,□)||¬isoTrial(arch,■){★arch;→ 1}
+ }
+ ★"ok 31 isolation mutations per target in normal and traced images"
+}

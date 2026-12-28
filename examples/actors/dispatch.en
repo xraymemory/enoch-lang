@@ -1,0 +1,54 @@
+Ђ"std/actors"
+☆ issue(){1}
+☆ credit(){2}
+☆ resetBalance(){3}
+☆ closeAccount(){4}
+☆ audit(){5}
+○ batch(state,amount,n)Turn
+† n>=3
+§ turnOK(0,n,●)&&●.state==state+1&&●.action==0
+§ λ●.out==4
+§ sameMail(●.out[0],Mail(1,0,credit(),amount))
+§ sameMail(●.out[1],Mail(1,0,closeAccount(),0))
+§ sameMail(●.out[2],Mail(1,0,credit(),99))
+§ sameMail(●.out[3],Mail(2,0,audit(),1))
+{t←sendMail(stay(state+1),0,n,1,credit(),amount)
+t←sendMail(t,0,n,1,closeAccount(),0)
+t←sendMail(t,0,n,1,credit(),99)
+sendMail(t,0,n,2,audit(),1);}
+○ receive(me,state,m Mail,n)Turn
+†0<=me&&me<n
+§ turnOK(me,n,●)
+§ ●.action==(n>=3&&me==1?(m.tag==resetBalance()?2:m.tag==closeAccount()?1:0):0)
+§ λ●.out==(n>=3&&me==0&&m.tag==issue()?4:●.action==0?0:1)
+§ ●.action==0||sameMail(●.out[0],Mail(2,me,audit(),state))
+§ n<3||me!=1||m.tag!=credit()||●.state==state+m.value
+§ n<3||me!=2||m.tag!=audit()||●.state==state×1000+m.value
+{△ n<3{→ stay(state)}
+△ me==0&&m.tag==issue(){→ batch(state,m.value,n)}
+△ me==1{△ m.tag==credit(){→ stay(state+m.value)}
+△ m.tag==resetBalance(){→ sendMail(restartActor(),me,n,2,audit(),state)}
+△ m.tag==closeAccount(){→ sendMail(stopActor(state),me,n,2,audit(),state)}
+}
+△ me==2&&m.tag==audit(){→ stay(state×1000+m.value)}
+stay(state);}
+►()§0<=●&&●<=4{states←ΨΨΨ║(ი)0 10 0
+inbox←Ψ║(Mail)initialMail(0,issue(),7)
+inbox←Ψinbox initialMail(1,credit(),90)
+inbox←Ψinbox initialMail(1,resetBalance(),0)
+inbox←Ψinbox initialMail(1,credit(),3)
+r←ქstates inbox №გ1 3 №გ2 5 №გ3 3 receive
+✔ λr.states==3
+✔ λinbox+r.sent==r.delivered+r.dropped+r.pending
+★("status="+ςr.status+" workers="+ςr.workers+" rounds="+ςr.rounds)
+★("delivered="+ςr.delivered+" sent="+ςr.sent+" dropped="+ςr.dropped+" restarts="+ςr.restarts+" pending="+ςr.pending)
+★("batches="+ςr.states[0]+" balance="+ςr.states[1]+" audit="+ςr.states[2])
+r.status;}
+Ж accountTurns{t←receive(0,0,initialMail(0,issue(),7),3)
+✔ t.state==1&&λt.out==4
+add←receive(1,13,t.out[0],3)
+done←receive(1,add.state,t.out[1],3)
+✔ done.state==20&&done.action==1&&done.out[0].value==20
+reset←receive(1,100,initialMail(1,resetBalance(),0),3)
+✔ reset.action==2&&reset.out[0].value==100
+✔ receive(0,9,initialMail(0,issue(),3),1).state==9;}

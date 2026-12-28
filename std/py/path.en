@@ -1,0 +1,238 @@
+// Pure POSIX path operations. Byte 47 is '/', byte 46 is '.'.
+// No function consults the filesystem or ambient environment.
+
+PathSplit{head ß,tail ß}
+PathRoot{drive ß,root ß,tail ß}
+PathExtension{root ß,ext ß}
+PathDrive{drive ß,tail ß}
+
+pathIsabs(p ß)β § ●==ა(p,"/"){ა(p,"/")}
+
+pathNormcase(p ß)ß § ●==p{p}
+
+pathSplitdrive(p ß)PathDrive
+ § ●.drive==""&&●.tail==p
+{PathDrive("",p)}
+
+☆ pathRootSize(p ß){
+ λ(p)==0||p[0]!=47?0:
+ λ(p)>=2&&p[1]==47&&(λ(p)==2||p[2]!=47)?2:1
+}
+
+pathSplitroot(p ß)PathRoot
+ § ●.drive==""&&λ(●.root)==pathRootSize(p)
+ § ●.root==p[0:pathRootSize(p)]&&●.tail==p[pathRootSize(p):λ(p)]
+{
+ k←pathRootSize(p)
+ PathRoot("",p[0:k],p[k:λ(p)])
+}
+
+pathJoin(a ß,β ß)ß
+ † λ(a)+λ(β)<2147483647
+ § ●==(ა(β,"/")||λ(a)==0?β:ჰ(a,"/")?a+β:a+"/"+β)
+ § λ(●)<=λ(a)+λ(β)+1
+{
+ △ ა(β,"/")||λ(a)==0{→ β}
+ △ ჰ(a,"/"){→ a+β}
+ a+"/"+β
+}
+
+// k is immediately after the last separator, or zero.
+☆ pathTailAt(p ß,k)β{
+ 0<=k&&k<=λ(p)&&(k==0||p[k-1]==47)&&∀(j,k,λ(p),p[j]!=47)
+}
+
+pathTailOffset(p ß)
+ § pathTailAt(p,●)
+{
+ k←λ(p)
+ ტ k>0&&p[k-1]!=47 ¶ 0<=k&&k<=λ(p) ¶ ∀(j,k,λ(p),p[j]!=47) ▼ k{
+  k←k-1
+ }
+ k
+}
+
+☆ pathHeadAt(p ß,k,h)β{
+ 0<=h&&h<=k&&k<=λ(p)&&
+ ((h==k&&∀(j,0,k,p[j]==47))||(h>0&&p[h-1]!=47&&∀(j,h,k,p[j]==47)))
+}
+
+// Trim separators from the head unless the head consists only of separators.
+pathHeadSize(p ß,k)
+ † 0<=k&&k<=λ(p)
+ § pathHeadAt(p,k,●)
+{
+ h←k
+ ტ h>0&&p[h-1]==47 ¶ 0<=h&&h<=k ¶ ∀(j,h,k,p[j]==47) ▼ h{
+  h←h-1
+ }
+ h==0?k:h
+}
+
+pathSplit(p ß)PathSplit
+ § λ(●.head)+λ(●.tail)<=λ(p)
+ § pathTailAt(p,λ(p)-λ(●.tail))
+ § pathHeadAt(p,λ(p)-λ(●.tail),λ(●.head))
+ § ●.head==p[0:λ(●.head)]&&●.tail==p[λ(p)-λ(●.tail):λ(p)]
+{
+ k←pathTailOffset(p)
+ h←pathHeadSize(p,k)
+ PathSplit(p[0:h],p[k:λ(p)])
+}
+
+pathBasename(p ß)ß
+ § λ(●)<=λ(p)&&pathTailAt(p,λ(p)-λ(●))
+ § ●==p[λ(p)-λ(●):λ(p)]
+{
+ k←pathTailOffset(p)
+ p[k:λ(p)]
+}
+
+// A non-root directory ends just before the last run of slashes.
+☆ pathDirAt(p ß,h)β{
+ 0<=h&&h<=λ(p)&&
+ (h==0?∀(j,0,λ(p),p[j]!=47):
+ p[h-1]==47?∀(j,0,h,p[j]==47)&&∀(j,h,λ(p),p[j]!=47):
+ h<λ(p)&&p[h]==47&&∀(j,h+1,λ(p),p[j-1]==47||p[j]!=47))
+}
+
+pathDirname(p ß)ß
+ § λ(●)<=λ(p)&&●==p[0:λ(●)]
+ § pathDirAt(p,λ(●))
+{
+ k←pathTailOffset(p)
+ h←pathHeadSize(p,k)
+ p[0:h]
+}
+
+Ж pathParts{
+ ✔ pathNormcase("MiX")=="MiX"
+ ✔ pathIsabs("/")&&¬pathIsabs("x/y")
+ ✔ pathSplitdrive("D:/x").drive==""
+ ✔ pathSplitroot("//a").root=="//"
+ ✔ pathSplitroot("///a").tail=="//a"
+ ✔ pathSplitroot("a").tail=="a"
+ ✔ pathJoin("a","")=="a/"
+ ✔ pathJoin("a","/b")=="/b"
+ ✔ pathJoin("","b")=="b"
+ ✔ pathJoin("/","x")=="/x"
+ ✔ pathBasename("")==""
+ ✔ pathBasename("a/b")=="b"
+ ✔ pathBasename("/a//")==""
+ ✔ pathDirname("a/b/")=="a/b"
+ ✔ pathDirname("a")==""
+ ✔ pathDirname("///a")=="///"
+ ✔ pathDirname("//")=="//"
+ ✔ pathSplit("a///b").head=="a"
+ ✔ pathSplit("a///b").tail=="b"
+}
+
+// Last dot following the directory, with len(p) as the no-dot sentinel.
+pathLastDot(p ß,k)
+ † 0<=k&&k<=λ(p)
+ § k<=●&&●<=λ(p)
+ § ●==λ(p)?∀(j,k,λ(p),p[j]!=46):p[●]==46&&∀(j,●+1,λ(p),p[j]!=46)
+{
+ ი←λ(p)
+ ტ ი>k ¶ k<=ი&&ი<=λ(p) ¶ ∀(j,ი,λ(p),p[j]!=46) ▼ ი-k{
+  ი←ი-1
+  △ p[ი]==46{→ ი}
+ }
+ λ(p)
+}
+
+pathSplitext(p ß)PathExtension
+ § λ(●.root)+λ(●.ext)==λ(p)
+ § ●.root==p[0:λ(●.root)]&&●.ext==p[λ(●.root):λ(p)]
+ § λ(●.ext)==0||p[λ(●.root)]==46&&∀(j,λ(●.root)+1,λ(p),p[j]!=46&&p[j]!=47)
+ § λ(●.ext)==0||Э(k,0,λ(●.root),p[k]!=46&&p[k]!=47)
+{
+ n←λ(p)
+ start←pathTailOffset(p)
+ dot←pathLastDot(p,start)
+ △ dot<n&&Э(k,start,dot,p[k]!=46){→ PathExtension(p[0:dot],p[dot:n])}
+ PathExtension(p[0:n],p[n:n])
+}
+
+pathCommonprefix(a ß,β ß)ß
+ § λ(●)<=λ(a)&&λ(●)<=λ(β)
+ § ●==a[0:λ(●)]
+ § ∀(j,0,λ(●),a[j]==β[j])
+ § λ(●)==λ(a)||λ(●)==λ(β)||a[λ(●)]!=β[λ(●)]
+{
+ ი←0
+ ტ ი<λ(a)&&ი<λ(β)&&a[ი]==β[ი]
+ ¶ 0<=ი&&ი<=λ(a)&&ი<=λ(β)
+ ¶ ∀(j,0,ი,a[j]==β[j])
+ ▼ λ(a)-ი{
+  ი←ი+1
+ }
+ a[0:ი]
+}
+
+// Reduce one segment against a normalized, rootless prefix.
+☆ pathSpace(prefix ß,part ß){λ(prefix)+λ(part)+(λ(prefix)==0?0:1)}
+
+pathFold(prefix ß,part ß,absolute β)ß
+ † pathSpace(prefix,part)<=2147483647
+ § λ(●)<=pathSpace(prefix,part)
+ § λ(part)!=0&&part!="."||●==prefix
+ § λ(part)==0||part=="."||part==".."||●==(λ(prefix)==0?part:prefix+"/"+part)
+ § part!=".."||λ(prefix)!=0||●==(absolute?"":part)
+{
+ △ λ(part)==0||part=="."{→ prefix}
+ △ part==".."{
+  △ λ(prefix)==0{→ absolute?"":part}
+  k←pathTailOffset(prefix)
+  △ prefix[k:λ(prefix)]!=".."{→ k==0?"":prefix[0:k-1]}
+ }
+ λ(prefix)==0?part:prefix+"/"+part
+}
+
+// A normalized path never grows except that the empty input becomes ".".
+// The bound caps temporary storage in the immutable-string implementation.
+pathReduce(p ß,root)ß
+ † λ(p)<=4096&&0<=root&&root<=λ(p)
+ § λ(●)>0&&λ(●)<=λ(p)+1
+ § λ(p)>0||●=="."
+ § λ(p)==0||λ(●)<=λ(p)
+ § root==0||λ(●)>=root&&●[0:root]==p[0:root]
+{
+ n←λ(p)
+ △ n==0{→ "."}
+ ი←root
+ out←""
+ ტ ი<=n
+ ¶ root<=ი&&ი<=n+1
+ ¶ λ(out)==0||λ(out)<ი-root
+ ▼ n+1-ი{
+  slash←φ(p[ი:n],"/")
+  end←slash<0?n:ი+slash
+  out←pathFold(out,p[ი:end],root!=0)
+  ი←end+1
+ }
+ △ root==0&&λ(out)==0{→ "."}
+ p[0:root]+out
+}
+
+pathNormpath(p ß)ß
+ † λ(p)<=4096
+ § λ(●)>0&&λ(●)<=λ(p)+1
+ § λ(p)>0||●=="."
+ § λ(p)==0||λ(●)<=λ(p)
+ § pathRootSize(p)==0||λ(●)>=pathRootSize(p)&&●[0:pathRootSize(p)]==p[0:pathRootSize(p)]
+{pathReduce(p,pathRootSize(p))}
+
+Ж pathExtensions{
+ ✔ pathSplitext("/foo.bar/a").ext==""
+ ✔ pathSplitext("...hidden").ext==""
+ ✔ pathSplitext("dir/.name.tar.gz").root=="dir/.name.tar"
+ ✔ pathSplitext("a.").ext=="."
+ ✔ pathCommonprefix("folder/one","folder/only")=="folder/on"
+ ✔ pathNormpath("")=="."
+ ✔ pathNormpath("a/..")=="."
+ ✔ pathNormpath("../../a")=="../../a"
+ ✔ pathNormpath("///a/../..")=="/"
+ ✔ pathNormpath("//a///./b/../c")=="//a/c"
+ ✔ pathNormpath("ab/../c/./..//..")==".."
+}

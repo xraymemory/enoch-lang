@@ -1,0 +1,171 @@
+Ђ "coverage_batch.en"
+
+// Execute one ordinary verification and independent closed-test shards.
+// No shell expansion occurs here. Arguments after DIR are literal filenames.
+☆ campaignPath(x ß)β{
+ 0<λ(x)&&λ(x)<=2048&&φ(x,"\x00")<0&&φ(x,"\n")<0&&φ(x,"\t")<0
+}
+☆ campaignArgs(action ß,source ß)[]ß{Ψ(Ψ(║(ß),action),source)}
+☆ campaignQuiet(r Θ)β{r.ok&&r.data==""&&r.error==""}
+☆ campaignExtended(file ß)β{
+ file=="machhash.en"||ჰ(file,"/machhash.en")||file=="machseal.en"||ჰ(file,"/machseal.en")||
+ file=="enum_capacity.en"||ჰ(file,"/enum_capacity.en")
+}
+campaignFail(why ß)
+ § ●==1
+{★(why);1}
+
+campaignExercise(native ß,world ß,compiler ß,source ß,dir ß)
+ † campaignPath(native)&&campaignPath(world)&&campaignPath(compiler)&&campaignPath(source)&&campaignPath(dir)
+ § ●==0||●==1
+{
+ out←dir+"/world.hits"
+ runNative←Ψ(campaignArgs(compiler,source),dir)
+ runWorld←campaignArgs(source,out)
+ a←ც(native,runNative)
+ △ ¬a.ok||¬ა(a.data,"native compiler scenarios\n"){
+  ★("failed native producer")
+  ★(ჯ(Ψ(Ψ(║(ß),native),ჯ(runNative," "))," "))
+  → 1
+ }
+ ★(a.data)
+ β←ც(world,runWorld)
+ △ ¬β.ok||¬ა(β.data,"simulated compiler scenarios\n"){
+  ★("failed simulated producer")
+  ★(ჯ(Ψ(Ψ(║(ß),world),ჯ(runWorld," "))," "))
+  → 1
+ }
+ ★(β.data)
+ 0
+}
+
+campaignBatch(cov ß,source ß,pending []ß)
+ † λ(pending)<=64
+ § ●==0||●==1
+{
+ △ λ(pending)==0{→ 0}
+ △ ¬covBatchShape(λ(pending)){→ campaignFail("incomplete coverage batch")}
+ args←campaignArgs("trace-batch",source)
+ ტ j,item ε pending ¶ λ(args)==2+j{args←Ψ(args,item)}
+ run←ც(cov,args)
+ △ ¬campaignQuiet(run){
+  ★("failed coverage trace batch, repeat directly for diagnostics")
+  ★(ჯ(Ψ(Ψ(║(ß),cov),ჯ(args," "))," "))
+  → 1
+ }
+ 0
+}
+
+campaignRun(compiler ß,cov ß,source ß,dir ß,items []ß)
+ † campaignPath(compiler)&&campaignPath(cov)&&campaignPath(source)&&campaignPath(dir)&&λ(items)<=1000
+ § ●==0||●==1
+{
+ ▬←dir+"/base.hits"
+ trace←campaignArgs("trace",source)
+ △ ¬ს(dir+"/manifest.tsv","incomplete\n",420).ok||¬ს(dir+"/summary.txt","incomplete\n",420).ok{
+  → campaignFail("expected a private writable output directory")
+ }
+ proof←ც(compiler,campaignArgs("verify",source))
+ △ ¬proof.ok||¬ა(proof.data,"verified "){→ campaignFail("source verification failed")}
+ ★(proof.data)
+ △ ¬campaignQuiet(ც(cov,Ψ(trace,▬))){→ campaignFail("base trace failed")}
+ report←Ψ(campaignArgs("report",source),▬)
+ report←Ψ(Ψ(report,"--gaps"),dir+"/closed.tsv")
+ report←Ψ(Ψ(report,"--combined-gaps"),dir+"/combined.tsv")
+ manifest←Ψ(║(ß),"closed\t"+▬+"\t"+source)
+ fragments←║(ß)
+ contents←║(ß)
+ pending←║(ß)
+ strict←□
+ exercised←□
+ count←0
+ ი←0
+ ტ ი<λ(items)
+  ¶ 0<=ი&&ი<=λ(items)&&λ(report)<=7+2×ი&&λ(manifest)<=1+ი
+  ¶ 0<=count&&count<=ი&&λ(fragments)==count&&λ(contents)==count
+  ¶ λ(pending)<=64
+  ▼ λ(items)-ი{
+  item←items[ი]
+  ი←ი+1
+  △ item=="--strict"&&¬strict{strict←■}
+  ▽ △ item=="--exercise"&&¬exercised{
+   △ campaignBatch(cov,source,pending)!=0{→ 1}
+   pending←║(ß)
+   △ ი+1>=λ(items)||¬campaignPath(items[ი])||¬campaignPath(items[ი+1]){
+    → campaignFail("expected --exercise NATIVE_TOOL WORLD_TOOL")
+   }
+   △ campaignExercise(items[ი],items[ი+1],compiler,source,dir)!=0{→ 1}
+   native←dir+"/native.hits"
+   world←dir+"/world.hits"
+   report←Ψ(Ψ(Ψ(Ψ(report,"--native"),native),"--world"),world)
+   manifest←Ψ(manifest,"native\t"+native+"\t"+items[ი])
+   manifest←Ψ(manifest,"world\t"+world+"\t"+items[ი+1])
+   exercised←■
+   ი←ი+2
+  }
+  ▽ △ item=="--world"||item=="--native"{
+   △ ი==λ(items)||¬campaignPath(items[ი]){→ campaignFail("missing world or native map")}
+   report←Ψ(Ψ(report,item),items[ი])
+   manifest←Ψ(manifest,item[2:λ(item)]+"\t"+items[ი]+"\t<external>")
+   ი←ი+1
+  }▽{
+   △ ¬campaignPath(item)||¬ჰ(item,".en")||ა(item,"-"){→ campaignFail("expected test .en file")}
+   △ Э(k,0,ი-1,items[k]==item){→ campaignFail("duplicate test file")}
+   before←რ(item)
+   △ ¬before.ok||λ(before.data)==0||λ(before.data)>1048576{→ campaignFail("cannot read test file "+item)}
+   extra←campaignExtended(item)
+   label←extra?"extended":"closed"
+   output←dir+"/"+label+"-"+ς(count)+".hits"
+   △ λ(pending)>60{→ 1}
+   pending←Ψ(Ψ(pending,output),item)
+   pending←Ψ(Ψ(pending,¤(covInputID(before.data))),extra?"240000000":"50000000")
+   △ λ(pending)==covBatchCount()×covBatchWidth(){
+    △ campaignBatch(cov,source,pending)!=0{→ 1}
+    pending←║(ß)
+   }
+   △ extra{report←Ψ(report,"--extended")}
+   report←Ψ(report,output)
+   manifest←Ψ(manifest,label+"\t"+output+"\t"+item)
+   fragments←Ψ(fragments,item)
+   contents←Ψ(contents,before.data)
+   count←count+1
+  }
+ }
+ △ campaignBatch(cov,source,pending)!=0{→ 1}
+ ★("completed "+ς(count)+" supplemental test files")
+ // Print all totals before returning failure when --strict was requested.
+ audit←ც(cov,Ψ(report,"--audit"))
+ △ ¬audit.ok||¬ა(audit.data,"closed coverage: functions "){→ campaignFail("coverage report failed")}
+ // The first shard may have changed while the rest were running. Require
+ // the entire set that the manifest names to remain the measured bytes.
+ ტ j,item ε fragments{
+  final←რ(item)
+  △ ¬final.ok||final.data!=contents[j]{→ campaignFail("test source changed before publication")}
+ }
+ ★(audit.data)
+ output←ჯ(manifest,"\n")
+ △ λ(output)==0||λ(output)>33554430{→ campaignFail("invalid manifest size")}
+ △ ¬ს(dir+"/manifest.tsv",output+"\n",420).ok||¬ს(dir+"/summary.txt",audit.data,420).ok{
+  → campaignFail("unable to publish report")
+ }
+ △ strict&&¬ც(cov,report).ok{→ campaignFail("strict closed-test coverage remains incomplete")}
+ 0
+}
+
+►() § ●==0||●==1{
+ args←ჟ()
+ △ λ(args)<4||λ(args)>1004||¬campaignPath(args[0])||¬campaignPath(args[1])||¬campaignPath(args[2])||¬campaignPath(args[3]){
+  → campaignFail("coverage-run COMPILER COV SOURCE DIR [TEST.en ...] [--exercise NATIVE_TOOL WORLD_TOOL] [--native STAMPED.hits] [--world STAMPED.hits] [--strict]")
+ }
+ campaignRun(args[0],args[1],args[2],args[3],args[4:λ(args)])
+}
+
+Ж campaignNames{
+ ✔ campaignExtended("machhash.en")&&campaignExtended("tests/closed/machhash.en")
+ ✔ campaignExtended("machseal.en")&&campaignExtended("tests/closed/machseal.en")
+ ✔ campaignExtended("enum_capacity.en")&&campaignExtended("tests/closed/enum_capacity.en")
+ ✔ ¬campaignExtended("other-enum_capacity.en")
+ ✔ ¬campaignExtended("other-machhash.en")&&¬campaignExtended("other-machseal.en")&&¬campaignExtended("regular.en")
+ ✔ campaignPath("tests/closed/a.en")&&¬campaignPath("")&&¬campaignPath("a\tb")
+ ✔ campaignQuiet(Θ(■,"",""))&&¬campaignQuiet(Θ(□,"","failed"))
+}

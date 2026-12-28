@@ -1,0 +1,93 @@
+// Drive only the installed Enoch binaries. Run from a repository root with
+// a private build/proof-check directory.
+☆ toolSource()ß{"examples/terms/arithmetic.en"}
+☆ toolProof()ß{"build/proof-check/derived.proof"}
+☆ toolGoal()ß{"build/proof-check/derived.goal"}
+☆ toolEdit()ß{"build/proof-check/edited.en"}
+☆ toolImage()ß{"build/proof-check/selected-image"}
+☆ toolMachine()ß{"build/proof-check/selected.smt2"}
+☆ toolPair(a ß,β ß)[]ß{Ψ(Ψ(║(ß),a),β)}
+☆ toolTriple(a ß,β ß,c ß)[]ß{Ψ(toolPair(a,β),c)}
+☆ toolFour(a ß,β ß,c ß,d ß)[]ß{Ψ(toolTriple(a,β,c),d)}
+
+toolCheckTerms(prover ß)
+ § ●==0||●==1
+{
+ ტ name ε ["unshift","replace","exchangeFactors","wrap"]{
+  proof←toolProof()
+  △ ¬ს(proof,"unbuilt",384).ok{→ 1}
+  △ ¬ც(prover,toolFour("prove",toolSource(),name,proof)).ok{→ 1}
+  checked←ც(prover,toolFour("replay",toolSource(),name,proof))
+  △ ¬checked.ok||¬ა(checked.data,"checked "){→ 1}
+  △ ¬ც(prover,toolFour("extract",toolSource(),name,toolGoal())).ok{→ 1}
+  △ ¬ც(prover,toolPair(toolGoal(),proof)).ok{→ 1}
+ }
+ △ ¬ც(prover,toolFour("prove",toolSource(),"unshift",toolProof())).ok{→ 1}
+ // The same-shaped equality with a *different* target must fail, even
+ // when the same proof rule could discharge that different statement.
+ sameRule←"○ unshift(x,y)§●==x{(x+9)-9}"
+ △ ¬ს(toolEdit(),sameRule,384).ok||ც(prover,toolFour("replay",toolEdit(),"unshift",toolProof())).ok{→ 1}
+ falseClaim←"○ unshift(x,y)§●==x{(x+y)-x}"
+ △ ¬ს(toolEdit(),falseClaim,384).ok||ც(prover,toolFour("prove",toolEdit(),"unshift",toolProof())).ok{→ 1}
+ ტ name ε ["wrap","shift","replace"]{
+  △ λ(name)>32{→ 1}
+  path←"examples/terms/"+name
+  △ ¬ც(prover,toolPair(path+".goal",path+".proof")).ok{→ 1}
+  △ ¬ც(prover,toolTriple("derive",path+".goal",toolProof())).ok{→ 1}
+  △ ¬ც(prover,toolPair(path+".goal",toolProof())).ok{→ 1}
+ }
+ ტ negative ε ["examples/terms/circular.proof","examples/terms/bad-premise.proof"]{
+  △ ც(prover,toolPair("examples/terms/shift.goal",negative)).ok{→ 1}
+ }
+ △ ც(prover,toolPair("examples/terms/wrong.goal","examples/terms/shift.proof")).ok{→ 1}
+ ★("ok independent proof extraction, generation, replay and rejection")
+}
+
+toolCheckNative(cc ß,file ß,arch ß)
+ § ●==0||●==1
+{
+ image←toolImage()
+ △ ¬ს(image,"unbuilt",384).ok||¬ს(toolMachine(),"unbuilt",384).ok{→ 1}
+ build←Ψ(Ψ(Ψ(toolFour("build",file,"--target",arch),"-o"),image),"--require-equivalence")
+ △ ¬ც(cc,Ψ(build,"--keep-all")).ok{→ 1}
+ bytes←რ(image)
+ entry←arch=="darwin-arm64"?16384:256
+ △ ¬bytes.ok||λ(bytes.data)<=entry||λ(bytes.data)>33554432{→ 1}
+ inspect←Ψ(Ψ(toolFour("attest",file,"--target",arch),"--image"),image)
+ out←ც(cc,Ψ(inspect,"--keep-all"))
+ △ ¬out.ok||¬ა(out.data,"exact executable match\n")||φ(out.data,"image and instruction checks passed")<0{→ 1}
+ request←Ψ(Ψ(toolFour("certificate",file,"--target",arch),"-o"),toolMachine())
+ report←ც(cc,Ψ(request,"--keep-all"))
+ proof←რ(toolMachine())
+ △ ¬report.ok||¬proof.ok||φ(report.data,"outside equivalence fragment")>=0{→ 1}
+ replay←ზ(proof.data)
+ // A referenced literal pool adds its own layout and initialization proof.
+ count←ჰ(file,"/fields.en")?11:ჰ(file,"/indexing.en")?10:9
+ results←ჯ(ძ(count,║(ი),║(ß),"unsat\n"),"")
+ △ λ(results)!=count×6||¬replay.ok||replay.data!="sat\n"+results{→ 1}
+ △ arch==◎()&&¬ც(image,║(ß)).ok{→ 1}
+ // Corrupt the first instruction. The attester only reads the file.
+ x←bytes.data
+ changed←x[0:entry]+ბ(x[entry]^1)+x[entry+1:λ(x)]
+ △ ¬ს(image,changed,384).ok||ც(cc,Ψ(inspect,"--keep-all")).ok{→ 1}
+ old←რ(image)
+ △ ¬old.ok||old.data!=changed{→ 1}
+ // A refused build must leave an existing destination intact.
+ △ ¬ს(toolEdit(),"►()§●==0{1}",384).ok{→ 1}
+ fail←Ψ(toolFour("build",toolEdit(),"-o",image),"--require-equivalence")
+ △ ც(cc,fail).ok{→ 1}
+ after←რ(image)
+ △ ¬after.ok||after.data!=changed{→ 1}
+ 0
+}
+
+►() § ●==0||●==1{
+ △ ღ()!=2{★("expected compiler and proof checker paths");→ 1}
+ △ toolCheckTerms(გ(2))!=0{★("equational tool failure");→ 1}
+ ტ arch ε ["darwin-arm64","linux-arm64","linux-amd64"]{
+  ტ file ε ["examples/proofs/machine.en","examples/proofs/fields.en","examples/proofs/indexing.en"]{
+   △ toolCheckNative(გ(1),file,arch)!=0{★(arch);★(file);→ 1}
+  }
+ }
+ ★("ok three targets, machine replay, byte identity and refusal before output")
+}

@@ -1,0 +1,6 @@
+Ђ"../readings.en"
+Ж outsideRange{low←Reading(__enSum_Key_Reading(-9223372036854775808),42,"not selected",■,1.25)
+high←Reading(__enSum_Key_Reading(9223372036854775807),42,"not selected",■,1.25)
+✔ classified(low)&&classified(high)
+✔ isVoltage(low)&&¬isCount(low)&&¬isLabel(low)&&¬isMissing(low)
+✔ isVoltage(high)&&score(high)==1;}

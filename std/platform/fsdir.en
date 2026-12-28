@@ -1,0 +1,169 @@
+Ђ "std/platform/fsbase"
+Ђ "std/platform/lines"
+Ђ "std/py/pathgo"
+
+DirEntry{ok β,name ß,next}
+DirNames{ok β,names []ß,error ß}
+☆ invalidEntry()DirEntry{DirEntry(□,"",0)}
+☆ dirFailure(why ß)DirNames{DirNames(□,║(ß),why==""?"invalid directory":why)}
+☆ validDirectory(xs DirNames)β{
+ xs.ok?xs.error==""&&λ(xs.names)<=65536:λ(xs.names)==0&&λ(xs.error)>0
+}
+
+// Darwin supplies a length and type at 18 and 20. Linux dirent64 has
+// d_type at 18 and a NUL-terminated name starting at 19. Validate all
+// lengths against this record, including the terminator and alignment.
+○ dirRecord(raw ß,start,mac β)DirEntry
+ † 0<=start&&start<=λ(raw)
+ § ¬●.ok||start<●.next&&●.next<=λ(raw)&&1<=λ(●.name)&&λ(●.name)<=1023
+ § ¬●.ok||φ(●.name,"/")<0&&φ(●.name,"\x00")<0
+{
+ ▬←mac?21:19
+ △ λ(raw)-start<▬+2{→ invalidEntry()}
+ span←ყ(raw,start+16,2)
+ △ span<▬+2||span>λ(raw)-start||span>65535{→ invalidEntry()}
+ field←raw[start+▬:start+span]
+ n←φ(field,"\x00")
+ △ n<1||n>1023||n>=λ(field){→ invalidEntry()}
+ △ mac&&ყ(raw,start+18,2)!=n{→ invalidEntry()}
+ name←field[0:n]
+ △ φ(name,"/")>=0||φ(name,"\x00")>=0{→ invalidEntry()}
+ DirEntry(■,name,start+span)
+}
+
+○ directoryNames(raw ß,mac β)DirNames
+ § validDirectory(●)
+ § λ(●.names)<=λ(raw)
+{
+ △ λ(raw)>1048576{→ dirFailure("directory exceeds one MiB")}
+ at←0
+ names←║(ß)
+ ტ at<λ(raw)
+  ¶ 0<=at&&at<=λ(raw)&&λ(names)<=at&&λ(names)<=65536
+  ▼ λ(raw)-at{
+  entry←dirRecord(raw,at,mac)
+  △ ¬entry.ok{→ dirFailure("malformed directory record")}
+  △ entry.name!="."&&entry.name!=".."{
+   △ λ(names)>=65536{→ dirFailure("too many directory entries")}
+   names←Ψ(names,entry.name)
+  }
+  at←entry.next
+ }
+ DirNames(■,lineSort(names),"")
+}
+
+listDir(path ß)DirNames
+ § validDirectory(●)
+{
+ data←█("fs.entries",path,"",0)
+ data.ok?directoryNames(data.data,◎()=="darwin-arm64"):dirFailure(data.error)
+}
+
+○ pathLines(v DirNames)Θ
+ § validOutcome(●)
+{
+ △ ¬v.ok{→ failure("directory operation failed")}
+ ტ name ε v.names{
+  △ λ(name)==0||φ(name,"\n")>=0||φ(name,"\r")>=0{→ failure("use listDir for non-line filenames")}
+ }
+ data←ჯ(v.names,"\n")
+ △ λ(data)>33554432||λ(v.names)>0&&λ(data)==0{→ failure("listing too large")}
+ success(data)
+}
+readDir(path ß)Θ § validOutcome(●){pathLines(listDir(path))}
+
+☆ filePathOK(path ß)β{λ(path)>0&&λ(path)<=4095&&φ(path,"\x00")<0}
+☆ fileAppend(parent ß,name ß)ß{
+ λ(parent)+λ(name)>4094?"":parent=="/"?"/"+name:parent==""?name:parent+"/"+name
+}
+
+absolutePath(path ß)Θ
+ § validOutcome(●)&&(¬●.ok||filePathOK(●.data)&&ა(●.data,"/"))
+{
+ △ ¬filePathOK(path){→ failure("bad path")}
+ whole←path
+ △ ¬ა(path,"/"){
+  dir←workingDir()
+  △ ¬dir.ok{→ dir}
+  whole←fileAppend(dir.data,path)
+ }
+ △ ¬filePathOK(whole){→ failure("absolute path too long")}
+ value←goPathClean(whole)
+ filePathOK(value)&&ა(value,"/")?success(value):failure("bad absolute path")
+}
+
+makeDirs(path ß)Θ
+ § validOutcome(●)&&(¬●.ok||filePathOK(path))
+{
+ △ ¬filePathOK(path){→ failure("bad directory name")}
+ ტ ი,c ε path{
+  △ c==47&&ი>0&&path[ი-1]!=47{
+   part←path[0:ი]
+   created←makeDir(part)
+   △ ¬created.ok&&¬isDirectory(statFile(part)){→ created}
+  }
+ }
+ root←makeDir(path)
+ root.ok||isDirectory(statFile(path))?success(""):root
+}
+
+// Resolve each symlink before interpreting later .. components. A lexical
+// normalization before this walk would be wrong for "link/../file".
+realPath(path ß)Θ
+ § validOutcome(●)&&(¬●.ok||filePathOK(●.data)&&ა(●.data,"/"))
+{
+ △ ¬filePathOK(path){→ failure("bad path")}
+ pending←path
+ △ ¬ა(path,"/"){
+  pwd←workingDir()
+  △ ¬pwd.ok{→ pwd}
+  pending←fileAppend(pwd.data,path)
+ }
+ △ ¬filePathOK(pending)||¬ა(pending,"/"){→ failure("absolute path too long")}
+ current←"/"
+ left←40
+ ტ λ(pending)>0
+  ¶ 0<=left&&left<=40&&λ(pending)<=4095&&filePathOK(current)&&ა(current,"/")
+  ▼ 4096×left+λ(pending){
+  split←φ(pending,"/")
+  head←split<0?pending:pending[0:split]
+  tail←split<0?"":pending[split+1:λ(pending)]
+  pending←tail
+  △ head==".."{current←goPathDir(current)}
+  ▽ △ head!=""&&head!="."{
+   candidate←fileAppend(current,head)
+   △ ¬filePathOK(candidate){→ failure("path too long")}
+   kind←statLink(candidate)
+   △ ¬kind.ok{→ failure("missing path component")}
+   △ isSymbolicLink(kind){
+    △ left==0{→ failure("too many symbolic links")}
+    link←readLink(candidate)
+    △ ¬link.ok||¬filePathOK(link.data){→ failure("invalid symbolic link")}
+    △ ა(link.data,"/"){current←"/"}
+    next←split<0?link.data:fileAppend(link.data,tail)
+    △ ¬filePathOK(next){→ failure("symbolic link target too long")}
+    pending←next
+    left←left-1
+   }▽{
+    △ split>=0&&¬isDirectory(kind){→ failure("non-directory component")}
+    current←candidate
+   }
+  }
+  △ ¬filePathOK(current)||¬ა(current,"/"){→ failure("invalid path component")}
+ }
+ success(current)
+}
+
+Ж directoryRecords{
+ z←ლ(0,8)
+ linux←z+z+ლ(24,2)+"\x08abc\x00\x00"
+ mac←z+z+ლ(28,2)+ლ(3,2)+"\x08abc\x00\x00\x00\x00"
+ ✔ dirRecord(linux,0,□).name=="abc"
+ ✔ dirRecord(mac,0,■).name=="abc"
+ ✔ λ(directoryNames(linux+linux,□).names)==2
+ ✔ directoryNames(mac,■).ok
+ ✔ ¬dirRecord(mac[0:22],0,■).ok&&¬dirRecord("",0,□).ok
+ ✔ ¬dirRecord(z+z+ლ(24,2)+"\x08a/b\x00\x00",0,□).ok
+ ✔ ¬dirRecord(z+z+ლ(24,2)+"\x08abcde",0,□).ok
+ ✔ ¬pathLines(DirNames(■,Ψ(║(ß),"a\nb"),"")).ok
+}

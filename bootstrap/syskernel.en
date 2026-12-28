@@ -1,0 +1,39 @@
+// Kernel ABI numbers. -1 means the call is unavailable on this target.
+// Linux AArch64 uses clone(SIGCHLD,0,0,0,0), dup3 and ppoll. Their call
+// sites supply the extra arguments; open/unlink/rename take explicit *at forms.
+sysKernel(t ß,key ß) § -1<=●&&●<=260{
+ mac←t=="darwin-arm64"
+ x86←t=="linux-amd64"
+ △ key=="exit"{→ mac?1:x86?60:93}
+ △ key=="fork"{→ mac?2:x86?57:220}
+ △ key=="read"{→ mac?3:x86?0:63}
+ △ key=="write"{→ mac?4:x86?1:64}
+ △ key=="open"{→ mac?5:x86?2:-1}
+ △ key=="openat"{→ mac||x86?-1:56}
+ △ key=="close"{→ mac?6:x86?3:57}
+ △ key=="wait4"{→ mac?7:x86?61:260}
+ △ key=="unlink"{→ mac?10:x86?87:-1}
+ △ key=="unlinkat"{→ mac||x86?-1:35}
+ △ key=="getpid"{→ mac?20:x86?39:172}
+ △ key=="accept"{→ mac?30:x86?43:202}
+ △ key=="getsockname"{→ mac?32:x86?51:204}
+ △ key=="getppid"{→ mac?39:x86?110:173}
+ △ key=="execve"{→ mac?59:x86?59:221}
+ △ key=="munmap"{→ mac?73:x86?11:215}
+ △ key=="dup2"{→ mac?90:x86?33:24}
+ △ key=="fcntl"{→ mac?92:x86?72:25}
+ △ key=="socket"{→ mac?97:x86?41:198}
+ △ key=="bind"{→ mac?104:x86?49:200}
+ △ key=="setsockopt"{→ mac?105:x86?54:208}
+ △ key=="listen"{→ mac?106:x86?50:201}
+ △ key=="gettimeofday"{→ mac?116:x86?96:169}
+ △ key=="fchmod"{→ mac?124:x86?91:52}
+ △ key=="rename"{→ mac?128:x86?82:-1}
+ △ key=="renameat"{→ mac||x86?-1:38}
+ △ key=="socketpair"{→ mac?135:x86?53:199}
+ △ key=="mmap"{→ mac?197:x86?9:222}
+ △ key=="lseek"{→ mac?199:x86?8:62}
+ △ key=="poll"{→ mac?230:x86?7:73}
+ △ key=="sendto"{→ mac?-1:x86?44:206}
+ -1
+}

@@ -1,0 +1,122 @@
+// Each job receives a separate complete SMT-LIB context. At most four
+// requests run at once. Replies return in the original request order.
+ProofReplies{ok β,values []ß}
+☆ proofWorkers(n)β{1<=n&&n<=4}
+☆ proofLane(){65536}
+☆ proofSize(){33554432}
+☆ proofRejected()ProofReplies{ProofReplies(□,║(ß))}
+☆ proofResponse(r ProofReplies,n)β{
+ r.ok?proofWorkers(n)&&λ(r.values)==n&&∀(k,0,n,0<λ(r.values[k])&&λ(r.values[k])<=proofSize()):
+ λ(r.values)==0
+}
+☆ proofLaneLength(raw ß,k){0<=k&&k<4&&λ(raw)>=(k+1)×proofLane()?ყ(raw,k×proofLane(),8):-1}
+☆ proofLaneOK(raw ß,k)β{
+ 0<=k&&k<4&&(k+1)×proofLane()<=λ(raw)&&1<=proofLaneLength(raw,k)&&proofLaneLength(raw,k)<=proofLane()-8
+}
+☆ proofLaneValue(raw ß,k)ß{
+ proofLaneOK(raw,k)?raw[k×proofLane()+8:k×proofLane()+8+proofLaneLength(raw,k)]:""
+}
+
+// Each original query must be equal to its exact slice of the submitted
+// byte string. Adjacent endpoints coincide and the final endpoint is the
+// whole length. Check the little-endian header consumed by the OS routine.
+☆ proofSegment(q ß,raw ß,lengths ß,k,lo,hi)β{
+ 0<=k&&k<4&&8×(k+1)<=λ(lengths)&&0<=lo&&lo<hi&&hi<=λ(raw)&&
+ hi-lo==λ(q)&&ყ(lengths,8×k,8)==λ(q)&&raw[lo:hi]==q
+}
+☆ proofPartition(queries []ß,raw ß,lengths ß,offsets []ი)β{
+ proofWorkers(λ(queries))&&λ(offsets)==λ(queries)+1&&λ(lengths)==8×λ(queries)&&λ(raw)<=proofSize()&&
+ offsets[0]==0&&offsets[λ(queries)]==λ(raw)&&
+ ∀(k,0,λ(queries),proofSegment(queries[k],raw,lengths,k,offsets[k],offsets[k+1]))
+}
+
+○ proofOffsets(queries []ß,raw ß,lengths ß)[]ი
+ § λ(●)==0||proofPartition(queries,raw,lengths,●)
+{
+ empty←║(ი)
+ n←λ(queries)
+ △ ¬proofWorkers(n)||λ(raw)>proofSize()||λ(lengths)!=8×n{→ empty}
+ marks←Ψ(empty,0)
+ at←0
+ ტ j,text ε queries
+  ¶ λ(marks)==j+1&&marks[0]==0&&0<=at&&at<=λ(raw)&&marks[j]==at
+  ¶ ∀(k,0,j,proofSegment(queries[k],raw,lengths,k,marks[k],marks[k+1])){
+  stop←at+λ(text)
+  △ ¬proofSegment(text,raw,lengths,j,at,stop){→ empty}
+  marks←Ψ(marks,stop)
+  at←stop
+ }
+ △ at!=λ(raw){→ empty}
+ marks
+}
+
+○ proofUnframe(raw ß,count)ProofReplies
+ § proofResponse(●,count)
+ § ●.ok==(2<=count&&count<=4&&λ(raw)==count×proofLane()&&∀(j,0,count,proofLaneOK(raw,j)))
+ § ¬●.ok||∀(j,0,count,●.values[j]==proofLaneValue(raw,j))
+{
+ △ count<2||count>4||λ(raw)!=count×proofLane(){→ proofRejected()}
+ values←║(ß)
+ j←0
+ ტ j<count
+  ¶ 0<=j&&j<=count&&λ(values)==j
+  ¶ ∀(ი,0,j,proofLaneOK(raw,ი)&&values[ი]==proofLaneValue(raw,ი)&&0<λ(values[ი])&&λ(values[ი])<=proofSize())
+  ▼ count-j{
+  △ ¬proofLaneOK(raw,j){→ proofRejected()}
+  value←proofLaneValue(raw,j)
+  values←Ψ(values,value)
+  j←j+1
+ }
+ ProofReplies(■,values)
+}
+
+// Never repeat a failed batch. Single requests and groups too large to
+// frame are sent to individual solver processes from the start.
+proofSerial(queries []ß)ProofReplies
+ † proofWorkers(λ(queries))
+ § proofResponse(●,λ(queries))
+{
+ out←║(ß)
+ ტ ი,q ε queries ¶ λ(out)==ი&&∀(k,0,ი,0<λ(out[k])&&λ(out[k])<=proofSize()){
+  △ λ(q)==0{→ proofRejected()}
+  reply←ზ(q)
+  △ ¬reply.ok||λ(reply.data)==0||λ(reply.data)>proofSize(){→ proofRejected()}
+  out←Ψ(out,reply.data)
+ }
+ ProofReplies(■,out)
+}
+
+proofDispatch(queries []ß,large β)ProofReplies
+ § proofResponse(●,λ(queries))
+{
+ n←λ(queries)
+ △ ¬proofWorkers(n){→ proofRejected()}
+ △ n==1||large{→ proofSerial(queries)}
+ sizes←║(ß)
+ total←0
+ ტ ი,q ε queries ¶ λ(sizes)==ი&&0<=total&&total<=proofSize(){
+  △ λ(q)==0{→ proofRejected()}
+  △ λ(q)>proofSize()-total{→ proofSerial(queries)}
+  sizes←Ψ(sizes,ლ(λ(q),8))
+  total←total+λ(q)
+ }
+ scripts←ჯ(queries,"")
+ header←ჯ(sizes,"")
+ △ λ(scripts)!=total||λ(header)!=8×n||λ(proofOffsets(queries,scripts,header))==0{→ proofRejected()}
+ reply←█("proof.batch",scripts,header,n)
+ △ ¬reply.ok{→ proofRejected()}
+ proofUnframe(reply.data,n)
+}
+
+Ж proofLaneValidation{
+ ✔ ¬proofWorkers(0)&&proofWorkers(1)&&proofWorkers(4)&&¬proofWorkers(5)
+ ✔ ¬proofUnframe("",2).ok&&¬proofUnframe("partial",1).ok
+ ✔ ¬proofLaneOK("short",0)&&proofLaneLength("",-1)== -1&&proofLaneValue("",4)==""
+ ✔ ¬proofUnframe("", -9223372036854775808).ok
+ queries←Ψ(Ψ(║(ß),"x"),"yy")
+ header←ლ(1,8)+ლ(2,8)
+ offsets←proofOffsets(queries,"xyy",header)
+ ✔ λ(offsets)==3&&offsets[0]==0&&offsets[1]==1&&offsets[2]==3
+ ✔ λ(proofOffsets(queries,"xyy",ლ(2,8)+ლ(1,8)))==0
+ ✔ λ(proofOffsets(queries,"yyx",header))==0&&λ(proofOffsets(queries,"xyyz",header))==0
+}

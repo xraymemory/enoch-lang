@@ -1,0 +1,164 @@
+// A diagnostic reader for the compiler's SMT exports. Each submitted
+// piece is the same sequence of complete solver contexts from the file.
+// It grants no authorization to build, replace or run a program.
+Ђ "std/platform/fsbase"
+
+ReplayCounts{ok β,sat,unsat}
+☆ replayBad()ReplayCounts{ReplayCounts(□,0,0)}
+☆ replaySize(){8388608}
+☆ replayReset()ß{"\n(reset)\n"}
+
+// Prefer the last complete context inside the input window. Keep the
+// separator on the left. The following group begins with a new prelude.
+replayBoundary(text ß)
+ § 0<=●&&●<=λ(text)
+{
+ start←0
+ ტ start<λ(text) ¶ 0<=start&&start<=λ(text) ▼ λ(text)-start{
+  rel←φ(text[start:λ(text)],replayReset())
+  △ rel<0{→ start}
+  k←start+rel+λ(replayReset())
+  △ k<=start||k>λ(text){→ 0}
+  start←k
+ }
+ start
+}
+
+replayReview(request ß,reply ß)ReplayCounts
+ § ¬●.ok||0<=●.sat&&0<=●.unsat&&●.sat<=λ(reply)&&
+  ●.unsat<=λ(reply)&&●.sat+●.unsat>0
+{
+ yes←0
+ no←0
+ offset←0
+ at←0
+ prefix←"\n; expect "
+ ტ at<λ(request)
+  ¶ 0<=at&&at<=λ(request)&&0<=offset&&offset<=λ(reply)
+  ¶ 0<=yes&&yes<=offset&&0<=no&&no<=offset&&yes+no<=offset
+  ▼ λ(request)-at{
+  tail←request[at:λ(request)]
+  marker←φ(tail,prefix)
+  command←φ(tail,"\n(check-sat")
+  △ marker<0&&command<0{→ ReplayCounts(offset==λ(reply)&&offset>0&&yes+no>0,yes,no)}
+  △ marker<0||command<=marker+λ(prefix)||command>=λ(tail){→ replayBad()}
+  first←marker+λ(prefix)
+  header←tail[first:command]
+  △ φ(header,"\n")>=0{→ replayBad()}
+  sat←header=="sat"||ა(header,"sat: ")
+  △ ¬sat&&header!="unsat"&&¬ა(header,"unsat: "){→ replayBad()}
+  expected←sat?"sat\n":"unsat\n"
+  stop←offset+λ(expected)
+  △ stop>λ(reply)||reply[offset:stop]!=expected{→ replayBad()}
+  △ sat{yes←yes+1}▽{no←no+1}
+  offset←stop
+  at←at+command+1
+ }
+ ReplayCounts(offset==λ(reply)&&yes+no>0,yes,no)
+}
+
+replaySubmit(script ß)ReplayCounts
+ § ¬●.ok||0<=●.sat&&0<=●.unsat&&●.sat+●.unsat>0
+{
+ reply←ზ(script)
+ △ ¬reply.ok{→ replayBad()}
+ replayReview(script,reply.data)
+}
+
+// A machine request may contain many bit-vector contexts. Start a new
+// process at every reset so solver state can be released immediately.
+replayCheck(input ß)ReplayCounts
+ § ¬●.ok||0<=●.sat&&0<=●.unsat&&●.sat+●.unsat>0
+{
+ machine←ა(input,"; Enoch machine replay\n")||ა(input,"(set-logic QF_UFBV)\n")||
+  ა(input,"(set-logic ALL)\n(set-option :timeout 10000)\n")||
+  ა(input,"(set-logic ALL)\n(set-option :timeout 45000)\n")
+ △ ¬machine{→ replaySubmit(input)}
+ △ λ(input)>33554432{→ replayBad()}
+ pos←0
+ yes←0
+ no←0
+ ტ pos<λ(input)
+  ¶ 0<=pos&&pos<=λ(input)&&0<=yes&&yes<=pos&&0<=no&&no<=pos
+  ▼ λ(input)-pos{
+  section←input[pos:λ(input)]
+  △ section=="(exit)"||section=="(exit)\n"{→ ReplayCounts(yes>0&&no>0,yes,no)}
+  cut←φ(section,replayReset())
+  stop←cut<0?λ(section):cut+λ(replayReset())
+  △ stop<=0||stop>λ(section){→ replayBad()}
+  part←cut<0?section:section[0:stop]+"(exit)\n"
+  answer←replaySubmit(part)
+  △ ¬answer.ok||answer.sat!=1||answer.unsat<1||answer.unsat>stop{→ replayBad()}
+  yes←yes+1
+  no←no+answer.unsat
+  pos←pos+stop
+ }
+ ReplayCounts(yes>0&&no>0,yes,no)
+}
+
+// Return a compact record as bytes so the string-return convention
+// releases the temporary file and solver buffers after each group.
+replayWindow(file ß,offset,total)ß
+ † 0<=offset&&offset<total&&total<=2147483647
+ § λ(●)==0||λ(●)==24
+{
+ size←total-offset<replaySize()?total-offset:replaySize()
+ part←readPart(file,offset,size)
+ △ ¬part.ok||λ(part.data)!=size{→ ""}
+ last←offset+size==total
+ limit←last?size:replayBoundary(part.data)
+ △ limit==0&&¬last{
+  // Never cut across a function's hypothesis stack. One unusually large
+  // context may require more than the ordinary 8 MiB window.
+  size←total-offset<33554432?total-offset:33554432
+  part←readPart(file,offset,size)
+  △ ¬part.ok||λ(part.data)!=size{→ ""}
+  last←offset+size==total
+  limit←last?size:replayBoundary(part.data)
+ }
+ △ limit<=0||limit>λ(part.data)||λ(part.data)>33554432{→ ""}
+ △ last&&¬ჰ(part.data,"(exit)")&&¬ჰ(part.data,"(exit)\n"){→ ""}
+ input←last?part.data:part.data[0:limit]+"(exit)\n"
+ resultCounts←replayCheck(input)
+ △ ¬resultCounts.ok{→ ""}
+ ლ(limit,8)+ლ(resultCounts.sat,8)+ლ(resultCounts.unsat,8)
+}
+
+►() § ●==0||●==1{
+ file←გ(1)
+ △ ღ()!=1||¬ჰ(file,".smt2"){★("usage: enoch-replay FILE.smt2");→ 1}
+ info←statFile(file)
+ n←info.size
+ △ ¬isRegularFile(info)||n<=0||n>2147483647{★("expected nonempty regular proof file");→ 1}
+ offset←0
+ yes←0
+ no←0
+ ტ offset<n ¶ 0<=offset&&offset<=n&&0<=yes&&yes<=2147483647&&0<=no&&no<=2147483647 ▼ n-offset{
+  block←replayWindow(file,offset,n)
+  △ λ(block)!=24{★("replay failed in group starting at byte "+ς(offset));→ 1}
+  ▷←ყ(block,0,8)
+  sat←ყ(block,8,8)
+  unsat←ყ(block,16,8)
+  △ ▷<=0||▷>n-offset||sat<0||sat>2147483647-yes||unsat<0||unsat>2147483647-no{→ 1}
+  yes←yes+sat
+  no←no+unsat
+  offset←offset+▷
+ }
+ after←statFile(file)
+ △ ¬after.ok||after.inode!=info.inode||after.size!=n||after.modified!=info.modified{
+  ★("file changed during proof replay")
+  → 1
+ }
+ ★("replayed "+ς(yes)+" sat and "+ς(no)+" unsat answers")
+}
+
+Ж replayBoundaries{
+ q←"(set-logic QF_BV)\n; expect sat\n(check-sat)\n; expect unsat: obligation\n(check-sat)\n(exit)"
+ ✔ replayReview(q,"sat\nunsat\n").ok
+ ✔ ¬replayReview(q,"sat\nunknown\n").ok
+ ✔ ¬replayReview(q,"sat\nsat\n").ok
+ ✔ ¬replayReview(q,"sat\nunsat\nsat\n").ok
+ ✔ ¬replayReview(q+"\n(check-sat)","sat\nunsat\n").ok
+ ✔ replayBoundary("x\n(reset)\ny\n(reset)\nz")==20
+ ✔ replayBoundary("no reset")==0
+}

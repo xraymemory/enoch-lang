@@ -1,0 +1,186 @@
+Ђ "std/platform/compressbztable"
+
+// A selector owns at most fifty Huffman symbols. Carry a pending RUNA/RUNB
+// sequence across selectors. Only the next cursor, run state, permutation
+// and emitted bytes escape this temporary region.
+○ bzGroup(data ß,bit,alphabet ß,tree DzTree,pending,scale,limit)ß
+ † 0<=bit&&bit<=8×λ(data)&&1<=λ(alphabet)&&λ(alphabet)<=256
+ † 0<=pending&&pending<=limit&&limit<=900000&&1<=scale&&scale<=1048576
+ § ●==""||17+λ(alphabet)<=λ(●)&&λ(●)<=17+λ(alphabet)+limit
+{
+ pos←bit
+ order←alphabet
+ copies←pending
+ ▷←scale
+ chunks←║(ß)
+ total←0
+ done←□
+ ი←0
+ ტ ი<50&&¬done
+  ¶ 0<=ი&&ი<=50&&bit<=pos&&pos<=8×λ(data)&&λ(order)==λ(alphabet)
+  ¶ 0<=total&&total<=limit&&0<=copies&&copies<=limit-total&&1<=▷&&▷<=1048576
+  ¶ λ(chunks)<=2×ი
+  ▼ 50-ი{
+  code←bzSymbol(data,pos,tree)
+  △ code<0{→ ""}
+  pos←pos+code%32
+  symbol←code/32
+  △ symbol<=1{
+   copies←copies+▷×(symbol+1)
+   ▷←2×▷
+   △ copies>limit-total||▷>1048576{→ ""}
+  }▽{
+   △ copies>0{
+    run←ჯ(ძ(copies,║(ი),║(ß),order[0:1]),"")
+    △ λ(run)!=copies{→ ""}
+    chunks←Ψ(chunks,run)
+    total←total+copies
+   }
+   copies←0
+   ▷←1
+   △ symbol==λ(order)+1{done←■}
+   ▽{
+    k←symbol-1
+    △ k<=0||k>=λ(order)||total==limit{→ ""}
+    order←bzMoveFront(order,k)
+    chunks←Ψ(chunks,order[0:1])
+    total←total+1
+   }
+  }
+  ი←ი+1
+ }
+ output←ჯ(chunks,"")
+ △ λ(output)!=total{→ ""}
+ ლ(pos,8)+ლ(copies,4)+ლ(▷,4)+ბ(done?1:0)+order+output
+}
+
+○ bzColumn(data ß,t BzTables,limit)ß
+ † bzShape(t)&&0<=t.next&&t.next<=8×λ(data)&&1<=limit&&limit<=900000
+ § ●==""||9<=λ(●)&&λ(●)<=8+limit
+{
+ pos←t.next
+ order←t.alphabet
+ pending←0
+ scale←1
+ parts←║(ß)
+ total←0
+ ტ j,index ε t.selectors
+  ¶ t.next<=pos&&pos<=8×λ(data)&&λ(order)==λ(t.alphabet)
+  ¶ 0<=total&&total<=limit&&0<=pending&&pending<=limit-total&&1<=scale&&scale<=1048576
+  ¶ λ(parts)==j{
+  △ index>=λ(t.books){→ ""}
+  batch←bzGroup(data,pos,order,t.books[index],pending,scale,limit-total)
+  bound←17+λ(order)
+  △ λ(batch)<bound{→ ""}
+  next←ყ(batch,0,8)
+  △ next<=pos||next>8×λ(data){→ ""}
+  pos←next
+  pending←ყ(batch,8,4)
+  scale←ყ(batch,12,4)
+  △ scale<1||scale>1048576{→ ""}
+  order←batch[17:bound]
+  total←total+λ(batch)-bound
+  △ pending>limit-total{→ ""}
+  parts←Ψ(parts,batch[bound:λ(batch)])
+  △ batch[16]==1{
+   △ j+1!=λ(t.selectors)||total==0||pending!=0{→ ""}
+   block←ჯ(parts,"")
+   △ λ(block)!=total{→ ""}
+   → ლ(pos,8)+block
+  }
+ }
+ ""
+}
+
+// Stable, two-digit radix order of the last column. A four-byte position
+// is compact enough to retain across passes. Each bucket is temporary, so
+// the entire sort needs no persistent vector updates proportional to n².
+○ bzBucket(column ß,prior ß,digit,high β)ß
+ † λ(column)<=900000&&0<=digit&&digit<16
+ † ¬high||λ(prior)==4×λ(column)
+ § λ(●)<=4×λ(column)&&λ(●)%4==0
+{
+ pieces←║(ß)
+ ტ ი,ch ε column ¶ λ(pieces)<=ი{
+  index←ი
+  key←ch%16
+  △ high{
+   index←ყ(prior,4×ი,4)
+   △ index>=λ(column){→ ""}
+   key←column[index]/16
+  }
+  △ key==digit{pieces←Ψ(pieces,ლ(index,4))}
+ }
+ raw←ჯ(pieces,"")
+ λ(raw)==4×λ(pieces)?raw:""
+}
+
+○ bzOrder(column ß)ß
+ † λ(column)<=900000
+ § ●==""||λ(●)==4×λ(column)
+{
+ order←""
+ ტ pass ε [□,■]{
+  △ pass&&λ(order)!=4×λ(column){→ ""}
+  parts←║(ß)
+  ტ ი,unused ε ↑(16) ¶ λ(parts)==ი{
+   parts←Ψ(parts,bzBucket(column,order,ი,pass))
+  }
+  order←ჯ(parts,"")
+ }
+ △ λ(order)!=4×λ(column){→ ""}
+ order
+}
+
+// Follow the stable LF permutation, then interpret a count byte after
+// *four* equal literals. Zero additional bytes is a valid run.
+○ bzInvert(column ß,original,limit)ß
+ † λ(column)<=900000&&0<=limit&&limit<=codecLimit()
+ § λ(●)<=limit
+ § λ(column)!=0||●==""
+{
+ n←λ(column)
+ △ original<0||original>=n{→ ""}
+ order←bzOrder(column)
+ △ λ(order)!=4×n{→ ""}
+ at←original
+ repeats←0
+ previous←0
+ pieces←║(ß)
+ total←0
+ ტ j,unused ε column
+  ¶ 0<=at&&at<n&&0<=repeats&&repeats<=4&&0<=previous&&previous<=255
+  ¶ 0<=total&&total<=limit&&λ(pieces)==j{
+  at←ყ(order,4×at,4)
+  △ at>=n{→ ""}
+  ch←column[at]
+  △ repeats==4{
+   △ ch>limit-total{→ ""}
+   run←ჯ(ძ(ch,║(ი),║(ß),ბ(previous)),"")
+   △ λ(run)!=ch{→ ""}
+   pieces←Ψ(pieces,run)
+   total←total+ch
+   repeats←0
+  }▽{
+   △ total>=limit{→ ""}
+   pieces←Ψ(pieces,ბ(ch))
+   total←total+1
+   repeats←ch==previous?repeats+1:1
+   previous←ch
+  }
+ }
+ △ repeats==4{→ ""}
+ resultData←ჯ(pieces,"")
+ △ λ(resultData)!=total{→ ""}
+ resultData
+}
+
+Ж bzInverseSamples{
+ ✔ bzInvert("nnbaaa",3,6)=="banana"
+ ✔ bzInvert("nnbaaa",3,5)==""
+ ✔ bzInvert("ab",2,4)==""
+ ✔ bzInvert("",0,1)==""
+ order←bzOrder("zAza")
+ ✔ λ(order)==16&&ყ(order,0,4)==1&&ყ(order,4,4)==3
+ ✔ ყ(order,8,4)==0&&ყ(order,12,4)==2
+}

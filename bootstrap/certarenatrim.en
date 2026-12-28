@@ -1,0 +1,105 @@
+Ђ "certarenareserve.en"
+Ђ "certarenalaw.en"
+
+// A trim invocation reconciles the cursor before reading the chain.
+// The only writes into an old header clear the two cache words, after a
+// successful unmap. Failure keeps the failed owner live and returns the
+// kernel error. The response is allocated only after finishing the scan.
+hrTrimCode(ops []Instruction,k,arch ß)HRBlock
+ § hrGood(●)
+ §●.error!=""||●.pc==k+41
+{
+ △¬certTarget(arch)||k<0||k>λops-41{→ hrFault(hrStart(k),"missing memory trim")}
+ β←ops[k+7].imm-1
+ △¬ctLocalValid(β)||¬hrClosed(ops,k,k+41,98,β,4){→ hrFault(hrStart(k),"invalid trim edge")}
+ a←hrFixed(ops,hrStart(k),0,98)
+ a←hrFixed(ops,a,1,32)
+ a←hrReg(hrMath(ops,a,1),0,hrZero())
+ a←hrFixed(ops,a,37,59)
+ a←hrLive(a,"heap_cursor","","","","","","", "")
+ a←hrLoad(ops,a,"heap_ctx",120,"heap_start")
+ a←hrMath(ops,a,1)
+ a←hrStore(ops,a,"heap_sp",0,hrZero())
+ a←hrFixed(ops,hrReg(a,3,"heap_start"),0,β+1)
+ a←hrLive(a,"","","","heap_walk","","","","")
+ a←hrLoad(ops,a,"heap_walk",-16,"heap_spare")
+ a←hrReg(a,3,"heap_walk")
+ a←hrBranch(ops,a,β+2,certZero("heap_spare"))
+ a←hrLoad(ops,a,"heap_walk",-8,"heap_spare_end")
+ a←hrMath(ops,a,3)
+ address←hrAddress("heap_spare",-32)
+ length←vcTwo("bvsub","heap_spare_end",address)
+ a←hrStore(ops,a,"heap_sp",8,"heap_walk")
+ a←hrStore(ops,a,"heap_sp",16,length)
+ release←arch=="darwin-arm64"?73:arch=="linux-arm64"?215:11
+ a←hrSys(ops,a,release,ΨΨ║(ß)address length,"heap_trim_rc")
+ a←hrBranch(ops,a,β+3,certBool("heap_trim_rc"))
+ a←hrLoad(ops,a,"heap_sp",8,"heap_walk")
+ a←hrMath(ops,a,1)
+ a←hrStore(ops,a,"heap_walk",-16,hrZero())
+ a←hrStore(ops,a,"heap_walk",-8,hrZero())
+ a←hrLoad(ops,a,"heap_sp",0,"heap_partial")
+ a←hrLoad(ops,a,"heap_sp",16,length)
+ a←hrMath(ops,a,1)
+ a←hrStore(ops,a,"heap_sp",0,hrEnd("heap_partial",length))
+ a←hrFixed(ops,hrReg(a,3,"heap_walk"),0,β+2)
+ a←hrLive(a,"","","","heap_walk","","","","")
+ a←hrLoad(ops,a,"heap_walk",-32,"heap_parent")
+ a←hrReg(a,3,"heap_parent")
+ a←hrBranch(ops,a,β+1,certBool("heap_parent"))
+ a←hrReg(hrMath(ops,a,1),0,certBV(8))
+ a←hrFixed(ops,a,37,45)
+ a←hrLive(a,"heap_receipt","","","","","","","")
+ a←hrLoad(ops,a,"heap_receipt",8,"heap_bytes")
+ a←hrLoad(ops,a,"heap_sp",0,"heap_trim_total")
+ a←hrStore(ops,a,"heap_bytes",0,"heap_trim_total")
+ a←hrFixed(ops,hrReg(a,0,"heap_receipt"),37,62)
+ a←hrFixed(ops,a,34,β)
+ a←hrFixed(ops,a,0,β+3)
+ a←hrLive(a,"heap_trim_rc","","","","","","","")
+ a←hrFixed(ops,a,37,63)
+ a←hrFixed(ops,a,0,β)
+ a←hrFixed(ops,a,2,32)
+ a←hrFixed(ops,a,3,0)
+ △ a.pc!=k+41&&a.error==""{→ hrFault(a,"incomplete trim transition")}
+ a
+}
+
+HRTrim{ok β,visited,released,spare}
+○ hrTrimVisit(nodes []HRNode,failure β)HRTrim
+ † hrChain(nodes)
+ §●.ok==(¬failure||nodes[λnodes-1].spare.first==0)
+ §●.ok?●.visited==λnodes&&●.spare==0:●.visited==0&&●.spare!=0
+ §●.released==(●.ok&&nodes[λnodes-1].spare.first!=0?hrSize(nodes[λnodes-1].spare):0)
+ § 0<=●.released&&●.released<=65536
+{
+ n←λnodes
+ top←nodes[n-1].spare
+ paid←0
+ alive←top.first
+ at←n
+ ტ at>0
+  ¶ 0<=at&&at<=n&&(at==n||¬failure||top.first==0)
+  ¶ alive==(at==n?top.first:0)
+  ¶ paid==(at<n&&top.first!=0?hrSize(top):0)
+  ▼ at{
+  at←at-1
+  spare←nodes[at].spare
+  △ spare.first!=0{
+   ✔ at==n-1
+   △ failure{→ HRTrim(□,0,0,alive)}
+   alive←0
+   paid←paid+hrSize(spare)
+  }
+ }
+ HRTrim(■,n,paid,alive)
+}
+
+Ж hrTrimCases{
+ top←HRNode(HRRange(32,1024),HRRange(0,0),HRRange(4128,8192))
+ state←Ψ║(HRNode)top
+ ✔ hrTrimVisit(state,□).released==4096
+ ✔¬hrTrimVisit(state,■).ok&&hrTrimVisit(state,■).spare==4128
+ top.spare←HRRange(0,8192)
+ ✔ hrTrimVisit(Ψ║(HRNode)top,■).ok
+}

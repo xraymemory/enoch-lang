@@ -1,0 +1,52 @@
+Ђ "certisort.en"
+Ђ "certisolaw.en"
+
+// Independent QF_BV queries for alignment, capacity, indexed traversal
+// and which suffix is eligible for release. The memory shape and fresh
+// allocation assumptions are stated separately in BACKEND-PROOF.md.
+☆ cxReplay()ß{
+ "; isolation budget, copy cursor and rollback choice\n"+
+ "(declare-const iso_len W)\n(declare-const iso_idx W)\n(declare-const iso_bytes Bool)\n"+
+ "(declare-const iso_budget W)\n(declare-const iso_old W)\n(declare-const iso_copy W)\n"+
+ "(define-fun ix_n () W (bvand iso_len (_ bv2147483647 64)))\n"+
+ "(define-fun ix_u () W (ite iso_bytes (_ bv1 64) (_ bv8 64)))\n"+
+ "(define-fun ix_size () W (bvadd (_ bv24 64) (bvmul ix_n ix_u)))\n"+
+ "(define-fun ix_charge () W (bvand (bvadd ix_size (_ bv7 64)) (bvnot (_ bv7 64))))\n"+
+ "(define-fun ix_fits () Bool (and (bvult ix_charge (_ bv4294967297 64)) (not (bvult iso_budget ix_charge))))\n"+
+ "(define-fun ix_pos () W (bvshl iso_idx (_ bv3 64)))\n"+
+ "(define-fun ix_end () W (bvmul ix_n (_ bv8 64)))\n"+
+ "(define-fun ix_success () Bool (distinct iso_copy (_ bv0 64)))\n"+
+ "(define-fun ix_keep () W (ite ix_success iso_copy iso_old))\n"+
+ "(define-fun ix_drop () W (ite (= iso_copy (_ bv0 64)) iso_copy iso_old))\n"+
+ "(declare-const parent_end W)\n"+
+ "(declare-const parent_mark W)\n"+
+ "(declare-const parent_after W)\n"+
+ "(declare-const parent_bytes W)\n"+
+ "(define-fun parent_free () W (bvsub parent_end parent_mark))\n"+
+ "(define-fun parent_flag () W (bvxor (ite (bvult parent_free (_ bv32768 64)) (_ bv1 64) (_ bv0 64)) (_ bv1 64)))\n"+
+ "(define-fun parent_saved () W (bvsub parent_end (bvmul parent_free parent_flag)))\n"+
+ "(define-fun parent_enter () W (bvadd parent_mark (bvmul parent_free parent_flag)))\n"+
+ "(define-fun parent_forced () W (ite (distinct parent_saved parent_end) (_ bv1 64) (_ bv0 64)))\n"+
+ "(define-fun parent_nonempty () W (ite (distinct parent_bytes (_ bv0 64)) (_ bv1 64) (_ bv0 64)))\n"+
+ "(define-fun parent_little () W (ite (bvult parent_bytes (_ bv32768 64)) (_ bv1 64) (_ bv0 64)))\n"+
+ "(define-fun parent_skip () Bool (bvult (bvand parent_forced parent_nonempty) parent_little))\n"+
+ "(define-fun parent_resumed () W (bvsub parent_after (bvsub parent_end parent_saved)))\n"+
+ "(define-fun parent_bad () Bool (and (bvule parent_mark parent_end) (or\n"+
+ " (bvult parent_saved parent_mark) (bvugt parent_saved parent_end)\n"+
+ " (bvult parent_enter parent_mark) (bvugt parent_enter parent_end)\n"+
+ " (and (distinct parent_enter parent_end) (distinct parent_saved parent_end))\n"+
+ " (and (bvuge parent_free (_ bv32768 64)) (distinct parent_saved parent_mark))\n"+
+ " (xor (not parent_skip) (or (bvuge parent_bytes (_ bv32768 64))\n"+
+ "  (and (distinct parent_saved parent_end) (distinct parent_bytes (_ bv0 64)))))\n"+
+ " (and parent_skip (= parent_saved parent_end) (distinct parent_resumed parent_after))\n"+
+ " (and parent_skip (distinct parent_saved parent_end) (= parent_after parent_end) (distinct parent_resumed parent_mark)))))\n"+
+ "(define-fun isolate_bad () Bool (or parent_bad\n"+
+ " (bvult ix_charge ix_size)\n"+
+ " (bvugt (bvsub ix_charge ix_size) (_ bv7 64))\n"+
+ " (distinct (bvand ix_charge (_ bv7 64)) (_ bv0 64))\n"+
+ " (xor ix_fits (and (bvule ix_charge (_ bv4294967296 64)) (bvule ix_charge iso_budget)))\n"+
+ " (and ix_fits (bvugt (bvsub iso_budget ix_charge) iso_budget))\n"+
+ " (and (bvult iso_idx ix_n) (or (bvuge ix_pos ix_end)\n"+
+ "  (bvugt (bvadd ix_pos (_ bv8 64)) ix_end) (distinct (bvlshr ix_pos (_ bv3 64)) iso_idx)))\n"+
+ " (and (distinct iso_old iso_copy) (= ix_keep ix_drop))))"
+}

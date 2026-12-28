@@ -1,0 +1,460 @@
+Ђ "std/py/mathreduce"
+
+// Finite integer streams. Every yield satisfies its declared postcondition.
+IterPair{x,y}
+IterFork{left []ი,right []ი}
+IterBatch{start,stop,values []ი}
+IterRun{key,start,stop,values []ი}
+
+☆ iterHas(a []ი,x)β{Э(k,0,λ(a),a[k]==x)}
+☆ iterBound(x)β{-1000000000<=x&&x<=1000000000}
+
+Ξ iterCount(start,▷,n)
+ † iterBound(start)&&iterBound(▷)&&0<=n&&n<=1000000000
+ § ▷==0||(●-start)%▷==0
+ § ▷>=0?start<=●&&●<=start+▷×(n-1):start>=●&&●>=start+▷×(n-1)
+{
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n ▼ n-ი{
+  ↓ start+▷×ი
+  ი←ი+1
+ }
+}
+
+Ξ iterRepeat(value,n)
+ § ●==value
+{
+ ი←0
+ ტ ი<n ¶ ი>=0 ▼ n-ი{
+  ↓ value
+  ი←ი+1
+ }
+}
+
+Ξ iterCycle(a []ი,rounds)
+ † rounds>=0
+ § iterHas(a,●)
+{
+ △ λ(a)==0{→}
+ ი←0
+ ტ ი<rounds ¶ 0<=ი&&ი<=rounds ▼ rounds-ი{
+  ტ value ε a{↓ value}
+  ი←ი+1
+ }
+}
+
+Ξ iterChain(a []ი,β []ი)
+ § iterHas(a,●)||iterHas(β,●)
+{
+ ტ x ε a{↓ x}
+ ტ y ε β{↓ y}
+}
+
+Ξ iterCompress(a []ი,mask []β)
+ § Э(j,0,λ(a),j<λ(mask)&&mask[j]&&●==a[j])
+{
+ ტ ი,x ε a{
+  △ ი>=λ(mask){→}
+  △ mask[ი]{↓ x}
+ }
+}
+
+Ξ iterIslice(a []ი,start,stop,▷)
+ † 0<=start&&start<=2147483647&&0<=stop&&stop<=2147483647&&0<▷&&▷<=2147483647
+ § Э(j,0,λ(a),j>=start&&j<stop&&●==a[j]&&(j-start)%▷==0)
+{
+ ტ ი,x ε a{
+  △ ი>=stop{→}
+  △ ი>=start&&(ი-start)%▷==0{↓ x}
+ }
+}
+
+Ξ iterPairwise(a []ი)IterPair
+ § Э(k,1,λ(a),●.x==a[k-1]&&●.y==a[k])
+{
+ ტ ი,x ε a{
+  △ ი>0{↓ IterPair(a[ი-1],x)}
+ }
+}
+
+Ξ iterProduct(a []ი,β []ი)IterPair
+ § iterHas(a,●.x)&&iterHas(β,●.y)
+{
+ ტ x ε a{ტ y ε β{↓ IterPair(x,y)}}
+}
+
+Ξ iterZipLongest(a []ი,β []ი,fill)IterPair
+ § Э(k,0,λ(a)>λ(β)?λ(a):λ(β),
+  ●.x==(k<λ(a)?a[k]:fill)&&●.y==(k<λ(β)?β[k]:fill))
+{
+ n←λ(a)>λ(β)?λ(a):λ(β)
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n ▼ n-ი{
+  ↓ IterPair(ი<λ(a)?a[ი]:fill,ი<λ(β)?β[ი]:fill)
+  ი←ი+1
+ }
+}
+
+iterTee(a []ი)IterFork
+ § λ(●.left)==λ(a)&&λ(●.right)==λ(a)
+ § ∀(k,0,λ(a),●.left[k]==a[k]&&●.right[k]==a[k])
+{IterFork(a,a)}
+
+☆ iterSegment(a []ი,start,stop,p []ი)β{
+ 0<=start&&start<=stop&&stop<=λ(a)&&λ(p)==stop-start&&
+ ∀(k,0,λ(p),p[k]==a[start+k])
+}
+
+Ξ iterBatched(a []ი,n)IterBatch
+ † 1<=n&&n<=2147483647
+ § iterSegment(a,●.start,●.stop,●.values)
+ § ●.stop>●.start&&●.stop<=●.start+n
+ § ●.stop==λ(a)||λ(●.values)==n
+ § ●.start%n==0
+{
+ ი←0
+ ტ ი<λ(a) ¶ 0<=ი&&ი<=λ(a)&&ი%n==0 ▼ λ(a)-ი{
+  j←ი+n<λ(a)?ი+n:λ(a)
+  ↓ IterBatch(ი,j,a[ი:j])
+  △ j==λ(a){→}
+  ი←j
+ }
+}
+
+Ξ iterGroupby(a []ი)IterRun
+ § iterSegment(a,●.start,●.stop,●.values)
+ § ●.start<●.stop&&∀(k,●.start,●.stop,a[k]==●.key)
+ § (●.start==0||a[●.start-1]!=●.key)&&(●.stop==λ(a)||a[●.stop]!=●.key)
+{
+ ი←0
+ ტ ი<λ(a)
+  ¶ 0<=ი&&ი<=λ(a)
+  ¶ ი==0||ი==λ(a)||a[ი-1]!=a[ი]
+  ▼ λ(a)-ი{
+  j←ი+1
+  ტ j<λ(a)&&a[j]==a[ი]
+   ¶ ი<j&&j<=λ(a)
+   ¶ ∀(k,ი,j,a[k]==a[ი])
+   ▼ λ(a)-j{
+   j←j+1
+  }
+  ↓ IterRun(a[ი],ი,j,a[ი:j])
+  ი←j
+ }
+}
+
+☆ iterChoice(a []ი,p IterPair,kind)β{
+ Э(j,0,λ(a),p.x==a[j]&&Э(k,0,λ(a),p.y==a[k]&&
+ (kind==0?j<k:kind==1?j<=k:j!=k)))
+}
+Ξ iterCombinations2(a []ი)IterPair
+ § iterChoice(a,●,0)
+{
+ ტ ი,x ε a{ტ j,y ε a{△ ი<j{↓ IterPair(x,y)}}}
+}
+Ξ iterCombinationsReplacement2(a []ი)IterPair
+ § iterChoice(a,●,1)
+{
+ ტ ი,x ε a{ტ j,y ε a{△ ი<=j{↓ IterPair(x,y)}}}
+}
+Ξ iterPermutations2(a []ი)IterPair
+ § iterChoice(a,●,2)
+{
+ ტ ი,x ε a{ტ j,y ε a{△ ი!=j{↓ IterPair(x,y)}}}
+}
+
+☆ iterRel(op ß)β{op=="=="||op=="!="||op=="<"||op=="<="||op==">"||op==">="}
+☆ iterMatch(v,op ß,x)β{
+ op=="=="?v==x:op=="!="?v!=x:op=="<"?v<x:op=="<="?v<=x:op==">"?v>x:v>=x
+}
+
+Ξ iterFilterfalse(a []ი,op ß,x)
+ † iterRel(op)
+ § iterHas(a,●)&&¬iterMatch(●,op,x)
+{
+ ტ v ε a{△ ¬iterMatch(v,op,x){↓ v}}
+}
+
+Ξ iterTakewhile(a []ი,op ß,x)
+ † iterRel(op)
+ § Э(k,0,λ(a),a[k]==●&&∀(j,0,k+1,iterMatch(a[j],op,x)))
+{
+ ტ ი,v ε a ¶ ∀(j,0,ი,iterMatch(a[j],op,x)){
+  △ ¬iterMatch(v,op,x){→}
+  ↓ v
+ }
+}
+
+Ξ iterDropwhile(a []ი,op ß,x)
+ † iterRel(op)
+ § Э(k,0,λ(a),a[k]==●&&Э(j,0,k+1,¬iterMatch(a[j],op,x)))
+{
+ skip←■
+ ტ ი,v ε a ¶ skip||Э(j,0,ი,¬iterMatch(a[j],op,x)){
+  △ skip&&¬iterMatch(v,op,x){skip←□}
+  △ ¬skip{↓ v}
+ }
+}
+
+☆ iterApply(op ß,p IterPair){
+ op=="+"?p.x+p.y:op=="-"?p.x-p.y:op=="*"?p.x×p.y:
+ op=="min"?(p.x<p.y?p.x:p.y):(p.x>p.y?p.x:p.y)
+}
+Ξ iterStarmap(op ß,pairs []IterPair)
+ † op=="+"||op=="-"||op=="*"||op=="min"||op=="max"
+ † ∀(k,0,λ(pairs),iterBound(pairs[k].x)&&iterBound(pairs[k].y))
+ § Э(k,0,λ(pairs),●==iterApply(op,pairs[k]))
+{
+ ტ p ε pairs{↓ iterApply(op,p)}
+}
+
+Ξ iterChainFromIterable(groups [][]ი)
+ § Э(j,0,λ(groups),iterHas(groups[j],●))
+{
+ ტ group ε groups{ტ value ε group{↓ value}}
+}
+
+iterTeeN(a []ი,n)[][]ი
+ † 0<=n&&n<=2147483647
+ § λ(●)==n
+ § ∀(j,0,n,λ(●[j])==λ(a)&&∀(k,0,λ(a),●[j][k]==a[k]))
+{
+ copies←║([]ი)
+ ტ λ(copies)<n
+  ¶ λ(copies)<=n
+  ¶ ∀(j,0,λ(copies),λ(copies[j])==λ(a)&&∀(k,0,λ(a),copies[j][k]==a[k]))
+  ▼ n-λ(copies){
+  copies←Ψ(copies,a)
+ }
+ copies
+}
+
+Ξ iterAccumulate(a []ი)
+ † mathData(a)
+ § -1000000000×λ(a)<=●&&●<=1000000000×λ(a)
+ § λ(a)!=1||●==a[0]
+{
+ steps←Ψ(║(ი),0)
+ ტ ი,x ε a
+  ¶ mathPartial(a,steps,ი)
+  ¶ -1000000000×ი<=steps[ი]&&steps[ი]<=1000000000×ი{
+  steps←Ψ(steps,steps[ი]+x)
+  ↓ steps[ი+1]
+ }
+}
+
+Ξ iterAccumulateMin(a []ი)
+ § iterHas(a,●)
+{
+ △ λ(a)==0{→}
+ current←a[0]
+ ტ ი,x ε a
+  ¶ iterHas(a,current)
+  ¶ ∀(j,0,ი,current<=a[j]){
+  △ x<current{current←x}
+  ↓ current
+ }
+}
+
+Ξ iterAccumulateMax(a []ი)
+ § iterHas(a,●)
+{
+ △ λ(a)==0{→}
+ current←a[0]
+ ტ ი,x ε a
+  ¶ iterHas(a,current)
+  ¶ ∀(j,0,ი,current>=a[j]){
+  △ x>current{current←x}
+  ↓ current
+ }
+}
+
+Ξ iterZip(a []ი,β []ი)IterPair
+ § Э(k,0,λ(a),k<λ(β)&&●.x==a[k]&&●.y==β[k])
+{
+ ტ ი,x ε a{
+  △ ი>=λ(β){→}
+  ↓ IterPair(x,β[ი])
+ }
+}
+
+// The input bounds limit the mixed-radix search to one million candidate rows.
+☆ iterSmall(n,r)β{
+ 0<=n&&0<=r&&((n<=10&&r<=6)||(n<=31&&r<=4)||(n<=100&&r<=3)||(n<=1000&&r<=2))
+}
+☆ iterRadix(n,r){
+ r==0?1:r==1?n:r==2?n×n:r==3?n×n×n:r==4?n×n×n×n:r==5?n×n×n×n×n:n×n×n×n×n×n
+}
+☆ iterInRange(a []ი,n)β{∀(k,0,λ(a),0<=a[k]&&a[k]<n)}
+
+iterDigits(code,n,r)[]ი
+ † iterSmall(n,r)&&n>0&&code>=0
+ § λ(●)==r&&iterInRange(●,n)
+{
+ q←code
+ rev←║(ი)
+ ტ λ(rev)<r
+  ¶ q>=0&&λ(rev)<=r&&iterInRange(rev,n)
+  ▼ r-λ(rev){
+  rev←Ψ(rev,q%n)
+  q←q/n
+ }
+ row←║(ი)
+ ტ ი,x ε rev
+  ¶ λ(row)==ი&&iterInRange(row,n){
+  row←Ψ(row,rev[r-ი-1])
+ }
+ row
+}
+
+Ξ iterIndices(n,r)[]ი
+ † iterSmall(n,r)
+ § λ(●)==r&&iterInRange(●,n)
+{
+ △ r==0{↓ ║(ი);→}
+ △ n==0{→}
+ code←0
+ size←iterRadix(n,r)
+ ტ code<size ¶ 0<=code ▼ size-code{
+  ↓ iterDigits(code,n,r)
+  code←code+1
+ }
+}
+
+☆ iterIncreasing(ix []ი,strict β)β{
+ ∀(k,1,λ(ix),strict?ix[k-1]<ix[k]:ix[k-1]<=ix[k])
+}
+☆ iterDistinct(ix []ი)β{
+ ∀(k,0,λ(ix),∀(j,0,k,ix[j]!=ix[k]))
+}
+☆ iterSelected(values []ი,source []ი)β{
+ ∀(j,0,λ(values),iterHas(source,values[j]))
+}
+
+iterGather(a []ი,ix []ი)[]ი
+ † iterInRange(ix,λ(a))
+ § λ(●)==λ(ix)&&∀(j,0,λ(ix),●[j]==a[ix[j]])
+ § iterSelected(●,a)
+{
+ row←║(ი)
+ ტ ი,k ε ix
+  ¶ λ(row)==ი&&∀(j,0,ი,row[j]==a[ix[j]])
+  ¶ iterSelected(row,a){
+  row←Ψ(row,a[k])
+ }
+ row
+}
+
+Ξ iterProductRepeat(a []ი,r)[]ი
+ † iterSmall(λ(a),r)
+ § λ(●)==r&&iterSelected(●,a)
+{
+ ტ ix ε iterIndices(λ(a),r){
+  ↓ iterGather(a,ix)
+ }
+}
+Ξ iterCombinations(a []ი,r)[]ი
+ † iterSmall(λ(a),r)
+ § λ(●)==r&&iterSelected(●,a)
+{
+ △ r>λ(a){→}
+ ტ ix ε iterIndices(λ(a),r){
+  △ iterIncreasing(ix,■){↓ iterGather(a,ix)}
+ }
+}
+Ξ iterCombinationsWithReplacement(a []ი,r)[]ი
+ † iterSmall(λ(a),r)
+ § λ(●)==r&&iterSelected(●,a)
+{
+ ტ ix ε iterIndices(λ(a),r){
+  △ iterIncreasing(ix,□){↓ iterGather(a,ix)}
+ }
+}
+Ξ iterPermutations(a []ი,r)[]ი
+ † iterSmall(λ(a),r)
+ § λ(●)==r&&iterSelected(●,a)
+{
+ △ r>λ(a){→}
+ ტ ix ε iterIndices(λ(a),r){
+  △ iterDistinct(ix){↓ iterGather(a,ix)}
+ }
+}
+
+Ж iterRows{
+ a←Ψ(Ψ(Ψ(Ψ(║(ი),4),7),4),5)
+ n←0
+ ტ row ε iterCombinations(a,3){
+  △ n==0{✔ row[0]==4&&row[1]==7&&row[2]==4}
+  n←n+1
+ }
+ ✔ n==4
+ n←0
+ ტ row ε iterCombinationsWithReplacement(a,3){n←n+1}
+ ✔ n==20
+ n←0
+ ტ row ε iterPermutations(a,3){n←n+1}
+ ✔ n==24
+ n←0
+ ტ row ε iterProductRepeat(a,3){n←n+1}
+ ✔ n==64
+ n←0
+ ტ row ε iterProductRepeat(║(ი),0){✔ λ(row)==0;n←n+1}
+ ✔ n==1
+}
+
+Ж iterStream{
+ a←Ψ(Ψ(Ψ(║(ი),3),1),2)
+ out←║(ი)
+ ტ k ε iterCount(5,-2,4){out←Ψ(out,k)}
+ ✔ λ(out)==4&&out[0]==5&&out[3]==-1
+ n←0
+ ტ k ε iterCycle(a,2){✔ k==a[n%3];n←n+1}
+ ✔ n==6
+ t←iterTeeN(a,3)
+ ✔ λ(t)==3&&t[2][1]==1
+ sum←0
+ ტ v ε iterAccumulate(a){sum←sum+v}
+ ✔ sum==13
+}
+Ж iterChoices{
+ a←Ψ(Ψ(Ψ(║(ი),1),2),3)
+ pairs←║(IterPair)
+ ტ p ε iterCombinations2(a){pairs←Ψ(pairs,p)}
+ ✔ λ(pairs)==3&&pairs[1].x==1&&pairs[1].y==3
+ count←0
+ ტ p ε iterPermutations2(a){count←count+1}
+ ✔ count==6
+ count←0
+ ტ p ε iterCombinationsReplacement2(a){count←count+1}
+ ✔ count==6
+ count←0
+ ტ p ε iterProduct(a,a){count←count+1}
+ ✔ count==9
+ count←0
+ ტ p ε iterZipLongest(a,║(ი),-7){✔ p.y==-7;count←count+1}
+ ✔ count==3
+}
+Ж iterSubsets{
+ a←Ψ(Ψ(Ψ(Ψ(║(ი),4),4),7),4)
+ n←0
+ ტ g ε iterGroupby(a){
+  △ n==0{✔ g.start==0&&g.stop==2&&g.key==4}
+  n←n+1
+ }
+ ✔ n==3
+ n←0
+ ტ c ε iterBatched(a,3){n←n+1;✔ c.values[0]==4}
+ ✔ n==2
+ n←0
+ ტ v ε iterTakewhile(a,"==",4){n←n+1}
+ ✔ n==2
+ n←0
+ ტ v ε iterDropwhile(a,"==",4){n←n+1}
+ ✔ n==2
+ n←0
+ ტ v ε iterFilterfalse(a,"==",4){✔ v==7;n←n+1}
+ ✔ n==1
+ n←0
+ ტ v ε iterIslice(a,0,4,2){n←n+v}
+ ✔ n==11
+}

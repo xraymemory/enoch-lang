@@ -1,0 +1,3 @@
+// Native authenticated encryption, Ed25519 signatures, SHA-2 and HMAC.
+Ђ "std/platform/gcm"
+Ђ "std/platform/signature"

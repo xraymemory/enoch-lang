@@ -1,0 +1,104 @@
+// Only parse and type-check these programs. No test invokes an external
+// primitive; the effects and result types are data in the checker.
+Ж tcFrontExternalSignatures{
+ source←"►()§●==0{◎();ღ();ჟ();µ();გ0;რ\"in\";ს\"out\"\"data\"384;ზ\"q\";ც\"exe\"║(ß);★□;0}"
+ t←bootParse(source)
+ c←bootCheck(t)
+ ✔ c.ok
+ body←checkChild(t,checkNode(t,checkGlobal(t,"main")),3)
+ types←["s","i","[]s","i","s","Outcome","Outcome","Outcome","Outcome","i"]
+ names←["target","argc","argv","wallMicros","arg","read","save","solve","capture","print"]
+ ✔λbody.args==λnames+1
+ ტ k,name ε names{
+  call←checkArg(checkChild(t,body,k),0)
+  ✔ checkNode(t,call).text==name&&c.types[call]==types[k]&&c.bindings[call]== -1
+  ✔ checkExternal(name)==(name!="target")
+ }
+ ✔ checkExternal("serve")&&checkExternal("actors")&&¬checkExternal("matches")
+ ✔¬checkBuiltinName("")&&¬checkBuiltinName(frontSpellTable())&&¬checkBuiltinName("targeted")
+ ✔აbootCheck(bootParse("►()§●==0{ћ()} ")).error"main: unsupported host API"
+ ✔აbootCheck(bootParse("►()§●==ღ(){0}")).error"main: effectful builtin in a contract"
+}
+
+Ж tcFrontUnaryOverloads{
+ integerType←Ψ║(ß)"i"
+ stringType←Ψ║(ß)"s"
+ floatType←Ψ║(ß)"f64"
+ vector←Ψ║(ß)"[]i"
+ ✔ checkBuiltin("byte",integerType)=="s"&&checkBuiltin("str",integerType)=="s"
+ ✔ checkBuiltin("trim",stringType)=="s"&&checkBuiltin("lower",stringType)=="s"
+ ✔ checkBuiltin("square",integerType)=="i"&&checkBuiltin("cube",integerType)=="i"
+ ✔ checkBuiltin("real",integerType)=="f64"&&checkBuiltin("integer",floatType)=="i"
+ ✔ checkBuiltin("finite",floatType)=="b"&&checkBuiltin("isNan",floatType)=="b"
+ ✔ checkBuiltin("indices",integerType)=="[]i"&&checkBuiltin("len",vector)=="i"
+ ✔ checkBuiltin("sum",vector)=="i"&&checkBuiltin("product",Ψ║(ß)"[3]i")=="i"
+ ✔ checkBuiltin("reversed",stringType)=="[]i"&&checkBuiltin("reversed",Ψ║(ß)"[4]R")=="[]R"
+ ტ name ε ["reversed","read","solve","len","lower","trim","integer","finite","isNan","sum","product"]{✔ checkBuiltin(name,integerType)==""}
+ ტ name ε ["arg","byte","square","cube","real","indices"]{✔ checkBuiltin(name,stringType)==""}
+ ტ name ε ["s","b","i","f64"]{✔ checkBuiltin("str",Ψ║(ß)name)=="s"}
+ ✔ checkBuiltin("str",vector)==""
+ ✔ checkBuiltin("print",vector)==""&&checkBuiltin("len",║(ß))==""
+}
+
+Ж tcFrontBinaryOverloads{
+ ii←ΨΨ║(ß)"i""i"
+ si←ΨΨ║(ß)"s""i"
+ ss←ΨΨ║(ß)"s""s"
+ ff←ΨΨ║(ß)"f64""f64"
+ ✔ checkBuiltin("number",si)=="i"&&checkBuiltin("find",ss)=="i"
+ ✔ checkBuiltin("little",ii)=="s"&&checkBuiltin("sameReal",ff)=="b"
+ ✔ checkBuiltin("capture",ΨΨ║(ß)"s""[]s")=="Outcome"
+ ✔ checkBuiltin("join",ΨΨ║(ß)"[]s""s")=="s"
+ ✔ checkBuiltin("push",ΨΨ║(ß)"[]R""R")=="[]R"
+ ტ op ε ["starts","ends","matches"]{✔ checkBuiltin(op,ss)=="b"&&checkBuiltin(op,si)==""}
+ ✔ checkBuiltin("capture",ss)==""&&checkBuiltin("number",ss)==""&&checkBuiltin("find",si)==""
+ ✔ checkBuiltin("sameReal",ii)==""&&checkBuiltin("little",si)==""
+ ✔ checkBuiltin("join",ΨΨ║(ß)"[2]s""s")==""
+ ✔ checkBuiltin("push",ΨΨ║(ß)"[]s""i")==""
+}
+
+Ж tcFrontAggregateOverloads{
+ frame←ΨΨΨ║(ß)"i""s""b"
+ outcome←ΨΨΨ║(ß)"b""s""s"
+ saveArgs←ΨΨΨ║(ß)"s""s""i"
+ readArgs←ΨΨΨ║(ß)"s""i""i"
+ update←ΨΨΨ║(ß)"[]Mail""i""Mail"
+ ✔ checkBuiltin("Frame",frame)=="Frame"&&checkBuiltin("Outcome",outcome)=="Outcome"
+ ✔ checkBuiltin("save",saveArgs)=="Outcome"&&checkBuiltin("unlittle",readArgs)=="i"
+ ✔ checkBuiltin("setAt",update)=="[]Mail"
+ ტ k ε [0,1,2]{
+  ✔ checkBuiltin("Frame",Δframe k"f64")==""&&checkBuiltin("Outcome",Δoutcome k"f64")==""
+  ✔ checkBuiltin("save",ΔsaveArgs k"f64")==""&&checkBuiltin("unlittle",ΔreadArgs k"f64")==""
+  ✔ checkBuiltin("setAt",Δupdate k"f64")==""
+ }
+ ✔ checkField(bootParse(""),"Frame","used").index==0&&checkField(bootParse(""),"Frame","out").index==1
+ ✔ checkField(bootParse(""),"Frame","close").typ=="b"&&checkField(bootParse(""),"Frame","ok").index== -1
+ t←bootParse("☆ data(xΘ)ß{x.ok?x.data:x.error}")
+ ✔ bootCheck(t).ok&&checkField(t,"Outcome","ok").index==0&&checkField(t,"Outcome","data").index==1
+ ✔ checkField(t,"Outcome","error").index==2&&checkField(t,"Outcome","out").index== -1
+}
+
+Ж tcFrontScatterAndCallbackSignatures{
+ integerScatter←ΨΨΨΨ║(ß)"i""[]i""[]i""i"
+ textScatter←ΨΨΨΨ║(ß)"i""[]i""[]s""s"
+ server←ΨΨΨΨ║(ß)"i""i""i""Frame"
+ actor←ΨΨΨΨΨΨ║(ß)"[]i""[]Mail""i""i""i""Turn"
+ ✔ checkBuiltin("scatterI",integerScatter)=="[]i"&&checkBuiltin("scatterS",textScatter)=="[]s"
+ ✔ checkBuiltin("serve",server)=="i"&&checkBuiltin("actors",actor)=="ActorReport"
+ ტ k ε [0,1,2,3]{
+  ✔ checkBuiltin("scatterI",ΔintegerScatter k"b")==""&&checkBuiltin("scatterS",ΔtextScatter k"b")==""
+  ✔ checkBuiltin("serve",Δserver k"b")==""
+ }
+ ტ k ε [0,1,2,3,4,5]{✔ checkBuiltin("actors",Δactor k"b")==""}
+ ✔ checkBuiltin("serve",actor)==""&&checkBuiltin("actors",server)==""
+}
+
+Ж tcFrontHandlerTypes{
+ mainText←"►()§●==0{შ1 2 3 handle}"
+ ✔ bootCheck(bootParse("☆ handle(reqß)▓{▓(λreq,req,□)}"+mainText)).ok
+ ✔ bootCheck(bootParse("handle(reqß)▓§●.used==0{▓(0,req,■)}"+mainText)).ok
+ ტ decl ε ["","☆ handle()▓{▓(0,\"\",■)}","☆ handle(x)▓{▓(x,\"\",□)}","☆ handle(reqß){λreq}"]{
+  ✔აbootCheck(bootParse(decl+mainText)).error"main: expected handler (ß)▓"
+ }
+ ✔აbootCheck(bootParse("►()§ ●==0{შ(1,2,3,0)}")).error"main: expected a named callback"
+}

@@ -1,0 +1,153 @@
+Ђ "std/py/bytespad"
+Ђ "std/py/textjoin"
+
+// Rendering is independent from I/O, time, task scheduling and filtering.
+// Callers supply the timestamp and source metadata.
+LogRecord{level,name ß,message ß,path ß,line,function ß,time ß}
+LogField{ok β,text ß,numeric β}
+LogSlot{ok β,next,value ß}
+
+☆ logDebug(){10}
+☆ logInfo(){20}
+☆ logWarning(){30}
+☆ logError(){40}
+☆ logCritical(){50}
+☆ logEnabled(level,threshold)β{level>=threshold}
+☆ logNew(level,name ß,message ß)LogRecord{LogRecord(level,name,message,"",0,"","")}
+☆ logName(level)ß{
+ level==0?"NOTSET":level==10?"DEBUG":level==20?"INFO":level==30?"WARNING":
+ level==40?"ERROR":level==50?"CRITICAL":"Level "+ς(level)
+}
+logLevelName(level)ß
+ § ●==logName(level)
+ § 1<=λ(●)&&λ(●)<=26
+{logName(level)}
+logLevel(text ß)
+ § ●== -1||●==0||●==10||●==20||●==30||●==40||●==50
+ § ц(text)!="info"||●==20
+{
+ key←ц(text)
+ key=="notset"?0:key=="debug"?10:key=="info"?20:
+ key=="warn"||key=="warning"?30:key=="error"?40:key=="critical"||key=="fatal"?50:-1
+}
+
+logBasic(record LogRecord)TextResult
+ § ●.ok==(λ(logName(record.level))+2+λ(record.name)+λ(record.message)<=2147483647)
+ § ●.ok?●.value==logName(record.level)+":"+record.name+":"+record.message:●.value==""
+{
+ level←logLevelName(record.level)
+ △ λ(level)+2+λ(record.name)+λ(record.message)>2147483647{→ TextResult(□,"")}
+ TextResult(■,level+":"+record.name+":"+record.message)
+}
+
+logSelect(records []LogRecord,threshold)[]LogRecord
+ § λ(●)<=λ(records)
+ § ∀(j,0,λ(●),●[j].level>=threshold)
+{
+ out←║(LogRecord)
+ ტ ი,record ε records
+  ¶ λ(out)<=ი
+  ¶ ∀(j,0,λ(out),out[j].level>=threshold){
+  △ logEnabled(record.level,threshold){out←Ψ(out,record)}
+ }
+ out
+}
+
+logFilename(path ß)ß
+ § λ(●)<=λ(path)
+ § ●==path[λ(path)-λ(●):λ(path)]
+{
+ ი←λ(path)
+ ტ ი>0&&path[ი-1]!=47 ¶ 0<=ი&&ი<=λ(path) ▼ ი{ი←ი-1}
+ path[ი:λ(path)]
+}
+
+logField(record LogRecord,key ß)LogField
+ § ●.ok||●.text==""
+ § key!="message"||●.ok&&●.text==record.message
+ § key!="levelname"||●.ok&&●.text==logName(record.level)
+ § ¬●.numeric||●.ok&&(key=="levelno"||key=="lineno")
+{
+ △ key=="message"||key=="msg"{→ LogField(■,record.message,□)}
+ △ key=="name"{→ LogField(■,record.name,□)}
+ △ key=="levelno"{→ LogField(■,ς(record.level),■)}
+ △ key=="levelname"{→ LogField(■,logLevelName(record.level),□)}
+ △ key=="pathname"{→ LogField(■,record.path,□)}
+ △ key=="filename"{→ LogField(■,logFilename(record.path),□)}
+ △ key=="funcName"{→ LogField(■,record.function,□)}
+ △ key=="lineno"{→ LogField(■,ς(record.line),■)}
+ △ key=="asctime"{→ LogField(■,record.time,□)}
+ LogField(□,"",□)
+}
+
+// A percent field accepts left alignment or zero extension and an optional
+// minimum byte width. The d conversion requires integer metadata.
+logSlot(record LogRecord,format ß,at)LogSlot
+ † 0<=at&&at<λ(format)&&format[at]==37
+ § at<●.next&&●.next<=λ(format)
+ § ●.ok||●.value==""
+{
+ fail←LogSlot(□,at+1,"")
+ n←λ(format)
+ △ at+1==n{→ fail}
+ △ format[at+1]==37{→ LogSlot(■,at+2,"%")}
+ △ format[at+1]!=40{→ fail}
+ part←format[at+2:n]
+ end←φ(part,")")
+ △ end<=0||end+1>=λ(part){→ fail}
+ field←logField(record,part[0:end])
+ △ ¬field.ok{→ fail}
+ ი←end+1
+ left←part[ი]==45
+ zeros←part[ი]==48
+ △ left{ი←ი+1}
+ start←ი
+ ტ ი<λ(part)&&textDigitByte(part[ი])
+  ¶ start<=ი&&ი<=λ(part)
+  ▼ λ(part)-ი{ი←ი+1}
+ △ ი==λ(part){→ fail}
+ code←part[ი]
+ △ code!=115&&(code!=100||¬field.numeric){→ fail}
+ width←start==ი?0:№(part[start:ი],-1)
+ △ width<0||width>1048576{→ fail}
+ next←at+3+ი
+ △ width<=λ(field.text){→ LogSlot(■,next,field.text)}
+ △ zeros&&code==100{→ LogSlot(■,next,textZfill(field.text,width))}
+ value←left?textLJust(field.text,width," "):textRJust(field.text,width," ")
+ LogSlot(■,next,value)
+}
+
+logFormat(record LogRecord,format ß)TextResult
+ § ●.ok||●.value==""
+ § φ(format,"%")>=0||●.ok&&●.value==format
+{
+ △ φ(format,"%")<0{→ TextResult(■,format)}
+ parts←║(ß)
+ ი←0
+ start←0
+ ტ ი<λ(format)
+  ¶ λ(parts)<=start&&start<=ი&&ი<=λ(format)
+  ▼ λ(format)-ი{
+  △ format[ი]!=37{ი←ი+1}▽{
+   △ start<ი{parts←Ψ(parts,format[start:ი])}
+   slot←logSlot(record,format,ი)
+   △ ¬slot.ok{→ TextResult(□,"")}
+   parts←Ψ(parts,slot.value)
+   ი←slot.next
+   start←ი
+  }
+ }
+ △ start<ი{parts←Ψ(parts,format[start:ი])}
+ textJoin(parts,"")
+}
+
+Ж logRecordCases{
+ record←LogRecord(30,"build","cache miss","src/compile.en",17,"emit","10:00")
+ ✔ logBasic(record).value=="WARNING:build:cache miss"
+ ✔ logLevelName(37)=="Level 37"&&logLevel("Fatal")==50&&logLevel("warn")==30
+ pattern←"%(asctime)s %(levelname)-8s %(filename)s:%(lineno)04d %(message)s %%"
+ ✔ logFormat(record,pattern).value=="10:00 WARNING  compile.en:0017 cache miss %"
+ ✔ ¬logFormat(record,"%(missing)s").ok&&¬logFormat(record,"%(name)d").ok
+ records←Ψ(Ψ(║(LogRecord),record),logNew(10,"build","read"))
+ ✔ λ(logSelect(records,20))==1
+}

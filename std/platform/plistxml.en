@@ -1,0 +1,103 @@
+Ђ "std/platform/plistxmlread"
+
+// An i with its sign bit set stores an unsigned 64-bit pattern in a uint
+// node. Divide by two first, then by five, avoiding an out-of-range literal.
+○ plistUnsignedText(bits)ß
+ § 1<=λ(●)&&λ(●)<=21
+ § bits<0||●==ς(bits)
+{
+ △ bits>=0{→ ς(bits)}
+ low←bits-(-9223372036854775808)
+ half←4611686018427387904+low/2
+ digit←2×(half%5)+low%2
+ ς(half/5)+ბ(48+digit)
+}
+
+○ plistXmlWrapped(tag ß,text ß)Θ
+ † 1<=λ(tag)&&λ(tag)<=8
+ § validOutcome(●)&&(¬●.ok||λ(●.data)<=4194304&&λ(●.data)==2×λ(tag)+λ(text)+5)
+{
+ △ λ(text)+2×λ(tag)+5>4194304{→ failure("XML element exceeds 4 MiB")}
+ success("<"+tag+">"+text+"</"+tag+">")
+}
+
+○ plistXmlEncodeAtom(n PlistNode)Θ
+ § validOutcome(●)&&(¬●.ok||0<λ(●.data)&&λ(●.data)<=4194304)
+{
+ △ n.kind=="bool"{→ success(n.word==1?"<true/>":"<false/>")}
+ △ n.kind=="integer"{→ plistXmlWrapped("integer",ς(n.word))}
+ △ n.kind=="uint"{→ plistXmlWrapped("integer",plistUnsignedText(n.word))}
+ △ n.kind=="real"&&Ф(n.realValue){→ plistXmlWrapped("real",formatReal(n.realValue))}
+ △ n.kind=="date"&&dateEpochOK(n.word)&&n.word%1000000==0{
+  time←datetimeFromUnixMicro(n.word)
+  → plistXmlWrapped("date",datetimeISOFormat(time)+"Z")
+ }
+ △ n.kind=="string"&&λ(n.text)<=1048576{
+  escaped←xmlEscape(n.text)
+  △ ¬escaped.ok{→ escaped}
+  → plistXmlWrapped("string",escaped.data)
+ }
+ △ n.kind=="data"&&λ(n.text)<=1048576{
+  → plistXmlWrapped("data",goBase64Encode(n.text,□,■))
+ }
+ failure("unsupported XML property-list scalar or fractional date")
+}
+
+○ plistXmlEncodeGroup(n PlistNode,encoded []ß)Θ
+ § validOutcome(●)&&(¬●.ok||0<λ(●.data)&&λ(●.data)<=4194304)
+{
+ △ ¬plistContainer(n.kind)||λ(n.children)>1024||n.kind=="dict"&&λ(n.keys)!=λ(n.children){
+  → failure("invalid property-list container")
+ }
+ parts←║(ß)
+ size←0
+ ტ j,id ε n.children
+  ¶ λ(parts)==j&&0<=size&&size<=4194304{
+  △ id<0||id>=λ(encoded)||λ(encoded[id])>4194304{→ failure("invalid child index")}
+  text←encoded[id]
+  △ n.kind=="dict"{
+   key←xmlEscape(n.keys[j])
+   △ ¬key.ok{→ key}
+   text←"<key>"+key.data+"</key>"+text
+  }
+  size←size+λ(text)
+  △ size>4194304{→ failure("XML container too large")}
+  parts←Ψ(parts,text)
+ }
+ body←ჯ(parts,"")
+ △ λ(body)!=size{→ failure("invalid XML container size")}
+ plistXmlWrapped(n.kind,body)
+}
+
+○ plistWriteXML(p Plist)Θ
+ § validOutcome(●)&&(¬●.ok||p.ok&&1<=λ(●.data)&&λ(●.data)<=4194304)
+{
+ △ ¬plistValid(p){→ failure("invalid property-list tree")}
+ parts←║(ß)
+ total←0
+ ტ ი,n ε p.nodes
+  ¶ λ(parts)==ი&&0<=total&&total<=33554432{
+  item←plistContainer(n.kind)?plistXmlEncodeGroup(n,parts):plistXmlEncodeAtom(n)
+  △ ¬item.ok{→ item}
+  total←total+λ(item.data)
+  △ total>33554432{→ failure("XML rendering budget")}
+  parts←Ψ(parts,item.data)
+ }
+ root←parts[λ(parts)-1]
+ △ λ(root)>4194304{→ failure("XML document limit")}
+ raw←"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"+plistDTD()+"\n<plist version=\"1.0\">"+root+"</plist>\n"
+ △ λ(raw)>4194304{→ failure("XML document limit")}
+ parsed←¤(plistReadXML(raw))
+ △ ¬plistEqual(p,parsed){→ failure("XML round trip failed")}
+ success(raw)
+}
+
+Ж plistXmlWriteCases{
+ p←plistArray(Ψ(Ψ(Ψ(║(Plist),plistData("\x00\x01\xff")),plistString("a<&b")),plistBool(■)))
+ text←plistWriteXML(p)
+ ✔ text.ok&&φ(text.data,"<string>a&lt;&amp;b</string>")>=0
+ ✔ plistEqual(p,plistReadXML(text.data))
+ ✔ ¬plistWriteXML(plistUID(1)).ok&&¬plistWriteXML(plistDate(123)).ok
+ ✔ plistUnsignedText(-1)=="18446744073709551615"
+ ✔ plistUnsignedText(-9223372036854775808)=="9223372036854775808"
+}

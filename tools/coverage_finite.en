@@ -1,0 +1,199 @@
+Ђ "coverage_trials.en"
+Ђ "../bootstrap/stream.en"
+
+// Every line here denotes a strict miss. Evidence from exhaustive execution
+// stays separate from the strict, world and native coverage streams.
+FiniteJob{tree Syntax,checked Checked,units VCUnits,seen []ი,flags []ი,dependencies []ი,limit}
+FiniteSite{key,offset,kind ß}
+FiniteGroup{error ß,domain ß,cases ß,gaps ß,script ß,reply ß}
+☆ finiteAbort(message ß)FiniteGroup{FiniteGroup(message,"","","","","")}
+☆ finiteSummary(mode ß,tried,accepted)ß{vc5(mode,"\t",ς(tried),"\t",ς(accepted))}
+
+finiteSites(rows []CoverageSite)[]FiniteSite
+ † λ(rows)<=1000000
+ § λ(●)<=2×λ(rows)
+{
+ sites←║(FiniteSite)
+ ტ j,site ε rows ¶ λ(sites)<=2×j{
+  key←3×site.id
+  △ site.kind=="function"{sites←Ψ(sites,FiniteSite(key,site.at,"function"))}
+  ▽{
+   sites←Ψ(sites,FiniteSite(key+1,site.at,site.kind))
+   sites←Ψ(sites,FiniteSite(key+2,site.at,site.kind))
+  }
+ }
+ sites
+}
+
+finiteMethod(job FiniteJob,id,keys []ი)FiniteOutcome
+ † 1<=job.limit&&job.limit<=1024&&0<λ(keys)&&λ(keys)<=3000000
+ § λ(●.first)==0||λ(●.first)==λ(keys)
+{
+ permission←covPermission(job.flags,id)
+ △ permission==1{→ finiteSkipped("external")}
+ △ permission==2{→ finiteSkipped("entry")}
+ △ permission!=0||covPermission(job.dependencies,id)!=0{→ finiteSkipped("target-dependent")}
+ △ checkNode(job.tree,id).kind=="gen"{→ finiteSkipped("needs-consumer")}
+ finiteExecute(VCContext(job.tree,job.checked,id),job.units,keys,job.limit)
+}
+
+finiteGroup(job FiniteJob,rows []CoverageSite)FiniteGroup
+ † 1<=job.limit&&job.limit<=1024&&0<λ(rows)&&λ(rows)<=1000000
+ § ●.error!=""||λ(●.domain)>0&&λ(●.gaps)>0
+{
+ fn←rows[0]
+ △ fn.kind!="function"||λ(fn.name)>4096{→ finiteAbort("invalid source span")}
+ sites←finiteSites(rows)
+ keys←║(ი)
+ columns←║(ß)
+ ტ j,ß ε sites ¶ λ(keys)==j&&λ(columns)==j{
+  keys←Ψ(keys,ß.key)
+  columns←Ψ(columns,ς(ß.key))
+ }
+ △ λ(keys)==0||λ(keys)>3000000{→ finiteAbort("invalid outcome index")}
+ stats←finiteMethod(job,fn.id,keys)
+ complete←finiteComplete(stats)
+ △ complete&&λ(stats.first)!=λ(sites){→ finiteAbort("invalid finite outcome count")}
+ runs←║(ß)
+ ტ k,r ε stats.runs ¶ λ(runs)==k{
+  △ λ(r)>33000000{→ finiteAbort("oversized case")}
+  runs←Ψ(runs,fn.name+"\t"+r+"\n")
+ }
+ lines←║(ß)
+ ტ k,ß ε sites ¶ λ(lines)<=k{
+  △ λ(ß.kind)>64{→ finiteAbort("invalid construct label")}
+  witness←covPermission(stats.first,k)
+  △ coverageSeen(job.seen,ß.key){
+   △ complete&&witness<0{→ finiteAbort("exhaustive run missed a measured outcome in "+fn.name)}
+  }▽{
+   status←stats.mode
+   △ complete{status←witness>=0?"witness":stats.mode=="finite"?"finite-absent":"partition-absent"}
+   △ λ(status)>128{→ finiteAbort("invalid domain status")}
+   edge←ß.key%3==0?"unentered":ß.key%3==1?"true":"false"
+   row←fn.name+"\t"+ς(ß.offset)+"\t"+ß.kind+"\t"+edge+"\t"+ς(ß.key)+"\t"+status+"\t"+ς(witness)+"\n"
+   lines←Ψ(lines,row)
+  }
+ }
+ profile←finiteSummary(stats.mode,λ(runs),stats.accepted)
+ order←ჯ(columns,",")
+ △ profile==""||λ(profile)>256||λ(order)==0||λ(order)>33000000{→ finiteAbort("domain output limit")}
+ domain←fn.name+"\t"+profile+"\t"+order+"\n"
+ cases←ჯ(runs,"")
+ report←ჯ(lines,"")
+ △ λ(report)==0||λ(runs)>0&&λ(cases)==0{→ finiteAbort("incomplete exhaustive result")}
+ FiniteGroup("",domain,cases,report,stats.script,stats.expected)
+}
+
+finiteFail(message ß)
+ § ●==1
+{★(message);1}
+
+finiteWrite(prefix ß,domains []ß,tests []ß,reports []ß,proofs []ß,replies []ß)
+ † 0<λ(prefix)&&λ(prefix)<=3950
+ § ●==0||●==1
+{
+ script←ჯ(proofs,"\n(reset)\n")
+ expected←ჯ(replies,"")
+ △ λ(proofs)>0{
+  △ λ(script)==0||λ(expected)==0||λ(script)>33000000{→ finiteFail("incomplete bound replay")}
+  replay←ზ(script)
+  △ ¬replay.ok||replay.data!=expected{→ finiteFail("independent bound replay failed")}
+ }
+ report←ჯ(reports,"")
+ runs←ჯ(tests,"")
+ profile←ჯ(domains,"")
+ △ λ(reports)>0&&(λ(profile)==0||λ(report)==0)||λ(tests)>0&&λ(runs)==0||
+  λ(report)>33554432||λ(runs)>33554432||λ(profile)>33554432{→ finiteFail("diagnostic size limit")}
+ △ ¬ს(prefix+".bounds.smt2",script,420).ok||¬ს(prefix+".bounds.expected",expected,420).ok||
+    ¬ს(prefix+".domains.tsv",profile,420).ok||¬ს(prefix+".cases.tsv",runs,420).ok||
+    ¬ს(prefix+".tsv",report,420).ok{→ finiteFail("cannot publish finite-domain diagnostics")}
+ 0
+}
+
+finiteSurvey(job FiniteJob,sites []CoverageSite,prefix ß,only)
+ † 1<=job.limit&&job.limit<=1024&&0<λ(prefix)&&λ(prefix)<=3950&&λ(sites)<=1000000
+ § ●==0||●==1
+{
+ domains←║(ß)
+ runs←║(ß)
+ reports←║(ß)
+ proofs←║(ß)
+ answers←║(ß)
+ tested←0
+ start←0
+ ტ start<λ(sites)
+  ¶ 0<=start&&start<=λ(sites)&&λ(domains)<=start&&λ(runs)<=start&&λ(reports)<=start
+  ¶ λ(proofs)<=start&&λ(answers)==λ(proofs)&&0<=tested&&tested<=start
+  ▼ λ(sites)-start{
+  f←sites[start]
+  △ f.kind!="function"{→ finiteFail("orphan coverage outcome")}
+  needs←¬coverageSeen(job.seen,3×f.id)
+  stop←start+1
+  ტ stop<λ(sites)&&sites[stop].kind!="function"
+   ¶ start<stop&&stop<=λ(sites) ▼ λ(sites)-stop{
+   key←3×sites[stop].id
+   △ ¬coverageSeen(job.seen,key+1)||¬coverageSeen(job.seen,key+2){needs←■}
+   stop←stop+1
+  }
+  △ needs&&(only<0||f.id==only){
+   group←¤(finiteGroup(job,sites[start:stop]))
+   △ group.error!=""{→ finiteFail(group.error)}
+   domains←Ψ(domains,group.domain)
+   reports←Ψ(reports,group.gaps)
+   △ group.cases!=""{runs←Ψ(runs,group.cases)}
+   △ group.script!=""{
+    proofs←Ψ(proofs,group.script)
+    answers←Ψ(answers,group.reply)
+    tested←tested+1
+   }
+  }
+  start←stop
+ }
+ status←finiteWrite(prefix,domains,runs,reports,proofs,answers)
+ △ status!=0{→ status}
+ ★("finite-domain audit examined "+ς(λ(domains))+" routines with strict misses")
+ ★("complete enumerations with replayed bounds "+ς(tested))
+ 0
+}
+
+►() § ●==0||●==1{
+ args←ჟ()
+ △ λ(args)<3||λ(args)>1030||λ(args[1])==0||λ(args[1])>3950{
+  → finiteFail("usage coverage_finite SOURCE PREFIX [--cases N] [--function NAME] CLOSED_MAP ...")
+ }
+ loaded←¤(bootLoad(args[0]))
+ t←loaded.tree
+ △ ¬t.ok{→ finiteFail(t.error)}
+ c←¤(bootCheck(t))
+ △ ¬c.ok{→ finiteFail(c.error)}
+ first←2
+ limit←128
+ only← -1
+ △ args[first]=="--cases"{
+  △ first+2>=λ(args){→ finiteFail("missing case limit or closed map")}
+  limit←№(args[first+1],0)
+  first←first+2
+ }
+ △ limit<1||limit>1024{→ finiteFail("case limit must be 1..1024")}
+ △ args[first]=="--function"{
+  △ first+2>=λ(args){→ finiteFail("missing function or closed map")}
+  only←checkGlobal(t,args[first+1])
+  △ only<0{→ finiteFail("unknown function")}
+  first←first+2
+ }
+ domain←¤(covDomain(t))
+ △ domain.error!=""{→ finiteFail(domain.error)}
+ maps←¤(covCollect(domain,args[first:λ(args)],"closed"))
+ △ maps.error!=""{→ finiteFail(maps.error)}
+ seen←წ(λ(domain.legal),maps.keys,maps.keys,-1)
+ scope←¤(covScope(t))
+ △ scope.error!=""{→ finiteFail(scope.error)}
+ deps←¤(finitePortable(t,c))
+ △ λ(deps)!=λ(t.nodes){→ finiteFail("cannot bound target dependencies")}
+ verified←¤(proofSummary(t,c,□,□))
+ △ verified.error!=""{→ finiteFail(verified.error)}
+ units←¤(vcUnits(t,c,□))
+ △ units.error!=""{→ finiteFail(units.error)}
+ job←FiniteJob(t,c,units,seen,scope.flags,deps,limit)
+ finiteSurvey(job,domain.sites,args[1],only)
+}

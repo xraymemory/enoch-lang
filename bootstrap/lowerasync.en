@@ -1,0 +1,145 @@
+Ђ "lowerthread.en"
+Ђ "lowerbase.en"
+
+// Only register values cross a process boundary. Strings and aggregates
+// may point anywhere in the producer's arena, so those tasks run inline.
+// Zero-byte section boundaries for independent task validation.
+☆ irTaskMark(id){2000000000000000+32×id}
+☆ irTaskWord(typ ß)β{typ=="i"||typ=="b"||typ=="f64"}
+
+irTaskSys(k Lower,a IR,mac,x86,arm)IR
+ § irStep(a,●)
+{ir(a,39,0,0,0,k.platform=="darwin-arm64"?mac:k.platform=="linux-amd64"?x86:arm)}
+
+// Each scalar job shares only {pid, result}. The kernel rounds this length
+// to a page, reclaimed after the wait or immediately on a failed fork.
+irTaskFree(k Lower,input IR)IR
+ § irStep(input,●)
+{
+ a←irI(input,1,4096)
+ a←irTaskSys(k,a,73,11,215)
+ a←irConst(a,29,1,0,0)
+ irJump(a,36,1,3)
+}
+
+// The private counter at CTX+64 also serves as a launch budget. Close it
+// around every synchronous task so a nested task stays inline, then restore
+// it. The callee always sees the original, already evaluated argument block.
+irTaskInline(input IR,callee,area,saved)IR
+ § irStep(input,●)
+{
+ a←ir(input,8,1,8,0,64)
+ a←irPut(a,1,saved)
+ a←ir(irI(a,1,8),12,1,8,0,64)
+ a←irCall(irPtr(a,0,area),callee)
+ a←irGet(a,1,saved)
+ ir(a,12,1,8,0,64)
+}
+
+// A scalar handle is either a shared page address or the inline result
+// itself. A separate flag at SP + taskBase + local offset distinguishes
+// the two, without reserving a sentinel value or allocating on fallback.
+☆ irTaskSlot(k Lower,slot)β{
+ 0<=slot&&slot%8==0&&slot<k.taskBase&&k.taskBase<=800000
+}
+
+irLaunch(k Lower,id,call,slot,area,input IR)IR
+ § irStep(input,●)
+{
+ node←checkNode(k.tree,call)
+ ref←irNth(k.checked.bindings,call)
+ decl←checkNode(k.tree,ref)
+ △ node.kind!="call"||ref<0||decl.kind!="fn"&&decl.kind!="spec"||
+  λnode.args!=λcheckParams(k.tree,decl).args||irType(k,id)!=checkReturn(k.tree,decl){
+  → irBad(input,"invalid task target")
+ }
+ callee←irLabel(ref)
+ saved←area+8×λnode.args
+ △¬irTaskWord(irType(k,id)){→ irTaskInline(input,callee,area,saved)}
+ △¬irTaskSlot(k,slot){→ irBad(input,"invalid task slot")}
+ flag←k.taskBase+slot
+ serial←irLabel(id)
+ child←serial+1
+ failed←serial+2
+ done←serial+3
+ △ irThreaded(k){
+  threaded←irThreadLaunch(input,k.platform=="linux-arm64",serial,callee,flag,area,saved)
+  threaded←irTaskInline(irHere(threaded,serial),callee,area,saved)
+  threaded←irPut(irI(threaded,2,0),2,flag)
+  → irHere(threaded,done)
+ }
+ // Actor turns already have CTX+56 set. Do not fork a worker inheriting
+ // their synchronization descriptors or turn-local arena.
+ a←ir(input,8,0,8,0,56)
+ a←irJump(a,36,0,serial)
+ a←ir(a,8,0,8,0,64)
+ a←irConst(a,32,1,0,8)
+ a←irJump(a,36,1,serial)
+ // mmap(NULL, 4096, PROT_READ|PROT_WRITE, MAP_SHARED|MAP_ANON, -1, 0)
+ a←irI(a,0,0)
+ a←irI(a,1,4096)
+ a←irI(a,2,3)
+ a←irI(a,3,k.platform=="darwin-arm64"?0x1001:33)
+ a←irI(a,4,-1)
+ a←irI(a,5,0)
+ a←irTaskSys(k,a,197,9,222)
+ a←irConst(a,29,1,0,0)
+ a←irJump(a,36,1,serial)
+ a←irPut(a,0,saved)
+ // fork on Darwin/x86, clone(SIGCHLD, NULL, NULL, NULL, 0) on Linux ARM.
+ a←irI(a,0,17)
+ a←irI(a,1,0)
+ a←irI(a,2,0)
+ a←irI(a,3,0)
+ a←irI(a,4,0)
+ a←irI(a,5,0)
+ a←irTaskSys(k,a,2,57,220)
+ a←irJump(a,35,0,child)
+ a←irConst(a,29,1,0,0)
+ a←irJump(a,36,1,failed)
+ a←irGet(a,1,saved)
+ a←ir(a,12,0,1,0,0)
+ a←ir(a,8,2,8,0,64)
+ a←irConst(a,16,2,2,1)
+ a←ir(a,12,2,8,0,64)
+ a←irM(a,0,1)
+ a←irPut(irI(a,2,1),2,flag)
+ a←irJump(a,34,0,done)
+ // Keep the child's heap and append frontiers private (copy-on-write).
+ // Only a scalar is published. Closing the budget prevents grandchildren
+ // without forcing every push on this private heap to copy its prefix.
+ a←irHere(a,child)
+ a←ir(irI(a,1,8),12,1,8,0,64)
+ a←irCall(irPtr(a,0,area),callee)
+ a←irGet(a,1,saved)
+ a←ir(a,12,0,1,0,8)
+ a←irTaskSys(k,irI(a,0,0),1,60,93)
+ a←irJump(a,34,0,3)
+ a←irHere(a,failed)
+ a←irTaskFree(k,irGet(a,0,saved))
+ a←irHere(a,serial)
+ a←irTaskInline(a,callee,area,saved)
+ a←irPut(irI(a,2,0),2,flag)
+ irHere(a,done)
+}
+
+// The system await retries EINTR, checks child status and releases a job
+// slot. Keep the scalar across munmap. Inline results need no work at all.
+irJoin(k Lower,id,area,input IR)IR
+ § irStep(input,●)
+{
+ △¬irTaskWord(irType(k,id)){→ input}
+ slot←irSlot(k,id)
+ △¬irTaskSlot(k,slot){→ irBad(input,"invalid join slot")}
+ done←irLabel(id)
+ △ irThreaded(k){→ irThreadJoin(input,k.platform=="linux-arm64",done,k.taskBase+slot,area)}
+ a←irGet(input,1,k.taskBase+slot)
+ a←irJump(a,35,1,done)
+ a←irPut(a,0,area)
+ a←irRuntime(a,"await")
+ a←irGet(a,1,area)
+ a←irPut(a,0,area)
+ a←irTaskFree(k,irM(a,0,1))
+ a←irGet(a,0,area)
+ irHere(a,done)
+}

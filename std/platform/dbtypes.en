@@ -1,0 +1,238 @@
+Ђ "std/py/utf8"
+
+// Immutable typed values. The empty kind is an invalid lookup sentinel,
+// distinct from a stored SQL NULL, an empty string and an empty BLOB.
+DbValue{kind ß,word,value ф,data ß}
+DbField{name ß,kind ß,nullable β,primary β}
+DbRow{values []DbValue}
+DbTable{name ß,fields []DbField,rows []DbRow}
+Database{version,tables []DbTable}
+DbReply{ok β,error ß,database Database,fields []DbField,rows []DbRow,affected}
+DbLookup{ok β,error ß,index,table DbTable}
+DbMeasure{error ß,bytes,cells}
+
+☆ dbNew()Database{Database(0,║(DbTable))}
+☆ dbInteger(value)DbValue{DbValue("integer",value,0.0,"")}
+☆ dbBoolean(value β)DbValue{DbValue("boolean",value?1:0,0.0,"")}
+☆ dbReal(value ф)DbValue{DbValue("real",0,value,"")}
+☆ dbText(value ß)DbValue{DbValue("text",0,0.0,value)}
+☆ dbBlob(value ß)DbValue{DbValue("blob",0,0.0,value)}
+☆ dbNull()DbValue{DbValue("null",0,0.0,"")}
+☆ dbMissing()DbValue{DbValue("",0,0.0,"")}
+☆ dbColumn(name ß,kind ß,nullable β)DbField{DbField(ц(name),ц(kind),nullable,□)}
+☆ dbPrimary(name ß,kind ß)DbField{DbField(ц(name),ц(kind),□,■)}
+☆ dbEmptyTable()DbTable{DbTable("",║(DbField),║(DbRow))}
+☆ dbAt(row DbRow,j)DbValue{0<=j&&j<λ(row.values)?row.values[j]:dbMissing()}
+
+☆ dbFirst(c)β{c==95||97<=c&&c<=122}
+☆ dbIdentifier(name ß)β{
+ 1<=λ(name)&&λ(name)<=63&&dbFirst(name[0])&&
+ ∀(ი,1,λ(name),dbFirst(name[ი])||48<=name[ი]&&name[ი]<=57)
+}
+☆ dbKind(kind ß)β{kind=="integer"||kind=="boolean"||kind=="real"||kind=="text"||kind=="blob"}
+☆ dbValueShape(v DbValue)β{
+ λ(v.data)<=1048576&&(v.kind=="null"||dbKind(v.kind))&&
+ (v.kind=="text"||v.kind=="blob"||v.data=="")&&
+ (v.kind=="real"?Ф(v.value):≈(v.value,0.0))&&
+ (v.kind=="integer"||v.word==0||v.kind=="boolean"&&v.word==1)
+}
+☆ dbAccepts(f DbField,v DbValue)β{
+ dbValueShape(v)&&(v.kind==f.kind||v.kind=="null"&&f.nullable&&¬f.primary)
+}
+☆ dbEqual(a DbValue,β DbValue)β{
+ a.kind==β.kind&&a.word==β.word&&a.value==β.value&&a.data==β.data
+}
+☆ dbRowShape(fields []DbField,row DbRow)β{
+ λ(fields)==λ(row.values)&&∀(ი,0,λ(fields),dbAccepts(fields[ი],row.values[ი]))
+}
+☆ dbBounds(d Database)β{d.version>=0&&λ(d.tables)<=32}
+☆ dbTableBounds(t DbTable)β{
+ dbIdentifier(t.name)&&1<=λ(t.fields)&&λ(t.fields)<=32&&λ(t.rows)<=4096&&
+ ∀(j,0,λ(t.rows),λ(t.rows[j].values)==λ(t.fields))
+}
+☆ dbReplyShape(r DbReply)β{
+ r.ok?r.error==""&&dbBounds(r.database)&&0<=r.affected&&r.affected<=4096&&
+ λ(r.fields)<=64&&λ(r.rows)<=4096:
+ 0<λ(r.error)&&λ(r.error)<=4096&&r.affected==0&&λ(r.fields)==0&&λ(r.rows)==0
+}
+☆ dbReadReply(d Database,r DbReply)β{
+ dbReplyShape(r)&&r.affected==0&&r.database.version==d.version&&λ(r.database.tables)==λ(d.tables)
+}
+☆ dbWriteReply(d Database,r DbReply)β{
+ dbReplyShape(r)&&λ(r.fields)==0&&λ(r.rows)==0&&r.database.version==d.version+(r.ok?1:0)&&
+ (r.ok||λ(r.database.tables)==λ(d.tables))
+}
+☆ dbReject(d Database,why ß)DbReply{
+ DbReply(□,λ(why)==0||λ(why)>4096?"database operation failed":why,d,║(DbField),║(DbRow),0)
+}
+
+○ dbValueValid(v DbValue)β
+ § ¬●||dbValueShape(v)
+ § v.kind=="text"||●==dbValueShape(v)
+{dbValueShape(v)&&(v.kind!="text"||utf8Valid(v.data))}
+
+○ dbFieldIndex(fields []DbField,name ß)
+ § -1<=●&&●<λ(fields)
+ § ●<0||fields[●].name==ц(name)
+{
+ key←ц(name)
+ ტ j,field ε fields{△ field.name==key{→ j}}
+ -1
+}
+
+○ dbTableIndex(db Database,name ß)
+ § -1<=●&&●<λ(db.tables)
+ § ●<0||db.tables[●].name==ц(name)
+{
+ key←ц(name)
+ ტ j,t ε db.tables{△ t.name==key{→ j}}
+ -1
+}
+
+○ dbPrimaryIndex(fields []DbField)
+ § -1<=●&&●<λ(fields)
+ § ●<0||fields[●].primary
+{
+ ტ j,field ε fields{△ field.primary{→ j}}
+ -1
+}
+
+○ dbGet(r DbReply,row,name ß)DbValue
+ § r.ok&&0<=row&&row<λ(r.rows)||●.kind==""
+{
+ △ ¬r.ok||row<0||row>=λ(r.rows){→ dbMissing()}
+ dbAt(r.rows[row],dbFieldIndex(r.fields,name))
+}
+
+// Unsigned byte order gives a deterministic collation for text and blobs.
+○ dbCompareBytes(a ß,β ß)
+ § -1<=●&&●<=1
+ § a!=β||●==0
+ § λ(a)>0&&λ(β)>0||●==(λ(a)<λ(β)?-1:λ(a)>λ(β)?1:0)
+{
+ △ a==β{→ 0}
+ n←λ(a)<λ(β)?λ(a):λ(β)
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n ▼ n-ი{
+  △ a[ი]!=β[ი]{→ a[ი]<β[ი]?-1:1}
+  ი←ი+1
+ }
+ λ(a)<λ(β)?-1:λ(a)>λ(β)?1:0
+}
+
+○ dbCompare(a DbValue,β DbValue)
+ § -1<=●&&●<=1
+ § ¬dbEqual(a,β)||●==0
+ § a.kind!="integer"||β.kind!="integer"||●==(a.word<β.word?-1:a.word>β.word?1:0)
+ § a.kind!="null"||β.kind=="null"||●== -1
+ § β.kind!="null"||a.kind=="null"||●==1
+{
+ △ a.kind=="null"{→ β.kind=="null"?0:-1}
+ △ β.kind=="null"{→ 1}
+ △ a.kind!=β.kind{→ dbCompareBytes(a.kind,β.kind)}
+ △ a.kind=="text"||a.kind=="blob"{→ dbCompareBytes(a.data,β.data)}
+ △ a.kind=="real"{→ a.value<β.value?-1:a.value>β.value?1:0}
+ a.word<β.word?-1:a.word>β.word?1:0
+}
+
+○ dbSchema(fields []DbField)β
+ § ¬●||1<=λ(fields)&&λ(fields)<=32
+ § ¬●||∀(k,0,λ(fields),dbIdentifier(fields[k].name)&&dbKind(fields[k].kind)&&
+  (¬fields[k].primary||¬fields[k].nullable))
+{
+ △ λ(fields)==0||λ(fields)>32{→ □}
+ primary←□
+ ტ j,field ε fields
+  ¶ ∀(k,0,j,dbIdentifier(fields[k].name)&&dbKind(fields[k].kind)&&
+    (¬fields[k].primary||¬fields[k].nullable)){
+  △ ¬dbIdentifier(field.name)||¬dbKind(field.kind){→ □}
+  △ field.primary{
+   △ field.nullable||primary{→ □}
+   primary←■
+  }
+  △ Э(k,0,j,fields[k].name==field.name){→ □}
+ }
+ ■
+}
+
+☆ dbBadSize(why ß)DbMeasure{DbMeasure(why,0,0)}
+
+○ dbCellCount(rows,fields)
+ † 0<=rows&&rows<=4096&&1<=fields&&fields<=32
+ § ●==rows×fields&&0<=●&&●<=131072
+{rows×fields}
+
+// Reserve an upper bound on every wire cell, including a full binary64
+// word for each real value. A valid store fits the bounded file interface.
+○ dbMeasureTable(t DbTable)DbMeasure
+ § λ(●.error)<=128
+ § ●.error!=""||dbTableBounds(t)&&0<=●.bytes&&●.bytes<=16777184&&
+  ●.cells==λ(t.rows)×λ(t.fields)&&0<=●.cells&&●.cells<=131072
+{
+ △ ¬dbTableBounds(t)||¬dbSchema(t.fields){→ dbBadSize("invalid table schema or dimensions")}
+ key←dbPrimaryIndex(t.fields)
+ size←70+66×λ(t.fields)
+ ტ j,row ε t.rows ¶ 0<=size&&size<=16777184{
+  △ ¬dbRowShape(t.fields,row){→ dbBadSize("row violates field type or null constraint")}
+  △ key>=0&&j>0&&dbCompare(dbAt(t.rows[j-1],key),dbAt(row,key))>=0{
+   → dbBadSize("primary keys must be distinct and ordered")
+  }
+  ტ v ε row.values ¶ 0<=size&&size<=16777184{
+   △ ¬dbValueValid(v){→ dbBadSize("invalid database value")}
+   size←size+(v.kind=="real"||v.kind=="integer"?9:v.kind=="text"||v.kind=="blob"?5+λ(v.data):2)
+   △ size>16777184{→ dbBadSize("database byte limit")}
+  }
+ }
+ DbMeasure("",size,dbCellCount(λ(t.rows),λ(t.fields)))
+}
+
+○ dbProblem(db Database)ß
+ § λ(●)<=128
+ § ●!=""||dbBounds(db)
+{
+ △ ¬dbBounds(db){→ "invalid database version or table count"}
+ total←0
+ cells←0
+ ტ ი,table ε db.tables
+  ¶ 0<=total&&total<=16777184&&0<=cells&&cells<=131072{
+  △ Э(k,0,ი,db.tables[k].name==table.name){→ "duplicate table"}
+  measure←dbMeasureTable(table)
+  △ measure.error!=""{→ measure.error}
+  total←total+measure.bytes
+  cells←cells+measure.cells
+  △ total>16777184||cells>131072{→ "database storage limit"}
+ }
+ ""
+}
+
+○ dbValid(db Database)β
+ § ¬●||dbBounds(db)
+{dbProblem(db)==""}
+
+○ dbLookup(db Database,name ß)DbLookup
+ § ●.ok?dbBounds(db)&&0<=●.index&&●.index<λ(db.tables)&&
+  dbTableBounds(●.table)&&●.table.name==ц(name)&&●.error=="":λ(●.error)>0
+{
+ issue←dbProblem(db)
+ △ issue!=""{→ DbLookup(□,issue,-1,dbEmptyTable())}
+ index←dbTableIndex(db,name)
+ △ index<0{→ DbLookup(□,"unknown table",-1,dbEmptyTable())}
+ table←db.tables[index]
+ △ ¬dbTableBounds(table){→ DbLookup(□,"malformed table",-1,dbEmptyTable())}
+ DbLookup(■,"",index,table)
+}
+
+Ж databaseTypes{
+ ✔ dbValid(dbNew())&&¬dbValid(Database(-1,║(DbTable)))
+ ✔ dbValueValid(dbInteger(-9223372036854775808))&&dbValueValid(dbNull())
+ ✔ dbValueValid(dbBlob("\xff"))&&¬dbValueValid(dbText("\xff"))
+ ✔ ¬dbValueValid(dbMissing())&&¬dbValueValid(dbReal(1e308×1e308))
+ ✔ dbCompare(dbNull(),dbBoolean(□))== -1&&dbCompare(dbReal(-0.0),dbReal(0.0))==0
+ ✔ dbCompare(dbText("ant"),dbText("anteater"))<0&&dbCompare(dbBlob("\xff"),dbBlob("\x00"))>0
+ fields←Ψ(Ψ(║(DbField),dbPrimary("ID","Integer")),dbColumn("title","text",■))
+ ✔ dbSchema(fields)&&dbFieldIndex(fields,"id")==0&&dbPrimaryIndex(fields)==0
+ ✔ ¬dbSchema(Ψ(fields,dbColumn("TITLE","integer",□)))
+ ✔ ¬dbSchema(Ψ(fields,dbPrimary("other","integer")))
+ ✔ ¬dbSchema(Ψ(fields,dbColumn("9bad","text",□)))
+ ✔ dbAccepts(fields[1],dbNull())&&¬dbAccepts(fields[0],dbNull())
+}

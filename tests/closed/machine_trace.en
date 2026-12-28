@@ -1,0 +1,30 @@
+// Check trace emission as instructions without supplying any artificial hit map.
+Ж tcNativeTracePlan{
+ a←IR(║(Instruction),"")
+ ტ platform ε ["linux-amd64","linux-arm64","darwin-arm64"]{
+  frame←irTraceMain(a,3,platform,"sample.hits",40,100)
+  ✔ frame.error==""&&frame.ops[0].op==1&&frame.ops[0].imm==64
+  ✔ frame.ops[λ(frame.ops)-1].op==3
+  ✔ Э(ი,0,λ(frame.ops),frame.ops[ი].op==37&&frame.ops[ი].imm==irLabel(3))
+  ✔ Э(ი,0,λ(frame.ops),frame.ops[ი].op==4&&frame.ops[ი].imm==300)
+ }
+ ✔ irTraceMain(a,0,"linux-amd64","",0,3).error=="invalid native trace configuration"
+ ✔ irTraceMain(a,0,"linux-amd64","bad\x00path",0,3).error!=""
+ ✔ irTraceMain(a,0,"linux-amd64","p",0,0).error!=""
+ ✔ irTraceMain(a,0,"linux-amd64","p",0,1000001).error!=""
+ ✔ irTraceMain(a,-1,"linux-amd64","p",0,3).error!=""
+ ✔ irTraceMain(a,3,"linux-amd64","p",0,3).error!=""
+ ✔ irTraceMain(a,0,"linux-amd64",ჯ(ძ(4096,║(ი),║(ß),"x"),""),0,3).error!=""
+ t←bootParse("f(x)§●>=0{△ x<0{→ 0}x}")
+ c←bootCheck(t)
+ ✔ c.ok
+ k←Lower(t,c,║(ი),frontOne(-2),1,0,"linux-arm64",0)
+ ✔ irTracing(k)
+ ტ guard ε [-1,0,5]{
+  observed←irObserve(k,a,t.root,guard,■)
+  n←λ(observed.ops)
+  ✔ observed.error==""&&observed.ops[n-1].op==15&&observed.ops[n-1].imm==3×t.root+(guard<0?0:1)
+ }
+ ტ guard ε [-2,6]{✔ λ(irObserve(k,a,t.root,guard,□).error)>0}
+ ✔ irObserve(k,a,-1,0,□).error!=""&&irObserve(k,a,λ(t.nodes),0,□).error!=""
+}

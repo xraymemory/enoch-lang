@@ -1,0 +1,57 @@
+Ђ "certcall.en"
+Ђ "certfillshape.en"
+
+// The count is a static literal. Evaluate and spill the element once,
+// including any effects, and represent the fresh array by one reply.
+cfillCount(t Syntax,n Node)
+ § 0<=●&&●<=65536
+{
+ text←checkChild(t,n,1)
+ △¬cfillNode(n)||text.kind!="i"{→ 0}
+ count←№vcDecimal(text.text)0
+ 1<=count&&count<=65536?count:0
+}
+
+cfillRecord(t Syntax,z CertState,id,offset,fill ß)CertState
+ § certExprState(●)
+ § certFailed(●)||λ●.events==λz.events+1
+{
+ △ z.error!=""{→ z}
+ n←checkNode(t,id)
+ count←cfillCount(t,n)
+ typ←checkData(z.annotations,id)
+ item←certWord(fill)
+ k←λz.events
+ △ count==0||offset<0||offset>8192||k>=8192||z.path==""||¬checkArray(typ)||
+  ¬certAccepts(item,certLayoutOf(checkElement(typ)))||¬certArgument(item.term){
+  → certFault(z,"invalid repeated element")
+ }
+ args←ΨΨΨ║(ß)fill certBV(offset)certBV(count)
+ out←certWith(z,certTag(typ,certCallValue(k)))
+ △ out.error!=""{→ out}
+ out.events←Ψz.events CertEvent(cfillEvent(id),z.path,args)
+ out
+}
+
+// A watch index witnesses every payload position. The counter counts
+// down, while the address moves forward in whole-word steps.
+○ cfillCursor(n,watch)
+ † 1<=n&&n<=65536&&0<=watch&&watch<n
+ §●==8×watch&&●+8<=8×n
+{
+ left←n
+ offset←0
+ selected← -1
+ ტ left!=0
+  ¶ 0<=left&&left<=n&&offset==8×(n-left)
+  ¶ selected==(watch<n-left?8×watch: -1)
+  ▼ left{
+  △ offset==8×watch{selected←offset}
+  left←left-1
+  offset←offset+8
+ }
+ selected
+}
+Ж cfillCursorChecks{
+ ✔ cfillCursor(1,0)==0&&cfillCursor(17,16)==128
+}

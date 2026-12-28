@@ -1,0 +1,85 @@
+// The compiler matches whole byte strings. Escapes in the pattern are
+// distinct from escape processing in the surrounding Enoch string literal.
+Ж tcMetaRegexEscapes{
+ controls←bootRegex("\\a\\f\\n\\r\\t\\v")
+ ✔ controls.ok&&bootMatch(controls.data,"\x07\x0c\n\r\t\x0b")
+ bytes←bootRegex("\\0\\12\\377\\xAf\\+\\\\")
+ ✔ bytes.ok&&bootMatch(bytes.data,"\x00\n\xff\xaf+\\")
+ ✔¬bootMatch(bytes.data,"\x00\n\xff\xaf+")
+ ✔ rxChar("\\1234",0).next==4&&rxChar("\\078",0).pairs=="\x07\x07"
+ ✔¬bootRegex("\\").ok&&¬bootRegex("\\1").ok&&¬bootRegex("\\400").ok
+ ✔¬bootRegex("\\8").ok&&¬bootRegex("\\Q").ok&&¬bootRegex("\\xF").ok
+ ✔¬bootRegex("\\x0g").ok&&¬bootRegex("\\xG0").ok&&¬bootRegex("\\x:0").ok
+ ✔¬bootRegex("\xff").ok&&¬bootRegex("\\\xff").ok
+}
+
+Ж tcMetaRegexClasses{
+ d←bootRegex("[]-][\\d_][^\\w]")
+ ✔ d.ok&&bootMatch(d.data,"]0!")&&bootMatch(d.data,"-_\xff")
+ ✔¬bootMatch(d.data,"a0!")&&¬bootMatch(d.data,"]00")
+ space←bootRegex("\\s\\S")
+ ✔ space.ok&&bootMatch(space.data,"\t\x0b")&&¬bootMatch(space.data,"\x0b\t")
+ punct←bootRegex("[\\D][\\W]")
+ ✔ punct.ok&&bootMatch(punct.data,"A~")&&¬bootMatch(punct.data,"0~")&&¬bootMatch(punct.data,"A_")
+ ✔¬bootRegex("[").ok&&¬bootRegex("[]").ok&&¬bootRegex("[a-").ok
+ ✔¬bootRegex("[\\q]").ok&&¬bootRegex("[a-\\q]").ok
+ ✔¬bootRegex("[\\d-A]").ok&&¬bootRegex("[a-\\d]").ok
+ ✔¬bootRegex("[\\w-z]").ok&&¬bootRegex("[A-\\s]").ok
+ terms←ჯძ51║(ი)║(ß)"\\W"""
+ ✔λrxClass("["+terms+"a]",0).pairs==512
+ ✔λrxClass("["+terms+"ab]",0).pairs==0
+}
+
+Ж tcMetaRegexCounts{
+ ✔ rxNumber("1000x",0).value==1000&&rxNumber("1001",0).value== -1
+ ✔ rxCount("{01}",0).lo== -1&&rxCount("{1,02}",0).lo== -1
+ ✔ rxCount("{",0).lo== -1&&rxCount("{,1}",0).lo== -1
+ ✔ rxCount("{2",0).lo== -1&&rxCount("{2;4}",0).lo== -1
+ ✔ rxCount("{2,4",0).lo== -1&&rxCount("{2,4x}",0).lo== -1
+ ✔¬bootRegex("a{2,").ok&&¬bootRegex("a{0,1001}").ok
+ open←bootRegex("(?:ab){2,}c{0}")
+ ✔ open.ok&&bootMatch(open.data,"abab")&&bootMatch(open.data,"ababab")
+ ✔¬bootMatch(open.data,"ab")&&¬bootMatch(open.data,"ababc")
+ ✔ rxParse("a{2}|b",0,128).scale==2&&rxParse("a|b{3}",0,128).scale==3
+ // Products are bounded even when the repeated group emits no instructions.
+ ✔ rxParse("((){50}){20}",0,128).scale==1000
+ ✔აbootRegex("((){50}){21}").error"nested repeat count"
+ ✔λrxParse("a{255}",0,128).ops==255
+ ✔აbootRegex("a{253}|b").error"pattern exceeds 255 instructions"
+}
+
+Ж tcMetaRegexGroups{
+ empty←bootRegex("")
+ ✔ rxCompiled(empty)&&empty.ok&&bootMatch(empty.data,"")&&¬bootMatch(empty.data,"\x00")
+ ✔ rxCompiled(bootRegex("?"))&&¬rxCompiled(Θ(□,"",""))
+ ✔¬rxCompiled(Θ(□,empty.data,"bad"))&&¬rxCompiled(Θ(■,empty.data,"bad"))
+ ✔¬rxCompiled(Θ(■,"x",""))&&rxAt("a",-1)== -1
+ nested←bootRegex("(|ab|c())*d")
+ ✔ nested.ok&&bootMatch(nested.data,"d")&&bootMatch(nested.data,"abcabd")
+ ✔¬bootMatch(nested.data,"abdX")&&¬bootMatch(nested.data,"ad")
+ ✔ bootRegex("a)").error=="unexpected closing pattern group"
+ ✔აbootRegex("(a|$)").error"invalid or unsupported byte pattern"
+ ✔¬bootRegex("(").ok&&¬bootRegex("(?").ok&&¬bootRegex("^").ok
+ ✔ rxParse("x|z",0,0).error=="pattern nesting limit at byte 1"
+ ✔ rxParse("()",0,0).error=="pattern nesting limit at byte 0"
+ huge←ჯძ1025║(ი)║(ß)"12345678"""
+ ✔ bootRegex(huge).error=="pattern exceeds 8192 bytes"
+ ✔აrxBad(3,huge).error"invalid pattern at byte 3"
+}
+
+Ж tcMetaRegexTransitions{
+ // A nullable cycle contributes its accepting pc once, in sorted order.
+ cycle←ΨΨ║(RxOp)rxChoice(2)rxChoice(-1)
+ closure←rxClose(cycle,frontThree(2,0,0))
+ ✔ closure.ok&&closure.data=="\x02"
+ ✔ rxClose(cycle,frontOne(-1)).error=="invalid pattern jump"
+ ✔ rxDFA(Ψ║(RxOp)rxChoice(2)).error=="invalid pattern jump"
+ first←RxOp("aa",□,0,□)
+ ✔ rxDFA(ΨΨ║(RxOp)first rxChoice(-2)).error=="invalid pattern jump"
+ ✔ rxDFA(Ψ║(RxOp)RxOp("a",□,0,□)).error=="invalid pattern alphabet"
+ pairs←ჯძ257║(ი)║(ß)"aa"""
+ ✔λrxAlphabet(Ψ║(RxOp)RxOp(pairs,□,0,□)).cuts==0
+ // Well-sized row with a bad destination: the empty input never takes it.
+ row←"\x01"+ჯძ256║(ი)║(ß)"\x01\x00"""
+ ✔ bootMatch(row,"")&&¬bootMatch(row,"\xff")&&¬bootMatch(row+"x","")
+}

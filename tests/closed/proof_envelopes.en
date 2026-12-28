@@ -1,0 +1,36 @@
+// A checked program still needs a complete sort environment for each
+// independently emitted group. The limit applies after serialization.
+Ж tcProofGroupSortBoundary{
+ tree←bootParse("P{x}○ field(p P)§●==p.x{p.x}")
+ c←bootCheck(tree)
+ u←vcUnits(tree,c,□)
+ ✔ c.ok&&u.error==""&&λu.ids==1&&λu.records>=1
+ ✔ vcUnitPlan(tree,c,u,0,1).error==""
+ rec←vcRecordID(tree,"P")
+ broken←u
+ broken.records←Ψ║(VCProduct)VCProduct(rec,"P","",║(ი))
+ ✔ vcUnitsValid(broken)
+ ✔ vcUnitPlan(tree,c,broken,0,1).error=="empty or oversized proof"
+ block←ჯძ1024║(ი)║(ß)"a"""
+ payload←ჯძ1024║(ი)║(ß)block""
+ ✔λpayload==1048576
+ table←Ψ║(VCProduct)VCProduct(rec,"P",payload,║(ი))
+ ✔ vcRecordGroup(table,"R"+ςrec)==""
+ ✔ vcRecordGroup(table,"")!=""
+}
+
+Ж tcProofMailboxEnvelope{
+ abi←"Mail{to,from,tag,value} ActorReport{status,workers,rounds,delivered,sent,dropped,restarts,pending,states []ი}"
+ t←bootParse(abi)
+ queue←ჯძ1024║(ი)║(ß)"x"""
+ huge←ჯძ344║(ი)║(ß)queue""
+ id←vcRecordID(t,"Mail")
+ ✔ id>=0&&vcInitialMail(id,huge,"n")==""
+ args←║(VCSlot)
+ ტ slot ε [VCSlot("[]i","initial"),VCSlot("[]Mail",huge),VCSlot("i","1"),VCSlot("i","2"),
+  VCSlot("i","3"),VCSlot("","step")]{
+  args←Ψargs slot
+ }
+ bad←vcActorReport(t,vcStart(║(ß)),args,19)
+ ✔ჰbad.error"missing initial envelope constraints at byte 19"
+}

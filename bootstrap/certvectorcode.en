@@ -1,0 +1,54 @@
+Ђ "certvectorlaw.en"
+Ђ "certstreamstorage.en"
+
+// The exact replacement and slice paths share the checked data and
+// descriptor ABIs of the materialized sequence loops.
+cvSetAtCode(ops []Instruction,k)β
+ §¬●||0<=k&&k+26<λops
+{
+ △ k<0||k+26>=λops{→□}
+ ტ ი,x ε [
+  cbSymbol(47),ctFrame(1,32),cbStore(0,9,0),cbStore(1,9,8),cbStore(2,9,16),
+  cbLoad(0,0,0),cbALU(33,6,1,0),cbJumpTo(35,6,3),ctRuntimeCall(30),cbStore(0,9,24),
+  cbLoad(2,0,0),cbConst(7,3),cbALU(24,2,2,7),cbLoad(0,0,8),cbLoad(1,9,0),
+  cbLoad(1,1,8),ctRuntimeCall(14),cbLoad(1,9,8),cbConst(7,3),cbALU(24,1,1,7),
+  cbALU(16,0,0,1),cbLoad(2,9,16),cbStore(2,0,0),cbLoad(0,9,24)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ cbAt(ops,k+24).op==0&&cbMatch(ops,k+25,ctFrame(2,32))&&cbAt(ops,k+26).op==3
+}
+
+cvSliceCode(ops []Instruction,k,view)β
+ §¬●||0<=k&&k+16<λops&&0<=view&&view+11<λops
+{
+ △ k<0||k+16>=λops||view<0||view+11>=λops{→□}
+ ტ ი,x ε [
+  cbSymbol(49),ctFrame(1,0),cbLoad(3,0,0),cbALU(33,4,3,2),cbJumpTo(36,4,3),
+  cbALU(33,4,2,1),cbJumpTo(36,4,3),cbALU(17,3,2,1),cbLoad(0,0,8),
+  cbConst(7,3),cbALU(24,1,1,7),cbALU(16,0,0,1),cbALU(5,1,3,0),ctRuntimeCall(57)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ △ cbAt(ops,k+14).op!=0||¬cbMatch(ops,k+15,ctFrame(2,0))||cbAt(ops,k+16).op!=3{→□}
+ ტ ი,x ε [
+  cbSymbol(57),ctFrame(1,0),cbALU(5,2,0,0),cbConst(0,24),ctRuntimeCall(7),
+  cbConst(3,0),cbStore(1,0,0),cbStore(2,0,8),cbStore(3,0,16)
+ ]{△¬cbMatch(ops,view+ი,x){→□}}
+ cbAt(ops,view+9).op==0&&cbMatch(ops,view+10,ctFrame(2,0))&&cbAt(ops,view+11).op==3
+}
+
+☆ cvReplay()ß{
+ "; Unsigned machine branch guards versus signed source domains.\n"+
+ "(declare-const vector_n W)\n"+
+ "(declare-const vector_lo W)\n"+
+ "(declare-const vector_hi W)\n"+
+ "(define-fun vector_valid () Bool (bvule vector_n (_ bv2147483647 64)))\n"+
+ "(define-fun vector_index () Bool (bvult vector_lo vector_n))\n"+
+ "(define-fun vector_slice () Bool (and (not (bvult vector_n vector_hi)) (not (bvult vector_hi vector_lo))))\n"+
+ "(define-fun vector_offset ((n W)) W (bvshl n (_ bv3 64)))\n"+
+ "(define-fun vector_laws () Bool (and\n"+
+ " (= (not (bvsge vector_n (_ bv2147483647 64))) (bvult vector_n (_ bv2147483647 64)))\n"+
+ " (= vector_index (and (bvsge vector_lo (_ bv0 64)) (bvslt vector_lo vector_n)))\n"+
+ " (= vector_slice (and (bvsge vector_lo (_ bv0 64)) (bvsle vector_lo vector_hi) (bvsle vector_hi vector_n)))\n"+
+ " (=> vector_index (bvule (bvadd (vector_offset vector_lo) (_ bv8 64)) (vector_offset vector_n)))\n"+
+ " (=> vector_slice (= (bvadd (vector_offset vector_lo) (vector_offset (bvsub vector_hi vector_lo)))\n"+
+ "                     (vector_offset vector_hi)))))\n"+
+ "(define-fun vector_bad () Bool (and vector_valid (not vector_laws)))"
+}

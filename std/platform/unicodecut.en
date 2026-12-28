@@ -1,0 +1,17 @@
+Ђ "std/py/utf8"
+
+// A boundary may meet the continuation bytes of a multibyte scalar. Move
+// left by at most three bytes if a valid scalar actually spans that cut.
+○ unicodeCut(text ß,lo,hi)
+ † 0<=lo&&lo<=hi&&hi<=λtext&&hi-lo>32
+ § lo<●&&●<hi
+ § (lo+hi)/2-3<=●&&●<=(lo+hi)/2
+{
+ mid←(lo+hi)/2
+ j←mid-3
+ ტ j<mid ¶ mid-3<=j&&j<=mid ▼ mid-j{
+  △ utf8ValidAt(text,j)&&j+utf8LeadWidth(text[j])>mid{→ j}
+  j←j+1
+ }
+ mid
+}

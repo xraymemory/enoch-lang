@@ -1,0 +1,10 @@
+Ђ"std/livepage"
+☆ migrate(old LiveState)LiveReply{LiveReply(old.version==0||old.version==1,LiveState(1,old.value))
+}
+○ route(x LiveState,pathß)LivePage
+† x.version>0&&λpath<=4096
+§ ●.ok&&●.state.version==x.version&&●.state.value==x.value+1
+§ ●.body=="v1 "+path+" "+ς(x.value+1)+"\n"&&λ●.body<=8192
+{LivePage(■,LiveState(x.version,x.value+1),"v1 "+path+" "+ς(x.value+1)+"\n")}
+Ж pageCounter{✔ route(migrate(LiveState(0,8)).state,"/").body=="v1 / 9\n"
+✔¬migrate(LiveState(3,0)).ok;}

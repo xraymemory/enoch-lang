@@ -1,0 +1,10 @@
+მ"generate.en"
+თ always(x)კ x==x{}
+Д sequence¬(three,generatedSequence,always)
+☆ ordinary(x)β{x==5}
+Ж zeroOffsets{ჩ checkCall¬(ordinary,5);}
+►()§ ●==0{x←17
+ჩ unchanged¬(x)
+ტ x2 ε three(){★x2}
+✔ x==17
+0;}

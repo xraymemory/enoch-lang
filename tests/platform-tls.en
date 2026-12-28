@@ -1,0 +1,20 @@
+// Optional integration with a local TLS peer. The test's temporary CA
+// authenticates only DNS:localhost. It has no IP subject alternative name.
+Ђ "std/platform/net"
+
+►() §●==0||●==1{
+ config←TLSConfig(გ1,გ2)
+ port←№გ3 0
+ △¬tlsConfigOK(config)||¬netPort(port){→ 1}
+ named←hostPort("localhost",port)
+ ip←hostPort("127.0.0.1",port)
+ req←"GET / HTTP/1.0\r\nHost: localhost\r\nConnection: close\r\n\r\n"
+ △ tlsExchangeWith(TLSConfig("",""),named,req,1000).ok{→ 1}
+ ok←tlsExchangeWith(config,named,req,4000)
+ △¬ok.ok||¬აok.data"HTTP/1.0 200"{★ok.error;★"expected trusted peer";→ 1}
+ wrong←tlsExchangeWith(config,ip,req,4000)
+ △ wrong.ok||λwrong.data!=0{★"accepted IP mismatch";→ 1}
+ untrusted←tlsExchangeWith(TLSConfig(config.executable,""),named,req,4000)
+ △ untrusted.ok||λuntrusted.data!=0{★"accepted untrusted root";→ 1}
+ ★"ok trusted local TLS reply, refusal for IP mismatch and untrusted root"
+}

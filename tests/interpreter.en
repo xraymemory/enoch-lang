@@ -1,0 +1,81 @@
+Ђ "std/script"
+
+☆ scriptArgv(compiler ß,op ß,file ß)[]ß{ΨΨΨ║(ß)compiler op file}
+☆ scriptEquals(r ProcessReport,output ß,status)β{
+ r.completed&&r.exited&&r.code==status&&r.output==output&&r.ok==(status==0)
+}
+
+interpreterGood(cc ß)
+ § 0<=●&&●<=12
+{
+ ტ sample ε [
+  InterpretExample("examples/hello.en","Hello, world!\n",0),
+  InterpretExample("examples/closed/count.en","55\ntrue\nA\x00B\n",7),
+  InterpretExample("examples/closed/loop.en","8192\n",0),
+  InterpretExample("examples/closed/arithmetic.en","42\ntrue\n-9223372036854775808\n-2\n5\n",0),
+  InterpretExample("examples/closed/spell.en","55\n",0),
+  InterpretExample("examples/plugins/main.en","42\n",0),
+  InterpretExample("examples/macros/demo.en","42\n300\n",0),
+  InterpretExample("examples/generic/shapes.en","42\n4\n0\n",0),
+  InterpretExample("examples/refined/elements.en","7\n7\n6\n5\n",0)
+ ]{
+  reply←runReported(scriptArgv(cc,"interpret",sample.path),"",60000,■)
+  △¬scriptEquals(reply,sample.output,sample.code){★sample.path;★reply.error;★reply.output;→ 1}
+ }
+ ტ sample ε [
+  InterpretExample("§●==0;♪55;★※☴²↑6","55\n",0),
+  InterpretExample("►()§●== -1♪ \"\"{★\"\";-1}","\n",255),
+  InterpretExample("►()§●==0♪■♪ \"\\x00\\n\"{★■;★\"\\x00\\n\";0}","true\n\x00\n\n",0),
+  InterpretExample("►()§●==0{★0.5;★-0.0}","0.5\n-0\n",0),
+  InterpretExample("○ twice(x)§●==x+x{x+x}►()§●==0♪ 42{t←◇ twice(21);x←◆ t;★x}","42\n",0),
+  InterpretExample("Ξ two()§●==2{↓ 2;↓ 2}►()§●==0{v←0;ტ xε two(){v←v+x};★v}","4\n",0)
+ ]{
+  reply←runReported(scriptArgv(cc,"-i",sample.path),"",30000,■)
+  △¬scriptEquals(reply,sample.output,sample.code){★sample.path;★reply.error;★reply.output;→ 2}
+ }
+ args←ΨΨscriptArgv(cc,"-i","§●==0;★ღ();★ჯჟ()\"/\"")"--target""a b"
+ △¬scriptEquals(runReported(args,"",5000,■),"2\n--target/a b\n",0){→ 3}
+ exact←ΨscriptArgv(cc,"interpret","--exact")"examples/hello.en"
+ △¬scriptEquals(runReported(exact,"",15000,■),"Hello, world!\n",0){→ 4}
+ direct←interpretScriptWith(cc,"►()§●==9{★გ1;9}",Ψ║(ß)"A B",5000)
+ △¬scriptEquals(direct,"A B\n",9){→ 5}
+ △¬scriptEquals(interpretFileWith(cc,"examples/closed/spell.en",║(ß),10000),"55\n",0){→ 6}
+ △ interpretScriptWith(cc,"abc\x00",║(ß),5000).completed||interpretScriptWith(cc,"§●==0;0",║(ß),0).completed{→ 7}
+ △ interpretFileWith(cc,"--exact",║(ß),5000).completed{→ 8}
+ 0
+}
+
+InterpretExample{path ß,output ß,code}
+interpreterReject(cc ß)β
+ §¬●||cc!=""
+{
+ △ cc==""{→□}
+ ტ item ε [
+  "►(){★\"EARLY\"}",
+  "►()§●==0{★\"EARLY\";1}",
+  "§●==0;★\"EARLY\";✔□;0",
+  "►()§●==0{★\"EARLY\"}Ж bad{✔□}",
+  "►()§●==0♪ 3{★\"EARLY\"}",
+  "►()§●==0{★\"EARLY\";ც\"no\"║(ß);0}",
+  "►()§●==0{★\"EARLY\";რ\"forbidden\";0}",
+  "main()post result==0{print(\"EARLY\");solve(\"(check-sat)\");0}",
+  "►()§●==0{★\"EARLY\";█\"os.pid\"\"\"\"\"0;0}",
+  "Ђ \"std/py/json\"\n§●==0;★\"EARLY\""
+ ]{
+  outcome←runReported(scriptArgv(cc,"-i",item),"",20000,■)
+  △¬outcome.completed||outcome.code!=1||outcome.output==""||φoutcome.output"EARLY">=0{
+   ★item
+   ★outcome.output
+   →□
+  }
+ }
+ ¬runReported(scriptArgv(cc,"interpret","examples/plugins/rejected/command.bad"),"",20000,■).ok
+}
+
+►() § 0<=●&&●<=13{
+ cc←გ1
+ error←interpreterGood(cc)
+ △ error!=0{→ error}
+ △¬interpreterReject(cc){→ 13}
+ ★"ok direct scripts, calls, proofs, output and exit fidelity, argument boundaries and atomic refusal"
+}

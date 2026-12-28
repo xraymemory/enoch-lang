@@ -1,0 +1,62 @@
+// Bind an ephemeral loopback port. No public resolver or peer is needed.
+☆ dgAddress()ß{"127.0.0.1"}
+☆ dgValue()ß{"x\x00y\xff"}
+
+dgSelf(port)
+ † 1<=port&&port<=65535
+ § 0<=●&&●<=12
+{
+ △ ▒(1,dgAddress(),0,"",50).ok||▒(2,"",0,"",50).ok{→ 1}
+ △ ▒(7,"",65508,"",20).ok||▒(8,dgAddress(),-1,"",20).ok{→ 2}
+ △ ▒(8,"127.0.",port,"",20).ok{→ 3}
+ △ ▒(7,"",10,"",2).error!="exchange timeout"{→ 4}
+ ტ msg ε [dgValue(),"","abc"]{
+  △ ¬▒(8,dgAddress(),port,msg,1000).ok{→ 5}
+  r←▒(7,"",λ(msg),"",1000)
+  △ ¬r.ok||λ(r.data)!=λ(msg)+6{★(r.error);→ 6}
+  △ r.data[0]×256+r.data[1]!=port||r.data[2:6]!="\x7f\x00\x00\x01"||r.data[6:λ(r.data)]!=msg{→ 7}
+ }
+ △ ¬▒(8,dgAddress(),port,dgValue(),1000).ok{→ 8}
+ big←▒(7,"",3,"",1000)
+ △ big.ok||big.error!="reply over limit"||big.data!=""{→ 9}
+ △ ¬▒(4,"",0,"",0).ok||¬▒(4,"",0,"",0).ok{→ 10}
+ △ ▒(8,dgAddress(),port,"x",100).ok||▒(7,"",10,"",5).ok{→ 11}
+ △ ¬▒(6,dgAddress(),port,"",50).ok||¬▒(4,"",0,"",0).ok{→ 12}
+ 0
+}
+
+dgServer(port) § ●==0||●==1{
+ ★(port)
+ ტ k ε ↑(4){
+  req←▒(7,"",1024,"",3000)
+  △ ¬req.ok||λ(req.data)<6||req.data[2:6]!="\x7f\x00\x00\x01"{★(req.error);→ 1}
+  reply←k==2?"ABCDE":req.data[6:λ(req.data)]
+  sent←▒(8,dgAddress(),req.data[0]×256+req.data[1],reply,1000)
+  △ ¬sent.ok{→ 1}
+ }
+ ▒(4,"",0,"",0).ok?0:1
+}
+
+dgClient(port) § ●==0||●==1{
+ ტ k,msg ε [dgValue(),"","long","test"]{
+  r←ხ(dgAddress(),port,msg,1000,4,□)
+  △ k==2{
+   △ r.ok||r.data!=""||r.error!="reply over limit"{→ 1}
+  }▽ △ ¬r.ok||r.data!=msg{★(r.error);→ 1}
+ }
+ ★("ok UDP peer, zero-length, truncation and recovery")
+}
+
+►() § ●==0||●==1{
+ △ გ(1)=="client"{→ dgClient(№(გ(2),0))}
+ △ ხ("::1",1,"",20,0,■).ok||ხ(dgAddress(),1,"",20,-1,□).ok{→ 1}
+ △ ხ(dgAddress(),1,"",20,65508,□).ok{→ 1}
+ listener←▒(6,dgAddress(),0,"",50)
+ △ ¬listener.ok||λ(listener.data)!=8{★(listener.error);→ 1}
+ port←ყ(listener.data,0,8)
+ △ port<1||port>65535{→ 1}
+ △ გ(1)=="serve"{→ dgServer(port)}
+ n←dgSelf(port)
+ △ n!=0{★(n);→ 1}
+ ★("ok UDP bind, loopback packet, size checks, timeout and rebind")
+}

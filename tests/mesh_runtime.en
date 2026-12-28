@@ -1,0 +1,61 @@
+// An effectful regression executable. Exercise the actual turn/queue loop
+// with no sockets: missing site 19 is a deterministic primary failure.
+Ђ "std/mesh"
+
+Ж meshRates{
+ before←MeshStats(4,0,0,0,0,0,0)
+ ✔ meshBooks(0,4,before)
+ middle←meshCharge(0,4,before,2,MeshCounts(3,2,4,5))
+ ✔ middle.committed==3&&middle.dropped==1&&middle.sent==2&&middle.restarts==4
+ ✔¬meshBooks(1,1,middle)&&¬meshCounts(1,0,MeshCounts(0,0,9,9))
+ end←meshCharge(1,2,middle,0,MeshCounts(1,0,0,0))
+ ✔ meshBooks(2,0,end)&&end.posted+end.sent==end.committed+end.dropped
+}
+
+☆ meshFirst(m Mesh)β{
+ m.epoch==1&&λm.actors==5&&λm.inbox==2&&
+ m.actors[2].state==100&&m.actors[2].version==4&&m.actors[2].policy.live==0&&
+ m.actors[3].state==5&&m.actors[4].parent==2&&m.actors[4].state==0&&
+ m.inbox[0].from==2&&m.inbox[0].to.slot==3&&m.inbox[0].op.value==10&&
+ m.inbox[1].from==2&&m.inbox[1].to.slot==4&&m.inbox[1].op.value==9&&
+ m.stats.committed==6&&m.stats.sent==2&&m.stats.restarts==1&&m.stats.failures==1&&
+ m.actors[1].policy.credit==0&&m.actors[0].policy.credit==4
+}
+☆ meshLast(m Mesh)β{
+ m.epoch==3&&λm.actors==5&&λm.inbox==0&&
+ m.actors[0].policy.credit==2&&m.actors[2].stopped&&m.actors[3].stopped&&
+ m.actors[2].state==100&&m.actors[2].version==4&&m.actors[3].state==15&&m.actors[4].state==9&&
+ m.stats.posted==11&&m.stats.sent==2&&m.stats.committed==9&&m.stats.dropped==4&&
+ m.stats.restarts==3&&m.stats.failures==4&&m.stats.remote==0
+}
+
+►() § 0<=●&&●<=4{
+ net←MeshNet(║(MeshSite),10)
+ m←meshOpen(33)
+ root←meshSpawn(m,meshRoot(m),0,meshLocal(4))
+ group←meshSpawn(root.world,root.pid,0,meshLocal(1))
+ source←meshSpawn(group.world,group.pid,100,MeshPolicy(19,0,2,0))
+ dest←meshSpawn(source.world,group.pid,7,meshLocal(0))
+ △¬root.ok||¬group.ok||¬source.ok||¬dest.ok{→ 1}
+ a←meshSend(dest.world,source.pid,meshAdd(7))
+ a←meshSend(a,dest.pid,meshSet(4))
+ a←meshSend(a,source.pid,meshTransfer(dest.pid,10))
+ a←meshSend(a,source.pid,meshFork(9))
+ a←meshSend(a,source.pid,meshAdd(3))
+ a←meshSend(a,dest.pid,meshAdd(1))
+ first←meshRun(a,net,1)
+ △¬meshFirst(first){→ 2}
+ second←meshRun(first,net,2)
+ △ second.epoch!=2||λsecond.inbox!=0||second.actors[3].state!=15||second.actors[4].state!=9{→ 3}
+ // Fail twice under the grandparent, stop on the third error. Neither a
+ // stale response nor new mail can update the dead source or its subtree.
+ q←meshSend(second,source.pid,meshPoison())
+ q←meshSend(q,source.pid,meshSet(0))
+ q←meshSend(q,PID(33,4),meshAdd(5))
+ q←meshSend(q,dest.pid,meshStop())
+ q←meshSend(q,dest.pid,meshAdd(5))
+ last←meshRun(q,net,2)
+ △¬meshLast(last)||meshActive(last.ქ,4){→ 4}
+ ★"mesh: FIFO, dynamic fork, failover, escalation, poison, subtree stop and accounting passed"
+ 0
+}

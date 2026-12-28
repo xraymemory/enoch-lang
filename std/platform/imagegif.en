@@ -1,0 +1,243 @@
+Ђ "std/platform/imagegifdecode"
+
+GifPalette{ok β,exact []ი,table ß,bits,transparent}
+☆ gifPaletteShape(p GifPalette)β{
+ p.ok&&1<=p.bits&&p.bits<=8&&λ(p.exact)<=256&&
+ λ(p.table)==3×gifTableCount(p.bits-1)&&(p.transparent== -1||p.transparent==0)
+}
+☆ gifNoPalette()GifPalette{GifPalette(□,║(ი),"",0,-1)}
+
+// Zero denotes transparent. Other keys are one plus the packed RGB value.
+○ gifPixelKey(pixels ß,ი)
+ † 0<=ი&&ი<=λ(pixels)-4
+ § 0<=●&&●<=16777216
+ § (●==0)==(pixels[ი+3]<128)
+{
+ pixels[ი+3]<128?0:1+65536×pixels[ი]+256×pixels[ი+1]+pixels[ი+2]
+}
+
+○ gifLocate(keys []ი,key)
+ § 0<=●&&●<=λ(keys)
+ § ●==0||keys[●-1]<key
+ § ●==λ(keys)||keys[●]>=key
+{
+ lo←0
+ hi←λ(keys)
+ ტ lo<hi
+  ¶ 0<=lo&&lo<=hi&&hi<=λ(keys)
+  ¶ lo==0||keys[lo-1]<key
+  ¶ hi==λ(keys)||keys[hi]>=key
+  ▼ hi-lo{
+  mid←(lo+hi)/2
+  △ keys[mid]<key{lo←mid+1}▽{hi←mid}
+ }
+ lo
+}
+
+○ gifAddKey(keys []ი,index,key)[]ი
+ † λ(keys)<256&&0<=index&&index<=λ(keys)
+ § λ(●)==λ(keys)+1&&●[index]==key
+ § ∀(j,0,λ(keys),keys[j]==●[j<index?j:j+1])
+{
+ out←║(ი)
+ ტ j,unused ε ↑(λ(keys)+1)
+  ¶ λ(out)==j&& (index>=j||out[index]==key)
+  ¶ ∀(k,0,λ(keys),(k<index?k:k+1)>=j||keys[k]==out[k<index?k:k+1]){
+  out←Ψ(out,j==index?key:keys[j<index?j:j-1])
+ }
+ out
+}
+
+// Keep an exact palette whenever the binary-alpha image has at most 256
+// colors. The empty result selects a deterministic 6x6x6 RGB cube.
+○ gifKeys(pixels ß)[]ი
+ § λ(●)<=256
+{
+ keys←║(ი)
+ ი←0
+ ტ ი+4<=λ(pixels)
+  ¶ 0<=ი&&ი<=λ(pixels)&&λ(keys)<=256
+  ▼ λ(pixels)-ი{
+  code←gifPixelKey(pixels,ი)
+  index←gifLocate(keys,code)
+  △ index==λ(keys)||keys[index]!=code{
+   △ λ(keys)==256{→ ║(ი)}
+   keys←gifAddKey(keys,index,code)
+  }
+  ი←ი+4
+ }
+ keys
+}
+
+○ gifCubeIndex(key)
+ † 0<=key&&key<=16777216
+ § 0<=●&&●<=216&&(●==0)==(key==0)
+{
+ △ key==0{→ 0}
+ v←key-1
+ r←(v/65536+25)/51
+ g←(v/256%256+25)/51
+ β←(v%256+25)/51
+ 1+r×36+g×6+β
+}
+
+○ gifMakePalette(img Image)GifPalette
+ † imageReady(img)
+ § ¬●.ok||gifPaletteShape(●)
+{
+ keys←gifKeys(img.pixels)
+ count←λ(keys)==0?217:λ(keys)
+ bits←1
+ ტ bits<8&&gifTableCount(bits-1)<count ¶ 1<=bits&&bits<=8 ▼ 8-bits{bits←bits+1}
+ capacity←gifTableCount(bits-1)
+ △ capacity<count||capacity<2||capacity>256{→ gifNoPalette()}
+ parts←║(ß)
+ ტ ი,unused ε ↑(capacity) ¶ λ(parts)==ი{
+  color←"\x00\x00\x00"
+  △ λ(keys)==0&&ი>0&&ი<=216{
+   j←ი-1
+   color←ბ(51×(j/36))+ბ(51×(j/6%6))+ბ(51×(j%6))
+  }▽ △ ი<λ(keys)&&keys[ი]>0{
+   v←keys[ი]-1
+   △ v>16777215{→ gifNoPalette()}
+   color←ბ(v/65536)+ბ(v/256%256)+ბ(v%256)
+  }
+  parts←Ψ(parts,color)
+ }
+ table←ჯ(parts,"")
+ △ λ(table)!=3×capacity{→ gifNoPalette()}
+ transparent←λ(keys)==0||keys[0]==0?0:-1
+ GifPalette(■,keys,table,bits,transparent)
+}
+
+○ gifIndexRow(row ß,palette GifPalette)ß
+ † gifPaletteShape(palette)&&λ(row)<=32768&&λ(row)%4==0
+ § λ(●)==0||λ(●)×4==λ(row)
+{
+ pieces←║(ß)
+ ი←0
+ ტ ი+4<=λ(row) ¶ 0<=ი&&ი<=λ(row)&&λ(pieces)<=ი ▼ λ(row)-ი{
+  key←gifPixelKey(row,ი)
+  index←0
+  △ λ(palette.exact)==0{index←gifCubeIndex(key)}
+  ▽{
+   index←gifLocate(palette.exact,key)
+   △ index==λ(palette.exact)||palette.exact[index]!=key{→ ""}
+  }
+  △ index>255{→ ""}
+  pieces←Ψ(pieces,ბ(index))
+  ი←ი+4
+ }
+ out←ჯ(pieces,"")
+ λ(out)×4==λ(row)?out:""
+}
+
+○ gifIndexStream(img Image,palette GifPalette,interlaced β)ß
+ † imageReady(img)&&gifPaletteShape(palette)
+ § λ(●)==0||λ(●)==img.width×img.height
+{
+ rows←║(ß)
+ stride←img.width×4
+ ტ j,unused ε ↑(img.height) ¶ λ(rows)==j{
+  y←interlaced?gifDisplayRow(j,img.height):j
+  △ y<0||y>=img.height{→ ""}
+  at←y×stride
+  △ at<0||at>λ(img.pixels)-stride{→ ""}
+  row←gifIndexRow(img.pixels[at:at+stride],palette)
+  △ λ(row)!=img.width{→ ""}
+  rows←Ψ(rows,row)
+ }
+ out←ჯ(rows,"")
+ λ(out)==img.width×img.height?out:""
+}
+
+○ gifWriteBlocks(raw ß)ß
+ † λ(raw)<=33554432
+ § λ(●)==0||λ(●)==λ(raw)+(λ(raw)+254)/255+1
+{
+ parts←║(ß)
+ ი←0
+ ტ ი<λ(raw)
+  ¶ 0<=ი&&ი<=λ(raw)&&λ(parts)<=ი
+  ▼ λ(raw)-ი{
+  end←ი+255>λ(raw)?λ(raw):ი+255
+  parts←Ψ(parts,ბ(end-ი)+raw[ი:end])
+  ი←end
+ }
+ out←ჯ(Ψ(parts,"\x00"),"")
+ λ(out)==λ(raw)+(λ(raw)+254)/255+1?out:""
+}
+
+○ gifWriteFrame(img Image,delay,interlaced β)ß
+ † imageReady(img)&&0<=delay&&delay<=65535
+ § λ(●)<=33554432
+{
+ palette←gifMakePalette(img)
+ △ ¬palette.ok{→ ""}
+ raw←gifIndexStream(img,palette,interlaced)
+ △ λ(raw)==0{→ ""}
+ width←palette.bits<2?2:palette.bits
+ coded←¤(lzwPackWidth(raw,width))
+ △ ¬coded.ok{→ ""}
+ blocks←gifWriteBlocks(coded.data)
+ △ λ(blocks)==0||λ(blocks)>33553000{→ ""}
+ control←"!\xf9\x04"+ბ(palette.transparent==0?9:8)+ლ(delay,2)+"\x00\x00"
+ flags←128+(interlaced?64:0)+palette.bits-1
+ descriptor←","+ლ(0,4)+ლ(img.width,2)+ლ(img.height,2)+ბ(flags)
+ control+descriptor+palette.table+ბ(width)+blocks
+}
+
+// Full-canvas local palettes and restore-to-background disposal keep the
+// represented frames independent. Loop -1 omits the repeat extension.
+○ gifEncodeFrames(images []Image,delays []ი,loops,interlaced β)Θ
+ § imageBytesResult(●)
+ § ¬●.ok||1<=λ(images)&&λ(images)<=256&&λ(delays)==λ(images)&& -1<=loops&&loops<=65535
+{
+ △ λ(images)==0||λ(images)>256||λ(delays)!=λ(images)||loops< -1||loops>65535{
+  → failure("invalid GIF sequence")
+ }
+ first←images[0]
+ △ ¬imageReady(first){→ failure("invalid GIF first image")}
+ w←first.width
+ h←first.height
+ area←w×h
+ △ area<=0||area>8294400{→ failure("invalid GIF dimensions")}
+ header←"GIF89a"+ლ(w,2)+ლ(h,2)+"\x70\x00\x00"
+ △ loops>=0{header←header+"!\xff\x0bNETSCAPE2.0\x03\x01"+ლ(loops,2)+"\x00"}
+ parts←Ψ(║(ß),header)
+ total←λ(header)+1
+ pixels←0
+ ტ j,img ε images
+  ¶ λ(parts)==j+1&&14<=total&&total<=33554432&&0<=pixels&&pixels<=8294400{
+  △ ¬imageReady(img)||img.width!=w||img.height!=h||¬mediaU16(delays[j])||pixels+area>8294400{
+   → failure("invalid GIF frame dimensions, delay or canvas budget")
+  }
+  frame←gifWriteFrame(img,delays[j],interlaced)
+  △ λ(frame)==0||total+λ(frame)>33554432{→ failure("GIF frame assembly or size limit")}
+  total←total+λ(frame)
+  parts←Ψ(parts,frame)
+  pixels←pixels+area
+ }
+ raw←ჯ(Ψ(parts,";"),"")
+ λ(raw)==total?success(raw):failure("GIF sequence assembly failed")
+}
+
+○ gifEncode(img Image)Θ
+ § imageBytesResult(●)
+{gifEncodeFrames(Ψ(║(Image),img),Ψ(║(ი),0),-1,□)}
+
+Ж gifRoundTrips{
+ first←imageFromRGBA(2,2,"abc\xffxyz\xff\x00\x00\x00\x00xyz\xff")
+ second←imageSolid(2,2,rgb(4,5,6))
+ still←gifEncode(first)
+ ✔ still.ok&&gifDecode(still.data).pixels==first.pixels
+ images←Ψ(Ψ(║(Image),first),second)
+ times←Ψ(Ψ(║(ი),8),12)
+ sequence←gifEncodeFrames(images,times,0,■)
+ decoded←gifDecodeAll(sequence.data)
+ ✔ decoded.ok&&decoded.loops==0&&λ(decoded.frames)==2
+ ✔ decoded.frames[0].image.pixels==first.pixels&&decoded.frames[0].delay==8
+ ✔ decoded.frames[1].image.pixels==second.pixels&&decoded.frames[1].delay==12
+ ✔ ¬gifEncodeFrames(images,║(ი),1,□).ok
+ ✔ gifCubeIndex(0)==0&&gifCubeIndex(16777216)==216
+}

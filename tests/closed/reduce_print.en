@@ -1,0 +1,78 @@
+// Simulate output as typed observations. Guard evaluation is muted, so
+// checking an emits clause cannot itself cover an executable decision.
+Ж tcPrintEventIdentity{
+ ✔ reduceEvent(reduceInt(-9223372036854775808),reduceInt(-9223372036854775808))
+ ✔ reduceEvent(reduceBool(□),reduceBool(□))&&¬reduceEvent(reduceBool(□),reduceBool(■))
+ ✔ reduceEvent(reduceString("A\x00B"),reduceString("A\x00B"))&&¬reduceEvent(reduceString("A\x00B"),reduceString("A"))
+ ✔ ¬reduceEvent(reduceString("1"),reduceInt(1))&&¬reduceEvent(reduceInt(1),reduceBool(■))
+ ✔ ¬reduceEvent(reduceEmpty(),reduceEmpty())&&¬reduceEvent(reduceGroup(4,║(ი)),reduceGroup(4,║(ი)))
+ ✔ reduceEvent(reduceFloat(1.25),reduceFloat(1.25))&&¬reduceEvent(reduceFloat(0.0),reduceFloat(-0.0))
+ inf←1.0e308×2.0
+ ✔ reduceEvent(reduceFloat(inf-inf),reduceFloat(-(inf-inf)))
+}
+
+Ж tcNestedPrintContracts{
+ code←"say(x)§●==x♪ (x>0?x:0){△ x>0{★x}▽{★0}x}"+
+  "►()§●==7♪ 4♪ 0♪ \"entry\\x00\"♪■{"+
+  "say(4);say(-2);★\"entry\\x00\";★■;7}"
+ t←bootParse(code)
+ c←bootCheck(t)
+ ✔ t.ok&&c.ok
+ start←reduceInitial(2000000)
+ start.hits←frontOne(-1)
+ start.world←simulated(║(ß),║(WorldCall))
+ start.world.output←Ψ(║(ReduceValue),reduceString("previous"))
+ entry←checkGlobal(t,"main")
+ say←checkGlobal(t,"say")
+ done←reduceEval(ReduceContext(t,c,-1,-1,reduceEmpty()),start,entry,□,1024)
+ ✔ done.error==""&&done.value.word==7&&done.world.cursor==0&&λ(done.world.output)==5
+ ტ j,expected ε [reduceString("previous"),reduceInt(4),reduceInt(0),reduceString("entry\x00"),reduceBool(■)]{
+  ✔ reduceEvent(done.world.output[j],expected)
+ }
+ ✔ Э(k,0,λ(done.hits),done.hits[k]==3×entry)
+ ✔ Э(k,0,λ(done.hits),done.hits[k]==3×say)
+ body←checkChild(t,t.nodes[say],3)
+ branch←body.args[0]
+ ✔ t.nodes[branch].kind=="if"
+ ✔ Э(k,0,λ(done.hits),done.hits[k]==3×branch+1)
+ ✔ Э(k,0,λ(done.hits),done.hits[k]==3×branch+2)
+ ტ k,node ε t.nodes{
+  △ node.kind=="?:"{✔ ¬Э(j,0,λ(done.hits),done.hits[j]==3×k+1||done.hits[j]==3×k+2)}
+ }
+}
+
+Ж tcPrintRefusalReasons{
+ sources←["►()§●==0♪■{★1}",
+  "►()§●==0♪ 1♪ 2{★1}",
+  "►()§●==0♪ 1{★1;★2}",
+  "►()§●==0♪ \"abc\"{★\"a\\x00bc\"}",
+  "►()§●==0♪ 0.0{★-0.0}",
+  "►()§●==0♪ 1/0{★1}",
+  "emit(x)§ ●==0 ♪ x{★(x+1)}►()§ ●==0 ♪ 2{emit(1)}"]
+ ტ j,src ε sources{
+  t←bootParse(src)
+  c←bootCheck(t)
+  ✔ c.ok
+  start←reduceInitial(2000000)
+  start.world←simulated(║(ß),║(WorldCall))
+  run←reduceEval(ReduceContext(t,c,-1,-1,reduceEmpty()),start,checkGlobal(t,"main"),□,1024)
+  ✔ run.error!=""
+  △ j==1{✔ ა(run.error,"missing print event")}
+  ▽ △ j==2{✔ ა(run.error,"unexpected print event")}
+  ▽ △ j==5{✔ φ(run.error,"zero")>=0}
+  ▽{✔ ა(run.error,"print event mismatch")}
+ }
+ noSimulation←bootParse("►()§●==0♪ 1{0}")
+ info←bootCheck(noSimulation)
+ ✔ info.ok
+ raw←reduceEval(ReduceContext(noSimulation,info,-1,-1,reduceEmpty()),reduceInitial(10000),checkGlobal(noSimulation,"main"),□,1024)
+ ✔ ა(raw.error,"unsupported test contract")
+ rec←bootParse("emit(n)† n>=0§●==0▼ n♪ 0{△ n>0{→ emit(n-1)}★0}"+
+  "►()§●==0♪ 0{emit(2)}")
+ types←bootCheck(rec)
+ ✔ types.ok
+ start←reduceInitial(100000)
+ start.world←simulated(║(ß),║(WorldCall))
+ nested←reduceEval(ReduceContext(rec,types,-1,-1,reduceEmpty()),start,checkGlobal(rec,"main"),□,1024)
+ ✔ ა(nested.error,"recursive print contract is outside simulation")
+}

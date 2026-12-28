@@ -1,0 +1,180 @@
+Ђ "std/platform/tomlscalar"
+
+// A flat, parent-first tree. Keys are decoded UTF-8. Array members have
+// empty keys. The parser tracks table provenance to reject redefinitions.
+TomlNode{parent,key ß,kind ß,text ß,word,at}
+TomlDocument{ok β,error ß,at,nodes []TomlNode}
+TomlPlace{doc TomlDocument,id,key ß}
+☆ tomlTableKind(kind ß)β{
+ kind=="table"||kind=="implicit"||kind=="dotted"||kind=="inline"
+}
+☆ tomlArrayKind(kind ß)β{kind=="array"||kind=="tables"}
+☆ tomlWorking(t TomlDocument,n)β{
+ t.ok&&t.error==""&&0<=t.at&&t.at<=n&&1<=λ(t.nodes)&&λ(t.nodes)<=2048
+}
+☆ tomlStep(t TomlDocument,n,start,count)β{
+ t.ok?tomlWorking(t,n)&&t.at>=start&&λ(t.nodes)>=count:
+  0<=t.at&&t.at<=n&&0<λ(t.error)&&λ(t.error)<=128&&λ(t.nodes)==0
+}
+☆ tomlPlaceOK(p TomlPlace,n,start,count)β{
+ tomlStep(p.doc,n,start,count)&&(¬p.doc.ok||0<=p.id&&p.id<λ(p.doc.nodes)&&λ(p.key)<=256)
+}
+☆ tomlBad(at,why ß)TomlDocument{TomlDocument(□,why,at,║(TomlNode))}
+☆ tomlFailed(t TomlDocument)TomlPlace{TomlPlace(t,-1,"")}
+☆ tomlPlaceBad(at,why ß)TomlPlace{tomlFailed(tomlBad(at,why))}
+☆ tomlRoot()TomlDocument{
+ TomlDocument(■,"",0,Ψ(║(TomlNode),TomlNode(-1,"","table","",0,0)))
+}
+☆ tomlMove(t TomlDocument,at)TomlDocument{TomlDocument(t.ok,t.error,at,t.nodes)}
+☆ tomlNodeKind(node TomlNode)ß{
+ tomlTableKind(node.kind)?"table":tomlArrayKind(node.kind)?"array":node.kind
+}
+☆ tomlKind(t TomlDocument,id)ß{
+ t.ok&&0<=id&&id<λ(t.nodes)?tomlNodeKind(t.nodes[id]):""
+}
+
+○ tomlAppend(t TomlDocument,node TomlNode)TomlDocument
+ † tomlWorking(t,262144)&&0<=node.parent&&node.parent<λ(t.nodes)
+ § tomlStep(●,262144,t.at,λ(t.nodes))&&●.at==t.at
+ § ●.ok==(λ(t.nodes)<2048)
+ § ¬●.ok||λ(●.nodes)==λ(t.nodes)+1&&●.nodes[λ(t.nodes)].parent==node.parent
+ § ¬●.ok||●.nodes[λ(t.nodes)].kind==node.kind&&●.nodes[λ(t.nodes)].key==node.key
+{
+ △ λ(t.nodes)>=2048{→ tomlBad(t.at,"TOML node limit")}
+ TomlDocument(■,"",t.at,Ψ(t.nodes,node))
+}
+
+○ tomlPromote(t TomlDocument,id,kind ß)TomlDocument
+ † tomlWorking(t,262144)&&0<=id&&id<λ(t.nodes)
+ § tomlWorking(●,262144)&&λ(●.nodes)==λ(t.nodes)&&●.at==t.at
+ § ●.nodes[id].kind==kind&&●.nodes[id].parent==t.nodes[id].parent&&●.nodes[id].key==t.nodes[id].key
+{
+ old←t.nodes[id]
+ node←TomlNode(old.parent,old.key,kind,old.text,old.word,old.at)
+ TomlDocument(■,"",t.at,Δ(t.nodes,id,node))
+}
+
+// The final child with this key is the current element of a table array.
+○ tomlFind(nodes []TomlNode,parent,key ß)
+ § -1<=●&&●<λ(nodes)
+ § ●<0||nodes[●].parent==parent&&nodes[●].key==key
+ § ∀(k,●+1,λ(nodes),nodes[k].parent!=parent||nodes[k].key!=key)
+{
+ ი←λ(nodes)
+ ტ ი>0 ¶ 0<=ი&&ი<=λ(nodes)&&∀(k,ი,λ(nodes),nodes[k].parent!=parent||nodes[k].key!=key)
+  ▼ ი{
+  ი←ი-1
+  △ nodes[ი].parent==parent&&nodes[ი].key==key{→ ი}
+ }
+ -1
+}
+
+○ tomlLocate(t TomlDocument,▬,keys []ß,header β)TomlPlace
+ † tomlWorking(t,262144)&&0<=▬&&▬<λ(t.nodes)
+ † 1<=λ(keys)&&λ(keys)<=64&&∀(ი,0,λ(keys),λ(keys[ი])<=256)
+ § tomlPlaceOK(●,262144,t.at,λ(t.nodes))&&●.doc.at==t.at
+ § ¬●.doc.ok||●.key==keys[λ(keys)-1]
+{
+ doc←t
+ parent←▬
+ ი←0
+ ტ ი+1<λ(keys)
+  ¶ 0<=ი&&ი<λ(keys)&&tomlWorking(doc,262144)&&doc.at==t.at
+  ¶ λ(doc.nodes)>=λ(t.nodes)&&0<=parent&&parent<λ(doc.nodes)
+  ▼ λ(keys)-ი{
+  key←keys[ი]
+  id←tomlFind(doc.nodes,parent,key)
+  △ id<0{
+   mark←header?"implicit":"dotted"
+   doc←tomlAppend(doc,TomlNode(parent,key,mark,"",0,t.at))
+   △ ¬doc.ok{→ tomlFailed(doc)}
+   parent←λ(doc.nodes)-1
+  }▽{
+   kind←doc.nodes[id].kind
+   △ kind=="tables"&&header{
+    last←tomlFind(doc.nodes,id,"")
+    △ last<0{→ tomlPlaceBad(t.at,"empty array of tables")}
+    parent←last
+   }▽{
+    △ kind!="implicit"&&kind!="dotted"&&¬(kind=="table"&&header){
+     → tomlPlaceBad(t.at,"key prefix conflicts with an existing value")
+    }
+    △ kind=="implicit"&&¬header{doc←tomlPromote(doc,id,"dotted")}
+    parent←id
+   }
+  }
+  ი←ი+1
+ }
+ TomlPlace(doc,parent,keys[λ(keys)-1])
+}
+
+○ tomlSetting(text ß,t TomlDocument,▬)TomlPlace
+ † λ(text)<=262144&&tomlWorking(t,λ(text))&&0<=▬&&▬<λ(t.nodes)
+ § tomlPlaceOK(●,λ(text),t.at,λ(t.nodes))
+ § ¬●.doc.ok||●.doc.at>t.at&&●.doc.at<λ(text)
+{
+ path←tomlKeys(text,t.at)
+ △ ¬path.ok{→ tomlPlaceBad(path.at,"invalid or oversized TOML key")}
+ △ path.at>=λ(text)||text[path.at]!=61{→ tomlPlaceBad(path.at,"expected equals sign")}
+ p←tomlLocate(t,▬,path.parts,□)
+ △ ¬p.doc.ok{→ p}
+ △ tomlFind(p.doc.nodes,p.id,p.key)>=0{→ tomlPlaceBad(t.at,"duplicate key")}
+ start←tomlSpace(text,path.at+1)
+ △ start==λ(text){→ tomlPlaceBad(start,"missing value")}
+ TomlPlace(tomlMove(p.doc,start),p.id,p.key)
+}
+
+○ tomlHeading(text ß,t TomlDocument)TomlPlace
+ † λ(text)<=262144&&tomlWorking(t,λ(text))&&t.at<λ(text)&&text[t.at]==91
+ § tomlPlaceOK(●,λ(text),t.at,λ(t.nodes))
+ § ¬●.doc.ok||●.doc.at>t.at
+{
+ start←t.at
+ array←start+1<λ(text)&&text[start+1]==91
+ path←tomlKeys(text,start+(array?2:1))
+ △ ¬path.ok{→ tomlPlaceBad(path.at,"invalid table name")}
+ close←path.at
+ △ close>=λ(text)||text[close]!=93||array&&(close+1>=λ(text)||text[close+1]!=93){
+  → tomlPlaceBad(close,"missing closing bracket")
+ }
+ p←tomlLocate(t,0,path.parts,■)
+ △ ¬p.doc.ok{→ p}
+ doc←p.doc
+ id←tomlFind(doc.nodes,p.id,p.key)
+ △ array{
+  △ id<0{
+   doc←tomlAppend(doc,TomlNode(p.id,p.key,"tables","",0,start))
+   △ ¬doc.ok{→ tomlFailed(doc)}
+   id←λ(doc.nodes)-1
+  }▽ △ doc.nodes[id].kind!="tables"{→ tomlPlaceBad(start,"conflicting table array")}
+  doc←tomlAppend(doc,TomlNode(id,"","table","",0,start))
+  △ ¬doc.ok{→ tomlFailed(doc)}
+  id←λ(doc.nodes)-1
+ }▽ △ id<0{
+  doc←tomlAppend(doc,TomlNode(p.id,p.key,"table","",0,start))
+  △ ¬doc.ok{→ tomlFailed(doc)}
+  id←λ(doc.nodes)-1
+ }▽{
+  △ doc.nodes[id].kind!="implicit"{→ tomlPlaceBad(start,"duplicate table or conflicting key")}
+  doc←tomlPromote(doc,id,"table")
+ }
+ TomlPlace(tomlMove(doc,close+(array?2:1)),id,"")
+}
+
+Ж tomlTableCases{
+ root←tomlRoot()
+ a←tomlHeading("[net.http]",root)
+ ✔ a.doc.ok&&a.id==2&&a.doc.nodes[1].kind=="implicit"
+ β←tomlHeading("[net]",tomlMove(a.doc,0))
+ ✔ β.doc.ok&&β.id==1&&β.doc.nodes[1].kind=="table"
+ ✔ ¬tomlHeading("[net]",tomlMove(β.doc,0)).doc.ok
+ first←tomlHeading("[[jobs]]",root)
+ second←tomlHeading("[[jobs]]",tomlMove(first.doc,0))
+ ✔ first.id==2&&second.id==3&&tomlFind(second.doc.nodes,1,"")==3
+ nested←tomlHeading("[jobs.worker]",tomlMove(second.doc,0))
+ ✔ nested.doc.nodes[nested.id].parent==3
+ ✔ ¬tomlHeading("[jobs]",tomlMove(second.doc,0)).doc.ok
+ place←tomlSetting("a.b.c = 1",root,0)
+ ✔ place.doc.ok&&place.key=="c"&&place.id==2&&place.doc.at==8
+ ✔ ¬tomlHeading("[a]",tomlMove(place.doc,0)).doc.ok
+}

@@ -1,0 +1,182 @@
+Ђ "std/distributedcore"
+
+DistDelivery{node DistNode,received β,remote β,replay β,attempts,reply DistReply}
+DistPump{node DistNode,progress β}
+DistServer{address ß,port,limit,timeout,path ß,resume β,loseFirstReply β}
+DistReport{status,port,handled,replays,timeouts,revision,sent,settled,dead,pending}
+
+☆ distServerOK(srv DistServer)β{
+ λ(srv.address)>0&&0<=srv.port&&srv.port<=65535&&1<=srv.limit&&srv.limit<=1000000&&
+ 1<=srv.timeout&&srv.timeout<=60000&&(¬srv.resume||λ(srv.path)>0)
+}
+☆ distReport(status,port,handled,replays,timeouts,n DistNode)DistReport{
+ DistReport(status,port,handled,replays,timeouts,n.revision,n.sent,n.settled,n.dead,λ(n.outbox))
+}
+
+○ distRoute(net DistNet,node)
+ § -1<=●&&●<λ(net.sites)
+ § ●<0?∀(ი,0,λ(net.sites),net.sites[ი].node!=node):net.sites[●].node==node
+{
+ ტ k,site ε net.sites ¶ ∀(ი,0,k,net.sites[ი].node!=node){
+  △ site.node==node{→ k}
+ }
+ -1
+}
+
+// The caller passes exactly the same immutable packet on every retry.
+// Received means a structurally valid acknowledgement, not application success.
+distSend(n DistNode,net DistNet,m DistMail)DistDelivery
+ † distReady(n)
+ § distReady(●.node)&&distSameClock(n,●.node)
+ § λ(n.outbox)<=λ(●.node.outbox)&&λ(●.node.outbox)<=λ(n.outbox)+1
+ § 0<=●.attempts&&●.attempts<=9&&(¬●.replay||●.received)
+ § ●.remote== (m.to.node!=n.id)
+ § ¬●.remote||distUnchanged(n,●.node)
+ § ¬●.received||distReplyOK(●.reply)&&●.reply.pid.node==m.to.node
+{
+ remote←m.to.node!=n.id
+ bad←distStatus(1,distOwner(n))
+ △ ¬distMailOK(m)||m.source.node!=n.id||m.session!=n.session||m.realm!=n.realm{
+  → DistDelivery(n,□,remote,□,0,bad)
+ }
+ △ ¬remote{
+  event←distDispatch(n,m)
+  → DistDelivery(event.node,■,□,event.replayed,1,event.reply)
+ }
+ k←distRoute(net,m.to.node)
+ △ k<0||¬distNetworkOK(net){→ DistDelivery(n,□,■,□,0,bad)}
+ site←net.sites[k]
+ packet←distPacket(m)
+ count←0
+ ტ count<net.attempts ¶ 0<=count&&count<=net.attempts ▼ net.attempts-count{
+  count←count+1
+  actual←ხ(site.address,site.port,packet,net.timeout)
+  received←distConfirm(m,actual)
+  △ received.ok{→ DistDelivery(n,■,■,received.replayed,count,received.reply)}
+  △ count<net.attempts&&net.backoff>0&&…(net.backoff)!=0{
+   → DistDelivery(n,□,■,□,count,bad)
+  }
+ }
+ DistDelivery(n,□,■,□,count,bad)
+}
+
+// No valid response leaves the head pending for the next opportunity.
+// An explicit terminal rejection is counted as dead, never as a success.
+distPump(n DistNode,net DistNet)DistPump
+ † distReady(n)
+ § distReady(●.node)&&distSameClock(n,●.node)
+ § ●.progress?λ(●.node.outbox)<=λ(n.outbox):distUnchanged(n,●.node)
+{
+ △ λ(n.outbox)==0||¬distPending(n,n.outbox[0]){→ DistPump(n,□)}
+ d←distSend(n,net,n.outbox[0])
+ △ ¬d.received{→ DistPump(n,□)}
+ DistPump(distSettle(d.node,d.reply.status==0),■)
+}
+
+distPersist(n DistNode,path ß)β
+ † distReady(n)
+ § λ(path)>0||●
+{
+ △ λ(path)==0{→ ■}
+ checked←distCheckpoint(n)
+ △ ¬checked.ok{→ □}
+ ს(path,checked.data,384).ok
+}
+
+distBegin(initial DistNode,srv DistServer)DistRestore
+ † distReady(initial)
+ § distReady(●.node)&&distSameClock(initial,●.node)
+ § ¬srv.resume||¬●.ok||λ(srv.path)>0
+{
+ △ ¬srv.resume{→ DistRestore(■,initial)}
+ △ λ(srv.path)==0{→ DistRestore(□,initial)}
+ saved←რ(srv.path)
+ △ ¬saved.ok{→ DistRestore(□,initial)}
+ distRestore(saved.data,initial.realm,initial.id,initial.session)
+}
+
+// Perform at most one bounded burst per receive. Initiating actors can send
+// further mail, so the number of iterations cannot depend on quiescence alone.
+distDrain(n DistNode,net DistNet,path ß)DistRestore
+ † distReady(n)
+ § distReady(●.node)&&distSameClock(●.node,n)
+ § λ(●.node.outbox)<=λ(n.outbox)
+{
+ current←n
+ k←0
+ ტ k<32&&λ(current.outbox)>0
+  ¶ 0<=k&&k<=32&&distReady(current)&&distSameClock(current,n)&&λ(current.outbox)<=λ(n.outbox)
+  ▼ 32-k{
+  item←distPump(current,net)
+  △ ¬item.progress{→ DistRestore(■,current)}
+  △ ¬distPersist(item.node,path){→ DistRestore(□,current)}
+  current←item.node
+  k←k+1
+ }
+ DistRestore(■,current)
+}
+
+distClose(status,port,handled,replays,timeouts,n DistNode)DistReport
+ † 0<=status&&status<=8
+ § ●.status==status&&●.port==port&&●.handled==handled
+ § ●.revision==n.revision&&●.pending==λ(n.outbox)
+{
+ ▒(4,"",0,"",0)
+ distReport(status,port,handled,replays,timeouts,n)
+}
+
+// Single owner, one request at a time. Persist state and deduplication receipt
+// together before acknowledging. Restore an unsent outbox before admitting
+// another request. Idle/error retries and service lifetime are both bounded.
+distServe(initial DistNode,net DistNet,srv DistServer)DistReport
+ † distReady(initial)
+ § 0<=●.status&&●.status<=8&&0<=●.port&&●.port<=65535
+ § ●.status!=0||●.handled==srv.limit&&●.pending==0
+{
+ failed←distReport(1,0,0,0,0,initial)
+ △ ¬distServerOK(srv)||¬distNetworkOK(net){→ failed}
+ listener←▒(1,srv.address,srv.port,"",srv.timeout)
+ △ ¬listener.ok{→ distReport(2,0,0,0,0,initial)}
+ port←ყ(listener.data,0,8)
+ △ port<1||port>65535{→ distClose(2,0,0,0,0,initial)}
+ start←distBegin(initial,srv)
+ △ ¬start.ok{→ distClose(3,port,0,0,0,initial)}
+ current←start.node
+ △ ¬srv.resume&&λ(srv.path)>0{
+  △ რ(srv.path).ok{→ distClose(4,port,0,0,0,current)}
+  △ ¬distPersist(current,srv.path){→ distClose(5,port,0,0,0,current)}
+ }
+ ★("ready node="+ς(current.id)+" port="+ς(port)+" revision="+ς(current.revision))
+ handled←0
+ replays←0
+ timeouts←0
+ idle←0
+ ტ handled<srv.limit&&idle<4
+  ¶ 0<=handled&&handled<=srv.limit&&0<=idle&&idle<=4&&distReady(current)
+  ▼ 5×(srv.limit-handled)+4-idle{
+  burst←distDrain(current,net,srv.path)
+  △ ¬burst.ok{→ distClose(5,port,handled,replays,timeouts,current)}
+  current←burst.node
+  inbound←▒(2,"",0,"",λ(current.outbox)>0&&srv.timeout>50?50:srv.timeout)
+  △ ¬inbound.ok{
+   idle←idle+1
+   timeouts←timeouts+1
+  }▽{
+   action←distProcess(current,inbound.data)
+   △ action.changed&&¬distPersist(action.node,srv.path){
+    → distClose(5,port,handled,replays,timeouts,current)
+   }
+   current←action.node
+   △ action.replay{replays←replays+1}
+   output←srv.loseFirstReply&&handled==0?"":action.data
+   sent←▒(3,"",0,output,srv.timeout)
+   △ ¬sent.ok{timeouts←timeouts+1}
+   handled←handled+1
+   idle←0
+  }
+ }
+ final←distDrain(current,net,srv.path)
+ △ ¬final.ok{→ distClose(5,port,handled,replays,timeouts,current)}
+ code←λ(final.node.outbox)>0?6:idle==4?7:0
+ distClose(code,port,handled,replays,timeouts,final.node)
+}

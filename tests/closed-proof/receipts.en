@@ -1,0 +1,121 @@
+// Prove two different equalities. The decoded body computes a+b,
+// the source writes b+a and the contract specifies a+b.
+Ж tcTypedWordReceipt{
+ input←proofReadGoal("var a\nvar b\np = a + b\nq = b + a\ngoal p = q\n")
+ g←input.goal
+ ✔ input.error==""&&proofStatement(g)
+ code←ΨΨΨ║(Instruction)Instruction(8,1,0,0,0)Instruction(8,2,0,0,8)Instruction(16,0,1,2,0)
+ generated←wpGenerate(g,2,32,code)
+ trace←WordTrace(2,generated.events,generated.marks)
+ ✔ generated.ok&&wpLimits(generated)&&wordAccepted(g,trace)&&wpBound(code,trace,32)
+ ✔λtrace.ops==3&&λtrace.marks==4&&wordMark(trace.marks[3],0)==g.want.left
+ digest←ჯძ32║(ი)║(ß)"a"""
+ header←EVHeader(■,"linux-amd64",□,□,3,12,0,0,digest,digest)
+ leaf←WPLeaf("",code,256,268,32)
+ request←WPRequest("add",header,leaf,g,2,trace)
+ ✔ wpStatement(request)&&wpMetadata(request)
+ first←proofGoalText(g)
+ second←proofGoalText(wordSource(g,2))
+ a←proofReadGoal(first)
+ β←proofReadGoal(second)
+ ✔ a.error==""&&β.error==""&&first!=second
+ stamp←wpHeader(request,first,second)
+ ✔აstamp"# enoch-leaf-v1 linux-amd64 add file-bytes 256 268\n"
+ ✔φstamp wpHex(digest)>=0&&φstamp"# source body = postcondition">=0
+ file←wpPropose(stamp,a,β)
+ ✔აfile stamp&&φfile wpSeparator()>λstamp
+ verified←wpReplay(request,a,β,stamp,file)
+ ✔ verified.ok&&wordAccept(g,2,trace,verified.translation,verified.source)
+ start←წ32 frontOne(0)frontOne(4096)73
+ ტ args ε [frontTwo(0,0),frontTwo(1,-1),frontTwo(9223372036854775807,1),frontTwo(-9223372036854775808,-1)]{
+  answer←wordCompute(g,2,trace,verified.translation,verified.source,args,start)
+  ✔ answer.verified&&answer.value==args[0]+args[1]&&answer.value==answer.body&&answer.value==answer.specified
+  v←wordInstance(g,args)
+  ✔ wordClaim(g,2,verified.translation,verified.source,v)
+  states←Ψ║([]ი)start
+  reg←start
+  ტ j,x ε trace.ops{
+   next←Δreg x.dst wordValue(x,reg,v)
+   ✔ wordTransition(g.terms,2,x,trace.marks[j],reg,trace.marks[j+1],next,v,4096)
+   ✔ wordEdgeSound(g.terms,2,x,trace.marks[j],reg,trace.marks[j+1],next,v,4096)
+   states←Ψstates next
+   reg←next
+  }
+  ✔ wordExecution(trace,states,v,4096)&&wordTraceSound(g,trace,states,v,4096)
+  ტ j,action ε trace.ops{
+   ✔ wordLoad(action,states[j],2,4096)
+   ✔ wordLoadPrefix(trace.ops,states,j,2,4096)
+  }
+  ✔ wordSound(g,2,trace,verified.translation,verified.source,states,v,4096)
+  ✔ wordSound(g,1,trace,verified.translation,verified.source,states,v,4096)
+  ✔¬wordCompute(g,1,trace,verified.translation,verified.source,args,start).verified
+  ✔¬wordExecution(trace,Δstates 0Δstart 0 7,v,4096)
+ }
+ ტ bad ε ["",stamp,"!"+file,stamp+wpSeparator(),stamp+"p"+wpSeparator()+"x",
+  file+wpSeparator(),file+"broken\n",stamp+"invalid\n"+wpSeparator()+"invalid\n"]{
+  ✔¬wpReplay(request,a,β,stamp,bad).ok
+ }
+ ✔¬wpReplay(request,a,β,"",file).ok
+ ✔¬wpReplay(request,β,a,stamp,file).ok
+ bad←request
+ bad.leaf.body←Δcode 2 Instruction(17,0,1,2,0)
+ ✔¬wpReplay(bad,a,β,stamp,file).ok
+ bad←request
+ bad.trace.ops←Δtrace.ops 2 WordEvent("+",0,1,2,1)
+ ✔ wpBound(code,bad.trace,32)&&¬wordCheckedEdges(g,bad.trace)
+ ✔¬wpReplay(bad,a,β,stamp,file).ok
+ bad←request
+ bad.contract←0
+ ✔¬wpReplay(bad,a,β,stamp,file).ok
+ ✔ wpPropose("",a,β)==""&&wpPropose(stamp,proofBadGoal(0,"bad"),β)==""
+ ✔ wpPropose(stamp,a,proofBadGoal(0,"bad"))==""
+ large←ჯძ65537║(ი)║(ß)"z"""
+ ✔ wpPropose(large,a,β)==""&&¬wpReplay(request,a,β,stamp,large).ok
+ ✔ wpHeader(request,large,second)==""&&wpHeader(request,first,large)==""
+ ტ j ε ↑8{
+  damaged←request
+  △ j==0{damaged.name←"!"}
+  △ j==1{damaged.leaf←wpNoLeaf("missing")}
+  △ j==2{damaged.contract←4}
+  △ j==3{damaged.goal.terms←Я[ProofTerm("var",0,0);33]}
+  △ j==4{damaged.goal.given←Я[ProofEq(0,1);33]}
+  △ j==5{damaged.header.image←""}
+  △ j==6{damaged.header.source←""}
+  △ j==7{damaged.header.arch←"other"}
+  ✔¬wpMetadata(damaged)&&¬wpStatement(damaged)
+ }
+}
+
+Ж tcFusedPacketModel{
+ regs←წ36 frontThree(1,2,3)frontThree(9223372036854775807,-3,7)0
+ inputs←frontTwo(17,-9)
+ ტ x ε [Instruction(49,0,1,2,3),Instruction(51,1,1,0,4095),Instruction(52,0,2,0,41)]{
+  ✔ wpBody(x,36,2)&&wpPair(x)
+  e←wpScratch(x)
+  f←wpFinal(x)
+  tmp←Δregs e.dst wordValue(e,regs,inputs)
+  out←Δtmp f.dst wordValue(f,tmp,inputs)
+  ✔ wpFused(x,e,f,regs,tmp,inputs,2)&&wpFusedState(x,e,f,regs,tmp,out,inputs,2)
+  ✔ out[x.a]==wpValue(x,regs,inputs)
+ }
+ ტ x ε [Instruction(4,1,0,0,5),Instruction(5,2,1,0,0),
+  Instruction(8,3,0,0,8),Instruction(8,1,9,0,8),Instruction(12,2,9,0,16),
+  Instruction(16,3,1,2,0),Instruction(17,1,2,3,0),Instruction(18,1,3,1,0)]{
+  ▷←wpFinal(x)
+  ✔ wpBody(x,36,2)&&¬wpPair(x)
+  ✔ wpSingle(x,▷,regs,inputs,2)
+  ✔ wpValue(x,regs,inputs)==wordValue(▷,regs,inputs)
+  ✔ wpDestination(x)==▷.dst
+ }
+ ტ x ε [Instruction(5,0,9,0,0),Instruction(8,1,9,0,-1),Instruction(12,1,9,0,32),
+  Instruction(8,1,9,0,1),Instruction(8,1,0,0,-8),Instruction(8,1,0,0,3),Instruction(8,1,0,0,16),
+  Instruction(16,0,9,2,0),Instruction(16,0,1,8,0),Instruction(49,1,8,2,3),Instruction(49,1,2,8,3),
+  Instruction(49,1,2,3,9),Instruction(51,1,9,0,1),Instruction(52,2,3,0,-1),Instruction(51,1,1,0,4096)]{
+  ✔¬wpBody(x,36,2)
+ }
+ literal←Instruction(4,1,0,0,1)
+ ✔¬wpBody(literal,31,2)&&¬wpBody(literal,289,2)&&¬wpBody(literal,32,-1)&&¬wpBody(literal,32,33)
+ e←WordEvent("int",1,7,0,0)
+ ✔¬wpSame(e,WordEvent("mov",1,7,0,0))&&¬wpSame(e,WordEvent("int",2,7,0,0))
+ ✔¬wpSame(e,WordEvent("int",1,3,0,0))&&¬wpSame(e,WordEvent("int",1,7,1,0))
+}

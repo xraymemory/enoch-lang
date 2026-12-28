@@ -1,0 +1,145 @@
+Ђ "std/real"
+
+// The native kernel treats all NaNs as one observational value. Preserve
+// the sign of zero at the boundaries where ordinary equality erases it.
+☆ mathIntegralLimit(x ф)β{
+ ¬Ф(x)||x==0.0||x<= -4503599627370496.0||4503599627370496.0<=x
+}
+☆ minReal(x ф,y ф)ф{-maxReal(-x,-y)}
+☆ dim(x ф,y ф)ф{maxReal(x-y,0.0)}
+
+○ trunc(x ф)ф
+ § ¬mathIntegralLimit(x)||≈(●,x)
+ § ¬(x> -1.0&&x<1.0)||≈(●,rkNegative(x)?-0.0:0.0)
+{
+ △ mathIntegralLimit(x){→ x}
+ △ x> -1.0&&x<1.0{→ rkNegative(x)?-0.0:0.0}
+ ð(rkWhole(x))
+}
+
+○ floor(x ф)ф
+ § ¬mathIntegralLimit(x)||≈(●,x)
+ § ¬(x> -1.0&&x<0.0)||●== -1.0
+{
+ △ mathIntegralLimit(x){→ x}
+ n←trunc(x)
+ x<n?n-1.0:n
+}
+
+○ ceil(x ф)ф
+ § ¬mathIntegralLimit(x)||≈(●,x)
+ § ¬(x>0.0&&x<1.0)||●==1.0
+{
+ △ mathIntegralLimit(x){→ x}
+ n←trunc(x)
+ x>n?n+1.0:n
+}
+
+○ mathRound(x ф,even β)ф
+ § ¬mathIntegralLimit(x)||≈(●,x)
+ § ¬(x> -0.5&&x<0.5)||≈(●,rkNegative(x)?-0.0:0.0)
+{
+ △ mathIntegralLimit(x){→ x}
+ △ x> -0.5&&x<0.5{→ rkNegative(x)?-0.0:0.0}
+ whole←trunc(x)
+ part←rkAbs(x-whole)
+ △ part>0.5||part==0.5&&(¬even||rkWhole(whole)%2!=0){
+  → whole+(x<0.0?-1.0:1.0)
+ }
+ whole
+}
+
+○ round(x ф)ф
+ § ¬mathIntegralLimit(x)||≈(●,x)
+ § ¬(x> -0.5&&x<0.5)||≈(●,rkNegative(x)?-0.0:0.0)
+{mathRound(x,□)}
+
+○ roundEven(x ф)ф
+ § ¬mathIntegralLimit(x)||≈(●,x)
+ § ¬(x> -0.5&&x<0.5)||≈(●,rkNegative(x)?-0.0:0.0)
+{mathRound(x,■)}
+
+○ logb(x ф)ф
+ § ¬ø(x)||ø(●)
+ § x!=0.0||●== -rkInfinity()
+ § Ф(x)||ø(x)||●==rkInfinity()
+{
+ △ ø(x){→ x}
+ △ x==0.0{→ -rkInfinity()}
+ △ ¬Ф(x){→ rkInfinity()}
+ ð(rkParts(rkAbs(x)).e)
+}
+
+○ nextAfter(x ф,y ф)ф
+ § ¬ø(x)&&¬ø(y)||ø(●)
+ § x!=y||≈(●,y)
+ § x!=0.0||y==0.0||ø(y)||≈(●,y<0.0?-5e-324:5e-324)
+{
+ △ ø(x)||ø(y){→ rkNaN()}
+ △ x==y{→ y}
+ △ x==0.0{→ y<0.0?-5e-324:5e-324}
+ △ ¬Ф(x){→ rkCopySign(1.7976931348623157e308,x)}
+ inward←(x<0.0)==(y>x)
+ a←rkAbs(x)
+ p←rkParts(a)
+ power←p.e-52
+ △ inward&&p.m==1.0{power←power-1}
+ ▷←power< -1074?5e-324:rkScale(1.0,power)
+ rkCopySign(inward?a-▷:a+▷,x)
+}
+
+// Scale the positive divisor in exact powers of two. Subtract once per bit
+// to obtain the remainder and parity of the truncated quotient, without
+// converting an arbitrarily large quotient to an integer.
+○ mathModulo(x ф,y ф,nearest β)ф
+ § Ф(x)&&¬ø(y)&&y!=0.0||ø(●)
+ § ¬Ф(x)||ø(y)||y==0.0||x!=0.0&&Ф(y)||≈(●,x)
+{
+ △ ¬Ф(x)||ø(y)||y==0.0{→ rkNaN()}
+ △ x==0.0||¬Ф(y){→ x}
+ r←rkAbs(x)
+ divisor←rkAbs(y)
+ scale←divisor
+ k←0
+ ტ k<2098&&2.0×scale<=r ¶ 0<=k&&k<=2098 ▼ 2098-k{
+  scale←scale×2.0
+  k←k+1
+ }
+ odd←□
+ ტ k>=0 ¶ -1<=k&&k<=2098 ▼ k+1{
+  △ r>=scale{
+   r←r-scale
+   odd←k==0
+  }
+  scale←scale×0.5
+  k←k-1
+ }
+ △ nearest&&(r>divisor-r||odd&&r==divisor-r){r←r-divisor}
+ rkNegative(x)?-r:r
+}
+
+○ modReal(x ф,y ф)ф
+ § Ф(x)&&¬ø(y)&&y!=0.0||ø(●)
+ § ¬Ф(x)||ø(y)||y==0.0||x!=0.0&&Ф(y)||≈(●,x)
+{mathModulo(x,y,□)}
+
+○ remainder(x ф,y ф)ф
+ § Ф(x)&&¬ø(y)&&y!=0.0||ø(●)
+ § ¬Ф(x)||ø(y)||y==0.0||x!=0.0&&Ф(y)||≈(●,x)
+{mathModulo(x,y,■)}
+
+Ж mathRounding{
+ ✔ ≈(floor(-0.0),-0.0)&&≈(ceil(-0.5),-0.0)
+ ✔ floor(-1.1)== -2.0&&ceil(-1.1)== -1.0&&trunc(-1.9)== -1.0
+ ✔ round(2.5)==3.0&&roundEven(2.5)==2.0&&roundEven(3.5)==4.0
+ ✔ ≈(roundEven(-0.5),-0.0)&&round(-0.5)== -1.0
+ ✔ ≈(minReal(-0.0,0.0),-0.0)&&dim(2.0,3.0)==0.0
+ ✔ ≈(nextAfter(-0.0,0.0),0.0)&&nextAfter(0.0,1.0)==5e-324
+ ✔ nextAfter(1.0,0.0)==0.9999999999999999&&nextAfter(1.0,2.0)==1.0000000000000002
+ ✔ ≈(nextAfter(-5e-324,0.0),-0.0)
+ ✔ nextAfter(rkInfinity(),1.0)==1.7976931348623157e308
+ ✔ logb(5e-324)== -1074.0&&logb(8.0)==3.0&&logb(0.0)== -rkInfinity()
+ ✔ remainder(7.0,2.0)== -1.0&&remainder(5.0,2.0)==1.0&&modReal(-7.0,2.0)== -1.0
+ ✔ ≈(modReal(-6.0,3.0),-0.0)&&modReal(1.0,5e-324)==0.0
+ ✔ ø(logb(rkNaN()))&&ø(remainder(1.0,0.0))
+}

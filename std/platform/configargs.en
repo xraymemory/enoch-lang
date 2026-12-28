@@ -1,0 +1,132 @@
+Ђ "std/platform/configbase"
+
+// Each vector is explicit input. Unrelated environment entries are ignored.
+// A repeated known environment variable is ambiguous and is rejected.
+○ configAlias(fields []ConfigField,name ß,environment β)
+ § -1<=●&&●<λ(fields)
+ § ●<0||name!=""&&name==(environment?fields[●].env:fields[●].flag)
+{
+ △ name==""{→ -1}
+ ტ j,field ε fields{
+  △ name==(environment?field.env:field.flag){→ j}
+ }
+ -1
+}
+
+○ configEnvironment(fields []ConfigField,state Config,entries []ß)Config
+ † state.ok&&configStatus(state)&&λ(state.values)==λ(fields)
+ § configStatus(●)&&(¬●.ok||λ(●.values)==λ(fields)&&λ(●.args)==0)
+{
+ △ λ(entries)>1024{→ configError("configuration environment limit")}
+ values←state.values
+ ტ pair ε entries ¶ λ(values)==λ(fields){
+  end←φ(pair,"=")
+  △ end<=0{→ configError("expected NAME=value in the environment")}
+  △ end<=128{
+   id←configAlias(fields,pair[0:end],■)
+   △ id>=0{
+    field←fields[id]
+    △ λ(field.path)>256||λ(pair)-end-1>8192{→ configError("configuration environment value limit")}
+    △ values[id].source=="env"{→ configError("duplicate environment entry for "+field.path)}
+    next←configDecode(field,pair[end+1:λ(pair)],"env")
+    △ next.kind==""{→ configError("invalid environment value for "+field.path)}
+    values←Δ(values,id,next)
+   }
+  }
+ }
+ Config(■,"",values,║(ß))
+}
+
+// Both -name and --name are accepted. A boolean with no explicit value
+// means true. A non-flag or standalone -- ends processing.
+○ configFlags(fields []ConfigField,state Config,arguments []ß)Config
+ † state.ok&&configStatus(state)&&λ(state.values)==λ(fields)
+ § configStatus(●)
+ § ¬●.ok||λ(●.values)==λ(fields)&&λ(●.args)<=λ(arguments)
+ § ¬●.ok||∀(ი,0,λ(●.args),●.args[ი]==arguments[λ(arguments)-λ(●.args)+ი])
+{
+ n←λ(arguments)
+ △ n>1024{→ configError("configuration argument limit")}
+ values←state.values
+ ი←0
+ ტ ი<n
+  ¶ 0<=ი&&ი<=n&&λ(values)==λ(fields)
+  ▼ n-ი{
+  argText←arguments[ი]
+  △ λ(argText)<2||argText[0]!=45{→ Config(■,"",values,arguments[ი:n])}
+  △ argText=="--"{→ Config(■,"",values,arguments[ი+1:n])}
+  △ λ(argText)>8323{→ configError("configuration argument length limit")}
+  first←argText[1]==45?2:1
+  tail←argText[first:λ(argText)]
+  equal←φ(tail,"=")
+  name←equal<0?tail:tail[0:equal]
+  id←configAlias(fields,name,□)
+  △ id<0{→ configError("unknown configuration flag")}
+  field←fields[id]
+  △ λ(field.path)>256{→ configError("invalid field name")}
+  ი←ი+1
+  raw←""
+  △ equal>=0{
+   raw←tail[equal+1:λ(tail)]
+  }▽ △ field.kind=="boolean"{
+   raw←"true"
+  }▽{
+   △ ი==n{→ configError("missing flag value for "+field.path)}
+   raw←arguments[ი]
+   ი←ი+1
+  }
+  updated←configDecode(field,raw,"flag")
+  △ updated.kind==""{→ configError("invalid flag value for "+field.path)}
+  values←Δ(values,id,updated)
+ }
+ Config(■,"",values,║(ß))
+}
+
+// The final check validates every typed value against its declared field
+// even when the value has passed through several layers.
+○ configLoad(fields []ConfigField,document TomlDocument,environment []ß,arguments []ß,strict β)Config
+ § configStatus(●)
+ § ¬●.ok||λ(●.values)==λ(fields)&&λ(●.args)<=λ(arguments)
+ § ¬●.ok||∀(ი,0,λ(fields),configMatches(●.values[ი],fields[ი]))
+{
+ initial←configInitial(fields,document,strict)
+ △ ¬initial.ok{→ initial}
+ overlay←configEnvironment(fields,initial,environment)
+ △ ¬overlay.ok{→ overlay}
+ final←configFlags(fields,overlay,arguments)
+ △ ¬final.ok{→ final}
+ ტ ი,f ε fields ¶ ∀(k,0,ი,configMatches(final.values[k],fields[k])){
+  △ ¬configMatches(final.values[ი],f){
+   △ λ(f.path)>256{→ configError("invalid field path")}
+   → configError("missing required configuration value for "+f.path)
+  }
+ }
+ final
+}
+
+○ configParse(fields []ConfigField,text ß,environment []ß,arguments []ß)Config
+ § configStatus(●)
+ § ¬●.ok||λ(●.values)==λ(fields)&&λ(●.args)<=λ(arguments)
+ § ¬●.ok||∀(ი,0,λ(fields),configMatches(●.values[ი],fields[ი]))
+{
+ parsed←tomlParse(text)
+ △ ¬parsed.ok{→ configError(tomlDiagnostic(text,parsed))}
+ configLoad(fields,parsed,environment,arguments,■)
+}
+
+Ж configPrecedence{
+ fields←Ψ(Ψ(║(ConfigField),configInteger("net.port","p","PORT",80,1,65535)),configBoolean("debug","debug","DEBUG",□))
+ env←Ψ(Ψ(║(ß),"PORT=443"),"OTHER=untouched")
+ args←Ψ(Ψ(Ψ(Ψ(║(ß),"--debug"),"-p=8443"),"--"),"-untouched")
+ config←configParse(fields,"net.port=8080",env,args)
+ ✔ config.ok&&config.values[0].word==8443&&config.values[0].source=="flag"
+ ✔ config.values[1].word==1&&λ(config.args)==1&&config.args[0]=="-untouched"
+ ✔ configParse(fields,"net.port=8080",env,║(ß)).values[0].word==443
+ ✔ configParse(fields,"",║(ß),Ψ(Ψ(║(ß),"-p"),"8000")).values[0].word==8000
+ ✔ ¬configParse(fields,"",env,Ψ(║(ß),"--missing")).ok
+ ✔ ¬configParse(fields,"",env,Ψ(║(ß),"-p")).ok
+ ✔ ¬configParse(fields,"",Ψ(env,"PORT=12"),║(ß)).ok
+ ✔ ¬configParse(fields,"",Ψ(║(ß),"PORT=0"),║(ß)).ok
+ ✔ ¬configParse(fields,"net.port=99999",║(ß),║(ß)).ok
+ ✔ ¬configParse(fields,"net.port=x",║(ß),║(ß)).ok
+}

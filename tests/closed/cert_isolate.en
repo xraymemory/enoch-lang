@@ -1,0 +1,184 @@
+// Reconstruct each isolated term from the typed source and the lowered
+// packets independently. Adjacent snapshots keep a shared immutable value.
+Ж tcIsoRecordEvents{
+ st←certStart(║(ß))
+ ✔ cxRecord(certFault(st,"prior"),0,0,"i",■).error=="prior"
+ ტ id ε [-1,2147483648]{✔ cxRecord(st,id,0,"b",□).error=="bad isolation source"}
+ ტ area ε [-1,8193]{✔ cxRecord(st,0,area,"s",■).error=="bad isolation source"}
+ ✔ cxRecord(st,0,0,"",□).error=="bad isolation source"
+ invalid←st
+ invalid.path←""
+ ✔ cxRecord(invalid,0,0,"i",□).error=="bad isolation source"
+ ტ typ ε ["b","i","f64","s","[]i","Frame"]{
+  a←cxRecord(st,2147483647,8192,typ,□)
+  ✔ a.error==""&&a.value==certBV(0)&&a.path==st.path
+  ✔ a.events[0].◎==cxEvent(2147483647,□)&&a.events[0].args[0]==certBV(8192)
+  val←certTypedWord(typ,"x")
+  β←cxRecord(certWith(a,val),2147483647,8192,typ,■)
+  ✔ β.error==""&&λ(β.events)==2&&β.value==val&&β.events[1].args[1]==val
+  ✔ cxEffect(β.events[1].◎)&&cxEventID(β.events[1].◎)==2147483647
+ }
+ ტ value ε ["","@","$s:prior"]{
+  bad←st
+  bad.value←value
+  ✔ cxRecord(bad,7,5,"i",■).error=="invalid isolated value"
+ }
+ ✔ cxAdvance(st,cxNone(),■).error=="invalid isolation boundary"
+ β←CXBounds(■,1,4,6,9,8,0,"i")
+ st.words←ძ(35,║(ი),║(ß),"data")
+ before←cxAdvance(st,β,□)
+ after←cxAdvance(st,β,■)
+ ✔ before.error==""&&before.words[0]==""&&before.words[32]=="data"&&before.words[33]==""
+ ✔ after.error==""&&after.words[0]=="data"&&after.words[1]==""&&after.words[32]=="data"
+ ✔ after.words[33]==""&&after.words[34]==""
+ ✔ cxAdvance(before,β,■).error=="invalid isolated value"
+ ✔ ¬cxMarker(-1,1)&&cxMarkerID(-1)== -1&&cxPhase(-1)== -1
+ ✔ ¬cxEffect(-34294967296)&&¬cxEffect(-29999999999)
+}
+
+Ж tcIsoReplayBoundaries{
+ t←bootParse("P{n,bodyß}☆ isoNumber(n){¤n}☆ text(xß)ß{¤x}"+
+  "☆ row(p P)P{¤p}")
+ c←bootCheck(t)
+ ✔ c.ok
+ ტ j,name ε ["isoNumber","text","row"]{
+  id←checkGlobal(t,name)
+  f←checkNode(t,id)
+  expr←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+  ✔ cxScopeNode(t.nodes[expr])&&certEligible(t,c,id)
+  src←certSource(t,c,f,║(ß))
+  ✔ src.error==""&&λ(src.events)==2
+  ✔ src.events[0].◎==cxEvent(expr,□)&&src.events[λ(src.events)-1].◎==cxEvent(expr,■)
+  arch←j%2==0?"linux-amd64":"linux-arm64"
+  code←irFunction(t,c,id,║(ი),frontOne(-2),IR(║(Instruction),""),arch)
+  ✔ code.error==""
+  ops←code.ops
+  labels←║(AsmSymbol)
+  ტ k,x ε ops{△ x.op==0{labels←Ψ(labels,AsmSymbol(x.imm,k))}}
+  labels←asmSort(labels)
+  index←║(ი)
+  ტ x ε labels{index←Ψ(index,cbTarget(ops,x.name))}
+  stop←cbTarget(ops,irLabel(id)+1)
+  entry←cbTarget(ops,cxBase(expr)+4)
+  closing←cbTarget(ops,cxBase(expr)+6)
+  width←ops[1].imm
+  ✔ entry>0&&closing>entry&&stop>closing
+  z←certStart(║(ß))
+  z.annotations←c.types
+  z.words←ძ(32+width/8,frontOne(0),Ψ(║(ß),certTypedWord(c.types[expr],"data")),"")
+  β←cxBounds(t,ops,labels,index,z,entry,0,stop)
+  ✔ β.ok&&β.entry==entry&&β.closing==closing&&cxRange(β,width)
+  ✔ β.ready-β.entry==(j<2?3:17)
+  ✔ cxBefore(ops,β)&&cxAfter(t,ops,β,width)&&cxClosed(ops,labels,index,β,4,stop)
+  ✔ cxRuntime(arch,t,ops,labels,index)
+  ✔ cxRun(t,z,ops,labels,index,entry,4,stop).next==β.ready+1
+  ✔ cxRun(t,z,ops,labels,index,closing,4,stop).next==β.stop+1
+  m←certMachinePool(t,f,ops,labels,index,0,stop,src.lines,■,src.cuts,certNoMap(),
+   certLiteralIDs(t),c.types,c.bindings,src.events)
+  ✔ m.error==""&&λ(m.events)==λ(src.events)
+  ტ k,x ε m.events{✔ x.◎==src.events[k].◎}
+  silent←cxRun(t,certPath(z,"false"),ops,labels,index,entry,4,stop)
+  ✔ silent.state.error==""&&λ(silent.state.events)==0
+  ტ pc ε [-1,β.ready,β.stop,λ(ops)]{
+   ✔ ¬cxBounds(t,ops,labels,index,z,pc,0,stop).ok
+  }
+  ტ k ε [entry,β.ready,closing,β.stop]{
+   bad←Δ(ops,k,cxNumber(5,555))
+   ✔ ¬cxBounds(t,bad,labels,index,z,entry,0,stop).ok
+  }
+  badEntry←Δ(ops,entry+1,cxNumber(5,555))
+  badExit←Δ(ops,closing+1,cxNumber(5,555))
+  ✔ cxRun(t,z,badEntry,labels,index,entry,4,stop).state.error=="invalid isolation checkpoint"
+  ✔ cxRun(t,z,badExit,labels,index,closing,4,stop).state.error=="invalid isolation recovery"
+  ✔ cxRun(t,z,ops,labels,index,β.stop,4,stop).state.error=="invalid isolation frame"
+  ✔ ¬cxBounds(t,ops,labels,index,z,entry,entry+1,stop).ok
+  ✔ ¬cxBounds(t,ops,labels,index,z,entry,0,β.stop).ok
+  shadow←Δ(ops,entry+1,cxLabel(cxBase(expr)+4))
+  ✔ ¬cxBounds(t,shadow,labels,index,z,entry+1,0,stop).ok
+  bad←z
+  bad.annotations←Δ(c.types,expr,"")
+  ✔ ¬cxBounds(t,ops,labels,index,bad,entry,0,stop).ok
+  bad.annotations←Δ(c.types,expr,"[]P")
+  ✔ ¬cxBounds(t,ops,labels,index,bad,entry,0,stop).ok
+  bad.words←║(ß)
+  ✔ ¬cxBounds(t,ops,labels,index,bad,entry,0,stop).ok
+  short←β
+  short.ready←β.ready-1
+  ✔ ¬cxBefore(ops,short)
+  short←β
+  short.stop←closing+1
+  ✔ cxAfter(t,ops,short,width)==(j>=2)
+  short.stop←β.stop-1
+  ✔ ¬cxAfter(t,ops,short,width)
+  ✔ ¬cxAfter(t,ops,β,0)&&¬cxAfter(t,ops[0:β.stop],β,width)
+  ✔ ¬cxAfter(t,Δ(ops,β.stop-1,cxNumber(5,555)),β,width)
+  △ j>=2{
+   ✔ ¬cxAfter(t,Δ(ops,closing+8,cxNumber(5,555)),β,width)
+   ✔ ¬cxRuntime(arch,t,Δ(ops,entry,cxEdge(34,0,cxBase(expr)+1)),labels,index)
+   ✔ ¬cxRuntime(arch,t,Δ(ops,closing+1,cxCall(cxBase(expr)+1)),labels,index)
+   ✔ ¬cxRuntime(arch,t,Δ(ops,closing+1,cxEdge(7,0,cxBase(expr)+1)),labels,index)
+  }
+ }
+}
+
+Ж tcIsoNestedScopes{
+ t←bootParse("☆ nested(v []ი)[]ი{¤¤v}")
+ c←bootCheck(t)
+ id←checkGlobal(t,"nested")
+ f←t.nodes[id]
+ expr←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+ inner←checkArg(t.nodes[expr],0)
+ arch←"linux-amd64"
+ code←irFunction(t,c,id,║(ი),frontOne(-2),IR(║(Instruction),""),arch)
+ ops←code.ops
+ labels←║(AsmSymbol)
+ ტ k,op ε ops{△ op.op==0{labels←Ψ(labels,AsmSymbol(op.imm,k))}}
+ labels←asmSort(labels)
+ index←║(ი)
+ ტ item ε labels{index←Ψ(index,cbTarget(ops,item.name))}
+ src←certSource(t,c,f,║(ß))
+ ✔ src.error==""&&λ(src.events)==4&&src.events[0].◎==cxEvent(expr,□)
+ ✔ src.events[1].◎==cxEvent(inner,□)&&src.events[2].◎==cxEvent(inner,■)
+ ✔ src.events[3].◎==cxEvent(expr,■)
+ stop←cbTarget(ops,irLabel(id)+1)
+ m←certMachinePool(t,f,ops,labels,index,0,stop,src.lines,■,src.cuts,certNoMap(),
+  certLiteralIDs(t),c.types,c.bindings,src.events)
+ ✔ m.error==""&&λ(m.events)==4
+ ტ k,event ε m.events{✔ event.◎==src.events[k].◎}
+ z←certStart(║(ß))
+ z.annotations←c.types
+ z.words←ძ(32+ops[1].imm/8,║(ი),║(ß),"")
+ pc←cbTarget(ops,cxBase(expr)+6)
+ β←cxBounds(t,ops,labels,index,z,pc,0,stop)
+ child←cxBounds(t,ops,labels,index,z,cbTarget(ops,cxBase(inner)+4),0,stop)
+ ✔ β.ok&&child.ok&&child.area>=β.area+64&&child.entry>β.ready&&child.stop<β.closing
+ ✔ ¬cxBounds(t,Δ(ops,β.entry,cxNumber(1,1)),labels,index,z,pc,0,stop).ok
+ ✔ ¬cxBounds(t,Δ(ops,β.entry+4,cxStore(6,9,7)),labels,index,z,pc,0,stop).ok
+ bad←t
+ bad.nodes←Δ(t.nodes,expr,Node("id","v",0,║(ი)))
+ ✔ ¬cxBounds(bad,ops,labels,index,z,pc,0,stop).ok
+}
+
+Ж tcIsoPrepare{
+ arch←"linux-arm64"
+ ტ j,src ε ["☆ run(x){¤x}","☆ run(xs []ი)[]ი{¤xs}"]{
+  t←bootParse(src)
+  c←bootCheck(t)
+  id←checkGlobal(t,"run")
+  code←irFunction(t,c,id,║(ი),║(ი),IR(║(Instruction),""),arch)
+  ✔ code.error==""
+  ops←code.ops
+  △ j==1{ops←Ψ(ops,cxLabel(94))}
+  labels←║(AsmSymbol)
+  ტ k,x ε ops{△ x.op==0{labels←Ψ(labels,AsmSymbol(x.imm,k))}}
+  labels←asmSort(labels)
+  index←║(ი)
+  ტ item ε labels{index←Ψ(index,cbTarget(ops,item.name))}
+  req←certPrepare(arch,t,c,ops,labels,index,□)
+  △ j==0{
+   ✔ req.proof.ok&&φ(req.proof.data,"isolate_bad")>=0
+  }▽{
+   ✔ ¬req.proof.ok&&req.proof.error=="invalid isolation or deallocation routine"
+  }
+ }
+}

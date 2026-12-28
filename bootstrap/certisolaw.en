@@ -1,0 +1,254 @@
+// Local allocation and transfer facts for the typed copy reader. All
+// memory quantities are byte counts. No address is a source-language value.
+CXCharge{fits β,used,left}
+○ cxCharge(free,n,stride)CXCharge
+ † 0<=free&&0<=n&&n<=2147483647&&(stride==1||stride==8)
+ § ●.used==((24+n×stride+7)/8)×8&&●.used%8==0
+ § 24+n×stride<=●.used&&●.used<32+n×stride
+ § ●.fits==(●.used<=free&&●.used<=4294967296)
+ § ●.left==(●.fits?free-●.used:free)&&0<=●.left&&●.left<=free
+{
+ bytes←24+n×stride
+ need←((bytes+7)/8)×8
+ admitted←need<=4294967296&&need<=free
+ CXCharge(admitted,need,admitted?free-need:free)
+}
+
+CXCursor{next,slot}
+○ cxTransfer(count,watch)CXCursor
+ † 0<=count&&count<=2147483647&&0<=watch&&watch<=count
+ § ●.next==8×count&&●.slot==(watch==count? -1:8×watch)
+{
+ pos←0
+ found← -1
+ ტ pos<8×count
+  ¶ pos>=0&&pos<=8×count&&pos%8==0
+  ¶ found==(pos>8×watch?8×watch: -1)
+  ▼ 8×count-pos{
+  △ pos==8×watch{found←pos}
+  pos←pos+8
+ }
+ CXCursor(pos,found)
+}
+
+// An observation is a layout, its immediate words and the child references.
+// An origin map permits a shared source object to be copied more than once.
+// Copied edges must point into the destination graph, never the retired one.
+CXObject{layout ß,payload ß,edges []ი}
+CXGraph{old []CXObject,fresh []CXObject,origin []ი}
+☆ cxPaired(g CXGraph,left,right)β{
+ 0<=left&&left<λ(g.old)&&0<=right&&right<λ(g.fresh)&&right<λ(g.origin)&&g.origin[right]==left
+}
+☆ cxIdentical(g CXGraph,left,right)β{
+ cxPaired(g,left,right)&&g.old[left].layout==g.fresh[right].layout&&
+ g.old[left].payload==g.fresh[right].payload&&λ(g.old[left].edges)==λ(g.fresh[right].edges)
+}
+☆ cxLocalCopy(g CXGraph,left,right)β{
+ cxIdentical(g,left,right)&&
+ ∀(j,0,λ(g.old[left].edges),cxPaired(g,g.old[left].edges[j],g.fresh[right].edges[j]))
+}
+☆ cxGraphOK(g CXGraph)β{
+ λ(g.fresh)==λ(g.origin)&&∀(k,0,λ(g.origin),cxLocalCopy(g,g.origin[k],k))
+}
+
+○ cxCorresponds(g CXGraph,left,right)β
+ † cxPaired(g,left,right)
+ § ●&&(¬cxGraphOK(g)||cxLocalCopy(g,left,right))
+{¬cxGraphOK(g)||cxLocalCopy(g,left,right)}
+
+// An arbitrary finite sequence of indexing/field observations either
+// fails at the same edge on both sides or terminates on equal leaf data.
+CXWalk{ok β,past,left,right}
+○ cxTraversal(g CXGraph,original,copied,path []ი)CXWalk
+ § ●.ok==(cxGraphOK(g)&&cxPaired(g,original,copied))
+ § ¬●.ok||0<=●.past&&●.past<=λ(path)&&cxIdentical(g,●.left,●.right)
+ § ¬●.ok||●.past==λ(path)||path[●.past]<0||
+  path[●.past]>=λ(g.old[●.left].edges)&&path[●.past]>=λ(g.fresh[●.right].edges)
+{
+ △ ¬cxGraphOK(g)||¬cxPaired(g,original,copied){→ CXWalk(□,0,0,0)}
+ a←original
+ β←copied
+ ტ ი,k ε path ¶ cxPaired(g,a,β){
+  ✔ cxCorresponds(g,a,β)
+  △ k<0||k>=λ(g.old[a].edges){→ CXWalk(■,ი,a,β)}
+  next←g.old[a].edges[k]
+  copy←g.fresh[β].edges[k]
+  ✔ cxPaired(g,next,copy)
+  a←next
+  β←copy
+ }
+ ✔ cxCorresponds(g,a,β)
+ CXWalk(■,λ(path),a,β)
+}
+
+// One owner per active block. A branch chooses both a return value and
+// the tail to retire. Neither the surviving chain nor its common ancestor
+// is ever included in the retired suffix.
+CXDisposition{resultWord,active,released}
+○ cxDecision(mark,old,copy,word,newWord)CXDisposition
+ † 0<mark&&0<old&&mark!=old&&0<word
+ † newWord==0||copy>0&&copy!=old
+ § ●.resultWord==(newWord==0?word:newWord)
+ § ●.active==(newWord==0?old:copy)&&●.released==(newWord==0?copy:old)
+ § ●.resultWord!=0&&(newWord==0||●.released!=mark)
+{
+ △ newWord==0{→ CXDisposition(word,old,copy)}
+ CXDisposition(newWord,copy,old)
+}
+
+Ж cxBehavior{
+ leaf←CXObject("s","A\x00B",║(ი))
+ pair←CXObject("Pair","",Ψ(Ψ(║(ი),0),0))
+ duplicate←CXObject("Pair","",Ψ(Ψ(║(ი),0),1))
+ old←Ψ(Ψ(║(CXObject),leaf),pair)
+ fresh←Ψ(Ψ(Ψ(║(CXObject),leaf),leaf),duplicate)
+ g←CXGraph(old,fresh,Ψ(Ψ(Ψ(║(ი),0),0),1))
+ ✔ cxGraphOK(g)
+ p←cxTraversal(g,1,2,Ψ(║(ი),1))
+ ✔ p.ok&&p.past==1&&p.left==0&&p.right==1
+ ✔ cxTraversal(g,1,2,Ψ(║(ი),2)).past==0
+ ✔ ¬cxGraphOK(CXGraph(old,fresh,Δ(g.origin,1,1)))
+ ✔ ¬cxTraversal(g,1,7,║(ი)).ok
+ ✔ cxTransfer(5,3).slot==24&&cxTransfer(0,0).slot== -1
+ ✔ cxCharge(32,1,8).fits&&¬cxCharge(31,1,8).fits
+ ✔ cxDecision(1,2,3,7,0).active==2&&cxDecision(1,2,3,7,8).released==2
+}
+
+☆ cxSameObject(x CXObject,y CXObject)β{
+ x.layout==y.layout&&x.payload==y.payload&&λ(x.edges)==λ(y.edges)&&
+ ∀(j,0,λ(x.edges),x.edges[j]==y.edges[j])
+}
+☆ cxPreserved(x []CXObject,y []CXObject)β{
+ λ(x)==λ(y)&&∀(j,0,λ(x),cxSameObject(x[j],y[j]))
+}
+
+// Construct a copy after every child has a destination. There may be
+// multiple fresh addresses for the same original child.
+☆ cxEarlier(g CXGraph,x,edges []ი)β{
+ 0<=x&&x<λ(g.old)&&λ(g.old[x].edges)==λ(edges)&&
+ ∀(j,0,λ(edges),cxPaired(g,g.old[x].edges[j],edges[j]))
+}
+
+○ cxLinked(g CXGraph,x,edges []ი)CXGraph
+ † λ(g.fresh)==λ(g.origin)&&λ(g.fresh)<2147483647&&0<=x&&x<λ(g.old)
+ § λ(●.fresh)==λ(g.fresh)+1&&λ(●.origin)==λ(●.fresh)
+ § cxPaired(●,x,λ(g.fresh))
+ § cxPreserved(g.old,●.old)
+ § ∀(j,0,λ(g.origin),●.origin[j]==g.origin[j])
+ § ¬cxEarlier(g,x,edges)||¬cxGraphOK(g)||cxGraphOK(●)
+{
+ old←g.old[x]
+ next←CXObject(old.layout,old.payload,edges)
+ CXGraph(g.old,Ψ(g.fresh,next),Ψ(g.origin,x))
+}
+
+Ж cxConstruction{
+ leaf←CXObject("s","",║(ი))
+ pair←CXObject("Tree","n",Ψ(Ψ(║(ი),0),0))
+ original←Ψ(Ψ(║(CXObject),leaf),pair)
+ empty←CXGraph(original,║(CXObject),║(ი))
+ a←cxLinked(empty,0,║(ი))
+ b1←cxLinked(a,0,║(ი))
+ graph←cxLinked(b1,1,Ψ(Ψ(║(ი),0),1))
+ ✔ cxGraphOK(graph)
+ ✔ cxTraversal(graph,1,2,Ψ(║(ი),0)).right==0
+ ✔ cxTraversal(graph,1,2,Ψ(║(ი),1)).right==1
+ ✔ ¬cxEarlier(b1,1,Ψ(Ψ(║(ი),0),3))
+}
+
+// Induction over a finite postorder sequence of relocated objects. A
+// failed edge check leaves the already proved prefix intact.
+CXRelocation{source,children []ი}
+CXAssembly{ok β,graph CXGraph}
+○ cxAssemble(old []CXObject,steps []CXRelocation)CXAssembly
+ § cxGraphOK(●.graph)&&λ(●.graph.fresh)<=λ(steps)
+ § cxPreserved(old,●.graph.old)
+ § ∀(j,0,λ(●.graph.origin),j<λ(steps)&&●.graph.origin[j]==steps[j].source)
+ § ●.ok==(λ(●.graph.fresh)==λ(steps))
+{
+ prefix←CXGraph(old,║(CXObject),║(ი))
+ ტ j,▷ ε steps ¶ cxGraphOK(prefix)&&λ(prefix.fresh)==j
+  ¶ cxPreserved(old,prefix.old)
+  ¶ ∀(k,0,j,prefix.origin[k]==steps[k].source){
+  △ ¬cxEarlier(prefix,▷.source,▷.children){→ CXAssembly(□,prefix)}
+  prefix←cxLinked(prefix,▷.source,▷.children)
+ }
+ CXAssembly(■,prefix)
+}
+Ж cxAssemblyPrefix{
+ leaf←CXObject("s","data",║(ი))
+ pair←CXObject("Pair","",Ψ(Ψ(║(ი),0),0))
+ orig←Ψ(Ψ(║(CXObject),leaf),pair)
+ first←Ψ(║(CXRelocation),CXRelocation(0,║(ი)))
+ good←CXRelocation(1,Ψ(Ψ(║(ი),0),0))
+ made←cxAssemble(orig,Ψ(first,good))
+ ✔ made.ok&&cxGraphOK(made.graph)
+ bad←cxAssemble(orig,Ψ(first,CXRelocation(1,Ψ(Ψ(║(ი),0),1))))
+ ✔ ¬bad.ok&&λ(bad.graph.fresh)==1&&cxGraphOK(bad.graph)
+}
+
+// Keep an unmodified anchor prefix. When the tail is reserved, the
+// operand starts at the end of the anchor and can allocate only in the
+// disjoint suffix. Without a reservation, copying starts at the end.
+CXDeparture{operand,resume,held}
+○ cxDeparture(cursor,limit)CXDeparture
+ † 0<=cursor&&cursor<=limit&&limit<=4294983680
+ § ●.held==(limit-cursor<32768?0:limit-cursor)
+ § ●.operand==cursor+●.held&&●.resume==limit-●.held
+ § cursor<=●.operand&&●.operand<=limit&&cursor<=●.resume&&●.resume<=limit
+ § ●.resume==limit||●.operand==limit
+{
+ free←limit-cursor
+ held←free<32768?0:free
+ CXDeparture(cursor+held,limit-held,held)
+}
+
+CXReturn{copy β,cursor,budget}
+○ cxLanding(start,limit,bytes,after)CXReturn
+ † 0<=start&&start<=limit&&limit<=4294983680&&bytes>=0&&after>=0
+ † start==limit||bytes!=0||after==limit
+ § ●.copy==(bytes>=32768||start!=limit&&bytes!=0)
+ § ●.cursor==(●.copy||start!=limit?start:after)&&●.cursor>=0
+ § ●.budget==(●.copy?bytes/2:0)&&●.budget>=0&&●.budget<=bytes
+{
+ detached←start!=limit&&bytes!=0
+ △ bytes<32768&&¬detached{→ CXReturn(□,after-(limit-start),0)}
+ CXReturn(■,start,bytes/2)
+}
+
+Ж cxReturnExamples{
+ d←cxDeparture(1024,33792)
+ ✔ d.operand==33792&&d.resume==1024
+ ✔ cxLanding(d.resume,33792,0,33792).cursor==1024
+ moved←cxLanding(d.resume,33792,4096,200)
+ ✔ moved.copy&&moved.cursor==1024&&moved.budget==2048
+ regular←cxDeparture(1025,33792)
+ ✔ regular.resume==33792&&regular.operand==1025
+ keep←cxLanding(regular.resume,33792,4096,2100)
+ ✔ ¬keep.copy&&keep.cursor==2100
+ ✔ cxLanding(regular.resume,33792,32768,77).copy
+ ✔ cxDecision(3,4,3,5,6).active==3
+}
+
+// A retiring mapping has already relinquished its own spare, if any.
+// Preserve at most one eligible block on the live tail. The chosen
+// mapping is disjoint from the live allocations and from the old spare.
+CXRetire{spare,unmap,capacity}
+○ cxRetire(active,prior,priorSize,retired,size)CXRetire
+ † active>0&&retired>0&&retired!=active&&size>=4096
+ † prior==0&&priorSize==0||prior>0&&prior!=active&&prior!=retired&&4096<=priorSize&&priorSize<=65536
+ § 0<=●.capacity&&●.capacity<=65536&&●.spare!=active
+ § (●.spare==retired)==(prior==0&&size<=65536)
+ § ●.spare==(●.unmap==0?retired:prior)&&●.capacity==(●.unmap==0?size:priorSize)
+ § ●.unmap==0||●.unmap==retired&&●.unmap!=●.spare
+{
+ △ prior==0&&size<=65536{→ CXRetire(retired,0,size)}
+ CXRetire(prior,retired,priorSize)
+}
+
+Ж cxSpareChoices{
+ ✔ cxRetire(1,0,0,2,65536).spare==2
+ ✔ cxRetire(1,0,0,2,65537).unmap==2
+ ✔ cxRetire(1,3,8192,2,4096).spare==3
+ ✔ cxRetire(1,3,8192,2,4096).unmap==2
+}

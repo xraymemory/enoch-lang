@@ -1,0 +1,75 @@
+Ђ "certformatlaw.en"
+
+// Repeated squaring produces a closed SMT Int term. Every base and
+// exponent is a small compiler constant. No program text enters the term.
+cfmPower(▬,n)ß
+ † 2<=▬&&▬<=10&&0<=n&&n<=1074
+ § 0<λ●&&λ●<=50+n×50
+ ▼ n
+{
+ △ n==0{→ "1"}
+ △ n==1{→ς▬}
+ part←cfmPower(▬,n/2)
+ extra←n%2==0?"":" "+ς▬
+ "(let ((p "+part+")) (* p p"+extra+"))"
+}
+
+// At each digit the old lower prefix times the factor equals the new
+// lower prefix plus carry times its place. The integer identity uses
+// unbounded coefficients. It covers all 800 decimal positions, including
+// the multiplication that appends a high carry. The independent rounding
+// obligation compares the exact discarded tail with half a decimal unit.
+☆ cfmFacts()ß{
+ "; Binary64 fields, exact decimal scaling and rounding.\n"+
+ "(declare-const fm_p Int)\n"+
+ "(declare-const fm_q Int)\n"+
+ "(declare-const fm_unit Int)\n"+
+ "(declare-const fm_digit Int)\n"+
+ "(declare-const fm_factor Int)\n"+
+ "(declare-const fm_oldcarry Int)\n"+
+ "(declare-const fm_newcarry Int)\n"+
+ "(define-fun fm_raw () Int (+ (* fm_digit fm_factor) fm_oldcarry))\n"+
+ "(define-fun fm_out () Int (- fm_raw (* 10 fm_newcarry)))\n"+
+ "(define-fun fm_left () Int (* (+ fm_p (* fm_unit fm_digit)) fm_factor))\n"+
+ "(define-fun fm_right () Int (+ fm_q (* fm_unit fm_out) (* 10 fm_unit fm_newcarry)))\n"+
+ "(define-fun fm_initial () Bool (= (* fm_p fm_factor) (+ fm_q (* fm_oldcarry fm_unit))))\n"+
+ "(define-fun fm_extend () Bool (=> fm_initial (= fm_left fm_right)))\n"+
+ "(declare-const fm_tail Int)\n"+
+ "(declare-const fm_whole Int)\n"+
+ "(define-fun fm_rest () Int (+ (* fm_unit fm_digit) fm_tail))\n"+
+ "(define-fun fm_odd () Bool (= (mod fm_whole 2) 1))\n"+
+ "(define-fun fm_valid () Bool (and (<= 0 fm_digit 9) (<= 0 fm_tail) (< fm_tail fm_unit)))\n"+
+ "(define-fun fm_select () Bool (or (> fm_digit 5) (and (= fm_digit 5) (or fm_odd (> fm_tail 0)))))\n"+
+ "(define-fun fm_nearest () Bool (or (> (* 2 fm_rest) (* 10 fm_unit))\n"+
+ " (and (= (* 2 fm_rest) (* 10 fm_unit)) fm_odd)))\n"+
+ "(define-fun fm_ties () Bool (=> fm_valid (= fm_select fm_nearest)))\n"+
+ "(declare-const fm_word W)\n"+
+ "(define-fun fm_sign () Bool (bvslt fm_word (_ bv0 64)))\n"+
+ "(define-fun fm_exponent () W (bvand (bvlshr fm_word (_ bv52 64)) (_ bv2047 64)))\n"+
+ "(define-fun fm_fract () W (bvand fm_word #x000fffffffffffff))\n"+
+ "(define-fun fm_special () Bool (= fm_exponent (_ bv2047 64)))\n"+
+ "(define-fun fm_plain () Bool (= fm_fract (_ bv0 64)))\n"+
+ "(define-fun fm_zeroexp () Bool (= fm_exponent (_ bv0 64)))\n"+
+ "(define-fun fm_fields () Bool (and\n"+
+ " (= fm_sign (= ((_ extract 63 63) fm_word) #b1))\n"+
+ " (= (and fm_special fm_plain) (fp.isInfinite (fp_value fm_word)))\n"+
+ " (= (and fm_special (not fm_plain)) (fp.isNaN (fp_value fm_word)))\n"+
+ " (= (and fm_zeroexp fm_plain) (fp.isZero (fp_value fm_word)))\n"+
+ " (= (and fm_zeroexp (not fm_plain)) (fp.isSubnormal (fp_value fm_word)))))\n"
+}
+
+cfmReplay()ß
+ § 0<λ●&&λ●<=1000000
+{
+ exact←"(define-fun fm_capacity () Bool (and\n"+
+  " (< (* 9007199254740991 "+cfmPower(5,1074)+") "+cfmPower(10,800)+")\n"+
+  " (< "+cfmPower(2,1074)+" "+cfmPower(10,324)+")\n"+
+  " (< "+cfmPower(2,1024)+" "+cfmPower(10,309)+")))\n"
+ cfmFacts()+exact+"(define-fun format_bad () Bool (not (and fm_extend fm_ties fm_fields fm_capacity)))"
+}
+
+Ж cfmClosedPowers{
+ ✔ cfmPower(5,0)=="1"&&cfmPower(10,1)=="10"
+ ✔ cfmPower(2,3)=="(let ((p 2)) (* p p 2))"
+ ✔φcfmReplay()"format_bad">0
+}

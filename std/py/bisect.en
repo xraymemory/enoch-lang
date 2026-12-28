@@ -1,0 +1,62 @@
+Ђ "std/py/slicesbase"
+Ђ "std/py/statisticsorder"
+
+bisectLeft(a []ი,x,lo,hi)
+ † statAscending(a)&&0<=lo&&lo<=hi&&hi<=λ(a)
+ § lo<=●&&●<=hi
+ § ●==lo||a[●-1]<x
+ § ●==hi||a[●]>=x
+{lo+statBisectLeft(a[lo:hi],x)}
+
+bisectRight(a []ი,x,lo,hi)
+ † statAscending(a)&&0<=lo&&lo<=hi&&hi<=λ(a)
+ § lo<=●&&●<=hi
+ § ●==lo||a[●-1]<=x
+ § ●==hi||a[●]>x
+{lo+statBisectRight(a[lo:hi],x)}
+
+bisectInsertAt(a []ი,x,pos)[]ი
+ † λ(a)<2147483647&&statAscending(a)&&0<=pos&&pos<=λ(a)
+ † pos==0||a[pos-1]<=x
+ † pos==λ(a)||x<=a[pos]
+ § λ(●)==λ(a)+1&&●[pos]==x&&statAscending(●)
+ § ∀(k,0,pos,●[k]==a[k])&&∀(k,pos,λ(a),●[k+1]==a[k])
+{
+ values←Ψ(a[0:pos],x)
+ ი←pos
+ ტ ი<λ(a)
+  ¶ pos<=ი&&ი<=λ(a)&&λ(values)==ი+1&&values[pos]==x
+  ¶ statAscending(values)
+  ¶ ∀(k,0,pos,values[k]==a[k])&&∀(k,pos,ი,values[k+1]==a[k])
+  ▼ λ(a)-ი{
+  values←Ψ(values,a[ი])
+  ი←ი+1
+ }
+ values
+}
+
+BisectEdit{index,values []ი}
+bisectInsort(a []ი,x,right β)BisectEdit
+ † λ(a)<2147483647&&statAscending(a)
+ § 0<=●.index&&●.index<=λ(a)
+ § ●.index==0||statBeforeCut(a[●.index-1],x,right)
+ § ●.index==λ(a)||¬statBeforeCut(a[●.index],x,right)
+ § λ(●.values)==λ(a)+1&&●.values[●.index]==x
+ § statAscending(●.values)
+ § ∀(k,0,●.index,●.values[k]==a[k])
+ § ∀(k,●.index,λ(a),●.values[k+1]==a[k])
+{
+ pos←statBisect(a,x,right)
+ values←bisectInsertAt(a,x,pos)
+ BisectEdit(pos,values)
+}
+
+Ж bisectBounds{
+ a←Ψ(Ψ(Ψ(Ψ(║(ი),1),2),2),3)
+ ✔ bisectLeft(a,2,0,4)==1&&bisectRight(a,2,0,4)==3
+ ✔ bisectLeft(a,2,2,4)==2&&bisectRight(a,2,0,2)==2
+ left←bisectInsort(a,2,□)
+ right←bisectInsort(a,2,■)
+ ✔ left.index==1&&right.index==3
+ ✔ sliceEqual(left.values,right.values)
+}

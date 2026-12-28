@@ -1,0 +1,115 @@
+// The closed test inspects replay construction. It cannot run solve().
+// Native certification separately requires the actual expected transcript.
+Ж tcCertSourceAndMachine{
+ t←bootParse("mix(a,β,cβ)§●==a{v←a+β;△ c{v←v+1}▽{v←v-1}v}")
+ c←bootCheck(t)
+ ✔ c.ok
+ fn←checkGlobal(t,"mix")
+ ✔ certEligible(t,c,fn)
+ ✔ certCoverage(t,c).eligible==1
+ ✔ certLabelFor(fn)==irLabel(fn)
+ source←certSource(t,c,t.nodes[fn],║(ß))
+ ✔ source.error==""&&source.path=="false"&&source.returned!="false"
+ ტ traced ε [□,■]{
+  arch←"linux-amd64"
+  policy←traced?frontOne(-2):║(ი)
+  lowered←irFunction(t,c,fn,║(ი),policy,IR(║(Instruction),""),arch)
+  ✔ lowered.error==""
+  ops←lowered.ops
+  layout←asmLayout(arch,ops)
+  ✔ layout.ok
+  labels←asmSort(layout.labels)
+  binary←encodeNative(arch,ops,imageDisplacement(arch,layout.size))
+  ✔ binary.ok
+  decoded←certPackets(arch,ops,layout.pieces,labels,binary.data,0)
+  ✔ decoded.ok&&certMapShape(decoded,λlabels)
+  index←decoded.opAt
+  begin←certPosition(labels,index,irLabel(fn))
+  stop←certPosition(labels,index,irLabel(fn)+1)
+  ✔ begin==0&&stop>begin&&stop+3==λops
+  machine←certMachine(t,t.nodes[fn],ops,labels,index,begin,stop,source.lines,traced,source.cuts,certNoMap())
+  ✔ certExprState(machine)&&machine.error==""&&λmachine.value>0
+  ✔აcertWrong(source,machine)"(or "
+  query←traced?certScriptTrace(arch,t,c,ops,labels,index,■):certScript(arch,t,c,ops,labels,index)
+  ✔ query.ok&&აquery.data"(set-logic QF_UFBV)"&&ჰquery.data"(exit)\n"
+  ✔φquery.data"(declare-fun memory_word (W W) W)">=0
+  ✔φquery.data"; expect unsat">0
+  ✔¬certScript(arch,t,c,ops,labels,║(ი)).ok
+  ✔¬certScript(arch,t,c,║(Instruction),║(AsmSymbol),║(ი)).ok
+  ✔¬certScript(arch,frontInvalid("no"),c,ops,labels,index).ok
+  invalid←checkRejected("bad annotations")
+  ✔¬certScript(arch,t,invalid,ops,labels,index).ok
+ }
+}
+
+Ж tcCertEligibility{
+ t←bootParse("Pair{x}☆ a(x){x+1}☆ negated(xβ)β{¬x}☆ text(xß)ß{x}"+
+  "☆ lenS(xß){λx}☆ f(n){a(n)}☆ g(x){³²x}"+
+  "h(x)§●==x{a←Pair(x);a.x←x;a.x}Ξ producer()§●==0{↓ 0}Ж tt{✔■}")
+ c←bootCheck(t)
+ ✔ c.ok
+ stats←certCoverage(t,c)
+ ✔ stats.eligible==8&&stats.total==8
+ ✔ certEligible(t,c,checkGlobal(t,"text"))
+ ✔ certEligible(t,c,checkGlobal(t,"lenS"))&&certEligible(t,c,checkGlobal(t,"f"))
+ ✔ certEligible(t,c,checkGlobal(t,"h"))&&certEligible(t,c,checkGlobal(t,"producer"))
+ ✔¬certEligible(t,c,-1)&&¬certEligible(t,c,λt.nodes)&&¬certEligible(t,c,t.root)
+ ✔¬certSyntax(t,c,t.root,0)&&¬certSyntax(t,c,-1,2)&&¬certSyntax(t,c,λt.nodes,2)
+ ✔¬certScalar("s")&&certScalar("b")&&certScalar("i")
+ empty←bootParse("NoMethods{a [2]ი}")
+ noClaims←certScript("linux-amd64",empty,bootCheck(empty),║(Instruction),║(AsmSymbol),║(ი))
+ ✔ noClaims.ok&&noClaims.data==""
+}
+
+Ж tcCertSourceControl{
+ src←"☆ neq(x,y)β{x!=y}☆ both(xβ,yβ)β{x&&y||¬x}☆ yes()β{■}☆ no()β{□}"+
+  "☆ abs(n){n<0? -n:n}☆ min(){-9223372036854775808}"+
+  "☆ bits(a,β){~((a<<β)^(β>>a))}☆ mixed(x,y){(x×y)/(x+1)%y}"+
+  "☆ products(x){²x+³x}"+
+  "loopfree(x)§●==x{a←x;a←x+1;✔ x!=0;△ x>0{→ x}a;→ 0}►()§●==0{}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ ტ id ε checkNode(t,t.root).args{
+  ✔ certEligible(t,c,id)
+  proof←certSource(t,c,checkNode(t,id),║(ß))
+  ✔ proof.error==""&&proof.path=="false"&&λproof.returned>0
+ }
+ st←certStart(║(ß))
+ ✔ certStatement(t,st,-1,□,0).error=="invalid source control flow"
+ ✔ certExpression(t,st,-1,0).error=="invalid source expression"
+ ✔ certExpression(t,st,t.root,1).error!=""
+ ✔ certReturn(st).error=="missing source result"
+ ✔ certLexical(ΨΨ║(ß)"a""b","a")==0
+ ✔ certLexical(Ψ║(ß)"a","q")== -1
+ ტ op ε ["+","-","*","/","%","<<",">>","&","|","^","==","!=","<","<=",">",">="]{
+  ✔λcertBinary(op,"left","right")>0
+ }
+ ✔ certBinary("bad","x","y")==""
+}
+
+Ж tcCertSymbolicState{
+ z←certStart(║(ß))
+ ✔ certLive(z)&&¬certExprState(z)&&¬certFailed(z)
+ ✔ certArg(12)=="a12"&&certBV(-1)=="(bvnot (_ bv0 64))"
+ ✔ certUnion("false","Y")=="Y"&&certUnion("X","false")=="X"&&certUnion("X","X")=="X"
+ ✔ certUnion("x","y")=="(or x y)"
+ bad←certFault(z,"")
+ ✔ certFailed(bad)&&certWith(bad,"x").error==bad.error&&certLive(bad)
+ ✔ certFailed(certWith(z,""))&&certFailed(certDef(z,"",□))
+ ✔ certFailed(certPath(z,""))&&certFailed(certAssign(z,0,"x"))
+ ✔ certFailed(certMerge(z,║(ß),"x",║(ß),"y",1))
+ ✔ certFailed(certMerge(z,║(ß),"",║(ß),"y",0))
+ left←ΨΨΨ║(ß)"a""same""@"
+ right←ΨΨΨ║(ß)"b""same""s"
+ m←certMerge(z,left,"p",right,"q",3)
+ ✔ m.error==""&&λm.words==3&&m.words[0]!=""&&m.words[1]=="same"&&m.words[2]==""
+ ✔ certMerge(z,left,"false",right,"q",3).words[0]=="b"
+ ✔ certMerge(z,left,"p",right,"false",3).words[0]=="a"
+ z.words←ძ36║(ი)║(ß)"r"
+ ✔ certClobber(z).words[6]==""&&certClobber(z).words[7]==""
+ ✔ certFailed(certClobber(certStart(║(ß))))
+ ✔ certFailed(certAssign(z,-1,"x"))&&certFailed(certAssign(z,0,""))
+ z.path←""
+ ✔¬certLive(z)&&certFailed(certWith(z,"x"))&&certFailed(certDef(z,"x",■))
+}

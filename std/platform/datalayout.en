@@ -1,0 +1,107 @@
+Ђ "std/syntax"
+
+// A layout is ordinary quoted syntax. It describes the constructor and
+// field order exactly once, for both declarations and literal expressions.
+// Example: Packet(label(s),flags(fixed(3,b)),points(many(Point(x(i),y(i)))))
+☆ dataSymbol(name ß)β{
+ 1<=λ(name)&&λ(name)<=128&&Щ("[a-zA-Z_][a-zA-Z0-9_]*",name)
+}
+☆ dataPrimitive(name ß)β{name=="i"||name=="b"||name=="s"||name=="f64"}
+☆ dataMany(t Syntax)β{syntaxKind(t)=="call"&&syntaxText(t)=="many"&&syntaxArity(t)==1}
+☆ dataFixed(t Syntax)β{syntaxKind(t)=="call"&&syntaxText(t)=="fixed"&&syntaxArity(t)==2}
+☆ dataRecordLayout(t Syntax)β{
+ syntaxKind(t)=="call"&&1<=syntaxArity(t)&&syntaxArity(t)<=128&&dataSymbol(syntaxText(t))&&
+ ¬dataPrimitive(syntaxText(t))&&syntaxText(t)!="many"&&syntaxText(t)!="fixed"
+}
+☆ dataWidth(t Syntax){
+ ¬dataFixed(t)||syntaxOperand(t,0).kind!="i"?-1:№(syntaxOperand(t,0).text,-1)
+}
+○ dataElement(t Syntax)Syntax
+ § syntaxBuilt(●)
+{syntaxView(t,dataFixed(t)?1:0)}
+
+○ dataTypeAt(layout Syntax,depth)ß
+ † 0<=depth&&depth<=32
+ § λ(●)<=512
+ § ●==""||syntaxValid(layout)&&depth>0
+ § ●==""||syntaxKind(layout)!="id"||●==syntaxText(layout)&&dataPrimitive(●)
+ ▼ depth
+{
+ △ depth==0||¬syntaxValid(layout){→ ""}
+ name←syntaxText(layout)
+ count←syntaxArity(layout)
+ △ syntaxKind(layout)=="id"&&count==0&&dataPrimitive(name){→ name}
+ △ dataFixed(layout)||dataMany(layout){
+  n←dataWidth(layout)
+  △ dataFixed(layout)&&(n<=0||n>65536){→ ""}
+  typ←dataTypeAt(dataElement(layout),depth-1)
+  △ typ==""{→ ""}
+  text←(dataFixed(layout)?"["+ς(n)+"]":"[]")+typ
+  → λ(text)>512?"":text
+ }
+ △ ¬dataRecordLayout(layout){→ ""}
+ seen←║(ß)
+ ტ k ε ↑(count) ¶ λ(seen)<=128{
+  field←syntaxView(layout,k)
+  key←syntaxText(field)
+  △ syntaxKind(field)!="call"||syntaxArity(field)!=1||¬dataSymbol(key)||
+   λ(seen)>=128||Э(j,0,λ(seen),seen[j]==key){→ ""}
+  △ dataTypeAt(syntaxView(field,0),depth-1)==""{→ ""}
+  seen←Ψ(seen,key)
+ }
+ name
+}
+
+○ dataType(layout Syntax)ß
+ § λ(●)<=512
+ § ●==""||syntaxValid(layout)
+{dataTypeAt(layout,32)}
+
+○ dataRecord(layout Syntax)Syntax
+ § syntaxBuilt(●)
+ § ¬●.ok||syntaxKind(●)=="record"&&syntaxText(●)==syntaxText(layout)&&syntaxArity(●)==syntaxArity(layout)
+{
+ △ ¬dataRecordLayout(layout)||dataType(layout)==""{→ syntaxError("expected a record shape with unique typed fields")}
+ fields←║(Syntax)
+ ტ k ε ↑(syntaxArity(layout)) ¶ λ(fields)<=128{
+  item←syntaxView(layout,k)
+  typ←dataType(syntaxView(item,0))
+  △ typ==""||λ(fields)>=128{→ syntaxError("bad field type")}
+  fields←Ψ(fields,syntaxField(syntaxText(item),typ))
+ }
+ △ λ(fields)!=syntaxArity(layout){→ syntaxError("missing fields")}
+ syntaxRecord(syntaxText(layout),fields)
+}
+
+○ dataList(layout Syntax,values []Syntax)Syntax
+ § syntaxBuilt(●)
+ § ¬●.ok||dataFixed(layout)&&syntaxKind(●)=="array"&&
+  syntaxArity(●)==λ(values)&&λ(values)==dataWidth(layout)||
+  dataMany(layout)&&syntaxKind(●)=="call"&&(syntaxText(●)=="push"||syntaxText(●)=="vec")
+{
+ △ dataFixed(layout){
+  △ λ(values)==0||λ(values)!=dataWidth(layout){→ syntaxError("wrong fixed array length")}
+  → syntaxForm("array","",0,values)
+ }
+ △ ¬dataMany(layout)||λ(values)>128{→ syntaxError("expected a vector with at most 128 items")}
+ typ←dataType(dataElement(layout))
+ △ typ==""{→ syntaxError("bad vector element")}
+ argType←ა(typ,"[")?syntaxAtom("type",typ,0):syntaxName(typ)
+ out←syntaxCall("vec",Ψ(║(Syntax),argType))
+ ტ v ε values ¶ syntaxBuilt(out)&&(¬out.ok||syntaxKind(out)=="call"&&(syntaxText(out)=="push"||syntaxText(out)=="vec")){
+  △ ¬out.ok{→ out}
+  out←syntaxCall("push",Ψ(Ψ(║(Syntax),out),v))
+ }
+ out
+}
+
+Ж dataShapes{
+ shape←«(Packet(label(ß),flags(fixed(3,β)),points(many(Point(x(ი),y(ი))))))
+ ✔ dataType(shape)=="Packet"&&dataRecord(shape).ok
+ ✔ dataType(«(fixed(2,many(fixed(3,ი)))))=="[2][][3]i"
+ ✔ dataType(«(Bad(x(ი),x(ß))))==""&&dataType(«(many(Unknown)))==""
+ ✔ dataType(«(fixed(0,ß)))==""&&dataType(«(fixed(65537,ß)))==""
+ ✔ ¬dataRecord(«(Bad(x))).ok
+ ✔ syntaxText(dataList(«(many(ი)),║(Syntax)))=="vec"
+ ✔ ¬dataList(«(fixed(2,ი)),Ψ(║(Syntax),syntaxInt(1))).ok
+}

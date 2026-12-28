@@ -1,0 +1,107 @@
+Ђ "certparts.en"
+Ђ "certmachine.en"
+Ђ "certsource.en"
+
+// Each proof group returns only its own final SMT rows, named witnesses
+// and the runtime effects encountered. Neither the verifier's program
+// state nor abandoned intermediate formulas can escape this region.
+CertRows{error ß,lines []ß,flags []ß,events []ი,retain β,maximum,arity}
+☆ certRowError(why ß)CertRows{
+ CertRows(why==""?"invalid machine proof rows":why,║(ß),║(ß),║(ი),□,0,0)
+}
+☆ certRowsValid(r CertRows,n,▬)β{
+ r.error!=""||λ(r.lines)>0&&▬+λ(r.lines)<=1000000&&λ(r.flags)==n&&
+ λ(r.events)<=8192×n&&0<=r.maximum&&r.maximum<=8192&&0<=r.arity&&r.arity<=100000
+}
+
+// The global row number determines each SMT name. No routine inspects
+// definitions of earlier declarations. Use a blank prefix to preserve
+// the exact numbering and return only the initialized suffix.
+certRowsFrom(arch ß,t Syntax,c Checked,ops []Instruction,labels []AsmSymbol,index []ი,
+ traced β,literals []ი,suggestions []CertMapHint,ids []ი,▬)CertRows
+ † 1<=λ(ids)&&λ(ids)<=certWidth()&&1<=▬&&▬<1000000
+ § certRowsValid(●,λ(ids),▬)
+{
+ lines←ძ(▬,║(ი),║(ß),"")
+ flags←║(ß)
+ events←║(ი)
+ retain←□
+ maximum←0
+ arity←0
+ ტ j,id ε ids
+  ¶ λ(flags)==j&&λ(events)<=8192×j&&0<=maximum&&maximum<=8192&&0<=arity&&arity<=100000{
+  f←checkNode(t,id)
+  p←checkParams(t,f)
+  △ λ(p.args)>100000{→ certRowError("scalar parameter limit")}
+  △ arity<λ(p.args){arity←λ(p.args)}
+  label←certLabelFor(id)
+  start←certPosition(labels,index,label)
+  stop←certPosition(labels,index,label+1)
+  △ start<0||stop<0{→ certRowError(checkProblem(t,id,"missing scalar routine"))}
+  △ λ(lines)>=1000000{→ certRowError("backend replay row limit")}
+  lines←Ψ(lines,"; declaration "+ς(id)+" instruction "+ς(start)+" through "+ς(stop+2))
+  source←certSource(t,c,f,lines)
+  △ source.error!=""{→ certRowError(checkProblem(t,id,source.error))}
+  locations←certNoMap()
+  △ ¬traced&&λ(source.cuts)>0&&start+1<λ(ops)&&ops[start+1].imm==0{
+   locations←certReadHint(suggestions,id)
+  }
+  machine←certMachineWithSlots(t,f,ops,labels,index,start,stop,source.lines,traced,source.cuts,locations,literals,c.types,c.bindings,c.slots,source.events)
+  △ machine.error!=""{→ certRowError(checkProblem(t,id,machine.error))}
+  △ checkReturn(t,f)=="s"&&stop+2<λ(ops)&&ops[stop+2].op==37||
+   stop<λ(ops)&&Э(pos,start,stop,ops[pos].op==37&&ops[pos].imm==60){
+   retain←■
+  }
+  △ λ(source.events)>8192{→ certRowError("call transcript too long")}
+  △ λ(source.events)>maximum{maximum←λ(source.events)}
+  before←λ(events)
+  ტ k,e ε source.events ¶ λ(events)==before+k{events←Ψ(events,e.◎)}
+  callFault←certCallWrong(source.events,machine.events)
+  witness←certDef(machine,certUnion(callFault,certWrong(source,machine)),■)
+  △ witness.error!=""{→ certRowError(checkProblem(t,id,witness.error))}
+  flags←Ψ(flags,witness.value)
+  lines←witness.lines
+  △ source.abstractDivision{
+   △ λ(lines)>=1000000{→ certRowError("division proof limit")}
+   lines←Ψ(lines,"; checked arbitrary product, signed quotient and remainder functions for declaration "+ς(id))
+  }
+ }
+ △ λ(lines)<=▬||λ(lines)>1000000{→ certRowError("invalid source proof window")}
+ CertRows("",lines[▬:λ(lines)],flags,events,retain,maximum,arity)
+}
+
+
+// Materialize a completed group's definitions as one string while the
+// scratch arena is still active. The next SSA name is based on the count
+// of logical lines, not the number of retained blocks. Keeping all lines
+// for specialized actor kernels preserves their later symbol positions.
+CertBlock{rows CertRows,count}
+☆ certBlockOK(p CertBlock,n,▬)β{
+ p.rows.error!=""||certRowsValid(p.rows,n,▬)&&
+ λ(p.rows.lines)<=p.count&&▬+p.count<=1000000
+}
+
+certCompact(rows CertRows,n,▬,grouped β)CertBlock
+ † 1<=n&&n<=certWidth()&&1<=▬&&▬<1000000&&certRowsValid(rows,n,▬)
+ § certBlockOK(●,n,▬)
+ § rows.error==""||●.rows.error==rows.error
+ § ●.rows.error!=""||●.count==λ(rows.lines)&&λ(●.rows.flags)==n
+{
+ △ rows.error!=""||¬grouped{→ CertBlock(rows,λ(rows.lines))}
+ body←ჯ(rows.lines,"\n")
+ △ λ(body)==0||λ(body)>33554432{→ CertBlock(certRowError("invalid machine group text"),0)}
+ next←rows
+ next.lines←Ψ(║(ß),body)
+ CertBlock(next,λ(rows.lines))
+}
+
+Ж certCompactRows{
+ lines←Ψ(Ψ(║(ß),"first"),"second")
+ flags←Ψ(║(ß),"v1")
+ r←CertRows("",lines,flags,║(ი),□,0,0)
+ ✔ certRowsValid(r,1,1)
+ compressed←certCompact(r,1,1,■)
+ ✔ compressed.count==2&&λ(compressed.rows.lines)==1&&compressed.rows.lines[0]=="first\nsecond"
+ ✔ λ(certCompact(r,1,1,□).rows.lines)==2
+ ✔ certCompact(certRowError("err"),1,1,■).rows.error=="err"
+}

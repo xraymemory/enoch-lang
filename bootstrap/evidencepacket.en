@@ -1,0 +1,100 @@
+Ђ "certimage.en"
+Ђ "asmlabels.en"
+Ђ "imagehash.en"
+
+// Enoch witness v1. Use a fixed header and a bounded sequence of
+// instruction descriptions. Nothing in the file is executable code,
+// a solver command, a premise or a precomputed solver answer.
+EVHeader{ok β,arch ß,keep β,exact β,count,text,data,maps,source ß,image ß}
+☆ evMagic()ß{"ENOCHW01"}
+☆ evBadHeader()EVHeader{EVHeader(□,"",□,□,0,0,0,0,"","")}
+☆ evPlatform(id)ß{id==1?"darwin-arm64":id==2?"linux-arm64":id==3?"linux-amd64":""}
+☆ evPlatformID(arch ß){arch=="darwin-arm64"?1:arch=="linux-arm64"?2:arch=="linux-amd64"?3:0}
+☆ evPast(n){128+13×n}
+☆ evWithin(h EVHeader,n)β{
+ h.ok&&certTarget(h.arch)&&λ(h.source)==32&&λ(h.image)==32&&
+ 128<=n&&n<=33554432&&0<h.count&&h.count<=2581100&&
+ 1<=h.text&&h.text<=33554432&&0<=h.data&&h.data<=33554432&&
+ 0<=h.maps&&h.maps<=100000&&evPast(h.count)+6×h.maps<=n
+}
+
+evHeader(file ß)EVHeader
+ § ¬●.ok||evWithin(●,λ(file))
+{
+ △ λ(file)<128||λ(file)>33554432||file[0:8]!=evMagic()||file[9]>=4{→ evBadHeader()}
+ ტ ი ε ↑(6){△ ი<0||ი>=6||file[10+ი]!=0{→ evBadHeader()}}
+ h←EVHeader(■,evPlatform(file[8]),(file[9]&1)!=0,(file[9]&2)!=0,ყ(file,16,4),
+  ყ(file,20,4),ყ(file,24,4),ყ(file,28,4),file[32:64],file[64:96])
+ △ ¬evWithin(h,λ(file)){→ evBadHeader()}
+ // This checksum detects damaged evidence. Even a re-sealed candidate
+ // must survive all decoding, source and transfer checks.
+ △ sha256Bytes(file[0:96]+file[128:λ(file)])!=file[96:128]{→ evBadHeader()}
+ h
+}
+
+// Neither compiler annotations nor absolute PCs are trusted. Reconstruct
+// every label offset from the sequence of proposed instruction widths.
+EVPlan{ok β,code []Instruction,hints []ß,labels []AsmSymbol}
+☆ evNoPlan()EVPlan{EVPlan(□,║(Instruction),║(ß),║(AsmSymbol))}
+☆ evPlanOK(p EVPlan,n)β{
+ p.ok&&λ(p.code)==n&&λ(p.hints)==n&&λ(p.labels)<=n
+}
+☆ evInstruction(file ß,k)Instruction{
+ k<0||k>λ(file)-13?Instruction(-1,0,0,0,0):
+ Instruction(file[k],file[k+1],file[k+2],file[k+3],ყ(file,k+5,8))
+}
+
+○ evOperands(x Instruction,arm β)β
+ § ¬●||1<=x.op&&x.op<=64&&0<=x.a&&x.a<=31&&0<=x.β&&x.β<=34&&0<=x.c&&x.c<=31
+{
+ 1<=x.op&&x.op<=64&&0<=x.a&&x.a<=31&&0<=x.β&&x.β<=34&&0<=x.c&&x.c<=31&&certOperands(x,arm)
+}
+
+evReadPlan(file ß,h EVHeader,text ß)EVPlan
+ † evWithin(h,λ(file))&&λ(text)==h.text
+ § ¬●.ok||evPlanOK(●,h.count)
+{
+ out←║(Instruction)
+ hints←║(ß)
+ labels←║(AsmSymbol)
+ pc←0
+ j←0
+ ტ j<h.count
+  ¶ 0<=j&&j<=h.count&&λ(out)==j&&λ(hints)==j&&λ(labels)<=j&&0<=pc&&pc<=λ(text)
+  ▼ h.count-j{
+  k←evPast(j)
+  △ k<0||k>λ(file)-13{→ evNoPlan()}
+  x←evInstruction(file,k)
+  width←file[k+4]
+  △ width>26||pc+width>λ(text)||x.op>64||x.a>31||x.β>34||x.c>31{→ evNoPlan()}
+  △ x.op==0{
+   △ width!=0||x.a!=0||x.β!=0||x.c!=0||x.imm<0{→ evNoPlan()}
+   labels←Ψ(labels,AsmSymbol(x.imm,pc))
+  }▽ △ width==0||¬evOperands(x,h.arch!="linux-amd64"){→ evNoPlan()}
+  out←Ψ(out,x)
+  // The verifier reads only the length of this hint. Use a slice of
+  // the supplied executable and never encode a proposed instruction.
+  hints←Ψ(hints,text[pc:pc+width])
+  pc←pc+width
+  j←j+1
+ }
+ △ pc!=λ(text){→ evNoPlan()}
+ EVPlan(■,out,hints,asmSort(labels))
+}
+
+evReadSection(image ß,start,n)ß
+ § ●==""||0<=start&&0<=n&&n<=λ(image)&&start<=λ(image)-n&&λ(●)==n
+{
+ △ start<0||n<0||n>λ(image)||start>λ(image)-n{→ ""}
+ image[start:start+n]
+}
+
+// Keep platform page alignment local to this check. Consumers rely
+// only on the returned offset staying inside the evidence size bound.
+evConstantOffset(arch ß,n)
+ § ●== -1||0<=●&&●<=33554432
+{
+ △ ¬certTarget(arch)||n<1||n>33554432{→ -1}
+ at←certConstantStart(arch,n)
+ at<0||at>33554432? -1:at
+}

@@ -1,0 +1,147 @@
+Ђ "flatbody.en"
+
+// Private ABI: X20 cursor, X21 end, X22 signed bank delta, X23 cells,
+// X24 actor count, X25/X26 owned half-open interval, X27 me, X28 cell.
+// A complete input tuple is evaluated before either bank can be written.
+flatLoop(input IR,code FlatCode,mail,state,labels,full β)IR
+ † λ(code.out)==5&&0<=mail&&mail<=1&&0<=state&&state<5
+ § irStep(input,●)
+{
+ start←labels+(full?10:20)
+ next←start+1
+ bad←labels+1
+ a←irHere(input,start)
+ a←ir(a,8,27,20,0,0)
+ // Unsigned >= rejects both negative and out-of-range indices.
+ a←ir(a,56,27,34,24,bad)
+ △ ¬full{
+  a←ir(a,56,27,29,25,next)
+  a←ir(a,56,27,32,26,next)
+ }
+ a←ir(a,59,28,23,27,5)
+ a←ir(a,8,0,28,0,8)
+ ტ x ε code.body ¶ irStep(input,a){
+  // The second copy is disjoint even for nested inlined control flow.
+  offset←¬full&&optEdge(x.op)?4096:0
+  a←ir(a,x.op,x.a,x.β,x.c,x.imm+offset)
+ }
+ // X27 was checked before the cell load and is immutable throughout.
+ △ code.out[mail]!=27{a←ir(a,56,code.out[mail],34,24,bad)}
+ △ code.out[mail+1]!=27{a←ir(a,56,code.out[mail+1],28,27,bad)}
+ a←ir(a,12,code.out[state],28,0,8)
+ △ ¬full{a←irOp(a,16,0,20,22)}
+ j←0
+ ტ j<4 ¶ 0<=j&&j<=4 ¶ irStep(input,a) ▼ 4-j{
+  r←code.out[mail+j]
+  // Only an in-place turn can leave an unchanged input word alone.
+  same←j==0?r==27:code.keep==8×j&&r==13
+  pair←□
+  △ ¬full||¬same{
+   △ j+1<4{
+    second←code.out[mail+j+1]
+    △ ¬full||code.keep!=8×(j+1)||second!=13{
+     a←ir(a,64,r,full?20:0,second,8×j)
+     pair←■
+    }
+   }
+   △ ¬pair{a←ir(a,12,r,full?20:0,0,8×j)}
+  }
+  j←j+(pair?2:1)
+ }
+ a←irHere(a,next)
+ a←ir(a,51,20,20,0,32)
+ a←ir(a,56,20,28,21,start)
+ ir(irI(a,0,0),3,0,0,0,0)
+}
+
+// This additional check is deliberately narrower than the assembler's:
+// a batch makes no calls, cannot touch the stack and never emits a syscall.
+☆ flatAllowed(x Instruction)β{
+ x.op==0||x.op==3||x.op==4||x.op==5&&x.β!=9||
+ x.op==8&&(x.β==0&&0<=x.imm&&x.imm<=48||x.β==20&&0<=x.imm&&x.imm<=24||x.β==28&&x.imm==8)||
+ x.op==12&&(x.β==28&&x.imm==8||(x.β==0||x.β==20)&&0<=x.imm&&x.imm<=24&&x.imm%8==0)||
+ 16<=x.op&&x.op<=18||21<=x.op&&x.op<=36||49<=x.op&&x.op<=58||
+ x.op==63&&asmPair(x)&&(x.β==0&&x.imm<=40||x.β==20&&x.imm<=16)||
+ x.op==64&&asmPair(x)&&(x.β==0||x.β==20)&&x.imm<=16||
+ x.op==62&&asmChoice(x)||x.op==59&&x.a==28&&x.β==23&&x.c==27&&x.imm==5
+}
+
+// Optional AArch64 leaf for an independently checked actors callback.
+// Any failure discards the whole tentative body, never a partial program.
+flatKernel(t Syntax,c Checked,ref)[]Instruction
+ § λ(●)<=4096
+ § λ(●)==0||●[0].op==0&&●[0].imm==irLabel(ref)+24&&●[λ(●)-1].op==3
+ § ∀(k,0,λ(●),asmValid(●[k])&&flatAllowed(●[k]))
+{
+ empty←║(Instruction)
+ △ ¬t.ok||¬c.ok||ref<0||ref>=λ(t.nodes)||¬checkActorABI(t){→ empty}
+ slots←irNth(c.slots,ref)
+ △ slots<4||slots>10{→ empty}
+ labels←1000000000000+16384×ref
+ f←FlatEnv(t,c,-1,slots,labels+1024,║(ი))
+ plan←flatPlan(f,ref)
+ △ ¬plan.valid{→ empty}
+ raw←flatScalarBody(f,ref,plan)
+ △ raw.error!=""{→ empty}
+ ▬←slots-3
+ pool←flatLiterals(raw.ops)
+ body←flatSelect(raw.ops,pool,▬)
+ △ λ(body.out)!=5{→ empty}
+ mail←plan.prior?0:1
+ state←plan.prior?4:0
+ a←irHere(IR(empty,""),irLabel(ref)+24)
+ ტ j ε ↑(3){a←ir(a,63,20+2×j,0,21+2×j,16×j)}
+ a←ir(a,8,26,0,0,48)
+ ტ k,v ε pool{a←irI(a,14+k,v)}
+ // Full ownership alone is insufficient: e.g. one actor can have a
+ // nonzero bank delta when more than one worker was requested.
+ a←irJump(a,36,22,labels)
+ a←irJump(a,36,25,labels)
+ a←ir(a,56,26,28,24,labels)
+ a←flatLoop(a,body,mail,state,labels,■)
+ a←flatLoop(irHere(a,labels),body,mail,state,labels,□)
+ a←irHere(a,labels+1)
+ a←ir(irI(a,0,4),3,0,0,0,0)
+ n←λ(a.ops)
+ △ a.error!=""||n==0||n>4096||a.ops[0].op!=0||a.ops[0].imm!=irLabel(ref)+24||a.ops[n-1].op!=3{→ empty}
+ ტ ი,x ε a.ops ¶ ∀(k,0,ი,asmValid(a.ops[k])&&flatAllowed(a.ops[k])){
+  △ ¬asmValid(x)||¬flatAllowed(x){→ empty}
+ }
+ a.ops
+}
+
+Ж flatSelection{
+ // Keep a loop-carried scalar and four envelope words live on exit.
+ raw←irI(IR(║(Instruction),""),6,0)
+ raw←irHere(raw,1000)
+ raw←irOp(raw,29,7,6,24)
+ raw←irJump(raw,35,7,1001)
+ raw←irOp(irI(raw,10,8193),18,11,0,10)
+ raw←irOp(irI(raw,12,21345),16,0,11,12)
+ raw←irJump(ir(raw,51,6,6,0,1),34,0,1000)
+ raw←irHere(raw,1001)
+ raw←irM(raw,1,0)
+ raw←irM(raw,2,27)
+ raw←irM(raw,3,27)
+ raw←ir(raw,8,4,20,0,16)
+ raw←irOp(raw,16,5,1,4)
+ pool←flatLiterals(raw.ops)
+ ✔ λ(pool)==2&&pool[0]==8193&&pool[1]==21345
+ selected←flatSelect(raw.ops,pool,1)
+ ✔ λ(selected.body)>0&&λ(selected.out)==5
+ fused←□
+ ტ x ε selected.body{
+  ✔ flatAllowed(x)&&asmValid(x)
+  △ x.op==49&&x.c==14&&x.imm==15{fused←■}
+ }
+ ✔ fused
+}
+
+Ж flatBarriers{
+ ✔ flatReg(7)==7&&flatReg(8)==10&&flatReg(11)==13&&flatReg(12)== -1
+ ✔ ¬flatAllowed(Instruction(37,0,0,0,1))&&¬flatAllowed(Instruction(39,0,0,0,1))
+ ✔ ¬flatAllowed(Instruction(8,1,9,0,0))&&¬flatAllowed(Instruction(12,2,28,0,0))
+ field←Instruction(8,1,20,0,24)
+ pair←Ψ(Ψ(║(Instruction),field),field)
+ ✔ flatCommon(pair)==24&&flatCommon(Ψ(pair,Instruction(4,13,0,0,0)))==0
+}

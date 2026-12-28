@@ -1,0 +1,79 @@
+Ђ "std/platform/netaddr"
+
+// Zero requests a stream. A positive limit requests exactly one reply
+// datagram, with one private extra byte to detect truncation.
+netExchangeIP(address ß,port,data ß,timeoutMs,datagramLimit)Θ
+ § validOutcome(●)
+ § ¬●.ok||netPort(port)&&netTimeout(timeoutMs)&&0<=datagramLimit&&datagramLimit<=65507
+ § ¬●.ok||(datagramLimit==0?λ(data)<=1048576&&λ(●.data)<=1048576:
+  λ(data)<=65507&&λ(●.data)<=datagramLimit)
+{
+ △ ¬netPort(port)||¬netTimeout(timeoutMs)||datagramLimit<0||datagramLimit>65507{→ failure("invalid exchange limits")}
+ △ λ(data)>(datagramLimit==0?1048576:65507){→ failure("request too large")}
+ v4←ip4Parse(address)
+ raw←address
+ △ ¬v4.ok{
+  v6←ip6Parse(address)
+  △ ¬v6.ok||v6.zone!=""{→ failure("expected numeric unscoped address")}
+  raw←ip6Packed(v6.words)
+ }
+ reply←ხ(raw,port,data,timeoutMs,datagramLimit,¬v4.ok)
+ △ ¬reply.ok{→ reply}
+ △ λ(reply.data)>(datagramLimit==0?1048576:datagramLimit){→ failure("oversized socket result")}
+ reply
+}
+
+Datagram{ok β,ip ß,port,data ß,error ß}
+☆ noDatagram(why ß)Datagram{Datagram(□,"",0,"",why==""?"invalid datagram":why)}
+☆ netPacketValid(p Datagram)β{
+ p.ok?netPort(p.port)&&7<=λ(p.ip)&&λ(p.ip)<=15&&λ(p.data)<=65507&&p.error=="":
+ p.ip==""&&p.port==0&&p.data==""&&p.error!=""
+}
+○ decodePacket(data ß,limit)Datagram
+ § netPacketValid(●)
+ § ¬●.ok||0<=limit&&limit<=65507&&λ(data)>=6&&●.port==data[0]×256+data[1]&&
+  λ(●.data)<=limit&&●.data==data[6:λ(data)]
+{
+ △ limit<0||limit>65507||λ(data)<6||λ(data)>limit+6{→ noDatagram("invalid packet size")}
+ port←data[0]×256+data[1]
+ △ ¬netPort(port){→ noDatagram("invalid source port")}
+ Datagram(■,ip4String(ip4FromPacked(data[2:6])),port,data[6:λ(data)],"")
+}
+
+udpListen(address ß,port)Θ
+ § validOutcome(●)
+ § ¬●.ok||0<=port&&port<=65535&&λ(●.data)==8&&netPort(ყ(●.data,0,8))
+{
+ △ ¬isIPv4(address)||port<0||port>65535{→ failure("expected IPv4 address and bind port")}
+ r←▒(6,address,port,"",0)
+ △ ¬r.ok{→ r}
+ △ λ(r.data)!=8||¬netPort(ყ(r.data,0,8)){
+  ▒(4,"",0,"",0)
+  → failure("invalid bound port")
+ }
+ r
+}
+udpReceive(limit,timeoutMs)Datagram
+ § netPacketValid(●)
+ § ¬●.ok||0<=limit&&limit<=65507&&netTimeout(timeoutMs)&&λ(●.data)<=limit
+{
+ △ limit<0||limit>65507||¬netTimeout(timeoutMs){→ noDatagram("invalid packet budget")}
+ r←▒(7,"",limit,"",timeoutMs)
+ r.ok?decodePacket(r.data,limit):noDatagram(r.error)
+}
+udpSendTo(address ß,port,data ß,timeoutMs)Θ
+ § validOutcome(●)
+ § ¬●.ok||netPort(port)&&netTimeout(timeoutMs)&&λ(data)<=65507
+{
+ △ ¬netPort(port)||¬netTimeout(timeoutMs)||λ(data)>65507||¬isIPv4(address){→ failure("invalid packet destination or length")}
+ ▒(8,address,port,data,timeoutMs)
+}
+closeEndpoint()Θ § validOutcome(●){▒(4,"",0,"",0)}
+
+Ж packetParsing{
+ wire←"\x12\x34\x7f\x00\x00\x01"
+ p←decodePacket(wire+"\x00data",5)
+ ✔ p.ok&&p.ip=="127.0.0.1"&&p.port==4660&&p.data=="\x00data"
+ ✔ decodePacket(wire,0).ok&&¬decodePacket(wire+"x",0).ok&&¬decodePacket("bad",100).ok
+ ✔ ¬decodePacket("\x00\x00abcd",100).ok&&¬decodePacket(wire,-1).ok
+}

@@ -1,0 +1,137 @@
+Ђ "std/py/bytesparts"
+Ђ "std/py/bytespad"
+
+// Insert replacement at byte boundaries. A negative count means all.
+textInsertEvery(x ß,replacement ß,count)TextResult
+ † λ(x)<=2147483645
+ § ●.ok||●.value==""
+ § count!=0||●.ok&&●.value==x
+ § λ(x)>0||count==0||●.ok&&●.value==replacement
+{
+ △ count==0{→ TextResult(■,x)}
+ n←λ(x)
+ △ n==0{→ TextResult(■,replacement)}
+ times←count<0||count>n+1?n+1:count
+ fields←Ψ(║(ß),"")
+ ი←1
+ ტ ი<times ¶ 1<=ი&&ი<=times&&λ(fields)==ი ▼ times-ი{
+  fields←Ψ(fields,x[ი-1:ი])
+  ი←ი+1
+ }
+ textJoin(Ψ(fields,x[ი-1:n]),replacement)
+}
+
+textReplace(x ß,old ß,replacement ß,count)TextResult
+ † λ(x)<=2147483645
+ § ●.ok||●.value==""
+ § count!=0&&φ(x,old)>=0||●.ok&&●.value==x
+ § count!=1||φ(x,old)<0||λ(x)-λ(old)+λ(replacement)>2147483647||
+  ●.ok&&●.value==x[0:φ(x,old)]+replacement+x[φ(x,old)+λ(old):λ(x)]
+{
+ k←φ(x,old)
+ △ count==0||k<0{→ TextResult(■,x)}
+ △ count==1{
+  △ λ(x)-λ(old)+λ(replacement)>2147483647{→ TextResult(□,"")}
+  → TextResult(■,x[0:k]+replacement+x[k+λ(old):λ(x)])
+ }
+ △ λ(old)==0{→ textInsertEvery(x,replacement,count)}
+ textJoin(textSplit(x,old,count),replacement)
+}
+
+textReplaceAll(x ß,old ß,replacement ß)TextResult
+ † λ(x)<=2147483645
+ § ●.ok||●.value==""
+ § φ(x,old)>=0||●.ok&&●.value==x
+{textReplace(x,old,replacement,-1)}
+
+// Keep a column remainder, so an arbitrarily long line cannot overflow it.
+// A CR or LF restarts tab stops. Nonpositive tab sizes delete each tab.
+textExpandTabs(x ß,size)TextResult
+ † λ(x)<=1073741823&&size<=2147483647
+ § ●.ok||●.value==""
+ § φ(x,"\t")>=0||●.ok&&●.value==x
+{
+ △ φ(x,"\t")<0{→ TextResult(■,x)}
+ parts←║(ß)
+ start←0
+ col←0
+ ტ ი,c ε x
+  ¶ 0<=start&&start<=ი&&λ(parts)<=2×ი
+  ¶ 0<=col&&(size>0?col<size:col==0){
+  △ c==9{
+   parts←Ψ(parts,x[start:ი])
+   △ size>0{parts←Ψ(parts,textPadding(" ",size-col))}
+   start←ი+1
+   col←0
+  }▽ △ c==10||c==13{col←0}▽ △ size>0{
+   col←col+1==size?0:col+1
+  }
+ }
+ textJoin(Ψ(parts,x[start:λ(x)]),"")
+}
+
+// A 256-byte lookup table maps every possible input. Later duplicate
+// source bytes take precedence.
+textMakeTrans(src ß,dst ß)ß
+ † λ(src)==λ(dst)
+ § λ(●)==256
+ § λ(src)!=0||∀(k,0,256,●[k]==k)
+{
+ table←[0;256]
+ ი←0
+ ტ ი<256 ¶ 0<=ი&&ი<=256 ¶ ∀(j,0,ი,table[j]==j) ▼ 256-ი{
+  table[ი]←ი
+  ი←ი+1
+ }
+ ტ k,c ε src
+  ¶ ∀(j,0,256,0<=table[j]&&table[j]<256)
+  ¶ k!=0||∀(j,0,256,table[j]==j){
+  table[c]←dst[k]
+ }
+ out←""
+ ტ k,c ε table
+  ¶ λ(out)==k
+  ¶ ∀(j,0,k,out[j]==table[j]){
+  out←out+ბ(c)
+ }
+ out
+}
+
+textTranslateRange(x ß,table ß,delete ß,lo,hi)ß
+ † λ(table)==256&&0<=lo&&lo<=hi&&hi<=λ(x)
+ § λ(●)<=hi-lo
+ § λ(delete)>0||λ(●)==hi-lo&&∀(j,lo,hi,●[j-lo]==table[x[j]])
+ ▼ hi-lo
+{
+ △ hi==lo{→ ""}
+ △ hi==lo+1{
+  c←x[lo]
+  △ λ(delete)>0&&φ(delete,ბ(c))>=0{→ ""}
+  → ბ(table[c])
+ }
+ mid←lo+(hi-lo)/2
+ textTranslateRange(x,table,delete,lo,mid)+textTranslateRange(x,table,delete,mid,hi)
+}
+
+textTranslate(x ß,table ß,delete ß)ß
+ † λ(table)==256
+ § λ(●)<=λ(x)
+ § λ(delete)>0||λ(●)==λ(x)&&∀(j,0,λ(x),●[j]==table[x[j]])
+{textTranslateRange(x,table,delete,0,λ(x))}
+
+Ж textEditing{
+ ✔ textReplaceAll("abc","",".").value==".a.b.c."
+ ✔ textReplace("abc","",".",2).value==".a.bc"
+ ✔ textReplace("aaba","aa","XY",0).value=="aaba"
+ ✔ textReplace("aaba","aa","XY",1).value=="XYba"
+ ✔ textReplace("aaaaa","aa","x",-1).value=="xxa"
+ ✔ textReplaceAll("aabb","a","").value=="bb"
+ ✔ textExpandTabs("a\tb\n\tc",4).value=="a   b\n    c"
+ ✔ textExpandTabs("a\t\tb",0).value=="ab"
+ ✔ textExpandTabs("a\tb\r\tc",2).value=="a b\r  c"
+ table←textMakeTrans("abca","1234")
+ ✔ λ(table)==256&&table[97]==52
+ ✔ textTranslate("abca.",table,"")=="4234."
+ ✔ textTranslate("abca.",table,"a.")=="23"
+ ✔ textTranslate("\xff\x00",table,"")=="\xff\x00"
+}

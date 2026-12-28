@@ -1,0 +1,434 @@
+Ђ "../bootstrap/cert.en"
+Ђ "../bootstrap/lower.en"
+Ђ "../bootstrap/load.en"
+
+// All changes are made before assembly, relocation and page signing.
+// Valid packets that fail the proof are never executed.
+FoldImage{arch ß,t Syntax,c Checked,p NativeProduct,traced β}
+
+foldCheck(ex FoldImage,w NativeProduct)Θ
+ § certStatus(●)
+{
+ △¬w.image.ok{→ certErr("missing reduction image")}
+ certBackendTrace(ex.arch,ex.t,ex.c,w.ops,w.layout,w.labels,w.text,w.data,w.image.data,ex.traced)
+}
+
+foldRelink(ex FoldImage,ops []Instruction,reason ß)β
+ §¬●||λops>0&&λreason>0
+{
+ △λreason==0||λops==0{→□}
+ linked←irProduct(ex.arch,IR(ops,""),ex.p.data)
+ △¬linked.image.ok||linked.image.data==ex.p.image.data{→□}
+ decoded←certInspect(ex.arch,ops,linked.layout,linked.labels,linked.text,linked.data,linked.image.data)
+ △¬decoded.ok{→□}
+ verdict←foldCheck(ex,linked)
+ △ verdict.ok||φverdict.error reason<0{
+  ★reason
+  ★verdict.error
+  →□
+ }
+ ■
+}
+
+foldPatch(ex FoldImage,pc,change Instruction,reason ß)β
+ §¬●||0<=pc&&pc<λex.p.ops
+{
+ △ pc<0||pc>=λex.p.ops||reason==""{→□}
+ ops←Δex.p.ops pc change
+ foldRelink(ex,ops,reason)
+}
+
+foldMarker(ex FoldImage,name ß)
+ §●== -1||0<=●&&●<λex.p.ops
+{
+ first←certLabelFor(checkGlobal(ex.t,name))
+ begin←cbTarget(ex.p.ops,first)
+ end←cbTarget(ex.p.ops,first+1)
+ △ begin<0||begin>=end{→ -1}
+ ტ j,x ε ex.p.ops{
+  △ begin<j&&j<end&&x.op==0&&csLabel(x.imm,λex.t.nodes){→ j}
+ }
+ -1
+}
+
+foldMutations(ex FoldImage)β
+ §¬●||λex.p.ops>0
+{
+ code←ex.p.ops
+ k←foldMarker(ex,"total")
+ △ k<0||k+13>=λcode{→□}
+ loop←"invalid reduction loop"
+ △¬foldPatch(ex,k+3,cbConst(0,1),loop){→□}
+ △¬foldPatch(ex,k+5,cbConst(5,1),loop){→□}
+ △¬foldPatch(ex,k+8,Instruction(11,3,1,0,0),loop){→□}
+ △¬foldPatch(ex,k+9,cbALU(18,0,0,3),loop){→□}
+ △¬foldPatch(ex,k+12,cbJumpTo(35,2,code[k].imm+1),loop){→□}
+ r←foldMarker(ex,"indexed")
+ △ r<0||¬foldPatch(ex,r+1,cbConst(7,2147483647),loop){→□}
+ bytes←foldMarker(ex,"bytesTotal")
+ △ bytes<0||¬foldPatch(ex,bytes+8,cbLoad(3,1,0),loop){→□}
+ place←foldMarker(ex,"checksum")
+ △ place<1||¬cbMatch(code,place-1,cbLoad(0,9,0)){→□}
+ foldPatch(ex,place-1,cbLoad(0,9,8),"counterexample to machine equivalence")
+}
+
+foldEnum(ex FoldImage)β
+ §¬●||λex.p.ops>0
+{
+ first←certLabelFor(checkGlobal(ex.t,"quotientOr"))
+ begin←cbTarget(ex.p.ops,first)
+ end←cbTarget(ex.p.ops,first+1)
+ △ begin<0||begin>=end{→□}
+ ტ j,x ε ex.p.ops{
+  △ begin<j&&j<end&&cbOp(x,4,0,0,0,1){
+   → foldPatch(ex,j,cbConst(0,0),"counterexample to machine equivalence")
+  }
+ }
+ □
+}
+
+foldCase(arch ß,traced β,enums β)β
+ §¬●||asmTarget(arch)
+{
+ △¬asmTarget(arch){→□}
+ t←bootLoad(enums?"examples/enums/division.en":"tests/backend-reductions.en").tree
+ △¬t.ok{★t.error;→□}
+ c←bootCheck(t)
+ △¬c.ok{★c.error;→□}
+ eligible←certCoverage(t,c)
+ △ eligible.total!=(enums?8:9)||eligible.eligible!=eligible.total{→□}
+ w←bootProduct(arch,t,c,traced?"private.trace":"")
+ ex←FoldImage(arch,t,c,w,traced)
+ proof←foldCheck(ex,w)
+ △¬proof.ok{★proof.error;→□}
+ △ (φproof.data"(assert fold_bad)">=0)==enums{→□}
+ enums?foldEnum(ex):foldMutations(ex)
+}
+
+foldCollectMarker(ex FoldImage,name ß)
+ §●== -1||0<=●&&●<λex.p.ops
+{
+ first←certLabelFor(checkGlobal(ex.t,name))
+ begin←cbTarget(ex.p.ops,first)
+ end←cbTarget(ex.p.ops,first+1)
+ △ begin<0||begin>=end{→ -1}
+ ტ j,x ε ex.p.ops{
+  △ begin<j&&j<end&&x.op==0&&cdMarker(x.imm,λex.t.nodes){→ j}
+ }
+ -1
+}
+
+collectCase(arch ß,traced β)β
+ §¬●||asmTarget(arch)
+{
+ △¬asmTarget(arch){→□}
+ t←bootLoad("tests/backend-collections.en").tree
+ △¬t.ok{★t.error;→□}
+ c←bootCheck(t)
+ △¬c.ok{★c.error;→□}
+ n←certCoverage(t,c)
+ △ n.total!=10||n.eligible!=n.total{→□}
+ w←bootProduct(arch,t,c,traced?"private.trace":"")
+ ex←FoldImage(arch,t,c,w,traced)
+ proof←foldCheck(ex,w)
+ △¬proof.ok||φproof.data"(assert collect_bad)"<0{★proof.error;→□}
+ ops←w.ops
+ make←cbTarget(ops,30)
+ △ make<0{→□}
+ layout←"invalid collection edge or newV ABI"
+ △¬foldPatch(ex,make+8,cbConst(7,32),layout){→□}
+ △¬foldPatch(ex,make+16,cbStore(1,3,0),layout){→□}
+ indicesSite←foldCollectMarker(ex,"firstNumbers")
+ △ indicesSite<0{→□}
+ △¬foldPatch(ex,indicesSite+1,cbConst(7,2147483647),"invalid collection setup"){→□}
+ reverse←foldCollectMarker(ex,"reverseText")
+ cubeSite←foldCollectMarker(ex,"cubed")
+ △ reverse<0||cubeSite<0{→□}
+ read←cbTarget(ops,ops[reverse].imm+1)
+ პ←cbTarget(ops,ops[cubeSite].imm+1)
+ △ read<0||პ<0{→□}
+ bad←"invalid collection traversal"
+ △¬foldPatch(ex,read+1,cbALU(16,3,3,5),bad){→□}
+ △¬foldPatch(ex,read+2,cbLoad(4,3,0),bad){→□}
+ △¬foldPatch(ex,read+3,cbStore(4,1,8),bad){→□}
+ △¬foldPatch(ex,პ+3,cbALU(18,4,4,4),bad){→□}
+ △¬foldPatch(ex,პ+4,cbConst(7,2),bad){→□}
+ reduction←foldMarker(ex,"fused")
+ △ reduction<0{→□}
+ inner←cbTarget(ops,ops[reduction].imm+1)
+ △ inner<0{→□}
+ foldPatch(ex,inner+2,cbALU(16,3,3,3),"invalid reduction loop")
+}
+
+// For ordinary callbacks, event equality covers the complete input and
+// seed. Changes inside the traversal must also fail the ABI/loop checks.
+pipelineSite(ex FoldImage,fn ß,op,operand)
+ §●== -1||0<=●&&●<λex.p.ops
+{
+ label←certLabelFor(checkGlobal(ex.t,fn))
+ start←cbTarget(ex.p.ops,label)
+ stop←cbTarget(ex.p.ops,label+1)
+ △ start<0||stop<=start{→ -1}
+ ტ j,x ε ex.p.ops{
+  △ start<j&&j<stop&&x.op==op&&(operand<0||x.imm==operand){→ j}
+ }
+ -1
+}
+
+pipelineCase(arch ß,traced β)β
+ §¬●||asmTarget(arch)
+{
+ △¬asmTarget(arch){→□}
+ t←bootLoad("tests/backend-callbacks.en").tree
+ △¬t.ok{★t.error;→□}
+ c←bootCheck(t)
+ △¬c.ok{★c.error;→□}
+ scope←certCoverage(t,c)
+ △ scope.total!=19||scope.eligible!=19{→□}
+ p←bootProduct(arch,t,c,traced?"private.trace":"")
+ ex←FoldImage(arch,t,c,p,traced)
+ proof←foldCheck(ex,p)
+ △¬proof.ok||φproof.data"(assert stream_bad)"<0{★proof.error;→□}
+ code←p.ops
+ twice←certLabelFor(checkGlobal(t,"twice"))
+ odd←certLabelFor(checkGlobal(t,"odd"))
+ combine←certLabelFor(checkGlobal(t,"combine"))
+ plus←certLabelFor(checkGlobal(t,"plus"))
+ bad←"invalid combining callback"
+ site←pipelineSite(ex,"mapped",37,twice)
+ △ site<0||¬foldPatch(ex,site,ctRuntimeCall(odd),bad){→□}
+ useFold←pipelineSite(ex,"reduced",37,combine)
+ △ useFold<6||useFold>=λcode{→□}
+ literal←code[useFold-2]
+ △ literal.op!=4||literal.a!=7{→□}
+ △¬foldPatch(ex,useFold-6,cbStore(0,9,literal.imm),bad){→□}
+ scan←pipelineSite(ex,"prefixes",37,plus)
+ △ scan<0||¬foldPatch(ex,scan+1,cbStore(0,9,0),bad){→□}
+ zip←pipelineSite(ex,"paired",32,-1)
+ △ zip<0||¬foldPatch(ex,zip,cbALU(29,2,1,0),"invalid traversal bounds"){→□}
+ filterSite←pipelineSite(ex,"fused",37,odd)
+ △ filterSite<0||filterSite+1>=λcode{→□}
+ skip←code[filterSite+1]
+ △ skip.op!=35||¬foldPatch(ex,filterSite+1,cbJumpTo(36,0,skip.imm),"invalid fused callback stage"){→□}
+ seed←pipelineSite(ex,"fusedFold",4,3)
+ △ seed<0||¬foldPatch(ex,seed,cbConst(0,4),"counterexample to machine equivalence"){→□}
+ append←cbTarget(code,39)
+ copy←cbTarget(code,14)
+ △ append<0||copy<0{→□}
+ △¬foldPatch(ex,append+14,cbALU(27,4,2,4),"invalid filter append"){→□}
+ foldPatch(ex,copy+9,cbConst(7,1),"invalid filter append")
+}
+
+boundMarker(ex FoldImage,name ß)
+ §●== -1||0<=●&&●<λex.p.ops
+{
+ label←certLabelFor(checkGlobal(ex.t,name))
+ start←cbTarget(ex.p.ops,label)
+ stop←cbTarget(ex.p.ops,label+1)
+ ტ j,x ε ex.p.ops{
+  △ start<j&&j<stop&&x.op==0&&cqnLocal(ex.t,x.imm){→ j}
+ }
+ -1
+}
+
+// Inject a valid stack store into the quantifier body, overwriting a
+// previously evaluated argument of its enclosing call. No branch or
+// quantifier operation changes. That word must lose its preserved status.
+boundSpill(ex FoldImage)β
+ §¬●||λex.p.ops>0
+{
+ ops←ex.p.ops
+ h←boundMarker(ex,"operands")
+ △ h<3||h>=λops||λops>=2147483647{→□}
+ mark←ops[h-3]
+ stop←cbTarget(ops,ops[h].imm+1)
+ △ mark.op!=12||mark.β!=9||mark.imm<16||stop<=h+2||stop>=λops{→□}
+ changed←║(Instruction)
+ ტ j,x ε ops ¶λchanged==j+(j>=stop?1:0){
+  △ j==stop-1{changed←Ψchanged cbStore(0,9,mark.imm-16)}
+  changed←Ψchanged x
+ }
+ foldRelink(ex,changed,"counterexample to machine equivalence")
+}
+
+boundCase(arch ß,traced β)β
+ §¬●||asmTarget(arch)
+{
+ △¬asmTarget(arch){→□}
+ t←bootLoad("tests/backend-bounds.en").tree
+ △¬t.ok{★t.error;→□}
+ c←bootCheck(t)
+ △¬c.ok{★c.error;→□}
+ n←certCoverage(t,c)
+ △ n.total!=14||n.eligible!=14{→□}
+ p←bootProduct(arch,t,c,traced?"private.trace":"")
+ ex←FoldImage(arch,t,c,p,traced)
+ proof←foldCheck(ex,p)
+ △¬proof.ok||φproof.data"strict bounded predicate induction"<0{★proof.error;→□}
+ bad←"counterexample to machine equivalence"
+ ops←p.ops
+ ტ name ε ["allIn","anyIn"]{
+  site←pipelineSite(ex,name,name=="allIn"?21:22,-1)
+  △ site<0||site>=λops{→□}
+  update←ops[site]
+  update.op←43-update.op
+  △¬foldPatch(ex,site,update,bad){→□}
+ }
+ △¬traced{→■}
+ h←boundMarker(ex,"allIn")
+ △ h<3||h+4>=λops{→□}
+ d←cbTarget(ops,ops[h].imm+1)
+ △ d<=h+8||d+1>=λops{→□}
+ △¬foldPatch(ex,h-2,cbConst(0,0),bad){→□}
+ △¬foldPatch(ex,h+3,cbALU(31,3,1,2),bad){→□}
+ △¬foldPatch(ex,d-4,cbConst(7,2),bad){→□}
+ △¬foldPatch(ex,d+1,cbLoad(0,9,ops[h-3].imm),bad){→□}
+ △¬foldPatch(ex,h+5,cbJumpTo(34,0,ops[h].imm+1),"invalid predicate boundary"){→□}
+ △¬boundSpill(ex){→□}
+ called←pipelineSite(ex,"anyPositive",37,certLabelFor(checkGlobal(t,"nonzero")))
+ △ called<5||called>=λops||ops[called-4].op!=12{→□}
+ foldPatch(ex,called-4,cbStore(2,9,ops[called-4].imm),bad)
+}
+
+floatChange(ex FoldImage,name ß,op,next)β
+ §¬●||λex.p.ops>0
+{
+ k←pipelineSite(ex,name,op,-1)
+ △ k<0||k>=λex.p.ops{→□}
+ replacement←ex.p.ops[k]
+ replacement.op←next
+ foldPatch(ex,k,replacement,"counterexample to machine equivalence")
+}
+
+// All candidates are re-encoded and decoded before semantic rejection.
+// Truncation guards must cover the signed minimum and both signed zeros,
+// even when the source function's precondition rules out other inputs.
+floatCase(arch ß,traced β)β
+ §¬●||asmTarget(arch)
+{
+ △¬asmTarget(arch){→□}
+ t←bootLoad("tests/backend-floats.en").tree
+ △¬t.ok{★t.error;→□}
+ c←bootCheck(t)
+ △¬c.ok{★c.error;→□}
+ n←certCoverage(t,c)
+ △ n.total!=17||n.eligible!=17{→□}
+ p←bootProduct(arch,t,c,traced?"private.trace":"")
+ ex←FoldImage(arch,t,c,p,traced)
+ proof←foldCheck(ex,p)
+ △¬proof.ok||¬აproof.data cfpHeader()||φproof.data"fp.to_sbv"<0||
+  φproof.data"fp.add RNE"<0||φproof.data"fp.isNaN"<0{
+  ★proof.error
+  →□
+ }
+ △¬floatChange(ex,"lessFloat",45,46){→□}
+ △¬floatChange(ex,"negateFloat",23,22){→□}
+ △ traced{→■}
+ △¬floatChange(ex,"plusFloat",40,41){→□}
+ △¬floatChange(ex,"divideFloat",43,42){→□}
+ △¬floatChange(ex,"identicalFloat",27,28){→□}
+ wrong←"counterexample to machine equivalence"
+ literal←pipelineSite(ex,"tenth",4,0x3fb999999999999a)
+ △ literal<0||¬foldPatch(ex,literal,cbConst(0,0x3fb999999999999b),wrong){→□}
+ cast←pipelineSite(ex,"signedWord",48,-1)
+ △ cast<5||¬foldPatch(ex,cast-1,cbConst(1,1),wrong){→□}
+ △¬foldPatch(ex,cast-4,cbConst(7,-0x3c20000000000001),wrong){→□}
+ div←pipelineSite(ex,"divideFloat",43,-1)
+ △ div<1||¬foldPatch(ex,div-1,cbConst(2,1),wrong){→□}
+ trap←cbTarget(p.ops,3)
+ △ trap<0||¬foldPatch(ex,trap+5,cbConst(0,0),"invalid fatal check handler"){→□}
+ foldPatch(ex,trap+2,ctDataPtr(1,0),"invalid fatal check handler")
+}
+
+floatSpelling(ex FoldImage)β
+ §¬●||λex.p.data>0
+{
+ ops←ex.p.ops
+ data←ex.p.data
+ ▬←cbTarget(ops,2)
+ △▬<0||▬+41>=λops{→□}
+ k←ops[▬+41].imm
+ △ k<0||k>=λdata||data[k]!=110{→□}
+ other←data[0:k]+"N"+data[k+1:λdata]
+ w←irProduct(ex.arch,IR(ops,""),other)
+ △¬w.image.ok||w.image.data==ex.p.image.data{→□}
+ decoded←certInspect(ex.arch,ops,w.layout,w.labels,w.text,other,w.image.data)
+ △¬decoded.ok{→□}
+ answer←foldCheck(ex,w)
+ ¬answer.ok&&answer.error=="invalid runtime literal table"
+}
+
+formatCase(arch ß,traced β)β
+ §¬●||asmTarget(arch)
+{
+ △¬asmTarget(arch){→□}
+ t←bootLoad("tests/backend-format.en").tree
+ △¬t.ok{★t.error;→□}
+ c←bootCheck(t)
+ △¬c.ok{★c.error;→□}
+ n←certCoverage(t,c)
+ △ n.total!=4||n.eligible!=4{→□}
+ p←bootProduct(arch,t,c,traced?"private.trace":"")
+ ex←FoldImage(arch,t,c,p,traced)
+ proof←foldCheck(ex,p)
+ △¬proof.ok||φproof.data"(assert format_bad)"<0||φproof.data"fm_extend"<0{
+  ★proof.error
+  →□
+ }
+ k←cbTarget(p.ops,96)
+ printer←cbTarget(p.ops,36)
+ output←pipelineSite(ex,"reportPair",37,36)
+ △ k<0||k+323>=λp.ops||printer<0||output<1{→□}
+ △¬foldPatch(ex,output-1,cbLoad(0,9,0),"counterexample to machine equivalence"){→□}
+ △¬foldPatch(ex,output,ctRuntimeCall(96),"wrong binary64 format target"){→□}
+ △ traced{→■}
+ △¬floatSpelling(ex){→□}
+ △¬foldPatch(ex,k+9,cbConst(7,4503599627370494),"invalid binary64 classification"){→□}
+ △¬foldPatch(ex,k+16,cbConst(7,192),"invalid binary64 classification"){→□}
+ △¬foldPatch(ex,k+39,cbConst(1,-1073),"invalid binary64 classification"){→□}
+ △¬foldPatch(ex,k+60,cbConst(3,4),"invalid decimal scaling loop"){→□}
+ △¬foldPatch(ex,k+95,cbALU(17,6,6,5),"invalid decimal scaling loop"){→□}
+ △¬foldPatch(ex,k+120,cbConst(5,16),"invalid decimal rounding"){→□}
+ △¬foldPatch(ex,k+137,cbALU(32,5,6,7),"invalid decimal rounding"){→□}
+ △¬foldPatch(ex,k+152,cbALU(22,6,4,7),"invalid decimal rounding"){→□}
+ △¬foldPatch(ex,k+157,cbConst(7,10000000000000000),"invalid decimal rounding"){→□}
+ △¬foldPatch(ex,k+188,cbConst(7,-3),"invalid decimal output"){→□}
+ △¬foldPatch(ex,k+191,cbConst(7,16),"invalid decimal output"){→□}
+ △¬foldPatch(ex,k+240,cbConst(6,44),"invalid decimal output"){→□}
+ △¬foldPatch(ex,k+256,cbConst(6,69),"invalid exponent or result copy"){→□}
+ △¬foldPatch(ex,k+277,cbConst(7,10),"invalid exponent or result copy"){→□}
+ △¬foldPatch(ex,k+317,cbLoad(2,9,872),"invalid exponent or result copy"){→□}
+ foldPatch(ex,printer+3,ctRuntimeCall(52),"invalid printF runtime")
+}
+
+Ж callbackClosure{
+ t←bootParse("☆ checkedSquare(x){²x}☆ opaque(x){checkedSquare(x)}☆ caller(xs []ი)[]ი{☴opaque xs}"+
+  "☆ transit(xs []ი){※☴opaque xs}")
+ c←bootCheck(t)
+ ✔ t.ok&&c.ok
+ ✔ certIncluded(certCallScope(t,c),checkGlobal(t,"opaque"))
+ // Damage only the resolved callee annotation. Eligibility must also
+ // disappear for callers, even through constructed values and callbacks.
+ ტ j,node ε t.nodes{
+  △ node.kind=="call"&&node.text=="checkedSquare"{c.bindings←Δc.bindings j-1}
+ }
+ scope←certCallScope(t,c)
+ ტ name ε ["opaque","caller","transit"]{✔¬certIncluded(scope,checkGlobal(t,name))}
+}
+
+►() §●==0||●==1{
+ ტ arch ε ["darwin-arm64","linux-arm64","linux-amd64"]{
+  ტ trace ε [□,■]{
+   △¬formatCase(arch,trace){★"binary64 formatting";★arch;★trace;→ 1}
+   △¬floatCase(arch,trace){★"binary64";★arch;★trace;→ 1}
+   △¬boundCase(arch,trace){★"bounded predicates";★arch;★trace;→ 1}
+   △¬pipelineCase(arch,trace){★"callbacks";★arch;→ 1}
+   △¬collectCase(arch,trace){★"collections";★arch;→ 1}
+   ტ enums ε [□,■]{
+    △¬foldCase(arch,trace,enums){★arch;★trace;★enums;→ 1}
+   }
+  }
+  ★arch
+ }
+ 0
+}

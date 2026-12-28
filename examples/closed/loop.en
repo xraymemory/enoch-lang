@@ -1,0 +1,7 @@
+○ climb(n)†0<=n&&n<=10000 § ●==n{a←0
+ტ a<n ¶0<=a&&a<=n ▼ n-a{a←a+1}
+a;}
+announce(n)§ ●==0 ♪ n{★n}
+►()§ ●==0 ♪8192{announce(climb(8192))
+}
+Ж steps{✔ climb(0)==0&&climb(9)==9}

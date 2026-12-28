@@ -1,0 +1,13 @@
+Ђ "lib/stats.en"
+თ sumsq(a,c)კ (a+c)×(a+c)==a×a+2×a×c+c×c ¿
+Γ[T] pick(which β,x T,y T)T § which?●==x:●==y ¿
+Ξ upto(n) † n>=0&&n<=100 § ●>=0&&●<n ¿
+send(x) § ●==0||●==1 ¿(may network)
+weak(v []ი) § ●>=0 ¿
+►() § ●==0{
+ top←biggest(Ψ(Ψ(║(ი),3),9))
+ ★(pick::[ი](■,top,1))
+ ტ x ε upto(3){✔ x<3;★(x)}
+ 0
+}
+Ж picks ¿

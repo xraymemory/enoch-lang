@@ -1,0 +1,103 @@
+// GCD with an independently checkable integer division trace.
+// Each step has x=q*y+r, 0<=r<y. The trace is ordered terminal step first.
+MathStep{x,y,q,r}
+☆ mathBound(v)β{v>=0&&v<=2147483647}
+☆ mathValidStep(p MathStep)β{
+ mathBound(p.x)&&mathBound(p.y)&&mathBound(p.q)&&
+ p.r>=0&&p.r<p.y&&p.x==p.q×p.y+p.r
+}
+☆ mathChain(t []MathStep)β{
+ ∀(j,1,λ(t),t[j].y==t[j-1].x&&t[j].r==t[j-1].y)
+}
+☆ mathValid(t []MathStep)β{∀(j,0,λ(t),mathValidStep(t[j]))}
+
+// These two induction lemmas keep numeric bounds separate from adjacency.
+mathAppendValid(t []MathStep,v MathStep)β
+ † λ(t)<2147483647&&mathValid(t)&&mathValidStep(v)
+ § ●&&mathValid(Ψ(t,v))
+{mathValid(Ψ(t,v))}
+
+mathAppendChain(t []MathStep,v MathStep)β
+ † λ(t)<2147483647&&mathChain(t)
+ † λ(t)==0||t[λ(t)-1].x==v.y&&t[λ(t)-1].y==v.r
+ § ●&&mathChain(Ψ(t,v))
+{mathChain(Ψ(t,v))}
+
+mathGcdTrace(a,β)[]MathStep
+ † mathBound(a)&&mathBound(β)
+ § λ(●)<=β
+ § λ(●)==0||●[0].y>0&&●[0].y<=β
+ § mathValid(●)
+ § mathChain(●)
+ § β==0?λ(●)==0:λ(●)>0&&●[λ(●)-1].x==a&&●[λ(●)-1].y==β&&●[0].r==0
+ ▼ β
+{
+ △ β==0{→ ║(MathStep)}
+ p←MathStep(a,β,a/β,a%β)
+ ✔ mathValidStep(p)
+ t←mathGcdTrace(β,p.r)
+ ✔ mathAppendValid(t,p)
+ ✔ mathAppendChain(t,p)
+ Ψ(t,p)
+}
+
+// The certificate is empty only for the immediate base case b==0.
+MathDivisors{greatest,least,steps []MathStep}
+
+☆ mathNatural(x){x<0?-x:x}
+☆ mathIsGcd(a,β,t []MathStep,d)β{
+ β==0?λ(t)==0&&d==a:
+ λ(t)>0&&mathValid(t)&&mathChain(t)&&
+ t[λ(t)-1].x==a&&t[λ(t)-1].y==β&&t[0].r==0&&d==t[0].y
+}
+
+mathLeast(x,y,g)
+ † mathBound(x)&&mathBound(y)
+ † y==0||g>0&&g<=y
+ § ●==(x==0||y==0?0:x×y/g)
+ § x==0||y==0?●==0:●>0
+{x==0||y==0?0:x×y/g}
+
+mathDivisors(a,β)MathDivisors
+ † mathBound(mathNatural(a))&&mathBound(mathNatural(β))
+ § mathIsGcd(mathNatural(a),mathNatural(β),●.steps,●.greatest)
+ § β==0?●.greatest==mathNatural(a):●.greatest>0&&●.greatest<=mathNatural(β)
+ § a==0||β==0?●.least==0:●.least>0
+ § ●.least==(a==0||β==0?0:mathNatural(a)×mathNatural(β)/●.greatest)
+{
+ x←mathNatural(a)
+ y←mathNatural(β)
+ t←mathGcdTrace(x,y)
+ g←y==0?x:t[0].y
+ l←mathLeast(x,y,g)
+ MathDivisors(g,l,t)
+}
+
+mathGcd(a,β)
+ † mathBound(mathNatural(a))&&mathBound(mathNatural(β))
+ § β==0?●==mathNatural(a):●>0&&●<=mathNatural(β)
+{
+ answer←mathDivisors(a,β)
+ ✔ mathIsGcd(mathNatural(a),mathNatural(β),answer.steps,answer.greatest)
+ answer.greatest
+}
+
+mathLcm(a,β)
+ † mathBound(mathNatural(a))&&mathBound(mathNatural(β))
+ § a==0||β==0?●==0:●>0
+{
+ answer←mathDivisors(a,β)
+ ✔ mathIsGcd(mathNatural(a),mathNatural(β),answer.steps,answer.greatest)
+ answer.least
+}
+
+Ж mathDivisorCases{
+ ✔ mathGcd(0,0)==0&&mathLcm(0,0)==0
+ ✔ mathGcd(-24,0)==24&&mathGcd(0,24)==24
+ ✔ mathGcd(-54,24)==6&&mathLcm(-54,24)==216
+ ✔ mathGcd(462,1071)==21&&mathLcm(462,1071)==23562
+ ✔ mathGcd(2147483647,2147483646)==1
+ d←mathDivisors(55,34)
+ ✔ mathIsGcd(55,34,d.steps,d.greatest)
+ ✔ d.greatest==1&&d.least==1870&&λ(d.steps)>1
+}

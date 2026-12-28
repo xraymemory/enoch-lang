@@ -1,0 +1,50 @@
+Ђ "../bootstrap/proofjobs.en"
+
+☆ batchQuery(n)ß{
+ "(set-logic QF_BV)\n(declare-const x (_ BitVec 64))\n(assert (= x (_ bv"+ς(n)+" 64)))\n"+
+ "(check-sat)\n(echo \"job "+ς(n)+"\")\n(assert (not (= x (_ bv"+ς(n)+" 64))))\n(check-sat)\n(exit)\n"
+}
+☆ batchAnswer(n)ß{"sat\njob "+ς(n)+"\nunsat\n"}
+
+batchPass(▬,count)β
+ § ¬●||0<=▬&&▬<=1024&&proofWorkers(count)
+{
+ △ ▬<0||▬>1024||¬proofWorkers(count){→ □}
+ queries←║(ß)
+ ტ j ε ↑(count) ¶ λ(queries)<=4{
+  △ λ(queries)>=4{→ □}
+  queries←Ψ(queries,batchQuery(▬+j))
+ }
+ r←proofDispatch(queries,□)
+ △ ¬r.ok||λ(r.values)!=count{→ □}
+ ტ j,text ε r.values{△ text!=batchAnswer(▬+j){→ □}}
+ ■
+}
+
+►() § 0<=●&&●<=10{
+ ტ n ε [1,2,3,4]{
+  △ ¬batchPass(n×10,n){→ 1}
+ }
+ q←batchQuery(9)
+ △ λ(q)>4096{→ 2}
+ valid←ლ(λ(q),8)+ლ(λ(q),8)
+ ტ n ε [-1,0,1,5,9223372036854775807,-9223372036854775808]{
+  △ █("proof.batch",q+q,valid,n).ok{→ 3}
+ }
+ ტ bad ε ["",ლ(λ(q),8),ლ(0,8)+ლ(2×λ(q),8),
+  ლ(-1,8)+ლ(1,8),ლ(λ(q),8)+ლ(λ(q)-1,8),ლ(λ(q),8)+ლ(λ(q)+1,8)]{
+  △ █("proof.batch",q+q,bad,2).ok{→ 4}
+ }
+ △ █("proof.batch",q+"(exit)\n",ლ(λ(q),8)+ლ(7,8),2).ok{→ 5}
+ △ ¬batchPass(99,4){→ 6}
+ // A zero size and a forged second size must both reject the whole group.
+ pad←ჯ(ძ(65528,║(ი),║(ß),"\x00"),"")
+ △ λ(pad)!=65528{→ 7}
+ a←ლ(1,8)+pad
+ △ ¬proofUnframe(a+a,2).ok||proofUnframe(a+ლ(65529,8)+pad,2).ok||proofUnframe(ლ(0,8)+pad+a,2).ok{→ 8}
+ ★("ok ordered solver waves, context independence, frame bounds, child failure and recovery")
+}
+Ж batchPayloads{
+ ✔ batchAnswer(2)!=batchAnswer(3)
+ ✔ ჰ(batchQuery(1),"(exit)\n")
+}

@@ -1,0 +1,3 @@
+# A future proof cannot be cited, even for a true goal.
+loop : x = shifted by sym later
+later : shifted = x by sym loop

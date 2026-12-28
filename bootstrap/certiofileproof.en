@@ -1,0 +1,97 @@
+Ђ "certiofile.en"
+Ђ "certarenareplay.en"
+
+// A file request may be direct or use the standard-library alias.
+// Require every private constructor used to form the temporary name.
+☆ izFacts()ß{
+ "(declare-const file_octet W)\n"+
+ "(declare-const file_read_at W)\n"+
+ "(declare-const file_write_at W)\n"+
+ "(declare-const file_name W)\n"+
+ "(declare-const file_size W)\n"+
+ "(declare-const file_bytes W)\n"+
+ "(declare-const file_native W)\n"+
+ "(declare-const file_left W)\n"+
+ "(declare-const file_fd W)\n"+
+ "(declare-const file_prefix W)\n"+
+ "(declare-const file_suffix W)\n"+
+ "(declare-const file_pid W)\n"+
+ "(declare-const file_digits W)\n"+
+ "(declare-const file_stem W)\n"+
+ "(declare-const file_answer W)\n"+
+ "(declare-const file_content W)\n"+
+ "(declare-const file_mode W)\n"+
+ "(declare-const file_temp W)\n"+
+ "(declare-const file_total W)\n"+
+ "(declare-const file_payload W)\n"+
+ "(declare-const file_written W)\n"+
+ "(declare-const file_chmod W)\n"+
+ "(declare-const file_renamed W)\n"+
+ "(declare-const file_unlink W)\n"+
+ "(define-fun file_path_ok () Bool (=> (bvule file_size (_ bv2147483647 64))\n"+
+ "  (= (and (not (bvsgt file_size (_ bv4095 64))) (distinct file_size (_ bv0 64)))\n"+
+ "     (and (bvuge file_size (_ bv1 64)) (bvule (bvadd file_size (_ bv1 64)) (_ bv4096 64))))))\n"+
+ "(define-fun file_mode_ok () Bool\n"+
+ " (= (bvult file_mode (_ bv512 64)) (= ((_ extract 63 9) file_mode) (_ bv0 55))))\n"
+}
+
+izPacket(arch ß,ops []Instruction,entry,k)HRBlock
+ § hrGood(●)
+{
+ △ entry==34{→ izPath(ops,k)}
+ △ entry==54{→ izTemp(arch,ops,k)}
+ △ entry==40||entry==20{→ izFileRead(arch,ops,k,entry)}
+ △ entry==22{→ izStandardInput(ops,k)}
+ △ entry==23{→ izStandardError(ops,k)}
+ △ entry==21{→ izWriteAlias(ops,k)}
+ △ entry==42{→ izSave(arch,ops,k)}
+ hrFault(hrStart(k),"unknown file helper")
+}
+
+izProof(arch ß,ops []Instruction,labels []AsmSymbol,index []ი)Θ
+ § certStatus(●)&&λ●.data<=1048576
+{
+ path←certPosition(labels,index,34)
+ temp←certPosition(labels,index,54)
+ saving←certPosition(labels,index,42)
+ △ certPosition(labels,index,21)>=0&&saving<0{→ certErr("missing file publication")}
+ △ saving>=0&&(temp<0||certPosition(labels,index,58)<0){→ certErr("missing save dependency")}
+ △ temp>=0{
+  △¬ctIntegerCode(ops,certPosition(labels,index,52),certPosition(labels,index,57))||
+   ¬cfreshCat(ops,certPosition(labels,index,13))||¬cfreshScratch(ops,certPosition(labels,index,45))||
+   ¬cqCopyCode(ops,certPosition(labels,index,14)){→ certErr("invalid temporary name construction")}
+ }
+ reading←certPosition(labels,index,20)>=0||certPosition(labels,index,40)>=0
+ △ reading&&certPosition(labels,index,41)<0{→ certErr("missing file acquisition")}
+ △ certPosition(labels,index,22)>=0&&certPosition(labels,index,41)<0{
+  → certErr("missing stdin dependency")
+ }
+ △ certPosition(labels,index,23)>=0&&(certPosition(labels,index,58)<0||certPosition(labels,index,7)<0){
+  → certErr("missing stderr dependency")
+ }
+ △ (reading||temp>=0||saving>=0)&&path<0||path>=0&&certPosition(labels,index,7)<0{
+  → certErr("missing path dependency")
+ }
+ terms←║(ß)
+ ტ j,entry ε [34,54,40,20,42,21,22,23] ¶λterms<=j{
+  k←certPosition(labels,index,entry)
+  △ k>=0{
+   packet←izPacket(arch,ops,entry,k)
+   △ packet.error!=""{→ certErr(packet.error)}
+   observations←hrFaults(packet)
+   △ observations==""{→ certErr("missing file observations")}
+   terms←Ψterms observations
+  }
+ }
+ △λterms==0{→Θ(■,"","")}
+ vars←izFacts()
+ △ certPosition(labels,index,41)<0{vars←vars+"(declare-const io_empty W)\n(declare-const io_result W)\n"}
+ △ certPosition(labels,index,50)<0{vars←vars+"(declare-const io_closed W)\n"}
+ errors←ჯterms"\n "
+ △ errors==""||λerrors>1000000{→ certErr("file observations too large")}
+ mode←saving<0?"":" (not file_mode_ok)"
+ name←path<0?"":" (not file_path_ok)"
+ body←vars+"(define-fun io_file_bad () Bool (or false"+name+mode+"\n "+errors+"))\n"
+ △λbody==0||λbody>1048576{→ certErr("file challenge too large")}
+ Θ(■,body,"")
+}

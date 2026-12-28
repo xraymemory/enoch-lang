@@ -1,0 +1,16 @@
+Ђ"std/distributednode"
+○ distReceive(a DistActor,m DistMail)DistTurn
+§ distTurnOK(●)&&¬●.send&&●.action==0
+§ ●.state==(a.kind==1?(a.state>m.value?a.state:m.value):(a.state<m.value?a.state:m.value))
+{greatest←a.state>m.value?a.state:m.value
+least←a.state<m.value?a.state:m.value
+distChange(a.kind==1?greatest:least,"observed")
+}
+►()§0<=●&&●<=8{server←DistServer("127.0.0.1",№გ1 0,№გ2 64,5000,"",□,□)
+distServe(distOpen(71,1,1),DistNet(║(DistSite),500,2,20),server).status;}
+Ж distExtrema{msg←DistMail(71,PID(2,-1),5,1,PID(1,0),0,24,"")
+min←distCell(-1,19,DistOptions(0,0,0))
+max←distCell(-1,19,DistOptions(1,0,0))
+✔ distReceive(min,msg).state==19&&distReceive(max,msg).state==24
+msg.value←7
+✔ distReceive(min,msg).state==7&&distReceive(max,msg).state==19;}

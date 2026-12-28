@@ -1,0 +1,44 @@
+Ђ "provebase.en"
+Ђ "decimal.en"
+
+// IEEE binary64, rounding to nearest with ties to even. A literal is a raw
+// bit cast; real(i) is a signed numeric conversion, never a bit cast.
+☆ vcFloatBits(word ß)ß{vcOne("(_ to_fp 11 53)",vcOne("bits",word))}
+
+vcFloatBinary(state VCState,n Node,x ß,y ß,assume β)VCState
+ § vcValued(●)
+{
+ op←n.text
+ △ op=="=="||op=="!="{
+  same←vcTwo("fp.eq",x,y)
+  → vcDef(state,"Bool",op=="=="?same:vcNot(same))
+ }
+ △ op=="<"||op=="<="||op==">"||op==">="{
+  rel←op=="<"?"fp.lt":op=="<="?"fp.leq":op==">"?"fp.gt":"fp.geq"
+  → vcDef(state,"Bool",vcTwo(rel,x,y))
+ }
+ z←state
+ code←op=="+"?"fp.add":op=="-"?"fp.sub":op=="*"?"fp.mul":op=="/"?"fp.div":""
+ △λcode==0{→ vcFault(z,n.at,"unknown floating-point operation")}
+ △ op=="/"{z←vcAssert(z,vcNot(vcOne("fp.isZero",y)),n.at,"nonzero binary64 divisor",assume)}
+ vcDef(z,vcFloatType(),vcThree(code,"RNE",x,y))
+}
+
+vcFloatBuiltin(state VCState,n Node,x ß,y ß,assume β)VCState
+ § vcValued(●)
+{
+ op←n.text
+ △ op=="isNan"{→ vcDef(state,"Bool",vcOne("fp.isNaN",x))}
+ △ op=="finite"{
+  special←vcTwo("or",vcOne("fp.isNaN",x),vcOne("fp.isInfinite",x))
+  → vcDef(state,"Bool",vcNot(special))
+ }
+ // SMT equality distinguishes +0 from -0 but identifies all NaNs.
+ △ op=="sameReal"{→ vcDef(state,"Bool",vcEqual(x,y))}
+ △ op=="real"{→ vcDef(state,vcFloatType(),vcTwo("(_ to_fp 11 53)","RNE",vcOne("bits",x)))}
+ △ op!="integer"{→ vcFault(state,n.at,"unknown floating-point builtin")}
+ upper←"((_ to_fp 11 53) #x43e0000000000000)"
+ valid←vcAnd(vcTwo("fp.geq",x,vcOne("fp.neg",upper)),vcTwo("fp.lt",x,upper))
+ z←vcAssert(state,valid,n.at,"binary64 in integer range",assume)
+ vcDef(z,"Int",vcOne("signed",vcTwo("(_ fp.to_sbv 64)","RTZ",x)))
+}

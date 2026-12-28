@@ -1,0 +1,44 @@
+Ђ "certscatterlaw.en"
+Ђ "certtextcode.en"
+
+// Both scatter entry points have the same independent proof. Validate
+// the length clamp, complete fill, paired traversal, unsigned key check,
+// eight-byte addressing, and both input cursor updates.
+cscCode(ops []Instruction,k,op)β
+ §¬●||0<=k&&k+55<λops&&(op==43||op==44)
+{
+ △ k<0||k+55>=λops||op!=43&&op!=44{→□}
+ β←cbAt(ops,k+9).imm-1
+ △¬ctLocalValid(β){→□}
+ ტ ი,x ε [
+  cbSymbol(op),ctFrame(1,32),cbStore(1,9,0),cbStore(2,9,8),cbStore(3,9,16),
+  cbConst(7,2147483648),cbALU(33,4,0,7),cbJumpTo(36,4,β+1),cbConst(0,0),cbSymbol(β+1),
+  ctRuntimeCall(30),cbLoad(1,0,0),cbLoad(2,0,8),cbLoad(3,9,16),
+  cbSymbol(β+2),cbJumpTo(35,1,β+3),cbStore(3,2,0),cbConst(7,8),cbALU(16,2,2,7),
+  cbConst(7,-1),cbALU(16,1,1,7),cbJumpTo(34,0,β+2),
+  cbSymbol(β+3),cbLoad(1,9,0),cbLoad(2,9,8),cbLoad(3,1,0),cbLoad(4,2,0),
+  cbALU(30,5,3,4),cbJumpTo(36,5,β+6),cbALU(5,3,4,0),cbSymbol(β+6)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ ტ ი,x ε [
+  cbLoad(1,1,8),cbLoad(2,2,8),cbLoad(4,0,0),cbSymbol(β+4),cbJumpTo(35,3,β),
+  cbLoad(5,1,0),cbALU(33,6,5,4),cbJumpTo(35,6,β+5),cbConst(7,3),cbALU(24,5,5,7),
+  cbLoad(6,0,8),cbALU(16,5,5,6),cbLoad(6,2,0),cbStore(6,5,0),
+  cbSymbol(β+5),cbConst(7,8),cbALU(16,1,1,7),cbConst(7,8),cbALU(16,2,2,7),
+  cbConst(7,-1),cbALU(16,3,3,7),cbJumpTo(34,0,β+4),cbSymbol(β),ctFrame(2,32),ctFrame(3,0)
+ ]{△¬cbMatch(ops,k+31+ი,x){→□}}
+ ■
+}
+☆ cscReplay()ß{
+ "; Scatter count clamp and word offsets for a valid or rejected key.\n"+
+ "(declare-const scatter_count W)\n"+
+ "(declare-const scatter_key W)\n"+
+ "(define-fun scatter_live () Bool (bvult scatter_count (_ bv2147483648 64)))\n"+
+ "(define-fun scatter_n () W (ite scatter_live scatter_count (_ bv0 64)))\n"+
+ "(define-fun scatter_put () Bool (bvult scatter_key scatter_n))\n"+
+ "(define-fun scatter_good () Bool (and\n"+
+ " (= scatter_live (and (bvsge scatter_count (_ bv0 64)) (bvsle scatter_count (_ bv2147483647 64))))\n"+
+ " (= scatter_put (and (bvsge scatter_key (_ bv0 64)) (bvslt scatter_key scatter_n)))\n"+
+ " (=> scatter_put (and\n"+
+ "  (bvult (bvshl scatter_key (_ bv3 64)) (bvshl scatter_n (_ bv3 64)))\n"+
+ "  (= (bvlshr (bvshl scatter_key (_ bv3 64)) (_ bv3 64)) scatter_key)))))\n"
+}

@@ -1,0 +1,112 @@
+JobPair{key ß,values []ი}
+○ addJob(x,y) §●==x+y{x+y}
+○ differenceJob(x,y) §●==x-y{x-y}
+○ flagJob(a β)β §●==¬a{¬a}
+○ floatJob(x ф)ф §≈●x{x}
+○ textJob(x ß)ß §●==x{x}
+○ dataJob(p JobPair)JobPair §●.key==p.key&&λ●.values==λp.values{p}
+○ emptyJob() §●==17{17}
+○ launchTwo(x,y) §●==x+y{
+ first←◇ addJob(x,y)
+ ◆ first
+}
+○ nestedJob(x) §●==x+7{
+ top←◇ launchTwo(x,7)
+ ◆ top
+}
+○ fan(x) §●==10×x+55{
+ a←◇ addJob(x,1)
+ b1←◇ addJob(x,2)
+ c←◇ addJob(x,3)
+ d←◇ addJob(x,4)
+ e←◇ addJob(x,5)
+ f←◇ addJob(x,6)
+ g←◇ addJob(x,7)
+ h←◇ addJob(x,8)
+ ი←◇ addJob(x,9)
+ j←◇ addJob(x,10)
+ q←◆ j
+ r←◆ e
+ s1←◆ c
+ t←◆ d
+ u←◆ b1
+ v←◆ a
+ w←◆ი
+ y←◆ g
+ z←◆ h
+ last←◆ f
+ q+r+s1+t+u+v+w+y+z+last
+}
+○ branchJob(x,n) §●==(n>0?x+n:x-n){
+ △ n>0{
+  p←◇ addJob(x,n)
+  →◆ p
+ }
+ a←◇ differenceJob(x,n)
+ ◆ a
+}
+○ loopJob(n)
+ † 0<=n&&n<=20
+ §●==n
+{
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n ▼ n-ი{
+  job←◇ addJob(ი,1)
+  ი←◆ job
+ }
+ ი
+}
+○ carryJob(x ß)ß §●==x{
+ p←◇ textJob(x)
+ ◆ p
+}
+○ objectJob(x ß)JobPair §●.key==x&&λ●.values==1{
+ p←◇ dataJob(JobPair(x,Ψ║(ი)3))
+ ◆ p
+}
+○ binaryJob(x ф)ф §≈●x{
+ one←◇ floatJob(x)
+ ◆ one
+}
+○ truthJob(x β)β §●==¬x{
+ a←◇ flagJob(x)
+ ◆ a
+}
+○ noArguments() §●==17{
+ job←◇ emptyJob()
+ ◆ job
+}
+○ early(x) §●==x+3{
+ box←x
+ a←◇ addJob(box,3)
+ box←box+42
+ ◆ a
+}
+countOnce(x) §●==x ♪ "once"{★"once";x}
+fromCaller(x) §●==x+10 ♪ "once"{
+ a←◇ addJob(countOnce(x),10)
+ ◆ a
+}
+►() §●==0{
+ ★fan(5)
+ ★launchTwo(-1,7)
+ ★nestedJob(5)
+ ★branchJob(11,-2)
+ ★branchJob(11,2)
+ ★loopJob(6)
+ ★carryJob("inside")
+ ★objectJob("packet").key
+ ★≈binaryJob(-0.0)-0.0
+ ★truthJob(□)
+ ★noArguments()
+ ★early(12)
+ ★fromCaller(2)
+ 0
+}
+Ж jobValues{
+ ✔ launchTwo(12,22)==34&&nestedJob(0)==7&&fan(5)==105&&early(12)==15
+ ✔ branchJob(3,2)==5&&branchJob(3,-2)==5
+ ✔ loopJob(0)==0&&loopJob(4)==4
+ ✔≈binaryJob(-0.0)-0.0&&truthJob(□)&&noArguments()==17
+ ✔ carryJob("a\x00b")=="a\x00b"&&objectJob("x").values[0]==3
+}

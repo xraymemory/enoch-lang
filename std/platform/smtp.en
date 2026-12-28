@@ -1,0 +1,58 @@
+Ђ "std/platform/mailproto"
+
+// Strict SMTP framing. Continuations repeat the original three-digit code.
+// EHLO's first response line identifies the peer. Later lines advertise
+// capabilities. The parser consumes one reply and reports its byte length.
+○ smtpReply(raw ß,ehlo β)MailReply
+ § mailReplyShape(●,λraw)
+ §¬●.done||λ●.code==3&&λ●.lines>0
+ § ehlo||λ●.features==0
+{
+ n←λraw
+ △ n>1048576{→ mailBadReply("SMTP reply exceeds 1 MiB")}
+ lines←║(ß)
+ features←║(MailFeature)
+ ი←0
+ code←""
+ ტ ი<n
+  ¶ 0<=ი&&ი<=n&&λlines<=256&&λfeatures<=λlines
+  ¶ ehlo||λfeatures==0
+  ▼ n-ი{
+  △λlines==256{→ mailBadReply("too many SMTP reply lines")}
+  line←mailReadLine(raw,ი,510)
+  △¬line.ok{→ mailBadReply("invalid SMTP line")}
+  △¬line.done{→ mailNeedReply()}
+  x←line.text
+  △λx<3||x[0]<50||x[0]>53||x[1]<48||x[1]>53||¬mailWireDigit(x[2]){
+   → mailBadReply("invalid SMTP reply code")
+  }
+  next←x[0:3]
+  △λlines>0&&next!=code{→ mailBadReply("inconsistent SMTP multiline reply")}
+  code←next
+  △λx>3&&x[3]!=32&&x[3]!=45{→ mailBadReply("invalid SMTP reply separator")}
+  more←λx>3&&x[3]==45
+  body←λx>3?x[4:λx]:""
+  △ ehlo&&code=="250"&&λlines>0{
+   item←mailFeature(body,■)
+   △ item.name==""{→ mailBadReply("malformed EHLO capability")}
+   features←Ψfeatures item
+  }
+  lines←Ψlines body
+  ი←line.next
+  △¬more{→ MailReply(■,■,x[0]==50,code=="221"||code=="421",code,lines,features,║(ß),ი,"")}
+ }
+ mailNeedReply()
+}
+
+Ж smtpTranscript{
+ raw←"250-local.test ready\r\n250-SIZE 1048576\r\n250-8BITMIME\r\n250 PIPELINING\r\n"
+ ტ j,c ε raw{
+  prefix←smtpReply(raw[0:j],■)
+  ✔ prefix.ok&&¬prefix.done
+ }
+ reply←smtpReply(raw+"221 bye\r\n",■)
+ ✔ reply.done&&reply.positive&&reply.used==λraw&&λreply.features==3
+ ✔ mailHasCapability(reply.features,"pipelining")&&mailCapability(reply.features,"SIZE").data=="1048576"
+ ✔ smtpReply("421 unavailable\r\n",□).closing&&¬smtpReply("451 later\r\n",□).positive
+ ✔¬smtpReply("250-one\r\n550 two\r\n",■).ok&&¬smtpReply("250!ok\r\n",□).ok
+}

@@ -1,0 +1,170 @@
+// SequenceMatcher-style contiguous blocks, with autojunk disabled.
+// Inputs are ordered vectors of arbitrary byte strings, usually whole lines.
+DiffMatch{a,β,size}
+DiffOpcode{tag ß,i1,i2,j1,j2}
+DiffRatio{numerator,denominator}
+
+☆ diffRangeOK(a []ß,β []ß,lo,hi,start,stop)β{
+ 0<=lo&&lo<=hi&&hi<=λ(a)&&0<=start&&start<=stop&&stop<=λ(β)
+}
+☆ diffBox(m DiffMatch,lo,hi,start,stop)β{
+ lo<=m.a&&m.a<=hi&&start<=m.β&&m.β<=stop&&0<=m.size&&m.size<=hi-m.a&&m.size<=stop-m.β
+}
+☆ diffRun(a []ß,β []ß,ი,j,n)β{
+ 0<=ი&&ი<=λ(a)&&0<=j&&j<=λ(β)&&0<=n&&n<=λ(a)-ი&&n<=λ(β)-j&&
+ ∀(t,ი,ი+n,a[t]==β[j+t-ი])
+}
+☆ diffOrdered(x DiffMatch,y DiffMatch)β{x.a+x.size<=y.a&&x.β+x.size<=y.β}
+☆ diffPrefer(x DiffMatch,y DiffMatch)β{
+ x.size>y.size||x.size==y.size&&(x.a<y.a||x.a==y.a&&x.β<y.β)
+}
+
+// Each diagonal is scanned once, using constant auxiliary space. Ties go
+// first to the earlier position in a, then to the earlier position in b.
+diffLongest(a []ß,β []ß,lo,hi,start,stop)DiffMatch
+ † diffRangeOK(a,β,lo,hi,start,stop)
+ § diffBox(●,lo,hi,start,stop)
+ § diffRun(a,β,●.a,●.β,●.size)
+ § ●.size!=0||●.a==lo&&●.β==start
+{
+ best←DiffMatch(lo,start,0)
+ △ lo==hi||start==stop{→ best}
+ row←lo
+ col←stop-1
+ ტ row<hi
+  ¶ lo<=row&&row<=hi&&start<=col&&col<stop
+  ¶ diffBox(best,lo,hi,start,stop)
+  ¶ diffRun(a,β,best.a,best.β,best.size)
+  ¶ best.size!=0||best.a==lo&&best.β==start
+  ▼ hi-row+col-start{
+  ი←row
+  j←col
+  run←0
+  ტ ი<hi&&j<stop
+   ¶ lo<=ი&&ი<=hi&&start<=j&&j<=stop
+   ¶ 0<=run&&run<=ი-lo&&run<=j-start
+   ¶ diffRun(a,β,ი-run,j-run,run)
+   ¶ diffBox(best,lo,hi,start,stop)
+   ¶ diffRun(a,β,best.a,best.β,best.size)
+   ¶ best.size!=0||best.a==lo&&best.β==start
+   ▼ hi-ი{
+   △ a[ი]==β[j]{
+    run←run+1
+    candidate←DiffMatch(ი+1-run,j+1-run,run)
+    △ diffPrefer(candidate,best){best←candidate}
+   }▽{run←0}
+   ი←ი+1
+   j←j+1
+  }
+  △ col>start{col←col-1}▽{row←row+1}
+ }
+ best
+}
+
+diffLongestMatch(a []ß,β []ß)DiffMatch
+ § diffBox(●,0,λ(a),0,λ(β))
+ § diffRun(a,β,●.a,●.β,●.size)
+ § ●.size!=0||●.a==0&&●.β==0
+{diffLongest(a,β,0,λ(a),0,λ(β))}
+
+// Split on the best common run, then visit its two disjoint remainders.
+diffBlocks(a []ß,β []ß,lo,hi,start,stop)[]DiffMatch
+ † diffRangeOK(a,β,lo,hi,start,stop)
+ † hi-lo<=1024&&stop-start<=1024
+ § λ(●)<=hi-lo&&λ(●)<=stop-start
+ § ∀(k,0,λ(●),diffBox(●[k],lo,hi,start,stop)&&●[k].size>0)
+ § ∀(k,1,λ(●),diffOrdered(●[k-1],●[k]))
+ ▼ hi-lo
+{
+ m←diffLongest(a,β,lo,hi,start,stop)
+ △ m.size==0{→ ║(DiffMatch)}
+ left←diffBlocks(a,β,lo,m.a,start,m.β)
+ right←diffBlocks(a,β,m.a+m.size,hi,m.β+m.size,stop)
+ out←Ψ(left,m)
+ ტ ი,block ε right
+  ¶ λ(out)==λ(left)+1+ი
+  ¶ ∀(k,0,λ(out),diffBox(out[k],lo,hi,start,stop)&&out[k].size>0)
+  ¶ ∀(k,1,λ(out),diffOrdered(out[k-1],out[k]))
+  ¶ ი==0?out[λ(out)-1].a==m.a&&out[λ(out)-1].β==m.β&&out[λ(out)-1].size==m.size:
+   out[λ(out)-1].a==right[ი-1].a&&out[λ(out)-1].β==right[ი-1].β&&out[λ(out)-1].size==right[ი-1].size{
+  out←Ψ(out,block)
+ }
+ out
+}
+
+diffMatchingBlocks(a []ß,β []ß)[]DiffMatch
+ † λ(a)<=1024&&λ(β)<=1024
+ § 1<=λ(●)&&λ(●)<=λ(a)+1&&λ(●)<=λ(β)+1
+ § ∀(k,0,λ(●),diffBox(●[k],0,λ(a),0,λ(β)))
+ § ∀(k,1,λ(●),diffOrdered(●[k-1],●[k]))
+ § ●[λ(●)-1].a==λ(a)&&●[λ(●)-1].β==λ(β)&&●[λ(●)-1].size==0
+{
+ matches←diffBlocks(a,β,0,λ(a),0,λ(β))
+ Ψ(Щ,DiffMatch(λ(a),λ(β),0))
+}
+
+☆ diffOpcodeValid(op DiffOpcode,n,m)β{
+ 0<=op.i1&&op.i1<=op.i2&&op.i2<=n&&0<=op.j1&&op.j1<=op.j2&&op.j2<=m&&
+ (op.tag=="equal"?op.i2-op.i1==op.j2-op.j1&&op.i1<op.i2:
+  op.tag=="replace"?op.i1<op.i2&&op.j1<op.j2:
+  op.tag=="delete"?op.i1<op.i2&&op.j1==op.j2:
+  op.tag=="insert"&&op.i1==op.i2&&op.j1<op.j2)
+}
+
+diffOpcodes(a []ß,β []ß)[]DiffOpcode
+ † λ(a)<=1024&&λ(β)<=1024
+ § λ(●)<=2×(λ(a)+1)&&λ(●)<=2×(λ(β)+1)
+ § ∀(k,0,λ(●),diffOpcodeValid(●[k],λ(a),λ(β)))
+{
+ blocks←diffMatchingBlocks(a,β)
+ out←║(DiffOpcode)
+ ი←0
+ j←0
+ ტ k,m ε blocks
+  ¶ λ(out)<=2×k
+  ¶ 0<=ი&&ი<=λ(a)&&0<=j&&j<=λ(β)
+  ¶ k==0?ი==0&&j==0:ი==blocks[k-1].a+blocks[k-1].size&&j==blocks[k-1].β+blocks[k-1].size
+  ¶ ∀(t,0,λ(out),diffOpcodeValid(out[t],λ(a),λ(β))){
+  △ ი<m.a||j<m.β{
+   action←ი==m.a?"insert":j==m.β?"delete":"replace"
+   out←Ψ(out,DiffOpcode(action,ი,m.a,j,m.β))
+  }
+  ი←m.a+m.size
+  j←m.β+m.size
+  △ m.size>0{out←Ψ(out,DiffOpcode("equal",m.a,ი,m.β,j))}
+ }
+ out
+}
+
+// Exact rational similarity. Empty versus empty is one.
+diffRatio(a []ß,β []ß)DiffRatio
+ † λ(a)<=1024&&λ(β)<=1024
+ § 0<=●.numerator&&●.numerator<=●.denominator&&●.denominator>0
+ § ●.denominator==(λ(a)+λ(β)==0?1:λ(a)+λ(β))
+{
+ △ λ(a)+λ(β)==0{→ DiffRatio(1,1)}
+ blocks←diffMatchingBlocks(a,β)
+ total←0
+ ტ k,m ε blocks
+  ¶ 0<=total&&total<=λ(a)&&total<=λ(β)
+  ¶ k==0?total==0:total<=blocks[k-1].a+blocks[k-1].size&&total<=blocks[k-1].β+blocks[k-1].size{
+  total←total+m.size
+ }
+ DiffRatio(2×total,λ(a)+λ(β))
+}
+
+Ж diffBlocksCases{
+ a←Ψ(Ψ(Ψ(Ψ(║(ß),"a"),"b"),"c"),"a")
+ β←Ψ(Ψ(Ψ(Ψ(║(ß),"a"),"x"),"c"),"a")
+ m←diffLongestMatch(a,β)
+ ✔ m.a==2&&m.β==2&&m.size==2
+ matches←diffMatchingBlocks(a,β)
+ ✔ λ(matches)==3&&matches[0].size==1&&matches[2].size==0
+ edits←diffOpcodes(a,β)
+ ✔ λ(edits)==3&&edits[1].tag=="replace"&&edits[1].i1==1&&edits[1].j2==2
+ ratio←diffRatio(a,β)
+ ✔ ratio.numerator==6&&ratio.denominator==8
+ ✔ diffRatio(║(ß),║(ß)).numerator==1
+ ✔ diffOpcodes(║(ß),β)[0].tag=="insert"
+ ✔ diffOpcodes(a,║(ß))[0].tag=="delete"
+}

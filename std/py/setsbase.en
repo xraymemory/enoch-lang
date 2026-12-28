@@ -1,0 +1,12 @@
+Ђ "std/py/slicesbase"
+
+// An integer set is represented by a vector of distinct members.
+☆ setUnique(a []ი)β{
+ ∀(ი,0,λ(a),∀(j,0,ი,a[j]!=a[ი]))
+}
+☆ setIncluded(a []ი,β []ი)β{
+ ∀(ი,0,λ(a),sliceHas(β,a[ი]))
+}
+☆ setApart(a []ი,β []ი)β{
+ ∀(ი,0,λ(a),¬sliceHas(β,a[ი]))
+}

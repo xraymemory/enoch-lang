@@ -1,0 +1,90 @@
+// The root lives for the process lifetime in the entry stack frame. One
+// KiB includes its header and the platform descriptors.
+// A block contains previous payload, previous end, spare payload, spare end.
+// CTX+120 is the current payload address. CTX+0 is the next free byte,
+// CTX+8 the exclusive end. Scalar returns restore a saved CTX+0 lazily.
+☆ arenaRootSize(){1024}
+☆ arenaHeaderSize(){32}
+☆ arenaPage(mac β){mac?16384:4096}
+☆ arenaCacheLimit(){65536}
+☆ arenaGrowthLimit(){65536}
+☆ arenaMaxRequest(){4294967296}
+☆ arenaRound(n,p){p<=0?0:((n+p-1)/p)×p}
+☆ arenaTarget(prior,need){
+ ((prior<arenaGrowthLimit()/2?prior×2:arenaGrowthLimit())>need+arenaHeaderSize())?
+ (prior<arenaGrowthLimit()/2?prior×2:arenaGrowthLimit()):need+arenaHeaderSize()
+}
+
+○ arenaPlan(prior,need,mac β)
+ † 1024<=prior&&prior<=4294983680&&0<=need&&need<=arenaMaxRequest()
+ §●>=need+arenaHeaderSize()&&●<=4294983680
+ §●%arenaPage(mac)==0
+ §●==arenaRound(arenaTarget(prior,need),arenaPage(mac))
+{arenaRound(arenaTarget(prior,need),arenaPage(mac))}
+
+☆ sysArenaRoot()ß{
+ "store r2 ctx 32; enter 1024; mov r5 sp; imm r0 0; store r0 r5 0; store r0 r5 8;"+
+ "store r0 r5 16; store r0 r5 24; imm r7 1024; add r1 r5 r7; store r1 ctx 8;"+
+ "imm r7 32; add r5 r5 r7; store r5 ctx 120; store r5 ctx 0; call literals; call start; syscall exit;"
+}
+
+// alloc(n) commits aligned bytes. reserve(n) guarantees contiguous space
+// without publishing any bytes. Both preserve R1..R4 on the slow path.
+// A cursor from an older frame necessarily lies outside the current
+// payload, even if two adjacent mappings happen to share an endpoint.
+sysArena(mac β)ß § 0<λ●&&λ●<8192{
+ parts←[
+  "label alloc; enter 0; imm r7 7; add r0 r0 r7; imm r7 -8; and r0 r0 r7;",
+  "load r5 ctx 0; load r7 ctx 120; ult r6 r5 r7; jnz r6 L1; add r6 r5 r0;",
+  "load r7 ctx 8; ult r7 r7 r6; jnz r7 L1; mov r0 r5; jmp L0;",
+  "label L1; call reserve; add r6 r0 r6;",
+  "label L0; store r6 ctx 0; leave 0; ret;",
+
+  "label reserve; enter 96; store r0 sp 0; store r1 sp 8; store r2 sp 16; store r3 sp 24; store r4 sp 32;",
+  "imm r7 4294967296; ult r7 r7 r0; jnz r7 oom;",
+  "label L1; load r0 ctx 0; load r1 ctx 120; load r2 ctx 8; ult r3 r0 r1; jnz r3 L2;",
+  "ult r3 r2 r0; jnz r3 L2; load r6 sp 0; sub r3 r2 r0; ult r3 r3 r6; jz r3 L0;",
+  // Try a previously detached block, never an active ancestor.
+  "load r3 r1 -16; jz r3 L5; load r4 r1 -8; imm r5 0; store r5 r1 -16;",
+  "sub r5 r4 r3; ult r5 r5 r6; jz r5 L8;",
+  "imm r7 -32; add r0 r3 r7; sub r1 r4 r0; syscall munmap; jnz r0 oom; jmp L5;",
+
+  // Reconcile a returned scalar frame. No live reference can point into
+  // this suffix. Drop any spare of the retiring block before unlinking it.
+  "label L2; load r3 r1 -32; jz r3 trap; store r1 sp 40; store r2 sp 48;",
+  "load r4 r1 -24; store r3 ctx 120; store r4 ctx 8; load r0 r1 -16; jz r0 L3;",
+  "load r1 r1 -8; imm r7 -32; add r0 r0 r7; sub r1 r1 r0; syscall munmap; jnz r0 oom;",
+  "label L3; load r0 sp 40; load r1 sp 48; sub r2 r1 r0; imm r7 65504; ult r7 r7 r2; jnz r7 L4;",
+  "load r3 ctx 120; load r4 ctx 8; load r5 ctx 0; ult r6 r5 r3; jnz r6 L4; ult r6 r4 r5; jnz r6 L4;",
+  "imm r7 0; store r7 r0 -16; store r0 r3 -16; store r1 r3 -8; jmp L1;",
+  "label L4; imm r7 -32; add r0 r0 r7; sub r1 r1 r0; syscall munmap; jnz r0 oom; jmp L1;",
+
+  // Geometric growth up to the growth cap. A single larger allocation receives
+  // only its descriptor and the number of whole pages needed for its data.
+  "label L5; load r1 ctx 8; load r2 ctx 120; sub r1 r1 r2; imm r7 32; add r1 r1 r7;",
+  "add r1 r1 r1; imm r7 "+ςarenaGrowthLimit()+"; ult r2 r7 r1; jz r2 L6; mov r1 r7;",
+  "label L6; load r2 sp 0; imm r7 32; add r2 r2 r7; ult r3 r1 r2; jz r3 L7; mov r1 r2;",
+  "label L7;",
+  mac?"imm r7 16383; add r1 r1 r7; imm r7 -16384;":"imm r7 4095; add r1 r1 r7; imm r7 -4096;",
+  "and r1 r1 r7; store r1 sp 56; imm r0 0; imm r2 3;",
+  mac?"imm r3 4098;":"imm r3 34;",
+  "imm r4 -1; imm r5 0; syscall mmap; imm r7 0; lt r6 r0 r7; jnz r6 oom; jz r0 oom;",
+  "load r2 sp 56; add r4 r0 r2; imm r7 32; add r3 r0 r7;",
+  "label L8; load r1 ctx 120; load r2 ctx 8; store r1 r3 -32; store r2 r3 -24;",
+  "imm r7 0; store r7 r3 -16; store r7 r3 -8; store r3 ctx 120; store r4 ctx 8; store r3 ctx 0; mov r0 r3;",
+  "label L0; load r1 sp 8; load r2 sp 16; load r3 sp 24; load r4 sp 32; load r6 sp 0; leave 96; ret;"
+ ]
+ lines←║(ß)
+ ტ j,x ε parts ¶λlines==j{lines←Ψlines x}
+ text←ჯlines""
+ λtext==0||λtext>=8192?"invalid;":text
+}
+
+Ж arenaSizing{
+ ✔ arenaRootSize()-arenaHeaderSize()>=20×24
+ ✔ arenaPlan(1024,8,□)==4096&&arenaPlan(1024,8,■)==16384
+ ✔ arenaPlan(4096,8192,□)==12288
+ ✔ arenaPlan(1048576,1,□)==arenaGrowthLimit()
+ ✔ arenaPlan(1048576,1048576,■)==1064960
+ ✔ arenaPlan(4294967296,4294967296,□)==4294971392
+}

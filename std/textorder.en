@@ -1,0 +1,105 @@
+// Lexical keys are compared byte by byte. The first mismatch decides
+// the order, with a strict prefix preceding the longer string.
+Σ TextKey(A){orderText(A)ß}
+☆ orderText_s(value ß)ß{value}
+
+☆ lexicalByte(text ß,index){0<=index&&index<λ(text)?text[index]:-1}
+☆ bytewiseLess(a ß,β ß)β{
+ Э(k,0,λ(β),lexicalByte(a,k)<β[k]&&∀(j,0,k,lexicalByte(a,j)==β[j]))
+}
+
+○ lexicalLess(a ß,β ß)β
+ § ●==bytewiseLess(a,β)
+ § ¬●||¬bytewiseLess(β,a)
+{
+ limit←λ(a)<λ(β)?λ(a):λ(β)
+ ი←0
+ ტ ი<limit
+  ¶ 0<=ი&&ი<=limit&&∀(j,0,ი,a[j]==β[j])
+  ▼ limit-ი{
+  △ a[ი]!=β[ი]{→ a[ი]<β[ი]}
+  ი←ი+1
+ }
+ λ(a)<λ(β)
+}
+
+Γ[T:TextKey] ☆ textOrdered(items []T)β{
+ ∀(j,1,λ(items),¬bytewiseLess(T::orderText(items[j]),T::orderText(items[j-1])))
+}
+
+Γ[T] TextHead{value T,left,right}
+
+Γ[T:TextKey] ○ textHead(a []T,β []T,ი,j)TextHead::[T]
+ † 0<=ი&&ი<=λ(a)&&0<=j&&j<=λ(β)&&ი+j<λ(a)+λ(β)
+ † textOrdered::[T](a)&&textOrdered::[T](β)
+ § 0<=●.left&&●.left<=λ(a)&&0<=●.right&&●.right<=λ(β)&&●.left+●.right==ი+j+1
+ § ი<λ(a)&&T::orderText(●.value)==T::orderText(a[ი])||j<λ(β)&&T::orderText(●.value)==T::orderText(β[j])
+ § ●.left==λ(a)||¬bytewiseLess(T::orderText(a[●.left]),T::orderText(●.value))
+ § ●.right==λ(β)||¬bytewiseLess(T::orderText(β[●.right]),T::orderText(●.value))
+{
+ △ ი<λ(a)&&(j==λ(β)||¬lexicalLess(T::orderText(β[j]),T::orderText(a[ი]))){
+  → TextHead::[T](a[ი],ი+1,j)
+ }
+ TextHead::[T](β[j],ი,j+1)
+}
+
+Γ[T:TextKey] ○ textAppend(out []T,value T)[]T
+ † textOrdered::[T](out)&&λ(out)<2147483647
+ † λ(out)==0||¬bytewiseLess(T::orderText(value),T::orderText(out[λ(out)-1]))
+ § λ(●)==λ(out)+1&&T::orderText(●[λ(out)])==T::orderText(value)
+ § textOrdered::[T](●)
+{Ψ(out,value)}
+
+Γ[T:TextKey] ○ sortedText(items []T)[]T
+ § λ(●)==λ(items)&&textOrdered::[T](●)
+ ▼ λ(items)
+{
+ n←λ(items)
+ △ n<2{→ items}
+ mid←n/2
+ left←sortedText::[T](items[0:mid])
+ right←sortedText::[T](items[mid:n])
+ ი←0
+ j←0
+ out←║(T)
+ ტ ი+j<n
+  ¶ 0<=ი&&ი<=λ(left)&&0<=j&&j<=λ(right)&&λ(out)==ი+j
+  ¶ textOrdered::[T](out)
+  ¶ λ(out)==0||ი==λ(left)||¬bytewiseLess(T::orderText(left[ი]),T::orderText(out[λ(out)-1]))
+  ¶ λ(out)==0||j==λ(right)||¬bytewiseLess(T::orderText(right[j]),T::orderText(out[λ(out)-1]))
+  ▼ n-ი-j{
+  head←textHead::[T](left,right,ი,j)
+  out←textAppend::[T](out,head.value)
+  ი←head.left
+  j←head.right
+ }
+ out
+}
+
+Γ[T:TextKey] ○ textLowerBound(items []T,key ß)
+ † textOrdered::[T](items)
+ § 0<=●&&●<=λ(items)
+ § ●==0||bytewiseLess(T::orderText(items[●-1]),key)
+ § ●==λ(items)||¬bytewiseLess(T::orderText(items[●]),key)
+{
+ lo←0
+ hi←λ(items)
+ ტ lo<hi
+  ¶ 0<=lo&&lo<=hi&&hi<=λ(items)
+  ¶ lo==0||bytewiseLess(T::orderText(items[lo-1]),key)
+  ¶ hi==λ(items)||¬bytewiseLess(T::orderText(items[hi]),key)
+  ▼ hi-lo{
+  mid←(lo+hi)/2
+  △ lexicalLess(T::orderText(items[mid]),key){lo←mid+1}▽{hi←mid}
+ }
+ lo
+}
+
+Ж stringOrdering{
+ input←Ψ(Ψ(Ψ(Ψ(║(ß),"雪"),"beta"),"a"),"ab")
+ items←sortedText::[ß](input)
+ ✔ items[0]=="a"&&items[1]=="ab"&&items[2]=="beta"&&items[3]=="雪"
+ ✔ textLowerBound::[ß](items,"b")==2&&textLowerBound::[ß](items,"beta")==2
+ ✔ lexicalLess("","a")&&lexicalLess("a","aa")&&¬lexicalLess("aa","a")
+ ✔ lexicalLess("ab","ac")&&¬lexicalLess("z","a")&&¬lexicalLess("same","same")
+}

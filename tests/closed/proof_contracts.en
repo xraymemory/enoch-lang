@@ -1,0 +1,150 @@
+// Check proof obligations for callers, including recursive and task
+// summaries, and preservation of exact print events across a call.
+Ж tcProofInterproceduralContracts{
+ code←"○ add(x)† x<100§●==x+1{x+1}"+
+  "○ id(n)† 0<=n&&n<=99§●==n▼ n{△ n==0{→ 0}add(id(n-1))}"+
+  "log(x)† x>=0§●==x♪ x{★x;x}"+
+  "►()§●==0♪ 42{a←◇ id(42);β←◆ a;log(β);0}"
+ t←bootParse(code)
+ c←bootCheck(t)
+ ✔ c.ok
+ p←vcPlan(t,c,□)
+ ✔ p.error==""
+ ტ reason ε ["recursive call decreases","call precondition","function postcondition"]{
+  ✔ Э(j,0,λ(p.goals),p.goals[j].reason==reason)
+ }
+ fn←checkGlobal(t,"main")
+ summary←vcFunction(VCContext(t,c,fn),vcStart(║(ß)),□)
+ ✔ summary.error==""&&λ(summary.events)==1&&summary.events[0].typ=="i"
+ callee←checkGlobal(t,"id")
+ ctx←VCContext(t,c,callee)
+ st←vcParameters(ctx,vcStart(║(ß)))
+ ტ id,n ε t.nodes{
+  △ n.kind=="call"&&n.text=="id"&&checkChild(t,n,0).kind=="binary"{
+   ✔ φ(vcExpr(ctx,st,id,0,64).error,"recursive call without a measure")>=0
+   ✔ φ(vcExpr(ctx,st,id,1,64).error,"non-spec call in contract")>=0
+  }
+ }
+}
+
+Ж tcProofDefiningClauses{
+ sources←["f(x)§●==x{x}","f(x)§ x==●{x}",
+  "f()β§¬●{□}","f(x)β§●{x==x}",
+  "f()ß§ 0<λ●{\"a\"}","f()[]ი§λ●>0{Ψ║(ი)42}",
+  "f()ф§≈●-0.0{-0.0}","f()ß§λ●==3{\"abc\"}",
+  "Box{x}f()Box§●.x==1{Box(1)}","f(x)§ x>=0&&●==x{x}",
+  "f()§●==1&&●>=0{1}"]
+ ტ src ε sources{
+  t←bootParse(src)
+  c←bootCheck(t)
+  ref←checkGlobal(t,"f")
+  ✔ c.ok&&ref>=0
+  ctx←VCContext(t,c,ref)
+  clause←vcClause(t,vcContracts(ctx),"post")
+  expr←checkArg(t.nodes[clause],0)
+  ✔ vcFixed(ctx,expr,256)&&vcMentions(ctx,expr,256)
+  ✔ ¬vcFixed(ctx,expr,0)&&¬vcResultField(ctx,expr,0)&&vcMentions(ctx,expr,0)
+ }
+ ტ src ε ["f(x)§●>x{x+1}","f(x)§ x<●{x+1}","f(x)§●==●{x}",
+   "f(x)§●>0{x}","f(x)§●==●+1{x}","f()ß§λ●>1{\"ab\"}",
+   "f(x)§¬(●==0){x}","f()[2]ი§λ●==2{[1,2]}"]{
+  t←bootParse(src)
+  c←bootCheck(t)
+  ref←checkGlobal(t,"f")
+  ✔ c.ok&&ref>=0
+  ctx←VCContext(t,c,ref)
+  clause←vcClause(t,vcContracts(ctx),"post")
+  ✔ ¬vcFixed(ctx,checkArg(t.nodes[clause],0),256)
+ }
+}
+
+Ж tcProofTermModes{
+ ტ text ε ["-4.25","-3","~7","¬■","1==2||3>0","□?1:2","Э(ი,0,3,ი>1)",
+  "0x1f","-0x8000000000000000","[3;4][1]","λΨ║(ß)\"x\""]{
+  term←evalUnit(text)
+  t←term.tree
+  c←bootCheck(t)
+  ✔ c.ok
+  ctx←VCContext(t,c,checkGlobal(t,"evaluateClosedTerm"))
+  z←vcParameters(ctx,vcStart(║(ß)))
+  value←vcExpr(ctx,z,term.id,0,64)
+  ✔ value.error==""&&vcValued(value)&&λ(value.value)>0
+  ✔ φ(vcExpr(ctx,z,term.id,0,0).error,"nesting limit")>=0
+  ✔ vcExpr(ctx,vcFault(z,1,"prior"),term.id,0,2).error!=""
+ }
+}
+
+Ж tcProofInvalidAnnotations{
+ src←"Box{x}☆ add(x){x+1} f()§●==1{add(0)}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ref←checkGlobal(t,"f")
+ add←checkGlobal(t,"add")
+ z←vcStart(║(ß))
+ body←checkChild(t,t.nodes[ref],3)
+ call←checkArg(checkChild(t,body,0),0)
+ ✔ c.ok&&t.nodes[call].kind=="call"
+ ctx←VCContext(t,c,ref)
+ ✔ vcExpr(ctx,z,call,0,64).error==""
+ ✔ vcExpr(ctx,z,call,0,1).error!=""
+ ✔ vcExpr(ctx,z,-1,0,1).error!=""
+ invalid←c
+ invalid.types←Δ(c.types,call,"")
+ ✔ φ(vcExpr(VCContext(t,invalid,ref),z,call,0,64).error,"unsupported proof expression type")>=0
+ invalid←c
+ ტ other ε [t.root,ref]{
+  invalid.bindings←Δ(c.bindings,call,other)
+  ✔ vcExpr(VCContext(t,invalid,ref),z,call,0,64).error!=""
+ }
+ field←checkArg(checkParams(t,t.nodes[add]),0)
+ invalid.bindings←Δ(c.bindings,field,7)
+ ✔ φ(vcExpr(VCContext(t,invalid,ref),z,call,0,64).error,"unexpected parameter binding")>=0
+ ✔ vcParameters(VCContext(t,invalid,add),z).error!=""
+ ✔ vcParameters(VCContext(t,c,-1),z).error!=""
+ ✔ vcParameters(VCContext(t,c,t.root),z).error!=""
+ ტ count ε [0,1000001]{
+  invalid←c
+  invalid.slots←Δ(c.slots,add,count)
+  ✔ vcParameters(VCContext(t,invalid,add),z).error!=""
+ }
+ param←checkChild(t,t.nodes[add],0)
+ ტ atom ε [Node("unary","unknown",1,frontOne(checkArg(t.nodes[call],0))),Node("other","x",1,║(ი)),
+  Node("f64","invalid",1,║(ი)),Node("id","unbound",1,║(ი))]{
+  bad←t
+  bad.nodes←Δ(t.nodes,call,atom)
+  ✔ vcExpr(VCContext(bad,c,ref),z,call,0,64).error!=""
+ }
+ changed←t
+ decl←t.nodes[add]
+ emptyBlock←checkArg(decl,3)
+ changed.nodes←Δ(t.nodes,emptyBlock,Node("block","",0,║(ი)))
+ ✔ φ(vcExpr(VCContext(changed,c,ref),z,call,0,64).error,"spec body")>=0
+ changed.nodes←Δ(t.nodes,checkArg(decl,0),Node("other","",0,param.args))
+ ✔ φ(vcExpr(VCContext(changed,c,ref),z,call,0,64).error,"arity")>=0
+}
+
+Ж tcProofInvalidBlocks{
+ t←bootParse("f(x)§●==x{△ x>0{→ x}x}Ξ g()§●==1{↓ 1;→}Ж ok{✔ f(1)==1}")
+ c←bootCheck(t)
+ f←checkGlobal(t,"f")
+ g←checkGlobal(t,"g")
+ ✔ c.ok
+ start←vcStart(║(ß))
+ ctx←VCContext(t,c,f)
+ frame←vcParameters(ctx,start)
+ body←checkArg(t.nodes[f],3)
+ stream←checkArg(t.nodes[g],3)
+ ✔ vcBlock(ctx,frame,body,■,64).error==""
+ ✔ vcBlock(ctx,frame,body,■,0).error!=""
+ ✔ vcBlock(ctx,frame,t.root,■,2).error!=""
+ ✔ vcBlock(ctx,frame,body,■,1).error!=""
+ ✔ vcBlock(ctx,vcFault(frame,3,"bad"),body,■,64).error!=""
+ ✔ φ(vcBlock(ctx,frame,stream,■,64).error,"yield outside")>=0
+ bad←t
+ bad.nodes←Δ(t.nodes,body,Node("block","",0,║(ი)))
+ ✔ φ(vcBlock(VCContext(bad,c,f),frame,body,■,64).error,"uncovered function result")>=0
+ frame.path←""
+ ✔ φ(vcBlock(VCContext(bad,c,f),frame,body,□,64).error,"empty continuation predicate")>=0
+ bad.nodes←Δ(t.nodes,body,Node("block","",0,frontOne(f)))
+ ✔ φ(vcBlock(VCContext(bad,c,f),start,body,□,64).error,"unsupported proof statement")>=0
+}

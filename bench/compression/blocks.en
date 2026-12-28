@@ -1,0 +1,16 @@
+Ђ "std/platform/compressbzpack"
+Ђ "std/platform/memory"
+
+►() § 0<=●&&●<=4{
+ f←რ(გ(1))
+ n←№(გ(2),0)
+ △ ¬f.ok||n<1024||n>bzeSourceSize(){→ 1}
+ start←µ()
+ out←bzip2PackBlocks(f.data,n)
+ stop←µ()
+ △ ¬out.ok||stop<=start||start<0{★(out.error);→ 2}
+ mem←memoryUsage()
+ △ ¬mem.ok{→ 3}
+ △ გ(3)!=""&&(გ(3)==გ(1)||¬ჰ(გ(3),".bz2")||¬ს(გ(3),out.data,384).ok){→ 4}
+ ★(ς(n)+"\t"+ς(λ(f.data))+"\t"+ς(λ(out.data))+"\t"+ς(stop-start)+"\t"+ς(mem.peakResidentBytes))
+}

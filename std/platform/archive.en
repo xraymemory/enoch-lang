@@ -1,0 +1,20 @@
+Ђ "std/platform/archivetar"
+Ђ "std/platform/archivezip"
+Ђ "std/platform/compresswrap"
+
+// Wrap the complete archive. Both the container and the decompressed
+// representation share the platform's 32 MiB byte-result ceiling.
+○ tarGzipPack(names []ß,contents []ß)Θ
+ § validOutcome(●)&&(¬●.ok||λnames==λcontents)
+{
+ raw←tarPack(names,contents)
+ △¬raw.ok{→ raw}
+ gzipPack(raw.data)
+}
+○ tarGzipUnpack(data ß)ArchiveEntries
+ § archiveValid(●)
+{
+ raw←gzipUnpack(data)
+ △¬raw.ok{→ archiveNoEntries(raw.error)}
+ tarUnpack(raw.data)
+}

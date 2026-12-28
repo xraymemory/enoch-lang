@@ -1,0 +1,186 @@
+Ђ "std/platform/bigcore"
+
+BigDivision{ok β,quotient BigValue,remainder BigValue}
+BigStep{ok β,digit,remainder BigValue}
+
+☆ bigBadDivision()BigDivision{BigDivision(□,bigInvalid(),bigInvalid())}
+☆ bigBadStep()BigStep{BigStep(□,0,bigInvalid())}
+☆ bigStepSane(▷ BigStep,β BigValue)β{
+ bigSane(▷.remainder)&&bigLimb(▷.digit)&&¬▷.remainder.negative&&
+ (¬▷.ok||▷.remainder.ok&&bigBefore(▷.remainder.d,β.d))
+}
+☆ bigDivisionSane(pair BigDivision,a BigValue,β BigValue)β{
+ bigSane(pair.quotient)&&bigSane(pair.remainder)&&
+ pair.quotient.ok==pair.ok&&pair.remainder.ok==pair.ok&&
+ (¬pair.ok||a.ok&&β.ok&&λ(β.d)>0&&bigBefore(pair.remainder.d,β.d)&&
+  pair.quotient.negative==((a.negative!=β.negative)&&λ(pair.quotient.d)>0)&&
+  pair.remainder.negative==(a.negative&&λ(pair.remainder.d)>0))
+}
+
+○ bigTimesWord(a BigValue,x)BigValue
+ † bigSane(a)&&a.ok&&λ(a.d)<2048&&bigLimb(x)
+ § bigSane(●)&&●.ok&&¬●.negative
+ § λ(●.d)<=λ(a.d)+1
+{
+ △ x==0||λ(a.d)==0{→ bigZero()}
+ out←║(ი)
+ carry←0
+ ტ j,d ε a.d ¶ λ(out)==j&&bigDigits(out)&&bigLimb(carry){
+  cell←bigProductCell(d,x,0,carry)
+  carry←cell.carry
+  out←Ψ(out,cell.digit)
+ }
+ △ carry!=0{out←Ψ(out,carry)}
+ bigTrimWords(out,□)
+}
+
+○ bigShiftWord(a BigValue,x)BigValue
+ † bigSane(a)&&a.ok&&λ(a.d)<2048&&bigLimb(x)
+ § bigSane(●)&&●.ok&&¬●.negative
+ § λ(●.d)==(λ(a.d)==0&&x==0?0:λ(a.d)+1)
+ § bigAt(●.d,0)==x
+ § ∀(j,0,λ(a.d),●.d[j+1]==a.d[j])
+{
+ △ λ(a.d)==0&&x==0{→ bigZero()}
+ out←Ψ(║(ი),x)
+ ტ j,d ε a.d
+  ¶ λ(out)==j+1&&bigDigits(out)&&out[0]==x
+  ¶ ∀(k,0,j,out[k+1]==a.d[k]){
+  out←Ψ(out,d)
+ }
+ BigValue(■,□,out)
+}
+
+○ bigSplitWord(hi,lo,divisor)BigCell
+ † bigLimb(hi)&&bigLimb(lo)&&bigLimb(divisor)&&hi<divisor
+ § bigLimb(●.digit)&&0<=●.carry&&●.carry<divisor
+ § ●.digit×divisor+●.carry==hi×1000000000+lo
+{
+ n←hi×1000000000+lo
+ BigCell(n/divisor,n%divisor)
+}
+
+○ bigTryDigit(a BigValue,β BigValue,k)BigStep
+ † bigSane(a)&&bigSane(β)&&a.ok&&β.ok&&¬a.negative&&¬β.negative
+ † 0<λ(β.d)&&λ(β.d)<2048&&bigLimb(k)
+ § bigStepSane(●,β)&&(¬●.ok||●.digit==k)
+{
+ product←bigTimesWord(β,k)
+ △ bigWordCompare(a.d,product.d)<0{→ bigBadStep()}
+ diff←bigLinear(a,Π,■)
+ △ ¬diff.ok||bigWordCompare(diff.d,β.d)>=0{→ bigBadStep()}
+ BigStep(■,k,diff)
+}
+
+// The partial dividend has one more limb at most. Try the leading-limb
+// quotient and its predecessor before doing a full binary search. Each
+// candidate must leave a nonnegative remainder smaller than the divisor.
+○ bigNextDigit(a BigValue,β BigValue)BigStep
+ † bigSane(a)&&bigSane(β)&&a.ok&&β.ok&&¬a.negative&&¬β.negative
+ † 0<λ(β.d)&&λ(β.d)<2048&&λ(a.d)<=λ(β.d)+1
+ § bigStepSane(●,β)
+{
+ △ bigWordCompare(a.d,β.d)<0{→ BigStep(■,0,a)}
+ n←λ(β.d)
+ top←β.d[n-1]
+ △ n==1{
+  hi←bigAt(a.d,1)
+  △ hi>=top{→ bigBadStep()}
+  part←bigSplitWord(hi,bigAt(a.d,0),top)
+  rem←bigShiftWord(bigZero(),part.carry)
+  △ bigWordCompare(rem.d,β.d)>=0{→ bigBadStep()}
+  → BigStep(■,part.digit,rem)
+ }
+ low←1
+ high←1000000000
+ estimate←(bigAt(a.d,n)×1000000000+bigAt(a.d,n-1))/top+1
+ △ estimate>low&&estimate<high{high←estimate}
+ trial←bigTryDigit(a,β,high-1)
+ △ trial.ok{→ trial}
+ △ high>2{
+  second←bigTryDigit(a,β,high-2)
+  △ second.ok{→ second}
+ }
+ ტ low+1<high
+  ¶ 1<=low&&low<high&&high<=1000000000
+  ▼ high-low{
+  mid←(low+high)/2
+  product←bigTimesWord(β,mid)
+  △ bigWordCompare(product.d,a.d)<=0{low←mid}▽{high←mid}
+ }
+ bigTryDigit(a,β,low)
+}
+
+// Long division is performed on magnitudes. Reinstate signs only at the end.
+// The identity is recomputed independently through multiplication and addition
+// before either quotient or remainder is made available.
+○ bigDivide(a BigValue,β BigValue)BigDivision
+ † bigSane(a)&&bigSane(β)
+ § bigDivisionSane(●,a,β)
+{
+ △ ¬a.ok||¬β.ok||λ(β.d)==0||λ(β.d)>=2048{→ bigBadDivision()}
+ divisor←bigMagnitude(β)
+ // The leading len(b)-1 limbs already form a remainder smaller than
+ // the divisor. Skip all leading zero quotient digits in one slice.
+ stop←λ(a.d)<λ(β.d)?0:λ(a.d)-λ(β.d)+1
+ q←║(ი)
+ rem←bigTrimWords(a.d[stop:λ(a.d)],□)
+ j←stop
+ ტ j>0
+  ¶ 0<=j&&j<=stop&&λ(q)==stop-j&&bigDigits(q)
+  ¶ bigSane(rem)&&rem.ok&&¬rem.negative&&λ(rem.d)<=λ(β.d)
+  ▼ j{
+  j←j-1
+  next←bigShiftWord(rem,a.d[j])
+  ▷←bigNextDigit(next,divisor)
+  △ ¬▷.ok{→ bigBadDivision()}
+  q←Ψ(q,▷.digit)
+  rem←▷.remainder
+ }
+ quotient←bigTrimWords(Я(q),a.negative!=β.negative)
+ △ a.negative{rem←bigNegate(rem)}
+ △ bigWordCompare(rem.d,β.d)>=0{→ bigBadDivision()}
+ reconstructed←bigSum(bigProduct(quotient,β),rem)
+ △ ¬reconstructed.ok||bigSignedCompare(a,reconstructed)!=0{→ bigBadDivision()}
+ BigDivision(■,quotient,rem)
+}
+
+// After two Euclidean steps the nonzero remainder has at most half its
+// earlier magnitude. Each radix-10^9 limb contributes fewer than 30 bits.
+○ bigGCDValue(a BigValue,β BigValue)BigValue
+ † bigSane(a)&&bigSane(β)
+ § bigSane(●)&&¬●.negative
+ § ¬●.ok||a.ok&&β.ok
+{
+ △ ¬a.ok||¬β.ok{→ bigInvalid()}
+ left←bigMagnitude(a)
+ right←bigMagnitude(β)
+ fuel←1+64×(λ(a.d)+λ(β.d))
+ ტ λ(right.d)>0
+  ¶ bigSane(left)&&bigSane(right)&&left.ok&&right.ok&&¬left.negative&&¬right.negative
+  ¶ 0<=fuel&&fuel<=262145
+  ▼ fuel{
+  △ fuel==0{→ bigInvalid()}
+  ▷←bigDivide(left,right)
+  △ ¬▷.ok{→ bigInvalid()}
+  left←right
+  right←▷.remainder
+  fuel←fuel-1
+ }
+ left
+}
+
+Ж bigDivisionCases{
+ ტ ი,a ε ["17","-17","17","-17","0","10"]{
+  β←["5","5","-5","-5","7","-5"][ი]
+  pair←bigDivide(bigRead(a),bigRead(β))
+  ✔ pair.ok&&bigRender(pair.quotient).data==["3","-3","-3","3","0","-2"][ი]
+  ✔ bigRender(pair.remainder).data==["2","-2","2","-2","0","0"][ი]
+ }
+ ✔ ¬bigDivide(bigOne(),bigZero()).ok
+ a←bigRead("123456789123456789123456789")
+ β←bigRead("123456789123456789")
+ pair←bigDivide(a,β)
+ ✔ pair.ok&&bigRender(pair.quotient).data=="1000000000"&&bigRender(pair.remainder).data=="123456789"
+ ✔ bigRender(bigGCDValue(a,β)).data=="123456789"
+}

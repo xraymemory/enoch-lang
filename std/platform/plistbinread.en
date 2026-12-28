@@ -1,0 +1,80 @@
+Ђ "std/platform/plistbinbase"
+
+PlistBuild{ok β,nodes []PlistNode,weight,seen []ი}
+☆ plistState(ß PlistBuild)β{
+ ß.ok&&λ(ß.nodes)<=4096&&0<=ß.weight&&ß.weight<=4194304&&λ(ß.seen)<=8192
+}
+☆ plistBuildFail()PlistBuild{PlistBuild(□,║(PlistNode),0,║(ი))}
+
+// References in a file may point forwards, backwards or to a shared
+// object. Expand them into a bounded tree, rejecting recursive aliases.
+○ plistVisit(table []PlistNode,id,state PlistBuild,active []ი,remaining)PlistBuild
+ † 0<=remaining&&remaining<=32&&λ(active)<=32-remaining
+ § ¬●.ok||plistState(●)&&λ(●.nodes)>λ(state.nodes)
+ ▼ remaining
+{
+ fail←plistBuildFail()
+ △ ¬plistState(state)||λ(state.nodes)==4096||λ(state.seen)==8192{→ fail}
+ △ id<0||id>=λ(table)||Э(j,0,λ(active),active[j]==id){→ fail}
+ path←Ψ(active,id)
+ raw←table[id]
+ out←state
+ out.seen←Ψ(out.seen,id)
+ current←raw
+ △ plistContainer(raw.kind){
+  dict←raw.kind=="dict"
+  count←dict?λ(raw.children)/2:λ(raw.children)
+  △ count>1024||dict&&count×2!=λ(raw.children)||count>0&&remaining==0{→ fail}
+  keys←║(ß)
+  children←║(ი)
+  ტ j,unused ε ↑(count)
+   ¶ plistState(out)&&λ(out.nodes)>=λ(state.nodes)&&λ(keys)<=j&&λ(children)==j{
+   △ remaining==0{→ fail}
+   pos←j
+   △ dict{
+    △ j>=λ(raw.children)||λ(out.seen)==8192{→ fail}
+    key←raw.children[j]
+    △ key<0||key>=λ(table)||table[key].kind!="string"||λ(table[key].text)>4096{→ fail}
+    keys←Ψ(keys,table[key].text)
+    out.seen←Ψ(out.seen,key)
+    pos←count+j
+   }
+   △ pos<0||pos>=λ(raw.children){→ fail}
+   out←plistVisit(table,raw.children[pos],out,path,remaining-1)
+   △ ¬out.ok{→ fail}
+   children←Ψ(children,λ(out.nodes)-1)
+  }
+  current←PlistNode(raw.kind,0,0.0,"",keys,children)
+ }
+ size←plistNodeWeight(current)
+ △ size<0||size+out.weight>4194304||λ(out.nodes)>=4096{→ fail}
+ PlistBuild(■,Ψ(out.nodes,current),out.weight+size,out.seen)
+}
+
+○ plistReadBinary(raw ß)Plist
+ § plistHeader(●)&&(¬●.ok||41<=λ(raw)&&λ(raw)<=4194304)
+{
+ table←plistReadTable(raw)
+ △ ¬table.ok{→ plistBad("invalid binary property list")}
+ initial←PlistBuild(■,║(PlistNode),0,║(ი))
+ state←plistVisit(table.nodes,table.root,initial,║(ი),32)
+ △ ¬state.ok{→ plistBad("invalid object references or property-list expansion limit")}
+ marker←წ(λ(state.seen),║(ი),║(ი),1)
+ reached←წ(λ(table.nodes),state.seen,marker,0)
+ △ λ(reached)!=λ(table.nodes)||Э(ი,0,λ(reached),reached[ი]!=1){→ plistBad("unreachable property-list object")}
+ value←Plist(■,"",state.nodes,state.weight)
+ plistValid(value)?value:plistBad("malformed property-list tree")
+}
+
+Ж plistGraphCases{
+ pad←"\x00\x00\x00\x00\x00\x00\x00"
+ trailer←"\x00\x00\x00\x00\x00\x00\x01\x01"+pad+"\x02"+pad+"\x00"+pad+"\x0d"
+ shared←"bplist00\xa2\x01\x01\x51x\x08\x0b"+trailer
+ list←plistReadBinary(shared)
+ ✔ list.ok&&λ(list.nodes)==3&&list.nodes[0].text=="x"&&list.nodes[1].text=="x"
+ cycle←"bplist00\xa1\x00\x08\x00\x00\x00\x00\x00\x00\x01\x01"+pad+"\x01"+pad+"\x00"+pad+"\x0a"
+ ✔ ¬plistReadBinary(cycle).ok
+ orphan←"bplist00\x51x\x09\x08\x0a\x00\x00\x00\x00\x00\x00\x01\x01"+pad+"\x02"+pad+"\x00"+pad+"\x0b"
+ ✔ ¬plistReadBinary(orphan).ok
+ ✔ ¬plistReadBinary(shared[0:λ(shared)-1]).ok&&¬plistReadBinary("bplist00").ok
+}

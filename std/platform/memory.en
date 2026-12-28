@@ -1,0 +1,62 @@
+// A snapshot includes the high-water mark of this process only, in bytes.
+// Allocations for the snapshot itself happen after the sample. A zero RSS
+// can mean a kernel has not accounted a short-lived process yet.
+MemoryUsage{ok β,peakResidentBytes,activeHeapBytes,activeBlocks,cachedHeapBytes,tailFreeBytes}
+☆ memoryValid(m MemoryUsage)β{
+ m.ok?m.peakResidentBytes>=0&&0<=m.activeBlocks&&m.activeBlocks<=2147483647&&
+  4096×m.activeBlocks<=m.activeHeapBytes&&m.activeHeapBytes%4096==0&&
+  (m.activeHeapBytes==0)==(m.activeBlocks==0)&&
+  m.cachedHeapBytes>=0&&m.cachedHeapBytes%4096==0&&0<=m.tailFreeBytes&&m.tailFreeBytes<=4294983680:
+ m.peakResidentBytes==0&&m.activeHeapBytes==0&&m.activeBlocks==0&&m.cachedHeapBytes==0&&m.tailFreeBytes==0
+}
+☆ memoryUnavailable()MemoryUsage{MemoryUsage(□,0,0,0,0,0)}
+○ memoryReport(raw ß)MemoryUsage
+ § memoryValid(●)
+ §¬●.ok||λraw==40&&●.peakResidentBytes==ყraw 0 8&&
+  ●.activeHeapBytes==ყraw 8 8&&●.activeBlocks==ყraw 16 8&&
+  ●.cachedHeapBytes==ყraw 24 8&&●.tailFreeBytes==ყraw 32 8
+{
+ △λraw!=40{→ memoryUnavailable()}
+ m←MemoryUsage(■,ყraw 0 8,ყraw 8 8,ყraw 16 8,ყraw 24 8,ყraw 32 8)
+ memoryValid(m)?m:memoryUnavailable()
+}
+memoryUsage()MemoryUsage § memoryValid(●){
+ r←█"os.memory"""""0
+ r.ok?memoryReport(r.data):memoryUnavailable()
+}
+
+Ж memoryProtocol{
+ zero←ლ0 8
+ ✔ memoryReport(zero+zero+zero+zero+zero).ok
+ ✔¬memoryReport(zero+zero+ლ1 8+zero+zero).ok
+ ✔¬memoryReport(zero+ლ1 8+zero+zero+zero).ok
+ ✔¬memoryReport("").ok
+ ✔ memoryReport(zero+ლ16384 8+ლ1 8+ლ4096 8+zero).tailFreeBytes==0
+}
+
+// Release cached arena blocks without moving a live value. The reported
+// byte count covers only successful explicit unmaps in this call.
+MemoryRelease{ok β,releasedBytes}
+☆ validRelease(r MemoryRelease)β{
+ r.ok?r.releasedBytes>=0&&r.releasedBytes%4096==0:r.releasedBytes==0
+}
+○ memoryReleased(raw ß)MemoryRelease
+ § validRelease(●)
+ §●.ok==(λraw==8&&ყraw 0 8>=0&&ყraw 0 8%4096==0)
+ §¬●.ok||●.releasedBytes==ყraw 0 8
+{
+ △λraw!=8{→ MemoryRelease(□,0)}
+ n←ყraw 0 8
+ n<0||n%4096!=0?MemoryRelease(□,0):MemoryRelease(■,n)
+}
+
+memoryTrim()MemoryRelease § validRelease(●){
+ answer←█"os.trim"""""0
+ answer.ok?memoryReleased(answer.data):MemoryRelease(□,0)
+}
+
+Ж memoryReleasedBytes{
+ ✔¬memoryReleased("").ok&&¬memoryReleased(ლ-4096 8).ok
+ ✔¬memoryReleased(ლ1 8).ok&&memoryReleased(ლ0 8).ok
+ ✔ memoryReleased(ლ65536 8).releasedBytes==65536
+}

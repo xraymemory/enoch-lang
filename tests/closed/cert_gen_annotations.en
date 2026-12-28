@@ -1,0 +1,91 @@
+// Keep suspension packets structurally valid while damaging only the
+// slot inventory. The machine evaluator must refuse the bad annotation
+// before any equivalence challenge can use an uninitialized word.
+Ж tcSuspendedWordBounds{
+ t←bootParse("Ξ empty(x)§●==x{→}")
+ c←bootCheck(t)
+ id←checkGlobal(t,"empty")
+ ✔ c.ok&&c.slots[id]==1
+ f←t.nodes[id]
+ labels←║(AsmSymbol)
+ index←║(ი)
+ z←certSource(t,c,f,║(ß))
+ ✔ z.error==""
+ entry←certLabelFor(id)
+ code←║(Instruction)
+ ტ op ε [cbSymbol(entry),ctFrame(1,16),cbStore(0,9,0),cbLoad(1,0,0),cbJumpTo(36,1,3),
+  cbConst(0,0),cbSymbol(entry+1),ctFrame(2,16),ctFrame(3,0)]{
+  code←Ψcode op
+ }
+ ✔ cgoEntry(t,id,code,labels,index,0,6)==5&&cgoFrame(t,code,5,6,16,16)
+ slots←Δc.slots id 0
+ invalid←certMachineWithSlots(t,f,code,labels,index,0,6,z.lines,□,z.cuts,certNoMap(),
+  certLiteralIDs(t),c.types,c.bindings,slots,z.events)
+ ✔ invalid.error=="invalid suspended frame size"
+ // Slot zero carries x. A second declared slot has no value until its
+ // first store. Both loads are in bounds in this larger object.
+ slots←Δc.slots id 2
+ ტ off ε [16,24]{
+  ops←ΨΨcode[0:5]cbLoad(6,9,0)cbLoad(1,6,off)
+  ტ op ε code[5:λcode]{ops←Ψops op}
+  ✔ cgoFrame(t,ops,5,8,32,16)
+  m←certMachineWithSlots(t,f,ops,labels,index,0,8,z.lines,□,z.cuts,certNoMap(),
+   certLiteralIDs(t),c.types,c.bindings,slots,z.events)
+  △ off==16{✔ m.error==""}
+  ▽{✔ m.error=="invalid proof destination"}
+ }
+}
+
+Ж tcSuspensionCutLayout{
+ t←bootParse("Ξ numbers(n)§●>=0{ი←0;ტი<n¶ 0<=ი▼ n-ი{↓ი;ი←ი+1}}")
+ c←bootCheck(t)
+ id←checkGlobal(t,"numbers")
+ f←t.nodes[id]
+ ✔ c.ok
+ source←certSource(t,c,f,║(ß))
+ ✔ source.error==""&&λsource.cuts==1&&λsource.cuts[0].slots>0
+ obj←irFunction(t,c,id,║(ი),║(ი),IR(║(Instruction),""),"linux-amd64")
+ ✔ obj.error==""
+ ops←obj.ops
+ labels←║(AsmSymbol)
+ ტ j,x ε ops{△ x.op==0{labels←Ψlabels AsmSymbol(x.imm,j)}}
+ labels←asmSort(labels)
+ index←║(ი)
+ ტ x ε labels{index←Ψindex x.pc}
+ stop←cbTarget(ops,certLabelFor(id)+1)
+ ტ slot ε [-1,2147483647]{
+  cut←source.cuts[0]
+  cut.slots←Δcut.slots 0 slot
+  bad←certMachineWithSlots(t,f,ops,labels,index,0,stop,source.lines,□,Ψ║(CertCut)cut,certNoMap(),
+   certLiteralIDs(t),c.types,c.bindings,c.slots,source.events)
+  ✔ bad.error=="invalid generator loop layout"
+ }
+}
+
+Ж tcGeneratorLoopRewind{
+ // An ordinary loop region cannot protect values surviving a yield.
+ // Its local transfers are all valid, so only the generator-specific
+ // lifetime check should reject this candidate.
+ t←bootParse("Ξ empty()§●==0{→}")
+ c←bootCheck(t)
+ id←checkGlobal(t,"empty")
+ entry←certLabelFor(id)
+ ✔ c.ok
+ ops←║(Instruction)
+ ტ x ε [cbSymbol(entry),ctFrame(1,16),cbStore(0,9,0),cbLoad(1,0,0),cbJumpTo(36,1,3),
+  cbLoad(6,8,0),cbStore(6,9,8),cbSymbol(100),cbJumpTo(35,1,101),cbConst(0,1),
+  cbLoad(6,9,8),cbStore(6,8,0),cbJumpTo(34,0,100),cbSymbol(101),cbLoad(6,9,8),
+  cbStore(6,8,0),cbSymbol(entry+1),ctFrame(2,16),ctFrame(3,0)]{ops←Ψops x}
+ labels←ΨΨ║(AsmSymbol)AsmSymbol(100,7)AsmSymbol(101,13)
+ positions←frontTwo(7,13)
+ cut←CertCut(100,║(ი),║(ß),║(ß),║(ß),"true","false")
+ cuts←Ψ║(CertCut)cut
+ ✔ cgoFrame(t,ops,5,16,cgoSize(t,c.slots,id),16)
+ control←certTurns(cuts,ops,labels,positions,5,16)
+ ✔ control.error==""&&λcontrol.turns==1
+ marks←cmCheck(t,ops,labels,positions,5,16,34,control.turns,cuts)
+ ✔ marks.error==""&&λmarks.items==1
+ rejected←certMachineWithSlots(t,t.nodes[id],ops,labels,positions,0,16,║(ß),□,cuts,
+  certNoMap(),certLiteralIDs(t),c.types,c.bindings,c.slots,║(CertEvent))
+ ✔ rejected.error=="unsafe rewind in generator"
+}

@@ -1,0 +1,98 @@
+Ђ "std/py/stringgo"
+Ђ "std/py/stringtemplate"
+
+☆ textStringSpace(c)β{textWhiteSpacePoint(c)||28<=c&&c<=31}
+☆ textStringBreak(c)β{
+ 10<=c&&c<=13||28<=c&&c<=30||c==133||c==8232||c==8233
+}
+
+// Python str.splitlines recognises more separators than bytes.splitlines.
+textStringLines(x ß,keep β)[]ß
+ § λ(●)<=λ(x)
+ § (λ(●)==0)==(λ(x)==0)
+ § ∀(j,0,λ(●),λ(●[j])<=λ(x))
+{
+ n←λ(x)
+ start←0
+ ი←0
+ out←║(ß)
+ ტ ი<n
+  ¶ λ(out)<=start&&start<=ი&&ი<=n
+  ¶ (λ(out)==0)==(start==0)
+  ¶ ∀(j,0,λ(out),λ(out[j])<=n)
+  ▼ n-ი{
+  r←utf8At(x,ი)
+  next←ი+r.width
+  △ textStringBreak(r.code){
+   △ r.code==13&&next<n&&x[next]==10{next←next+1}
+   out←Ψ(out,x[start:keep?next:ი])
+   start←next
+  }
+  ი←next
+ }
+ △ start<n{→ Ψ(out,x[start:n])}
+ out
+}
+
+textStringWords(x ß)[]ß
+ § λ(●)<=λ(x)
+ § ∀(j,0,λ(●),λ(●[j])>0&&λ(●[j])<=λ(x))
+{
+ out←║(ß)
+ start←0
+ ი←0
+ ტ ი<λ(x)
+  ¶ λ(out)<=start&&start<=ი&&ი<=λ(x)
+  ¶ ∀(j,0,λ(out),λ(out[j])>0&&λ(out[j])<=λ(x))
+  ▼ λ(x)-ი{
+  r←utf8At(x,ი)
+  △ textStringSpace(r.code){
+   △ start<ი{out←Ψ(out,x[start:ი])}
+   start←ი+r.width
+  }
+  ი←ი+r.width
+ }
+ △ start<ი{→ Ψ(out,x[start:ი])}
+ out
+}
+
+textStringIsSpace(x ß)β
+ § ¬●||λ(x)>0
+ § ●||λ(x)==0||Э(j,0,λ(x),¬textStringSpace(utf8Point(x,j)))
+{
+ ი←0
+ ტ ი<λ(x) ¶ 0<=ი&&ი<=λ(x) ▼ λ(x)-ი{
+  r←utf8At(x,ი)
+  △ ¬textStringSpace(r.code){→ □}
+  ი←ი+r.width
+ }
+ λ(x)>0
+}
+
+// Case conversion uses the ASCII byte mapping. Word boundaries support
+// Unicode whitespace. An explicit separator preserves runs of empty fields.
+textCapitalizeWords(parts []ß,sep ß)TextResult
+ § ●.ok||●.value==""
+ § λ(parts)!=0||●.ok&&●.value==""
+{
+ out←║(ß)
+ ტ ი,word ε parts ¶ λ(out)==ი{out←Ψ(out,textCapitalize(word))}
+ textJoin(out,sep)
+}
+textCapwords(x ß)TextResult
+ § ●.ok||●.value==""
+ § λ(x)!=0||●.ok&&●.value==""
+{textCapitalizeWords(textStringWords(x)," ")}
+textCapwordsSep(x ß,sep ß)TextResult
+ † λ(x)<2147483647&&λ(sep)>0
+ § ●.ok||●.value==""
+{textCapitalizeWords(textSplit(x,sep,-1),sep)}
+
+Ж textStringOperations{
+ x←textStringLines("x\v\u0085a\r\nb\u2028c\u2029",□)
+ ✔ λ(x)==5&&x[0]=="x"&&x[1]==""&&x[2]=="a"&&x[4]=="c"
+ ✔ textStringLines("\u2028",■)[0]=="\u2028"
+ ✔ textStringIsSpace("\u2007\u2029\v")&&¬textStringIsSpace("")
+ ✔ textCapwords("   hello   WORLD!\tHIs \u3000 ").value=="Hello World! His"
+ ✔ textCapwordsSep("aBC::xyZ::::cat","::").value=="Abc::Xyz::::Cat"
+}

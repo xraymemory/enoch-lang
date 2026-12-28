@@ -1,0 +1,40 @@
+Γ[A,B] Pair{first A,second B}
+
+Γ[A,B] ☆ swapPair(p Pair::[A,B])Pair::[B,A]{
+ Pair::[B,A](p.second,p.first)
+}
+
+// Zip stops at the shorter input. It never invents a value to pad a pair.
+Γ[A,B] ○ zipPairs(a []A,β []B)[]Pair::[A,B]
+ § λ(●)==(λ(a)<λ(β)?λ(a):λ(β))
+{
+ n←λ(a)<λ(β)?λ(a):λ(β)
+ pairs←║(Pair::[A,B])
+ ტ ი,unused ε ↑(n) ¶ λ(pairs)==ი{
+  pairs←Ψ(pairs,Pair::[A,B](a[ი],β[ი]))
+ }
+ pairs
+}
+
+Γ[A,B] ○ unzipPairs(pairs []Pair::[A,B])Pair::[[]A,[]B]
+ § λ(●.first)==λ(pairs)&&λ(●.second)==λ(pairs)
+{
+ left←║(A)
+ right←║(B)
+ ტ j,p ε pairs ¶ λ(left)==j&&λ(right)==j{
+  left←Ψ(left,p.first)
+  right←Ψ(right,p.second)
+ }
+ Pair::[[]A,[]B](left,right)
+}
+
+Ж pairCases{
+ names←Ψ(Ψ(║(ß),"x"),"y")
+ values←Ψ(║(ი),11)
+ entries←zipPairs::[ß,ი](names,values)
+ ✔ λ(entries)==1&&entries[0].first=="x"&&entries[0].second==11
+ ✔ swapPair::[ß,ი](entries[0]).second=="x"
+ again←unzipPairs::[ß,ი](entries)
+ ✔ λ(again.first)==1&&again.first[0]=="x"&&again.second[0]==11
+ ✔ λ(zipPairs::[ß,ი](║(ß),values))==0
+}

@@ -1,0 +1,87 @@
+Ђ "regionrules.en"
+Ђ "certcollection.en"
+
+// Stack locations are an untrusted correspondence proposal, just like
+// register placement. The snapshot is evaluated only once and cannot be
+// changed when the source variable is rebound during the loop.
+ceScratch(t Syntax,st CertState,id)
+ § ●==0||●==1
+{
+ △ st.generator{→ 0}
+ info←Checked(■,"",st.annotations,st.sourceSlots,st.slotCounts,║(ß))
+ regionLocal(t,info,0,id,□)||regionStringSlot(t,info,0,id,□)>=0?1:0
+}
+
+ceBind(st CertState,name ß,term ß,typ ß,slot)CertState
+ § certLive(●)
+ § certFailed(●)||λ(●.words)==λ(st.words)+1&&●.path==st.path
+{
+ △ st.error!=""{→ st}
+ n←λ(st.words)
+ △ slot<0||slot>=200000||name==""||term==""||typ==""||st.path==""||
+  λ(st.names)!=n||λ(st.types)!=n||λ(st.slots)!=n||n>=100000||
+  Э(k,0,n,st.slots[k]==slot){→ certFault(st,"invalid iteration slot")}
+ out←st
+ out.names←Ψ(st.names,name)
+ out.types←Ψ(st.types,typ)
+ out.slots←Ψ(st.slots,slot)
+ out.words←Ψ(st.words,term)
+ out
+}
+
+ceInputs(t Syntax,st CertState,n Node)CertState
+ § certLive(●)
+ § certFailed(●)||λ(●.words)==λ(st.words)+2
+{
+ △ st.error!=""{→ st}
+ value←certWord(st.value)
+ typ←checkData(st.annotations,checkArg(n,0))
+ △ ¬certExtent(typ)||¬certAccepts(value,typ){→ certFault(st,"invalid iteration source")}
+ spill←st.generator?st.area-st.taskSlots:st.area
+ first←ceBind(st,"#iterable",st.value,typ,spill)
+ △ first.error!=""{→ first}
+ cursor←checkArg(n,3)
+ name←cursor<0?"#cursor":checkNode(t,cursor).text
+ slot←cursor<0?spill+1:certIndex(st.sourceSlots,cursor)
+ ceBind(first,name,certBV(0),"i",slot)
+}
+
+// The loop relation includes its private source and cursor for the
+// complete lifetime of the iteration. Discard them on the exit edge.
+ceExit(st CertState,initial CertState,head CertState,body CertState,label,guard ß)CertState
+ § certLive(●)
+ § certFailed(●)||λ(●.words)==λ(st.words)
+{
+ △ body.error!=""{→ body}
+ count←λ(st.words)
+ cursor←count+1
+ △ λ(initial.words)!=count+2||λ(initial.slots)!=count+2||λ(head.words)!=count+2||
+  λ(body.words)<count+2||λ(body.cuts)>=100000||head.error!=""||guard==""{
+  → certFault(body,"incomplete iteration witness")
+ }
+ // An inner cutpoint may have supplied a fresh related outer cursor.
+ // Advance the binding on the body exit, not its pre-body snapshot.
+ next←certDef(body,vcTwo("bvadd",body.words[cursor],certBV(1)),□)
+ △ next.error!=""{→ next}
+ updated←Δ(body.words,cursor,next.value)
+ cut←CertCut(label,initial.slots,initial.words,updated,head.words,initial.path,body.path)
+ finish←head
+ finish.lines←next.lines
+ finish.cuts←Ψ(body.cuts,cut)
+ finish.answer←body.answer
+ finish.returned←body.returned
+ finish.events←body.events
+ finish.slots←st.slots
+ finish.names←st.names
+ finish.types←st.types
+ finish.area←st.area
+ finish←certPath(finish,vcAnd(head.path,vcNot(guard)))
+ finish.words←head.words[0:count]
+ finish
+}
+
+○ ceIndexStep(size,index)
+ † 0<=index&&index<size&&size<=2147483647
+ § ●==index+1&&●<=size&&size-●<size-index
+ § ●×8==index×8+8&&●×8<=17179869176
+{index+1}

@@ -1,0 +1,69 @@
+// Exercise checked region selection independently of the host allocator.
+// The compiler's generated instructions are data for these closed tests.
+Ж tcIsolationLayout{
+ t←bootParse("Item{id,payloadß}Box{pairs []Item,total}☆ pick(x Box)Box{¤x}")
+ c←bootCheck(t)
+ ✔ c.ok
+ ✔ checkBuiltin("isolate",Ψ(║(ß),"Box"))=="Box"
+ ✔ checkBuiltin("isolate",║(ß))==""&&checkBuiltin("isolate",Ψ(Ψ(║(ß),"i"),"i"))==""
+ ✔ metaCall(t,Node("call","isolate",1,frontOne(0)))&&¬metaCall(t,Node("call","isolate",1,║(ი)))
+ ✔ isoWord("i")&&isoWord("b")&&isoWord("f64")&&¬isoWord("s")
+ ✔ isoFields(t,"Outcome")[0]=="b"&&isoFields(t,"Frame")[1]=="s"
+ ✔ isoFields(t,"Box")[0]=="[]Item"&&λ(isoFields(t,"pick"))==0
+ damaged←t
+ record←checkGlobal(t,"Box")
+ field←t.nodes[record].args[0]
+ damaged.nodes←Δ(t.nodes,field,Node("bad","item",0,║(ი)))
+ ✔ λ(isoFields(damaged,"Box"))==0
+ damaged.nodes←Δ(t.nodes,record,Node("record","Box",0,წ(1025,║(ი),║(ი),field)))
+ ✔ λ(isoFields(damaged,"Box"))==0
+ input←IR(║(Instruction),"")
+ plan←IsoPlan(t,0,isoTag(1),0)
+ begin←systemCallLabel("isoBegin")
+ finish←systemCallLabel("isoFinish")
+ ტ typ ε ["i","b","f64","s","[]i","[3]s","[]Item","Frame","Outcome","Box"]{
+  enter←isoEntry(input,0,typ)
+  ✔ enter.error==""&&λ(enter.ops)>0
+  done←isoComplete(t,1,0,typ,enter)
+  ✔ done.error==""&&λ(done.ops)>λ(enter.ops)
+  △ checkCore(typ){
+   ✔ done.ops[λ(done.ops)-1].op==(typ=="s"?37:12)
+  }▽{
+   ✔ Э(k,0,λ(done.ops),done.ops[k].op==37&&done.ops[k].imm==begin)
+   ✔ Э(k,0,λ(done.ops),done.ops[k].op==37&&done.ops[k].imm==finish)
+  }
+  copy←isoCopy(plan,input,64,typ,8)
+  ✔ copy.error==""&&(λ(copy.ops)==0)==isoWord(typ)
+ }
+ ✔ isoCopy(plan,input,64,"",1).error=="isolation shape budget"
+ ✔ isoCopy(IsoPlan(t,0,42,-8200),input,64,"s",4).error=="isolation shape budget"
+ ✔ isoCopy(IsoPlan(t,0,42,-8192),input,64,"Box",4).error=="isolation shape budget"
+ bad←irBad(input,"prior")
+ ✔ isoCopy(plan,bad,64,"s",4).error=="prior"&&isoComplete(t,0,0,"s",bad).error=="prior"
+ ✔ isoComplete(t,λ(t.nodes),0,"Box",input).error=="missing isolation node"
+}
+
+Ж tcIsolationMachine{
+ src←"P{x,bodyß} copy(n)§●==n{a←¤P(n,\"hello\");★¤a.body;¤a.x}"+
+  "Ж sample{✔¤12==12&&¤\"hello\"==\"hello\";"+
+  "x←¤Ψ║(ი)3;✔λx==1&&x[0]==3}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok&&bootTests(t,c).ok&&vcPlan(t,c,□).error==""
+ ტ arch ε ["linux-amd64","linux-arm64"]{
+  pool←irPool(arch,t,c.patterns)
+  resultCode←irFunction(t,c,checkGlobal(t,"copy"),pool.offsets,║(ი),IR(║(Instruction),""),arch)
+  ✔ resultCode.error==""
+  ტ key ε ["isoBegin","isoFinish","retain"]{
+   code←systemCallLabel(key)
+   ✔ code>0&&Э(k,0,λ(resultCode.ops),cbOp(resultCode.ops[k],37,0,0,0,code))
+  }
+ }
+ ✔ ა(sysIsoBegin(),"label isoBegin;")&&ა(sysIsoFinish(),"label isoFinish;")
+ ✔ φ(sysIsoFinish(),"syscall munmap;")>=0&&φ(sysIsoBegin(),"call reserve;")>=0
+ ✔ isoThreshold()==32768
+ ტ size ε [0,1,32767,32768,32769,131071,131072,131073,2147483648]{
+  ✔ isoBudget(size)==(size<isoThreshold()?0:size/2)
+  ✔ isoFits(size,size)&&¬isoFits(size,size+1)
+ }
+}

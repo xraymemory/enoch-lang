@@ -1,0 +1,147 @@
+Ђ "std/platform/imagebase"
+Ђ "std/platform/compresswrap"
+
+PngLayout{ok β,error ß,width,height,depth,color,interlaced β,palette ß,transparency ß,compressed ß}
+PngPass{width,height,dx,dy,stride,unit}
+
+☆ pngMagic()ß{"\x89PNG\r\n\x1a\n"}
+☆ pngBad(why ß)PngLayout{PngLayout(□,why,0,0,0,0,□,"","","")}
+☆ pngLayoutOK(p PngLayout)β{
+ p.ok?imageSized(p.width,p.height)&&imagePNGDepth(p.color,p.depth)&&λ(p.palette)<=768&&
+  λ(p.palette)%3==0&&λ(p.transparency)<=256&&0<λ(p.compressed)&&λ(p.compressed)<=33554432&&p.error=="":
+ λ(p.error)>0
+}
+☆ pngTag(name ß)β{
+ λ(name)==4&&65<=name[2]&&name[2]<=90&&∀(j,0,4,65<=name[j]&&name[j]<=90||97<=name[j]&&name[j]<=122)
+}
+☆ pngMaximum(depth){depth==1?1:depth==2?3:depth==4?15:depth==8?255:65535}
+
+○ pngTransparency(color,depth,palette ß,key ß)β
+ § ¬●||1<=λ(key)&&λ(key)<=256
+ § ¬●||color==0&&λ(key)==2||color==2&&λ(key)==6||color==3&&λ(key)<=λ(palette)/3
+{
+ △ λ(key)==0||λ(key)>256{→ □}
+ max←pngMaximum(depth)
+ △ color==3{→ λ(key)<=λ(palette)/3}
+ △ color==0{→ λ(key)==2&&mediaReadBE16(key,0)<=max}
+ △ color==2{
+  → λ(key)==6&&mediaReadBE16(key,0)<=max&&mediaReadBE16(key,2)<=max&&mediaReadBE16(key,4)<=max
+ }
+ □
+}
+
+// Verify every chunk, including skipped ancillary chunks. IDAT pieces are
+// one continuous zlib stream. Reject APNG instead of dropping extra frames.
+○ pngLayout(raw ß)PngLayout
+ § pngLayoutOK(●)
+ § ¬●.ok||33<=λ(raw)&&λ(raw)<=33554432
+{
+ n←λ(raw)
+ △ n<33||n>33554432{→ pngBad("PNG size outside supported range")}
+ header←imagePNGInfo(raw)
+ △ ¬header.ok||¬imageSized(header.width,header.height){→ pngBad("invalid PNG header or dimensions")}
+ △ crc32IEEEWord(raw[12:29])!=mediaReadBE32(raw,29){→ pngBad("PNG header CRC mismatch")}
+ depth←raw[24]
+ color←raw[25]
+ △ ¬imagePNGDepth(color,depth){→ pngBad("invalid PNG color and bit-depth pair")}
+ palette←""
+ key←""
+ chunks←║(ß)
+ total←0
+ closed←□
+ count←1
+ ი←33
+ ტ ი<n
+  ¶ 33<=ი&&ი<=n&&1<=count&&count<=4096&&λ(chunks)<=count&&0<=total&&total<=33554432
+  ¶ λ(palette)<=768&&λ(palette)%3==0&&λ(key)<=256
+  ▼ n-ი{
+  △ ი+12>n||count>=4096{→ pngBad("truncated PNG or chunk limit")}
+  size←mediaReadBE32(raw,ი)
+  △ size>n-ი-12{→ pngBad("PNG chunk extends past end")}
+  tag←raw[ი+4:ი+8]
+  △ ¬pngTag(tag){→ pngBad("invalid PNG chunk name")}
+  end←ი+8+size
+  △ mediaReadBE32(raw,end)!=crc32IEEEWord(raw[ი+4:end]){→ pngBad("PNG chunk CRC mismatch")}
+  body←raw[ი+8:end]
+  △ tag=="IEND"{
+   △ size!=0||end+4!=n||total==0||color==3&&λ(palette)==0{→ pngBad("invalid or premature PNG end")}
+   payload←ჯ(chunks,"")
+   △ λ(payload)!=total{→ pngBad("PNG stream length mismatch")}
+   → PngLayout(■,"",header.width,header.height,depth,color,raw[28]==1,palette,key,payload)
+  }
+  △ tag=="IDAT"{
+   △ closed||color==3&&λ(palette)==0{→ pngBad("misplaced PNG image data")}
+   △ total+size>33554432{→ pngBad("PNG compressed data limit")}
+   chunks←Ψ(chunks,body)
+   total←total+size
+  }▽{
+   △ λ(chunks)>0{closed←■}
+   △ tag=="PLTE"{
+    △ λ(chunks)>0||λ(palette)>0||λ(key)>0||color==0||color==4||size==0||size>768||size%3!=0||
+       color==3&&size/3>pngMaximum(depth)+1{→ pngBad("invalid PNG palette")}
+    palette←body
+   }▽ △ tag=="tRNS"{
+    △ λ(chunks)>0||λ(key)>0||¬pngTransparency(color,depth,palette,body){→ pngBad("invalid PNG transparency")}
+    key←body
+   }▽ △ tag=="acTL"||tag=="fcTL"||tag=="fdAT"{→ pngBad("animated PNG is unsupported")}
+   ▽ △ tag[0]<97{→ pngBad("unknown or repeated critical PNG chunk")}
+  }
+  ი←end+4
+  count←count+1
+ }
+ pngBad("missing PNG end")
+}
+
+☆ pngDepth(depth)β{depth==1||depth==2||depth==4||depth==8||depth==16}
+☆ pngStep(pass PngPass)β{
+ 0<=pass.width&&pass.width<=8192&&0<=pass.height&&pass.height<=8192&&
+ 1<=pass.dx&&pass.dx<=8&&1<=pass.dy&&pass.dy<=8&&
+ 0<=pass.stride&&pass.stride<=65536&&1<=pass.unit&&pass.unit<=8
+}
+☆ pngScanBytes(pass PngPass){pass.width==0?0:(1+pass.stride)×pass.height}
+
+// Pass seven is the single non-interlaced layout. Earlier passes follow
+// the seven Adam7 starting offsets and horizontal/vertical spacings.
+○ pngGeometry(w,h,color,depth,pass)PngPass
+ † imageSized(w,h)&&imagePNGDepth(color,depth)&&0<=pass&&pass<=7
+ § pngStep(●)&&●.width<=w&&●.height<=h
+ § pass!=7||●.width==w&&●.height==h
+{
+ x←[0,4,0,2,0,1,0,0][pass]
+ y←[0,0,4,0,2,0,1,0][pass]
+ dx←[8,8,4,4,2,2,1,1][pass]
+ dy←[8,8,8,4,4,2,2,1][pass]
+ width←w<=x?0:(w-x+dx-1)/dx
+ height←h<=y?0:(h-y+dy-1)/dy
+ bits←depth×imagePNGChannels(color)
+ PngPass(width,height,dx,dy,(width×bits+7)/8,(bits+7)/8)
+}
+
+○ pngScanSize(layout PngLayout)
+ † layout.ok&&pngLayoutOK(layout)
+ § ●== -1||0<=●&&●<=33554432
+{
+ pass←layout.interlaced?0:7
+ end←layout.interlaced?7:8
+ total←0
+ ტ pass<end
+  ¶ 0<=pass&&pass<=end&&0<=total&&total<=33554432
+  ▼ end-pass{
+  geometry←pngGeometry(layout.width,layout.height,layout.color,layout.depth,pass)
+  total←total+pngScanBytes(geometry)
+  △ total<0||total>33554432{→ -1}
+  pass←pass+1
+ }
+ total
+}
+
+Ж pngPassDimensions{
+ p←pngGeometry(9,9,6,8,0)
+ ✔ p.width==2&&p.height==2&&p.stride==8&&p.unit==4
+ ✔ pngGeometry(1,1,0,1,1).width==0
+ ✔ pngGeometry(9,1,3,2,7).stride==3
+ ✔ pngGeometry(9,1,6,16,7).stride==72
+ ✔ ¬pngTransparency(0,8,"","\x01\x00")&&pngTransparency(2,8,"","\x00\xff\x00\x00\x00\x00")
+ ✔ ¬pngTransparency(3,8,"abc","ab")&&¬pngTransparency(6,8,"","a")
+ ✔ ¬pngLayout("not an image").ok
+}

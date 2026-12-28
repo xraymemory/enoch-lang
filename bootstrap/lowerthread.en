@@ -1,0 +1,236 @@
+Ђ "lowerbase.en"
+
+// Linux untraced scalar jobs use a private mapping in the shared address
+// space. Keep a 128 KiB guard below the call-chain-sized stack. The
+// anonymous mapping is never populated eagerly. The 128 KiB prefix holds
+// the context, control words, arena root and a captured argument block.
+☆ irThreaded(k Lower)β{
+ ¬irTracing(k)&&(k.platform=="linux-arm64"||k.platform=="linux-amd64")
+}
+☆ irThreadSize(){131072+131072+8388608}
+☆ irThreadMask(){-1074005465}
+☆ irThreadClone(){0x350f00}
+
+irLinuxSys(input IR,arm β,amd64,aarch64)IR
+ § irStep(input,●)
+{ir(input,39,0,0,0,arm?aarch64:amd64)}
+
+// Synchronize argument handoff and result publication separately from
+// the kernel's 32-bit thread ID used to wait for stack release.
+irThreadSignal(input IR,arm β,write β,value,address)IR
+ § irStep(input,●)
+{ir(input,arm?(write?61:60):(write?12:8),value,address,0,0)}
+
+irThreadFatal(input IR,arm β,label)IR
+ § irStep(input,●)
+{
+ a←irHere(input,label)
+ a←irLinuxSys(irI(a,0,70),arm,231,94)
+ irJump(a,34,0,3)
+}
+
+irThreadPage(input IR,arm β,▬,saved)IR
+ § irStep(input,●)
+{
+ // Only a normal parent with a free launch slot can create a worker.
+ a←ir(input,8,0,8,0,56)
+ a←irJump(a,36,0,▬)
+ a←ir(a,8,0,8,0,64)
+ a←irJump(irConst(a,32,1,0,8),36,1,▬)
+ a←irI(a,0,0)
+ a←irI(a,1,irThreadSize())
+ a←irPut(a,1,saved+8)
+ a←irI(a,2,0)
+ a←irI(a,3,34)
+ a←irI(a,4,-1)
+ a←irI(a,5,0)
+ a←irLinuxSys(a,arm,9,222)
+ a←irJump(irConst(a,29,1,0,0),36,1,▬)
+ a←irPut(a,0,saved)
+ a←irJump(a,35,0,▬+2)
+ // Only the header and stack acquire write permission. The guard
+ // remains uncommitted. No swap reservation override is requested.
+ a←irI(a,1,131072)
+ a←irI(a,2,3)
+ a←irLinuxSys(a,arm,10,226)
+ a←irJump(a,36,0,▬+2)
+ a←irGet(a,0,saved)
+ a←irConst(a,16,0,0,262144)
+ a←irGet(a,1,saved+8)
+ a←irConst(a,17,1,1,262144)
+ a←irI(a,2,3)
+ a←irLinuxSys(a,arm,10,226)
+ irJump(a,36,0,▬+2)
+}
+
+// Copy argument words before publication. A worker borrows only immutable
+// values. CTX+56 forces copy-on-append and CTX+64 closes nested launch.
+// Only the immutable literal tables are borrowed from the caller context.
+// All other fields, including the arena links, start as private zeroes.
+irThreadPrepare(input IR,arm β,area,saved)IR
+ § irStep(input,●)
+{
+ a←irGet(input,0,saved)
+ a←irConst(a,16,0,0,1280)
+ a←irPtr(a,1,area)
+ a←irI(a,2,saved-area)
+ a←irRuntime(a,"copy")
+ a←irGet(a,6,saved)
+ a←irConst(a,16,0,6,288)
+ a←ir(a,12,0,6,0,0)
+ a←ir(a,12,0,6,0,120)
+ a←irConst(a,16,0,6,1280)
+ a←ir(a,12,0,6,0,8)
+ a←ir(a,8,0,8,0,40)
+ a←ir(a,12,0,6,0,40)
+ a←ir(a,8,0,8,0,48)
+ a←ir(a,12,0,6,0,48)
+ a←ir(irI(a,0,1),12,0,6,0,56)
+ a←ir(irI(a,0,8),12,0,6,0,64)
+ a←ir(irI(a,0,1),12,0,6,0,128)
+ a←ir(irI(a,0,irThreadMask()),12,0,6,0,152)
+ a←ir(irI(a,0,20000000),12,0,6,0,184)
+ a←irGet(a,0,saved+8)
+ a←ir(a,12,0,6,0,200)
+ a←irConst(a,16,1,6,192)
+ a←irI(a,0,1)
+ irThreadSignal(a,arm,■,0,1)
+}
+
+// Temporarily block asynchronous signals in the launching thread. The
+// child inherits its private mask. Restore the parent on either return.
+// Raw clone reverses the TLS and child_tid operands on these two ABIs.
+irThreadStart(input IR,arm β,▬,flag,saved)IR
+ § irStep(input,●)
+{
+ a←irGet(input,6,saved)
+ a←irI(a,0,0)
+ a←irConst(a,16,1,6,152)
+ a←irConst(a,16,2,6,160)
+ a←irI(a,3,8)
+ a←irLinuxSys(a,arm,14,135)
+ a←irJump(a,36,0,▬+2)
+ a←irGet(a,6,saved)
+ a←ir(a,8,1,6,0,200)
+ a←irConst(a,17,1,1,16)
+ a←irOp(a,16,1,6,1)
+ a←ir(a,12,6,1,0,8)
+ a←irConst(a,16,2,6,128)
+ a←irM(a,arm?4:3,2)
+ a←irI(a,arm?3:4,0)
+ a←irI(a,0,irThreadClone())
+ a←irLinuxSys(a,arm,56,220)
+ a←irJump(a,35,0,▬+1)
+ a←irGet(a,6,saved)
+ a←ir(a,12,0,6,0,168)
+ a←irI(a,0,2)
+ a←irConst(a,16,1,6,160)
+ a←irI(a,2,0)
+ a←irI(a,3,8)
+ a←irLinuxSys(a,arm,14,135)
+ a←irJump(a,36,0,▬+4)
+ a←irGet(a,0,saved)
+ a←ir(a,8,1,0,0,168)
+ a←irJump(irConst(a,29,1,1,0),36,1,▬+2)
+ a←ir(a,8,2,8,0,64)
+ a←irConst(a,16,2,2,1)
+ a←ir(a,12,2,8,0,64)
+ a←irPut(irI(a,2,1),2,flag)
+ irJump(a,34,0,▬+3)
+}
+
+// Raw clone has switched stacks before returning zero in the child.
+// The first private context address is at SP+8. A scalar return restores
+// the root cursor lazily, so alloc(0) reconciles active descendants and
+// the remaining root cache is explicitly released before publication.
+irThreadChild(input IR,arm β,▬,callee)IR
+ § irStep(input,●)
+{
+ a←irHere(input,▬+1)
+ a←irGet(a,8,8)
+ a←irConst(a,16,1,8,192)
+ a←irThreadSignal(a,arm,□,0,1)
+ a←irJump(a,35,0,▬+4)
+ a←irConst(a,16,0,8,1280)
+ a←irCall(a,callee)
+ a←ir(a,12,0,8,0,144)
+ a←irConst(a,16,0,8,288)
+ a←ir(a,12,0,8,0,0)
+ a←irRuntime(irI(a,0,0),"alloc")
+ a←ir(a,8,0,8,0,272)
+ a←irJump(a,35,0,▬+5)
+ a←ir(a,8,1,8,0,280)
+ a←irConst(a,17,0,0,32)
+ a←irOp(a,17,1,1,0)
+ a←irLinuxSys(a,arm,11,215)
+ a←irJump(a,36,0,▬+4)
+ a←irHere(a,▬+5)
+ a←irConst(a,16,1,8,136)
+ a←irI(a,0,1)
+ a←irThreadSignal(a,arm,■,0,1)
+ a←irLinuxSys(irI(a,0,0),arm,60,93)
+ irJump(a,34,0,▬+4)
+}
+
+irThreadLaunch(input IR,arm β,▬,callee,flag,area,saved)IR
+ § irStep(input,●)
+{
+ a←irThreadPage(input,arm,▬,saved)
+ a←irThreadPrepare(a,arm,area,saved)
+ a←irThreadStart(a,arm,▬,flag,saved)
+ a←irThreadChild(a,arm,▬,callee)
+ a←irThreadFatal(a,arm,▬+4)
+ a←irHere(a,▬+2)
+ a←irGet(a,0,saved)
+ a←irLinuxSys(irGet(a,1,saved+8),arm,11,215)
+ irJump(a,36,0,▬+4)
+}
+
+// Wait on the shared, 32-bit kernel TID. A regular wake, spurious wake,
+// race, signal or timeout always rechecks that same word. If futex is
+// unavailable, briefly sleep and recheck. Never release a live stack.
+irThreadJoin(input IR,arm β,▬,flag,area)IR
+ § irStep(input,●)
+{
+ a←irGet(input,1,flag)
+ a←irJump(a,35,1,▬)
+ a←irPut(a,0,area)
+ a←irHere(a,▬+1)
+ a←irGet(a,1,area)
+ a←ir(a,9,2,1,0,128)
+ a←irJump(a,35,2,▬+2)
+ a←irConst(a,16,0,1,128)
+ a←irConst(a,16,3,1,176)
+ a←irI(a,1,0)
+ a←irI(a,4,0)
+ a←irI(a,5,0)
+ a←irLinuxSys(a,arm,202,98)
+ a←irJump(a,35,0,▬+1)
+ a←irJump(irConst(a,27,1,0,-11),36,1,▬+1)
+ a←irJump(irConst(a,27,1,0,-4),36,1,▬+1)
+ a←irJump(irConst(a,27,1,0,-110),36,1,▬+1)
+ a←irGet(a,0,area)
+ a←irConst(a,16,0,0,176)
+ a←irI(a,1,0)
+ a←irLinuxSys(a,arm,35,101)
+ a←irJump(a,34,0,▬+1)
+ a←irHere(a,▬+2)
+ a←irConst(a,16,3,1,136)
+ a←irThreadSignal(a,arm,□,2,3)
+ a←irPut(a,2,flag)
+ a←ir(a,8,2,1,0,144)
+ a←irPut(a,2,area)
+ a←irM(a,0,1)
+ a←irLinuxSys(ir(a,8,1,0,0,200),arm,11,215)
+ a←irJump(a,36,0,▬+4)
+ a←irGet(a,1,flag)
+ a←irJump(a,35,1,▬+4)
+ a←ir(a,8,1,8,0,64)
+ a←irJump(a,35,1,▬+4)
+ a←irConst(a,17,1,1,1)
+ a←ir(a,12,1,8,0,64)
+ a←irGet(a,0,area)
+ a←irJump(a,34,0,▬)
+ a←irThreadFatal(a,arm,▬+4)
+ irHere(a,▬)
+}

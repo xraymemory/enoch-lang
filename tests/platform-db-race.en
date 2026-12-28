@@ -1,0 +1,53 @@
+Ђ "std/platform/db"
+
+// Start init once on a fresh private directory. Run writer-one and
+// writer-two concurrently, then check. Each process reads the same snapshot
+// before the barrier, so a successful pair must contain exactly one commit.
+►() § ●==0||●==1{
+ dir←გ(1)
+ mode←გ(2)
+ △ λ(dir)==0||λ(dir)>3900{→ 1}
+ path←dir+"/race.endb"
+ △ mode=="init"{
+  △ ¬makeDir(dir).ok{→ 1}
+  db←dbExec(dbNew(),"create table winners(id integer primary key)",║(DbValue))
+  △ ¬db.ok||¬dbCreateFile(path,db.database).ok{→ 1}
+  → ★("ready")
+ }
+ snapshot←dbOpen(path)
+ △ ¬snapshot.ok{→ 1}
+ △ mode=="writer-one"||mode=="writer-two"{
+  △ snapshot.database.version!=1{→ 1}
+  id←mode=="writer-one"?1:2
+  tx←dbBegin(snapshot.database)
+  action←dbTxExec(tx,"insert into winners values(?)",Ψ(║(DbValue),dbInteger(id)))
+  △ ¬action.reply.ok{→ 1}
+  △ ¬newFile(dir+"/ready"+ς(id),"ready").ok{→ 1}
+  other←dir+"/ready"+ς(3-id)
+  waiting←0
+  ტ ¬statLink(other).ok
+   ¶ 0<=waiting&&waiting<=10000
+   ▼ 10000-waiting{
+   △ waiting>=10000{→ 1}
+   …(1)
+   waiting←waiting+1
+  }
+  commit←dbCommitFile(action.transaction,path)
+  △ commit.status.published&&¬commit.status.ok{→ 1}
+  resultText←commit.status.ok?"committed":"rejected"
+  △ ¬newFile(dir+"/result"+ς(id),resultText).ok{→ 1}
+  → ★(resultText)
+ }
+ △ mode!="check"||snapshot.database.version!=2{→ 1}
+ one←readFile(dir+"/result1").data
+ two←readFile(dir+"/result2").data
+ △ ¬(one=="committed"&&two=="rejected"||one=="rejected"&&two=="committed"){→ 1}
+ winners←dbAll(snapshot.database,"winners")
+ △ ¬winners.ok||λ(winners.rows)!=1||dbGet(winners,0,"id").word!=(one=="committed"?1:2){→ 1}
+ △ statLink(dbStageName(path)).ok{→ 1}
+ ტ leaf ε ["ready1","ready2","result1","result2","race.endb"]{
+  △ λ(leaf)>32||¬removeFile(dir+"/"+leaf).ok{→ 1}
+ }
+ △ ¬removeDir(dir).ok{→ 1}
+ ★("ok: one committed writer, one rejected writer, one durable winner")
+}

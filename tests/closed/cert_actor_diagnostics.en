@@ -1,0 +1,93 @@
+// These inputs are data supplied to the actor translation checker. No
+// malformed candidate can pass through the actual verification driver.
+Ж tcActorShellProvenance{
+ abi←"Mail{to,from,tag,value}Turn{state,action,out []Mail}ActorReport{status,workers,rounds,delivered,sent,dropped,restarts,pending,states []ი}"
+ src←abi+"☆▷(me,state,m Mail,n)Turn{Turn(me,0,Ψ║(Mail)Mail(me,me,n,me))}"+
+  "►()§●==0{ქ║(ი)║(Mail)2 4 1▷;0}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ref←checkGlobal(t,"step")
+ owner←checkGlobal(t,"main")
+ ✔ c.ok&&ref>=0
+ ტ id,node ε t.nodes{
+  △ node.kind=="call"&&node.text=="actors"{
+   alias←t
+   index←node.args[5]
+   alias.nodes←Δ(t.nodes,index,Node("id","missing",0,║(ი)))
+   ✔ cbSourceRefs(alias,c,id,║(ი),128).error=="incorrect actor callback binding"
+   bad←c
+   bad.bindings←Δ(c.bindings,index,owner)
+   ✔ cbSourceRefs(t,bad,id,║(ი),128).error=="incorrect actor callback binding"
+  }
+ }
+ broken←t
+ broken.nodes←Δ(t.nodes,checkGlobal(t,"Mail"),Node("record","Lost",0,║(ი)))
+ ✔ cbReferences(broken,c).error=="invalid actor ABI"
+ // Scan an unreachable call separately from the dynamic dispatch table.
+ // Its compiler-owned private label still needs a valid body and proof.
+ detached←t
+ entry←t.nodes[owner]
+ detached.nodes←Δ(t.nodes,owner,Node("test","detached",entry.at,entry.args))
+ ✔ λ(cbReferences(detached,c).ids)==0&&cbReferenced(detached,c,ref)
+ kernel←flatKernel(t,c,ref)
+ ops←Ψ(║(Instruction),ctFrame(3,0))
+ ტ x ε kernel{ops←Ψ(ops,x)}
+ proposed←║(AsmSymbol)
+ ტ j,x ε ops{△ x.op==0{proposed←Ψ(proposed,AsmSymbol(x.imm,j))}}
+ labels←asmSort(proposed)
+ index←║(ი)
+ ტ x ε labels{index←Ψ(index,cbTarget(ops,x.name))}
+ ✔ cbPrivateFlow(ops,labels,index,λ(t.nodes))
+ checked←cbProve("linux-arm64",detached,c,ops,labels,index,□,║(ß),║(ß))
+ ✔ checked.error==""&&λ(checked.flags)==2
+ fallthrough←Δ(ops,0,cbConst(3,5))
+ ✔ cbProve("linux-arm64",detached,c,fallthrough,labels,index,□,║(ß),║(ß)).error=="invalid private actor entry"
+ ✔ cbProve("linux-arm64",detached,c,ops,labels,index,■,║(ß),║(ß)).error=="orphan actor specialization"
+ ✔ cbProve("linux-amd64",detached,c,ops,labels,index,□,║(ß),║(ß)).error=="orphan actor specialization"
+ full←ძ(1000000,║(ი),║(ß),"")
+ ✔ cbProve("linux-arm64",detached,c,ops,labels,index,□,full,║(ß)).error=="batch proof limit"
+ ✔ cbProve("linux-arm64",detached,c,ops,labels,index,□,║(ß),full[0:99999]).error=="batch proof limit"
+ ✔ cbProve("linux-arm64",detached,c,ops,labels,index,□,full[0:999998],║(ß)).error=="missing specialized actor"
+ wrong←c
+ wrong.slots←Δ(c.slots,ref,0)
+ ✔ cbProve("linux-arm64",detached,wrong,ops,labels,index,□,║(ß),║(ß)).error!=""
+ ტ j,row ε labels{
+  △ row.name==irLabel(ref)+24{
+   stale←Δ(index,j,-1)
+   ✔ cbProve("linux-arm64",detached,c,ops,labels,stale,□,║(ß),║(ß)).error=="missing specialized actor"
+  }
+ }
+}
+
+Ж tcBatchDiagnosticLimits{
+ hints←BatchCutHints("",frontOne(55),frontOne(1),-1,║(ი))
+ state←certStart(ძ(1000000,║(ი),║(ß),""))
+ ✔ cbMismatch(certFault(state,"old"),"p","x","y").error=="old"
+ ✔ certFailed(cbMismatch(state,"p","x","y"))
+ held←cbBind(state,"slot","v","i",0)
+ ✔ certFailed(cbCutStart(held,hints))
+ t←bootParse("☆ f(me,state,m Mail,n)Turn{Turn(me,0,Ψ║(Mail)Mail(me,me,n,me))}")
+ decl←t.nodes[checkGlobal(t,"f")]
+ changed←decl
+ changed.args←Δ(decl.args,3,decl.args[1])
+ ✔ cbTail(t,changed).prefix== -1
+ block←checkChild(t,decl,3)
+ turn←checkArg(checkChild(t,block,0),0)
+ pushID←checkArg(t.nodes[turn],2)
+ ტ id ε [turn,pushID]{
+  bad←t
+  v←t.nodes[id]
+  v.args←Δ(v.args,id==turn?0:1,-1)
+  bad.nodes←Δ(t.nodes,id,v)
+  ✔ cbTail(bad,decl).prefix== -1
+ }
+ env←BatchEnv(t,checkRejected("missing"),hints,0,-1)
+ ✔ cbHint(env,certStart(║(ß)),Node("id","unknown",0,║(ი)),2)==cbRegister(2)
+ beyond←cbBind(certStart(║(ß)),"v","x","i",28)
+ ✔ cbHint(env,beyond,Node("id","v",0,║(ი)),2)==cbRegister(2)
+ ✔ cbUses(cbConst(0,1))==0
+ two←Instruction(63,1,20,13,8)
+ code←Ψ(║(Instruction),two)
+ ✔ cbCache(code)==16&&cbCache(Ψ(║(Instruction),cbLoad(1,20,8)))== -1
+ ✔ cbSweep(code,frontOne(-1),frontOne(0),cbMask(13)|cbMask(1))[0]==0
+}

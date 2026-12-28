@@ -1,0 +1,28 @@
+// This test reports through its exit status. It can also run with any
+// combination of standard streams inherited closed.
+☆ solverAnswers()ß{
+ "(set-logic QF_LIA)\n(declare-const x Int)\n(assert (= x 9))\n(check-sat)\n"+
+ "(push 1)\n(assert (< x 9))\n(check-sat)\n(pop 1)\n(check-sat)\n(exit)\n"
+}
+☆ solverReply(ok Θ,bytes ß)β{ok.ok&&ok.data==bytes&&ok.error==""}
+
+►() § 0<=●&&●<=5{
+ first←ზ(solverAnswers())
+ △ ¬solverReply(first,"sat\nunsat\nsat\n"){→ 1}
+ // Z3 emits a real response before encountering this ill-typed
+ // assertion. A nonzero child status must discard the entire output.
+ rejected←ზ("(set-logic QF_LIA)\n(assert false)\n(check-sat)\n(assert 1)\n(exit)\n")
+ △ rejected.ok||λ(rejected.data)!=0||λ(rejected.error)==0{→ 2}
+ payload←ჯ(ძ(65537,║(ი),║(ß),"x"),"")
+ △ λ(payload)!=65537{→ 3}
+ large←ზ("(set-logic QF_LIA)\n(echo \""+payload+"\")\n(assert false)\n(check-sat)\n(exit)\n")
+ △ ¬solverReply(large,payload+"\nunsat\n"){→ 4}
+ last←ზ(solverAnswers())
+ △ ¬solverReply(last,first.data){→ 5}
+ 0
+}
+Ж solverReplies{
+ ✔ solverReply(Θ(■,"sat\n",""),"sat\n")
+ ✔ ¬solverReply(Θ(□,"","failed"),"")
+ ✔ ¬solverReply(Θ(■,"sat\nunsat\n",""),"sat\n")
+}

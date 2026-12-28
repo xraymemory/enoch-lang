@@ -1,0 +1,231 @@
+Ђ "std/platform/imageops"
+Ђ "std/platform/compresslzw"
+
+GifFrame{image Image,delay,disposal,x,y,width,height}
+GifAnimation{ok β,error ß,width,height,loops,frames []GifFrame}
+GifControl{active β,delay,disposal,transparent}
+GifBlocks{ok β,next,data ß}
+GifPatch{ok β,error ß,next,x,y,image Image}
+
+☆ gifBad(why ß)GifAnimation{
+ GifAnimation(□,λwhy==0||λwhy>4096?"invalid GIF":why,0,0,-1,║(GifFrame))
+}
+☆ gifShape(g GifAnimation)β{
+ g.ok?g.error==""&&imageSized(g.width,g.height)&& -1<=g.loops&&g.loops<=65535&&
+  0<λg.frames&&λg.frames<=256:
+  0<λg.error&&λg.error<=4096&&λg.frames==0
+}
+☆ gifNoControl()GifControl{GifControl(□,0,0,-1)}
+☆ gifNoBlocks()GifBlocks{GifBlocks(□,0,"")}
+☆ gifPatchError(why ß)GifPatch{GifPatch(□,why,0,0,0,imageError(why))}
+☆ gifTableCount(packed){packed<0?0:[2,4,8,16,32,64,128,256][packed%8]}
+
+○ gifSubBlocks(raw ß,at)GifBlocks
+ †λraw<=33554432&&0<=at&&at<=λraw
+ §¬●.ok||at<●.next&&●.next<=λraw&&λ●.data<●.next-at
+{
+ pieces←║(ß)
+ n←λraw
+ ი←at
+ total←0
+ ტ ი<n
+  ¶ at<=ი&&ი<=n&&λpieces<=262144&&0<=total&&total<=ი-at
+  ▼ n-ი{
+  size←raw[ი]
+  ი←ი+1
+  △ size==0{
+   out←ჯpieces""
+   →λout==total?GifBlocks(■,ი,out):gifNoBlocks()
+  }
+  △ი+size>n||λpieces==262144{→ gifNoBlocks()}
+  pieces←Ψpieces raw[ი:ი+size]
+  total←total+size
+  ი←ი+size
+ }
+ gifNoBlocks()
+}
+
+// Convert display row numbers to stream rows for the four GIF passes.
+☆ gifStreamRow(y,h){
+ y%8==0?y/8:y%8==4?(h+7)/8+y/8:y%4==2?(h+3)/4+y/4:(h+1)/2+y/2
+}
+☆ gifDisplayRow(j,h){
+ j<(h+7)/8?8×j:j<(h+3)/4?8×(j-(h+7)/8)+4:
+ j<(h+1)/2?4×(j-(h+3)/4)+2:2×(j-(h+1)/2)+1
+}
+
+○ gifPixels(row ß,table ß,transparent)ß
+ †λrow<=8192
+ §λ●==0||λ●==4×λrow
+{
+ parts←║(ß)
+ ტ j,idx ε row ¶λparts==j{
+  k←3×idx
+  △ k+3>λtable{→ ""}
+  pixel←idx==transparent?"\x00\x00\x00\x00":table[k:k+3]+"\xff"
+  parts←Ψparts pixel
+ }
+ out←ჯparts""
+ λout==4×λrow?out:""
+}
+
+○ gifRaster(stream ß,table ß,w,h,width,transparent,interlaced β)Image
+ † imageSized(w,h)
+ § imageResult(●)&&(¬●.ok||●.width==w&&●.height==h)
+{
+ count←w×h
+ △ count<=0||count>8294400||λtable<6||λtable>768||λtable%3!=0||
+    transparent< -1||transparent>=λtable/3{→ imageError("invalid GIF palette or dimensions")}
+ data←¤lzwUnpackWidthLimit(stream,width,count)
+ △¬data.ok{→ imageError(data.error)}
+ △λdata.data!=count{→ imageError("incorrect GIF pixel count")}
+ rows←║(ß)
+ ტ y,unused ε ↑h ¶λrows==y{
+  index←interlaced?gifStreamRow(y,h):y
+  at←index×w
+  △ at<0||at>λdata.data-w{→ imageError("GIF raster offset")}
+  row←gifPixels(data.data[at:at+w],table,transparent)
+  △λrow!=4×w{→ imageError("GIF index outside palette")}
+  rows←Ψrows row
+ }
+ imageFromRGBA(w,h,ჯrows"")
+}
+
+○ gifReadPatch(raw ß,start,global ß,control GifControl,w,h)GifPatch
+ †λraw<=33554432&&0<=start&&start<=λraw&&imageSized(w,h)
+ §¬●.ok||start<●.next&&●.next<=λraw&&imageReady(●.image)&&
+  0<=●.x&&●.x+●.image.width<=w&&0<=●.y&&●.y+●.image.height<=h
+{
+ n←λraw
+ △ start+10>n||raw[start]!=44{→ gifPatchError("truncated GIF image descriptor")}
+ x←mediaReadLE16(raw,start+1)
+ y←mediaReadLE16(raw,start+3)
+ width←mediaReadLE16(raw,start+5)
+ height←mediaReadLE16(raw,start+7)
+ packed←raw[start+9]
+ △¬imageSized(width,height)||x+width>w||y+height>h||(packed&24)!=0{
+  → gifPatchError("invalid GIF frame rectangle or reserved bits")
+ }
+ ი←start+10
+ table←global
+ △ (packed&128)!=0{
+  bytes←gifTableCount(packed)×3
+  △ bytes<6||ი+bytes>n{→ gifPatchError("truncated local GIF palette")}
+  table←raw[ი:ი+bytes]
+  ი←ი+bytes
+ }
+ △ი>=n||raw[ი]<2||raw[ი]>8{→ gifPatchError("invalid GIF minimum code size")}
+ blocks←gifSubBlocks(raw,ი+1)
+ △¬blocks.ok||λblocks.data==0{→ gifPatchError("invalid GIF image sub-blocks")}
+ image←gifRaster(blocks.data,table,width,height,raw[ი],control.transparent,(packed&64)!=0)
+ △¬image.ok{→ gifPatchError(image.error)}
+ GifPatch(■,"",blocks.next,x,y,image)
+}
+
+○ gifDecodeAll(raw ß)GifAnimation
+ § gifShape(●)
+ §¬●.ok||13<=λraw&&λraw<=33554432
+{
+ n←λraw
+ △ n<13||n>33554432||¬აraw"GIF89a"&&¬აraw"GIF87a"{→ gifBad("invalid GIF signature or size")}
+ w←mediaReadLE16(raw,6)
+ h←mediaReadLE16(raw,8)
+ △¬imageSized(w,h){→ gifBad("invalid GIF logical screen")}
+ area←w×h
+ △ area<=0||area>8294400{→ gifBad("GIF screen too large")}
+ global←""
+ background←rgbaTransparent()
+ ი←13
+ △ (raw[10]&128)!=0{
+  bytes←3×gifTableCount(raw[10])
+  k←3×raw[11]
+  △ bytes<6||13+bytes>n||k+3>bytes{→ gifBad("invalid GIF global color table")}
+  global←raw[13:13+bytes]
+  background←rgb(global[k],global[k+1],global[k+2])
+  ი←13+bytes
+ }
+ frames←║(GifFrame)
+ pending←gifNoControl()
+ loops← -1
+ canvas←imageError("initial GIF canvas")
+ sumPixels←0
+ blocks←0
+ ტ ი<n
+  ¶ 13<=ი&&ი<=n&&λframes<=256&& -1<=loops&&loops<=65535
+  ¶ 0<=sumPixels&&sumPixels<=8294400&&0<=blocks&&blocks<=65536
+  ▼ n-ი{
+  △ blocks==65536{→ gifBad("GIF block limit")}
+  blocks←blocks+1
+  marker←raw[ი]
+  △ marker==59{
+   △ი+1!=n||λframes==0||pending.active{→ gifBad("invalid GIF trailer")}
+   → GifAnimation(■,"",w,h,loops,frames)
+  }
+  △ marker==33{
+   △ი+2>n{→ gifBad("truncated GIF extension")}
+   label←raw[ი+1]
+   △ label==249{
+    △ი+8>n||raw[ი+2]!=4||raw[ი+7]!=0||pending.active{→ gifBad("invalid GIF graphic control")}
+    packed←raw[ი+3]
+    disposal←packed/4%8
+    △ packed>=32||disposal>3{→ gifBad("unsupported GIF disposal or reserved bits")}
+    pending←GifControl(■,mediaReadLE16(raw,ი+4),disposal,(packed&1)!=0?raw[ი+6]:-1)
+    ი←ი+8
+   }▽{
+    △ label==1{→ gifBad("GIF plain text blocks are unsupported")}
+    start←ი+2
+    application←""
+    △ label==255{
+     △ start+12>n||raw[start]!=11{→ gifBad("invalid GIF application header")}
+     application←raw[start+1:start+12]
+     start←start+12
+    }
+    extension←gifSubBlocks(raw,start)
+    △¬extension.ok{→ gifBad("truncated GIF extension data")}
+    △ application=="NETSCAPE2.0"||application=="ANIMEXTS1.0"{
+     △ loops>=0||λextension.data!=3||extension.data[0]!=1{→ gifBad("invalid GIF loop control")}
+     loops←mediaReadLE16(extension.data,1)
+    }
+    ი←extension.next
+   }
+  }▽△ marker==44{
+   △λframes==256||sumPixels+area>8294400{→ gifBad("GIF frame or canvas budget")}
+   patch←¤gifReadPatch(raw,ი,global,pending,w,h)
+   △¬patch.ok{→ gifBad(patch.error)}
+   clear←pending.transparent>=0?rgbaTransparent():background
+   △λframes==0{canvas←imageSolid(w,h,clear)}
+   full←patch.x==0&&patch.y==0&&patch.image.width==w&&patch.image.height==h
+   frame←full&&(λframes==0||pending.transparent<0)?patch.image:
+    ¤imageDraw(canvas,patch.image,patch.x,patch.y,■)
+   △¬imageReady(frame){→ gifBad("GIF compositing failed")}
+   frames←Ψframes GifFrame(frame,pending.delay,pending.disposal,patch.x,patch.y,patch.image.width,patch.image.height)
+   △ pending.disposal==2{
+    canvas←full?imageSolid(w,h,clear):¤imageFillRect(frame,patch.x,patch.y,patch.image.width,patch.image.height,clear)
+   }▽△ pending.disposal!=3{canvas←frame}
+   sumPixels←sumPixels+area
+   ი←patch.next
+   pending←gifNoControl()
+  }▽{→ gifBad("unknown GIF block")}
+ }
+ gifBad("missing GIF trailer")
+}
+
+○ gifDecode(raw ß)Image
+ § imageResult(●)
+ §¬●.ok||13<=λraw&&λraw<=33554432
+{
+ animation←gifDecodeAll(raw)
+ △¬animation.ok{→ imageError(animation.error)}
+ first←animation.frames[0].image
+ imageReady(first)?first:imageError("invalid first GIF image")
+}
+
+Ж gifReadCases{
+ sample←"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff"+
+  ",\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02\x4c\x01\x00;"
+ decoded←gifDecode(sample)
+ ✔ decoded.ok&&decoded.pixels=="\xff\xff\xff\xff"
+ ✔¬gifDecode(sample[0:λsample-1]).ok&&¬gifDecode(sample+"x").ok
+ ✔¬gifSubBlocks("\x02x",0).ok&&gifSubBlocks("\x02ab\x01c\x00",0).data=="abc"
+ ტ j,unused ε ↑19{✔ gifDisplayRow(gifStreamRow(j,19),19)==j}
+}

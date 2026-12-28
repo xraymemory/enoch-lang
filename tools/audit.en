@@ -1,0 +1,21 @@
+Ђ "../bootstrap/evidencecheck.en"
+
+auditFailure(why ß) § ●==1{★(why);1}
+
+►() § ●==0||●==1{
+ △ ღ()!=3{→ auditFailure("usage: enoch-audit SOURCE IMAGE WITNESS.ewt")}
+ witness←რ(გ(3))
+ △ ¬witness.ok{→ auditFailure(witness.error)}
+ header←evHeader(witness.data)
+ △ ¬header.ok{→ auditFailure("invalid witness")}
+ compiled←რ(გ(2))
+ △ ¬compiled.ok{→ auditFailure(compiled.error)}
+ src←¤(evSource(გ(1),header.keep,header.exact))
+ △ ¬evSourceOK(src){→ auditFailure(src.error)}
+ status←evCheckImage(src,witness.data,header,compiled.data)
+ △ ¬status.ok{→ auditFailure(status.error)}
+ ★("checked "+header.arch+(header.keep?" complete inventory":" linked image"))
+ ★(ς(src.proofs)+" source obligations, "+ς(src.tests)+" closed tests")
+ ★(status.data)
+ 0
+}

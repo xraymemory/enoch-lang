@@ -1,0 +1,106 @@
+Ђ "std/platform/jsonrpc"
+Ђ "std/platform/stream"
+
+// One UTF-8 JSON value per line. A reader keeps bytes from following
+// frames, including a partial next value. Empty data is clean EOF only
+// when no partial frame is waiting.
+RPCLine{ok β,eof β,text ß,pending ß,error ß}
+☆ rpcLineOK(line RPCLine)β{
+ line.ok?line.error==""&&λline.text<=8192&&λline.pending<=8194&&
+  (¬line.eof||line.text==""&&line.pending==""):
+ line.error!=""&&line.text==""&&line.pending==""&&¬line.eof
+}
+☆ rpcLineError(message ß)RPCLine{RPCLine(□,□,"","",message)}
+☆ rpcEnd()RPCLine{RPCLine(■,■,"","","")}
+
+○ rpcSplitLine(raw ß)RPCLine
+ †λraw<=8194&&φraw"\n">=0
+ § rpcLineOK(●)&&¬●.eof
+ §¬●.ok||●.pending==raw[φraw"\n"+1:λraw]
+ §¬●.ok||●.text==raw[0:λ●.text]
+{
+ stop←φraw"\n"
+ end←stop>0&&raw[stop-1]==13?stop-1:stop
+ △ end>8192{→ rpcLineError("RPC line too long")}
+ RPCLine(■,□,raw[0:end],raw[stop+1:λraw],"")
+}
+
+rpcReadLine(pending ß,ms)RPCLine
+ § rpcLineOK(●)
+ §¬●.ok||netTimeout(ms)&&λpending<=8194
+ §¬●.eof||λpending==0
+{
+ △¬netTimeout(ms)||λpending>8194{→ rpcLineError("invalid RPC read limit")}
+ start←µ()
+ raw←pending
+ ტ φraw"\n"<0
+  ¶λpending<=λraw&&λraw<=8194
+  ▼ 8194-λraw{
+  △λraw==8194{→ rpcLineError("RPC line too long")}
+  left←netLeft(start,µ(),ms)
+  △ left==0{→ rpcLineError("RPC read timeout")}
+  part←streamRead(8194-λraw,left)
+  △¬part.ok{→ rpcLineError(part.error)}
+  △λpart.data==0{
+   △λraw==0{→ rpcEnd()}
+   → rpcLineError("truncated RPC line")
+  }
+  raw←raw+part.data
+ }
+ rpcSplitLine(raw)
+}
+
+// A notification-only response has no wire representation.
+rpcWriteLine(raw ß,ms)Θ
+ § streamStatus(●)&&(¬●.ok||netTimeout(ms)&&λraw<=8192)
+{
+ △¬netTimeout(ms)||λraw>8192{→ failure("invalid RPC write limit")}
+ △ raw==""{→ success("")}
+ △¬utf8Valid(raw){→ failure("invalid RPC UTF-8")}
+ packed←goJSONCompact(raw)
+ △¬packed.ok||φpacked.text"\n">=0||φpacked.text"\r">=0{→ failure("invalid JSON line")}
+ streamWrite(packed.text+"\n",ms)
+}
+
+// A one-shot client owns the new connection until completion. The input
+// must already be a fully valid single call, notification or batch.
+rpcInvoke(ip ß,port,raw ß,legacy β,ms)RPCReplies
+ § rpcRepliesOK(●)
+ §¬●.ok||netPort(port)&&netTimeout(ms)&&1<=λraw&&λraw<=8192
+{
+ △¬netPort(port)||¬netTimeout(ms){→ rpcNoReplies("invalid RPC endpoint")}
+ plan←rpcParseMode(raw,legacy)
+ △¬plan.ok||Эk 0λplan.requests¬plan.requests[k].ok{→ rpcNoReplies("invalid outgoing RPC message")}
+ start←µ()
+ connected←streamConnect(ip,port,ms)
+ △¬connected.ok{→ rpcNoReplies(connected.error)}
+ sent←rpcWriteLine(raw,netLeft(start,µ(),ms))
+ △¬sent.ok{streamClose();→ rpcNoReplies(sent.error)}
+ △ rpcAllNotices(plan){
+  closed←streamClose()
+  △¬closed.ok{→ rpcNoReplies(closed.error)}
+  → rpcCorrelate(plan,"")
+ }
+ line←rpcReadLine("",netLeft(start,µ(),ms))
+ closed←streamClose()
+ △¬closed.ok{→ rpcNoReplies(closed.error)}
+ △¬line.ok{→ rpcNoReplies(line.error)}
+ △ line.eof||line.pending!=""{→ rpcNoReplies("unexpected RPC reply framing")}
+ rpcCorrelate(plan,line.text)
+}
+
+rpcInvokeRequest(ip ß,port,call RPCRequest,ms)RPCReplies
+ § rpcRepliesOK(●)&&(¬●.ok||call.ok&&netPort(port)&&netTimeout(ms))
+{
+ text←rpcEncodeRequest(call)
+ △¬text.ok{→ rpcNoReplies(text.error)}
+ rpcInvoke(ip,port,text.data,call.legacy,ms)
+}
+
+Ж rpcLineCases{
+ line←rpcSplitLine("first\r\nsecond\nnext")
+ ✔ line.ok&&line.text=="first"&&line.pending=="second\nnext"
+ next←rpcSplitLine(line.pending)
+ ✔ next.text=="second"&&next.pending=="next"
+ ✔ rpcSplitLine("\n").text==""
+}

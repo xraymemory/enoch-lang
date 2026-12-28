@@ -1,0 +1,68 @@
+Ђ "std/platform/mailsession"
+Ђ "std/platform/stream"
+
+// A loopback-only metadata probe. The wire bytes are fixed by mailRequest.
+// All reads and writes share one deadline and consume at most 512 fragments
+// per reply. The connected stream must be idle on entry.
+mailReceive(state MailSession,started,timeoutMs)MailSession
+ † mailSessionShape(state)&&state.ok&&state.phase=="waiting"
+ § mailSessionShape(●)&&(¬●.ok||●.phase!="waiting"&&●.protocol==state.protocol)
+{
+ current←state
+ left←512
+ ტ current.phase=="waiting"
+  ¶ mailSessionShape(current)&&current.protocol==state.protocol&&current.ok&&0<=left&&left<=512
+  ▼ left{
+  △ left==0{→ mailSessionError("too many reply fragments")}
+  budget←netLeft(started,µ(),timeoutMs)
+  △ budget==0{→ mailSessionError("mail reply deadline")}
+  part←streamRead(4096,budget)
+  △¬part.ok{→ mailSessionError(part.error)}
+  next←¤mailFeed(current,part.data,λpart.data==0)
+  △¬next.ok{→ next}
+  current←next
+  left←left-1
+ }
+ current
+}
+
+mailConversation(protocol ß,started,timeoutMs)MailSession
+ † mailProtocol(protocol)
+ § mailSessionShape(●)
+ §¬●.ok||●.phase=="closed"&&●.last.positive
+{
+ state←mailReceive(mailSession(protocol),started,timeoutMs)
+ △¬state.ok{→ state}
+ △ state.phase!="ready"||¬state.last.positive{→ mailSessionError("mail greeting refused")}
+ ტ action ε ["caps","noop","quit"] ¶ mailSessionShape(state){
+  △ protocol!="pop3"||action!="noop"{
+   request←mailRequest(state,action)
+   △¬request.ok||¬request.session.ok{→ mailSessionError(request.error)}
+   budget←netLeft(started,µ(),timeoutMs)
+   △ budget==0{→ mailSessionError("mail command deadline")}
+   sent←streamWrite(request.wire,budget)
+   △¬sent.ok{→ mailSessionError(sent.error)}
+   state←mailReceive(request.session,started,timeoutMs)
+   △¬state.ok{→ state}
+   △¬state.last.positive{→ mailSessionError("metadata command refused")}
+  }
+ }
+ △¬state.ok||state.phase!="closed"||¬state.last.positive{→ mailSessionError("incomplete protocol shutdown")}
+ state
+}
+
+mailLoopbackProbe(protocol ß,port,timeoutMs)MailSession
+ § mailSessionShape(●)
+ §¬●.ok||mailProtocol(protocol)&&netPort(port)&&netTimeout(timeoutMs)&&
+  ●.protocol==protocol&&●.phase=="closed"&&●.last.positive
+{
+ △¬mailProtocol(protocol)||¬netPort(port)||¬netTimeout(timeoutMs){→ mailSessionError("invalid mail probe settings")}
+ started←µ()
+ dialed←streamConnect("127.0.0.1",port,timeoutMs)
+ △¬dialed.ok{→ mailSessionError(dialed.error)}
+ state←mailConversation(protocol,started,timeoutMs)
+ closed←streamClose()
+ △¬closed.ok{→ mailSessionError(closed.error)}
+ △ state.ok&&state.protocol!=protocol{→ mailSessionError("mail protocol mismatch")}
+ state
+}

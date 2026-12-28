@@ -1,0 +1,111 @@
+Ђ "std/result"
+Ђ "std/py/calendar"
+
+// A modern Internet date with an explicit numeric offset in minutes.
+// -0000 is tracked as an unknown local zone and is not conflated with UTC.
+MailDate{ok β,year,month,day,hour,minute,second,offset,known β}
+☆ mailNoDate()MailDate{MailDate(□,0,0,0,0,0,0,0,□)}
+☆ mailDateOK(d MailDate)β{
+ d.ok&&1900<=d.year&&calDayOK(d.year,d.month,d.day)&&
+ 0<=d.hour&&d.hour<=23&&0<=d.minute&&d.minute<=59&&0<=d.second&&d.second<=60&&
+ -1439<=d.offset&&d.offset<=1439&&(d.known||d.offset==0)
+}
+☆ mailTwo(n)ß{0<=n&&n<=99?ბ(48+n/10)+ბ(48+n%10):""}
+☆ mailDayName(k)ß{0<=k&&k<=6?["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][k]:""}
+☆ mailMonthName(k)ß{
+ 1<=k&&k<=12?["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][k-1]:""
+}
+
+○ mailDateNumber(text ß)
+ § ●== -1||0<=●&&●<=9999
+ § ●<0||1<=λ(text)&&λ(text)<=4
+{
+ △ λ(text)==0||λ(text)>4||¬∀(j,0,λ(text),48<=text[j]&&text[j]<=57){→ -1}
+ v←№(text,-1)
+ v<0||v>9999?-1:v
+}
+
+○ mailDateParts(text ß)[]ß
+ § λ(●)<=6
+{
+ parts←║(ß)
+ start←0
+ ტ j,c ε text ¶ 0<=start&&start<=j&&λ(parts)<=6{
+  △ c==9||c==32{
+   △ start<j{
+    △ λ(parts)==6{→ ║(ß)}
+    parts←Ψ(parts,text[start:j])
+   }
+   start←j+1
+  }
+ }
+ △ start<λ(text){
+  △ λ(parts)==6{→ ║(ß)}
+  parts←Ψ(parts,text[start:λ(text)])
+ }
+ parts
+}
+
+○ mailParseDate(text ß)MailDate
+ § ¬●.ok||mailDateOK(●)&&λ(text)<=256
+{
+ no←mailNoDate()
+ △ λ(text)>256{→ no}
+ parts←mailDateParts(text)
+ △ λ(parts)!=5&&λ(parts)!=6{→ no}
+ k←λ(parts)-5
+ △ λ(parts[k])>2||λ(parts[k+2])!=4{→ no}
+ day←mailDateNumber(parts[k])
+ month←0
+ ტ ი,unused ε ↑(12){
+  △ ц(mailMonthName(ი+1))==ц(parts[k+1]){month←ი+1}
+ }
+ year←mailDateNumber(parts[k+2])
+ △ ¬calDayOK(year,month,day)||year<1900{→ no}
+ △ k==1{
+  weekday←calWeek(year,month,day)
+  name←mailDayName(weekday)
+  △ λ(name)!=3||ц(parts[0])!=ц(name)+","{→ no}
+ }
+ clock←parts[k+3]
+ △ λ(clock)!=5&&λ(clock)!=8||clock[2]!=58||λ(clock)==8&&clock[5]!=58{→ no}
+ hour←mailDateNumber(clock[0:2])
+ minute←mailDateNumber(clock[3:5])
+ second←λ(clock)==5?0:mailDateNumber(clock[6:8])
+ zone←parts[k+4]
+ offset←0
+ known←■
+ △ ц(zone)!="gmt"&&ц(zone)!="ut"&&ц(zone)!="utc"{
+  △ λ(zone)!=5||zone[0]!=43&&zone[0]!=45{→ no}
+  h←mailDateNumber(zone[1:3])
+  m←mailDateNumber(zone[3:5])
+  △ h<0||h>23||m<0||m>59{→ no}
+  offset←(h×60+m)×(zone[0]==45?-1:1)
+  known←zone!="-0000"
+ }
+ date←MailDate(■,year,month,day,hour,minute,second,offset,known)
+ mailDateOK(date)?date:no
+}
+
+○ mailFormatDate(d MailDate)Θ
+ § validOutcome(●)
+ § ¬●.ok||mailDateOK(d)&&λ(●.data)==31
+{
+ △ ¬mailDateOK(d){→ failure("invalid Internet message date")}
+ weekday←mailDayName(calWeek(d.year,d.month,d.day))
+ month←mailMonthName(d.month)
+ zone←d.offset<0?-d.offset:d.offset
+ sign←d.offset<0||¬d.known?"-":"+"
+ out←weekday+", "+mailTwo(d.day)+" "+month+" "+ς(d.year)+" "+mailTwo(d.hour)+":"+
+  mailTwo(d.minute)+":"+mailTwo(d.second)+" "+sign+mailTwo(zone/60)+mailTwo(zone%60)
+ λ(out)==31?success(out):failure("invalid date rendering")
+}
+
+Ж internetDates{
+ d←mailParseDate("Fri, 21 Nov 1997 09:55:06 -0600")
+ ✔ d.ok&&d.offset== -360&&mailFormatDate(d).data=="Fri, 21 Nov 1997 09:55:06 -0600"
+ ✔ mailFormatDate(mailParseDate("1 Jan 2024 12:30 GMT")).data=="Mon, 01 Jan 2024 12:30:00 +0000"
+ ✔ ¬mailParseDate("Mon, 21 Nov 1997 09:55:06 -0600").ok
+ ✔ ¬mailParseDate("30 Feb 2024 12:30 +0000").ok&&¬mailParseDate("1 Jan 2024 12:30 +2460").ok
+ ✔ ¬mailParseDate("1 Jan 2024 12:30 -0000").known
+}

@@ -1,0 +1,105 @@
+Ђ "../bootstrap/evidencepacket.en"
+Ђ "../bootstrap/evidencedigest.en"
+Ђ "../bootstrap/certpackets.en"
+Ђ "std/proofcpu"
+
+// Interpret a decoded leaf body as updates to word-sized locations.
+// Location 31 is private to the proof of fused packets. Stack slots are
+// numbered from 32. CTX and SP cannot occur as data registers in this model.
+☆ wpReg(r)β{r!=8&&certWordReg(r,■)}
+☆ wpALU(op)ß{op==16||op==51?"+":op==17||op==52?"-":"*"}
+☆ wpSpill(x Instruction)β{x.β==9&&(x.op==8||x.op==12)}
+☆ wpStore(x Instruction)β{x.β==9&&x.op==12}
+☆ wpOffset(x Instruction){32+x.imm/8}
+☆ wpDestination(x Instruction){wpStore(x)?wpOffset(x):x.a}
+☆ wpPair(x Instruction)β{x.op==49||x.op==51||x.op==52}
+☆ wpBody(x Instruction,words,n)β{
+ 32<=words&&words<=288&&0<=n&&n<=32&&wpReg(x.a)&&(
+ x.op==4||
+ x.op==5&&wpReg(x.β)||
+ x.op==8&&wpReg(x.β)&&0<=x.imm&&x.imm<n×8&&x.imm%8==0||
+ wpSpill(x)&&0<=x.imm&&x.imm<(words-32)×8&&x.imm%8==0||
+ x.op>=16&&x.op<=18&&wpReg(x.β)&&wpReg(x.c)||
+ x.op==49&&wpReg(x.β)&&wpReg(x.c)&&wpReg(x.imm)||
+ (x.op==51||x.op==52)&&wpReg(x.β)&&0<=x.imm&&x.imm<=4095)
+}
+☆ wpScratch(x Instruction)WordEvent{
+ x.op==49?WordEvent("*",31,x.β,x.c,-1):WordEvent("int",31,x.imm,0,-1)
+}
+☆ wpFinal(x Instruction)WordEvent{
+ x.op==4?WordEvent("int",x.a,x.imm,0,-1):
+ x.op==5?WordEvent("mov",x.a,x.β,0,-1):
+ wpStore(x)?WordEvent("mov",wpOffset(x),x.a,0,-1):
+ wpSpill(x)?WordEvent("mov",x.a,wpOffset(x),0,-1):
+ x.op==8?WordEvent("arg",x.a,x.β,x.imm/8,-1):
+ x.op==49?WordEvent("+",x.a,31,x.imm,-1):
+ WordEvent(wpALU(x.op),x.a,x.β,wpPair(x)?31:x.c,-1)
+}
+☆ wpSame(a WordEvent,β WordEvent)β{a.op==β.op&&a.dst==β.dst&&a.x==β.x&&a.y==β.y}
+
+// Defined independently of the expression graph, the event result IDs,
+// and the proof search. This covers wrapping add/sub/mul and 64-bit MADD.
+☆ wpValue(x Instruction,r []ი,v []ი){
+ x.op==4?x.imm:
+ x.op==5?proofValue(r,x.β):
+ x.op==12?proofValue(r,x.a):
+ x.op==8?(x.β==9?proofValue(r,32+x.imm/8):proofValue(v,x.imm/8)):
+ x.op==16?proofValue(r,x.β)+proofValue(r,x.c):
+ x.op==17?proofValue(r,x.β)-proofValue(r,x.c):
+ x.op==18?proofValue(r,x.β)×proofValue(r,x.c):
+ x.op==49?proofValue(r,x.β)×proofValue(r,x.c)+proofValue(r,x.imm):
+ x.op==51?proofValue(r,x.β)+x.imm:proofValue(r,x.β)-x.imm
+}
+
+○ wpSingle(x Instruction,e WordEvent,r []ი,v []ი,n)β
+ † wpBody(x,λ(r),n)&&¬wpPair(x)&&wpSame(e,wpFinal(x))
+ § ●&&e.dst==wpDestination(x)&&proofIndex(e.dst,λ(r))&&e.dst!=31
+ § wordValue(e,r,v)==wpValue(x,r,v)
+ § e.op=="arg"?(x.op==8&&e.x==x.β&&e.y==x.imm/8&&proofIndex(e.y,n)):x.op!=8||x.β==9
+{
+ △ wpSpill(x){✔ proofIndex(wpOffset(x),λ(r))}
+ ■
+}
+
+○ wpFused(x Instruction,e WordEvent,f WordEvent,r []ი,tmp []ი,v []ი,n)β
+ † wpBody(x,λ(r),n)&&wpPair(x)&&wpSame(e,wpScratch(x))&&wpSame(f,wpFinal(x))
+ † wordUpdated(r,tmp,e.dst,wordValue(e,r,v))
+ § ●&&e.dst==31&&f.dst==wpDestination(x)&&proofIndex(f.dst,λ(r))&&f.dst!=31
+ § wordValue(f,tmp,v)==wpValue(x,r,v)
+{
+ △ x.op==49{
+  ✔ tmp[x.imm]==r[x.imm]
+  ✔ tmp[31]==r[x.β]×r[x.c]
+  ✔ wordValue(f,tmp,v)==r[x.β]×r[x.c]+r[x.imm]
+ }▽{
+  ✔ tmp[x.β]==r[x.β]&&tmp[31]==x.imm
+ }
+ ■
+}
+
+// Every checked one- or two-event packet preserves the other observable
+// locations. This includes the frame and every argument-pointer copy.
+○ wpFusedState(x Instruction,e WordEvent,f WordEvent,r []ი,tmp []ი,out []ი,v []ი,n)β
+ † wpBody(x,λ(r),n)&&wpPair(x)&&wpSame(e,wpScratch(x))&&wpSame(f,wpFinal(x))
+ † wordUpdated(r,tmp,e.dst,wordValue(e,r,v))&&wordUpdated(tmp,out,f.dst,wordValue(f,tmp,v))
+ § ●&&λ(out)==λ(r)&&proofValue(out,wpDestination(x))==wpValue(x,r,v)
+ § ∀(j,0,λ(r),j==31||j==wpDestination(x)||out[j]==r[j])
+{
+ ✔ wpFused(x,e,f,r,tmp,v,n)
+ ■
+}
+
+Ж wordOpcode{
+ x←Instruction(49,0,2,3,1)
+ r←Δ(Δ(Δ(წ(32,║(ი),║(ი),0),1,7),2,3),3,4)
+ tmp←Δ(r,31,12)
+ out←Δ(tmp,0,19)
+ ✔ wpFusedState(x,wpScratch(x),wpFinal(x),r,tmp,out,║(ი),4)
+ ✔ ¬wpBody(Instruction(12,1,9,0,0),32,1)
+ ✔ wpBody(Instruction(12,1,9,0,0),34,1)
+ ✔ ¬wpBody(Instruction(8,2,0,0,8),34,1)
+ ✔ wpBody(Instruction(8,2,0,0,8),34,2)
+ ✔ ¬wpBody(Instruction(16,8,1,2,0),32,3)
+ ✔ ¬wpBody(Instruction(16,31,1,2,0),32,3)
+ ✔ ¬wpBody(Instruction(37,0,0,0,1),32,3)
+}

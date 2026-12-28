@@ -1,0 +1,134 @@
+Ђ "std/platform/bigdivide"
+
+BigRatio{n BigValue,d BigValue}
+☆ bigRatInvalid()BigRatio{BigRatio(bigInvalid(),bigInvalid())}
+☆ bigRatSane(r BigRatio)β{
+ bigSane(r.n)&&bigSane(r.d)&&r.n.ok==r.d.ok&&(¬r.d.ok||¬r.d.negative&&λ(r.d.d)>0)
+}
+
+○ bigRatio(n BigValue,d BigValue)BigRatio
+ † bigSane(n)&&bigSane(d)
+ § bigRatSane(●)&&●.n.ok==(n.ok&&d.ok&&λ(d.d)>0)
+ § ¬●.n.ok||bigSame(●.n.d,n.d)&&bigSame(●.d.d,d.d)
+ § ¬●.n.ok||●.n.negative==((n.negative!=d.negative)&&λ(n.d)>0)
+{
+ △ ¬n.ok||¬d.ok||λ(d.d)==0{→ bigRatInvalid()}
+ BigRatio(d.negative?bigNegate(n):n,bigMagnitude(d))
+}
+
+○ bigPad(n)ß
+ † 0<=n&&n<=8192
+ § λ(●)==n&&∀(j,0,n,●[j]==48)
+ ▼ n
+{
+ △ n==0{→ ""}
+ △ n==1{→ ბ(48)}
+ half←bigPad(n/2)
+ n%2==0?half+half:half+half+ბ(48)
+}
+
+○ bigExponent(text ß)
+ § -4096<=●&&●<=4097
+{
+ △ ¬bigDecimal(text)||λ(text)>6{→ 4097}
+ v←bigReadGroup(text,bigStart(text),λ(text))
+ △ v>4096{→ 4097}
+ text[0]==45?-v:v
+}
+
+// A finite decimal literal becomes an exact integer over a power of ten.
+// This path never passes through a floating-point value.
+○ bigReadRatio(text ß)BigRatio
+ § bigRatSane(●)
+ § ¬●.n.ok||1<=λ(text)&&λ(text)<=4096
+{
+ n←λ(text)
+ △ n==0||n>4096{→ bigRatInvalid()}
+ slash←φ(text,"/")
+ △ slash>=0{→ bigRatio(bigRead(text[0:slash]),bigRead(text[slash+1:n]))}
+ e←φ(text,"e")
+ △ e<0{e←φ(text,"E")}
+ exponent←0
+ stop←n
+ △ e>=0{
+  stop←e
+  exponent←bigExponent(text[e+1:n])
+  △ exponent>4096{→ bigRatInvalid()}
+ }
+ start←bigStart(text)
+ △ start>=stop{→ bigRatInvalid()}
+ body←text[start:stop]
+ dot←φ(body,".")
+ digits←body
+ shift←exponent
+ △ dot>=0{
+  digits←body[0:dot]+body[dot+1:λ(body)]
+  shift←exponent-(λ(body)-dot-1)
+ }
+ △ λ(digits)==0||¬bigDecimalDigits(digits,0,λ(digits)){→ bigRatInvalid()}
+ top←digits
+ bottom←"1"
+ △ shift>0{top←top+bigPad(shift)}
+ ▽ △ shift<0{bottom←bottom+bigPad(-shift)}
+ num←bigRead(top)
+ △ text[0]==45{num←bigNegate(num)}
+ bigRatio(num,bigRead(bottom))
+}
+
+○ bigRatioText(r BigRatio)Θ
+ † bigRatSane(r)
+ § validOutcome(●)
+ § ¬●.ok||r.n.ok&&1<=λ(●.data)&&λ(●.data)<=36867
+ § ¬r.n.ok||λ(r.n.d)!=0||●.ok&&●.data=="0"
+{
+ △ ¬r.n.ok{→ failure("invalid rational or zero denominator")}
+ △ λ(r.n.d)==0{→ success("0")}
+ △ λ(r.d.d)==1&&r.d.d[0]==1{→ bigRender(r.n)}
+ gcd←bigGCDValue(r.n,r.d)
+ num←bigDivide(r.n,gcd)
+ den←bigDivide(r.d,gcd)
+ △ ¬num.ok||¬den.ok||λ(num.remainder.d)!=0||λ(den.remainder.d)!=0{
+  → failure("rational reduction failed")
+ }
+ a←bigRender(num.quotient)
+ △ λ(den.quotient.d)==1&&den.quotient.d[0]==1{→ a}
+ β←bigRender(den.quotient)
+ success(a.data+"/"+β.data)
+}
+
+☆ bigOrderText(v)ß{v<0?"-1":v>0?"1":"0"}
+☆ bigOrdering(r Θ)β{
+ validOutcome(r)&&(¬r.ok||r.data=="-1"||r.data=="0"||r.data=="1")
+}
+
+○ bigRatOp(a ß,β ß,op)Θ
+ † 0<=op&&op<=4
+ § validOutcome(●)
+ § ¬●.ok||1<=λ(a)&&λ(a)<=4096&&1<=λ(β)&&λ(β)<=4096
+ § op!=4||bigOrdering(●)
+{
+ x←bigReadRatio(a)
+ y←bigReadRatio(β)
+ △ ¬x.n.ok||¬y.n.ok{→ failure("invalid rational")}
+ △ op==2{→ bigRatioText(bigRatio(bigProduct(x.n,y.n),bigProduct(x.d,y.d)))}
+ △ op==3{
+  △ λ(y.n.d)==0{→ failure("division by zero")}
+  → bigRatioText(bigRatio(bigProduct(x.n,y.d),bigProduct(x.d,y.n)))
+ }
+ left←bigProduct(x.n,y.d)
+ right←bigProduct(y.n,x.d)
+ △ ¬left.ok||¬right.ok{→ failure("rational product limit")}
+ △ op==4{→ success(bigOrderText(bigSignedCompare(left,right)))}
+ top←bigSum(left,op==1?bigNegate(right):right)
+ bigRatioText(bigRatio(top,bigProduct(x.d,y.d)))
+}
+
+Ж bigRatioCases{
+ ტ j,text ε ["-0","+0.75",".5","1.","-1/-2","00025e-3","12.5E+3","7/-11","4/8"]{
+  r←bigReadRatio(text)
+  ✔ r.n.ok&&bigRatioText(r).data==["0","3/4","1/2","1","1/2","1/40","12500","-7/11","1/2"][j]
+ }
+ ტ bad ε ["","0/0","/2","2/","1/2/3","..3","1e","1.4.5","1e4097","--1","1e-99999","+."]{
+  ✔ ¬bigReadRatio(bad).n.ok
+ }
+}

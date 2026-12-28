@@ -1,0 +1,27 @@
+// Explicit error for unrepresentable output. An empty success is distinct.
+TextResult{ok β,value ß}
+
+// A balanced join has logarithmic recursion depth and no quadratic sequence of
+// increasing prefixes. Empty vectors and empty fields are both supported.
+textJoin(parts []ß,sep ß)TextResult
+ §●.ok||●.value==""
+ §λparts!=0||●.ok&&●.value==""
+ §λparts!=1||●.ok&&●.value==parts[0]
+ §¬●.ok||λparts<2||λ●.value>=λsep
+ §λparts!=2||λparts[0]+λsep+λparts[1]>2147483647||
+  ●.ok&&●.value==parts[0]+sep+parts[1]
+ ▼λparts
+{
+ n←λparts
+ △ n==0{→ TextResult(■,"")}
+ △ n==1{→ TextResult(■,parts[0])}
+ △ n==2{
+  △λparts[0]+λsep+λparts[1]>2147483647{→ TextResult(□,"")}
+  → TextResult(■,parts[0]+sep+parts[1])
+ }
+ mid←n/2
+ a←textJoin(parts[0:mid],sep)
+ β←textJoin(parts[mid:n],sep)
+ △¬a.ok||¬β.ok||λa.value+λsep+λβ.value>2147483647{→ TextResult(□,"")}
+ TextResult(■,a.value+sep+β.value)
+}

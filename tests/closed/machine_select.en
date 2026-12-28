@@ -1,0 +1,97 @@
+// A join of two simple assignments may become one conditional select.
+// Test the chosen direction and preserve the original graph when an
+// outside branch, side effect or old destination prevents that rewrite.
+Ж tcFlatConditionalSelection{
+ edge←Instruction(56,1,29,2,91)
+ yes←cbALU(5,0,3,0)
+ no←cbALU(5,0,4,0)
+ ops←ΨΨΨ║(Instruction)edge no cbJumpTo(34,0,92)
+ ops←ΨΨΨops cbSymbol(91)yes cbSymbol(92)
+ direct←flatDiamond(ops,0)
+ ✔ direct.count==1&&cbOp(direct.first,62,0,1,2,29+(3<<6)+(4<<11))
+ ✔λflatChoose(ops)==1
+ ✔ flatDiamond(ops,-1).count==0&&flatDiamond(ops,1).count==0
+ ✔¬flatSoleEdge(ops,-1,91)&&¬flatSoleEdge(ops,6,91)&&¬flatSoleEdge(ops,2,100)
+ ტ pos ε ↑6{
+  ✔ flatDiamond(Δops pos cbLoad(0,20,8),0).count==0
+ }
+ ტ p ε [3,5]{✔ flatDiamond(Δops p cbSymbol(93),0).count==0}
+ same←ΔΔops 2 cbJumpTo(34,0,91)5 cbSymbol(91)
+ ✔ flatDiamond(same,0).count==0
+ ✔ flatDiamond(Δops 4 cbALU(5,5,3,0),0).count==0
+ ტ label ε [91,92]{
+  ✔ flatDiamond(Ψops cbJumpTo(35,7,label),0).count==0
+ }
+ lhs←Instruction(51,0,3,0,7)
+ rhs←Instruction(51,0,4,0,7)
+ common←ΔΔops 1 rhs 4 lhs
+ opt←flatChoose(common)
+ ✔λopt==2&&opt[0].op==62&&cbOp(opt[1],51,0,0,0,7)
+ left←Δops 1 rhs
+ right←Δops 4 lhs
+ ტ conditional ε [left,right]{
+  fast←flatDiamond(conditional,0)
+  ✔ fast.count==2&&fast.first.op==51&&fast.last.op==62
+  ტ guard ε [Instruction(56,0,29,2,91),Instruction(56,1,29,0,91)]{
+   ✔ flatDiamond(Δconditional 0 guard,0).count==0
+  }
+ }
+ ✔ flatDiamond(Δleft 4 cbALU(5,0,0,0),0).count==0
+ ✔ flatDiamond(Δright 1 cbALU(5,0,0,0),0).count==0
+ ✔ flatDiamond(Δcommon 4 Instruction(51,0,4,0,8),0).count==0
+ ✔ flatDiamond(Δcommon 4 Instruction(52,0,4,0,7),0).count==0
+ ✔ flatDirect(cbConst(3,0),cbALU(5,1,3,0))==31
+ ✔ flatDirect(cbConst(3,7),cbConst(1,7))==3
+ ✔ flatDirect(Instruction(51,3,3,0,7),lhs)== -1
+ ✔ flatDirect(Instruction(51,2,3,0,7),lhs)==2
+ ✔¬flatCandidate(20)&&¬flatCandidate(55)&&¬flatCandidate(48)&&¬flatCandidate(0)
+}
+
+Ж tcFlatPairedLoads{
+ a←cbLoad(1,20,0)
+ β←cbLoad(2,20,8)
+ body←ΨΨ║(Instruction)a β
+ pairs←flatPairs(body)
+ ✔λpairs==1&&cbOp(pairs[0],63,1,20,2,0)
+ ✔ flatPartner(body,-1)== -1&&flatPartner(body,2)== -1
+ ✔ flatPartner(Δbody 0 cbLoad(1,21,0),0)== -1
+ ✔ flatPartner(Δbody 1 cbLoad(1,20,8),0)== -1
+ ✔ flatPartner(Δbody 1 cbLoad(2,21,8),0)== -1
+ ✔ flatPartner(Δbody 1 cbLoad(2,20,24),0)== -1
+ ✔¬flatWindow(body,-1,1)&&¬flatWindow(body,1,1)&&¬flatWindow(body,0,2)
+ first←Ψ║(Instruction)a
+ spread←first
+ ტ j ε ↑16{spread←Ψspread cbConst(3,j)}
+ ✔ flatPartner(Ψspread β,0)== -1
+ enter←ΨΨΨfirst cbJumpTo(35,7,70)cbSymbol(70)β
+ ✔ flatPartner(enter,0)==3
+ fork←Ψenter cbJumpTo(36,3,70)
+ ✔ flatPartner(fork,0)== -1
+ exits←ΨΨΨfirst cbJumpTo(34,0,70)βcbSymbol(70)
+ ✔¬flatWindow(exits,0,2)
+ ✔ flatAt(║(ი),-1,42)==42&&flatAt(║(ი),0,42)==42
+ targets←ΨfrontFour(0,1,2,3)4
+ ✔λflatTighten(exits,targets)<=λexits
+ ✔λflatTighten(Ψfirst cbJumpTo(34,0,90),targets)==2
+}
+
+Ж tcCertActorGraphErrors{
+ t←bootParse("☆ f(){0}")
+ c←bootCheck(t)
+ fn←checkGlobal(t,"f")
+ label←certLabelFor(fn)+24
+ table←Ψ║(AsmSymbol)AsmSymbol(label,0)
+ ტ traced ε [■,□]{
+  ტ ◎ ε ["linux-amd64","linux-arm64"]{
+   proof←cbProve(◎,t,c,║(Instruction),table,frontOne(0),traced,║(ß),║(ß))
+   ✔ proof.error=="orphan actor specialization"
+  }
+ }
+ simple←cbProve("linux-arm64",t,c,║(Instruction),║(AsmSymbol),║(ი),□,║(ß),║(ß))
+ ✔ simple.error==""&&λsimple.flags==0
+ bad←cbShellError("invalid")
+ miss←cbSource(t,c,fn,cbNoHints(),bad,║(ß))
+ ✔ miss.error=="invalid specialized receiver source"
+ ✔ certFailed(cbInstance(t,c,║(Instruction),table,frontOne(0),fn,0,║(ß)))
+ ✔ certFailed(cbCommit(certFault(certStart(║(ß)),"bad"),miss,cbNullCopy()))
+}

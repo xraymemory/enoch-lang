@@ -1,0 +1,54 @@
+// A discarded literal occurs only in a closed test. A second occurs in
+// an unused computation. The source proof and tests must still be enforced.
+☆ pruneSource()ß{"build/proof-check/link.en"}
+☆ pruneBinary()ß{"build/proof-check/link-image"}
+☆ pruneFull()ß{"build/proof-check/link-all"}
+☆ pruneArgs(action ß,dest ß)[]ß{
+ Ψ(Ψ(Ψ(Ψ(║(ß),action),pruneSource()),action=="attest"?"--image":"-o"),dest)
+}
+☆ pruneText()ß{
+ "☆ sq(x){x×x}\n☆ total(){※☴sq↑6}\n"+
+ "○ twice(x)§●==x+x{x+x}\n"+
+ "○ never(x)ф§●==ðx{ðx}\n"+
+ "☆ discarded()ß{\"unused-function-literal\"}\n"+
+ "►()§●==0{work←◇ twice(total());v←◆ work;★v}\n"
+}
+
+pruneExercise(cc ß)
+ § 0<=●&&●<=15
+{
+ payload←ჯ(ძ(36000,║(ი),║(ß),"x"),"")
+ △ λ(payload)!=36000{→ 1}
+ testText←"test retained{assert len(\""+payload+"\")==36000&&len(discarded())==23}"
+ source←pruneText()+testText
+ △ ¬ს(pruneSource(),source,384).ok{→ 2}
+ small←pruneArgs("build",pruneBinary())
+ full←Ψ(pruneArgs("build",pruneFull()),"--keep-all")
+ △ ¬ც(cc,small).ok||¬ც(cc,full).ok{→ 3}
+ tiny←რ(pruneBinary())
+ big←რ(pruneFull())
+ △ ¬tiny.ok||¬big.ok||λ(tiny.data)+30000>λ(big.data){→ 4}
+ △ φ(tiny.data,payload)>=0||φ(tiny.data,"unused-function-literal")>=0{→ 5}
+ △ φ(big.data,payload)<0||φ(big.data,"unused-function-literal")<0{→ 6}
+ ტ file ε [pruneBinary(),pruneFull()]{
+  run←ც(file,║(ß))
+  △ ¬run.ok||run.data!="110\n"{→ 7}
+ }
+ attest←pruneArgs("attest",pruneBinary())
+ △ ¬ც(cc,attest).ok||ც(cc,Ψ(attest,"--keep-all")).ok{→ 8}
+ △ ¬ც(cc,Ψ(pruneArgs("attest",pruneFull()),"--keep-all")).ok{→ 9}
+ △ ¬ც(cc,Ψ(small,"--require-equivalence")).ok||რ(pruneBinary()).data!=tiny.data{→ 10}
+ ტ change ε ["Ж failClosed{✔ twice(0)==2}","bad(x)§●==x{x+1}","unchecked(){3}"]{
+  △ ¬ს(pruneSource(),source+"\n"+change,384).ok||ც(cc,small).ok{→ 11}
+  after←რ(pruneBinary())
+  △ ¬after.ok||after.data!=tiny.data{→ 12}
+ }
+ △ ¬ს(pruneSource(),source,384).ok||¬ც(cc,small).ok||რ(pruneBinary()).data!=tiny.data{→ 13}
+ 0
+}
+
+►() § ●==0||●==1{
+ ▷←pruneExercise(გ(1))
+ △ ▷!=0{★("link selection failed "+ς(▷));→ 1}
+ ★("ok closed test, unused contracts, callback, async, attestation and compact image")
+}

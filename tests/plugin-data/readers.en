@@ -1,0 +1,31 @@
+Ђ "std/platform/dataliteral"
+Ђ "std/platform/dataddl"
+
+// The SQL file supplies the actual column names and types. All four
+// readers use this same shape, including field order in constructors.
+○ catalogLayout(ddl Syntax)Syntax
+ § syntaxBuilt(●)
+{
+ item←dataSQLLayout(ddl)
+ △¬item.ok{→ item}
+ «Catalog(title(ß),ports(fixed(2,ი)),items(many(»item)))
+}
+○ declareCatalog(ddl Syntax)Syntax § syntaxBuilt(●){
+ dataRecord(catalogLayout(ddl))
+}
+○ catalogJSON(ddl Syntax,raw Syntax)Syntax § syntaxBuilt(●){
+ dataJSON(catalogLayout(ddl),raw)
+}
+○ catalogTOML(ddl Syntax,raw Syntax)Syntax § syntaxBuilt(●){
+ dataTOML(catalogLayout(ddl),raw)
+}
+○ itemCSV(ddl Syntax,raw Syntax)Syntax § syntaxBuilt(●){
+ item←dataSQLLayout(ddl)
+ △¬item.ok{→ item}
+ dataCSV(«many(»item),raw)
+}
+○ itemTSV(ddl Syntax,raw Syntax)Syntax § syntaxBuilt(●){
+ item←dataSQLLayout(ddl)
+ △¬item.ok{→ item}
+ dataTSV(«fixed(2,»item),raw)
+}

@@ -1,0 +1,41 @@
+Ђ "std/platform/compresswrap"
+Ђ "std/platform/compresslzw"
+Ђ "std/platform/compressbzpack"
+
+// The per-format Pack and Unpack functions remain available directly.
+// This dispatch interface is also usable when a format is selected at run time.
+○ compressPack(format ß,data ß)Θ
+ § validOutcome(●)
+ §¬●.ok||format=="deflate"||format=="gzip"||format=="zlib"||format=="lzw"||format=="bzip2"
+{
+ △ format=="deflate"{→ deflatePack(data)}
+ △ format=="gzip"{→ gzipPack(data)}
+ △ format=="zlib"{→ zlibPack(data)}
+ △ format=="lzw"{→ lzwPack(data)}
+ △ format=="bzip2"{→ bzip2Pack(data)}
+ codecFailure("unsupported compression format")
+}
+
+○ compressUnpackLimit(format ß,data ß,limit)Θ
+ § validOutcome(●)
+ §¬●.ok||0<=limit&&limit<=codecLimit()&&λ●.data<=limit
+{
+ △ limit<0||limit>codecLimit(){→ codecFailure("invalid decompression limit")}
+ △ format=="deflate"{→ deflateUnpackLimit(data,limit)}
+ △ format=="gzip"{→ gzipUnpackLimit(data,limit)}
+ △ format=="zlib"{→ zlibUnpackLimit(data,limit)}
+ △ format=="lzw"{→ lzwUnpackLimit(data,limit)}
+ △ format=="bzip2"{→ bzip2UnpackLimit(data,limit)}
+ codecFailure("unsupported decompression format")
+}
+
+○ compressUnpack(format ß,data ß)Θ
+ § validOutcome(●)
+{compressUnpackLimit(format,data,codecLimit())}
+
+Ж compressionDispatch{
+ ✔¬compressPack("unknown","").ok&&¬compressUnpack("unknown","x").ok
+ ✔¬compressUnpackLimit("deflate","\x03\x00",-1).ok
+ ✔¬compressUnpackLimit("gzip","",33554433).ok
+ ✔ compressUnpackLimit("deflate","\x03\x00",0).ok
+}

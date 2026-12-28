@@ -1,0 +1,38 @@
+Ђ "std/option"
+
+// Independent success and error types. The storage-oriented Outcome record
+// in std/result remains available under its original name.
+Γ[T,E]ე Result{Ok(T);Err(E)}
+
+Γ[T,E]☆ resultOr(value Result::[T,E],fallback T)T{
+ ╗ value{Result::[T,E]::Ok(item)←>item;Result::[T,E]::Err(reason)←>fallback}
+}
+
+Γ[T,E]☆ errorOr(value Result::[T,E],fallback E)E{
+ ╗ value{Result::[T,E]::Ok(item)←>fallback;Result::[T,E]::Err(reason)←>reason}
+}
+
+Γ[T,E]☆ resultValue(value Result::[T,E])Option::[T]{
+ ╗ value{Result::[T,E]::Ok(item)←>Option::[T]::Some(item);Result::[T,E]::Err(reason)←>Option::[T]::None()}
+}
+
+Γ[T,E]☆ resultError(value Result::[T,E])Option::[E]{
+ ╗ value{Result::[T,E]::Ok(item)←>Option::[E]::None();Result::[T,E]::Err(reason)←>Option::[E]::Some(reason)}
+}
+
+Γ[T,E]☆ optionResult(value Option::[T],error E)Result::[T,E]{
+ ╗ value{Option::[T]::Some(item)←>Result::[T,E]::Ok(item);Option::[T]::None←>Result::[T,E]::Err(error)}
+}
+
+Ж resultCases{
+ good←Result::[ი,ß]::Ok(42)
+ bad←Result::[ი,ß]::Err("failed")
+ ✔ Result::[ი,ß]::isOk(good)&&Result::[ი,ß]::isErr(bad)
+ ✔ resultOr::[ი,ß](good,7)==42&&resultOr::[ი,ß](bad,7)==7
+ ✔ errorOr::[ი,ß](bad,"")=="failed"&&errorOr::[ი,ß](good,"")==""
+ ✔ Option::[ß]::isNone(resultError::[ი,ß](good))&&Option::[ი]::isNone(resultValue::[ი,ß](bad))
+ ✔ optionOr::[ი](resultValue::[ი,ß](good),0)==42
+ ✔ optionOr::[ß](resultError::[ი,ß](bad),"")=="failed"
+ ✔ Result::[ი,ß]::isOk(optionResult::[ი,ß](Option::[ი]::Some(0),"absent"))
+ ✔ errorOr::[ი,ß](optionResult::[ი,ß](Option::[ი]::None(),"absent"),"")=="absent"
+}

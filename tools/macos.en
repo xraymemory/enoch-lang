@@ -1,0 +1,188 @@
+Ђ "std/platform/fs"
+Ђ "std/platform/digest256"
+Ђ "std/platform/compressbzpack"
+Ђ "std/py/texttar"
+
+// The installation has one real program per tool. Public aliases point
+// inward using fixed relative symlinks. User files can never supply links.
+☆ macPrefix()ß{"enoch-0.6-darwin-arm64/"}
+☆ macHome()ß{"libexec/enoch/"}
+☆ macMach(data ß)β{
+ λ(data)>=32&&ყ(data,0,4)==4277009103&&ყ(data,4,4)==16777228&&ყ(data,12,4)==2
+}
+☆ macName(path ß)β{
+ 1<=λ(path)&&λ(path)<=190&&¬ა(path,"/")&&¬ა(path,".")&&φ(path,"/.")<0&&
+ φ(path,"//")<0&&Щ("[A-Za-z0-9_./+-]+",path)
+}
+☆ macSelected(x ß)β{
+ ჰ(x,".en")||ჰ(x,".ens")||ჰ(x,".md")||ჰ(x,".txt")||ჰ(x,".ebnf")||
+ ჰ(x,".json")||ჰ(x,".csv")||ჰ(x,".toml")||ჰ(x,".tsv")||ჰ(x,".goal")||
+ ჰ(x,".proof")||ჰ(x,".bad")||ჰ(x,".body")||ჰ(x,".reject")
+}
+☆ macTool(name ß)β{
+ name=="enochc"||name=="enoch-doc"||name=="enoch-tokens"||name=="enoch-live"||
+ name=="enoch-live-web"||name=="enoch-replay"||name=="enoch-proof"||
+ name=="enoch-closed"||name=="enoch-witness"||name=="enoch-audit"||name=="enoch-quest"||name=="enoch-hub"||name=="enoch-mcp"||name=="enoch-lsp"
+}
+☆ macAlias(name ß)ß{name=="enoch"||name=="enochscript"?"enochc":name}
+☆ macBad(why ß)Θ{failure(λ(why)>500?"invalid package":why)}
+
+macInput()DirNames
+ § validDirectory(●)&&λ(●.names)<=4096
+{
+ files←║(ß)
+ ტ root ε ["docs","examples","std"] ¶ λ(files)<=4096{
+  tree←walkNames(root)
+  △ ¬tree.ok{→ dirFailure("missing distribution directory")}
+  ტ name ε tree.names ¶ λ(files)<=4096{
+   info←statLink(name)
+   △ ¬info.ok||¬isDirectory(info)&&¬isRegularFile(info){→ dirFailure("invalid source kind")}
+   △ isRegularFile(info)&&macSelected(name){
+    △ λ(files)>=4096||¬macName(name){→ dirFailure("invalid package source path")}
+    files←Ψ(files,name)
+   }
+  }
+ }
+ △ λ(files)>4080{→ dirFailure("too many package sources")}
+ ტ tool ε ["enochc","enoch-doc","enoch-tokens","enoch-live","enoch-live-web","enoch-replay",
+    "enoch-proof","enoch-closed","enoch-witness","enoch-audit","enoch-quest","enoch-hub","enoch-mcp","enoch-lsp"] ¶ λ(files)<=4096{
+  △ λ(files)==4096||¬macTool(tool){→ dirFailure("unsupported program")}
+  files←Ψ(files,"bin/"+tool)
+ }
+ DirNames(■,lineSort(files),"")
+}
+
+○ macChecksum(file ß,bytes ß)ß
+ † λ(file)<=256
+ § λ(●)==0||λ(●)==λ(file)+67
+{
+ row←digestHex(sha256(bytes))+"  "+file+"\n"
+ λ(row)==λ(file)+67?row:""
+}
+
+○ macPhysical(items []TextTarEntry,raw ß)β
+ § ¬●||1024<=λ(raw)&&λ(raw)<=33554432&&λ(raw)%512==0
+{
+ △ λ(raw)<1024||λ(raw)>33554432||λ(raw)%512!=0{→ □}
+ at←0
+ ტ item ε items ¶ 0<=at&&at<=λ(raw){
+  record←textTarNext(raw,at)
+  △ ¬record.ok||record.done{→ □}
+  got←record.entry
+  △ got.name!=item.name||got.kind!=item.kind||got.link!=item.link||got.mode!=item.mode||
+    got.data!=item.data||got.uid!=0||got.gid!=0||got.mtime!=0{→ □}
+  at←record.next
+ }
+ end←textTarNext(raw,at)
+ end.ok&&end.done&&end.next==λ(raw)
+}
+
+// Assemble one member at a time. Keep only its header and immutable bytes
+// until join. Never grow one large string by repeatedly appending to it.
+○ macTar(items []TextTarEntry)Θ
+ § validOutcome(●)
+ § ¬●.ok||λ(●.data)%512==0&&λ(●.data)>=1024
+{
+ △ λ(items)>5000{→ macBad("too many members")}
+ parts←║(ß)
+ total←0
+ ტ j,entry ε items ¶ λ(parts)==3×j&&0<=total&&total<=33553408{
+  head←textTarHeader(entry)
+  n←λ(entry.data)
+  size←textTarAligned(n)
+  △ ¬head.ok||size<n||size>n+511||total+512+size>33553408{→ macBad("invalid or oversized TAR")}
+  parts←Ψ(Ψ(Ψ(parts,head.value),entry.data),textTarField("",size-n))
+  total←total+512+size
+ }
+ block←textTarField("",512)
+ raw←ჯ(Ψ(Ψ(parts,block),block),"")
+ △ λ(raw)!=total+1024||¬¤(macPhysical(items,raw)){→ macBad("failed file, mode or link check")}
+ success(raw)
+}
+
+macBuild(portable β,z3 ß,license ß)Θ
+ § validOutcome(●)
+{
+ paths←¤(macInput())
+ △ ¬paths.ok{→ macBad(paths.error)}
+ names←paths.names
+ extra←portable?4:2
+ △ λ(names)>4096{→ macBad("file count")}
+ parts←║(TextTarEntry)
+ hashes←║(ß)
+ ტ ი ε ↑(λ(names)+extra) ¶ λ(hashes)<=4099&&λ(parts)<=4099{
+  △ ი<0||ი>=λ(names)+extra||λ(parts)>=4099||λ(hashes)>=4099{→ macBad("bad member index")}
+  path←""
+  src←""
+  executable←□
+  △ ი<λ(names){
+   src←names[ი]
+   △ ¬macName(src){→ macBad("unexpected file name")}
+   △ ა(src,"bin/"){
+    △ λ(src)<5||¬macTool(src[4:λ(src)]){→ macBad("unexpected command")}
+    executable←■
+   }
+   path←ა(src,"std/")||executable?macHome()+src:src
+  }▽ △ ი==λ(names){
+   src←"packaging/macos/QUICKSTART.md"
+   path←"README.md"
+  }▽ △ ი==λ(names)+1{
+   src←"LICENSE"
+   path←"LICENSE"
+  }▽ △ ი==λ(names)+2{
+   src←z3
+   executable←■
+   path←macHome()+"bin/enoch-z3"
+  }▽{
+   src←license
+   path←"LICENSE.z3.txt"
+  }
+  △ λ(path)>240||λ(path)==0||¬isRegularFile(statLink(src)){→ macBad("required package file missing")}
+  item←რ(src)
+  △ ¬item.ok{→ macBad("cannot read "+path)}
+  △ executable&&¬macMach(item.data){→ macBad("expected arm64 Mach-O for "+path)}
+  △ path=="LICENSE.z3.txt"&&(φ(item.data,"MIT License")<0||φ(item.data,"Microsoft")<0){
+   → macBad("expected Z3 license")
+  }
+  row←¤(macChecksum(path,item.data))
+  △ λ(row)==0{→ macBad("checksum generation failed")}
+  hashes←Ψ(hashes,row)
+  parts←Ψ(parts,TextTarEntry(macPrefix()+path,item.data,0,"",executable?493:420,0,0,0))
+ }
+ checks←ჯ(hashes,"")
+ △ λ(checks)==0{→ macBad("empty manifest")}
+ parts←Ψ(parts,textTarFile(macPrefix()+"SHA256SUMS",checks))
+ ტ alias ε ["enoch","enochscript","enochc","enoch-doc","enoch-tokens","enoch-live","enoch-live-web",
+   "enoch-replay","enoch-proof","enoch-closed","enoch-witness","enoch-audit","enoch-quest","enoch-hub","enoch-mcp","enoch-lsp"] ¶ λ(parts)<=4116{
+  dest←macAlias(alias)
+  △ λ(parts)>=4116||λ(alias)>32||¬macTool(dest)||λ(dest)>32{→ macBad("bad command alias")}
+  parts←Ψ(parts,TextTarEntry(macPrefix()+"bin/"+alias,"",2,"../"+macHome()+"bin/"+dest,511,0,0,0))
+ }
+ macTar(parts)
+}
+
+►() § 0<=●&&●<=4{
+ mode←გ(1)
+ out←გ(2)
+ portable←mode=="portable"
+ △ ◎()!="darwin-arm64"||¬(portable&&ღ()==4||mode=="brew"&&ღ()==2)||¬ჰ(out,".tar.bz2")||λ(out)>4095{
+  ★("usage: enoch-macos portable FILE.tar.bz2 Z3 LICENSE | brew FILE.tar.bz2")
+  → 1
+ }
+ tar←¤(macBuild(portable,გ(3),გ(4)))
+ △ ¬tar.ok{★(tar.error);→ 2}
+ packed←¤(bzip2PackBlocks(tar.data,32768))
+ △ ¬packed.ok{★(packed.error);→ 3}
+ △ ¬ს(out,packed.data,420).ok{→ 4}
+ ★(digestHex(sha256(packed.data))+"  "+out)
+}
+
+Ж packageLayout{
+ ✔ macTool(macAlias("enochscript"))&&macAlias("enoch")=="enochc"&&¬macTool("enoch-z3")
+ ✔ ¬macName("/tmp/x")&&¬macName("a/../b")&&macName("std/py/json.en")
+ ✔ ¬macMach("not a program")
+ a←TextTarEntry("a/bin/enoch","",2,"../libexec/enoch/bin/enochc",511,0,0,0)
+ entries←Ψ(Ψ(║(TextTarEntry),a),textTarFile("a/README.md","example"))
+ tar←macTar(entries)
+ ✔ tar.ok&&macPhysical(entries,tar.data)&&¬macPhysical(entries,tar.data+"tail")
+}

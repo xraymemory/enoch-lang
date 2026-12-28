@@ -1,0 +1,186 @@
+Ђ "std/platform/tomllex"
+Ђ "std/py/calendar"
+
+TomlScalar{kind ß,text ß,word}
+☆ tomlNoScalar()TomlScalar{TomlScalar("","",0)}
+☆ tomlDateType(k ß)β{k=="date"||k=="time"||k=="datetime"||k=="offset"}
+☆ tomlScalarType(k ß)β{k=="integer"||k=="float"||k=="boolean"||k=="string"||tomlDateType(k)}
+☆ tomlScalarOK(v TomlScalar)β{
+ tomlScalarType(v.kind)&&λ(v.text)<=262144&&
+ (v.kind=="integer"||v.kind=="boolean"&&(v.word==0||v.word==1)||v.word==0)
+}
+
+☆ tomlDigitBase(c,▬)β{0<=tomlHex(c)&&tomlHex(c)<▬}
+☆ tomlDigitGroup(raw ß,start,stop,▬)β{
+ 0<=start&&start<stop&&stop<=λ(raw)&&
+ ∀(k,start,stop,tomlDigitBase(raw[k],▬)||
+  raw[k]==95&&start<k&&k+1<stop&&tomlDigitBase(raw[k-1],▬)&&tomlDigitBase(raw[k+1],▬))
+}
+☆ tomlSignByte(c)β{c==43||c==45}
+
+○ tomlInteger(raw ß,start,▬,negative β)TomlScalar
+ † 0<=start&&start<=λ(raw)&&2<=▬&&▬<=16
+ § ●.kind==""||●.kind=="integer"&&●.text==ς(●.word)&&tomlDigitGroup(raw,start,λ(raw),▬)
+ § ●.kind==""||negative||●.word>=0
+{
+ △ ¬tomlDigitGroup(raw,start,λ(raw),▬){→ tomlNoScalar()}
+ value←0
+ ი←start
+ ტ ი<λ(raw)
+  ¶ start<=ი&&ი<=λ(raw)&&0<=value
+  ▼ λ(raw)-ი{
+  △ raw[ი]!=95{
+   digit←tomlHex(raw[ი])
+   △ negative&&▬==10&&ი+1==λ(raw)&&value==922337203685477580&&digit==8{
+    → TomlScalar("integer",ς(-9223372036854775808),-9223372036854775808)
+   }
+   △ digit<0||value>(9223372036854775807-digit)/▬{→ tomlNoScalar()}
+   value←value×▬+digit
+   △ value<0{→ tomlNoScalar()}
+  }
+  ი←ი+1
+ }
+ word←negative?-value:value
+ TomlScalar("integer",ς(word),word)
+}
+
+○ tomlDecimalStop(raw ß,start)
+ † 0<=start&&start<=λ(raw)
+ § start<=●&&●<=λ(raw)
+ § ●==λ(raw)||¬tomlDigit(raw[●])&&raw[●]!=95
+{
+ ი←start
+ ტ ი<λ(raw)&&(tomlDigit(raw[ი])||raw[ი]==95)
+  ¶ start<=ი&&ი<=λ(raw) ▼ λ(raw)-ი{ი←ი+1}
+ ი
+}
+
+○ tomlCompactNumber(raw ß)ß
+ † λ(raw)<=256
+ § λ(●)<=λ(raw)
+{
+ out←""
+ ტ ი,c ε raw ¶ λ(out)<=ი{
+  △ c!=95{out←out+ბ(c)}
+ }
+ out
+}
+
+○ tomlNumber(raw ß)TomlScalar
+ § ●.kind==""||tomlScalarOK(●)&&(●.kind=="integer"||●.kind=="float")&&1<=λ(raw)&&λ(raw)<=256
+{
+ n←λ(raw)
+ △ n==0||n>256{→ tomlNoScalar()}
+ △ n>2&&raw[0]==48{
+  ▬←raw[1]==120?16:raw[1]==111?8:raw[1]==98?2:0
+  △ ▬!=0{→ tomlInteger(raw,2,▬,□)}
+ }
+ start←tomlSignByte(raw[0])?1:0
+ △ raw[start:n]=="inf"||raw[start:n]=="nan"{→ TomlScalar("float",raw,0)}
+ ი←tomlDecimalStop(raw,start)
+ △ ¬tomlDigitGroup(raw,start,ი,10)||ი>start+1&&raw[start]==48{→ tomlNoScalar()}
+ △ ი==n{→ tomlInteger(raw,start,10,raw[0]==45)}
+ △ raw[ი]==46{
+  first←ი+1
+  ი←tomlDecimalStop(raw,first)
+  △ ¬tomlDigitGroup(raw,first,ი,10){→ tomlNoScalar()}
+ }
+ △ ი<n&&(raw[ი]==69||raw[ი]==101){
+  first←ი+1
+  △ first<n&&tomlSignByte(raw[first]){first←first+1}
+  ი←tomlDecimalStop(raw,first)
+  △ ¬tomlDigitGroup(raw,first,ი,10){→ tomlNoScalar()}
+ }
+ △ ი!=n{→ tomlNoScalar()}
+ TomlScalar("float",tomlCompactNumber(raw),0)
+}
+
+☆ tomlTwo(raw ß,ი){
+ 0<=ი&&ი<λ(raw)&&ი+1<λ(raw)&&tomlDigit(raw[ი])&&tomlDigit(raw[ი+1])?
+ (raw[ი]-48)×10+raw[ი+1]-48:-1
+}
+☆ tomlClockPair(raw ß,ი,hour β)β{0<=tomlTwo(raw,ი)&&tomlTwo(raw,ი)<(hour?24:60)}
+
+○ tomlDateKind(raw ß)ß
+ § ●==""||tomlDateType(●)&&8<=λ(raw)&&λ(raw)<=256
+{
+ n←λ(raw)
+ △ n<8||n>256{→ ""}
+ ი←0
+ △ n>=10&&raw[4]==45&&raw[7]==45{
+  first←tomlTwo(raw,0)
+  last←tomlTwo(raw,2)
+  m←tomlTwo(raw,5)
+  d←tomlTwo(raw,8)
+  △ first<0||last<0||m<1||m>12||d<1||d>calDays(first×100+last,m){→ ""}
+  △ n==10{→ "date"}
+  △ raw[10]!=84&&raw[10]!=116&&raw[10]!=32{→ ""}
+  ი←11
+ }
+ △ ი+8>n||raw[ი+2]!=58||raw[ი+5]!=58||¬tomlClockPair(raw,ი,■)||
+  ¬tomlClockPair(raw,ი+3,□)||¬tomlClockPair(raw,ი+6,□){→ ""}
+ j←ი+8
+ △ j<n&&raw[j]==46{
+  j←j+1
+  △ j==n||¬tomlDigit(raw[j]){→ ""}
+  ტ j<n&&tomlDigit(raw[j]) ¶ 0<=j&&j<=n ▼ n-j{j←j+1}
+ }
+ △ j==n{→ ი==0?"time":"datetime"}
+ △ ი==0{→ ""}
+ △ j+1==n&&(raw[j]==90||raw[j]==122){→ "offset"}
+ △ j+6==n&&tomlSignByte(raw[j])&&raw[j+3]==58&&tomlClockPair(raw,j+1,■)&&tomlClockPair(raw,j+4,□){
+  → "offset"
+ }
+ ""
+}
+
+○ tomlScalar(raw ß)TomlScalar
+ § ●.kind==""||tomlScalarOK(●)&&1<=λ(raw)&&λ(raw)<=256
+{
+ △ raw=="true"||raw=="false"{→ TomlScalar("boolean",raw,raw=="true"?1:0)}
+ △ tomlByte(raw,2)==58||tomlByte(raw,4)==45{
+  date←tomlDateKind(raw)
+  △ date!=""{→ TomlScalar(date,raw,0)}
+ }
+ tomlNumber(raw)
+}
+
+☆ tomlSeparator(c)β{tomlBlank(c)||tomlBreak(c)||c==44||c==93||c==125||c==35}
+
+○ tomlAtomEnd(source ß,start)
+ † 0<=start&&start<=λ(source)
+ § start<=●&&●<=λ(source)
+ § ●==λ(source)||tomlSeparator(source[●])
+{
+ j←start
+ ტ j<λ(source) ¶ start<=j&&j<=λ(source) ▼ λ(source)-j{
+  △ tomlSeparator(source[j]){
+   △ j-start!=10||source[j]!=32||source[start+4]!=45||source[start+7]!=45||
+    ¬tomlDigit(tomlByte(source,j+1)){→ j}
+  }
+  j←j+1
+ }
+ j
+}
+
+Ж tomlScalarCases{
+ ✔ tomlScalar("-9223372036854775808").word== -9223372036854775808
+ ✔ tomlScalar("+9_223_372_036_854_775_807").word==9223372036854775807
+ ✔ tomlScalar("0x7fff_ffff_ffff_ffff").word==9223372036854775807
+ ✔ tomlScalar("0o755").word==493&&tomlScalar("0b1_010").word==10
+ ✔ tomlScalar("-1_2.5_6e+0_2").text=="-12.56e+02"
+ ✔ tomlScalar("+nan").kind=="float"&&tomlScalar("-inf").kind=="float"
+ ✔ tomlScalar("true").word==1&&tomlScalar("false").kind=="boolean"
+ ✔ tomlScalar("2000-02-29").kind=="date"&&tomlScalar("07:32:00.901").kind=="time"
+ ✔ tomlScalar("2024-11-30T07:32:00Z").kind=="offset"
+ ✔ tomlScalar("2024-11-30 07:32:00-08:30").kind=="offset"
+ ✔ tomlScalar("2024-11-30t07:32:00").kind=="datetime"
+ ✔ tomlAtomEnd("1979-05-27 07:32:00 # example",0)==19
+ ტ bad ε ["","0_1","09","-00","1__2","1_","_1","0x_FF","0x","-0x1","0b2",".5","5.","1.e2","01.2","1e","1e+","NaN","False"]{
+  ✔ tomlScalar(bad).kind==""
+ }
+ ტ bad ε ["9223372036854775808","-9223372036854775809","0x8000000000000000","9999999999999999999999",
+  "2100-02-29","2000-04-31","24:00:00","13:03:60","07:32:00Z","2024-01-01T00:00:00+24:00"]{
+  ✔ tomlScalar(bad).kind==""
+ }
+}

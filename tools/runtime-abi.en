@@ -1,0 +1,74 @@
+Ђ "../bootstrap/certabiread.en"
+Ђ "../bootstrap/lower.en"
+
+// This program proposes a new review table after a deliberate ABI edit.
+// The compiler never invokes it. Each record is read back independently.
+waOut(n)ß § λ(●)==1{
+ alphabet←"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_"
+ ბ(alphabet[n&63])
+}
+waRepr(n)ß
+ § λ(●)==0||1<=λ(●)&&λ(●)<=13
+{
+ v←n<0?~n:n
+ out←waOut((v>15?32:0)|((v&15)<<1)|(n<0?1:0))
+ v←v>>4
+ ი←0
+ ტ ი<12 ¶ 0<=ი&&ი<=12&&λ(out)==ი+1 ▼ 12-ი{
+  △ v==0{→ out}
+  out←out+waOut((v&31)|(v>31?32:0))
+  v←v>>5
+  ი←ი+1
+ }
+ v==0?out:""
+}
+
+waCode(x Instruction)ß
+ § λ(●)<=16
+{
+ △ x.op<0||x.op>=64||x.a<0||x.a>=16||x.β<0||x.β>=16||x.c<0||x.c>=16{→ ""}
+ h←waUnique(x.op,x.a,x.β,x.c)
+ imm←waRepr(x.imm)
+ △ λ(imm)==0{→ ""}
+ line←waOut(h>>12)+waOut(h>>6)+waOut(h)+imm
+ waMatch(line,0,x)==λ(line)?line:""
+}
+
+waRecord(op)ß § 0<λ(●)&&λ(●)<=26{"~"+ς(op)+":"}
+waPropose(arch ß)ß § λ(●)<=1048576{
+ △ ¬asmTarget(arch){→ ""}
+ system←IR(systemSelected(arch,■),"")
+ kernel←processInputRuntime(arch,processRuntime(arch,system))
+ image←wireSelect(arch,kernel,■,□,■,■)
+ △ image.error!=""||λ(image.ops)>100000||λ(system.ops)==0{→ ""}
+ extended←wireSelect(arch,image,■,■,□,□)
+ △ extended.error!=""||λ(extended.ops)>100000{→ ""}
+ raw←Ψ(║(ß),waRecord(0))
+ ტ ი,x ε extended.ops ¶ λ(raw)<=2×ი+1{
+  △ waSplit(x){raw←Ψ(raw,waRecord(ი==λ(image.ops)?901003:x.imm))}
+  v←waCode(x)
+  △ v==""{→ ""}
+  raw←Ψ(raw,v)
+ }
+ payload←ჯ(raw,"")
+ △ λ(payload)==0||λ(payload)>1048500{→ ""}
+ payload+"~"
+}
+
+►() § ●==0||●==1{
+ ★("// Reviewed ABI instruction tables. The decoder is in certabiread.en.")
+ ტ j,arch ε ["darwin-arm64","linux-arm64","linux-amd64"]{
+  table←waPropose(arch)
+  △ λ(table)==0{→ 1}
+  ★("☆ waTable"+ς(j)+"()ß{\""+table+"\"}")
+ }
+ 0
+}
+Ж waEncodings{
+ ტ v ε [-9223372036854775808,-1048576,-32,-16,-1,0,1,15,16,128,4096,9223372036854775807]{
+  ß←waRepr(v)
+  ✔ λ(ß)>0&&waSigned(ß,0).value==v&&waSigned(ß,0).end==λ(ß)
+  x←Instruction(39,0,0,0,v)
+  ✔ waMatch(waCode(x),0,x)==λ(waCode(x))
+ }
+}

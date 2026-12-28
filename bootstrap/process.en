@@ -1,0 +1,286 @@
+Ђ "lowerbase.en"
+
+// Additional standalone OS entries. capture receives path in R0 and []s in
+// R1. CTX+32 holds the original envp; no command interpreter or PATH search.
+// The only external labels are existing runtime calls and the arena trap.
+☆ processNumber(t ß,mac,amd,arm){t=="darwin-arm64"?mac:t=="linux-amd64"?amd:arm}
+processSys(t ß,a IR,mac,amd,arm)IR
+ § irStep(a,●)
+ § ●.error!=""||λ(●.ops)==λ(a.ops)+1
+{ir(a,39,0,0,0,processNumber(t,mac,amd,arm))}
+
+processNegative(a IR,label)IR § irStep(a,●){
+ irJump(irConst(a,29,6,0,0),36,6,label)
+}
+processClose(t ß,a IR)IR § irStep(a,●){processSys(t,irGet(a,0,64),6,3,57)}
+processReturn(a IR,frame)IR § irStep(a,●){ir(ir(a,2,0,0,0,frame),3,0,0,0,0)}
+
+// Small constant descriptor with inline bytes. No addresses into compiler
+// storage escape, and linking does not require a particular literal-table order.
+processText(input IR,text ß)IR
+ † λ(text)<=24
+ § irStep(input,●)
+{
+ a←irFixed(input,6)
+ a←ir(irI(a,1,λ(text)),12,1,0,0,0)
+ a←ir(irConst(a,16,1,0,24),12,1,0,0,8)
+ a←ir(irI(a,1,0),12,1,0,0,16)
+ ტ ი,c ε text ¶ irStep(input,a){a←ir(irI(a,1,c),15,1,0,0,24+ი)}
+ a
+}
+
+// Frame words: 0 saved heap cursor; 8 input vector, then scratch; 16 path;
+// 24 argc (excluding path); 32 source data; 40 argv; 48 pointer-table bytes;
+// 64 fd; 72 pid; 80 wait status; 88 answer. All temporary arena allocations
+// are released in the parent before constructing its final Outcome.
+// First bound the complete pointer table and argument payload to 8 MiB.
+// Each row contributes len+1 bytes, including the empty string's terminator.
+processArgv(input IR,bad)IR
+ § irStep(input,●)
+{
+ size←900010
+ reserve←900011
+ arg←900012
+ copy←900013
+ terminate←900014
+ done←900015
+ a←irPut(input,1,8)
+ a←irPut(ir(a,8,2,8,0,0),2,0)
+ a←irRuntime(a,"path")
+ a←irJump(a,35,0,bad)
+ a←irPut(a,0,16)
+ a←irGet(a,0,8)
+ a←ir(a,8,1,0,0,0)
+ a←irJump(irConst(a,33,2,1,1048575),35,2,bad)
+ a←irPut(a,1,24)
+ a←irPut(ir(a,8,2,0,0,8),2,32)
+ a←irConst(a,16,3,1,2)
+ a←irPut(irConst(a,24,3,3,3),3,48)
+ a←irHere(a,size)
+ a←irJump(a,35,1,reserve)
+ a←ir(a,8,4,2,0,0)
+ a←ir(a,8,4,4,0,0)
+ a←irConst(irOp(a,16,3,3,4),16,3,3,1)
+ a←irJump(irConst(a,33,4,3,8388609),35,4,bad)
+ a←irConst(a,16,2,2,8)
+ a←irConst(a,17,1,1,1)
+ a←irJump(a,34,0,size)
+
+ // argv[0] is path, followed by exactly argc user strings and a NULL.
+ a←irHere(a,reserve)
+ a←irRuntime(irM(a,0,3),"alloc")
+ a←irPut(a,0,40)
+ a←ir(irGet(a,1,16),12,1,0,0,0)
+ a←irOp(irGet(a,1,48),16,5,0,1)
+ a←irConst(a,16,0,0,8)
+ a←irGet(a,1,24)
+ a←irGet(a,2,32)
+ a←irHere(a,arg)
+ a←irJump(a,35,1,done)
+ a←ir(a,8,3,2,0,0)
+ a←ir(a,8,4,3,0,0)
+ a←ir(a,8,3,3,0,8)
+ a←ir(a,12,5,0,0,0)
+ a←irHere(a,copy)
+ a←irJump(a,35,4,terminate)
+ a←ir(a,11,6,3,0,0)
+ a←irJump(a,35,6,bad)
+ a←ir(a,15,6,5,0,0)
+ a←irConst(a,16,3,3,1)
+ a←irConst(a,16,5,5,1)
+ a←irConst(a,17,4,4,1)
+ a←irJump(a,34,0,copy)
+ a←irHere(a,terminate)
+ a←ir(a,15,4,5,0,0)
+ a←irConst(a,16,5,5,1)
+ a←irConst(a,16,0,0,8)
+ a←irConst(a,16,2,2,8)
+ a←irConst(a,17,1,1,1)
+ a←irJump(a,34,0,arg)
+ ir(irHere(a,done),12,1,0,0,0)
+}
+
+// Create the scratch file exclusively with mode 0600. Unlink before fork so
+// neither a failed exec nor a crashed child leaves a named output file.
+processScratch(t ß,input IR,bad,closeBad)IR § irStep(input,●){
+ a←irPut(processText(input,"/tmp/enoch-capture-"),0,8)
+ a←processText(a,".out")
+ a←irGet(irM(a,1,0),0,8)
+ a←processNegative(irRuntime(a,"temp"),bad)
+ a←irPut(a,0,64)
+ △ t=="linux-arm64"{
+  a←irI(irI(a,0,-100),2,0)
+ }▽{a←irM(a,0,1)}
+ a←processSys(t,a,10,87,35)
+ processNegative(a,closeBad)
+}
+
+// dup3 on Linux AArch64 rejects equal descriptors. A newly opened scratch
+// file can itself be stdout or stderr when the caller had a closed stream.
+processRedirect(t ß,input IR,to,ready,fail)IR
+ † to==1||to==2
+ § irStep(input,●)
+{
+ a←irGet(input,0,64)
+ a←irJump(irConst(a,27,3,0,to),36,3,ready)
+ a←irI(irI(a,1,to),2,0)
+ a←processNegative(processSys(t,a,90,33,24),fail)
+ irHere(a,ready)
+}
+
+processChild(t ß,input IR)IR § irStep(input,●){
+ processRunChild(t,input,□)
+}
+
+// Child-only. Keep provider diagnostics separate from binary replies.
+// Opening after redirecting stdout keeps descriptor 1 live. If 2 was
+// closed, open can return it directly (Linux dup3 would reject 2 -> 2).
+processSilent(t ß,input IR,ready,fail)IR § irStep(input,●){
+ a←irPut(irI(input,1,ყ("/dev/nul",0,8)),1,128)
+ a←irPut(irI(a,1,108),1,136)
+ △ t=="linux-arm64"{
+  a←irI(irI(irPtr(irI(a,0,-100),1,128),2,1),3,0)
+ }▽{a←irI(irI(irPtr(a,0,128),1,1),2,0)}
+ a←processNegative(processSys(t,a,5,2,56),fail)
+ a←irJump(irConst(a,27,1,0,2),36,1,ready)
+ a←irPut(a,0,144)
+ a←irI(irI(a,1,2),2,0)
+ a←processNegative(processSys(t,a,90,33,24),fail)
+ processNegative(processSys(t,irGet(a,0,144),6,3,57),fail)
+}
+
+processRunChild(t ß,input IR,bounded β)IR § irStep(input,●){
+ run←900022
+ fail←900023
+ a←processRedirect(t,input,1,900020,fail)
+ △ bounded{
+  a←irJump(irGet(a,1,152),36,1,900062)
+  a←processSilent(t,a,900021,fail)
+  a←irHere(irJump(a,34,0,900021),900062)
+ }
+ a←processRedirect(t,a,2,900021,fail)
+ a←irGet(a,0,64)
+ a←irJump(irConst(a,27,3,0,1),36,3,run)
+ a←irJump(irConst(a,27,3,0,2),36,3,run)
+ a←processNegative(processClose(t,a),fail)
+ a←irHere(a,run)
+ a←irGet(irGet(a,0,16),1,40)
+ a←ir(a,8,2,8,0,32)
+ a←processSys(t,a,59,59,221) // execve returns only on failure
+ a←irHere(a,fail)
+ a←processSys(t,irI(a,0,127),1,60,93)
+ irJump(a,34,0,fail)
+}
+
+processCapture(t ß,input IR)IR § irStep(input,●){
+ child←900030
+ wait←900031
+ closeBad←900032
+ bad←900033
+ finish←900034
+ a←ir(irHere(input,900000),1,0,0,0,96)
+ a←processArgv(a,bad)
+ a←processScratch(t,a,bad,closeBad)
+ // clone(SIGCHLD,0,0,0,0) on Linux ARM; fork on the other targets.
+ a←irI(a,0,17)
+ ტ r ε [1,2,3,4,5] ¶ irStep(input,a){a←irI(a,r,0)}
+ a←processSys(t,a,2,57,220)
+ a←irJump(a,35,0,child)
+ a←irPut(processNegative(a,closeBad),0,72)
+ // Only reap this child. Retry EINTR, and require a full zero wait status:
+ // neither a signal nor a nonzero exit may be treated as a successful run.
+ a←irHere(a,wait)
+ a←irPtr(irGet(a,0,72),1,80)
+ a←irI(irI(a,2,0),3,0)
+ a←processSys(t,a,7,61,260)
+ a←irJump(irConst(a,27,1,0,-4),36,1,wait)
+ a←irJump(irOp(irGet(a,1,72),28,1,0,1),36,1,closeBad)
+ a←irJump(ir(a,9,1,9,0,80),36,1,closeBad)
+ a←irGet(a,0,64)
+ a←irI(irI(a,1,0),2,0)
+ a←processNegative(processSys(t,a,199,8,62),closeBad)
+ a←ir(irGet(a,1,0),12,1,8,0,0)
+ a←irRuntime(irGet(a,0,64),"readAll")
+ a←irPut(a,0,88)
+ a←processNegative(processClose(t,a),bad)
+ a←irJump(irGet(a,0,88),34,0,finish)
+ a←processChild(t,irHere(a,child))
+ a←processClose(t,irHere(a,closeBad))
+ a←irHere(a,bad)
+ a←ir(irGet(a,1,0),12,1,8,0,0)
+ a←irPut(processText(a,"capture failed"),0,8)
+ // Outcome(false, empty, error), with the empty descriptor in the same block.
+ a←irFixed(a,6)
+ a←irI(a,1,0)
+ a←ir(a,12,1,0,0,0)
+ a←ir(irConst(a,16,2,0,24),12,2,0,0,8)
+ a←ir(irGet(a,3,8),12,3,0,0,16)
+ ტ offset ε [24,32,40] ¶ irStep(input,a){a←ir(a,12,1,0,0,offset)}
+ processReturn(irHere(a,finish),96)
+}
+
+processClock(t ß,input IR)IR § irStep(input,●){
+ bad←900040
+ finish←900041
+ a←ir(irHere(input,900001),1,0,0,0,16)
+ a←irI(irI(irPtr(a,0,0),1,0),2,0)
+ a←processNegative(processSys(t,a,116,96,169),bad)
+ a←irGet(a,0,0)
+ // Darwin timeval.tv_usec is 32 bits; on both Linux targets it is 64.
+ a←ir(a,t=="darwin-arm64"?9:8,1,9,0,8)
+ a←irJump(irConst(a,33,2,0,9223372036855),35,2,bad)
+ a←irJump(irConst(a,33,2,1,1000000),35,2,bad)
+ a←irOp(irConst(a,18,0,0,1000000),16,0,0,1)
+ a←irJump(processNegative(a,bad),34,0,finish)
+ a←irI(irHere(a,bad),0,-1)
+ processReturn(irHere(a,finish),16)
+}
+
+☆ processLocal(label)β{900010<=label&&label<=900999}
+☆ processSafe(x Instruction)β{
+ asmPortable(x)&&
+ (x.op==0?x.imm==900000||x.imm==900001||processLocal(x.imm):
+  x.op==1||x.op==2?x.imm==16||x.imm==96:
+  34<=x.op&&x.op<=36?processLocal(x.imm)||x.op==36&&x.imm==4:
+  x.op==37?5<=x.imm&&x.imm<900000:
+  x.op==39?0<x.imm&&x.imm<512:
+  8<=x.op&&x.op<=15&&x.β==9?0<=x.imm&&x.imm<=88:■)
+}
+☆ processEntry(a IR,k,id)β{
+ 0<=k&&k<λ(a.ops)&&a.ops[k].op==0&&a.ops[k].imm==id
+}
+
+processRuntime(t ß,input IR)IR
+ § irStep(input,●)
+ § ●.error!=""||processEntry(●,λ(input.ops),900000)
+ § ●.error!=""||∀(ი,λ(input.ops),λ(●.ops),processSafe(●.ops[ი]))
+{
+ △ ¬asmTarget(t){→ irBad(input,"unsupported process target")}
+ a←processCapture(t,input)
+ split←λ(a.ops)
+ a←processClock(t,a)
+ △ a.error!=""{→ a}
+ △ ¬processEntry(a,λ(input.ops),900000)||¬processEntry(a,split,900001){→ irBad(a,"bad process entries")}
+ △ ¬∀(ი,λ(input.ops),λ(a.ops),processSafe(a.ops[ი])){→ irBad(a,"invalid process instruction")}
+ a
+}
+
+Ж processLayout{
+ ✔ processNumber("darwin-arm64",116,96,169)==116
+ ✔ processNumber("linux-amd64",116,96,169)==96
+ ✔ processNumber("linux-arm64",116,96,169)==169
+ ✔ processSafe(Instruction(35,1,0,0,900030))
+ ✔ ¬processSafe(Instruction(34,0,0,0,1000000))
+ ✔ ¬processSafe(Instruction(12,0,9,0,96))
+}
+
+Ж processClockBody{
+ input←IR(Ψ(║(Instruction),Instruction(0,0,0,0,123)),"")
+ clock←processClock("linux-arm64",input)
+ ✔ clock.error==""&&processEntry(clock,0,123)&&processEntry(clock,1,900001)
+ n←λ(clock.ops)
+ ✔ n>4&&clock.ops[2].op==1&&clock.ops[2].imm==16
+ ✔ clock.ops[n-2].op==2&&clock.ops[n-2].imm==16&&clock.ops[n-1].op==3
+ ✔ Э(ი,1,n,clock.ops[ი].op==39&&clock.ops[ი].imm==169)
+ ✔ ∀(ი,1,n,processSafe(clock.ops[ი]))
+}

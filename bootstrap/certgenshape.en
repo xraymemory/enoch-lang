@@ -1,0 +1,68 @@
+Ђ "certtaskshape.en"
+
+☆ cgoYield(id){-90000000000-id}
+☆ cgoCreate(id){-93000000000-id}
+☆ cgoNext(id){-96000000000-id}
+☆ cgoSent(event)β{-92147483647<=event&&event<= -90000000000}
+☆ cgoNew(event)β{-95147483647<=event&&event<= -93000000000}
+☆ cgoPull(event)β{-98147483647<=event&&event<= -96000000000}
+☆ cgoEffect(event)β{cgoSent(event)||cgoNew(event)||cgoPull(event)}
+☆ cgoCallID(event){-93000000000-event}
+☆ cgoLoopID(event){-96000000000-event}
+☆ cgoType(id)ß{"#generator_"+ς(id)}
+☆ cgoRoutine(t Syntax,bindings []ი,site){
+ site>=0&&site<λ(bindings)&&checkNode(t,site).kind=="call"&&checkNode(t,bindings[site]).kind=="gen"?bindings[site]:-1
+}
+☆ cgoActivation(t Syntax,bindings []ი,loop Node){
+ loop.kind=="each"?cgoRoutine(t,bindings,checkArg(loop,0)):-1
+}
+
+// Resume token and most recent yielded word precede the persistent
+// locals. Each collection iteration may retain its own source and cursor.
+cgoSize(t Syntax,counts []ი,id)
+ § ●== -1||16<=●&&●<=2400016&&●%8==0
+{
+ △ id<0||id>=λ(t.nodes)||id>=λ(counts)||t.nodes[id].kind!="gen"{→ -1}
+ first←checkArg(t.nodes[id],0)
+ n←counts[id]
+ △ first<0||first>=id||id-first>100000||n<0||n>100000{→ -1}
+ each←0
+ j←first
+ ტ j<id ¶ first<=j&&j<=id&&0<=each&&each<=j-first ▼ id-j{
+  △ t.nodes[j].kind=="each"{each←each+1}
+  j←j+1
+ }
+ 16+8×n+16×each
+}
+
+☆ cgoInSlot(word,count)β{
+ 0<=word&&word<count&&count<=300000
+}
+○ cgoOffset(slot,count)
+ † cgoInSlot(slot,count)
+ § 16<=●&&●%8==0&&●+8<=16+8×count
+ § (●-16)/8==slot
+{16+8×slot}
+
+// Nonzero tokens must select exactly one suspension site. Zero denotes
+// the initial invocation. A foreign token reaches the checked trap.
+○ cgoDispatch(tokens []ი,token)
+ † ∀(k,0,λ(tokens),tokens[k]>0)
+ § token==0?●== -1:
+  ●== -2?∀(j,0,λ(tokens),tokens[j]!=token):
+  0<=●&&●<λ(tokens)&&tokens[●]==token&&∀(j,0,●,tokens[j]!=token)
+{
+ △ token==0{→ -1}
+ ტ j,◎ ε tokens ¶ ∀(k,0,j,tokens[k]!=token){
+  △ ◎==token{→ j}
+ }
+ -2
+}
+
+Ж cgoSlots{
+ tokens←Ψ(Ψ(║(ი),222),333)
+ ✔ cgoDispatch(tokens,0)== -1&&cgoDispatch(tokens,333)==1&&cgoDispatch(tokens,111)== -2
+ ✔ cgoOffset(0,2)==16&&cgoOffset(1,2)==24
+ ✔ cgoType(1)!=cgoType(2)
+ ✔ cgoPull(cgoNext(0))&&cgoNew(cgoCreate(1))&&cgoSent(cgoYield(1))
+}

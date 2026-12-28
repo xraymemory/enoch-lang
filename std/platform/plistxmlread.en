@@ -1,0 +1,164 @@
+Ђ "std/platform/plistbase"
+Ђ "std/platform/xml"
+Ђ "std/platform/mathformat"
+Ђ "std/py/base64"
+
+// Only this literal Apple public declaration is accepted. Consume it as
+// punctuation in the prolog. No DTD is interpreted, opened or downloaded.
+☆ plistDTD()ß{
+ "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">"
+}
+
+○ plistXmlDocument(raw ß)XmlTree
+ § xmlTreeOK(●)&&(¬●.ok||λraw<=4194304)
+{
+ n←λraw
+ △ n==0||n>4194304{→ xmlInvalid(0,"property list exceeds 4 MiB")}
+ ი←აraw"\xef\xbb\xbf"&&n>=3?3:0
+ △აraw[ი:n]"<?xml "{
+  q←φraw[ი:n]"?>"
+  △ q<0{→ xmlInvalid(ი,"invalid XML declaration")}
+  ი←ი+q+2
+ }
+ ტ ი<n&&xmlSpace(raw[ი]) ¶ 0<=ი&&ი<=n ▼ n-ი{ი←ი+1}
+ text←raw
+ dtd←plistDTD()
+ △ი+λdtd<=n&&raw[ი:ი+λdtd]==dtd{text←raw[0:ი]+raw[ი+λdtd:n]}
+ tree←xmlParse(text)
+ △¬tree.ok{→ tree}
+ △¬xmlElementNamed(tree,tree.root,"","plist"){→ xmlInvalid(0,"expected a plist root")}
+ ტ index,e ε tree.events{
+  △ e.kind=="start"{
+   △ e.name.prefix!=""||e.name.uri!=""{→ xmlInvalid(0,"unexpected property-list namespace")}
+   △ index==tree.root{
+    △λe.attributes!=1||e.attributes[0].name.prefix!=""||e.attributes[0].name.local!="version"||
+      e.attributes[0].value!="1.0"{→ xmlInvalid(0,"expected plist version 1.0")}
+   }▽△λe.attributes!=0{→ xmlInvalid(0,"unexpected property-list attributes")}
+  }
+ }
+ tree
+}
+
+○ plistXmlData(text ß)Plist
+ § plistHeader(●)&&(¬●.ok||λ●.nodes==1&&plistNode(●,0).kind=="data")
+{
+ △λtext>2097152{→ plistBad("oversized base64 value")}
+ parts←║(ß)
+ ი←0
+ ტ j,c ε text ¶ 0<=ი&&ი<=j&&λparts<=ი{
+  △ xmlSpace(c){
+   △ი<j{parts←Ψparts text[ი:j]}
+   ი←j+1
+  }
+ }
+ data←ჯΨparts text[ი:λtext]""
+ △λdata>2097152{→ plistBad("oversized base64 value")}
+ decoded←goBase64Decode(data,□,■,■)
+ △¬decoded.ok{→ plistBad("invalid base64 value")}
+ plistData(decoded.data)
+}
+
+○ plistXmlInteger(text ß)Plist
+ § plistHeader(●)
+ §¬●.ok||λ●.nodes==1&&1<=λtext&&λtext<=21&&(plistNode(●,0).kind=="integer"||plistNode(●,0).kind=="uint")
+{
+ △¬bigDecimal(text)||λtext>21{→ plistBad("invalid integer")}
+ negative←text[0]==45
+ start←bigStart(text)
+ magnitude←0
+ ტ j,c ε text[start:λtext]{
+  digit←c-48
+  △ magnitude<0||magnitude>1844674407370955161||magnitude==1844674407370955161&&digit>5{
+   → plistBad("integer outside unsigned 64-bit range")
+  }
+  magnitude←magnitude×10+digit
+ }
+ △¬negative{→ plistUInt(magnitude)}
+ △ magnitude<0&&magnitude!= -9223372036854775808{→ plistBad("integer below signed 64-bit range")}
+ plistInt(-magnitude)
+}
+
+○ plistXmlAtom(kind ß,raw ß)Plist
+ § plistHeader(●)
+ §¬●.ok||λ●.nodes==1
+{
+ △ kind=="string"{→ plistString(raw)}
+ △ kind=="data"{→ plistXmlData(raw)}
+ text←ჭraw
+ △ (kind=="true"||kind=="false")&&text==""{→ plistBool(kind=="true")}
+ △ kind=="integer"{→ plistXmlInteger(text)}
+ △ kind=="real"{→ plistReal(parseReal(text,rkNaN()))}
+ △ kind=="date"&&λtext==20&&text[19]==90{
+  parsed←datetimeFromISOFormat(text[0:19])
+  △¬parsed.ok||datetimeISOFormat(parsed.value)!=text[0:19]{→ plistBad("invalid UTC date")}
+  → plistDate(datetimeUnixMicro(parsed.value))
+ }
+ plistBad("unsupported or malformed XML value")
+}
+
+○ plistXmlReadNode(t XmlTree,id,depth)Plist
+ † 0<=depth&&depth<=32
+ § plistHeader(●)
+ §¬●.ok||xmlElement(t,id)
+ ▼ depth
+{
+ △¬xmlElement(t,id){→ plistBad("invalid property-list element")}
+ kind←t.events[id].name.local
+ children←xmlChildren(t,id)
+ direct←xmlContent(t,id,□)
+ △¬direct.ok{→ plistBad("invalid property-list text")}
+ △¬plistContainer(kind){
+  △λchildren>0{→ plistBad("child element in scalar")}
+  → plistXmlAtom(kind,direct.data)
+ }
+ △¬xmlSpaces(direct.data){→ plistBad("mixed property-list content")}
+ dict←kind=="dict"
+ stride←dict?2:1
+ △λchildren>1024×stride||λchildren%stride!=0{→ plistBad("invalid container length")}
+ keys←║(ß)
+ values←║(Plist)
+ ი←0
+ ტ ი<λchildren
+  ¶ 0<=ი&&ი<=λchildren&&λkeys<=ი&&λvalues<=ი
+  ▼λchildren-ი{
+  △ depth==0{→ plistBad("property-list depth limit")}
+  △ dict{
+   child←children[ი]
+   △¬xmlElementNamed(t,child,"","key")||λxmlChildren(t,child)!=0||ი+1>=λchildren{
+    → plistBad("expected dictionary key")
+   }
+   name←xmlContent(t,child,□)
+   △¬name.ok||λname.data>4096{→ plistBad("invalid dictionary key")}
+   keys←Ψkeys name.data
+   ი←ი+1
+  }
+  item←plistXmlReadNode(t,children[ი],depth-1)
+  △¬item.ok{→ item}
+  values←Ψvalues item
+  ი←ი+1
+ }
+ plistGroup(kind,keys,values)
+}
+
+○ plistReadXML(raw ß)Plist
+ § plistHeader(●)&&(¬●.ok||1<=λraw&&λraw<=4194304)
+{
+ △λraw==0||λraw>4194304{→ plistBad("XML property-list size limit")}
+ t←plistXmlDocument(raw)
+ △¬t.ok{→ plistBad(t.error)}
+ ids←xmlChildren(t,t.root)
+ text←xmlContent(t,t.root,□)
+ △λids!=1||¬text.ok||¬xmlSpaces(text.data){→ plistBad("expected one plist object")}
+ plistXmlReadNode(t,ids[0],32)
+}
+
+Ж plistXmlCases{
+ text←"<plist version=\"1.0\"><dict><key>name</key><string>A &amp; B</string><key>data</key><data>AAH/</data></dict></plist>"
+ doc←plistReadXML(text)
+ ✔ doc.ok&&plistNode(doc,plistField(doc,plistRoot(doc),"name")).text=="A & B"
+ ✔ plistNode(doc,plistField(doc,plistRoot(doc),"data")).text=="\x00\x01\xff"
+ ✔ plistXmlInteger("18446744073709551615").nodes[0].word== -1
+ ✔¬plistXmlInteger("18446744073709551616").ok&&¬plistXmlInteger("-9223372036854775809").ok
+ ✔¬plistReadXML("<!DOCTYPE plist SYSTEM 'file:///x'>"+text).ok
+ ✔¬plistReadXML("<plist version='1.0'><integer>0</integer><true/></plist>").ok
+}

@@ -1,0 +1,40 @@
+{
+  "name": "enoch",
+  "displayName": "Enoch",
+  "description": "Write proved programs in spells: type a glyph's name, get the glyph, and see failed proofs inline.",
+  "version": "0.6.0",
+  "publisher": "xraymemory",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/xraymemory/enoch-lang" },
+  "engines": { "vscode": "^1.75.0" },
+  "categories": ["Programming Languages", "Linters"],
+  "keywords": ["enoch", "verification", "contracts", "agents"],
+  "main": "./extension.js",
+  "activationEvents": ["onLanguage:enoch"],
+  "contributes": {
+    "languages": [
+      { "id": "enoch", "aliases": ["Enoch"], "extensions": [".en", ".ens"], "firstLine": "^#!.*\\benochscript\\b", "configuration": "./language-configuration.json" }
+    ],
+    "grammars": [
+      { "language": "enoch", "scopeName": "source.enoch", "path": "./syntaxes/enoch.tmLanguage.json" }
+    ],
+    "configurationDefaults": {
+      "[enoch]": { "editor.quickSuggestions": { "other": true, "comments": false, "strings": false }, "editor.tabSize": 1, "editor.insertSpaces": true, "editor.unicodeHighlight.ambiguousCharacters": false, "editor.unicodeHighlight.nonBasicASCII": false }
+    },
+    "commands": [
+      { "command": "enoch.run", "title": "Run This File", "category": "Enoch", "icon": "$(play)" },
+      { "command": "enoch.restart", "title": "Restart Language Server", "category": "Enoch" }
+    ],
+    "menus": {
+      "editor/title/run": [ { "command": "enoch.run", "when": "editorLangId == enoch" } ],
+      "commandPalette": [ { "command": "enoch.run", "when": "editorLangId == enoch" } ]
+    },
+    "configuration": {
+      "title": "Enoch",
+      "properties": {
+        "enoch.toolsDirectory": { "type": "string", "default": "", "scope": "machine", "markdownDescription": "Directory that holds `enoch` and `enoch-lsp`. Leave it empty to search `PATH` and the usual Homebrew locations." }
+      }
+    }
+  },
+  "capabilities": { "untrustedWorkspaces": { "supported": false, "description": "Checking a program runs its compile-time tests and macros." } }
+}

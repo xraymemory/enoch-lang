@@ -1,0 +1,11 @@
+# enoch-i64-v1 factors
+# var t0
+# var t1
+# var t2
+# t3 = t0 * t1
+# t4 = t3 * t2
+# t5 = t1 * t2
+# t6 = t0 * t5
+# goal t4 = t6
+# 
+p5 : t4 = t6 by assoc

@@ -1,0 +1,159 @@
+Ђ "std/platform/compressbzrank"
+
+// The first run encoding can add one byte for every four source bytes.
+// A 32 KiB source slice therefore fits a BZh1 block and a 16-bit rank.
+☆ bzeSourceSize(){32768}
+☆ bzeColumnSize(){40960}
+BzeColumn{bytes ß,original}
+BzeOrder{positions []ი,ranks []ი,count}
+☆ bzeNoOrder()BzeOrder{BzeOrder(║(ი),║(ი),0)}
+☆ bzeNoColumn()BzeColumn{BzeColumn("",-1)}
+☆ bzeColumnOK(c BzeColumn,n)β{
+ n>0&&n<=bzeColumnSize()&&λ(c.bytes)==n&&0<=c.original&&c.original<n
+}
+☆ bzeRankOK(r []ი,n)β{
+ 0<n&&n<=bzeColumnSize()&&λ(r)==n&&∀(j,0,n,0<=r[j]&&r[j]<65536)
+}
+☆ bzeOrderOK(x BzeOrder,n)β{
+ bzeRankOK(x.ranks,n)&&λ(x.positions)==n&&1<=x.count&&x.count<=n&&
+ ∀(k,0,n,0<=x.positions[k]&&x.positions[k]<n)
+}
+
+○ bzeRun(data ß,pos)
+ † 0<=pos&&pos<λ(data)
+ § 1<=●&&●<=255&&pos+●<=λ(data)
+ § ∀(j,pos,pos+●,data[j]==data[pos])
+ § ●==255||pos+●==λ(data)||data[pos+●]!=data[pos]
+{
+ n←1
+ ტ n<255&&pos+n<λ(data)&&data[pos+n]==data[pos]
+  ¶ 1<=n&&n<=255&&pos+n<=λ(data)&&∀(j,pos,pos+n,data[j]==data[pos])
+  ▼ 255-n{n←n+1}
+ n
+}
+
+○ bzeRuns(data ß)ß
+ † 1<=λ(data)&&λ(data)<=bzeSourceSize()
+ § ●==""||λ(●)<=bzeColumnSize()&&4×λ(●)<=5×λ(data)
+{
+ codes←║(ß)
+ pos←0
+ size←0
+ ტ pos<λ(data)
+  ¶ 0<=pos&&pos<=λ(data)&&0<=size&&size<=bzeColumnSize()&&4×size<=pos×5&&λ(codes)<=pos
+  ▼ λ(data)-pos{
+  n←bzeRun(data,pos)
+  part←n<4?data[pos:pos+n]:data[pos:pos+4]+ბ(n-4)
+  codes←Ψ(codes,part)
+  size←size+λ(part)
+  pos←pos+n
+ }
+ out←ჯ(codes,"")
+ λ(out)==size?out:""
+}
+
+// Stable sorting of pairs of old ranks gives the class order for twice
+// the prefix length. Pair keys preserve both coordinates exactly.
+○ bzeKey(a,β)
+ † 0<=a&&a<65536&&0<=β&&β<65536
+ § ●==a×65536+β&&●/65536==a&&●%65536==β
+ § 0<=●&&●<=4294967295
+{a×65536+β}
+
+☆ bzeAfter(j,width,n){j<n-width?j+width:j-(n-width)}
+
+○ bzeKeys(ranks []ი,width)[]ი
+ † bzeRankOK(ranks,λ(ranks))&&1<=width&&width<=λ(ranks)
+ § λ(●)==λ(ranks)
+ § ∀(j,0,λ(●),●[j]==ranks[j]×65536+ranks[bzeAfter(j,width,λ(ranks))])
+{
+ n←λ(ranks)
+ keys←║(ი)
+ ტ j,r ε ranks
+  ¶ λ(keys)==j
+  ¶ ∀(k,0,j,keys[k]==ranks[k]×65536+ranks[bzeAfter(k,width,n)]){
+  next←bzeAfter(j,width,n)
+  ✔ 0<=next&&next<n
+  keys←Ψ(keys,bzeKey(r,ranks[next]))
+ }
+ keys
+}
+
+○ bzeRankStep(ranks []ი,width,previousOrder []ი)BzeOrder
+ † bzeRankOK(ranks,λ(ranks))&&1<=width&&width<=λ(ranks)
+ § ●.count==0||bzeOrderOK(●,λ(ranks))
+{
+ n←λ(ranks)
+ keys←bzeKeys(ranks,width)
+ // Require strict order on (key, index) and check the rank coverage.
+ ids←¤(bzeRefine(keys,previousOrder))
+ △ λ(ids)!=n{→ bzeNoOrder()}
+ labels←║(ი)
+ previous← -1
+ count←0
+ ტ j,k ε ids ¶ λ(labels)==j&&0<=count&&count<=j{
+  △ k<0||k>=n{→ bzeNoOrder()}
+  x←keys[k]
+  △ j==0||x!=previous{count←count+1}
+  labels←Ψ(labels,count-1)
+  previous←x
+ }
+ classes←წ(n,ids,labels,-1)
+ answer←BzeOrder(ids,classes,count)
+ bzeOrderOK(answer,n)?answer:bzeNoOrder()
+}
+
+○ bzeRanks(data ß)[]ი
+ § λ(●)==λ(data)&&∀(j,0,λ(data),●[j]==data[j])
+{
+ ranks←║(ი)
+ ტ j,c ε data ¶ λ(ranks)==j&&∀(k,0,j,ranks[k]==data[k]){ranks←Ψ(ranks,c)}
+ ranks
+}
+
+// If a doubling round creates no classes, every old class has a
+// deterministic successor. More rounds cannot distinguish those ties.
+○ bzeTransform(data ß)BzeColumn
+ † 1<=λ(data)&&λ(data)<=bzeColumnSize()
+ § ●.original== -1||bzeColumnOK(●,λ(data))
+{
+ n←λ(data)
+ ranks←bzeRanks(data)
+ △ ¬bzeRankOK(ranks,n){→ bzeNoColumn()}
+ width←1
+ sortedIDs←║(ი)
+ prior←0
+ ტ width<=n ¶ 1<=width&&width<=2×n&&bzeRankOK(ranks,n) ▼ 2×n-width{
+  ▷←¤(bzeRankStep(ranks,width,sortedIDs))
+  △ ▷.count==0{→ bzeNoColumn()}
+  △ width×2>=n||▷.count==n||▷.count==prior{
+   pieces←║(ß)
+   row← -1
+   ტ j,index ε ▷.positions ¶ λ(pieces)==j&& -1<=row&&row<j{
+    △ index==0{row←j}
+    △ index<0||index>=n{→ bzeNoColumn()}
+    from←index==0?n-1:index-1
+    pieces←Ψ(pieces,data[from:from+1])
+   }
+   out←ჯ(pieces,"")
+   △ λ(out)!=n||row<0{→ bzeNoColumn()}
+   → BzeColumn(out,row)
+  }
+  prior←▷.count
+  sortedIDs←▷.positions
+  ranks←▷.ranks
+  width←width×2
+ }
+ bzeNoColumn()
+}
+
+Ж bzeRows{
+ ✔ bzeRun("aaaaab",0)==5&&bzeRuns("aaaaab")=="aaaa\x01b"
+ ✔ bzeRuns("bbbbaaaa")=="bbbb\x00aaaa\x00"
+ ✔ bzeKey(65535,65535)==4294967295
+ a←bzeTransform("banana")
+ ✔ a.original==3&&a.bytes=="nnbaaa"
+ β←bzeTransform("ababab")
+ ✔ β.original==0&&β.bytes=="bbbaaa"
+ ✔ bzeTransform("A").bytes=="A"
+}

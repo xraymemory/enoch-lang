@@ -1,0 +1,136 @@
+Ђ "proofio.en"
+Ђ "prooftrace.en"
+
+// Direct machine proof interface. Build the statement solely from the
+// actual source and decoded bytes before opening a proposed proof file.
+WPRequest{name ß,header EVHeader,leaf WPLeaf,goal ProofGoal,contract,trace WordTrace}
+☆ wpMetadata(q WPRequest)β{
+ proofName(q.name)&&wpLeafOK(q.leaf)&&proofIndex(q.contract,λ(q.goal.terms))&&
+ λ(q.goal.terms)<=32&&λ(q.goal.given)<=32&&λ(q.header.image)==32&&
+ λ(q.header.source)==32&&certTarget(q.header.arch)
+}
+☆ wpStatement(q WPRequest)β{wpMetadata(q)&&wordAccepted(q.goal,q.trace)}
+
+wpHex(x ß)ß
+ † λ(x)==32
+ § λ(●)==64
+{
+ digits←"0123456789abcdef"
+ out←""
+ ტ k,β ε x ¶ λ(out)==2×k{out←out+ბ(digits[β/16])+ბ(digits[β%16])}
+ out
+}
+
+wpHeader(q WPRequest,translation ß,postGoal ß)ß
+ † wpMetadata(q)
+ § λ(●)<=33500
+{
+ a←proofHeader(q.name,translation)
+ β←proofHeader(q.name,postGoal)
+ △ λ(a)==0||λ(β)==0{→ ""}
+ intro←"# enoch-leaf-v1 "+q.header.arch+" "+q.name+" file-bytes "+ς(q.leaf.start)+" "+ς(q.leaf.end)+"\n"+
+  "# image "+wpHex(q.header.image)+"\n# source "+wpHex(q.header.source)+"\n"
+ text←intro+"# machine = source body\n"+a+"# source body = postcondition\n"+β+"# translation steps\n"
+ λ(text)>33500?"":text
+}
+
+☆ wpSeparator()ß{"# contract steps\n"}
+
+wpPropose(header ß,a ProofInput,β ProofInput)ß
+ § λ(●)<=65536
+{
+ first←proofDerive(a)
+ second←proofDerive(β)
+ △ header==""||λ(header)>33500||first==""||second==""{→ ""}
+ file←header+first+wpSeparator()+second
+ λ(file)>65536?"":file
+}
+
+// The real goal from decoded code, including every machine-introduced
+// node, is checked again after parsing the independently supplied steps.
+WordReceipt{ok β,translation []ProofStep,source []ProofStep}
+☆ wpRefused()WordReceipt{WordReceipt(□,║(ProofStep),║(ProofStep))}
+wpReplay(q WPRequest,a ProofInput,β ProofInput,header ß,file ß)WordReceipt
+ † wpMetadata(q)
+ § ¬●.ok||λ(header)>0&&ა(file,header)&&λ(file)<=65536
+ § ¬●.ok||wordAccept(q.goal,q.contract,q.trace,●.translation,●.source)
+{
+ △ λ(file)>65536||λ(header)==0||λ(header)>=λ(file)||¬ა(file,header){→ wpRefused()}
+ tail←file[λ(header):λ(file)]
+ sep←wpSeparator()
+ k←φ(tail,sep)
+ △ k<=0||k+λ(sep)>=λ(tail)||tail[k-1]!=10{→ wpRefused()}
+ first←tail[0:k]
+ second←tail[k+λ(sep):λ(tail)]
+ △ φ(second,sep)>=0{→ wpRefused()}
+ steps←proofReadScript(a,first)
+ more←proofReadScript(β,second)
+ △ ¬proofReplay(a,steps)||¬proofReplay(β,more){→ wpRefused()}
+ △ ¬wpBound(q.leaf.body,q.trace,q.leaf.words){→ wpRefused()}
+ approved←wordAccept(q.goal,q.contract,q.trace,steps.steps,more.steps)
+ WordReceipt(approved,steps.steps,more.steps)
+}
+
+wpCheckFile(q WPRequest,generate β,dest ß)
+ † wpMetadata(q)
+ § ●==0||●==1
+{
+ first←proofGoalText(q.goal)
+ second←proofGoalText(wordSource(q.goal,q.contract))
+ a←proofReadGoal(first)
+ β←proofReadGoal(second)
+ △ a.error!=""||β.error!=""{→ proofDiagnostic("machine",0,"invalid term graph")}
+ header←wpHeader(q,first,second)
+ △ header==""{→ proofDiagnostic("machine",0,"cannot bind proof to executable")}
+ file←""
+ △ generate{
+  file←wpPropose(header,a,β)
+  △ file==""{→ proofDiagnostic("machine",0,"no derivation found for both equations")}
+ }▽{
+  supplied←რ(dest)
+  △ ¬supplied.ok{→ proofDiagnostic("machine",0,"cannot read proof")}
+  file←supplied.data
+ }
+ △ ¬wpReplay(q,a,β,header,file).ok{→ proofDiagnostic("machine",0,"incomplete or mismatched leaf proof")}
+ △ generate&&proofWrite(dest,file)!=0{→ 1}
+ ★("checked "+q.header.arch+" "+q.name+" at file bytes ["+ς(q.leaf.start)+","+ς(q.leaf.end)+")")
+ ★(ς(λ(q.trace.ops))+" word updates, machine = source body = contract")
+ 0
+}
+
+wpCommand(generate β,path ß,name ß,imagePath ß,filePath ß,dest ß)
+ § ●==0||●==1
+{
+ △ ¬proofName(name){→ proofDiagnostic("machine",0,"invalid declaration name")}
+ output←moduleClean(dest)
+ △ generate&&(output==""||¬ჰ(output,".proof")||output==moduleClean(path)||
+   output==moduleClean(imagePath)||output==moduleClean(filePath)){
+  → proofDiagnostic("machine",0,"expected a separate .proof destination")
+ }
+ modules←bootLoad(path)
+ t←modules.tree
+ △ ¬t.ok{→ proofDiagnostic("source",0,t.error)}
+ △ generate&&moduleSeen(modules.files,output){→ proofDiagnostic("machine",0,"would replace source")}
+ declaration←checkGlobal(t,name)
+ f←checkNode(t,declaration)
+ n←λ(checkParams(t,f).args)
+ goal←proofExtract(t,name)
+ △ ¬goal.ok{→ proofDiagnostic("source",0,goal.error)}
+ d←proofReadGoal(goal.data)
+ △ d.error!=""{→ proofDiagnostic("goal",0,d.error)}
+ file←რ(filePath)
+ image←რ(imagePath)
+ △ ¬file.ok||¬image.ok{→ proofDiagnostic("machine",0,"cannot read image or witness")}
+ h←evHeader(file.data)
+ △ ¬h.ok{→ proofDiagnostic("machine",0,"invalid witness")}
+ leaf←wpDecode(t,declaration,file.data,h,image.data)
+ △ ¬wpLeafOK(leaf){→ proofDiagnostic("machine",0,leaf.error)}
+ state←wpGenerate(d.goal,n,leaf.words,leaf.body)
+ △ ¬state.ok{→ proofDiagnostic("machine",0,"unsupported packet, invalid read or term limit")}
+ z←WordTrace(n,state.events,state.marks)
+ resultID←wordMark(state.marks[λ(state.events)],0)
+ compare←ProofGoal(state.terms,d.goal.given,ProofEq(resultID,d.goal.want.left))
+ request←WPRequest(name,h,leaf,compare,d.goal.want.right,z)
+ △ ¬wpStatement(request){→ proofDiagnostic("machine",0,"invalid machine trace")}
+ wpCheckFile(request,generate,dest)
+}

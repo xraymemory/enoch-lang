@@ -1,0 +1,99 @@
+// Exercise the optional equality encoding on ordinary checked signatures
+// and on malformed candidate terms. Division and other partial operators
+// must go through the ordinary definedness checks.
+Ж tcWordTermEncoding{
+ t←bootParse("mask(x,y)§●==((x^y)&(x<<y)){(x^y)&(x<<y)}")
+ c←bootCheck(t)
+ id←checkGlobal(t,"mask")
+ ctx←VCContext(t,c,id)
+ z←vcParameters(ctx,vcStart(║(ß)))
+ f←t.nodes[id]
+ root←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+ contracts←checkChild(t,f,2)
+ claim←checkArg(checkChild(t,contracts,0),0)
+ ✔ c.ok&&z.error==""
+ v←vcWordTerm(ctx,z,root,32)
+ ✔ vcBitShape(v)&&v.work==3&&φv.term"bvxor">=0&&φv.term"bvshl">=0
+ ✔φv.term"(bvand">=0&&φv.term vcBitsMask()>0
+ ✔ vcWordResult(ctx,z,root,claim)=="(= "+v.term+" "+v.term+")"
+ testEq←Node("binary","!=",0,frontTwo(root,root))
+ ✔აvcWordComparison(ctx,z,testEq)"(distinct "
+ ✔ vcWordComparison(ctx,z,Node("binary","<",0,testEq.args))==""
+ ✔ vcWordComparison(ctx,z,Node("binary","==",0,frontOne(root)))==""
+ ✔ vcWordComparison(ctx,z,f)==""
+ bound←z
+ bound.bound←Ψ║(ß)"q"
+ ✔ vcWordComparison(ctx,bound,testEq)==""
+ ✔ vcWordComparison(ctx,z,Node("binary","==",0,frontTwo(root,-1)))==""
+ ✔ vcWordComparison(ctx,z,Node("binary","==",0,frontTwo(-1,root)))==""
+ ✔ vcWordResult(ctx,z,-1,claim)==""&&vcWordResult(ctx,z,λt.nodes,claim)==""
+ ✔ vcWordResult(ctx,z,root,root)==""&&vcWordResult(ctx,z,root,t.root)==""
+ ✔ vcWordResult(ctx,z,root,checkArg(f,3))==""
+ ✔ vcWordResult(ctx,z,root,claim)!=""
+ ✔ vcWordTerm(ctx,z,root,0).term==""&&vcWordTerm(ctx,z,-1,2).term==""
+ ✔ vcWordTerm(ctx,z,λt.nodes,2).term==""&&vcWordTerm(ctx,z,t.root,2).term==""
+ ✔¬vcBitShape(VCBits("test",-1))&&¬vcBitShape(VCBits("test",129))
+ ✔¬vcBitShape(VCBits(ჯძ8193║(ი)║(ß)"v""",1))
+ ✔ vcBitShift("<<")&&vcBitShift(">>")&&¬vcBitShift("~")
+}
+
+Ж tcWordRefusals{
+ nodes←ΨΨ║(Node)Node("id","x",0,║(ი))Node("i","7",0,║(ი))
+ nodes←Ψnodes Node("i","bad",0,║(ი))
+ nodes←Ψnodes Node("unary","~",0,frontOne(0))
+ nodes←Ψnodes Node("unary","-",0,frontOne(3))
+ nodes←Ψnodes Node("unary","!",0,frontOne(1))
+ nodes←Ψnodes Node("binary","+",0,frontOne(0))
+ nodes←Ψnodes Node("binary","/",0,frontTwo(0,1))
+ nodes←Ψnodes Node("binary","*",0,frontTwo(0,1))
+ nodes←Ψnodes Node("binary","*",0,frontTwo(1,0))
+ nodes←Ψnodes Node("binary","*",0,frontTwo(0,0))
+ nodes←Ψnodes Node("binary","+",0,frontTwo(1,2))
+ nodes←Ψnodes Node("binary","-",0,frontTwo(2,1))
+ nodes←Ψnodes Node("binary",">>",0,frontTwo(0,1))
+ nodes←Ψnodes Node("unary","-",0,frontOne(2))
+ nodes←Ψnodes Node("binary","==",0,frontTwo(0,1))
+ n←λnodes
+ t←Syntax(■,"",nodes,n-1)
+ c←Checked(■,"",ძn║(ი)║(ß)"i",frontOne(0),║(ი),║(ß))
+ ctx←VCContext(t,c,-1)
+ z←vcStart(║(ß))
+ z.vars←Ψ║(VCSlot)VCSlot("i","z5")
+ ✔ vcWordTerm(ctx,z,0,32).term=="(bits z5)"&&vcWordTerm(ctx,z,1,32).term=="(_ bv7 64)"
+ ✔ vcWordTerm(ctx,z,3,32).work==1&&vcWordTerm(ctx,z,4,32).term=="(bvneg (bvnot (bits z5)))"
+ ტ k ε [2,5,6,7,11,12,14]{✔ vcWordTerm(ctx,z,k,32).term==""}
+ ✔ vcWordTerm(ctx,z,8,32).work==0&&vcWordTerm(ctx,z,9,32).work==0
+ ✔ vcWordTerm(ctx,z,10,32).work==1&&vcWordTerm(ctx,z,13,32).work==1
+ ✔ vcWordComparison(ctx,z,t.nodes[15])==""&&vcWordResult(ctx,z,1,15)==""
+ ✔ vcWordResult(ctx,z,1,6)==""
+ changed←ctx
+ changed.checked.types←Δc.types 1"b"
+ ✔ vcWordResult(changed,z,1,15)==""
+ changed.checked.bindings←frontOne(-2)
+ ✔ vcWordTerm(changed,z,0,32).term==""
+ changed.tree.nodes←Δt.nodes 0 Node("i","3",0,║(ი))
+ ✔ vcWordResult(changed,z,1,15)==""
+ large←ჯძ129║(ი)║(ß)"z"""
+ ტ slot ε [VCSlot("b","z0"),VCSlot("i","q7"),VCSlot("i","z"),VCSlot("i",large)]{
+  bad←z
+  bad.vars←Ψ║(VCSlot)slot
+  ✔ vcWordTerm(ctx,bad,0,32).term==""
+ }
+}
+
+Ж tcWordComplexityCutoff{
+ // Shared children make a short DAG expand into a large candidate term.
+ nodes←Ψ║(Node)Node("id","x",0,║(ი))
+ ტ ი ε ↑7{nodes←Ψnodes Node("binary","^",0,frontTwo(ი,ი))}
+ nodes←Ψnodes Node("binary","^",0,frontTwo(7,0))
+ nodes←Ψnodes Node("unary","~",0,frontOne(8))
+ nodes←Ψnodes Node("binary","+",0,frontTwo(7,7))
+ ctx←VCContext(Syntax(■,"",nodes,10),
+  Checked(■,"",ძλnodes║(ი)║(ß)"i",frontOne(0),║(ი),║(ß)),-1)
+ z←vcStart(║(ß))
+ z.vars←Ψ║(VCSlot)VCSlot("i","z9")
+ ✔ vcWordTerm(ctx,z,7,32).work==127&&vcWordTerm(ctx,z,8,32).work==128
+ ✔ vcWordTerm(ctx,z,9,32).term==""&&vcWordTerm(ctx,z,10,32).term==""
+ z.vars←Ψ║(VCSlot)VCSlot("i","z"+ჯძ125║(ი)║(ß)"1""")
+ ✔ vcWordTerm(ctx,z,7,32).term==""
+}

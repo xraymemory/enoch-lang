@@ -1,0 +1,8 @@
+Ђ "std/order"
+
+Cycle{n}
+// 0 < 1 < 2 < 0 violates strict transitivity.
+☆ less_Cycle(a Cycle,β Cycle)β{
+ a.n==0&&β.n==1||a.n==1&&β.n==2||a.n==2&&β.n==0
+}
+►() §●==0{isSorted::[Cycle](║(Cycle));0}

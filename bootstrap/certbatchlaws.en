@@ -1,0 +1,122 @@
+// The admitted shared memory mapping is small enough for all offsets,
+// including the two eight-way output banks and the actor table. The caller
+// supplies a non-wrapping mapped region at least extent bytes long.
+BatchLayout{cells,start,alternate,extent,რ,past,delta}
+☆ cbLayout(n,cap,width,workers,second β)BatchLayout{
+ BatchLayout(8320,8320+32×n+40×cap,8320+32×n+296×cap,8320+32×n+552×cap,
+  8320+32×n+(workers!=1&&second?296:40)×cap,
+  8320+32×n+(workers!=1&&second?296:40)×cap+32×width,
+  workers==1?0:second?-256×cap:256×cap)
+}
+☆ cbValidBatch(n,cap,width,workers)β{
+ 1<=n&&n<=1048576&&1<=width&&width<=cap&&cap<=1048576&&1<=workers&&workers<=4
+}
+
+// Derive offsets by the actual header, active-list and link-table steps.
+// Both signs of the stored bank delta are needed after the first round.
+○ cbBankLayout(n,cap,width,workers,second β)BatchLayout
+ † cbValidBatch(n,cap,width,workers)
+ §●.cells==8320&&●.extent<=612376704
+ §●.start==cbLayout(n,cap,width,workers,second).start
+ §●.alternate==cbLayout(n,cap,width,workers,second).alternate
+ §●.extent==cbLayout(n,cap,width,workers,second).extent
+ §●.read==cbLayout(n,cap,width,workers,second).read
+ §●.past==cbLayout(n,cap,width,workers,second).past
+ §●.delta==cbLayout(n,cap,width,workers,second).delta
+ §●.cells+32×n<=●.read&&●.read<●.past&&●.past<=●.extent
+ §●.read+●.delta==cbLayout(n,cap,width,workers,¬second).read
+ §●.past+●.delta==cbLayout(n,cap,width,workers,¬second).past
+ § -●.delta==cbLayout(n,cap,width,workers,¬second).delta
+ § workers==1?●.delta==0:●.past<=●.read+●.delta||●.past+●.delta<=●.read
+{
+ stop←8320+32×n
+ links←stop+8×cap
+ stride←32×cap
+ first←links+stride
+ other←links+9×stride
+ addr←workers==1||¬second?first:other
+ offset←workers==1?0:second?first-other:other-first
+ BatchLayout(8320,first,other,stop+552×cap,addr,addr+32×width,offset)
+}
+
+BatchRange{count,lo,hi}
+☆ cbLaneCount(n,workers){workers<=n?workers:n}
+☆ cbBoundary(n,p,j){p>0?j×n/p:0}
+
+// Prove machine signed divides are defined and return adjacent,
+// nonempty intervals. The first starts at zero and the last ends at n.
+○ cbRange(n,workers,lane)BatchRange
+ † 1<=n&&n<=1048576&&1<=workers&&workers<=4&&0<=lane&&lane<cbLaneCount(n,workers)
+ §●.count==cbLaneCount(n,workers)&&1<=●.count&&●.count<=4
+ §●.lo==cbBoundary(n,●.count,lane)&&●.hi==cbBoundary(n,●.count,lane+1)
+ § 0<=●.lo&&●.lo<●.hi&&●.hi<=n
+ § lane!=0||●.lo==0
+ § lane+1!=●.count||●.hi==n
+ § workers!=1||●.lo==0&&●.hi==n
+{
+ p←workers
+ △ workers>n{p←n}
+ acc←lane×n
+ ✔ 0<=acc&&acc+n<=4194304
+ BatchRange(p,acc/p,(acc+n)/p)
+}
+
+// This part is also replayed per emitted specialization. Integer geometry
+// above bounds offsets. Below, the actual 64-bit cursor may start at any
+// bit pattern. The equality for the last slot excludes an early wrap.
+☆ cbBankReplay()ß{
+ "; ARM queue induction. Width, actor count and capacity are positive.\n"+
+ "; q_base and q_other are arbitrary bank addresses, including equal banks.\n"+
+ "(declare-const q_raw W)\n"+
+ "(define-fun q_window ((limit W)) Bool\n"+
+ " (= (bvult (bvsub q_raw (_ bv1 64)) limit)\n"+
+ "    (and (bvsge q_raw (_ bv1 64)) (bvsle q_raw limit))))\n"+
+ "(define-fun q_gate () Bool (and\n"+
+ " (q_window (_ bv64 64)) (q_window (_ bv1048576 64)) (q_window (_ bv1000000 64))\n"+
+ " (= (= (bvadd q_raw (_ bv1 64)) (_ bv0 64)) (= q_raw (bvnot (_ bv0 64))))))\n"+
+ "(declare-const q_w W)\n"+
+ "(declare-const q_cap W)\n"+
+ "(declare-const q_j W)\n"+
+ "(declare-const q_lo W)\n"+
+ "(declare-const q_hi W)\n"+
+ "(declare-const q_reply W)\n"+
+ "(declare-const q_sender W)\n"+
+ "(declare-const q_peer W)\n"+
+ "(declare-const q_i W)\n"+
+ "(declare-const q_base W)\n"+
+ "(declare-const q_other W)\n"+
+ "(define-fun q_span ((x W)) W (bvshl x (_ bv5 64)))\n"+
+ "(define-fun q_step () W (bvsub q_other q_base))\n"+
+ "(define-fun q_read () W (bvadd q_base (q_span q_i)))\n"+
+ "(define-fun q_next () W (bvadd q_read (_ bv32 64)))\n"+
+ "(define-fun q_done () W (bvadd q_base (q_span q_w)))\n"+
+ "(define-fun q_before ((x W) (y W)) Bool (bvule (bvadd (q_span x) (_ bv32 64)) (q_span y)))\n"+
+ "(define-fun q_valid () Bool (and\n"+
+ " (bvult q_i q_w) (bvult q_j q_w) (bvule q_w q_cap) (bvule q_cap (_ bv1048576 64))\n"+
+ " (bvult batch_me batch_count) (bvult q_peer batch_count) (bvule batch_count (_ bv1048576 64))\n"+
+ " (bvult q_lo q_hi) (bvule q_hi batch_count)))\n"+
+ "(define-fun q_good () Bool (and\n"+
+ " (= (and (not (bvslt batch_me q_lo)) (not (bvsge batch_me q_hi)))\n"+
+ "    (and (bvule q_lo batch_me) (bvult batch_me q_hi)))\n"+
+ " (= (and (bvult q_reply batch_count) (= q_sender batch_me))\n"+
+ "    (and (bvsge q_reply (_ bv0 64)) (bvslt q_reply batch_count) (= q_sender batch_me)))\n"+
+ " (q_before batch_me batch_count)\n"+
+ " (q_before q_i q_w)\n"+
+ " (=> (bvult batch_me q_peer) (q_before batch_me q_peer))\n"+
+ " (=> (bvult q_i q_j) (q_before q_i q_j))\n"+
+ " (bvule (q_span q_w) (bvshl q_cap (_ bv8 64)))\n"+
+ " (= (bvadd q_read q_step) (bvadd q_other (q_span q_i)))\n"+
+ " (= (bvadd q_done q_step) (bvadd q_other (q_span q_w)))\n"+
+ " (= (bvneg q_step) (bvsub q_base q_other))\n"+
+ " (= q_next (bvadd q_base (q_span (bvadd q_i (_ bv1 64)))))\n"+
+ " (= (= q_next q_done) (= (bvadd q_i (_ bv1 64)) q_w))))\n"+
+ "(define-fun q_bad () Bool (or (not q_gate) (and q_valid (not q_good))))"
+}
+
+Ж cbBoundaries{
+ ✔ cbBankLayout(1048576,1048576,1048576,4,■).extent==612376704
+ ✔ cbBankLayout(1,1,1,1,□).delta==0
+ ✔ cbBankLayout(1,1,1,4,□).delta==256
+ ✔ cbBankLayout(1,1,1,4,■).delta== -256
+ ✔ cbRange(1,4,0).hi==1&&cbRange(7,3,2).lo==4
+}

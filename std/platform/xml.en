@@ -1,0 +1,168 @@
+Ђ "std/platform/xmlwriter"
+
+// Event indices form an ordered, mixed-content tree. A subtree occupies a
+// contiguous interval from its start event through its matching end event.
+XmlTree{ok β,error ß,at,root,events []XmlEvent}
+
+☆ xmlElement(t XmlTree,id)β{
+ t.ok&&0<=id&&id<λ(t.events)&&t.events[id].kind=="start"
+}
+☆ xmlTreeOK(t XmlTree)β{
+ 0<=t.at&&t.at<=2147483647&&λ(t.events)<=65536&&
+ (t.ok?t.error==""&&xmlElement(t,t.root)&&t.events[t.root].depth==0:
+  0<λ(t.error)&&λ(t.error)<=4096&&t.root== -1&&λ(t.events)==0)
+}
+☆ xmlInvalid(at,why ß)XmlTree{
+ XmlTree(□,λ(why)==0||λ(why)>4096?"XML document error":why,at,-1,║(XmlEvent))
+}
+☆ xmlElementNamed(t XmlTree,id,uri ß,local ß)β{
+ xmlElement(t,id)&&t.events[id].name.local==local&&t.events[id].name.uri==uri
+}
+
+○ xmlParse(text ß)XmlTree
+ § xmlTreeOK(●)&&●.at<=λ(text)
+ § ¬●.ok||0<λ(text)&&λ(text)<=33554432&&●.at==λ(text)
+{
+ n←λ(text)
+ △ n==0||n>33554432{→ xmlInvalid(0,"expected XML document of 1..33554432 bytes")}
+ events←║(XmlEvent)
+ root← -1
+ ტ e ε xmlEvents(text) ¶ λ(events)<=65536{
+  △ e.kind=="error"{→ xmlInvalid(e.at<=n?e.at:n,e.text)}
+  △ λ(events)>=65536{→ xmlInvalid(e.at<=n?e.at:n,"XML tree event limit")}
+  △ e.kind=="start"&&e.depth==0{root←λ(events)}
+  events←Ψ(events,e)
+ }
+ △ root<0||root>=λ(events)||events[root].kind!="start"||events[root].depth!=0{
+  → xmlInvalid(n,"missing XML root")
+ }
+ XmlTree(■,"",n,root,events)
+}
+
+○ xmlSerialize(t XmlTree)Θ
+ § validOutcome(●)&&(¬●.ok||xmlTreeOK(t)&&t.ok)
+{
+ △ ¬t.ok||¬xmlTreeOK(t){→ failure("invalid XML document")}
+ xmlEncode(t.events)
+}
+
+○ xmlElementEnd(t XmlTree,id)
+ § ●== -1||xmlElement(t,id)&&id<●&&●<λ(t.events)&&
+  t.events[●].kind=="end"&&t.events[●].depth==t.events[id].depth&&
+  xmlSameName(t.events[●].name,t.events[id].name)
+{
+ △ ¬xmlElement(t,id){→ -1}
+ element←t.events[id]
+ ი←id+1
+ ტ ი<λ(t.events) ¶ id<ი&&ი<=λ(t.events) ▼ λ(t.events)-ი{
+  e←t.events[ი]
+  △ e.depth<=element.depth{
+   △ e.kind=="end"&&e.depth==element.depth&&xmlSameName(e.name,element.name){→ ი}
+   → -1
+  }
+  ი←ი+1
+ }
+ -1
+}
+
+○ xmlParent(t XmlTree,id)
+ § ●== -1||xmlElement(t,id)&&xmlElement(t,●)&&●<id&&t.events[●].depth==t.events[id].depth-1
+{
+ △ ¬xmlElement(t,id)||t.events[id].depth<=0{→ -1}
+ ი←id
+ ტ ი>0 ¶ 0<=ი&&ი<=id ▼ ი{
+  ი←ი-1
+  △ t.events[ი].depth<t.events[id].depth{
+   △ xmlElement(t,ი)&&t.events[ი].depth==t.events[id].depth-1{→ ი}
+   → -1
+  }
+ }
+ -1
+}
+
+○ xmlChildren(t XmlTree,id)[]ი
+ § λ(●)<=λ(t.events)
+ § ∀(k,0,λ(●),xmlElement(t,id)&&xmlElement(t,●[k])&&id<●[k]&&
+  t.events[●[k]].depth==t.events[id].depth+1)
+{
+ end←xmlElementEnd(t,id)
+ ids←║(ი)
+ △ end<0{→ ids}
+ ი←id+1
+ ტ ი<end
+  ¶ id<ი&&ი<=end&&λ(ids)<ი
+  ¶ ∀(k,0,λ(ids),xmlElement(t,ids[k])&&id<ids[k]&&t.events[ids[k]].depth==t.events[id].depth+1)
+  ▼ end-ი{
+  △ xmlElement(t,ი)&&t.events[ი].depth==t.events[id].depth+1{ids←Ψ(ids,ი)}
+  ი←ი+1
+ }
+ ids
+}
+
+○ xmlFindChild(t XmlTree,id,uri ß,local ß)
+ § ●== -1||xmlElement(t,id)&&xmlElementNamed(t,●,uri,local)&&
+  ●>id&&t.events[●].depth==t.events[id].depth+1
+{
+ ტ child ε xmlChildren(t,id){
+  △ xmlElementNamed(t,child,uri,local){→ child}
+ }
+ -1
+}
+
+○ xmlAttributeValue(t XmlTree,id,uri ß,local ß)Θ
+ § validOutcome(●)&&(¬●.ok||xmlElement(t,id))
+ § ¬●.ok||Э(k,0,λ(t.events[id].attributes),t.events[id].attributes[k].name.local==local&&
+  t.events[id].attributes[k].name.uri==uri&&t.events[id].attributes[k].value==●.data)
+{
+ △ ¬xmlElement(t,id){→ failure("invalid XML element index")}
+ ტ attr ε t.events[id].attributes{
+  △ attr.name.uri==uri&&attr.name.local==local{
+   △ λ(attr.value)>33554432{→ failure("XML attribute exceeds 32 MiB")}
+   → success(attr.value)
+  }
+ }
+ failure("missing XML attribute")
+}
+
+○ xmlContent(t XmlTree,id,deep β)Θ
+ § validOutcome(●)&&(¬●.ok||xmlElement(t,id))
+{
+ end←xmlElementEnd(t,id)
+ △ end<0{→ failure("invalid XML element interval")}
+ parts←║(ß)
+ size←0
+ ი←id+1
+ ტ ი<end
+  ¶ id<ი&&ი<=end&&λ(parts)<ი&&0<=size&&size<=33554432
+  ▼ end-ი{
+  e←t.events[ი]
+  △ (e.kind=="text"||e.kind=="cdata")&&(deep||e.depth==t.events[id].depth+1){
+   size←size+λ(e.text)
+   △ size>33554432{→ failure("XML element content exceeds 32 MiB")}
+   parts←Ψ(parts,e.text)
+  }
+  ი←ი+1
+ }
+ out←ჯ(parts,"")
+ λ(out)==size?success(out):failure("XML content assembly failed")
+}
+
+Ж xmlTreeCases{
+ src←"<?xml version='1.0'?><r xmlns='urn:r' xmlns:o='urn:o'>a<o:b o:k='1' k=''>b&amp;c</o:b><!--note-->d<![CDATA[e]]><c/></r>"
+ t←xmlParse(src)
+ ✔ t.ok&&xmlElementNamed(t,t.root,"urn:r","r")
+ a←xmlFindChild(t,t.root,"urn:o","b")
+ β←xmlFindChild(t,t.root,"urn:r","c")
+ ✔ a>t.root&&xmlParent(t,a)==t.root&&xmlElementEnd(t,a)<β
+ ✔ xmlParent(t,t.root)== -1&&λ(xmlChildren(t,t.root))==2&&λ(xmlChildren(t,β))==0
+ ✔ xmlAttributeValue(t,a,"urn:o","k").data=="1"
+ ✔ xmlAttributeValue(t,a,"","k").ok&&xmlAttributeValue(t,a,"","k").data==""
+ ✔ ¬xmlAttributeValue(t,β,"","k").ok&&xmlFindChild(t,t.root,"","b")== -1
+ ✔ xmlContent(t,t.root,■).data=="ab&cde"&&xmlContent(t,t.root,□).data=="ade"
+ ✔ xmlContent(t,a,■).data=="b&c"
+ rendered←xmlSerialize(t)
+ again←xmlParse(rendered.data)
+ ✔ rendered.ok&&again.ok&&xmlContent(again,again.root,■).data=="ab&cde"
+ ✔ ¬xmlSerialize(xmlParse("<r>")).ok&&¬xmlContent(t,-1,■).ok
+ ✔ xmlParent(t,999)== -1&&xmlElementEnd(t,t.root)>β
+}

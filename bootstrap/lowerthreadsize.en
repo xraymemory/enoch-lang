@@ -1,0 +1,110 @@
+Ђ "lowerasync.en"
+
+// Propose a stack bound from the actual post-optimization instruction
+// stream. The independent checker repeats a budget proof from decoded
+// bytes. A cycle, an indirect call or a large traversal uses 8 MiB.
+IRThreadCost{bytes,left}
+☆ irThreadUnknown()IRThreadCost{IRThreadCost(-1,0)}
+☆ irThreadCostOK(x IRThreadCost,fuel)β{
+ x.bytes== -1&&x.left==0||32<=x.bytes&&x.bytes<=8388608&&0<=x.left&&x.left<fuel
+}
+
+irThreadEntry(ops []Instruction,◎)
+ § ●== -1||0<=●&&●+1<λ(ops)&&ops[●].op==0&&
+  ops[●].imm==◎&&ops[●+1].op==1
+{
+ ტ j,x ε ops{
+  △ x.op==0&&x.imm==◎&&j+1<λ(ops)&&ops[j+1].op==1{→ j}
+ }
+ -1
+}
+
+irThreadExit(ops []Instruction,start)
+ § ●== -1||0<=start&&start+1<●&&●+1<λ(ops)&&
+  ops[●].op==2&&ops[●+1].op==3
+{
+ △ start<0||start>=λ(ops)||start+2>=λ(ops){→ -1}
+ j←start+2
+ ტ j+1<λ(ops) ¶ start+2<=j&&j<λ(ops) ▼ λ(ops)-j{
+  x←ops[j]
+  △ x.op==2&&ops[j+1].op==3{→ j}
+  △ x.op==1||x.op==2||x.op==3||x.op==38{→ -1}
+  j←j+1
+ }
+ -1
+}
+
+irThreadCost(ops []Instruction,◎,path []ი,fuel,depth)IRThreadCost
+ † 0<=depth&&depth<=128&&0<=fuel&&fuel<=512
+ § irThreadCostOK(●,fuel)
+ ▼ depth
+{
+ △ depth==0||fuel==0||λ(path)>=128||Э(j,0,λ(path),path[j]==◎){→ irThreadUnknown()}
+ start←irThreadEntry(ops,◎)
+ end←irThreadExit(ops,start)
+ △ start<0||end<0{→ irThreadUnknown()}
+ frame←ops[start+1].imm
+ △ frame<0||frame>65536||frame!=ops[end].imm{→ irThreadUnknown()}
+ more←Ψ(path,◎)
+ left←fuel-1
+ peak←0
+ j←start+2
+ ტ j<end
+  ¶ start+2<=j&&j<=end&&0<=left&&left<fuel&&0<=peak&&peak<=8388608
+  ▼ end-j{
+  x←ops[j]
+  △ x.op==37{
+   cost←irThreadCost(ops,x.imm,more,left,depth-1)
+   △ cost.bytes<0{→ irThreadUnknown()}
+   left←cost.left
+   △ cost.bytes>peak{peak←cost.bytes}
+  }
+  △ (34<=x.op&&x.op<=36||x.op==56)&&x.imm!=3&&x.imm!=4&&
+   ¬Э(p,start+2,end,ops[p].op==0&&ops[p].imm==x.imm){→ irThreadUnknown()}
+  j←j+1
+ }
+ total←frame+32+peak
+ total>8388608?irThreadUnknown():IRThreadCost(total,left)
+}
+
+// Include the final alloc(0) -> reserve chain and an extra 64 KiB above
+// the peak. The 128 KiB metadata region and guard precede this stack.
+○ irThreadExtent(cost)
+ § 393216<=●&&●<=8650752&&●%65536==0
+ § ●==8650752||0<=cost&&cost+65536<=●-262144
+ § cost<0||cost>8323072||●>=262144+65536+cost
+{
+ △ cost<0||cost>8323072{→ 8650752}
+ peak←cost<160?160:cost
+ 262144+65536+((peak+65535)/65536)×65536
+}
+
+// Only the immediate used by mmap and the caller's saved size may
+// change. The branch targets, labels and all boundary markers survive.
+irFitThreads(t Syntax,c Checked,code IR)IR
+ § irStep(code,●)&&λ(●.ops)==λ(code.ops)
+{
+ △ code.error!=""{→ code}
+ out←code.ops
+ ტ j,x ε code.ops ¶ λ(out)==λ(code.ops){
+  △ x.op==0&&x.imm>=irTaskMark(0)&&(x.imm-irTaskMark(0))%32==0{
+   id←(x.imm-irTaskMark(0))/32
+   △ id<λ(t.nodes)&&irTaskWord(checkData(c.types,id))&&j+8<λ(out){
+    old←out[j+8]
+    △ old.op!=4||old.a!=1||old.imm!=irThreadSize(){→ irBad(code,"missing Linux stack reservation")}
+    ◎←irNth(c.bindings,id)
+    △ ◎<0||◎>=λ(t.nodes){→ irBad(code,"invalid Linux stack target")}
+    bound←irThreadCost(code.ops,irLabel(◎),║(ი),512,128)
+    old.imm←irThreadExtent(bound.bytes)
+    out←Δ(out,j+8,old)
+   }
+  }
+ }
+ IR(out,"")
+}
+
+Ж irThreadSizes{
+ ✔ irThreadExtent(-1)==8650752&&irThreadExtent(1)==393216
+ ✔ irThreadExtent(65536)==393216&&irThreadExtent(65537)==458752
+ ✔ irThreadExtent(8323073)==8650752
+}

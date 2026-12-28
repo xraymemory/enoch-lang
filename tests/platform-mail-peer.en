@@ -1,0 +1,65 @@
+Ђ "std/platform/mailtransport"
+
+// A controlled loopback peer. It can only exchange the exact fixed lines
+// used here. No message, account or credential enters the socket protocol.
+mailExpect(line ß)β
+ §¬●||0<λline&&λline<=512
+{
+ △λline==0||λline>512{→□}
+ received←streamReadExact(λline,10000)
+ received.ok&&received.data==line
+}
+
+mailPeerSMTP(broken β) §●==0||●==1{
+ △¬streamWrite("220 peer.test ESMTP\r",10000).ok||¬streamWrite("\n",10000).ok{→ 1}
+ △¬mailExpect("EHLO enoch.test\r\n"){→ 1}
+ △ broken{→ streamWrite("250-first\r\n550 mismatched\r\n",10000).ok?0:1}
+ △¬streamWrite("250-peer.test\r\n250-SIZE 1048576\r\n250-8BIT",10000).ok||
+    ¬streamWrite("MIME\r\n250 PIPELINING\r\n",10000).ok{→ 1}
+ △¬mailExpect("NOOP\r\n")||¬streamWrite("250 ok\r\n",10000).ok{→ 1}
+ mailExpect("QUIT\r\n")&&streamWrite("221 goodbye\r\n",10000).ok?0:1
+}
+
+mailPeerPOP() §●==0||●==1{
+ △¬streamWrite("+OK peer.test ready\r\n",10000).ok||¬mailExpect("CAPA\r\n"){→ 1}
+ △¬streamWrite("+OK features\r\nTOP\r\nUIDL\r\nEXPIRE 42\r\n.",10000).ok||
+    ¬streamWrite("\r\n",10000).ok{→ 1}
+ △¬mailExpect("QUIT\r\n")||¬streamWrite("+OK bye\r\n",10000).ok{→ 1}
+ 0
+}
+
+mailPeerIMAP() §●==0||●==1{
+ △¬streamWrite("* OK [CAPABILITY IMAP4rev2] hello\r\n",10000).ok||¬mailExpect("T1 CAPABILITY\r\n"){→ 1}
+ △¬streamWrite("* CAPABILITY IMAP4rev2 IDLE UTF8=ACCEPT\r\nT1 OK done\r\n",10000).ok{→ 1}
+ △¬mailExpect("T2 NOOP\r\n")||¬streamWrite("* 0 EXISTS\r\nT2 OK done\r\n",10000).ok{→ 1}
+ △¬mailExpect("T3 LOGOUT\r\n")||¬streamWrite("* BYE goodbye\r\nT3 OK logout\r\n",10000).ok{→ 1}
+ 0
+}
+
+mailServeFixture() §●==0||●==1{
+ bound←streamListen("127.0.0.1",0)
+ △¬bound.ok||¬netPort(ყbound.data 0 8){→ 1}
+ ★ყbound.data 0 8
+ ტ protocol ε ["broken","smtp","pop3","imap"]{
+  △¬streamAccept(10000).ok{→ 1}
+  ok←protocol=="imap"?mailPeerIMAP()==0:protocol=="pop3"?mailPeerPOP()==0:mailPeerSMTP(protocol=="broken")==0
+  △¬streamClose().ok||¬ok{→ 1}
+ }
+ streamStop().ok?0:1
+}
+
+►() §●==0||●==1{
+ △გ1=="serve"{→ mailServeFixture()}
+ △გ1!="probe"{→ 1}
+ port←№გ2 0
+ △ mailLoopbackProbe("smtp",port,10000).ok{→ 1}
+ smtp←mailLoopbackProbe("smtp",port,10000)
+ △¬smtp.ok||smtp.serial!=3||mailCapability(smtp.features,"size").data!="1048576"||
+    ¬mailHasCapability(smtp.features,"8bitmime"){★smtp.error;→ 1}
+ pop←mailLoopbackProbe("pop3",port,10000)
+ △¬pop.ok||pop.serial!=2||mailCapability(pop.features,"expire").data!="42"{★pop.error;→ 1}
+ imap←mailLoopbackProbe("imap",port,10000)
+ △¬imap.ok||imap.serial!=3||mailCapability(imap.features,"utf8").data!="ACCEPT"||
+    ¬mailHasCapability(imap.features,"IDLE"){★imap.error;→ 1}
+ ★"ok: fragmented SMTP, POP3 and tagged IMAP metadata exchanges and reconnect after malformed reply"
+}

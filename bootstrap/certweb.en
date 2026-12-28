@@ -1,0 +1,148 @@
+// Arithmetic for the service runtime. A worker owns the listening slot,
+// a dense table of peers and two shared byte ranges. A mapped tail is
+// [unread request][unsent response]. An inline tail moves with its slot.
+☆ cwbCap(n)β{n==16||n==32||n==64||n==128||n==256||n==512||n==1024||n==2048||n==4096}
+☆ cwbInput(n)β{1<=n&&n<=1048576}
+☆ cwbSize(cap,limit){72×cap+limit+16384}
+☆ cwbNext(cap,live){
+ live==cap&&cap<4096?2×cap:cap>16&&4×live<=cap?cap/2:cap
+}
+☆ cwbOwner(j,removed,prior){j==removed?prior-1:j}
+
+○ cwbResize(cap,live,limit)
+ † cwbCap(cap)&&1<=live&&live<=cap&&cwbInput(limit)
+ §●==cwbNext(cap,live)&&cwbCap(●)&&live<=●
+ § live>=4096||live<●
+ § 8×live<=8×●&&8×●+64×live<=72×●
+ § 72×●+limit+16384==cwbSize(●,limit)&&cwbSize(●,limit)<=1359872
+{
+ next←cwbNext(cap,live)
+ ✔ cwbCap(next)
+ next
+}
+
+○ cwbMove(j,k,removed,prior)
+ † 1<=removed&&removed<prior&&prior<=4096&&1<=j&&j<prior-1&&1<=k&&k<prior-1
+ §●==cwbOwner(j,removed,prior)&&1<=●&&●<prior&&●!=removed
+ § (j==k)==(●==cwbOwner(k,removed,prior))
+{cwbOwner(j,removed,prior)}
+
+○ cwbSlot(cap,slot,bytes)
+ † cwbCap(cap)&&0<=slot&&slot<cap&&0<=bytes&&bytes<=16
+ §●==8×cap+64×slot&&●>=8×cap&&●+48+bytes<=72×cap
+ § 8×slot+8<=8×cap
+{8×cap+64×slot}
+
+○ cwbFrame(limit,buffered,used,consumed,prefix,reply)
+ † cwbInput(limit)&&0<=used&&used<=buffered&&buffered<=limit
+ † 0<=consumed&&consumed<=buffered-used&&0<=prefix&&prefix<16384&&0<=reply&&reply<=1048576
+ §●==prefix+reply&&0<=●&&●<=1064959
+ § 0<=buffered-(used+consumed)&&buffered-(used+consumed)<=limit
+ §●>16384||limit+prefix+reply<=limit+16384
+ §●<=16384||●>prefix&&●>=reply
+{prefix+reply}
+
+○ cwbSave(input,output,sent)
+ † 0<=input&&input<=1048576&&0<=output&&output<=1064959&&0<=sent&&sent<=output
+ §●==input+output-sent&&input<=●&&●<=2113535
+ § (●==0)==(input==0&&sent==output)
+ §●<=16||16<●&&0<=output-sent&&output-sent<=●
+{input+(output-sent)}
+
+// Any saved byte maps to an unconsumed byte in exactly one source.
+// Offset zero in the output corresponds to the first unsent byte.
+○ cwbSavedByte(input,output,sent,j)
+ † 0<=input&&input<=1048576&&0<=output&&output<=1064959&&0<=sent&&sent<=output
+ † 0<=j&&j<input+output-sent
+ § j<input?●==j&&●<input:●==sent+j-input&&sent<=●&&●<output
+{j<input?j:sent+(j-input)}
+
+Ж serviceWindows{
+ ✔ cwbResize(16,16,8192)==32&&cwbResize(128,32,8192)==64
+ ✔ cwbResize(16,1,8192)==16&&cwbResize(4096,4096,1048576)==4096
+ ✔ cwbSize(16,8192)==25728&&cwbSize(128,8192)==33792
+ ✔ cwbMove(2,3,2,5)==4&&cwbMove(1,2,4,5)==1
+ ✔ cwbSlot(16,15,16)+64==72×16
+ ✔ cwbFrame(8192,70,22,48,16383,1048576)==1064959
+ ✔ cwbSave(0,18,18)==0&&cwbSave(15,19,18)==16&&cwbSave(15,19,17)==17
+ ✔ cwbSavedByte(3,17,7,2)==2&&cwbSavedByte(3,17,7,3)==7
+}
+
+// Use unsigned integer ranges for lengths and prove there is no wrap.
+// A separate word challenge relates descriptor multipliers to shifts.
+☆ cwbReplay()ß{
+ "; Framing, descriptor compaction, shared buffers and pending stream bytes\n"+
+ "(declare-const wb_cap Int)\n"+
+ "(declare-const wb_live Int)\n"+
+ "(declare-const wb_limit Int)\n"+
+ "(declare-const wb_drop Int)\n"+
+ "(declare-const wb_i Int)\n"+
+ "(declare-const wb_j Int)\n"+
+ "(declare-const wb_in Int)\n"+
+ "(declare-const wb_used Int)\n"+
+ "(declare-const wb_part Int)\n"+
+ "(declare-const wb_staged Int)\n"+
+ "(declare-const wb_reply Int)\n"+
+ "(declare-const wb_sent Int)\n"+
+ "(declare-const wb_k Int)\n"+
+ "(define-fun wb_word ((x Int)) Bool (and (<= 0 x) (< x 18446744073709551616)))\n"+
+ "(define-fun wb_capacity ((k Int)) Bool\n"+
+ " (or (= k 16) (= k 32) (= k 64) (= k 128)\n"+
+ "     (= k 256) (= k 512) (= k 1024) (= k 2048) (= k 4096)))\n"+
+ "(define-fun wb_active () Bool (and (wb_capacity wb_cap)\n"+
+ " (> wb_live 0) (<= wb_live wb_cap)\n"+
+ " (> wb_limit 0) (<= wb_limit 1048576)))\n"+
+ "(define-fun wb_grow () Bool (and (= wb_live wb_cap) (< wb_cap 4096)))\n"+
+ "(define-fun wb_shrink () Bool (and (> wb_cap 16) (<= (* wb_live 4) wb_cap)))\n"+
+ "(define-fun wb_next () Int\n"+
+ " (ite wb_grow (+ wb_cap wb_cap) (ite wb_shrink (div wb_cap 2) wb_cap)))\n"+
+ "(define-fun wb_poll ((k Int)) Int (* k 8))\n"+
+ "(define-fun wb_slot ((k Int)) Int (* k 64))\n"+
+ "(define-fun wb_shared ((k Int)) Int (+ (wb_poll k) (wb_slot k)))\n"+
+ "(define-fun wb_size ((k Int)) Int\n"+
+ " (+ (* k 72) wb_limit 16384))\n"+
+ "(define-fun wb_window_bad () Bool (and wb_active (or\n"+
+ " (not (wb_word (wb_size wb_next))) (not (wb_capacity wb_next)) (> wb_live wb_next)\n"+
+ " (and (< wb_live 4096) (>= wb_live wb_next))\n"+
+ " (> (wb_poll wb_live) (wb_poll wb_next))\n"+
+ " (> (+ (wb_poll wb_next) (wb_slot wb_live)) (wb_shared wb_next))\n"+
+ " (distinct (wb_size wb_next) (+ (wb_shared wb_next) wb_limit 16384))\n"+
+ " (> (wb_size wb_next) 1359872)\n"+
+ " (and (wb_word wb_i) (< wb_i wb_live) (or\n"+
+ "   (> (+ (wb_poll wb_i) 8) (wb_poll wb_cap))\n"+
+ "   (distinct (* (wb_poll wb_i) 8) (wb_slot wb_i))\n"+
+ "   (> (+ (wb_poll wb_cap) (wb_slot wb_i) 48 16) (wb_shared wb_cap)))))))\n"+
+ "(define-fun wb_last () Int (- wb_live 1))\n"+
+ "(define-fun wb_survivor ((i Int)) Bool (and (> i 0) (< i wb_last)))\n"+
+ "(define-fun wb_owner ((i Int)) Int (ite (= i wb_drop) wb_last i))\n"+
+ "(define-fun wb_move_bad () Bool (and wb_active (> wb_drop 0) (< wb_drop wb_live)\n"+
+ " (wb_survivor wb_i) (wb_survivor wb_j) (or\n"+
+ "   (= (wb_owner wb_i) wb_drop) (>= (wb_owner wb_i) wb_live)\n"+
+ "   (= (wb_owner wb_i) 0) (xor (= wb_i wb_j) (= (wb_owner wb_i) (wb_owner wb_j))))))\n"+
+ "(define-fun wb_left () Int (- wb_in (+ wb_used wb_part)))\n"+
+ "(define-fun wb_batch () Int (+ wb_staged wb_reply))\n"+
+ "(define-fun wb_tail () Int (- wb_batch wb_sent))\n"+
+ "(define-fun wb_save () Int (+ wb_left wb_tail))\n"+
+ "(define-fun wb_at () Int (+ wb_sent (- wb_k wb_left)))\n"+
+ "(define-fun wb_frame_bad () Bool (and wb_active (wb_word wb_in) (wb_word wb_used) (wb_word wb_part)\n"+
+ " (wb_word wb_staged) (wb_word wb_reply) (wb_word wb_sent) (wb_word wb_k) (<= wb_in wb_limit)\n"+
+ " (<= wb_used wb_in) (<= wb_part (- wb_in wb_used))\n"+
+ " (< wb_staged 16384) (<= wb_reply 1048576) (<= wb_sent wb_batch)\n"+
+ " (or (not (wb_word wb_left)) (not (wb_word wb_batch)) (not (wb_word wb_save))\n"+
+ "  (not (wb_word wb_tail)) (> wb_left wb_limit) (> wb_batch 1064959) (< wb_batch wb_staged)\n"+
+ "  (and (<= wb_batch 16384)\n"+
+ "   (> (+ (wb_shared wb_cap) wb_limit wb_batch) (wb_size wb_cap)))\n"+
+ "  (> wb_save 2113535)\n"+
+ "  (xor (= wb_save 0) (and (= wb_left 0) (= wb_sent wb_batch)))\n"+
+ "  (and (<= wb_save 16) (> (+ 48 wb_save) 64))\n"+
+ "  (and (< wb_k wb_save)\n"+
+ "    (ite (< wb_k wb_left)\n"+
+ "      (>= (+ wb_used wb_part wb_k) wb_in)\n"+
+ "      (or (< wb_at wb_sent) (>= wb_at wb_batch)))))))\n"+
+ "(declare-const wb_x W)\n"+
+ "(define-fun wb_bits_bad () Bool (or\n"+
+ " (distinct (bvmul wb_x (_ bv72 64)) (bvadd (bvshl wb_x (_ bv3 64)) (bvshl wb_x (_ bv6 64))))\n"+
+ " (distinct (bvshl (bvshl wb_x (_ bv3 64)) (_ bv3 64)) (bvshl wb_x (_ bv6 64)))\n"+
+ " (distinct (bvshl wb_x (_ bv1 64)) (bvadd wb_x wb_x))))\n"+
+ "(define-fun web_bad () Bool (or wb_window_bad wb_move_bad wb_frame_bad wb_bits_bad))"
+}

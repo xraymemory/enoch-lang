@@ -1,0 +1,259 @@
+Ђ "proveupdate.en"
+Ђ "provegen.en"
+
+vcReturn(ctx VCContext,state VCState,answer ß,at,expression)VCState
+ §λ●.error>0||●.path=="false"
+{
+ z←state
+ z.answer←answer
+ clauses←vcContracts(ctx)
+ ტ id ε clauses.args{
+  term←checkNode(ctx.tree,id)
+  △ term.kind=="post"{
+   z←vcExpr(ctx,z,checkArg(term,0),1,256)
+   △ expression>=0&&state.value==answer&&z.error==""{
+    bits←vcWordResult(ctx,state,expression,checkArg(term,0))
+    △ bits!=""{z←vcDef(z,"Bool",bits)}
+   }
+   z←vcAssert(z,z.value,at,"function postcondition",□)
+  }
+ }
+ △ state.tracing{
+  count←0
+  ტ id ε clauses.args{
+   clause←checkNode(ctx.tree,id)
+   △ clause.kind=="emits"{
+    arg←checkArg(clause,0)
+    z←vcExpr(ctx,z,გ,1,256)
+    wanted←z.value
+    ტ ev ε state.events{
+     same←ev.typ==vcType(ctx,arg)?vcEqual(wanted,ev.value):"false"
+     selected←vcAnd(ev.guard,vcEqual(ev.offset,ςcount))
+     z←vcAssert(z,vcTwo("=>",selected,same),at,"print event",□)
+    }
+    count←count+1
+   }
+  }
+  z←vcAssert(z,vcEqual(state.count,ςcount),at,"print count",□)
+ }
+ z.path←"false"
+ z
+}
+
+// Both forks contribute their definitions, constraints and guarded print
+// events to one stream. Only their local environments are joined by ite.
+vcMerge(ctx VCContext,entry VCState,yes VCState,no VCState,condition ß)VCState
+ §λ●.error>0||λ●.vars==λentry.vars
+{
+ △λyes.error>0{→ yes}
+ △λno.error>0{→ no}
+ z←no
+ slots←║(VCSlot)
+ ტ j,orig ε entry.vars ¶λslots==j{
+  selected←orig
+  △λorig.typ>0{
+   a←vcVariable(yes,j)
+   β←vcVariable(no,j)
+   △ a.typ!=orig.typ||β.typ!=orig.typ{→ vcFault(z,0,"inconsistent branch slots")}
+   △ yes.path=="false"{selected←β}
+   ▽△ no.path=="false"||a.value==β.value{selected←a}
+   ▽{
+    z←vcDef(z,vcSort(ctx.tree,orig.typ),vcIf(condition,a.value,β.value))
+    selected←VCSlot(orig.typ,z.value)
+   }
+  }
+  slots←Ψslots selected
+ }
+ △ yes.path=="false"{z.path←no.path}
+ ▽△ no.path=="false"{z.path←yes.path}
+ ▽{
+  z←vcDef(z,"Bool",vcTwo("or",yes.path,no.path))
+  z.path←z.value
+ }
+ z.vars←slots
+ z.answer←entry.answer
+ z
+}
+
+// Determine the loop's write footprint by resolved slot identity. Reaching
+// the recursion budget is conservative: havoc the slot instead of retaining it.
+vcWrites(ctx VCContext,id,slot,depth)β
+ † 0<=depth&&depth<=256
+ § depth!=0||●
+ ▼ depth
+{
+ △ depth==0{→■}
+ n←checkNode(ctx.tree,id)
+ △ n.kind=="assign"{
+  root←vcRoot(ctx,checkArg(n,0))
+  → root<0||vcBinding(ctx,root)==slot
+ }
+ △ n.kind=="if"{
+  → vcWrites(ctx,checkArg(n,1),slot,depth-1)||vcWrites(ctx,checkArg(n,2),slot,depth-1)
+ }
+ △ n.kind=="for"||n.kind=="each"{→ vcWrites(ctx,checkArg(n,2),slot,depth-1)}
+ △ n.kind=="block"{
+  ტ child ε n.args{△ vcWrites(ctx,child,slot,depth-1){→■}}
+ }
+ □
+}
+
+vcHavoc(ctx VCContext,state VCState,body)VCState
+ §λ●.error>0||λ●.vars==λstate.vars
+{
+ z←state
+ slots←║(VCSlot)
+ ტ j,slot ε state.vars ¶λslots==j{
+  entry←slot
+  △λslot.typ>0&&vcWrites(ctx,body,j,256){
+   z←vcFresh(ctx.tree,z,slot.typ,checkNode(ctx.tree,body).at)
+   entry←VCSlot(slot.typ,z.value)
+  }
+  slots←Ψslots entry
+ }
+ z.vars←slots
+ z
+}
+
+vcInvariants(ctx VCContext,state VCState,clauses Node,assume β)VCState
+ §λ●.error>0||clauses.kind=="contracts"
+{
+ △ clauses.kind!="contracts"{→ vcFault(state,clauses.at,"invalid loop contract list")}
+ z←state
+ ტ id ε clauses.args{
+  item←checkNode(ctx.tree,id)
+  △ item.kind=="inv"{
+   z←vcExpr(ctx,z,checkArg(item,0),assume?2:1,256)
+   z←vcAssert(z,z.value,item.at,"loop invariant",assume)
+  }▽△ item.kind!="dec"{→ vcFault(z,item.at,"invalid loop contract")}
+ }
+ z
+}
+
+vcBlock(ctx VCContext,state VCState,id,top β,depth)VCState
+ † 0<=depth&&depth<=256
+ §λ●.error>0||0<λ●.path
+ ▼ depth
+{
+ △λstate.error>0{→ state}
+ tree←ctx.tree
+ block←checkNode(tree,id)
+ △ block.kind!="block"||depth<=0{→ vcFault(state,block.at,"invalid block or proof nesting limit")}
+ generator←vcDecl(ctx).kind=="gen"
+ z←state
+ ტ j,stmtID ε block.args{
+  △λz.error>0{→ z}
+  st←checkNode(tree,stmtID)
+  kind←st.kind
+  x←checkArg(st,0)
+  y←checkArg(st,1)
+  body←checkArg(st,2)
+  △ kind=="assign"{
+   z←vcAssign(ctx,z,x,y,st.at)
+  }▽△ kind=="return"&&generator{
+   △ x>=0{→ vcFault(z,st.at,"unexpected generator result")}
+   z.path←"false"
+  }▽△ kind=="yield"{
+   △¬generator{→ vcFault(z,st.at,"yield outside a generator")}
+   z←vcExpr(ctx,z,x,0,256)
+   path←z.path
+   answer←z.answer
+   z←vcReturn(ctx,z,z.value,st.at,x)
+   z.path←path
+   z.answer←answer
+  }▽△ kind=="expr"||kind=="return"||kind=="assert"{
+   z←vcExpr(ctx,z,x,0,256)
+   △ kind=="assert"{
+    z←vcAssert(z,z.value,st.at,"explicit assertion",□)
+   }▽△ kind=="return"||top&&j+1==λblock.args&&¬generator&&vcDecl(ctx).kind!="test"{
+    △ vcDecl(ctx).kind=="test"{→ vcFault(z,st.at,"tests cannot return")}
+    z←vcReturn(ctx,z,z.value,st.at,x)
+   }
+  }▽△ kind=="if"{
+   entry←vcExpr(ctx,z,x,0,256)
+   condition←entry.value
+   yes←vcBlock(ctx,vcBranch(entry,condition),y,□,depth-1)
+   △λyes.error>0{→ yes}
+   other←yes
+   other.vars←entry.vars
+   other.path←entry.path
+   other.answer←entry.answer
+   no←vcBlock(ctx,vcBranch(other,vcNot(condition)),body,□,depth-1)
+   z←vcMerge(ctx,entry,yes,no,condition)
+  }▽△ kind=="for"||kind=="each"{
+   // Finite iteration freezes the original collection. Its implicit rank
+   // is length minus cursor; the source need not remain a live local.
+   finite←kind=="each"
+   producer←finite&&vcKind(ctx,x)=="call"&&vcKind(ctx,vcBinding(ctx,x))=="gen"
+   items←finite&&¬producer
+   clauses←checkNode(tree,y)
+   measure←vcClause(tree,clauses,"dec")
+   △¬finite&&measure<0{→ vcFault(z,st.at,"loop requires dec")}
+   rankExpr←checkArg(checkNode(tree,measure),0)
+   source←""
+   limit←""
+   cursor←""
+   pos←checkArg(st,3)
+   args←║(VCSlot)
+   △ producer{
+    prepared←vcProducer(ctx,z,x)
+    z←prepared.state
+    args←prepared.args
+   }▽△ items{
+    z←vcExpr(ctx,z,x,0,256)
+    source←z.value
+    limit←vcSize(vcType(ctx,x),source)
+    △λlimit==0{→ vcFault(z,st.at,"unsupported iteration source")}
+    △ pos>=0{z←vcPut(z,vcBinding(ctx,pos),"i","0",st.at)}
+   }
+   initial←vcInvariants(ctx,z,clauses,□)
+   unknown←vcHavoc(ctx,initial,body)
+   △ items{
+    unknown←vcFresh(tree,unknown,"i",st.at)
+    cursor←unknown.value
+    unknown←vcAssume(unknown,vcThree("<=","0",cursor,limit))
+    △ pos>=0{unknown←vcPut(unknown,vcBinding(ctx,pos),"i",cursor,st.at)}
+   }
+   head←vcInvariants(ctx,unknown,clauses,■)
+   head.loops←z.loops+1
+   △ items{head←vcDef(head,"Bool",vcTwo("<",cursor,limit))}
+   ▽△ producer{head←vcFresh(tree,head,"b",st.at)}
+   ▽{head←vcExpr(ctx,head,x,0,256)}
+   guard←head.value
+   entered←vcBranch(head,guard)
+   rank←""
+   △ finite{
+    △ producer{entered←vcYielded(ctx,entered,x,args)}
+    ▽{entered←vcSelect(tree,entered,vcType(ctx,x),source,cursor)}
+    entered←vcPut(entered,vcBinding(ctx,stmtID),vcType(ctx,stmtID),entered.value,st.at)
+   }▽{
+    entered←vcExpr(ctx,entered,rankExpr,1,256)
+    rank←entered.value
+    entered←vcAssert(entered,vcTwo(">=",rank,"0"),st.at,"nonnegative loop measure",□)
+   }
+   end←vcBlock(ctx,entered,body,□,depth-1)
+   △λend.error>0{→ end}
+   △ end.path!="false"{
+    △ items&&pos>=0{end←vcPut(end,vcBinding(ctx,pos),"i",vcTwo("+",cursor,"1"),st.at)}
+    end←vcInvariants(ctx,end,clauses,□)
+    △¬finite{
+     end←vcExpr(ctx,end,rankExpr,1,256)
+     end←vcAssert(end,vcTwo("<",end.value,rank),st.at,"loop measure decreases",□)
+    }
+   }
+   // Exit is the arbitrary invariant head with its condition false.
+   end.path←head.path
+   end.vars←head.vars
+   end.answer←head.answer
+   end.loops←z.loops
+   z←vcBranch(end,vcNot(guard))
+  }▽{→ vcFault(z,st.at,"unsupported proof statement")}
+ }
+ △λz.error>0{→ z}
+ △ top&&¬generator&&z.path!="false"&&vcDecl(ctx).kind!="test"{
+  △ vcDecl(ctx).text!="main"{→ vcFault(z,block.at,"uncovered function result")}
+  z←vcReturn(ctx,z,"0",block.at,-1)
+ }
+ △λz.path==0{→ vcFault(z,block.at,"empty continuation predicate")}
+ z
+}

@@ -1,0 +1,106 @@
+Ђ "certisacode.en"
+
+// Arithmetic field reader independent of the ordinary mask-based
+// decoder. Each accepted shape has a unique decomposition into the
+// indicated operands. Every value here is an unsigned instruction word.
+☆ isaU32(w)β{0<=w&&w<=4294967295}
+☆ isaCC(w){(w/4096)%16}
+☆ isaSC(w){(w/65536)%32}
+☆ isaSN(w){(w/32)%32}
+☆ isaSingle(op)β{8<=op&&op<=15}
+☆ isaAccess(op)β{isaSingle(op)||op==60||op==61||op==63||op==64}
+☆ isaRelevant(op)β{1<=op&&op<=3||isaAccess(op)||27<=op&&op<=39||op==56||op==62}
+
+○ isaArmCmp(w,l,r)β
+ § ¬●||isaU32(w)&&0<=l&&l<32&&0<=r&&r<32
+ § ¬●||w==0xeb00001f+l×32+r×65536
+{
+ isaU32(w)&&w/2097152==1880&&(w/1024)%64==0&&w%32==31&&isaSN(w)==l&&isaSC(w)==r
+}
+
+○ isaArmSelect(w,d,yes,no,increment β)β
+ § ¬●||isaU32(w)&&0<=d&&d<31&&0<=yes&&yes<32&&0<=no&&no<32
+ § ¬●||0<=isaCC(w)&&isaCC(w)<16&&
+  w==0x9a800000+no×65536+isaCC(w)×4096+(increment?1024:0)+yes×32+d
+{
+ △ ¬isaU32(w)||w/2097152!=1236||(w/1024)%4!=(increment?1:0)||w%32!=d||d==31||
+  isaSN(w)!=yes||isaSC(w)!=no{→ □}
+ ✔ w/65536==0x9a80+no
+ ✔ w/4096==16×(w/65536)+isaCC(w)
+ ✔ w/1024==4×(w/4096)+(increment?1:0)
+ ✔ w/32==32×(w/1024)+yes
+ ✔ w==32×(w/32)+d
+ ■
+}
+
+// The second ARM word already contains the signed displacement in
+// four-byte units. Its instruction address is pc+4 in both packets.
+○ isaArmCondBranch(w,pc,dest,op)β
+ § ¬●||isaU32(w)&&w/16777216==84&&w%32<16&&caPred(w%16)==op
+ § ¬●|| -1048576<=dest-(pc+4)&&dest-(pc+4)<1048576
+{
+ △ ¬isaU32(w)||w/16777216!=84||w%32>=16||caPred(w%16)!=op{→ □}
+ field←(w/32)%524288
+ signed←field<262144?field:field-524288
+ pc+4+4×signed==dest
+}
+○ isaArmDirect(w,pc,dest)β
+ § ¬●||isaU32(w)&&w/67108864==5
+ § ¬●|| -134217728<=dest-(pc+4)&&dest-(pc+4)<134217728
+{
+ △ ¬isaU32(w)||w/67108864!=5{→ □}
+ field←w%67108864
+ signed←field<33554432?field:field-67108864
+ pc+4+4×signed==dest
+}
+
+// REX.W must be set and X must be clear. R extends the middle field
+// and B extends the final field. Mod=3 denotes two register operands.
+○ isaXPair(rex,modrm,rm,reg)β
+ § ¬●||0<=rm&&rm<16&&0<=reg&&reg<16
+ § ¬●||rex==72+4×(reg/8)+rm/8&&modrm==192+8×(reg%8)+rm%8
+{
+ 72<=rex&&rex<80&&(rex/2)%2==0&&192<=modrm&&modrm<256&&
+ rm==8×(rex%2)+modrm%8&&reg==8×((rex/4)%2)+(modrm/8)%8
+}
+
+☆ isaByteAt(v ß,k){ყ(v,k,1)}
+☆ isaWordAt(v ß,k){ყ(v,k,4)}
+☆ isaSign32(n){n<2147483648?n:n-4294967296}
+
+○ isaXBranch(v ß,op,r,pc,dest)β
+ § ¬●||λ(v)==9&&isaByteAt(v,1)==133&&ყ(v,3,2)==isaXZero(op)
+ § ¬●||dest==pc+9+isaSign32(isaWordAt(v,5))
+{
+ △ λ(v)!=9||op!=35&&op!=36||¬certWordReg(r,□)||isaByteAt(v,1)!=0x85{→ □}
+ p←isaXPhys(r)
+ △ ¬isaXPair(isaByteAt(v,0),isaByteAt(v,2),p,p){→ □}
+ delta←isaWordAt(v,5)
+ isaU32(delta)&&ყ(v,3,2)==isaXZero(op)&&pc+9+isaSign32(delta)==dest
+}
+
+○ isaXCompareFields(v ß,op,d,l,r)β
+ § ¬●||(λ(v)==9||λ(v)==10)&&cxCC(isaByteAt(v,4)-144)==op
+ § ¬●||isaByteAt(v,1)==57&&isaByteAt(v,3)==15&&isaByteAt(v,5)==192
+ § ¬●||isaByteAt(v,0)==72+4×(isaXPhys(r)/8)+isaXPhys(l)/8
+ § ¬●||isaByteAt(v,2)==192+8×(isaXPhys(r)%8)+isaXPhys(l)%8
+ § ¬●||isaXPhys(d)==(isaByteAt(v,λ(v)-1)/8)%8+(λ(v)==10?8:0)
+{
+ n←λ(v)
+ △ n!=9&&n!=10||¬certWordReg(d,□)||¬certWordReg(l,□)||¬certWordReg(r,□){→ □}
+ △ isaByteAt(v,1)!=0x39||¬isaXPair(isaByteAt(v,0),isaByteAt(v,2),isaXPhys(l),isaXPhys(r)){→ □}
+ △ isaByteAt(v,3)!=15||isaByteAt(v,5)!=192||cxCC(isaByteAt(v,4)-144)!=op{→ □}
+ △ n==10&&isaByteAt(v,6)!=68{→ □}
+ last←isaByteAt(v,n-1)
+ △ ყ(v,n-3,2)!=0xb60f||last<192||last>=256||last%8!=0{→ □}
+ ((last/8)%8)+(n==10?8:0)==isaXPhys(d)
+}
+
+Ж isaEncodings{
+ ✔ isaArmCmp(0xeb02003f,1,2)&&¬isaArmCmp(0xeb02003f,2,1)
+ ✔ isaArmSelect(0x9a9f17e0,0,31,31,■)
+ ✔ ¬isaArmSelect(0x9a9f17e0,0,31,31,□)
+ ✔ isaXPair(0x48,0xf7,7,6)&&¬isaXPair(0x4a,0xf7,7,6)
+ ✔ isaXCompareFields("\x48\x39\xf7\x0f\x94\xc0\x0f\xb6\xf8",27,0,0,1)
+ ✔ isaXCompareFields("\x48\x39\xf7\x0f\x94\xc0\x0f\xb6\xc7",27,7,0,1)==□
+}

@@ -1,0 +1,91 @@
+Ђ "std/platform/buffer"
+
+☆ bufferExample(encoding ß)ß{
+ encoding=="ascii"?"line 1\r\nline two":encoding=="latin1"?"Zéro µ":
+ encoding=="cp1252"?"€ “value” ŽŸ":encoding=="latin9"?"€ ŒœšŽ":"Aé雪🙂\x00\r\n"
+}
+
+○ splitCodec(source ß,◎ ß,input ß,expected ß,at)Θ
+ † 0<=at&&at<=λ(input)
+ § validOutcome(●)&&(¬●.ok||●.data=="")
+{
+ state←codecBegin(source,◎,"strict")
+ a←codecFeed(state,input[0:at],□)
+ △ ¬a.ok{→ failure("prefix rejected")}
+ β←codecFeed(a.state,input[at:λ(input)],■)
+ △ ¬β.ok||¬β.state.closed||β.state.pending!=""||β.at!=λ(input){→ failure("suffix rejected")}
+ △ a.data+β.data!=expected{→ failure("split changed transcoded bytes")}
+ success("")
+}
+
+►() § ●==0||●==1{
+ ტ encoding ε ["ascii","latin1","utf8","utf-8-sig","utf16","utf-16-le","utf-16-be","utf32","utf-32-le","utf-32-be","cp1252","latin9"]{
+  original←bufferExample(encoding)
+  wire←transcode(original,"utf8",encoding,"strict")
+  △ ¬wire.ok||λ(wire.data)>256||λ(original)>256{→ 1}
+  ტ ი ε ↑(λ(original)+1){
+   check←¤(splitCodec("utf8",encoding,original,wire.data,ი))
+   △ ¬check.ok{★(encoding);★(ი);★(check.error);→ 1}
+  }
+  ტ j ε ↑(λ(wire.data)+1){
+   check←¤(splitCodec(encoding,"utf8",wire.data,original,j))
+   △ ¬check.ok{★(encoding);★(j);★(check.error);→ 1}
+  }
+ }
+ ტ encoding ε ["cp1252","latin9"]{
+  mode←codecMode(encoding)
+  ტ j ε ↑(256){
+   point←codecLegacy(j,mode)
+   r←transcode(ბ(j),encoding,"utf8","strict")
+   △ point<0{
+    △ r.ok{→ 1}
+   }▽{
+    △ ¬r.ok||r.data!=utf8Encoded(point)||transcode(r.data,"utf8",encoding,"strict").data!=ბ(j){→ 1}
+   }
+  }
+ }
+ ტ mode ε ["utf-16","utf-32"]{
+  input←transcode("hello\r\n雪\n🙂", "utf-8",mode,"strict")
+  △ ¬input.ok{→ 1}
+  state←textLines(mode,"strict",32,□)
+  seen←║(ß)
+  ტ c ε input.data ¶ λ(seen)<=3{
+   partial←textFeed(state,ბ(c),□)
+   △ ¬partial.ok{→ 1}
+   ტ token ε partial.tokens ¶ λ(seen)<=3{
+    △ λ(seen)==3{→ 1}
+    seen←Ψ(seen,token)
+   }
+   state←partial.state
+  }
+  last←textFeed(state,"",■)
+  △ ¬last.ok||λ(seen)!=2||λ(last.tokens)!=1||seen[0]!="hello"||seen[1]!="雪"||last.tokens[0]!="🙂"{→ 1}
+ }
+ sep←scanBegin("split","<->",3,□)
+ first←scanFeed(sep,"abc<-",□)
+ last←scanFeed(first.state,">x<->",■)
+ △ ¬last.ok||λ(last.tokens)!=2||last.tokens[0]!="abc"||last.positions[1]!=6{→ 1}
+ r←textReader("hello world")
+ edit←bufferWrite(textSeek(r,6,0).next,"ENOCH")
+ △ ¬edit.ok||edit.next.data!="hello ENOCH"||r.data!="hello world"{→ 1}
+ big←textRepeat("ab",524288)
+ blocks←bufferBlocks("",big,4096,□)
+ △ ¬blocks.ok||λ(blocks.pieces)!=256||blocks.pending!=""||ჯ(blocks.pieces,"")!=big{→ 1}
+ wide←¤(transcode(big[0:65536],"utf8","utf-16-be","strict"))
+ △ ¬wide.ok||λ(wide.data)!=131072||wide.data[0:4]!="\x00a\x00b"{→ 1}
+ crossing←textRepeat("x",4095)+"🙂雪"
+ split←¤(transcode(crossing,"utf8","utf-16","strict"))
+ △ ¬split.ok||transcode(split.data,"utf16","utf8","strict").data!=crossing{→ 1}
+ ★("ok: twelve text codecs at every byte split, 512 legacy entries, bytewise UTF-16/32 lines, seek edits and 1 MiB buffering")
+}
+
+Ж bufferErrors{
+ ✔ ¬transcode("x","missing","utf8","strict").ok
+ ✔ ¬codecBegin("utf8","latin1","skip").ok
+ ✔ ¬textFeed(textLines("bad","strict",12,□),"",■).ok
+ ✔ ¬scanFeed(scanBegin("words","",32,□),"invalid\xff",■).ok
+ ✔ ¬bufferBlocks("abc","",3,■).ok
+ r←textReaderAt(textReader("A"),33554432)
+ ✔ ¬bufferWrite(r,"x").ok&&¬bufferTruncate(r,-1).ok
+ ✔ bufferWrite(r,"").ok
+}

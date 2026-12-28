@@ -1,0 +1,82 @@
+Ж tcTypeExpansionLimits{
+ items←║(BootToken)
+ row←bootLex("Γ[T] Box{item T}").tokens
+ ✔ polyDefinitionLimit()==256
+ ტ ი ε ↑(polyDefinitionLimit()+1){
+  ტ j,x ε row{items←Ψ(items,j==4?refineWord("Box"+ς(ი),ი):x)}
+ }
+ defs←polyGather(items)
+ ✔ φ(defs.error,"limit "+ς(polyDefinitionLimit())+" definitions")>=0&&λ(defs.defs)==polyDefinitionLimit()
+ invalid←ჯ(ძ(147,║(ი),║(ß),"[65536]"),"")+"ი"
+ huge←polyResolve(bootLex(invalid).tokens,0,║(PolyDef),polyGlobal(),║(PolyUse),32)
+ ✔ φ(huge.error,"invalid collection type prefix")>=0
+ ✔ ¬polyBinder("")&&¬polyBinder("△")
+ ტ part ε ["Σ Bad(T){△(T)T}","Σ Bad(T){m(","Σ Bad(T){m(T,"]{
+  ✔ polyReadTrait(bootLex(part).tokens,0).error!=""
+ }
+ parsedGen←polyReadGeneric(bootLex("Γ[T]Ξ emit(v T)T§●==v{↓ v}").tokens,0)
+ ✔ parsedGen.error==""&&parsedGen.item.name=="emit"
+ quoted←bootLex("«(").tokens
+ ✔ polyQuoteEnd(quoted,0)==λ(quoted)
+ ✔ ¬frontTypePass(bootLex("√ Wrong(xი)←;").tokens).ok
+ module←ModuleInput("",Ψ(║(ß),"sample.en"),Ψ(║([]ß),║(ß)),bootLex("√ Wrong(xი)←;").tokens)
+ ✔ ¬moduleParse(module).tree.ok
+}
+
+Ж tcMalformedTraitObligations{
+ empty←║(BootToken)
+ names←║(ß)
+ d←polyEmpty()
+ d.name←"Order"
+ d.params←Ψ(║(PolyParam),PolyParam("T",""))
+ param←PolyParam("U","Order")
+ item←polyEmpty()
+ item.params←Ψ(║(PolyParam),param)
+ sample←polyDefault(item,Ψ(names,"i"),"choice")
+ უ←PolyLaw("wrong",0,names,names,bootLex("==").tokens)
+ ✔ ¬polyLawInstance(d,sample,0,"i",უ).ok
+ invalid←PolyMethod("many",ძ(9,║(ი),║(ß),"T"),"T")
+ long←ჯ(ძ(97,║(ი),║(ß),"p"),"")
+ ტ m ε [invalid,PolyMethod(long,names,"T")]{
+  d.methods←Ψ(║(PolyMethod),m)
+  ask←polyObligations(Ψ(║(PolyDef),d),sample,0,empty)
+  ✔ ¬ask.ok&&φ(ask.error,"trait expansion limit")>=0
+ }
+ d.methods←Ψ(║(PolyMethod),PolyMethod("id",Ψ(names,"T"),"T"))
+ d.laws←Ψ(║(PolyLaw),უ)
+ ✔ ¬polyObligations(Ψ(║(PolyDef),d),sample,0,empty).ok
+ bad←sample
+ bad.label←ჯ(ძ(1025,║(ი),║(ß),"z"),"")
+ ✔ ¬polyObligations(Ψ(║(PolyDef),d),bad,0,empty).ok
+}
+
+Ж tcLargeRefinementSet{
+ row←bootLex("√ Limit(xი)←■;").tokens
+ tokens←║(BootToken)
+ ტ ი ε ↑(257){
+  ტ j,x ε row{tokens←Ψ(tokens,j==1?refineWord("Limit"+ς(ი),ი):x)}
+ }
+ table←refineCollect(tokens)
+ ✔ λ(table.defs)==256&&φ(table.error,"too many refinements")>=0
+}
+
+Ж tcLemmaInvalidCalls{
+ ✔ ¬lemmaForm(bootLex("Ж f()").tokens,0,"lemma")
+ ტ args ε [║(ი),frontTwo(0,0),frontOne(0),frontOne(-1)]{
+  nodes←Ψ(║(Node),Node("call","missing",1,║(ი)))
+  tree←Syntax(■,"",Ψ(nodes,Node("assert","apply",7,args)),1)
+  ✔ ა(lemmaApplications(tree,║(ი)),"apply requires")
+ }
+ t←bootParse("proof()§●==0{0}")
+ fn←checkGlobal(t,"proof")
+ ty←t.nodes[fn].args[1]
+ t.nodes←Δ(t.nodes,ty,Node("id","b",0,║(ი)))
+ ✔ ¬lemmaPureTarget(t,fn,■)
+}
+
+Ж tcSumMatchLimit{
+ row←bootLex("╗ x{}").tokens
+ tokens←║(BootToken)
+ ტ ი ε ↑(1025){ტ x ε row{tokens←Ψ(tokens,x)}}
+ ✔ λ(tokens)==4100&&sumDepth(tokens)==λ(tokens)
+}

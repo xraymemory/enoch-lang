@@ -1,0 +1,139 @@
+Ђ "distributed_state.en"
+Ђ "std/distributedcore"
+
+// Cross a real byte boundary before every transition. The sender can die
+// between a remote commit and recording delivery of its outgoing message.
+Ж distProcessReplay{
+ client←distOpen(88,3,5)
+ source←distOpen(88,1,11)
+ ◎←distOpen(88,2,22)
+ src←distSpawn(client,distOwner(source),1,50,0,3,1)
+ dst←distSpawn(client,distOwner(◎),2,6,0,1,0)
+ born←distDispatch(source,src)
+ remote←distDispatch(◎,dst)
+ ✔ born.reply.status==0&&remote.reply.status==0
+ request←distTell(client,born.reply.pid,3,4,18,distRelayBody(remote.reply.pid,1))
+ sent←distProcess(born.node,distPacket(request))
+ ✔ sent.changed&&¬sent.replay&&λ(sent.node.outbox)==1
+ pending←sent.node.outbox[0]
+ ✔ distPending(sent.node,pending)
+ ✔ pending.source.node==1&&pending.to.node==2
+ ✔ distProcess(sent.node,"bad").data==""
+ first←distProcess(remote.node,distPacket(pending))
+ ✔ first.changed&&¬first.replay&&first.node.actors[0].state==24
+ storedSender←distCheckpoint(sent.node)
+ storedReceiver←distCheckpoint(first.node)
+ ✔ storedSender.ok&&storedReceiver.ok
+ retry←distRestore(storedSender.data,88,1,11)
+ owned←distRestore(storedReceiver.data,88,2,22)
+ ✔ retry.ok&&owned.ok
+ ✔ distUnchanged(retry.node,sent.node)&&distUnchanged(owned.node,first.node)
+ ✔ distIdentical(retry.node.outbox[0],pending)
+ redo←distProcess(owned.node,distPacket(retry.node.outbox[0]))
+ ✔ ¬redo.changed&&redo.replay&&distUnchanged(owned.node,redo.node)
+ ack←distConfirm(pending,Θ(■,redo.data,""))
+ ✔ ack.ok&&ack.replayed&&ack.reply.value==24&&ack.reply.version==1
+ done←distSettle(retry.node,■)
+ ✔ done.sent==1&&done.settled==1&&λ(done.outbox)==0
+ ✔ distCheckpoint(done).ok
+ ✔ ¬distConfirm(pending,Θ(□,redo.data,"no reply")).ok
+ ✔ ¬distConfirm(pending,Θ(■,"wrong","")).ok
+ ✔ ¬distConfirm(pending,Θ(■,distReplyPacket(distPacket(pending),□,distStatus(0,PID(5,0))),"")).ok
+ ✔ ¬distConfirm(pending,Θ(■,distReplyPacket(distPacket(pending),□,distStatus(0,PID(2,5))),"")).ok
+ ✔ ¬distConfirm(src,Θ(■,distReplyPacket(distPacket(src),□,distStatus(0,distOwner(source))),"")).ok
+ ✔ distConfirm(src,Θ(■,distReplyPacket(distPacket(src),□,born.reply),"")).ok
+ ✔ distConfirm(src,Θ(■,distReplyPacket(distPacket(src),□,distStatus(4,src.to)),"")).ok
+}
+
+Ж distAncestorEscalation{
+ client←distOpen(71,8,2)
+ n←distOpen(71,3,7)
+ root←distDispatch(n,distSpawn(client,distOwner(n),1,1,0,1,1))
+ group←distDispatch(root.node,distSpawn(client,root.reply.pid,2,2,0,1,0))
+ child←distDispatch(group.node,distSpawn(client,group.reply.pid,3,3,0,0,0))
+ sibling←distDispatch(child.node,distSpawn(client,group.reply.pid,4,4,0,0,0))
+ pid←child.reply.pid
+ fault←distDispatch(sibling.node,distCrash(client,pid,5))
+ ✔ fault.reply.status==7&&ყ(fault.reply.body,0,8)==1&&fault.node.actors[1].credit==0
+ higher←distDispatch(fault.node,distCrash(client,pid,6))
+ ✔ higher.reply.status==7&&ყ(higher.reply.body,0,8)==0
+ ✔ higher.node.actors[0].credit==0&&higher.node.actors[3].starts==1
+ fail←distDispatch(higher.node,distCrash(client,pid,7))
+ ✔ fail.reply.status==8&&fail.node.actors[2].stopped
+ stopped←distDispatch(fail.node,distShutdown(client,group.reply.pid,8))
+ ✔ ¬distLive(stopped.node.ქ,3)
+ inspect←distDispatch(stopped.node,distInspect(client,sibling.reply.pid,9))
+ ✔ inspect.reply.status==2
+ invalid←distTell(client,PID(2,0),10,0,0,"")
+ ✔ ¬distDispatch(inspect.node,invalid).changed
+ invalid.to.node←3
+ invalid.realm←3
+ ✔ ¬distDispatch(inspect.node,invalid).changed
+ ✔ ¬distDispatch(inspect.node,distBlank()).changed
+}
+
+Ж distCorruptCheckpoint{
+ n←distOpen(1,2,3)
+ snap←distCheckpoint(n)
+ ✔ snap.ok&&λ(snap.data)==96&&distRestore(snap.data,1,2,3).ok
+ ✔ ¬distRestore(snap.data,7,2,3).ok&&¬distRestore(snap.data,1,9,3).ok&&¬distRestore(snap.data,1,2,5).ok
+ ✔ ¬distRestore("",1,2,3).ok
+ ✔ ¬distRestore("NOPE"+snap.data[4:96],1,2,3).ok
+ ✔ ¬distRestore(snap.data[0:92]+"MORE",1,2,3).ok
+ ✔ ¬distRestore(snap.data[0:50]+"!"+snap.data[51:96],1,2,3).ok
+ ✔ ¬distRestore(distSeal(distHeader(n)+"junk"),1,2,3).ok
+ ტ ი,at ε [60,68,76]{
+  ტ count ε [-1,1,1200]{
+   h←distHeader(n)
+   malformed←distSeal(h[0:at]+ლ(count,8)+h[at+8:84])
+   ✔ ¬distRestore(malformed,1,2,3).ok
+  }
+ }
+ c←distCell(-1,5,DistOptions(0,2,1))
+ c.stopped←■
+ full←n
+ full.actors←Ψ(full.ქ,c)
+ ✔ distRestore(distCheckpoint(full).data,1,2,3).node.actors[0].stopped
+ β←distCellBytes(c)
+ ✔ ¬distRestore(distSeal(distHeader(full)+β[0:64]+ლ(7,8)),1,2,3).ok
+ ✔ ¬distRestore(distSeal(distHeader(full)+ლ(2,8)+β[8:72]),1,2,3).ok
+ bad←n
+ bad.receipts←Ψ(bad.receipts,DistReceipt(distBlank(),distStatus(0,PID(2,0))))
+ ✔ ¬distCheckpoint(bad).ok
+ ✔ ¬distRestore(distSeal(distHeader(bad)+ლ(4,8)),1,2,3).ok
+ ✔ ¬distRestore(distSeal(distHeader(bad)+ლ(5000,8)),1,2,3).ok
+ ✔ ¬distRestore(distSeal(distHeader(bad)+ლ(84,4)+ლ(80,4)),1,2,3).ok
+ ✔ ¬distRestore(distSeal(distHeader(bad)+ლ(84,4)+ლ(169,4)),1,2,3).ok
+ invalid←full
+ invalid.revision←1
+ invalid.sent←1
+ invalid.outbox←Ψ(invalid.outbox,distBlank())
+ ✔ ¬distCheckpoint(invalid).ok
+ ✔ ¬distRestore(distSeal(distHeader(invalid)+β+ლ(20,4)),1,2,3).ok
+ ✔ ¬distRestore(distSeal(distHeader(invalid)+β+ლ(1,4)+"!"),1,2,3).ok
+}
+
+Ж distStoredReceipts{
+ n←distOpen(1,2,3)
+ ✔ ¬distWrapCheckpoint("").ok
+ request←distInspect(n,PID(2,0),1)
+ raw←distPacket(request)
+ reply←distStatus(1,PID(2,0))
+ receipt←DistReceipt(request,reply)
+ ack←distReplyPacket(raw,□,reply)
+ lengths←ლ(λ(raw),4)+ლ(λ(ack),4)
+ n.receipts←Ψ(n.receipts,receipt)
+ header←distHeader(n)
+ badName←"XXXX"+raw[4:λ(raw)]
+ invalid←distReplyPacket(badName,□,reply)
+ ✔ ¬distRestore(distSeal(header+lengths+invalid),1,2,3).ok
+ invalid←"XXXX"+ack[4:λ(ack)]
+ ✔ ¬distRestore(distSeal(header+lengths+invalid),1,2,3).ok
+ invalid←distReplyPacket(raw,■,reply)
+ ✔ ¬distRestore(distSeal(header+lengths+invalid),1,2,3).ok
+ invalid←distReplyPacket(raw,□,distStatus(0,PID(3,0)))
+ ✔ ¬distRestore(distSeal(header+lengths+invalid),1,2,3).ok
+ n.receipts←Ψ(n.receipts,receipt)
+ ✔ ¬distCheckpoint(n).ok
+ ✔ ¬distRestore(distSeal(distHeader(n)+lengths+ack+lengths+ack),1,2,3).ok
+}

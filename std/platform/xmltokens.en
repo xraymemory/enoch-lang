@@ -1,0 +1,208 @@
+Ђ "std/platform/xmlbytes"
+
+XmlToken{kind ß,count,error ß}
+XmlAttributes{values []XmlAttribute,error ß,at}
+XmlTag{name XmlName,attributes []XmlAttribute,empty β,error ß,at}
+
+☆ xmlLexError(why ß)XmlToken{XmlToken("error",0,why)}
+☆ xmlNeed()XmlToken{XmlToken("need",0,"")}
+☆ xmlTokenBounded(t XmlToken,n)β{
+ t.kind=="error"?t.count==0&&λt.error>0:
+ t.error==""&&((t.kind=="need"||t.kind=="eof")?t.count==0:0<t.count&&t.count<=n&&t.count<=65536)
+}
+☆ xmlIncomplete(n,final β)XmlToken{
+ n>=65536?xmlLexError("XML markup exceeds 65536 bytes"):
+ final?xmlLexError("unterminated XML markup"):xmlNeed()
+}
+
+○ xmlDelimited(text ß,start,term ß,kind ß,final β)XmlToken
+ † 0<start&&start<=λtext&&λterm>0&&kind!="error"&&kind!="need"&&kind!="eof"
+ § xmlTokenBounded(●,λtext)
+ §¬final||●.kind!="need"
+{
+ end←φtext[start:λtext]term
+ △ end<0{→ xmlIncomplete(λtext,final)}
+ count←start+end+λterm
+ △ count>65536{→ xmlLexError("XML markup exceeds 65536 bytes")}
+ XmlToken(kind,count,"")
+}
+
+// Keep partial scalar sequences, references, CR/LF pairs and a possible
+// CDATA terminator on the same side of a text-event boundary.
+○ xmlTextCut(text ß)
+ †λtext>32768
+ § 32720<=●&&●<=32768
+{
+ cut←32768
+ ტ cut>32764&&utf8Continue(text[cut]) ¶ 32764<=cut&&cut<=32768 ▼ cut{cut←cut-1}
+ first←cut-32
+ j←cut
+ ტ j>first&&text[j-1]!=59&&text[j-1]!=38 ¶ first<=j&&j<=cut ▼ j-first{j←j-1}
+ △ j>first&&text[j-1]==38{cut←j-1}
+ △ text[cut-1]==13{cut←cut-1}
+ ▽△ text[cut-1]==93{
+  cut←cut-1
+  △ text[cut-1]==93{cut←cut-1}
+ }
+ cut
+}
+
+○ xmlToken(text ß,final β,begin β)XmlToken
+ § xmlTokenBounded(●,λtext)
+ §¬final||●.kind!="need"
+{
+ n←λtext
+ △ n==0{→ final?XmlToken("eof",0,""):xmlNeed()}
+ △ begin&&text[0]==239{
+  △ n>=3&&აtext"\xef\xbb\xbf"{→ XmlToken("bom",3,"")}
+  △ n<3&&¬final&&ა"\xef\xbb\xbf"text{→ xmlNeed()}
+ }
+ △ text[0]!=60{
+  ი←0
+  ტ ი<n&&ი<=32768&&text[ი]!=60 ¶ 0<=ი&&ი<=n&&ი<=32769 ▼ n-ი{ი←ი+1}
+  △ი>32768{→ XmlToken("text",xmlTextCut(text),"")}
+  △ი==n&&¬final{→ xmlNeed()}
+  △ი==0{→ xmlLexError("invalid text boundary")}
+  → XmlToken("text",ი,"")
+ }
+ △ n==1{→ xmlIncomplete(n,final)}
+ △ text[1]==33{
+  △ n>=4&&აtext"<!--"{→ xmlDelimited(text,4,"-->","comment",final)}
+  △ n>=9&&აtext"<![CDATA["{→ xmlDelimited(text,9,"]]>","cdata",final)}
+  △¬final&&(ა"<!--"text||ა"<![CDATA["text){→ xmlNeed()}
+  → xmlLexError("unsupported XML declaration or DTD")
+ }
+ △ text[1]==63{→ xmlDelimited(text,2,"?>","instruction",final)}
+ △ text[1]==47{→ xmlDelimited(text,2,">","end",final)}
+ q←0
+ ი←1
+ ტ ი<n&&ი<65536
+  ¶ 1<=ი&&ი<=n&&ი<=65536
+  ▼ n-ი{
+  c←text[ი]
+  △ c==60{→ xmlLexError("unexpected opening angle bracket")}
+  △ q!=0{
+   △ c==q{q←0}
+  }▽△ c==34||c==39{q←c}
+  ▽△ c==62{→ XmlToken("start",ი+1,"")}
+  ი←ი+1
+ }
+ xmlIncomplete(n,final)
+}
+
+☆ xmlBadAttributes(message ß,at)XmlAttributes{XmlAttributes(║(XmlAttribute),message,at)}
+☆ xmlBadTag(message ß,at)XmlTag{XmlTag(xmlNone(),║(XmlAttribute),□,message,at)}
+
+○ xmlNameEnd(text ß,start)
+ † 0<=start&&start<=λtext
+ § start<=●&&●<=λtext
+{
+ ი←start
+ ტ ი<λtext&&text[ი]!=61&&¬xmlSpace(text[ი]) ¶ start<=ი&&ი<=λtext ▼λtext-ი{ი←ი+1}
+ ი
+}
+
+○ xmlAttributes(text ß,start,declaration β)XmlAttributes
+ † 0<=start&&start<=λtext
+ §λ●.values<=256
+ § 0<=●.at&&●.at<=λtext
+{
+ n←λtext
+ attrs←║(XmlAttribute)
+ j←start
+ ტ j<n ¶ start<=j&&j<=n&&λattrs<=256 ▼ n-j{
+  △¬xmlSpace(text[j]){→ xmlBadAttributes("space required before XML attribute",j)}
+  p←xmlSkip(text,j)
+  △ p==n{→ XmlAttributes(attrs,"",n)}
+  △λattrs==256{→ xmlBadAttributes("XML attribute limit",p)}
+  end←xmlNameEnd(text,p)
+  name←xmlParseName(text[p:end])
+  △λname.local==0||declaration&&λname.prefix>0{→ xmlBadAttributes("invalid XML attribute name",p)}
+  ტ previous ε attrs{
+   △ xmlSameQName(name,previous.name){→ xmlBadAttributes("duplicate XML attribute",p)}
+  }
+  eq←xmlSkip(text,end)
+  △ eq==n||text[eq]!=61{→ xmlBadAttributes("expected = after XML attribute",eq)}
+  mark←xmlSkip(text,eq+1)
+  △ mark==n||text[mark]!=34&&text[mark]!=39{→ xmlBadAttributes("expected quoted XML attribute value",mark)}
+  valueStart←mark+1
+  size←φtext[valueStart:n]ბtext[mark]
+  △ size<0{→ xmlBadAttributes("unterminated XML attribute",mark)}
+  raw←text[valueStart:valueStart+size]
+  △ declaration&&φraw"&">=0{→ xmlBadAttributes("invalid XML declaration value",valueStart)}
+  decoded←xmlTranslate(raw,1)
+  △¬decoded.ok{→ xmlBadAttributes(decoded.error,valueStart)}
+  attrs←Ψattrs XmlAttribute(name,decoded.data)
+  j←valueStart+size+1
+ }
+ XmlAttributes(attrs,"",n)
+}
+
+○ xmlStartTag(raw ß)XmlTag
+ §λ●.attributes<=256
+ §λ●.error>0||xmlNameOK(●.name)
+ § 0<=●.at&&●.at<=λraw
+{
+ n←λraw
+ △ n<3||raw[0]!=60||raw[n-1]!=62{→ xmlBadTag("malformed XML start tag",0)}
+ empty←raw[n-2]==47
+ body←raw[1:empty?n-2:n-1]
+ end←xmlNameEnd(body,0)
+ name←xmlParseName(body[0:end])
+ △λname.local==0{→ xmlBadTag("invalid XML element name",1)}
+ attrs←xmlAttributes(body,end,□)
+ △λattrs.error!=0{→ xmlBadTag(attrs.error,1+attrs.at)}
+ XmlTag(name,attrs.values,empty,"",0)
+}
+
+○ xmlEndTag(raw ß)XmlName
+ §λ●.local==0||xmlNameOK(●)
+{
+ n←λraw
+ △ n<4||raw[0]!=60||raw[1]!=47||raw[n-1]!=62{→ xmlNone()}
+ body←raw[2:n-1]
+ end←xmlNameEnd(body,0)
+ △ xmlSkip(body,end)!=λbody{→ xmlNone()}
+ xmlParseName(body[0:end])
+}
+
+// The declaration may omit encoding and standalone. This implementation
+// accepts only XML 1.0 in UTF-8, with an optional UTF-8 byte order mark.
+○ xmlDeclaration(body ß)β
+ §¬●||λbody>3
+{
+ △λbody<=3||¬აbody"xml"{→□}
+ attrs←xmlAttributes(body,3,■)
+ fields←attrs.values
+ n←λfields
+ △ attrs.error!=""||n<1||n>3||fields[0].name.local!="version"||fields[0].value!="1.0"{→□}
+ k←1
+ △ n>=2&&fields[1].name.local=="encoding"{
+  △цfields[1].value!="utf-8"{→□}
+  k←2
+ }
+ △ k==n{→■}
+ k+1==n&&fields[k].name.local=="standalone"&&(fields[k].value=="yes"||fields[k].value=="no")
+}
+
+Ж xmlLexicalBoundaries{
+ ✔ xmlToken("<!--x-->",■,■).kind=="comment"
+ ✔ xmlToken("<r a='>'>x</r>",□,■).count==9
+ ✔ xmlToken("<![CDATA[a&b]]>",■,■).kind=="cdata"
+ ✔ xmlToken("\xef\xbb\xbf<r/>",□,■).kind=="bom"
+ ტ fragment ε ["<","<!","<!-","<!--","<![CDATA[","<?","</r","<r a=\"xx","&amp"]{
+  ✔ xmlToken(fragment,□,■).kind=="need"
+ }
+ ტ bad ε ["<!DOCTYPE x>","<!ENTITY data 'x'>","<r<","<!--","<?test","<r a='x"]{
+  ✔ xmlToken(bad,■,■).kind=="error"
+ }
+ ✔ xmlDeclaration("xml version='1.0' encoding=\"UTF-8\" standalone='yes'")
+ ✔¬xmlDeclaration("xml encoding='UTF-8' version='1.0'")&&¬xmlDeclaration("xml version='1.1'")
+ ✔¬xmlDeclaration("xml version='1.0' encoding='UTF-16'")
+ tag←xmlStartTag("<ns:a x='1' y=\"2&amp;3\"/>")
+ ✔ tag.error==""&&tag.empty&&λtag.attributes==2&&tag.attributes[1].value=="2&3"
+ ტ bad ε ["< a>","<a:b:c/>","<a x=3>","<a x='1'x='2'>","<a x='1' x='2'>","<a / >"]{
+  ✔ xmlStartTag(bad).error!=""
+ }
+ ✔ xmlEndTag("</a >").local=="a"&&xmlEndTag("</ a>").local==""
+}

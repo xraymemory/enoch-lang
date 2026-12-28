@@ -1,0 +1,85 @@
+Ђ "std/platform/client"
+
+Ж httpRequestCases{
+ valid←httpEncode("POST","http://example.test:8080/upload?q=x#here",ΨΨ║(ß)"X-Id""5","x\x00y")
+ ✔ valid.ok&&valid.endpoint=="example.test:8080"&&¬valid.secure
+ ✔აvalid.data"POST /upload?q=x HTTP/1.1\r\nHost: example.test:8080\r\n"
+ ✔ჰvalid.data"Content-Length: 3\r\nX-Id: 5\r\n\r\nx\x00y"
+ ✔ httpOrigin("https://[::1]").endpoint=="[::1]:443"
+ ✔ httpOrigin("https://[2001:db8::1]:9443/a?").◎=="/a?"
+ ✔ httpOrigin("http://example.test").◎=="/"
+ ✔ resolveURL("https://example.test/a/b","../c").data=="https://example.test/c"
+ ტ u ε ["http:///path","//host/path","http://host:0/","http://[bad]:80","http://abc:xyz","http://usr:pw@host","ftp://test.local","http://x/\r\nInjected","http://a\\b/c","http://::1/","http://192.0.2.900/"]{
+  ✔¬httpOrigin(u).ok
+ }
+ ტ key ε ["host","Connection","content-Length","TRANSFER-encoding","Upgrade","bad name","x:bad","zz\t","x\r\nz"]{
+  ✔¬httpCustomFields(ΨΨ║(ß)key"value").ok
+ }
+ ✔¬httpCustomFields(ΨΨ║(ß)"Proper""value\r\nFake: x").ok
+ ✔¬httpCustomFields(Ψ║(ß)"name").ok
+ ✔¬httpEncode("HEAD","http://example.test",║(ß),"payload").ok
+ ✔¬httpEncode("GET /","http://example.test",║(ß),"").ok
+}
+
+Ж httpResponseCases{
+ head←"HTTP/1.1 200 OK\r\n"
+ body←head+"X-Mode: ok\r\nContent-Length: 3\r\n\r\n"
+ h←httpDecode(body,■)
+ ✔ h.ok&&h.body==""&&httpHeader(h,"X-MODE")=="ok"
+ ✔¬httpDecode(body,□).ok&&¬httpDecode(body+"xx",□).ok
+ ✔ httpDecode(body+"abc",□).body=="abc"&&¬httpDecode(body+"abc",■).ok
+ ✔¬httpDecode(body+"abcd",□).ok
+ start←"HTTP/1.1 103 Early Hints\r\nLink: </style.css>\r\n\r\n"
+ ✔ httpDecode(start+body+"abc",□).body=="abc"
+ chunks←head+"Transfer-Encoding: chunked\r\n\r\n"
+ encoded←"2;foo=1\r\nhi\r\n3\r\n\x00ok\r\n0\r\nX-Check: yes\r\n\r\n"
+ r←httpDecode(chunks+encoded,□)
+ ✔ r.ok&&r.body=="hi\x00ok"
+ ტ ი ε ↑λencoded{✔¬httpDecode(chunks+encoded[0:ი],□).ok}
+ ტ raw ε ["0\r\n\r\nexcess","Z\r\nbad\r\n0\r\n\r\n","4\r\nabcd0\r\n\r\n","0\r\nContent-Length: 5\r\n\r\n","100001\r\n", "0;\r\n\r\n"]{
+  ✔¬httpDecode(chunks+raw,□).ok
+ }
+ ტ field ε ["Transfer-Encoding: chunked\r\nContent-Length: 0","Content-Length: 0\r\nTransfer-Encoding: chunked","Content-Length: -1","Content-Length: 0\r\nContent-Length: 0","Transfer-Encoding: bad","X: ok\nInjected: yes","bad name: x","X: \x00"]{
+  ✔¬httpDecode(head+field+"\r\n\r\n",□).ok
+ }
+ ✔ httpDecode("HTTP/1.0 201 Created\r\n\r\nok",□).body=="ok"
+ ✔ httpDecode("HTTP/1.1 204 No Content\r\n\r\n",□).ok
+ ✔¬httpDecode("HTTP/1.1 204 No Content\r\n\r\nbody",□).ok
+ ✔¬httpDecode("HTTP/1.1 101 Switching Protocols\r\n\r\n",□).ok
+}
+
+// Finite full-duplex fixture. An Enoch peer sends a binary POST and the
+// listener checks the delivered request before issuing a chunked reply.
+clientFixture() §●==0||●==1{
+ open←▒1"127.0.0.1"0""50
+ △¬open.ok||λopen.data!=8{→ 1}
+ ★ყopen.data 0 8
+ next←▒2""0""8000
+ △¬next.ok||¬აnext.data"POST /upload HTTP/1.1\r\n"||
+  ¬ჰnext.data"Content-Length: 3\r\nContent-Type: application/octet-stream\r\n\r\nA\x00B"{→ 1}
+ sent←▒3""0"HTTP/1.1 201 Created\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nC\x00D\r\n0\r\n\r\n"1500
+ sent.ok&&closeEndpoint().ok?0:1
+}
+
+►() §●==0||●==1{
+ △გ1=="serve"{→ clientFixture()}
+ p←netPortNumber(გ2)
+ △¬netPort(p){→ 1}
+ ▬←"http://localhost:"+ςp
+ △გ1=="post"{
+  postReply←httpPost(▬+"/upload","application/octet-stream","A\x00B")
+  △¬postReply.ok||postReply.data!="C\x00D"{★postReply.error;→ 1}
+  ★"ok binary POST and chunked reply"
+  → 0
+ }
+ △გ1!="web"{→ 1}
+ get←httpGet(▬+"/")
+ △¬get.ok||get.data!="Hello, Enoch!\n"{★get.error;→ 1}
+ head←httpDo("HEAD",▬+"/health",║(ß),"",2000)
+ △¬head.ok||head.status!=200||head.body!=""||httpHeader(head,"content-type")!="application/json"{→ 1}
+ echo←httpGet(▬+"/echo/hello?skip=this")
+ △¬echo.ok||echo.data!="hello"||httpGet(▬+"/missing").error!="HTTP 404"{→ 1}
+ △ httpDo("POST",▬+"/",║(ß),"",2000).status!=405{→ 1}
+ △ httpGet("file:///invalid").ok||httpDo("GET",▬,║(ß),"",0).ok{→ 1}
+ ★"ok native HTTP GET, HEAD, echo, 404, 405 and request limits"
+}

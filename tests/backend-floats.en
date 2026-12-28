@@ -1,0 +1,60 @@
+RealBox{value ф}
+☆ plusFloat(x ф,y ф)ф{x+y}
+☆ lessFloat(x ф,y ф)β{x<y}
+☆ moreFloat(x ф,y ф)β{x>=y}
+☆ equalFloat(x ф,y ф)β{x==y}
+☆ notEqualFloat(x ф,y ф)β{x!=y}
+☆ identicalFloat(x ф,y ф)β{≈(x,y)}
+☆ squareFloat(x ф)ф{x×x}
+☆ negateFloat(x ф)ф{-x}
+☆ isOrdinary(x ф)β{Ф(x)}
+☆ isMissing(x ф)β{ø(x)}
+☆ fromWord(x)ф{ð(x)}
+☆ tenth()ф{0.1}
+☆ squaredTotal(xs []ф)ф{Ω(plusFloat,0.0,☴(squareFloat,xs))}
+
+divideFloat(x ф,y ф)ф † y!=0.0 § ≈(●,x/y){x/y}
+signedWord(x ф)
+ † -9223372036854775808.0<=x&&x<9223372036854775808.0
+ § ●==Ц(x)
+{Ц(x)}
+writeFloat(old RealBox,x ф)RealBox § ≈(●.value,x){
+ next←old
+ next.value←x
+ next
+}
+
+►() § ●==0{
+ negative←negateFloat(0.0)
+ ★(equalFloat(negative,0.0))
+ ★(¬identicalFloat(negative,0.0))
+ ★(signedWord(negative))
+ ★(signedWord(5.0e-324))
+ ★(signedWord(-9223372036854775808.0))
+ ★(signedWord(-3.75))
+ ★(signedWord(9223372036854774784.0))
+ ★(identicalFloat(fromWord(9007199254740993),9007199254740992.0))
+ infinity←squareFloat(1e308)
+ missing←infinity-infinity
+ ★(¬isOrdinary(infinity)&&isMissing(missing))
+ ★(¬lessFloat(missing,0.0)&&¬moreFloat(missing,0.0))
+ ★(notEqualFloat(missing,missing)&&identicalFloat(missing,-missing))
+ ★(identicalFloat(divideFloat(1.0,10.0),tenth()))
+ ★(identicalFloat(writeFloat(RealBox(1.0),negative).value,-0.0))
+ ★(identicalFloat(squaredTotal(Ψ(Ψ(║(ф),3.0),4.0)),25.0))
+ 0
+}
+
+Ж ieeeValues{
+ ✔ isOrdinary(5e-324)&&lessFloat(0.0,5e-324)
+ ✔ ¬identicalFloat(0.0,-0.0)&&equalFloat(0.0,-0.0)
+ ✔ signedWord(-0.0)==0&&signedWord(-99.99)== -99
+ ✔ signedWord(-9223372036854775808.0)== -9223372036854775808
+ ✔ signedWord(9223372036854774784.0)==9223372036854774784
+ ✔ identicalFloat(fromWord(9007199254740993),9007199254740992.0)
+ ✔ identicalFloat(divideFloat(1.0,10.0),tenth())
+ inf←squareFloat(1.0e308)
+ nan←inf-inf
+ ✔ ¬isOrdinary(inf)&&¬isOrdinary(nan)
+ ✔ ¬equalFloat(nan,nan)&&identicalFloat(nan,-nan)
+}

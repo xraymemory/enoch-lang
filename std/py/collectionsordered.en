@@ -1,0 +1,87 @@
+Ђ "std/py/maps"
+
+OrderedPop{key,value,rest IntMap}
+collPopItem(m IntMap,last β)OrderedPop
+ † dictValid(m)&&λ(m.keys)>0
+ § ●.key==m.keys[last?λ(m.keys)-1:0]&&dictBinds(m,●.key,●.value)
+ § dictValid(●.rest)&&λ(●.rest.keys)==λ(m.keys)-1
+ § ¬sliceHas(●.rest.keys,●.key)&&dictSubset(●.rest,m)
+{
+ k←last?λ(m.keys)-1:0
+ OrderedPop(m.keys[k],m.values[k],dictDeleteAt(m,k))
+}
+
+collPrepend(m IntMap,key,value)IntMap
+ † dictValid(m)&&¬sliceHas(m.keys,key)&&λ(m.keys)<2147483647
+ § dictValid(●)&&λ(●.keys)==λ(m.keys)+1
+ § ●.keys[0]==key&&●.values[0]==value
+ § ∀(j,1,λ(●.keys),●.keys[j]==m.keys[j-1]&&●.values[j]==m.values[j-1])
+{
+ ks←Ψ(║(ი),key)
+ vs←Ψ(║(ი),value)
+ ტ ი,k ε m.keys
+  ¶ λ(ks)==ი+1&&λ(vs)==ი+1
+  ¶ ks[0]==key&&vs[0]==value
+  ¶ ∀(j,1,λ(ks),ks[j]==m.keys[j-1]&&vs[j]==m.values[j-1]){
+  ks←Ψ(ks,k)
+  vs←Ψ(vs,m.values[ი])
+ }
+ IntMap(ks,vs)
+}
+
+collMoveToEnd(m IntMap,key,last β)IntMap
+ † dictValid(m)&&sliceHas(m.keys,key)
+ § dictValid(●)&&λ(●.keys)==λ(m.keys)
+ § ●.keys[last?λ(●.keys)-1:0]==key
+ § dictSubset(●,m)
+{
+ p←dictPop(m,key,0)
+ △ last{→ dictSet(p.rest,key,p.value)}
+ collPrepend(p.rest,key,p.value)
+}
+
+☆ collChainValid(layers []IntMap)β{∀(ი,0,λ(layers),dictValid(layers[ი]))}
+☆ collMissing(layers []IntMap,key,stop)β{
+ 0<=stop&&stop<=λ(layers)&&∀(j,0,stop,¬sliceHas(layers[j].keys,key))
+}
+
+collChainGet(layers []IntMap,key,fallback)
+ † collChainValid(layers)
+ § collMissing(layers,key,λ(layers))?●==fallback:
+  Э(ი,0,λ(layers),dictBinds(layers[ი],key,●)&&collMissing(layers,key,ი))
+{
+ ტ ი,m ε layers ¶ collMissing(layers,key,ი){
+  hit←dictLookup(m,key,fallback)
+  △ hit.found{→ hit.value}
+ }
+ fallback
+}
+
+collNewChild(layers []IntMap,first IntMap)[]IntMap
+ † collChainValid(layers)&&dictValid(first)&&λ(layers)<2147483647
+ § collChainValid(●)&&λ(●)==λ(layers)+1
+ § sliceSame(●[0].keys,first.keys)&&sliceSame(●[0].values,first.values)
+ § ∀(j,0,λ(layers),sliceSame(●[j+1].keys,layers[j].keys)&&sliceSame(●[j+1].values,layers[j].values))
+{
+ out←Ψ(║(IntMap),first)
+ ტ ი,m ε layers
+  ¶ collChainValid(out)&&λ(out)==ი+1
+  ¶ sliceSame(out[0].keys,first.keys)&&sliceSame(out[0].values,first.values)
+  ¶ ∀(j,0,ი,sliceSame(out[j+1].keys,layers[j].keys)&&sliceSame(out[j+1].values,layers[j].values)){
+  out←Ψ(out,m)
+ }
+ out
+}
+
+Ж orderedMaps{
+ a←dictSet(dictSet(dictEmpty(),7,1),8,2)
+ β←collMoveToEnd(a,7,■)
+ ✔ β.keys[0]==8&&β.keys[1]==7
+ ✔ dictEqual(a,collMoveToEnd(β,7,□))
+ p←collPopItem(β,□)
+ ✔ p.key==8&&p.value==2&&λ(p.rest.keys)==1
+ child←dictSet(dictEmpty(),7,90)
+ chain←collNewChild(Ψ(║(IntMap),a),child)
+ ✔ collChainGet(chain,7,-1)==90&&collChainGet(chain,8,-1)==2
+ ✔ collChainGet(chain,3,-1)==-1
+}

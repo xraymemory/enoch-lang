@@ -1,0 +1,138 @@
+Ђ "std/prooffile"
+
+// Bounded proof search is deliberately outside the kernel. Even if planning
+// or rendering is wrong, the result must parse and pass proofAccept.
+ProofSearch{ok β,steps []ProofStep}
+☆ proofMissing()ProofSearch{ProofSearch(□,║(ProofStep))}
+☆ proofCell(links []ი,n,x,y){
+ proofIndex(x,n)&&proofIndex(y,n)&&n<=32&&proofIndex(x×n+y,λ(links))?links[x×n+y]:-1
+}
+☆ proofNoRule(e ProofEq)ProofStep{ProofStep(e,"",-1,-1)}
+
+proofAttempt(g ProofGoal,links []ი,e ProofEq)ProofStep
+ † λ(g.terms)<=32&&proofPair(e,λ(g.terms))
+ § proofSame(●.out,e)
+{
+ n←λ(g.terms)
+ x←e.left
+ y←e.right
+ l←g.terms[x]
+ r←g.terms[y]
+ ტ rule ε ["refl","comm","unit","zero","cancel","compute","assoc","dist"]{
+  △ proofLaw(g.terms,e,rule,l,r){→ ProofStep(e,rule,-1,-1)}
+ }
+ ტ j,h ε g.given{△ proofSame(h,e){→ ProofStep(e,"hyp",j,-1)}}
+ reverse←proofCell(links,n,y,x)
+ △ reverse>=0{→ ProofStep(e,"sym",reverse,-1)}
+ △ l.op==r.op&&proofOp(l.op){
+  first←proofCell(links,n,l.a,r.a)
+  second←proofCell(links,n,l.β,r.β)
+  △ first>=0&&second>=0{→ ProofStep(e,"cong",first,second)}
+ }
+ ტ j,v ε g.terms{
+  left←proofCell(links,n,x,j)
+  right←proofCell(links,n,j,y)
+  △ left>=0&&right>=0{→ ProofStep(e,"trans",left,right)}
+ }
+ proofNoRule(e)
+}
+
+proofSearch(g ProofGoal)ProofSearch
+ § ¬●.ok||proofAccept(g,●.steps)
+{
+ n←λ(g.terms)
+ △ n==0||n>32||¬proofStatement(g){→ proofMissing()}
+ links←წ(n×n,║(ი),║(ი),-1)
+ steps←║(ProofStep)
+ // A productive round adds at least one previously empty cell.
+ left←n×n
+ ტ left>0 ¶ 0<=left&&left<=1024 ▼ left{
+  before←λ(steps)
+  ტ ი,a ε g.terms{
+   ტ j,β ε g.terms{
+    k←ი×n+j
+    △ k<0||k>=λ(links){→ proofMissing()}
+    △ links[k]<0{
+     item←proofAttempt(g,links,ProofEq(ი,j))
+     △ item.rule!=""{
+      index←λ(steps)
+      △ index>=1024{→ proofMissing()}
+      links←Δ(links,k,index)
+      steps←Ψ(steps,item)
+      △ proofSame(item.out,g.want){
+       △ ¬proofAccept(g,steps){→ proofMissing()}
+       → ProofSearch(■,steps)
+      }
+     }
+    }
+   }
+  }
+  △ before==λ(steps){→ proofMissing()}
+  left←left-1
+ }
+ proofMissing()
+}
+
+☆ proofStepName(k)ß{"p"+ς(k)}
+☆ proofSpelling(names []ß,k)ß{proofIndex(k,λ(names))?names[k]:""}
+☆ proofReferences(ß ProofStep,names []ß)ß{
+ ß.rule=="hyp"?ჯ(Ψ(Ψ(║(ß)," "),proofSpelling(names,ß.p)),""):
+ ß.p<0?"":ß.q<0?" "+proofStepName(ß.p):" "+proofStepName(ß.p)+" "+proofStepName(ß.q)
+}
+proofPrintStep(d ProofInput,k,x ProofStep)ß
+ § λ(●)<=1024
+{
+ left←proofSpelling(d.names,x.out.left)
+ right←proofSpelling(d.names,x.out.right)
+ refs←proofReferences(x,d.hypotheses)
+ △ λ(left)>64||λ(right)>64||λ(refs)>128||λ(x.rule)>32{→ ""}
+ proofStepName(k)+" : "+left+" = "+right+" by "+x.rule+refs
+}
+
+// Mark only the dependencies of the final step. Indices refer strictly
+// backwards. Keeping original step names makes this a stable projection.
+proofNeeded(steps []ProofStep)[]β
+ † 1<=λ(steps)&&λ(steps)<=1024
+ § λ(●)==λ(steps)&&●[λ(steps)-1]
+{
+ n←λ(steps)
+ active←║(β)
+ ტ ი,x ε steps ¶ λ(active)==ი&&(ი<n||active[n-1]){active←Ψ(active,ი==n-1)}
+ k←n
+ ტ k>0 ¶ 0<=k&&k<=n&&λ(active)==n&&active[n-1] ▼ k{
+  k←k-1
+  item←steps[k]
+  △ active[k]&&item.rule!="hyp"{
+   △ 0<=item.p&&item.p<k{active←Δ(active,item.p,■)}
+   △ 0<=item.q&&item.q<k{active←Δ(active,item.q,■)}
+  }
+ }
+ active
+}
+proofDerive(d ProofInput)ß
+ § λ(●)<=65536
+{
+ △ d.error!=""{→ ""}
+ found←proofSearch(d.goal)
+ steps←found.steps
+ △ ¬found.ok||λ(steps)==0||λ(steps)>1024{→ ""}
+ live←proofNeeded(steps)
+ lines←║(ß)
+ ტ ი,x ε steps ¶ λ(lines)<=ი{
+  △ live[ი]{lines←Ψ(lines,proofPrintStep(d,ი,x))}
+ }
+ out←ჯ(lines,"\n")
+ △ λ(out)==0||λ(out)>65535{→ ""}
+ resultText←out+"\n"
+ △ ¬proofReplay(d,proofReadScript(d,resultText)){→ ""}
+ resultText
+}
+
+Ж proofAutomation{
+ d←proofReadGoal("var a\nvar b\nforward = a + b\nback = forward - b\ngoal back = a\n")
+ proof←proofDerive(d)
+ ✔ proofReplay(d,proofReadScript(d,proof))
+ ✔ ¬proofReplay(d,proofReadScript(d,"bad : back = a by trans bad bad"))
+ ✔ proofDerive(proofReadGoal("var x\nvar y\ngoal x = y"))==""
+ ✔ proofDerive(proofBadGoal(1,"bad"))==""
+}

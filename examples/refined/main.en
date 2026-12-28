@@ -1,0 +1,21 @@
+√ Positive(x ი)←x>0
+√ Nonempty(xs[]ი)←λxs>0
+○ shift(x Positive)Positive ვ(●==x+1)
+† x<9223372036854775807
+{x+1;}
+○ grow(n ი ვ(n>=0&&n<2147483647),xs[]ი[n],v)[]ი[n+1]
+§ ●[n]==v
+{Ψxs v;}
+○ last(n Positive,xs Nonempty[n])ივ(●==xs[n-1]){xs[n-1]
+}
+Window{lo,hi}
+√ Ordered(w Window)←w.lo<=w.hi
+○ span(a,β)Ordered ვ(●.lo<=a&&●.hi>=β){△ a<β{→ Window(a,β)}
+Window(β,a);}
+Ж refinedBoundaries{✔ shift(1)==2
+✔ last(1,grow(0,║(ი),42))==42
+✔ span(3,-2).lo==-2
+✔¬Positive(0)&&Positive(1);}
+►()§ ●==0 ♪42{a←grow(0,║(ი),shift(41))
+★last(1,a)
+}

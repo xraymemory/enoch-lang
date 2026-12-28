@@ -1,0 +1,85 @@
+Ж tcProofFaultPropagation{
+ z←certStart(║(ß))
+ z.words←ძ34║(ი)║(ß)"v"
+ fault←certFault(z,"first")
+ ✔ certPath(fault,"true").error=="first"&&certAssign(fault,0,"x").error=="first"
+ ✔ certExprState(fault)&&¬certExprState(z)
+ ✔¬certPrimitive(Node("id","square",0,║(ი)))
+ ref←CertWord("s","r")
+ ✔ certAt(fault,ref,"x").error=="first"
+ ✔ certDataBase(fault,0,ref).error=="first"&&certDataPlus(fault,0,"$*s:a","x").error=="first"
+ ✔ certDataLoad(fault,Instruction(11,0,2,0,0),"$+s:ref|offset").error=="first"
+ invalid←certDataLoad(z,cbLoad(1,2,0),"$+[]:ref|offset")
+ ✔ invalid.error=="unsupported element layout"
+ ✔¬certProbeFlag(cbConst(4,0))&&¬certProbeFlag(cbLoad(7,9,0))
+ ✔ certRead(certAssign(z,0,"$s:data"),0)==""
+ ✔ certFailed(certMerge(z,║(ß),"p",║(ß),"q",-1))
+ ტ a ε ["","@","x"]{
+  β←a=="x"?"":"y"
+  merged←certMerge(z,Ψ║(ß)a,"p",Ψ║(ß)β,"q",1)
+  ✔ merged.error==""&&merged.words[0]==""
+ }
+ invalidMerge←certMerge(z,Ψ║(ß)"$broken","p",Ψ║(ß)"q","q",1)
+ ✔ invalidMerge.error=="incompatible word layouts"
+}
+
+Ж tcCertificateMissingTypes{
+ t←bootParse("☆ numeric(xф){0}☆ plain(x){x}")
+ c←bootCheck(t)
+ ✔ c.ok
+ ✔¬certCandidate(t,c,-1)&&¬certCandidate(t,c,λt.nodes)
+ numeric←t.nodes[checkGlobal(t,"numeric")]
+ ✔ certCallSignature(t,numeric)
+ field←checkArg(checkParams(t,numeric),0)
+ empty←t
+ empty.nodes←Δt.nodes field Node("field","x",0,║(ი))
+ ✔¬certCallSignature(empty,numeric)
+ loop←Node("for","",0,frontThree(-1,0,0))
+ damaged←Syntax(■,"",Ψ║(Node)loop,0)
+ ✔¬certSyntax(damaged,c,0,3)&&¬certDependencies(damaged,c,║(ი),0,3)
+ damaged.nodes←Δdamaged.nodes 0 Node("id","x",0,║(ი))
+ ✔¬certSyntax(damaged,checkRejected("missing"),0,3)
+ damaged.nodes←Ψdamaged.nodes Node("binary","==",0,frontTwo(0,0))
+ c.types←ΨΨ║(ß)"[]i""b"
+ ✔¬certSyntax(damaged,c,1,3)
+ damaged.nodes←Δdamaged.nodes 0 Node("s","bytes",0,║(ი))
+ c.types←Δc.types 0"s"
+ c.patterns←Ψ║(ß)"compiled"
+ ✔¬certSyntax(damaged,c,0,3)
+ ✔ ctPayload(damaged,c,0)=="compiled"
+}
+
+Ж tcCertificateBadInteractions{
+ t←bootParse("☆ plain(x){x}")
+ id←checkGlobal(t,"plain")
+ z←certStart(║(ß))
+ z.words←ძ33║(ი)║(ß)"v"
+ z.path←""
+ args←Ψ║(ß)"a"
+ ✔ certCallRecord(t,z,id,args).error=="call transcript limit or missing guard"
+ call←ΨΨ║(Instruction)cbALU(5,0,9,0)cbConst(7,0)
+ call←ΨΨΨcall cbALU(16,0,0,7)ctRuntimeCall(irLabel(id))ctFrame(3,0)
+ ✔ certCallMachine(t,z,call,0,4).error=="call transcript limit or missing guard"
+ left←Ψ║(CertEvent)CertEvent(id,"p",Ψ║(ß)"@")
+ right←Ψ║(CertEvent)CertEvent(id,"p",args)
+ ✔ certCallWrong(left,right)=="true"
+}
+
+Ж tcCertificateTermLengths{
+ chunk←ჯძ1024║(ი)║(ß)"x"""
+ ceiling←ჯძ1024║(ი)║(ß)chunk""
+ ✔λceiling==1048576
+ z←certStart(║(ß))
+ z.words←Ψ║(ß)"x"
+ ✔ certArgument(ceiling)&&¬certArgument(ceiling+"x")
+ ✔ certDataPlus(z,0,"$*s:ref",ceiling).error=="address term too large"
+ left←Ψ║(CertEvent)CertEvent(1,ceiling,║(ß))
+ right←Ψ║(CertEvent)CertEvent(1,"q",║(ß))
+ ✔ certCallWrong(left,right)=="true"
+ ✔ ctLittleWord("ref",ceiling,1,■)==""
+ ✔ vcSize("[]i",ceiling+"x")==""&&vcQuote(ceiling)==""
+ ✔ vcLiteral(vcStart(║(ß)),ceiling).error==""
+ exact←vcStart(║(ß))
+ exact.exact←■
+ ✔φvcLiteral(exact,ceiling).error"oversized exact byte literal">=0
+}

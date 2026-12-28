@@ -1,0 +1,37 @@
+Ђ "../../bootstrap/opt.en"
+Ђ "../../bootstrap/asmarm.en"
+
+// Same 12-byte Instruction records as lowerbase.en. A sentinel (op=255)
+// ends a fragment and requests a pass: 0=sweep, 1=forward, 2=rotate.
+// Sweep calls optFold and optGuard with the real backward live sets.
+►() § ●==0||●==1{
+ input←რ(გ(1))
+ raw←input.data
+ △ ¬input.ok||λ(raw)%12!=0{→ 1}
+ body←║(Instruction)
+ ი←0
+ n←λ(raw)/12
+ ტ ი<n ¶ 0<=ი&&ი<=n&&λ(body)<=4096 ▼ n-ი{
+  k←ი×12
+  ი←ი+1
+  r←Instruction(ყ(raw,k,1),ყ(raw,k+1,1),ყ(raw,k+2,1),ყ(raw,k+3,1),ყ(raw,k+4,8))
+  △ r.op!=255{
+   △ λ(body)>=4096{→ 1}
+   body←Ψ(body,r)
+  }▽{
+   out←r.a==0?optSweep(body,99,r.imm,■):r.a==1?optForward(body,■,□):optRotate(body)
+   ★(λ(out))
+   ტ x ε out{
+    △ ¬asmValid(x){→ 1}
+    code←""
+    // B.cond displacements from the branch word for the test fragments.
+    △ x.op==56{code←asmAReference(x,r.a==2?(x.imm==10?-8:16):8)}
+    ▽ △ x.op>=49{code←asmASelected(x)}
+    ★(ς(x.op)+" "+ς(x.a)+" "+ς(x.β)+" "+ς(x.c)+" "+ς(x.imm)+" "+
+     ς(ყ(code,0,4))+" "+ς(ყ(code,4,4)))
+   }
+   body←║(Instruction)
+  }
+ }
+ λ(body)==0?0:1
+}

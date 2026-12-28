@@ -1,0 +1,119 @@
+Ђ "evidencewire.en"
+
+// The supplied image must contain exactly a validated runtime, the
+// startup transfer, any validated private batch routines, and one body
+// for each surviving source declaration in order. The packet reader
+// separately checks label ownership and every byte at the proposed PC.
+evCover(t Syntax,ops []Instruction,labels []AsmSymbol,index []ი)β
+ §¬●||λops>0&&frontHasRoot(t)
+{
+ △¬frontHasRoot(t)||λops==0{→□}
+ start←certPosition(labels,index,1)
+ △ start<0||start>=λops{→□}
+ width←λcertLiteralIDs(t)==0?7:28
+ pc←start+width+1
+ △ pc<=start||pc>=λops{→□}
+ ტ pc<λops&&ops[pc].op==0&&cbPrivate(ops[pc].imm,λt.nodes)
+  ¶ 0<=pc&&pc<=λops ▼λops-pc{
+  ref←(ops[pc].imm-1000024)/32
+  shell←cbShell(ops,pc,ref)
+  △ shell.error!=""{→□}
+  next←shell.lane.after+3
+  △ next<=pc||next>λops{→□}
+  pc←next
+ }
+ ტ id ε t.nodes[t.root].args ¶ 0<=pc&&pc<=λops{
+  f←checkNode(t,id)
+  △ f.kind=="fn"||f.kind=="spec"||f.kind=="gen"{
+   begin←certPosition(labels,index,certLabelFor(id))
+   end←certPosition(labels,index,certLabelFor(id)+1)
+   △ begin!=pc||end<begin+2||end>λops-3{→□}
+   △ ops[end+2].op==3{pc←end+3}
+   ▽{
+    △ end>λops-5||ops[end+4].op!=3{→□}
+    pc←end+5
+   }
+  }
+ }
+ pc==λops
+}
+
+evKnownRuntime(arch ß,p EVPlan,idx []ი,data ß)β
+ §¬●||λdata>=452&&λp.code>0
+{
+ λdata>=452&&waProgram(arch,p.code,p.labels,idx)&&აdata waStrings(arch)
+}
+
+// All addresses, widths and section lengths are proposals tied to the
+// supplied physical file. No encoder participates in this module.
+EVOpened{error ß,plan EVPlan,index []ი,maps []CertMapHint}
+☆ evNotOpen(why ß)EVOpened{
+ EVOpened(why==""?"invalid executable":why,evNoPlan(),║(ი),║(CertMapHint))
+}
+☆ evOpened(view EVOpened,h EVHeader)β{
+ view.error==""&&evPlanOK(view.plan,h.count)&&λview.index==λview.plan.labels&&
+ λview.maps==h.maps&&∀ი0λview.maps certMapLimit(view.maps[ი].locations)
+}
+
+// Both audit modes must reconstruct the same physical packet boundaries,
+// section contents and ABI from untrusted evidence. Neither runs the image.
+evOpen(t Syntax,c Checked,digest ß,file ß,h EVHeader,image ß)EVOpened
+ † evWithin(h,λfile)
+ §●.error!=""||evOpened(●,h)
+{
+ △ digest!=h.source{→ evNotOpen("source identity mismatch")}
+ △λimage>33554432||sha256Bytes(image)!=h.image{→ evNotOpen("image identity mismatch")}
+ textStart←certTextStart(h.arch)
+ dataStart←evConstantOffset(h.arch,h.text)
+ △ textStart<0||textStart+h.text>λimage||dataStart<textStart+h.text||dataStart+h.data>λimage{
+  → evNotOpen("bad physical section lengths")
+ }
+ text←evReadSection(image,textStart,h.text)
+ data←evReadSection(image,dataStart,h.data)
+ △λtext!=h.text||λdata!=h.data{→ evNotOpen("truncated physical sections")}
+ p←evReadPlan(file,h,text)
+ △¬p.ok{→ evNotOpen("invalid witness packet list")}
+ suggestions←evReadMaps(file,h,t)
+ △¬suggestions.ok{→ evNotOpen("invalid or trailing loop map")}
+ plan←AsmPlan(■,p.labels,p.hints,h.text,"")
+ decoded←certReadImage(h.arch,t,c,p.code,plan,p.labels,text,data,image,□)
+ △¬decoded.ok{→ evNotOpen(decoded.error)}
+ idx←decoded.opAt
+ △¬evCover(t,p.code,p.labels,idx){→ evNotOpen("unclaimed executable region")}
+ △¬evKnownRuntime(h.arch,p,idx,data){→ evNotOpen("unknown runtime ABI")}
+ EVOpened("",p,idx,suggestions.proposals)
+}
+
+// Once the packet sequence has been checked, only the proof request
+// and its independently counted challenges need to survive the decoder.
+evChallenges(a EVSource,file ß,h EVHeader,image ß)CertRequest
+ † evSourceOK(a)&&evWithin(h,λfile)
+ § certRequestShape(●)
+{
+ opened←evOpen(a.t,a.c,a.digest,file,h,image)
+ △ opened.error!=""{→ certInvalidRequest(opened.error)}
+ p←opened.plan
+ certTranslate(h.arch,a.t,a.c,p.code,p.labels,opened.index,□,opened.maps)
+}
+
+evCheckImage(a EVSource,file ß,h EVHeader,image ß)Θ
+ † evSourceOK(a)&&evWithin(h,λfile)
+ § certStatus(●)
+{
+ request←¤evChallenges(a,file,h,image)
+ △¬request.proof.ok{→ request.proof}
+ △ request.count<a.emitted{→ certErr("missing declaration proof")}
+ checked←certDecide(h.arch,a.t,a.c,request,■)
+ △¬checked.ok{→ checked}
+ △λchecked.data==0{→ certErr("missing semantic evidence")}
+ Θ(■,ςa.emitted+"/"+ςa.total+" functions emitted, "+ςrequest.count+" machine checks","")
+}
+
+evVerify(a EVSource,file ß,image ß,keep β,exact β,arch ß)Θ
+ § certStatus(●)
+{
+ h←evHeader(file)
+ △¬h.ok{→ certErr("invalid evidence file")}
+ △¬evSourceOK(a)||keep!=h.keep||exact!=h.exact||arch!=h.arch{→ certErr("evidence options disagree")}
+ evCheckImage(a,file,h,image)
+}

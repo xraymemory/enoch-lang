@@ -1,0 +1,104 @@
+Ђ "std/platform/memory"
+
+Held{tag,content ß,parts []ß}
+
+○ heapBytes(n,c)ß
+ † 0<=n&&n<=1048576&&1<=c&&c<=127
+ §λ●==0||λ●==n
+{
+ bytes←ჯძn║(ი)║(ß)ბc""
+ λbytes==n?bytes:""
+}
+
+// The result is a suffix of the oldest fresh buffer. Two additional
+// slabs intervene between it and the active end. Allocator rewinds must
+// preserve the bytes whether retention moves them down or across slabs.
+○ heapSlice(n,c)ß
+ † 8192<=n&&n<=1048576&&1<=c&&c<=127
+ §λ●==0||λ●==n-1
+{
+ first←heapBytes(n,c)
+ second←heapBytes(n,42)
+ third←heapBytes(n,43)
+ △λfirst!=n||λsecond!=n||λthird!=n{→ ""}
+ first[1:n]
+}
+
+○ heapPair(n,c)Held
+ † 8192<=n&&n<=1048576&&1<=c&&c<=127
+ §●.tag==c&&λ●.parts==2
+ §λ●.content==0||λ●.content==n-1
+{
+ kept←heapSlice(n,c)
+ Held(c,kept,ΨΨ║(ß)kept kept)
+}
+
+○ heapSmall(n,c)Held
+ † 8192<=n&&n<=1048576&&1<=c&&c<=127
+ §●.tag==c&&λ●.parts==2&&λ●.content<=16
+{
+ large←heapBytes(n,c)
+ a←λlarge>=16?large[1:16]:""
+ Held(c,a,ΨΨ║(ß)a a)
+}
+
+○ heapValidate(value Held,n,c)β
+ §¬●||λvalue.parts==2&&value.tag==c&&λvalue.content==n
+{
+ text←value.content
+ △ value.tag!=c||λvalue.parts!=2||λtext!=n||n<2{→□}
+ △ text[0]!=c||text[n-1]!=c{→□}
+ value.parts[0]==text&&value.parts[1]==text
+}
+
+exerciseHeap(rounds)
+ † 0<=rounds&&rounds<=512
+ § 0<=●&&●<=8
+{
+ before←memoryUsage()
+ anchor←¤heapSmall(262144,76)
+ // Both of these are retained. The repeated child references can exhaust
+ // the copy budget. A failed copy must leave the complete old graph live.
+ graph←¤heapPair(196608,77)
+ △¬heapValidate(anchor,15,76)||¬heapValidate(graph,196607,77){→ 1}
+ ი←0
+ ტ ი<rounds ¶ 0<=ი&&ი<=rounds ▼ rounds-ი{
+  value←¤heapSmall(ი%2==0?32768:262144,65)
+  △¬heapValidate(value,15,65){→ 2}
+  copy←¤heapPair(ი%2==0?65536:262144,66)
+  △¬heapValidate(copy,ი%2==0?65535:262143,66){→ 3}
+  △ი%8==0{
+   trim←memoryTrim()
+   △¬trim.ok||trim.releasedBytes>65536{→ 4}
+  }
+  ი←ი+1
+ }
+ // The sole survivor changes size across the cache threshold. Rewind
+ // and compaction must leave the two earlier graphs unaffected.
+ last←"initial"
+ j←0
+ ტ j<rounds ¶ 0<=j&&j<=rounds ▼ rounds-j{
+  last←ჭheapSlice(j%2==0?32768:262144,67)
+  △λlast==0||last[0]!=67{→ 5}
+  j←j+1
+ }
+ dropped←memoryTrim()
+ again←memoryTrim()
+ after←memoryUsage()
+ △¬before.ok||¬after.ok||¬dropped.ok||¬again.ok||again.releasedBytes!=0{→ 6}
+ △ after.activeHeapBytes>before.activeHeapBytes+4194304||after.cachedHeapBytes!=0{→ 7}
+ △¬heapValidate(anchor,15,76)||¬heapValidate(graph,196607,77){→ 8}
+ 0
+}
+
+►() § 0<=●&&●<=8{
+ n←№გ1 192
+ answer←exerciseHeap(0<=n&&n<=512?n:192)
+ △ answer==0{★"arena lifetime checks passed"}
+ answer
+}
+
+Ж retainedAliases{
+ x←heapSmall(8192,65)
+ ✔ heapValidate(x,15,65)&&¬heapValidate(x,15,66)
+}

@@ -1,0 +1,123 @@
+Ђ "std/platform/templateexpr"
+Ђ "std/platform/unicodecase"
+Ђ "std/platform/html"
+Ђ "std/platform/quote"
+Ђ "std/py/urllib"
+Ђ "std/result"
+
+☆ templateOutput(x Θ)β{validOutcome(x)&&λx.data<=1048576}
+☆ tplStringResult(text ß)Θ{
+ λtext>1048576?failure("template output exceeds 1 MiB"):success(text)
+}
+
+○ tplPlain(node TemplateNode,python β)Θ
+ § templateOutput(●)
+ § node.kind!="integer"||●.ok&&●.data==ςnode.word
+ § node.kind!="string"||λnode.text>1048576||●.ok&&●.data==node.text
+{
+ △ node.kind=="string"{→ tplStringResult(node.text)}
+ △ node.kind=="integer"{→ success(ςnode.word)}
+ △ node.kind=="boolean"{
+  → success(node.word==1?(python?"True":"true"):(python?"False":"false"))
+ }
+ △ node.kind=="null"{→ success(python?"None":"")}
+ △ node.kind=="real"&&Фnode.value{→ success(formatReal(node.value))}
+ failure("expected a printable scalar")
+}
+
+// Every filter has a fixed signature. No name is passed to a runtime
+// resolver or used for evaluating a function supplied with the data.
+○ tplTransform(node TemplateNode,name ß)TemplateNode
+ §●.kind==""||●.kind=="integer"||●.kind=="string"&&λ●.text<=1048576
+ §¬tplCollection(node)||name!="len"||●.kind=="integer"&&●.word==λnode.children
+{
+ △ name=="len"{
+  △ tplCollection(node){→ tplNode("integer","",λnode.children,0.0)}
+  △ node.kind=="string"{→ tplNode("integer","",utf8RuneCount(node.text),0.0)}
+  → tplAbsent()
+ }
+ △ node.kind!="string"||λnode.text>1048576{→ tplAbsent()}
+ value←node.text
+ △ name=="upper"{value←upperUnicode(value)}
+ ▽△ name=="lower"{value←lowerUnicode(value)}
+ ▽△ name=="title"{value←titleUnicode(value)}
+ ▽△ name=="trim"{value←ჭvalue}
+ ▽△ name=="quote"{value←goQuote(value)}
+ ▽△ name=="urlquery"{value←goURLQueryEscape(value)}
+ ▽{→ tplAbsent()}
+ △λvalue>1048576{→ tplAbsent()}
+ tplNode("string",value,0,0.0)
+}
+
+○ tplRealFormat(x ф,f TextFormat)TextResult
+ † tplFormatBounded(f)
+ §●.ok||●.value==""
+ §¬●.ok||λ●.value<=8192
+{
+ fail←TextResult(□,"")
+ △¬Фx||f.group!=0||f.alternate{→ fail}
+ fixed←f.kind==102||f.kind==37
+ △¬fixed&&(f.kind!=0&&f.kind!=103||f.precision>=0){→ fail}
+ places←f.precision<0?6:f.precision
+ v←f.kind==37?x×100.0:x
+ △¬Фv{→ fail}
+ magnitude←rkAbs(v)
+ body←fixed?formatFixed(magnitude,places):formatReal(magnitude)
+ △λbody==0{→ fail}
+ △ f.kind==37{body←body+"%"}
+ sign←rkNegative(v)?"-":f.sign==43?"+":f.sign==32?" ":""
+ align←f.alignment==0?(f.zero?61:62):f.alignment
+ resultText←textLayout(sign,body,λbody,f.pad,f.width,align)
+ resultText.ok&&λresultText.value<=8192?resultText:fail
+}
+
+○ tplFormat(node TemplateNode,format ß,convert β,python β)Θ
+ § templateOutput(●)
+ §¬●.ok||λformat<=64
+{
+ △λformat==0{→ tplPlain(node,python)}
+ △λformat>64{→ failure("format string limit")}
+ f←textParseFormat(format)
+ △¬tplFormatBounded(f){→ failure("invalid or oversized format")}
+ value←TextResult(□,"")
+ △ convert||node.kind=="string"||node.kind=="null"||node.kind=="boolean"&&f.kind==115{
+  raw←tplPlain(node,python)
+  △¬raw.ok{→ raw}
+  value←textFormatString(raw.data,format)
+ }▽△ node.kind=="real"{value←tplRealFormat(node.value,f)}
+ ▽△ node.kind=="integer"||node.kind=="boolean"{
+  △ f.kind==102||f.kind==37||f.kind==103{value←tplRealFormat(ðnode.word,f)}
+  ▽{value←textFormatInt(node.word,format)}
+ }
+ △¬value.ok{→ failure("format and data type disagree")}
+ tplStringResult(value.value)
+}
+
+○ tplOutput(data TemplateValue,c TplContext,expr TplExpr,mode ß)Θ
+ § templateOutput(●)
+ §¬●.ok||λexpr.filters<=8
+{
+ △λexpr.filters>8{→ failure("template filter limit")}
+ source←tplLookup(data,c,expr.source)
+ △¬source.found{→ failure("missing template field")}
+ value←source.node
+ ტ name ε expr.filters{
+  value←tplTransform(value,name)
+  △ value.kind==""{→ failure("invalid template filter or operand")}
+ }
+ raw←tplFormat(value,expr.format,expr.convert,mode=="format")
+ △¬raw.ok||mode!="html"{→ raw}
+ tplStringResult(escapeHTML(raw.data))
+}
+
+Ж templateFormatting{
+ num←tplNode("integer","",255,0.0)
+ ✔ tplFormat(num,"#06x",□,■).data=="0x00ff"
+ ✔ tplFormat(num,"^5s",■,■).data==" 255 "
+ ✔ tplFormat(tplNode("real","",0,0.375),".1%",□,■).data=="37.5%"
+ ✔ tplFormat(tplNode("real","",0,-1.125),"+07.2f",□,■).data=="-001.12"
+ ✔ tplFormat(tplNode("string","猫abc",0,0.0),"*^5.1s",□,■).data=="**猫**"
+ ✔¬tplFormat(num,"99999999d",□,■).ok
+ ✔¬tplFormat(num,"s",□,■).ok
+ ✔ tplTransform(tplNode("string","x y/雪",0,0.0),"urlquery").text=="x+y%2F%E9%9B%AA"
+}

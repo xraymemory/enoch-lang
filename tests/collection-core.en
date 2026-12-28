@@ -1,0 +1,75 @@
+Ђ "std/results"
+Ђ "std/sets"
+Ђ "std/maps"
+Ђ "std/queues"
+Ђ "std/iter"
+Ђ "std/pipeline"
+
+// Equality by ID deliberately ignores the descriptive label.
+CatalogKey{id,label ß}
+☆ same_CatalogKey(a CatalogKey,β CatalogKey)β{a.id==β.id}
+☆ keep_CatalogKey(key CatalogKey)β{key.id>=7&&key.id<12}
+
+○ catalogUnion(a Set::[CatalogKey],β Set::[CatalogKey])Set::[CatalogKey]
+ † setValid::[CatalogKey](a)&&λ(a.items)+λ(β.items)<=2147483647
+ § setValid::[CatalogKey](●)
+ § ∀(k,0,λ(a.items),setHas::[CatalogKey](●,a.items[k]))
+ § ∀(k,0,λ(β.items),setHas::[CatalogKey](●,β.items[k]))
+ § ∀(k,0,λ(●.items),setHas::[CatalogKey](a,●.items[k])||setHas::[CatalogKey](β,●.items[k]))
+{setUnion::[CatalogKey](a,β)}
+
+►() § ●==0||●==1{
+ labels←mapNew::[CatalogKey,[]ß]()
+ ტ j,unused ε ↑(32)
+  ¶ mapValid::[CatalogKey,[]ß](labels)&&λ(labels.keys)<=j{
+  value←Ψ(Ψ(║(ß),"entry"),ς(j))
+  labels←mapPut::[CatalogKey,[]ß](labels,CatalogKey(j,"original"),value)
+ }
+ ტ j,unused ε ↑(32){
+  key←CatalogKey(j,"alias")
+  value←optionOr::[[]ß](mapGet::[CatalogKey,[]ß](labels,key),║(ß))
+  △ λ(value)!=2||value[1]!=ς(j){→ 1}
+ }
+ deleted←mapDelete::[CatalogKey,[]ß](labels,CatalogKey(7,"alias"))
+ △ λ(deleted.keys)!=31||isSome::[[]ß](mapGet::[CatalogKey,[]ß](deleted,CatalogKey(7,""))){→ 1}
+ keys←setFrom::[CatalogKey](Ψ(deleted.keys,CatalogKey(31,"duplicate")))
+ △ ¬setValid::[CatalogKey](keys)||λ(keys.items)!=31{→ 1}
+ additional←setAdd::[CatalogKey](keys,CatalogKey(7,"restored"))
+ missing←setDifference::[CatalogKey](additional,keys)
+ △ λ(missing.items)!=1||missing.items[0].id!=7{→ 1}
+ combined←catalogUnion(keys,missing)
+ △ λ(combined.items)!=32||¬setHas::[CatalogKey](combined,CatalogKey(7,"alias")){→ 1}
+ ids←filterIndices::[CatalogKey](combined.items)
+ selectedKeys←filterItems::[CatalogKey](combined.items)
+ △ ¬selectionOf::[CatalogKey](combined.items,ids)||λ(ids)!=5||λ(selectedKeys)!=λ(ids){→ 1}
+ ტ j,k ε ids{△ selectedKeys[j].id!=combined.items[k].id{→ 1}}
+ queue←queueNew::[Result::[ß,ი]]()
+ a←queuePush::[Result::[ß,ი]](queue,Ok::[ß,ი]("first"))
+ β←queuePush::[Result::[ß,ი]](a,Err::[ß,ი](7))
+ first←queuePop::[Result::[ß,ი]](β)
+ last←queuePopBack::[Result::[ß,ი]](first.rest)
+ good←optionOr::[Result::[ß,ი]](first.item,Err::[ß,ი](-1))
+ bad←optionOr::[Result::[ß,ი]](last.item,Err::[ß,ი](-1))
+ △ resultOr::[ß,ი](good,"")!="first"||errorOr::[ß,ი](bad,0)!=7||queueSize::[Result::[ß,ი]](last.rest)!=0{→ 1}
+ count←0
+ ტ group ε chunks::[CatalogKey](additional.items,3){count←count+λ(group)}
+ △ count!=32{→ 1}
+ ★("ok: set algebra, exhaustive selection, vector-valued dictionary, typed result deque and chunk iteration")
+}
+
+Ж nestedCollectionValues{
+ x←CatalogKey(5,"red")
+ y←CatalogKey(5,"blue")
+ set←setAdd::[CatalogKey](setAdd::[CatalogKey](setNew::[CatalogKey](),x),y)
+ ✔ λ(set.items)==1&&set.items[0].label=="red"&&setHas::[CatalogKey](set,y)
+ mapA←mapPut::[CatalogKey,[]ß](mapNew::[CatalogKey,[]ß](),x,Ψ(║(ß),"old"))
+ mapB←mapPut::[CatalogKey,[]ß](mapA,y,Ψ(║(ß),"new"))
+ ✔ λ(mapB.keys)==1&&mapB.keys[0].label=="red"
+ ✔ optionOr::[[]ß](mapGet::[CatalogKey,[]ß](mapB,x),║(ß))[0]=="new"
+ ✔ optionOr::[[]ß](mapGet::[CatalogKey,[]ß](mapA,y),║(ß))[0]=="old"
+ xs←Ψ(Ψ(Ψ(Ψ(║(CatalogKey),x),CatalogKey(7,"a")),CatalogKey(7,"b")),y)
+ ids←filterIndices::[CatalogKey](xs)
+ ✔ selectionOf::[CatalogKey](xs,ids)&&λ(ids)==2&&ids[0]==1&&ids[1]==2
+ ✔ ¬selectionOf::[CatalogKey](xs,Ψ(║(ი),1))&&¬selectionOf::[CatalogKey](xs,Ψ(║(ი),2))
+ ✔ ¬selectionOf::[CatalogKey](xs,Ψ(Ψ(║(ი),2),1))
+}

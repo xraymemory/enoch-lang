@@ -1,0 +1,73 @@
+Ђ "checkbase.en"
+
+// Summaries are -1 while pending, 0 for pure, 1 for external effects,
+// 2 for unsummarized output, 3 for output covered by an emits contract.
+// A self edge adds no new effects but still carries callback/loop constraints.
+checkSummary(fn CheckRoutine,index []ი,effects []ი)
+ § -5<=●&&●<=3
+{
+ external←fn.effect
+ prints←fn.prints
+ pureRequired←fn.needPure
+ recLoop←□
+ ტ edge ε fn.calls{
+  △ edge.◎==fn.id{
+   pureRequired←pureRequired||edge.needPure
+   recLoop←recLoop||edge.inLoop
+  }▽{
+   △ edge.◎<0||edge.◎>=λindex{→ -2}
+   k←index[edge.◎]
+   △ k<0||k>=λeffects{→ -2}
+   effect←effects[k]
+   △ effect<0{→ -1}
+   △ effect>0&&edge.needPure{→ -3}
+   △ fn.tracing&&effect==2{→ -4}
+   △ fn.tracing&&effect>=2&&edge.inLoop{→ -5}
+   external←external||effect>0
+   prints←prints||effect>=2
+  }
+ }
+ △ pureRequired&&(external||prints){→ -3}
+ △ fn.tracing&&prints&&recLoop{→ -5}
+ △ prints{→ fn.tracing?3:2}
+ external?1:0
+}
+
+// Resolve leaves first. No progress means an SCC with more than one
+// function; direct recursion was handled separately at its declaration.
+checkEffects(tree Syntax,routines []CheckRoutine)ß
+ §λ●<=512
+{
+ ids←║(ი)
+ positions←║(ი)
+ ტ ი,fn ε routines ¶λids==ი&&λpositions==ი{
+  ids←Ψids fn.id
+  positions←Ψpositions ი
+ }
+ index←წλtree.nodes ids positions-1
+ pending←λroutines
+ effects←წpending║(ი)║(ი)-1
+ ტ pending>0
+  ¶ 0<=pending&&pending<=λroutines&&λeffects==λroutines
+  ▼ pending{
+  more←0
+  next←║(ი)
+  ტ j,fn ε routines ¶λnext==j&&0<=more&&more<=j{
+   value←effects[j]
+   △ value<0{
+    value←checkSummary(fn,index,effects)
+    at←checkNode(tree,fn.id).at
+    △ value== -2{→ checkProblem(tree,fn.id,"invalid call dependency at byte "+ςat)}
+    △ value== -3{→ checkProblem(tree,fn.id,"impure function, test or callback at byte "+ςat)}
+    △ value== -4{→ checkProblem(tree,fn.id,"printing callee needs an emits contract at byte "+ςat)}
+    △ value== -5{→ checkProblem(tree,fn.id,"cannot summarize output in a loop at byte "+ςat)}
+    △ value<0{more←more+1}
+   }
+   next←Ψnext value
+  }
+  △ more>=pending{→ "mutual recursion is unsupported"}
+  effects←next
+  pending←more
+ }
+ ""
+}

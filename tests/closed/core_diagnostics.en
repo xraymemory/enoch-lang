@@ -1,0 +1,111 @@
+// Inspect the validator on independent local values. Each assertion runs
+// inside a separate closed reduction with its own production trace.
+Ж tcTraceGuardFailures{
+ clean←reduceInitial(50)
+ st←coverageTrace(clean,frontOne(-1))
+ ტ id ε [-1,1000000]{
+  checked←coverageHit(st,id,0,9)
+  ✔ checked.error=="invalid coverage point at byte 9"&&λchecked.hits==1
+ }
+ ტ edge ε [-1,3]{
+  checked←coverageHit(st,0,edge,10)
+  ✔ checked.error=="invalid coverage point at byte 10"&&λchecked.hits==1
+ }
+ huge←წ1000002║(ი)║(ი)-1
+ ✔ coverageReport(bootParse(""),huge).error=="invalid coverage trace"
+ ✔აcoverageHit(coverageTrace(clean,huge),0,0,0).error"coverage event limit"
+ algebra←bootParse("☆ p(xβ,yβ)β{x&&y||y}")
+ misses←coverageReport(algebra,frontOne(-1))
+ ✔აmisses.error"coverage: functions 0/1, branches 0/4"&&φmisses.error"&& false">0
+ root←algebra.nodes[algebra.root]
+ id←root.args[0]
+ f←algebra.nodes[id]
+ f.args←Δf.args 3 id
+ algebra.nodes←Δalgebra.nodes id f
+ ✔ coverageReport(algebra,frontOne(-1)).error=="invalid or oversized coverage tree"
+}
+
+Ж tcTracePresentation{
+ long←ჯძ257║(ი)║(ß)"n"""
+ site←CoverageSite(long,long,4,1)
+ row←coverageMiss(║(ß),site,long)
+ ✔λrow==1&&row[0]=="missed <long name> at byte 4: decision"
+ many←ძ32║(ი)║(ß)"kept"
+ ✔λcoverageMiss(many,site," extra")==32
+ sites←║(CoverageSite)
+ ტ ი ε ↑18{sites←Ψsites CoverageSite("item","if",ი,ი)}
+ diagnostic←coverageTally(sites,║(ი))
+ ✔¬diagnostic.ok&&ჰdiagnostic.error"... 4 more misses"
+}
+
+Ж tcReducerWorldGuardFailures{
+ reply←Θ(■,"1","")
+ empty←║(ReduceValue)
+ ტ op ε ["wallMicros","unknown"]{
+  wrong←WorldCall(op,"wrong",reply)
+  ✔¬worldMatches(wrong,op,empty)
+ }
+ st←reduceInitial(50000)
+ model←simulated(║(ß),║(WorldCall))
+ model.cursor← -1
+ st.world←model
+ ✔აworldObserve(st,Node("call","read",0,║(ი)),empty).error"unexpected simulated request"
+ ✔ reduceBinary(st,"==",reduceEmpty(),reduceEmpty(),5).error=="expected integer operands at byte 5"
+ small←Ψempty reduceFloat(-1e24)
+ ✔φreduceFloatBuiltin(st,"integer",small,6).error"outside integer range">=0
+ ctx←ReduceContext(bootParse(""),checkRejected("missing"),-1,-1,reduceEmpty())
+ consumers←║(ReduceConsumer)
+ steps←║(ReduceStep)
+ ტ ი ε ↑1024{
+  steps←Ψsteps ReduceStep(ი,empty)
+  consumers←Ψconsumers ReduceConsumer(1,2,3,empty)
+ }
+ st.steps←steps
+ st.consumers←consumers
+ ✔აreduceDefer(st,0,empty,5).error"return expression too deep"
+ ✔აreduceSuspend(st,ctx,1,empty,5).error"test generator nesting limit"
+}
+
+Ж tcReducerDispatchBoundaries{
+ source←bootParse("Box{value}☆╗(xß)β{Щ\"a+\"x}")
+ c←bootCheck(source)
+ ✔ source.ok&&c.ok
+ ctx←ReduceContext(source,c,-1,-1,reduceEmpty())
+ st←reduceInitial(10000)
+ args←ΨΨ║(ReduceValue)reduceString("a+")reduceString("aaaa")
+ matched←0
+ ტ id,x ε source.nodes{
+  △ x.kind=="call"&&x.text=="matches"{
+   ✔ reduceTrue(reduceApply(ctx,st,id,x,args).value)
+   ✔აreduceApply(ctx,reduceInitial(3),id,x,args).error"test fuel exhausted"
+   matched←matched+1
+  }
+ }
+ ✔ matched==1
+ call←Node("call","Box",0,║(ი))
+ ტ id ε [checkGlobal(source,"Box"),checkGlobal(source,"match")]{
+  altered←ctx
+  altered.checked.bindings←frontOne(id)
+  ✔აreduceApply(altered,st,0,call,args).error"unsupported call target"
+ }
+ initial←reducePack(st,4,Ψ║(ReduceValue)reduceInt(3),0)
+ items←ΨΨΨ║(ReduceValue)initial.value reduceInt(0)reduceInt(4)
+ edited←reduceBuiltin(initial,Node("call","setAt",0,║(ი)),items)
+ ✔ edited.error==""&&reduceItem(edited.pool,edited.value,0).word==4
+ keys←reduceGroup(4,║(ი))
+ data←ΨΨΨΨ║(ReduceValue)reduceInt(4)keys keys reduceInt(7)
+ filled←reduceBuiltin(st,Node("call","scatterI",0,║(ი)),data)
+ ✔ filled.error==""&&reduceSize(filled.value)==4&&reduceItem(filled.pool,filled.value,3).word==7
+}
+
+Ж tcJoinOverflow{
+ // Over two GiB of logical data share one 1 MiB payload. Reject the
+ // aggregate length before joining or allocating the huge byte string.
+ text←ჯძ1024║(ი)║(ß)"x"""
+ payload←ჯძ1024║(ი)║(ß)text""
+ st←reduceInitial(200000)
+ st.pool←Ψ║(ReduceValue)reduceString(payload)
+ values←reduceGroup(4,წ2048║(ი)║(ი)0)
+ checked←reduceJoin(st,values,"",0)
+ ✔ checked.error==""&&checked.value.tag==3&&checked.value.data==""
+}

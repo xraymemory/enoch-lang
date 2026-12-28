@@ -1,0 +1,118 @@
+Ђ "../bootstrap/imagehash.en"
+
+// Test the independent verifier with authentic subjects, including a
+// different implementation of the same equation and a proved program
+// with the wrong behavior. Never execute a mutated or substituted image.
+EvidenceTools{compiler ß,writer ß,reader ß,dir ß,proof ß}
+EvidenceExample{src ß,image ß,file ß}
+☆ evidencePath(dir ß,name ß)ß{λ(dir)+λ(name)<=4000?dir+"/"+name:""}
+○ evidenceCase(dir ß,name ß)EvidenceExample § ●.src==evidencePath(dir,name)+".en"{
+ ▬←evidencePath(dir,name)
+ EvidenceExample(▬+".en",▬+".bin",▬+".ewt")
+}
+☆ evidenceArgs(src ß,image ß,file ß)[]ß{Ψ(Ψ(Ψ(║(ß),src),image),file)}
+☆ evidenceCode(expr ß)ß{
+ "○ pair(x,y)§●=="+(λ(expr)<=16?expr:"0")+"{"+(λ(expr)<=16?expr:"0")+"}\n"+
+ "►()§●==0{★pair(№გ1 37,№გ2 5)}"
+}
+evidenceBuild(tools EvidenceTools,ex EvidenceExample,arch ß,source ß)β
+ § ¬●||λ(source)>0
+{
+ △ source==""||¬ს(ex.src,source,384).ok{→ □}
+ command←Ψ(Ψ(Ψ(Ψ(evidenceArgs("build",ex.src,"-o"),ex.image),"--target"),arch),"--keep-all")
+ △ ¬ც(tools.compiler,command).ok{→ □}
+ make←Ψ(Ψ(Ψ(evidenceArgs(ex.src,ex.image,ex.file),"--target"),arch),"--keep-all")
+ △ ¬ც(tools.writer,make).ok{→ □}
+ status←ც(tools.reader,evidenceArgs(ex.src,ex.image,ex.file))
+ status.ok&&ა(status.data,"checked ")&&φ(status.data,"machine checks")>=0
+}
+
+// Recalculate the transport checksum. A rejection of this test must
+// come from a different check than a damaged file checksum.
+evidenceBind(template ß,stamp ß,binary ß)ß
+ § ●==""||λ(●)==λ(template)&&λ(●)<=33554432
+{
+ △ λ(template)<128||λ(template)>33554432||λ(stamp)<128{→ ""}
+ prefix←template[0:32]+stamp[32:64]+sha256Bytes(binary)
+ payload←template[128:λ(template)]
+ prefix+sha256Bytes(prefix+payload)+payload
+}
+
+// Repeat the altered-image check with the solver-free arithmetic reader.
+// Re-sealing deliberately gets past transport integrity. The two wrongly
+// paired equations must still be impossible to derive.
+evidenceLeaf(tools EvidenceTools,ex EvidenceExample,path ß,expected β)β
+ § ¬●||tools.proof!=""
+{
+ △ tools.proof==""{→ □}
+ out←evidencePath(tools.dir,"pair.proof")
+ write←Ψ(Ψ(Ψ(evidenceArgs("prove-image",ex.src,"pair"),ex.image),path),out)
+ check←Ψ(Ψ(Ψ(evidenceArgs("replay-image",ex.src,"pair"),ex.image),path),out)
+ proposed←ც(tools.proof,write)
+ replayed←ც(tools.proof,check)
+ △ ¬expected{→ ¬proposed.ok&&¬replayed.ok}
+ proposed.ok&&replayed.ok&&φ(replayed.data,"machine = source body = contract")>=0
+}
+evidenceAccept(tools EvidenceTools,ex EvidenceExample,witness ß,expected β)β
+ § ¬●||λ(witness)>0
+{
+ dest←evidencePath(tools.dir,"trial.ewt")
+ △ λ(witness)==0||¬ს(dest,witness,384).ok{→ □}
+ △ tools.proof!=""&&¬evidenceLeaf(tools,ex,dest,expected){★("leaf proof disagreement");→ □}
+ reply←ც(tools.reader,evidenceArgs(ex.src,ex.image,dest))
+ △ expected{→ reply.ok&&ა(reply.data,"checked ")}
+ ¬reply.ok
+}
+evidenceTrial(tools EvidenceTools,arch ß)β
+ § ¬●||λ(arch)>0
+{
+ △ λ(arch)==0{→ □}
+ orig←evidenceCase(tools.dir,"original")
+ diff←evidenceCase(tools.dir,"other")
+ same←evidenceCase(tools.dir,"commuted")
+ △ ¬evidenceBuild(tools,orig,arch,evidenceCode("x+y")){★("original");→ □}
+ △ ¬evidenceBuild(tools,diff,arch,evidenceCode("x-y")){★("subtraction");→ □}
+ △ ¬evidenceBuild(tools,same,arch,evidenceCode("y+x")){★("commuted");→ □}
+ a←რ(orig.file)
+ b1←რ(diff.file)
+ c←რ(same.file)
+ left←რ(orig.image)
+ right←რ(diff.image)
+ swap←რ(same.image)
+ △ ¬a.ok||¬b1.ok||¬c.ok||¬left.ok||¬right.ok||¬swap.ok||left.data==right.data{→ □}
+ raw←a.data
+ n←λ(raw)
+ △ n<=141||n>33554432||λ(left.data)<256||λ(left.data)>33554432{→ □}
+ △ evidenceBind(raw,raw,left.data)!=raw{→ □}
+ // Identity, syntax, size, and instruction boundary substitutions.
+ △ ¬evidenceAccept(tools,orig,raw[0:n-1],□){→ □}
+ △ ¬evidenceAccept(tools,orig,raw+"\x00",□){→ □}
+ △ ¬evidenceAccept(tools,orig,raw[0:96]+ბ(raw[96]^1)+raw[97:n],□){→ □}
+ malformed←raw[0:132]+ბ(255)+raw[133:n]
+ △ ¬evidenceAccept(tools,orig,evidenceBind(malformed,raw,left.data),□){→ □}
+ short←raw[0:16]+ლ(0,4)+raw[20:n]
+ △ ¬evidenceAccept(tools,orig,evidenceBind(short,raw,left.data),□){→ □}
+ △ ¬evidenceAccept(tools,orig,b1.data,□){→ □}
+ // A fully valid image with its own matching proof and a new claimed
+ // source. The semantic reader must refute the subtracted result.
+ wrong←EvidenceExample(orig.src,diff.image,diff.file)
+ △ ¬evidenceAccept(tools,wrong,evidenceBind(b1.data,raw,right.data),□){★("accepted subtraction");→ □}
+ // Addition commutes. When the instruction selection differs, a proof
+ // of behavior can succeed even though exact image identity would fail.
+ alt←EvidenceExample(orig.src,same.image,same.file)
+ △ ¬evidenceAccept(tools,alt,evidenceBind(c.data,raw,swap.data),■){★("rejected commutation");→ □}
+ △ left.data!=swap.data{★("accepted distinct equivalent executable")}
+ failed←Ψ(Ψ(Ψ(evidenceArgs(orig.src,diff.image,orig.file),"--target"),arch),"--keep-all")
+ △ ც(tools.writer,failed).ok{→ □}
+ retained←რ(orig.file)
+ retained.ok&&retained.data==raw
+}
+
+►() § ●==0||●==1{
+ △ (ღ()!=4&&ღ()!=5)||λ(გ(4))==0||λ(გ(4))>2000{→ 1}
+ tools←EvidenceTools(გ(1),გ(2),გ(3),გ(4),გ(5))
+ ტ arch ε ["darwin-arm64","linux-arm64","linux-amd64"]{
+  △ ¬evidenceTrial(tools,arch){★(arch);→ 1}
+ }
+ ★("ok evidence transport, source and machine substitutions, equivalent addition, and protected files")
+}

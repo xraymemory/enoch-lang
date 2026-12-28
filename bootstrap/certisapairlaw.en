@@ -1,0 +1,104 @@
+Ђ "certisamemorylaw.en"
+
+// An acquire or release is a single aligned word access. Classification
+// is explicit. The inter-thread read-from and visibility rules remain
+// properties of the surrounding processor and synchronization model.
+☆ isaOrderTag(w){w/1024==0x3237ff?1:w/1024==0x3227ff?2:0}
+○ isaOrderedLocation(v ß,op,d,▬,before []ი)ISALocation
+ † λ(before)==32&&0<=d&&d<=7&&0<=▬&&▬<=7&&(op==60||op==61)
+ † 0<=before[▬]&&before[▬]<=9223372036854775799&&before[▬]%8==0
+ § λ(●.registers)==32&&∀(j,0,32,●.registers[j]==before[j])
+ § ¬●.valid||isaLocationReady(●)&&isaSlotEffect(■,before,d,▬,op,0,●)
+ § ¬●.valid||●.width==8&&●.address%8==0&&isaOrderTag(isaWordAt(v,0))==(op==60?1:2)
+{
+ △ ¬isaArmAtomic(v,op,d,▬,0,0){→ isaAbsent(before)}
+ w←isaWordAt(v,0)
+ ✔ isaSN(w)==▬&&w%32==d
+ ISALocation(■,before[isaSN(w)],8,w%32,isaOrderTag(w)==1,before)
+}
+
+ISAPairResult{valid β,first,second,registers []ი,low [8]ი,high [8]ი,observed}
+☆ isaCellWrite(x [8]ი,y [8]ი,address,watch,old){
+ watch<address||watch>=address+16?old:watch<address+8?
+  x[watch-address]:y[watch-(address+8)]
+}
+
+// Offset-only pair operations use one pre-state address. Either load
+// destination may alias the base, so computing the second address from
+// the state after the first write would be incorrect.
+○ isaPairStep(v ß,op,d,▬,other,off,before []ი,x [8]ი,y [8]ი,watch,old)ISAPairResult
+ † λ(before)==32&&certWordReg(d,■)&&certWordReg(▬,■)&&certWordReg(other,■)
+ † (op==63||op==64)&&(op==64||d!=other)&&0<=off&&off<=504
+ † 0<=before[caReg(▬)]&&before[caReg(▬)]<=9223372036854775791-off
+ † isaMemoryBytes(x)&&isaMemoryBytes(y)&&0<=watch&&0<=old&&old<=255
+ § λ(●.registers)==32&&0<=●.observed&&●.observed<=255
+ § isaMemoryBytes(●.low)&&isaMemoryBytes(●.high)
+ § ¬●.valid||●.first==before[caReg(▬)]+off&&●.second==●.first+8
+ § ¬●.valid||∀(j,0,32,●.registers[j]==(op==63&&j==caReg(d)?
+  isaLoadValue(x,8):op==63&&j==caReg(other)?isaLoadValue(y,8):before[j]))
+ § ¬●.valid||op==63||isaLoadValue(●.low,8)==before[caReg(d)]&&
+  isaLoadValue(●.high,8)==before[caReg(other)]
+ § ¬●.valid||●.observed==(op==63?old:isaCellWrite(●.low,●.high,●.first,watch,old))
+{
+ △ ¬isaArmPairMemory(v,op,d,▬,other,off){→ ISAPairResult(□,0,0,before,x,y,old)}
+ w←isaWordAt(v,0)
+ slot←isaArmRegister(▬)
+ low←isaArmRegister(d)
+ high←isaArmRegister(other)
+ ✔ isaSN(w)==slot&&w%32==low&&(w/1024)%32==high
+ address←before[isaSN(w)]+8×((w/32768)%128)
+ △ w/4194304==677{
+  ✔ op==63&&isaArmInjective(d,other)
+  first←Δ(before,low,isaReadBytes(x,8))
+  second←Δ(first,high,isaReadBytes(y,8))
+  → ISAPairResult(■,address,address+8,second,x,y,old)
+ }
+ ✔ op==64
+ a←isaOctets(before[low])
+ β←isaOctets(before[high])
+ seen←isaCellWrite(a,β,address,watch,old)
+ ISAPairResult(■,address,address+8,before,a,β,seen)
+}
+
+Ж isaPairAndOrdering{
+ bank←Δ(↑(32),2,1024)
+ // LDP X2,X1,[X2,#16]. X2 receives a value unlike its old base.
+ read←isaPairStep(ლ(0xa9410442,4),63,2,2,1,16,bank,isaOctets(-1),isaOctets(91),1048,4)
+ ✔ read.valid&&read.first==1040&&read.second==1048
+ ✔ read.registers[2]== -1&&read.registers[1]==91&&read.observed==4
+ store←isaPairStep(ლ(0xa9010441,4),64,1,2,1,16,bank,isaOctets(0),isaOctets(0),1048,98)
+ ✔ store.valid&&store.observed==1
+ ✔ isaOrderedLocation(ლ(0xc8dffc41,4),60,1,2,bank).reading
+ ✔ isaOrderedLocation(ლ(0xc89ffc41,4),61,1,2,bank).valid
+}
+
+// Compose the actual address and operand trace with a memory transition.
+// Memory is an arbitrary valid readable/writable interval. Physical
+// mapping and exception behavior remain outside this implication.
+○ isaMemoryMeaning(v ß,arm β,op,d,▬,off,before []ი,input [8]ი,watch,old)β
+ † isaBank(arm,before,d,▬)&&isaSingle(op)&&isaMemoryBytes(input)
+ † 0<=watch&&0<=old&&old<=255
+ † 0<=before[isaPhysical(arm,▬)]+off&&before[isaPhysical(arm,▬)]+off<=9223372036854775807-isaWidth(op)
+ § ●
+{
+ event←arm?isaArmLocation(v,op,d,▬,off,before):isaXLocation(v,op,d,▬,off,before)
+ △ ¬event.valid{→ ■}
+ ✔ isaLocationReady(event)
+ next←isaMemoryStep(event,input,watch,old)
+ address←before[isaPhysical(arm,▬)]+off
+ slot←isaPhysical(arm,d)
+ △ isaLoad(op){
+  → next.registers[slot]==isaLoadValue(input,isaWidth(op))&&next.observed==old
+ }
+ fromSource←isaOctets(before[slot])
+ ✔ isaSameOctets(fromSource,next.payload)
+ touched←address<=watch&&watch<address+isaWidth(op)
+ next.observed==(touched?fromSource[watch-address]:old)
+}
+
+Ж isaTransferBytes{
+ bank←Δ(↑(32),1,1000)
+ ✔ isaMemoryMeaning(ლ(0x39400421,4),■,11,1,1,1,bank,isaOctets(271),1001,15)
+ amd←Δ(↑(16),7,-4)
+ ✔ isaMemoryMeaning("\x66\x40\x89\x3e",□,14,0,1,0,amd,isaOctets(0),7,8)
+}

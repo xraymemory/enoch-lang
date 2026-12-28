@@ -1,0 +1,100 @@
+Ђ "std/real"
+
+Vec2{x ф,y ф}
+Vec2Result{ok β,value Vec2}
+
+☆ v2Input(a Vec2)β{-1e100<=a.x&&a.x<=1e100&&-1e100<=a.y&&a.y<=1e100}
+
+☆ v2Plus(a Vec2,β Vec2)Vec2{Vec2(a.x+β.x,a.y+β.y)}
+
+☆ v2Minus(a Vec2,β Vec2)Vec2{Vec2(a.x-β.x,a.y-β.y)}
+
+☆ v2Times(a Vec2,ß ф)Vec2{Vec2(a.x×ß,a.y×ß)}
+
+☆ v2DotAt(a Vec2,β Vec2)ф{a.x×β.x+a.y×β.y}
+
+☆ v2CrossAt(a Vec2,β Vec2)ф{a.x×β.y-a.y×β.x}
+
+☆ v2NormAt(a Vec2)ф{hypot(a.x,a.y)}
+
+☆ v2Divide(a Vec2,d ф)Vec2{
+ d==0.0||¬Фd?Vec2(0.0,0.0):Vec2(a.x/d,a.y/d)
+}
+
+☆ v2Interpolate(a Vec2,β Vec2,t ф)Vec2{
+ v2Plus(a,v2Times(v2Minus(β,a),t))
+}
+
+v2Add(a Vec2,β Vec2)Vec2
+ † v2Input(a)&&v2Input(β)
+ §≈●.x v2Plus(a,β).x
+ §≈●.y v2Plus(a,β).y
+{v2Plus(a,β)}
+
+v2Sub(a Vec2,β Vec2)Vec2
+ † v2Input(a)&&v2Input(β)
+ §≈●.x v2Minus(a,β).x
+ §≈●.y v2Minus(a,β).y
+{v2Minus(a,β)}
+
+v2Scale(a Vec2,ß ф)Vec2
+ † v2Input(a)&&-1e100<=ß&&ß<=1e100
+ §≈●.x v2Times(a,ß).x
+ §≈●.y v2Times(a,ß).y
+{v2Times(a,ß)}
+
+v2Dot(a Vec2,β Vec2)ф
+ † v2Input(a)&&v2Input(β)
+ §≈●v2DotAt(a,β)
+{v2DotAt(a,β)}
+
+v2Cross(a Vec2,β Vec2)ф
+ † v2Input(a)&&v2Input(β)
+ §≈●v2CrossAt(a,β)
+{v2CrossAt(a,β)}
+
+v2Norm(a Vec2)ф
+ † v2Input(a)
+ §≈●v2NormAt(a)
+{v2NormAt(a)}
+
+v2Distance(a Vec2,β Vec2)ф
+ † v2Input(a)&&v2Input(β)
+ §≈●v2NormAt(v2Minus(a,β))
+{v2NormAt(v2Minus(a,β))}
+
+v2Lerp(a Vec2,β Vec2,t ф)Vec2
+ † v2Input(a)&&v2Input(β)&&0.0<=t&&t<=1.0
+ §≈●.x v2Interpolate(a,β,t).x
+ §≈●.y v2Interpolate(a,β,t).y
+{v2Interpolate(a,β,t)}
+
+v2Unit(a Vec2)Vec2Result
+ † v2Input(a)
+ §●.ok==(v2NormAt(a)!=0.0&&Фv2NormAt(a))
+ §≈●.value.x v2Divide(a,v2NormAt(a)).x
+ §≈●.value.y v2Divide(a,v2NormAt(a)).y
+{
+ d←v2NormAt(a)
+ Vec2Result(d!=0.0&&Фd,v2Divide(a,d))
+}
+
+☆ v2Turn(a Vec2,t ф)Vec2{
+ Vec2(a.x×cos(t)-a.y×sin(t),a.x×sin(t)+a.y×cos(t))
+}
+
+v2Rotate(a Vec2,t ф)Vec2
+ † v2Input(a)&&Фt
+ §≈●.x v2Turn(a,t).x
+ §≈●.y v2Turn(a,t).y
+{v2Turn(a,t)}
+
+Ж vectorsTwo{
+ a←Vec2(3.0,4.0)
+ β←Vec2(-1.0,2.0)
+ ✔ v2Dot(a,β)==5.0&&v2Cross(a,β)==10.0
+ ✔ v2Norm(a)==5.0
+ ✔ v2Unit(a).ok&&v2Unit(a).value.x==0.6
+ ✔¬v2Unit(Vec2(0.0,0.0)).ok
+ ✔ v2Lerp(a,β,0.5).y==3.0
+}

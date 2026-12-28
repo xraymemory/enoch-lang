@@ -1,0 +1,147 @@
+Ђ "certmachine.en"
+Ђ "certbatchflow.en"
+
+// These predicates read decoded packets. The queue layout facts in
+// certbatchlaws.en depend on these exact memory effects and range tests.
+// A checked region can never be accepted by a partial match.
+☆ cbLoad(r,▬,offset)Instruction{Instruction(8,r,▬,0,offset)}
+☆ cbStore(r,▬,offset)Instruction{Instruction(12,r,▬,0,offset)}
+☆ cbConst(r,x)Instruction{Instruction(4,r,0,0,x)}
+☆ cbALU(op,r,a,β)Instruction{Instruction(op,r,a,β,0)}
+☆ cbJumpTo(op,r,label)Instruction{Instruction(op,r,0,0,label)}
+☆ cbSymbol(id)Instruction{Instruction(0,0,0,0,id)}
+☆ cbMatch(ops []Instruction,ი,x Instruction)β{
+ 0<=ი&&ი<λops&&cbOp(ops[ი],x.op,x.a,x.β,x.c,x.imm)
+}
+
+// Link the accepted domain to the runtime checks. The unsigned test on
+// value-1 accepts precisely 1..limit, including the signed wrap cases.
+cbEntry(ops []Instruction,k,▬,mac β)β
+ §¬●||0<=k&&k+58<λops&&▬>=60&&▬<1000000
+{
+ △ k<0||k+58>=λops||▬<60||▬>=1000000{→□}
+ ტ ი,x ε [
+  cbSymbol(6),Instruction(1,0,0,0,mac?1632:1616),
+  cbStore(2,9,32),cbStore(3,9,40),cbStore(4,9,48),cbStore(5,9,56),cbStore(6,9,64),
+  cbLoad(2,0,0),cbStore(2,9,72),cbLoad(0,0,8),cbStore(0,9,80),
+  cbLoad(0,1,0),cbStore(0,9,88),cbLoad(1,1,8),cbStore(1,9,96),
+  cbALU(5,0,2,0),cbJumpTo(37,0,30),cbStore(0,9,104),cbLoad(0,0,8),cbStore(0,9,112),
+  cbConst(0,0),cbStore(0,9,128),cbStore(0,9,136),cbStore(0,9,144),
+  cbStore(0,9,152),cbStore(0,9,160),cbLoad(0,9,88),cbStore(0,9,168)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ ტ j,limit ε [1048576,64,1048576,1000000]{
+  ტ ი,x ε [
+   cbLoad(0,9,j==0?72:24+8×j),cbConst(7,-1),cbALU(16,0,0,7),
+   cbConst(7,limit),cbALU(33,0,0,7),cbJumpTo(35,0,▬+3)
+  ]{△¬cbMatch(ops,k+28+6×j+ი,x){→□}}
+ }
+ ტ ი,x ε [
+  cbLoad(0,9,96),cbLoad(1,9,88),cbLoad(2,9,40),cbALU(33,2,2,1),
+  cbJumpTo(36,2,▬+3),cbLoad(2,9,72),cbJumpTo(35,1,▬+8)
+ ]{△¬cbMatch(ops,k+52+ი,x){→□}}
+ ■
+}
+
+// Require validation of every original recipient and sender before the
+// shared allocation. Empty inboxes leave without touching either bank.
+cbMapping(ops []Instruction,k,▬,mac β)β
+ §¬●||0<=k&&k+142<λops
+{
+ △ k<0||k+142>=λops{→□}
+ ტ ი,x ε [
+  cbSymbol(▬+7),cbLoad(3,0,0),cbLoad(4,3,0),cbALU(33,4,4,2),cbJumpTo(35,4,▬+3),
+  cbLoad(4,3,8),cbConst(7,1),cbALU(16,4,4,7),cbJumpTo(36,4,▬+3),
+  cbConst(7,8),cbALU(16,0,0,7),cbConst(7,-1),cbALU(16,1,1,7),cbJumpTo(36,1,▬+7),
+  cbSymbol(▬+8),cbConst(0,0),cbStore(0,9,120),cbLoad(1,9,88),cbJumpTo(35,1,▬+5)
+ ]{△¬cbMatch(ops,k+59+ი,x){→□}}
+ ტ ი,x ε [
+  cbLoad(0,9,72),cbConst(7,5),cbALU(24,0,0,7),cbConst(7,8320),cbALU(16,0,0,7),
+  cbLoad(1,9,40),cbConst(7,552),cbALU(18,1,1,7),cbALU(16,1,1,0),cbStore(1,9,184),
+  cbConst(0,0),cbConst(2,3),cbConst(3,mac?4097:33),cbConst(4,-1),cbConst(5,0),
+  Instruction(39,0,0,0,mac?197:222),cbConst(7,0),cbALU(29,6,0,7),cbJumpTo(36,6,▬+4),
+  cbStore(0,9,192),cbLoad(1,9,56),cbStore(1,0,8),cbLoad(1,9,72),cbStore(1,0,0),
+  cbLoad(2,9,80),cbConst(7,8320),cbALU(16,3,0,7),cbStore(3,9,200)
+ ]{△¬cbMatch(ops,k+78+ი,x){→□}}
+ // Each 32-byte cell gets both its current and original state. Reserve
+ // 8*cap for active pointers and 32*cap for scalar links before bank zero.
+ ტ ი,x ε [
+  cbSymbol(▬+9),cbLoad(4,2,0),cbStore(4,3,8),cbStore(4,3,16),
+  cbConst(7,8),cbALU(16,2,2,7),cbConst(7,32),cbALU(16,3,3,7),
+  cbConst(7,-1),cbALU(16,1,1,7),cbJumpTo(36,1,▬+9),
+  cbStore(3,0,16),cbStore(3,9,208),cbLoad(1,9,40),cbConst(7,3),
+  cbALU(24,2,1,7),cbALU(16,3,3,2),cbStore(3,9,216),cbConst(7,5),
+  cbALU(24,2,1,7),cbStore(2,0,48),cbStore(2,9,224),cbStore(2,9,232),
+  cbConst(7,9),cbALU(18,2,2,7),cbStore(2,9,240),
+  cbLoad(0,8,56),cbStore(0,9,248),cbConst(0,1),cbStore(0,8,56),
+  cbConst(0,1),cbStore(0,9,1280),cbSymbol(▬+10),cbLoad(0,9,1280),cbLoad(1,9,32),
+  cbALU(27,2,0,1),cbJumpTo(36,2,▬+11)
+ ]{△¬cbMatch(ops,k+106+ი,x){→□}}
+ ■
+}
+
+// A zero callback or workers > 4 must select L21 before publishing the
+// candidate pointer. Clamp the active count to the number of actors. The
+// gap is still nonzero for one actor when multiple workers were requested.
+cbSelect(ops []Instruction,k,▬,mac β)β
+ §¬●||0<=k&&k+54<λops
+{
+ △ k<0||k+54>=λops{→□}
+ local←mac?1360:1344
+ ტ ი,x ε [
+  cbSymbol(▬+11),cbLoad(0,9,64),cbJumpTo(35,0,▬+21),
+  cbLoad(1,9,32),cbConst(7,4),cbALU(31,2,1,7),cbJumpTo(36,2,▬+21),
+  cbLoad(3,9,192),cbStore(0,3,56),cbLoad(0,9,72),cbALU(30,2,1,0),
+  cbJumpTo(36,2,▬+22),cbALU(5,1,0,0),cbSymbol(▬+22),cbStore(1,9,176),
+  cbStore(1,3,32),cbLoad(0,9,216),cbLoad(1,9,232),cbLoad(2,9,240),
+  cbALU(16,1,1,0),cbALU(16,2,2,0),cbStore(1,9,local),cbStore(2,9,local+8),
+  cbLoad(0,9,96),cbLoad(2,9,88),cbSymbol(▬+26),cbLoad(3,0,0)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ ტ j ε ↑4{
+  △¬cbMatch(ops,k+27+2×j,cbLoad(4,3,8×j))||¬cbMatch(ops,k+28+2×j,cbStore(4,1,8×j)){→□}
+ }
+ ტ ი,x ε [
+  cbConst(7,8),cbALU(16,0,0,7),cbConst(7,32),cbALU(16,1,1,7),
+  cbConst(7,-1),cbALU(16,2,2,7),cbJumpTo(36,2,▬+26),
+  cbLoad(0,9,192),cbStore(1,0,72),cbLoad(1,9,local),cbStore(1,0,64),
+  cbLoad(2,9,32),cbConst(7,-1),cbALU(16,2,2,7),cbJumpTo(35,2,▬+23),
+  cbLoad(2,9,local+8),cbALU(17,2,2,1),cbSymbol(▬+23),cbStore(2,0,40),cbSymbol(▬+24)
+ ]{△¬cbMatch(ops,k+35+ი,x){→□}}
+ ■
+}
+
+// Once every active lane has succeeded, preserve width, update both queue
+// bounds together, flip the sign of the delta and publish the next epoch.
+// At the limit the delivery and reply counts coincide.
+cbRound(ops []Instruction,k,▬)β
+ §¬●||0<=k&&k+33<λops
+{
+ △ k<0||k+33>=λops{→□}
+ ტ ი,x ε [
+  cbSymbol(▬+31),cbLoad(1,9,128),cbConst(7,1),cbALU(16,1,1,7),cbStore(1,9,128),
+  cbLoad(2,9,48),cbALU(27,2,1,2),cbJumpTo(36,2,▬+25),
+  cbLoad(0,9,192),cbLoad(1,0,40),cbJumpTo(35,1,▬+24),
+  cbLoad(2,0,64),cbALU(16,2,2,1),cbStore(2,0,64),cbLoad(2,0,72),
+  cbALU(16,2,2,1),cbStore(2,0,72),cbConst(2,0),cbALU(17,1,2,1),cbStore(1,0,40),
+  cbJumpTo(34,0,▬+24),cbSymbol(▬+25),cbLoad(2,9,88),cbALU(18,1,1,2),
+  cbStore(1,9,136),cbStore(1,9,144),cbConst(0,2),cbStore(0,9,120),
+  cbJumpTo(34,0,▬+2),cbSymbol(▬+21),cbLoad(0,9,32),cbConst(7,1),
+  cbALU(27,0,0,7),cbJumpTo(36,0,▬+33)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ ■
+}
+
+cbSchedule(ops []Instruction,labels []AsmSymbol,index []ი,mac β)β
+ §¬●||λops>=143
+{
+ gate←certPosition(labels,index,6)
+ lane←certPosition(labels,index,5)
+ △ gate<3||gate+142>=λops||lane<0||lane>=gate-25{→□}
+ finish←cbAt(ops,gate-3)
+ △ finish.op!=0||¬cbMatch(ops,lane+24,cbJumpTo(34,0,finish.imm))||
+  ¬cbMatch(ops,gate-2,Instruction(2,0,0,0,128))||cbAt(ops,gate-1).op!=3{→□}
+ ▬←cbAt(ops,gate+33).imm-3
+ △¬cbEntry(ops,gate,▬,mac)||¬cbMapping(ops,gate,▬,mac){→□}
+ choose←certPosition(labels,index,▬+11)
+ advance←certPosition(labels,index,▬+31)
+ gate+142<choose&&choose+54<advance&&cbSelect(ops,choose,▬,mac)&&cbRound(ops,advance,▬)
+}

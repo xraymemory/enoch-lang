@@ -1,0 +1,18 @@
+○ reassociate(x,y,z)§ ●==x+(y+z){(x+y)+z}
+○ factors(x,y,z)§ ●==x×(y×z){(x×y)×z}
+○ distribute(x,y,z)§ ●==x×y+x×z{x×(y+z)}
+○ retract(x,y,z)§ ●==x×(y+z){x×y+x×z}
+○ localCopy(x,offset)§ ●==x{saved←x
+saved←saved+offset
+saved←saved-offset
+saved;}
+○ quadratic(x)§ ●==x×x{²x}
+○ cubic(x)§ ●==x×x×x{³x}
+►()§ ●==0{★distribute(3,4,5)
+★localCopy(9223372036854775807,1)
+0;}
+Ж algebraBoundaries{✔ reassociate(9223372036854775807,1,-1)==9223372036854775807
+✔ factors(-9223372036854775808,-1,-1)==-9223372036854775808
+✔ distribute(3,4,5)==27&&retract(3,4,5)==27
+✔ localCopy(-9223372036854775808,200)==-9223372036854775808
+✔ quadratic(-2)==4&&cubic(-2)==-8;}

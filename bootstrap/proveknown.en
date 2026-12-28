@@ -1,0 +1,68 @@
+Ђ "provesorts.en"
+
+// Known terms are scoped just like definitions. Nothing containing an open
+// binder is cached or reused after exiting its scope.
+vcRemember(state VCState,fields []VCSlot,count)VCState
+ § vcValued(●)
+ §λ●.error>0||●.value==state.value
+{
+ △λstate.error>0{→ state}
+ △λstate.value==0{→ vcFault(state,0,"missing constructor term")}
+ △λstate.bound>0||λstate.known>=1000000{→ state}
+ z←state
+ z.known←Ψstate.known VCKnown(state.value,fields,count)
+ z
+}
+
+vcKnown(state VCState,x ß)VCKnown
+ §●.term==x||●.count== -1&&λ●.fields==0
+{
+ ი←λstate.known
+ ტ ი>0 ¶ 0<=ი&&ი<=λstate.known ▼ი{
+  ი←ი-1
+  item←state.known[ი]
+  △ item.term==x{→ item}
+ }
+ VCKnown("",║(VCSlot),-1)
+}
+
+// A literal is ground only if its symbolic term exactly matches the intern
+// table entry. Never infer a value from a possible Z3 model or from a prefix.
+vcGround(state VCState,x ß)Θ
+ §●.ok||●.data==""
+ §¬●.ok||x=="emptyB"||λstate.literals>0
+{
+ △ x=="emptyB"{→Θ(■,"","")}
+ k← -1
+ △ state.exact&&λx>=3&&აx"bl"{k←№x[2:λx]-1}
+ △¬state.exact&&λx>=7&&აx"(lit "{k←№x[5:λx-1]-1}
+ △ 0<=k&&k<λstate.literals&&x==vcLiteralTerm(state.exact,k){
+  →Θ(■,state.literals[k],"")
+ }
+ Θ(□,"","not a literal")
+}
+
+vcSigned(n)ß
+ § 0<λ●&&λ●<=24
+{
+ △ n== -9223372036854775808{→ "minI"}
+ △ n<0{→ "(- "+ς-n+")"}
+ ςn
+}
+
+vcCount(state VCState,typ ß,x ß)
+ § -1<=●&&●<=2147483647
+{
+ △ typ=="s"{
+  raw←vcGround(state,x)
+  → raw.ok?λraw.data:-1
+ }
+ △ checkVec(typ){
+  count←vcKnown(state,x).count
+  → count<0||count>2147483647?-1:count
+ }
+ end←φtyp"]"
+ △ end<=1||¬checkArray(typ){→ -1}
+ size←№typ[1:end]0
+ 0<size&&size<=65536?size:-1
+}

@@ -1,0 +1,237 @@
+Ђ "std/platform/dbtypes"
+
+DbCondition{field ß,op ß,value DbValue}
+DbTest{column,op ß,value DbValue}
+DbPredicate{error ß,parts []DbTest}
+DbProjection{error ß,indices []ი,fields []DbField}
+
+☆ dbWhere(field ß,op ß,value DbValue)DbCondition{DbCondition(ц(field),ц(op),value)}
+☆ dbIsNull(field ß)DbCondition{dbWhere(field,"is null",dbNull())}
+☆ dbNotNull(field ß)DbCondition{dbWhere(field,"is not null",dbNull())}
+☆ dbComparison(op ß)β{op=="="||op=="!="||op=="<>"||op=="<"||op=="<="||op==">"||op==">="}
+☆ dbNullTest(op ß)β{op=="is null"||op=="is not null"}
+☆ dbOrderTest(cmp,op ß)β{
+ op=="<"?cmp<0:op=="<="?cmp<=0:op==">"?cmp>0:op==">="&&cmp>=0
+}
+☆ dbOrdinaryTest(a DbValue,op ß,β DbValue)β{
+ op=="is null"?a.kind=="null":op=="is not null"?a.kind!="null":
+ a.kind=="null"||β.kind=="null"?□:op=="="?dbEqual(a,β):(op=="<>"||op=="!=")&&¬dbEqual(a,β)
+}
+
+○ dbPredicate(fields []DbField,conditions []DbCondition)DbPredicate
+ § ●.error!=""||λ(●.parts)==λ(conditions)&&λ(●.parts)<=64
+ § ●.error!=""||∀(j,0,λ(●.parts),0<=●.parts[j].column&&●.parts[j].column<λ(fields))
+{
+ parts←║(DbTest)
+ △ λ(conditions)>64{→ DbPredicate("too many filters",parts)}
+ ტ j,term ε conditions
+  ¶ λ(parts)==j&&∀(k,0,j,0<=parts[k].column&&parts[k].column<λ(fields)){
+  k←dbFieldIndex(fields,term.field)
+  △ k<0{→ DbPredicate("unknown filter field",║(DbTest))}
+  △ ¬dbComparison(term.op)&&¬dbNullTest(term.op){→ DbPredicate("unknown comparison",║(DbTest))}
+  △ ¬dbValueValid(term.value)||term.value.kind!="null"&&
+     (dbNullTest(term.op)||term.value.kind!=fields[k].kind){
+   → DbPredicate("filter value has wrong type",║(DbTest))
+  }
+  parts←Ψ(parts,DbTest(k,term.op,term.value))
+ }
+ DbPredicate("",parts)
+}
+
+// SQL comparisons involving NULL never select a row. The explicit IS
+// predicates are the only comparisons which can select a null field.
+○ dbTestValue(a DbValue,op ß,β DbValue)β
+ § ¬dbNullTest(op)&&op!="="&&op!="<>"&&op!="!="&&a.kind!="null"&&β.kind!="null"||
+  ●==dbOrdinaryTest(a,op,β)
+ § a.kind!="integer"||β.kind!="integer"||op!="<"||●==(a.word<β.word)
+{
+ △ dbNullTest(op)||op=="="||op=="!="||op=="<>"||a.kind=="null"||β.kind=="null"{
+  → dbOrdinaryTest(a,op,β)
+ }
+ dbOrderTest(dbCompare(a,β),op)
+}
+
+○ dbMatches(row DbRow,terms []DbTest)β
+ § λ(terms)>0||●
+ § ¬●||∀(j,0,λ(terms),0<=terms[j].column&&terms[j].column<λ(row.values))
+{
+ ტ j,term ε terms ¶ ∀(k,0,j,0<=terms[k].column&&terms[k].column<λ(row.values)){
+  △ term.column<0||term.column>=λ(row.values){→ □}
+  △ ¬dbTestValue(row.values[term.column],term.op,term.value){→ □}
+ }
+ ■
+}
+
+☆ dbProjectionError(message ß)DbProjection{DbProjection(message,║(ი),║(DbField))}
+
+// Empty projection denotes all fields, in declaration order.
+○ dbProjection(fields []DbField,names []ß)DbProjection
+ § ●.error!=""||λ(●.indices)==λ(●.fields)&&λ(●.fields)<=32&&
+  λ(●.fields)==(λ(names)==0?λ(fields):λ(names))
+ § ●.error!=""||∀(j,0,λ(●.indices),0<=●.indices[j]&&●.indices[j]<λ(fields))
+{
+ △ λ(fields)>32||λ(names)>32{→ dbProjectionError("column count limit")}
+ △ λ(names)==0{→ DbProjection("",↑(λ(fields)),fields)}
+ ids←║(ი)
+ selected←║(DbField)
+ ტ j,name ε names
+  ¶ λ(ids)==j&&λ(selected)==j&&∀(k,0,j,0<=ids[k]&&ids[k]<λ(fields)){
+  id←dbFieldIndex(fields,name)
+  △ id<0{→ dbProjectionError("unknown column")}
+  △ Э(k,0,j,ids[k]==id){→ dbProjectionError("duplicate column")}
+  ids←Ψ(ids,id)
+  selected←Ψ(selected,fields[id])
+ }
+ DbProjection("",ids,selected)
+}
+
+○ dbProjectRow(row DbRow,indices []ი)DbRow
+ § λ(●.values)==λ(indices)
+ § ∀(ი,0,λ(indices),●.values[ი].kind==dbAt(row,indices[ი]).kind&&
+  ●.values[ი].word==dbAt(row,indices[ი]).word&&●.values[ი].data==dbAt(row,indices[ი]).data&&
+  ≈(●.values[ი].value,dbAt(row,indices[ი]).value))
+{
+ out←║(DbValue)
+ ტ j,id ε indices
+  ¶ λ(out)==j
+  ¶ ∀(ი,0,j,out[ი].kind==dbAt(row,indices[ი]).kind&&out[ი].word==dbAt(row,indices[ი]).word&&
+   out[ი].data==dbAt(row,indices[ი]).data&&≈(out[ი].value,dbAt(row,indices[ი]).value)){
+  out←Ψ(out,dbAt(row,id))
+ }
+ DbRow(out)
+}
+
+☆ dbWidths(rows []DbRow,width)β{∀(j,0,λ(rows),λ(rows[j].values)==width)}
+
+○ dbCollect(t DbTable,terms []DbTest)[]DbRow
+ † dbTableBounds(t)
+ § λ(●)<=λ(t.rows)&&dbWidths(●,λ(t.fields))
+ § λ(terms)>0||λ(●)==λ(t.rows)
+{
+ out←║(DbRow)
+ ტ ი,row ε t.rows
+  ¶ λ(out)<=ი&&dbWidths(out,λ(t.fields))
+  ¶ λ(terms)>0||λ(out)==ი{
+  △ dbMatches(row,terms){out←Ψ(out,row)}
+ }
+ out
+}
+
+// Stable merge sort. With equal keys the left row wins in both directions.
+○ dbOrder(rows []DbRow,width,column,descending β)[]DbRow
+ † λ(rows)<=4096&&0<=column&&column<width&&dbWidths(rows,width)
+ § λ(●)==λ(rows)&&dbWidths(●,width)
+ ▼ λ(rows)
+{
+ n←λ(rows)
+ △ n<2{→ rows}
+ mid←n/2
+ left←dbOrder(rows[0:mid],width,column,descending)
+ right←dbOrder(rows[mid:n],width,column,descending)
+ ი←0
+ j←0
+ resultRows←║(DbRow)
+ ტ ი+j<n
+  ¶ 0<=ი&&ი<=λ(left)&&0<=j&&j<=λ(right)
+  ¶ λ(resultRows)==ი+j&&dbWidths(resultRows,width)
+  ▼ n-ი-j{
+  choose←ი<λ(left)
+  △ ი<λ(left)&&j<λ(right){
+   comparison←dbCompare(left[ი].values[column],right[j].values[column])
+   choose←descending?comparison>=0:comparison<=0
+  }
+  △ choose{
+   resultRows←Ψ(resultRows,left[ი])
+   ი←ი+1
+  }▽{
+   resultRows←Ψ(resultRows,right[j])
+   j←j+1
+  }
+ }
+ resultRows
+}
+
+○ dbWindow(rows []DbRow,ids []ი,limit,offset)[]DbRow
+ † -1<=limit&&limit<=2147483647&&0<=offset&&offset<=2147483647
+ § λ(●)<=λ(rows)&&dbWidths(●,λ(ids))
+ § λ(●)==(offset>=λ(rows)?0:limit<0||limit>λ(rows)-offset?λ(rows)-offset:limit)
+{
+ out←║(DbRow)
+ △ offset>=λ(rows){→ out}
+ end←limit<0||limit>λ(rows)-offset?λ(rows):offset+limit
+ k←offset
+ ტ k<end
+  ¶ offset<=k&&k<=end&&λ(out)==k-offset&&dbWidths(out,λ(ids))
+  ▼ end-k{
+  out←Ψ(out,dbProjectRow(rows[k],ids))
+  k←k+1
+ }
+ out
+}
+
+○ dbQuery(db Database,name ß,columns []ß,conditions []DbCondition,order ß,descending β,limit,offset)DbReply
+ § dbReadReply(db,●)
+ § ¬●.ok||limit<0||λ(●.rows)<=limit
+ § ¬●.ok||λ(columns)==0||λ(●.fields)==λ(columns)
+{
+ △ limit< -1||limit>2147483647||offset<0||offset>2147483647{→ dbReject(db,"invalid limit or offset")}
+ lookup←dbLookup(db,name)
+ △ ¬lookup.ok{→ dbReject(db,lookup.error)}
+ t←lookup.table
+ select←dbProjection(t.fields,columns)
+ △ select.error!=""{→ dbReject(db,select.error)}
+ predicate←dbPredicate(t.fields,conditions)
+ △ predicate.error!=""{→ dbReject(db,predicate.error)}
+ rows←dbCollect(t,predicate.parts)
+ △ order!=""{
+  key←dbFieldIndex(t.fields,order)
+  △ key<0{→ dbReject(db,"unknown ordering field")}
+  rows←dbOrder(rows,λ(t.fields),key,descending)
+ }
+ found←dbWindow(rows,select.↑,limit,offset)
+ DbReply(■,"",db,select.fields,found,0)
+}
+
+○ dbAll(db Database,name ß)DbReply
+ § dbReadReply(db,●)
+{dbQuery(db,name,║(ß),║(DbCondition),"",□,-1,0)}
+
+○ dbCount(db Database,name ß,conditions []DbCondition)DbReply
+ § dbReadReply(db,●)
+ § ¬●.ok||λ(●.fields)==1&&λ(●.rows)==1&&λ(●.rows[0].values)==1&&
+  0<=●.rows[0].values[0].word&&●.rows[0].values[0].word<=4096
+{
+ lookup←dbLookup(db,name)
+ △ ¬lookup.ok{→ dbReject(db,lookup.error)}
+ t←lookup.table
+ predicate←dbPredicate(t.fields,conditions)
+ △ predicate.error!=""{→ dbReject(db,predicate.error)}
+ total←0
+ ტ j,row ε t.rows ¶ 0<=total&&total<=j{
+  △ dbMatches(row,predicate.parts){total←total+1}
+ }
+ fields←Ψ(║(DbField),dbColumn("count","integer",□))
+ row←DbRow(Ψ(║(DbValue),dbInteger(total)))
+ DbReply(■,"",db,fields,Ψ(║(DbRow),row),0)
+}
+
+Ж dbSelection{
+ fields←Ψ(Ψ(║(DbField),dbPrimary("id","integer")),dbColumn("title","text",■))
+ first←DbRow(Ψ(Ψ(║(DbValue),dbInteger(1)),dbText("one")))
+ second←DbRow(Ψ(Ψ(║(DbValue),dbInteger(2)),dbNull()))
+ t←DbTable("items",fields,Ψ(Ψ(║(DbRow),first),second))
+ db←Database(1,Ψ(║(DbTable),t))
+ ✔ dbValid(db)
+ allRows←dbAll(db,"ITEMS")
+ ✔ allRows.ok&&λ(allRows.rows)==2&&dbGet(allRows,0,"title").data=="one"
+ ✔ dbGet(allRows,1,"title").kind=="null"&&dbGet(allRows,5,"title").kind==""
+ terms←Ψ(║(DbCondition),dbNotNull("title"))
+ reply←dbQuery(db,"items",Ψ(║(ß),"id"),terms,"title",□,1,0)
+ ✔ reply.ok&&λ(reply.rows)==1&&dbGet(reply,0,"id").word==1
+ byTitle←dbQuery(db,"items",║(ß),║(DbCondition),"title",□,-1,0)
+ ✔ byTitle.ok&&dbGet(byTitle,0,"id").word==2
+ ✔ dbGet(dbCount(db,"items",Ψ(║(DbCondition),dbIsNull("title"))),0,"count").word==1
+ ✔ ¬dbTestValue(dbNull(),"=",dbNull())&&¬dbTestValue(dbNull(),"!=",dbInteger(1))
+ ✔ ¬dbQuery(db,"items",Ψ(║(ß),"absent"),terms,"",□,-1,0).ok
+ ✔ ¬dbCount(db,"items",Ψ(║(DbCondition),dbWhere("id","<",dbText("1")))).ok
+}

@@ -1,0 +1,135 @@
+// Ed25519 field operations for the RFC 8032 implementation. Radix 2^16
+// with a 15-bit high digit. A multiplication column wraps by 38, as in
+// TweetNaCl. All carries are nonnegative signed 64-bit integers. Public
+// values are packed little-endian byte strings. No host math is involved.
+☆ edZero()ß{ლ(0,8)+ლ(0,8)+ლ(0,8)+ლ(0,8)}
+☆ edOne()ß{ლ(1,8)+ლ(0,8)+ლ(0,8)+ლ(0,8)}
+☆ edModDigit(ი){ი==0?65517:ი==15?32767:65535}
+☆ edBase(ი){ი==15?32768:65536}
+☆ edCellMax(){38×65535×65535}
+☆ edWideLimit(){16×edCellMax()+100000000}
+☆ edSelectWord(x,y,bit){x^((x^y)&(-(bit&1)))}
+☆ edPick8(a ß,β ß,ი,bit)ß{ლ(edSelectWord(ყ(a,ი,8),ყ(β,ი,8),bit),8)}
+○ edChoose(a ß,β ß,bit)ß
+ † λ(a)==32&&λ(β)==32
+ § λ(●)==32&&●==edPick8(a,β,0,bit)+edPick8(a,β,8,bit)+edPick8(a,β,16,bit)+edPick8(a,β,24,bit)
+{edPick8(a,β,0,bit)+edPick8(a,β,8,bit)+edPick8(a,β,16,bit)+edPick8(a,β,24,bit)}
+
+○ edProductTerm(x,y,wrap β)
+ † 0<=x&&x<=65535&&0<=y&&y<=65535
+ § 0<=●&&●<=edCellMax()
+ § ●==x×y×(wrap?38:1)
+{
+ ✔ 0<=x×y&&x×y<=4294836225
+ △ wrap{→ x×y×38}
+ x×y
+}
+
+○ edColumn(a ß,β ß,index)
+ † λ(a)==32&&λ(β)==32&&0<=index&&index<16
+ § 0<=●&&●<=16×edCellMax()
+{
+ acc←0
+ j←0
+ ტ j<16 ¶ 0<=j&&j<=16&&0<=acc&&acc<=j×edCellMax() ▼ 16-j{
+  k←index-j
+  other←k<0?k+16:k
+  x←ყ(a,2×j,2)
+  y←ყ(β,2×other,2)
+  ✔ 0<=other&&other<16
+  acc←acc+edProductTerm(x,y,k<0)
+  j←j+1
+ }
+ acc
+}
+
+// One word of the radix conversion. The last word carries into bit 255.
+// The quotient identity is checked for every admissible accumulator.
+○ edCarry(v,j)
+ † 0<=v&&v<=edWideLimit()&&0<=j&&j<16
+ § 0<=●&&●<=100000000
+ § ●×edBase(j)+v%edBase(j)==v&&0<=v%edBase(j)&&v%edBase(j)<edBase(j)
+{j==15?v/32768:v/65536}
+
+○ edPass(raw ß,initial)ß
+ † λ(raw)==32&&0<=initial&&initial<=100000000000
+ § λ(●)==36
+{
+ value←""
+ carry←initial
+ ი←0
+ ტ ი<16
+  ¶ 0<=ი&&ი<=16&&λ(value)==ი×2&&0<=carry&&carry<=100000000000
+  ▼ 16-ი{
+  v←carry+ყ(raw,2×ი,2)
+  value←value+ლ(v%edBase(ი),2)
+  carry←edCarry(v,ი)
+  ი←ი+1
+ }
+ value+ლ(carry,4)
+}
+
+○ edCanonical(low ß,carry)ß
+ † λ(low)==32&&0<=carry&&carry<=100000000
+ § λ(●)==32
+{
+ // Fold the high bit with 2^255 = 19 mod p. Fixed separate passes
+ // handle a further carry and the final conditional subtraction of p.
+ a←edPass(low,carry×19)
+ β←edPass(a[0:32],ყ(a,32,4)×19)
+ c←edPass(β[0:32],ყ(β,32,4)×19)
+ adjusted←edPass(c[0:32],19)
+ edChoose(c[0:32],adjusted[0:32],ყ(adjusted,32,4))
+}
+
+○ edCombine(a ß,β ß,op)ß
+ † λ(a)==32&&λ(β)==32&&0<=op&&op<=2
+ § λ(●)==32
+{
+ out←""
+ carry←0
+ ი←0
+ ტ ი<16
+  ¶ 0<=ი&&ი<=16&&λ(out)==ი×2&&0<=carry&&carry<=100000000
+  ▼ 16-ი{
+  x←ყ(a,2×ი,2)
+  y←ყ(β,2×ი,2)
+  word←op==2?edColumn(a,β,ი):op==0?x+y:x-y+4×edModDigit(ი)
+  v←carry+word
+  out←out+ლ(v%edBase(ი),2)
+  carry←edCarry(v,ი)
+  ი←ი+1
+ }
+ edCanonical(out,carry)
+}
+
+○ edPlus(a ß,β ß)ß † λ(a)==32&&λ(β)==32 § λ(●)==32{edCombine(a,β,0)}
+○ edMinus(a ß,β ß)ß † λ(a)==32&&λ(β)==32 § λ(●)==32{edCombine(a,β,1)}
+○ edTimes(a ß,β ß)ß † λ(a)==32&&λ(β)==32 § λ(●)==32{edCombine(a,β,2)}
+
+// The exponents are public constants in the decoding and encoding rules.
+// true computes p-2, false computes (p-5)/8.
+○ edPower(x ß,inverse β)ß
+ † λ(x)==32
+ § λ(●)==32
+{
+ value←x
+ ი←inverse?253:250
+ ტ ი>=0 ¶ -1<=ი&&ი<=253&&λ(value)==32 ▼ ი+1{
+  value←edTimes(value,value)
+  △ inverse?ი!=2&&ი!=4:ი!=1{value←edTimes(value,x)}
+  ი←ი-1
+ }
+ value
+}
+
+Ж edFieldChecks{
+ one←edOne()
+ two←edPlus(one,one)
+ ✔ two==ლ(2,8)+edZero()[8:32]
+ ✔ edMinus(one,one)==edZero()&&edTimes(one,two)==two
+ ✔ edTimes(two,two)==ლ(4,8)+edZero()[8:32]
+ ✔ edChoose(one,two,0)==one&&edChoose(one,two,1)==two
+ ✔ edPlus(edMinus(edZero(),one),one)==edZero()
+ ✔ edTimes(edMinus(edZero(),one),edMinus(edZero(),one))==one
+}

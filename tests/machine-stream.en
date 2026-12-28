@@ -1,0 +1,64 @@
+// Twenty-four verified source functions per solver group. Every group
+// starts with a consistency query and carries its own fresh context.
+☆ mcFile()ß{"build/proof-check/many-native.en"}
+☆ mcReplay()ß{"build/proof-check/many-native.smt2"}
+☆ mcBad()ß{"build/proof-check/corrupt-native.smt2"}
+
+mcSource()ß
+ § 1<=λ(●)&&λ(●)<=16384
+{
+ out←"►()§●==0{0}\n"
+ ტ ი,unused ε ↑(50) ¶ λ(out)>0&&λ(out)<=16384{
+  row←"spec term"+ς(ი)+"(x){x+"+ς(ი)+"}\n"
+  △ λ(out)+λ(row)>16384{→ "invalid"}
+  out←out+row
+ }
+ out
+}
+
+// Change only the middle group's first assertion, leaving the annotations
+// and every other query unchanged. Replaying an altered polarity must fail.
+mcMutation(script ß)ß
+ § λ(●)<=λ(script)+16
+{
+ marker←"\n(reset)\n"
+ k←φ(script,marker)
+ n←λ(script)
+ △ k<0||n>33554432{→ ""}
+ tail←script[k+λ(marker):n]
+ a←φ(tail,"(assert ")
+ △ a<0{→ ""}
+ start←k+λ(marker)+a
+ △ start>=n{→ ""}
+ end←φ(script[start:n],")\n")
+ △ end<0{→ ""}
+ script[0:start]+"(assert true"+script[start+end:n]
+}
+
+►() § ●==0||●==1{
+ △ ¬ს(mcFile(),mcSource(),384).ok{→ 1}
+ cmd←Ψ(Ψ(Ψ(Ψ(Ψ(║(ß),"certificate"),mcFile()),"--keep-all"),"-o"),mcReplay())
+ check←ც(გ(1),cmd)
+ △ ¬check.ok||φ(check.data,"equivalence: 51/51 functions")<0{→ 1}
+ proof←რ(mcReplay())
+ △ ¬proof.ok{→ 1}
+ answers←ზ(proof.data)
+ block←ჯ(ძ(24,║(ი),║(ß),"unsat\n"),"")
+ △ λ(block)!=144{→ 1}
+ prefix←"sat\n"+block
+ △ ¬answers.ok||answers.data!=prefix+prefix+"sat\nunsat\nunsat\nunsat\n"{→ 1}
+ replay←ც(გ(2),Ψ(║(ß),mcReplay()))
+ △ ¬replay.ok||replay.data!="replayed 3 sat and 51 unsat answers\n"{→ 1}
+ bad←mcMutation(proof.data)
+ △ bad==""||bad==proof.data||¬ს(mcBad(),bad,384).ok{→ 1}
+ wrong←ზ(bad)
+ △ ¬wrong.ok||¬ა(wrong.data,prefix+"sat\nsat\n"){→ 1}
+ △ ც(გ(2),Ψ(║(ß),mcBad())).ok{→ 1}
+ ★("ok 51 machine obligations, three independent contexts and mutated middle group")
+}
+
+Ж groupBounds{
+ ✔ mcMutation("")==""
+ ✔ mcMutation("abc\n(reset)\n(def x)")==""
+ ✔ mcMutation("A\n(reset)\n(assert v)\n")=="A\n(reset)\n(assert true)\n"
+}

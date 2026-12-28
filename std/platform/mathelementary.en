@@ -1,0 +1,229 @@
+Ђ "std/platform/mathbasic"
+
+☆ mathLn2()ф{0.6931471805599453}
+☆ mathPi()ф{3.141592653589793}
+
+○ log1p(x ф)ф
+ § x>= -1.0||ø●
+ § x!= -1.0||●== -rkInfinity()
+ § x!=0.0||≈●x
+{
+ △ x< -1.0{→ rkNaN()}
+ △ x== -1.0{→ -rkInfinity()}
+ △¬Фx||x==0.0||rkAbs(x)<1e-17{→ x}
+ // Around zero avoid forming 1+x. Else correct for the addition error.
+ △ rkAbs(x)<=0.25{→ 2.0×rkOdd(rkRatio(x,2.0+x),□)}
+ sum←1.0+x
+ rkLog(sum)+rkRatio(x-(sum-1.0),sum)
+}
+
+○ log2(x ф)ф
+ § x>=0.0||ø●
+ § x!=0.0||●== -rkInfinity()
+ § x!=1.0||●==0.0
+{
+ △ x<=0.0||¬Фx{→ rkLog(x)}
+ △ x==1.0{→ 0.0}
+ p←rkParts(x)
+ △ p.m==1.0{→ðp.e}
+ △ x>0.75&&x<1.25{→ 1.4426950408889634×log1p(x-1.0)}
+ ðp.e+1.4426950408889634×rkLog(p.m)
+}
+
+○ exp2(x ф)ф
+ §¬øx||ø●
+ §¬(x>=1024.0)||●==rkInfinity()
+ §¬(x<= -1075.0)||≈●0.0
+ § x!=0.0||●==1.0
+{
+ △øx{→ x}
+ △ x>=1024.0{→ rkInfinity()}
+ △ x<= -1075.0{→ 0.0}
+ △ x==0.0{→ 1.0}
+ k←rkWhole(roundEven(x))
+ a←x-ðk
+ m←a==0.0?1.0:rkExp(a×mathLn2())
+ rkScale(m,k)
+}
+
+○ expm1(x ф)ф
+ §¬øx||ø●
+ § x!=0.0||≈●x
+ § x!= -rkInfinity()||●== -1.0
+{
+ △øx||x==0.0{→ x}
+ △ x== -rkInfinity(){→ -1.0}
+ △ rkAbs(x)>0.5{→ rkExp(x)-1.0}
+ h←1.0
+ j←18
+ ტ j>=2 ¶ 1<=j&&j<=18 ▼ j{
+  h←1.0+rkRatio(x×h,ðj)
+  j←j-1
+ }
+ x×h
+}
+
+○ atan(x ф)ф
+ §¬øx||ø●
+ § x!=0.0||≈●x
+{rkAtan2(x,1.0)}
+
+○ asin(x ф)ф
+ § -1.0<=x&&x<=1.0||ø●
+ § x!=0.0||≈●x
+{
+ △¬(x>= -1.0&&x<=1.0){→ rkNaN()}
+ △ x==0.0{→ x}
+ rkAtan2(x,rkSqrt((1.0-x)×(1.0+x)))
+}
+
+○ acos(x ф)ф
+ § -1.0<=x&&x<=1.0||ø●
+ § x!=1.0||≈●0.0
+{
+ △¬(x>= -1.0&&x<=1.0){→ rkNaN()}
+ △ x==1.0{→ 0.0}
+ rkAtan2(rkSqrt((1.0-x)×(1.0+x)),x)
+}
+
+○ tan(x ф)ф
+ §Фx||ø●
+ § x!=0.0||≈●x
+{
+ △¬Фx{→ rkNaN()}
+ △ x==0.0{→ x}
+ a←rkReduceAngle(rkAbs(x))
+ sine←rkSeries(a.t,■,□)
+ cosine←rkSeries(a.t,□,□)
+ y←(a.quadrant&1)==0?rkRatio(sine,cosine):rkRatio(-cosine,sine)
+ rkNegative(x)?-y:y
+}
+
+○ acosh(x ф)ф
+ § x>=1.0||ø●
+ § x!=1.0||≈●0.0
+ § x!=rkInfinity()||●==x
+{
+ △¬(x>=1.0){→ rkNaN()}
+ △ x==1.0{→ 0.0}
+ △¬Фx{→ x}
+ △ x>1e150{→ rkLog(x)+mathLn2()}
+ log1p((x-1.0)+rkSqrt((x-1.0)×(x+1.0)))
+}
+
+○ asinh(x ф)ф
+ §Фx&&x!=0.0||≈●x
+{
+ △¬Фx||x==0.0{→ x}
+ a←rkAbs(x)
+ △ a>1e150{→ rkCopySign(rkLog(a)+mathLn2(),x)}
+ z←a×a
+ rkCopySign(log1p(a+rkRatio(z,1.0+rkSqrt(1.0+z))),x)
+}
+
+○ atanh(x ф)ф
+ § -1.0<=x&&x<=1.0||ø●
+ § x!=0.0||≈●x
+ § x!=1.0||●==rkInfinity()
+ § x!= -1.0||●== -rkInfinity()
+{
+ △¬(x>= -1.0&&x<=1.0){→ rkNaN()}
+ △ x==0.0{→ x}
+ △ x==1.0{→ rkInfinity()}
+ △ x== -1.0{→ -rkInfinity()}
+ a←rkAbs(x)
+ rkCopySign(0.5×log1p(rkRatio(2.0×a,1.0-a)),x)
+}
+
+○ tanh(x ф)ф
+ §¬øx||ø●
+ § x!=0.0||≈●x
+ §¬(x>20.0)||●==1.0
+ §¬(x< -20.0)||●== -1.0
+{
+ △øx||x==0.0{→ x}
+ △ x>20.0{→ 1.0}
+ △ x< -20.0{→ -1.0}
+ u←expm1(2.0×rkAbs(x))
+ rkCopySign(rkRatio(u,u+2.0),x)
+}
+
+○ cbrt(x ф)ф
+ §Фx&&x!=0.0||≈●x
+{
+ △¬Фx||x==0.0{→ x}
+ p←rkParts(rkAbs(x))
+ third←(p.e%3+3)%3
+ a←p.m×(third==0?1.0:third==1?2.0:4.0)
+ root←1.5
+ ტ ▷ ε ↑8{root←rkRatio(2.0×root+rkRatio(a,root×root),3.0)}
+ rkCopySign(rkScale(root,(p.e-third)/3),x)
+}
+
+○ mathIntegerPower(▬ф,n)ф
+ † 0<=n&&n<=2147483647
+ § n!=0||●==1.0
+{
+ △ n==0{→ 1.0}
+ p←▬
+ out←1.0
+ k←n
+ ტ k>0 ¶ 0<=k&&k<=n ▼ k{
+  △ k%2==1{out←out×p}
+  k←k/2
+  △ k>0{p←p×p}
+ }
+ out
+}
+
+○ pow(x ф,y ф)ф
+ § y!=0.0&&x!=1.0||●==1.0
+ § y==0.0||x==1.0||¬øx&&¬øy||ø●
+{
+ △ y==0.0||x==1.0{→ 1.0}
+ △øx||øy{→ rkNaN()}
+ △ y==1.0{→ x}
+ a←rkAbs(x)
+ △¬Фy{
+  △ a==1.0{→ 1.0}
+  → (a>1.0)==(y>0.0)?rkInfinity():0.0
+ }
+ integral←y==trunc(y)
+ odd←integral&&rkAbs(y)<9007199254740992.0&&rkWhole(y)%2!=0
+ negative←rkNegative(x)&&odd
+ △ x==0.0||¬Фx{
+  magnitude←(x==0.0)==(y<0.0)?rkInfinity():0.0
+  → negative?-magnitude:magnitude
+ }
+ △ x<0.0&&¬integral{→ rkNaN()}
+ △ a==1.0{→ negative?-1.0:1.0}
+ △ y==0.5{→ rkSqrt(a)}
+ △ y== -0.5{→ rkRatio(1.0,rkSqrt(a))}
+ △ integral&&rkAbs(y)<=256.0{
+  k←rkWhole(rkAbs(y))
+  △ 0<=k&&k<=256{
+   v←mathIntegerPower(y<0.0?rkRatio(1.0,a):a,k)
+   → negative?-v:v
+  }
+ }
+ logA←a>0.75&&a<1.25?log1p(a-1.0):rkLog(a)
+ v←rkExp(y×logA)
+ negative?-v:v
+}
+
+Ж mathTranscendentals{
+ ✔ atan(1.0)==mathPi()/4.0&&asin(1.0)==mathPi()/2.0&&acos(-1.0)==mathPi()
+ ✔øasin(1.01)&&øacos(-2.0)&&øacosh(0.5)
+ ✔≈tan(-0.0)-0.0&&≈tanh(-0.0)-0.0
+ ✔ abs(tan(1.0)-1.5574077246549023)<1e-15
+ ✔ abs(asinh(1.0)-0.881373587019543)<1e-15
+ ✔ abs(acosh(2.0)-1.3169578969248166)<1e-15
+ ✔ abs(atanh(0.5)-0.5493061443340548)<1e-15
+ ✔ atanh(-1.0)== -rkInfinity()&&tanh(rkInfinity())==1.0
+ ✔ log1p(1e-20)==1e-20&&expm1(-1e-20)== -1e-20
+ ✔ log2(5e-324)== -1074.0&&exp2(-1074.0)==5e-324&&exp2(10.0)==1024.0
+ ✔ cbrt(-27.0)== -3.0&&cbrt(1e300)>0.999999999999999e100
+ ✔ pow(-3.0,3.0)== -27.0&&pow(2.0,-4.0)==0.0625&&øpow(-2.0,0.5)
+ ✔ pow(-0.0,-3.0)== -rkInfinity()&&≈pow(-0.0,3.0)-0.0
+ ✔ pow(rkNaN(),0.0)==1.0&&pow(-1.0,rkInfinity())==1.0&&pow(-rkInfinity(),1.5)==rkInfinity()
+}

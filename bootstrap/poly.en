@@ -1,0 +1,242 @@
+Ђ "polyinstances.en"
+
+PolyOutput{error ß,queue []PolyUse,tokens []BootToken}
+polyReject(at,reason ß)PolyOutput
+ § λ(●.error)>0
+{PolyOutput(frontLexError(at,reason).error,║(PolyUse),║(BootToken))}
+
+// Skip quoted syntax too, not just string and tagged literal tokens.
+☆ polyQuoted(t []BootToken,ი)β{
+ frontWord(t,ი)=="quote"&&(frontKind(t,ი+1)=="("||frontKind(t,ი+1)=="{")
+}
+polyQuoteEnd(t []BootToken,start)
+ † 0<=start&&start<λ(t)
+ § start<●&&●<=λ(t)
+{
+ depth←0
+ block←frontKind(t,start+1)=="{"
+ open←block?"{":"("
+ close←block?"}":")"
+ ტ j,x ε t[start:λ(t)] ¶ 0<=depth&&depth<=j{
+  △ x.kind==open{depth←depth+1}
+  △ x.kind==close{
+   △ depth<=1{→ start+j+1}
+   depth←depth-1
+  }
+ }
+ λ(t)
+}
+
+// Bare type parameters are substituted only in formal/field/result types
+// and vec(type), including optional array prefixes. No local, binder, label,
+// projected field, literal or ordinary call is rewritten by spelling.
+polyTypeSlot(t []BootToken,start,signature β)β
+ † 0<=start&&start<λ(t)
+ § ¬●||start>0
+{
+ ი←start
+ ტ ი>0&&t[ი-1].kind=="]" ¶ 0<=ი&&ი<=start ▼ ი{
+  △ ი>=2&&t[ი-2].kind=="["{ი←ი-2}
+  ▽ △ ი>=3&&t[ი-3].kind=="["&&t[ი-2].kind=="int"{ი←ი-3}
+  ▽{→ □}
+ }
+ ი>0&&(signature&&(t[ი-1].kind=="name"||t[ი-1].kind==")")||
+  t[ი-1].kind=="("&&frontWord(t,ი-2)=="vec")
+}
+
+polyDispatch(defs []PolyDef,u PolyUse,j,method ß)ß
+ § ●==""||0<=j&&j<λ(u.item.params)
+{
+ △ j<0||j>=λ(u.item.params){→ ""}
+ choice←polyChoice(u,j)
+ △ choice!=""{→ polyMember(defs,choice,method,□)}
+ d←polyDef(defs,u.item.params[j].need)
+ ტ m ε d.methods{△ m.name==method{→ polyMethodLabel(u.label,j,method)}}
+ ""
+}
+
+// The same closed arithmetic can occur in shape prefixes [N+1]T and
+// repeated arrays [value;N+1]. Leave terms with ordinary value reads to
+// the expression checker. It will reject them in a static shape slot.
+polyFoldCounts(t []BootToken)BootLex
+ § ●.ok&&λ(●.tokens)<=λ(t)
+{
+ out←║(BootToken)
+ ი←0
+ quoted←0
+ ტ ი<λ(t) ¶ 0<=ი&&ი<=λ(t)&&λ(out)<=ი ▼ λ(t)-ი{
+  x←t[ი]
+  out←Ψ(out,x)
+  △ ი>=quoted&&polyQuoted(t,ი){quoted←polyQuoteEnd(t,ი)}
+  △ ი>=quoted&&ი+1<λ(t)&&(x.kind=="["||x.kind==";")&&
+   (t[ი+1].kind=="int"||t[ი+1].kind=="(")&&frontKind(t,ი+2)!="]"{
+   value←polyConstant(t,ი+1)
+   △ value.amount>=0&&frontKind(t,value.next)=="]"{
+    out←Ψ(out,polyInt(t[ი+1],ς(value.amount)))
+    ი←value.next-1
+   }
+  }
+  ი←ი+1
+ }
+ BootLex(■,"",out)
+}
+
+// Reserve the value binder lexically. A colliding local, field, match or
+// quantifier binder becomes an invalid binding rather than capturing N.
+// The field in object.N and the member in T::N retain their own names.
+polyBindValues(t []BootToken,u PolyUse)BootLex
+ § ●.ok?λ(●.tokens)<=λ(t):λ(●.error)>0
+{
+ △ ¬Э(k,0,λ(u.item.params),polyValueParam(u.item.params[k])){→ BootLex(■,"",t)}
+ out←║(BootToken)
+ quoted←0
+ ტ ი,token ε t ¶ λ(out)==ი{
+  x←token
+  △ ი>=quoted&&token.kind=="name"{
+   △ polyQuoted(t,ი){quoted←polyQuoteEnd(t,ი)}
+   ▽ △ frontKind(t,ი-1)!="."&&¬(frontKind(t,ი-1)==":"&&frontKind(t,ი-2)==":"){
+    j←polyParam(u.item.params,token.text)
+    △ j>=0&&polyValueParam(u.item.params[j]){
+     value←polyArg(u,j)
+     △ polyNatural(value)<0{→ frontLexError(token.at,"unbound value parameter")}
+     x←polyInt(token,value)
+    }
+   }
+  }
+  out←Ψ(out,x)
+ }
+ polyFoldCounts(out)
+}
+
+polyRewrite(source []BootToken,defs []PolyDef,u PolyUse,queue []PolyUse,before []BootToken)PolyOutput
+ § λ(●.error)>0||λ(●.queue)<=polyInstanceLimit()&&λ(●.tokens)<=262144
+{
+ prepared←polyBindValues(source,u)
+ △ ¬prepared.ok{→ PolyOutput(prepared.error,queue,before)}
+ t←prepared.tokens
+ out←before
+ pending←queue
+ △ λ(pending)>polyInstanceLimit()||λ(out)>262144{→ polyReject(0,"generic expansion limit")}
+ head←u.item.head
+ signature←head>=0
+ record←frontKind(t,head+1)=="{"
+ adt←polyEnum(u.item)
+ parens←0
+ materialized←0
+ quoted←0
+ ი←0
+ ტ ი<λ(t)
+  ¶ 0<=ი&&ი<=λ(t)&&λ(pending)<=polyInstanceLimit()&&λ(out)<=262144&&0<=parens&&parens<=ი ▼ λ(t)-ი{
+  x←t[ი]
+  △ λ(out)>=262144{→ polyReject(x.at,"generic expansion limit")}
+  word←frontWord(t,ი)
+  next←ი+1
+  △ ი==head{x←polyRename(x,u.label)}
+  ▽ △ ი>=quoted{
+   △ ¬record&&(x.kind=="{"||word=="pre"||word=="post"||word=="dec"||word=="emits"){signature←□}
+   △ polyQuoted(t,ი){quoted←polyQuoteEnd(t,ი)}
+   ▽ △ word!=""{
+    j←polyParam(u.item.params,word)
+    △ adt&&ი>head&&parens==0{
+     △ ¬polyIdent(word){→ polyReject(x.at,"invalid generic enum case")}
+     x←polyRename(x,polyCaseName(u.label,word,□))
+    }▽ △ polyQualified(t,ი){
+     △ frontKind(t,ი+3)=="["{
+      resolved←polyResolve(t,ი,defs,u,pending,32)
+      △ resolved.error!=""{→ PolyOutput(resolved.error,pending,out)}
+      x←polyRename(x,resolved.label)
+      pending←resolved.queue
+      next←resolved.next
+     }▽{
+      member←frontWord(t,ი+3)
+      method←j>=0?polyDispatch(defs,u,j,member):polyMember(defs,word,member,□)
+      △ method==""||ი+4>λ(t){→ polyReject(x.at,"method not required by this type parameter")}
+      x←polyRename(x,method)
+      next←ი+4
+     }
+    }▽ △ j>=0&&(adt&&parens>0||polyTypeSlot(t,ი,signature)){
+     arg←polyArg(u,j)
+     △ ა(გ,"["){
+      parts←frontScan(arg)
+      n←λ(parts.tokens)
+      △ ¬parts.ok||n<3||n+λ(out)>262144{→ polyReject(x.at,"invalid collection type substitution")}
+      count←λ(out)
+      ტ k,h ε parts.tokens[0:n-1] ¶ λ(out)==count+k{
+       out←Ψ(out,BootToken(h.kind,h.text,x.at,x.end,0))
+      }
+      x←polyRename(x,parts.tokens[n-1].text)
+     }▽{x←polyRename(x,arg)}
+     materialized←materialized|(1<<j)
+    }
+   }
+  }
+  △ x.kind=="("{parens←parens+1}
+  △ x.kind==")"&&parens>0{parens←parens-1}
+  out←Ψ(out,x)
+  ი←next
+ }
+ △ head<0{→ PolyOutput("",pending,out)}
+ checked←polyObligations(defs,u,materialized,out)
+ PolyOutput(checked.error,pending,checked.tokens)
+}
+
+polyActive(t []BootToken)β
+ § ¬●||λ(t)>1
+{
+ ტ ი,x ε t{
+  △ x.kind=="name"&&ი+1<λ(t)&&(x.text=="generic"&&t[ი+1].kind=="["||x.text=="trait"&&t[ი+1].kind=="name"){→ ■}
+ }
+ □
+}
+
+polyUsed(d PolyDef,queue []PolyUse)β
+ § ¬●||λ(queue)>0
+{
+ ტ u ε queue{
+  △ u.item.name==d.name{→ ■}
+  ტ p ε u.item.params{△ ¬polyValueParam(p)&&p.need==d.name{→ ■}}
+ }
+ □
+}
+
+polyExpand(t []BootToken)BootLex
+ § ●.ok?●.error=="":λ(●.error)>0
+{
+ △ ¬polyActive(t){→ BootLex(■,"",t)}
+ unit←polyGather(t)
+ △ unit.error!=""{→ BootLex(□,unit.error,║(BootToken))}
+ △ λ(unit.defs)==0{→ BootLex(■,"",t)}
+ ტ x ε t{
+  △ x.kind=="name"&&(ა(x.text,"__poly_")||ა(x.text,"is__poly_")){→ frontLexError(x.at,"reserved specialization name")}
+ }
+ depth←0
+ ტ ი,x ε unit.rest ¶ 0<=depth&&depth<=ი{
+  △ depth==0&&x.kind=="name"&&(frontKind(unit.rest,ი+1)=="("||frontKind(unit.rest,ი+1)=="{")&&
+     polyDef(unit.defs,x.text).name!=""{→ frontLexError(x.at,"template name used without ::[types] or redeclared")}
+  △ x.kind=="{"||x.kind=="("||x.kind=="["{depth←depth+1}
+  △ depth>0&&(x.kind=="}"||x.kind==")"||x.kind=="]"){depth←depth-1}
+ }
+ mainPart←polyRewrite(unit.rest,unit.defs,polyGlobal(),║(PolyUse),║(BootToken))
+ △ mainPart.error!=""{→ BootLex(□,mainPart.error,║(BootToken))}
+ // Prepend generated declarations so an implicit script main stays last.
+ dictionaries←polyInstances(unit.defs)
+ △ ¬dictionaries.ok{→ dictionaries}
+ work←PolyOutput("",mainPart.queue,dictionaries.tokens)
+ ი←0
+ ტ ი<λ(work.queue)
+  ¶ 0<=ი&&ი<=polyInstanceLimit()&&λ(work.queue)<=polyInstanceLimit()&&λ(work.tokens)<=262144 ▼ polyInstanceLimit()-ი{
+  u←work.queue[ი]
+  work←polyRewrite(u.item.body,unit.defs,u,work.queue,work.tokens)
+  △ work.error!=""{→ BootLex(□,work.error,║(BootToken))}
+  ი←ი+1
+ }
+ ტ d ε unit.defs{
+  △ ¬polyNamed(d)&&¬polyUsed(d,work.queue)&&¬(polyTrait(d)&&polyHasInstance(unit.defs,d.name)){
+   → frontLexError(d.at,"unused generic or trait: every definition needs a concrete instance")
+  }
+ }
+ out←work.tokens
+ △ λ(out)+λ(mainPart.tokens)>262144{→ frontLexError(0,"generic expansion limit")}
+ ტ j,x ε mainPart.tokens ¶ λ(out)==λ(work.tokens)+j{out←Ψ(out,x)}
+ BootLex(■,"",out)
+}

@@ -1,0 +1,67 @@
+Ђ "std/platform/timeformat"
+Ђ "std/platform/calendartext"
+Ђ "std/platform/localenumber"
+
+○ localeClockCheck(zone ZoneInfo,instant,tag ß)Θ
+ § validOutcome(●)&&(¬●.ok||λ●.data>0&&λ●.data<=8192)
+{
+ time←zonedAt(zone,instant)
+ △¬time.ok{→ failure("invalid zone or instant")}
+ pattern←"%A %d %B %Y %I:%M:%S.%f %p %:z %Z"
+ text←timeFormat(time,pattern,tag)
+ △¬text.ok{→ text}
+ parsed←timeParse(zone,text.data,pattern,tag,-1)
+ △¬parsed.ok||parsed.instant!=instant||parsed.fold!=time.fold{→ failure("calendar text did not round trip")}
+ iso←timeFormat(time,"%G-W%V-%u %T.%f %z",tag)
+ △¬iso.ok||timeParse(zone,iso.data,"%G-W%V-%u %T.%f %z",tag,-1).instant!=instant{
+  → failure("ISO week did not round trip")
+ }
+ text
+}
+
+►() §●==0||●==1{
+ east←tzFromRules("East","EST5EDT,M3.2.0,M11.1.0")
+ ტ tag ε ["en-US","en-GB","fr-FR","de-DE","es-ES","ja-JP","zh-CN"]{
+  profile←dateLocale(tag)
+  △¬profile.ok{→ 1}
+  ტ j,unused ε ↑12{
+   d←PyDate(2024,j+1,1)
+   △¬dateOK(d){→ 1}
+   when←datetimeUnixMicro(PyDateTime(d,PyTime(17,18,19,123456)))
+   checked←¤localeClockCheck(east,when,tag)
+   △¬checked.ok{★tag;★checked.error;→ 1}
+  }
+  ტ us ε [-1,1730611800123456,1730615400123456]{
+   sample←¤localeClockCheck(east,us,tag)
+   △¬sample.ok{★tag;★sample.error;→ 1}
+  }
+  full←¤calendarYearText(2024,tag)
+  △¬full.ok||φfull.data localeMonth(profile,12,□)<0{→ 1}
+  money←localeAmount("-1234567.895",2,"ROUND_HALF_UP",tag)
+  △¬money.ok||decimalText(localeDecimal(money.data,tag)).data!="-1234567.90"{→ 1}
+ }
+ ტ j,unused ε ↑400{
+  last←calendarLastDay(2000+j,2)
+  △¬last.ok||last.value.day!=(calLeap(2000+j)?29:28){→ 1}
+  shifted←calendarShiftMonths(last.value,10,■)
+  △¬shifted.ok||shifted.value.month!=12||shifted.value.year!=2000+j{→ 1}
+ }
+ ტ raw ε ["2024-02-30","2024-2-01","2024-02-00","0000-01-01","2025-04-31","2024-01-01!"]{
+  △ goTimeParse("2006-01-02",raw).ok{→ 1}
+ }
+ ტ raw ε ["2024-03-10 02:30:00","2024-11-03 01:30:00","2024-10-20 24:00:00"]{
+  △ timeParse(east,raw,"%F %T","en",-1).ok{→ 1}
+ }
+ △¬goTimeParseInLocation(east,"2006-01-02 15:04:05","2024-11-03 01:30:00",1).ok{→ 1}
+ ★"ok: seven regional profiles, localized and ISO-week round trips, money, 400 calendar years and invalid dates"
+}
+
+Ж localeLayoutCases{
+ today←timeParseOffset("2024年02月29日 17:30","%x %R","zh")
+ ✔ today.ok&&today.wall.date.day==29&&today.wall.time.hour==17
+ ✔ timeFormat(today,"%x %R","ja").data=="2024/02/29 17:30"
+ ✔¬timeParseOffset("12:00","%I:%M","en").ok
+ ✔¬timeParseOffset("00:00 PM","%I:%M %p","en").ok
+ ✔¬timeParseOffset("2024-01-01 +24:00","%F %Q","en").ok
+ ✔ timeParseOffset("2024-01-01 -00:00:30","%F %:z","en").offset== -30
+}

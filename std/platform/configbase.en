@@ -1,0 +1,168 @@
+Ђ "std/platform/toml"
+Ђ "std/platform/clockduration"
+
+// Names and values are supplied by the caller. Parsing never reads the
+// process environment or interprets a value as a command or file name.
+ConfigField{path ß,flag ß,env ß,kind ß,required β,fallback ß,min,max}
+ConfigValue{path ß,kind ß,source ß,text ß,word}
+Config{ok β,error ß,values []ConfigValue,args []ß}
+
+☆ configField(path ß,flag ß,env ß,kind ß,fallback ß)ConfigField{
+ ConfigField(path,flag,env,kind,□,fallback,-9223372036854775808,9223372036854775807)
+}
+☆ configRequired(path ß,flag ß,env ß,kind ß)ConfigField{
+ ConfigField(path,flag,env,kind,■,"",-9223372036854775808,9223372036854775807)
+}
+☆ configInteger(path ß,flag ß,env ß,fallback,min,max)ConfigField{
+ ConfigField(path,flag,env,"integer",□,ς(fallback),min,max)
+}
+☆ configBoolean(path ß,flag ß,env ß,fallback β)ConfigField{
+ configField(path,flag,env,"boolean",fallback?"true":"false")
+}
+☆ configStatus(c Config)β{
+ c.ok?c.error==""&&λ(c.values)<=128&&λ(c.args)<=1024:
+ λ(c.error)>0&&λ(c.error)<=512&&λ(c.values)==0&&λ(c.args)==0
+}
+☆ configError(message ß)Config{
+ Config(□,λ(message)>0&&λ(message)<=512?message:"invalid configuration",║(ConfigValue),║(ß))
+}
+☆ configNone()ConfigValue{ConfigValue("","","","",0)}
+☆ configKind(k ß)β{tomlScalarType(k)||k=="duration"}
+☆ configBareName(name ß)β{
+ 0<λ(name)&&λ(name)<=256&&∀(ი,0,λ(name),tomlBare(name[ი]))
+}
+☆ configPath(name ß)β{
+ 0<λ(name)&&λ(name)<=256&&name[0]!=46&&name[λ(name)-1]!=46&&
+ ∀(ი,0,λ(name),tomlBare(name[ი])||name[ი]==46&&ი>0&&name[ი-1]!=46)
+}
+☆ configEnvironmentName(name ß)β{
+ 0<λ(name)&&λ(name)<=128&&¬tomlDigit(name[0])&&
+ ∀(ი,0,λ(name),tomlBare(name[ი])&&name[ი]!=45)
+}
+☆ configFlagName(name ß)β{
+ 0<λ(name)&&λ(name)<=128&&name[0]!=45&&∀(ი,0,λ(name),tomlBare(name[ი]))
+}
+☆ configSpecOK(f ConfigField)β{
+ configPath(f.path)&&configKind(f.kind)&&f.min<=f.max&&λ(f.fallback)<=8192&&
+ (f.flag==""||configFlagName(f.flag))&&(f.env==""||configEnvironmentName(f.env))
+}
+
+○ configSchema(fields []ConfigField)β
+ § ¬●||λ(fields)<=128&&∀(ი,0,λ(fields),configSpecOK(fields[ი]))
+{
+ △ λ(fields)>128||¬∀(j,0,λ(fields),configSpecOK(fields[j])){→ □}
+ ტ j,f ε fields{
+  keys←tomlKeys(f.path,0)
+  △ ¬keys.ok||keys.at!=λ(f.path){→ □}
+  ტ prior ε fields[0:j]{
+   △ λ(prior.path)>256||f.path==prior.path||ა(f.path,prior.path+".")||
+    ა(prior.path,f.path+".")||f.flag!=""&&f.flag==prior.flag||f.env!=""&&f.env==prior.env{→ □}
+  }
+ }
+ ■
+}
+
+// A strict scalar schema accounts for every table prefix and every leaf.
+// Callers needing an open table or array can use the TOML tree directly.
+○ configKnown(fields []ConfigField,t TomlDocument)β
+ § ¬●||t.ok&&λ(t.nodes)>0&&λ(t.nodes)<=2048
+{
+ △ ¬t.ok||λ(t.nodes)==0||λ(t.nodes)>2048{→ □}
+ names←║(ß)
+ ტ j,node ε t.nodes ¶ λ(names)==j{
+  name←""
+  △ j>0{
+   △ node.parent<0||node.parent>=j||¬configBareName(node.key){→ □}
+   prefix←names[node.parent]
+   △ λ(prefix)>256{→ □}
+   name←prefix==""?node.key:prefix+"."+node.key
+   △ λ(name)>256{→ □}
+   △ tomlTableKind(node.kind){
+    △ ¬Э(ი,0,λ(fields),ა(fields[ი].path,name+".")){→ □}
+   }▽{
+    △ ¬tomlScalarType(node.kind)||¬Э(ი,0,λ(fields),fields[ი].path==name){→ □}
+   }
+  }
+  names←Ψ(names,name)
+ }
+ ■
+}
+
+☆ configTruth(text ß)β{text=="1"||text=="t"||text=="T"||text=="true"||text=="True"||text=="TRUE"}
+☆ configFalse(text ß)β{text=="0"||text=="f"||text=="F"||text=="false"||text=="False"||text=="FALSE"}
+☆ configOrigin(origin ß)β{origin=="default"||origin=="toml"||origin=="env"||origin=="flag"}
+☆ configMatches(value ConfigValue,field ConfigField)β{
+ value.path==field.path&&value.kind==field.kind&&configOrigin(value.source)&&λ(value.text)<=8192&&
+ (value.kind!="integer"&&value.kind!="duration"||field.min<=value.word&&value.word<=field.max)&&
+ (value.kind!="boolean"||value.word==0||value.word==1)
+}
+
+○ configDecode(field ConfigField,raw ß,origin ß)ConfigValue
+ § ●.kind==""||configMatches(●,field)&&●.source==origin
+ § ●.kind!="string"||●.text==raw
+{
+ △ ¬configOrigin(origin)||λ(raw)>8192{→ configNone()}
+ kind←field.kind
+ △ kind=="string"{
+  △ ¬utf8Valid(raw){→ configNone()}
+  → ConfigValue(field.path,kind,origin,raw,0)
+ }
+ △ kind=="boolean"{
+  △ ¬configTruth(raw)&&¬configFalse(raw){→ configNone()}
+  → ConfigValue(field.path,kind,origin,configTruth(raw)?"true":"false",configTruth(raw)?1:0)
+ }
+ △ kind=="duration"{
+  parsed←parseDuration(raw)
+  △ ¬parsed.ok{→ configNone()}
+  ns←tomlNumber(parsed.data)
+  △ ns.kind!="integer"||ns.word<field.min||ns.word>field.max{→ configNone()}
+  → ConfigValue(field.path,kind,origin,raw,ns.word)
+ }
+ value←tomlScalar(raw)
+ △ value.kind==""||value.kind!=kind||λ(value.text)>8192{→ configNone()}
+ △ kind=="integer"&&(value.word<field.min||value.word>field.max){→ configNone()}
+ ConfigValue(field.path,kind,origin,value.text,value.word)
+}
+
+○ configInitial(fields []ConfigField,t TomlDocument,strict β)Config
+ § configStatus(●)
+ § ¬●.ok||λ(●.values)==λ(fields)&&λ(●.args)==0
+{
+ △ ¬configSchema(fields){→ configError("invalid or overlapping configuration fields")}
+ △ ¬tomlWritable(t){→ configError("invalid TOML document")}
+ △ strict&&¬configKnown(fields,t){→ configError("unknown TOML key or unsupported value shape")}
+ values←║(ConfigValue)
+ ტ j,f ε fields ¶ λ(values)==j{
+  entry←ConfigValue(f.path,f.kind,"missing","",0)
+  △ ¬f.required{
+   entry←configDecode(f,f.fallback,"default")
+   △ entry.kind==""{→ configError("invalid default for "+f.path)}
+  }
+  id←tomlLookup(t,f.path)
+  △ id>=0{
+   node←t.nodes[id]
+   △ node.kind!=(f.kind=="duration"?"string":f.kind){→ configError("wrong TOML type for "+f.path)}
+   entry←configDecode(f,node.text,"toml")
+   △ entry.kind==""{→ configError("invalid TOML value for "+f.path)}
+  }
+  values←Ψ(values,entry)
+ }
+ Config(■,"",values,║(ß))
+}
+
+Ж configDeclarationCases{
+ port←configInteger("http.port","port","HTTP_PORT",8080,1,65535)
+ name←configRequired("http.address","addr","HTTP_ADDR","string")
+ fields←Ψ(Ψ(║(ConfigField),port),name)
+ ✔ configSchema(fields)&&¬configSchema(Ψ(fields,port))
+ ✔ ¬configSchema(Ψ(fields,configBoolean("http","tls","",□)))
+ ✔ ¬configSchema(Ψ(fields,configBoolean("tls","port","",□)))
+ ✔ ¬configSchema(Ψ(fields,configBoolean("tls","","HTTP_ADDR",□)))
+ ✔ configDecode(port,"65536","env").kind==""&&configDecode(port,"1234","flag").word==1234
+ t←tomlParse("[http]\naddress='local'")
+ c←configInitial(fields,t,■)
+ ✔ c.ok&&c.values[0].word==8080&&c.values[1].source=="toml"
+ ✔ ¬configInitial(fields,tomlParse("[http]\nport='8080'"),■).ok
+ ✔ ¬configInitial(fields,tomlParse("[debug]\non=true"),■).ok
+ ✔ configInitial(fields,tomlParse("[debug]\non=true"),□).ok
+}

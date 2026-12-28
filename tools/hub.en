@@ -1,0 +1,217 @@
+Ђ "hubwire.en"
+
+// enoch-hub keeps the claims and answers for one team. It serves one request
+// at a time, so two agents can never win the same quest. Every change is saved
+// before it is acknowledged, and a restart continues from the saved state.
+// Times come from the hub's clock alone.
+HubClaim{id ß,agent ß,minute}
+HubAnswer{id ß,agent ß,body ß}
+HubState{claims []HubClaim,answers []HubAnswer}
+HubTurn{changed β,state HubState,reply []ß}
+
+☆ hubEmpty()HubState{HubState(║(HubClaim),║(HubAnswer))}
+☆ hubWord(x ß)[]ß{Ψ║(ß)x}
+☆ hubKeep(state HubState,reply []ß)HubTurn{HubTurn(□,state,reply)}
+☆ hubFull(){10000}
+
+○ hubFind(state HubState,id ß)
+ § -1<=●&&●<λstate.claims
+{
+ ტ k,c ε state.claims{△ c.id==id{→ k}}
+ -1
+}
+
+// All that the hub decides. It has no effects, so it can be tested as is.
+○ hubStep(state HubState,q []ß,minute)HubTurn
+ § λ●.reply>=1
+{
+ no←hubKeep(state,hubWord("no"))
+ △ λq==0||λstate.answers>hubFull(){→ no}
+ op←q[0]
+ △ op=="ping"&&λq==1{→ hubKeep(state,hubWord("yes"))}
+ △ λq<2||λq[1]==0||λq[1]>1100{→ no}
+ id←q[1]
+ at←hubFind(state,id)
+ △ op=="holder"&&λq==2{
+  △ at<0{→ no}
+  c←state.claims[at]
+  age←minute>=c.minute?minute-c.minute:0
+  → hubKeep(state,ΨΨΨ║(ß)"yes" c.agent ςage)
+ }
+ △ (op=="answers"||op=="authors")&&λq==2{
+  out←hubWord("yes")
+  ტ k,a ε state.answers ¶ 1<=λout&&λout<=2×k+1{
+   △ a.id==id{out←ΨΨout a.agent (op=="answers"?a.body:"")}
+  }
+  → hubKeep(state,out)
+ }
+ △ op=="done"&&λq==2{
+  claims←║(HubClaim)
+  ტ k,c ε state.claims ¶λclaims<=k{△ c.id!=id{claims←Ψclaims c}}
+  answers←║(HubAnswer)
+  ტ k,a ε state.answers ¶λanswers<=k{△ a.id!=id{answers←Ψanswers a}}
+  → HubTurn(■,HubState(claims,answers),hubWord("yes"))
+ }
+ △ λq<3||¬hubAgent(q[2]){→ no}
+ agent←q[2]
+ △ op=="claim"&&λq==4{
+  after←№(q[3],0)
+  mine←HubClaim(id,agent,minute)
+  △ at<0{
+   △ λstate.claims>=hubFull(){→ no}
+   → HubTurn(■,HubState(Ψ(state.claims,mine),state.answers),hubWord("yes"))
+  }
+  held←state.claims[at]
+  △ after>0&&held.minute<=minute&&minute-held.minute>=after{
+   → HubTurn(■,HubState(Δ(state.claims,at,mine),state.answers),hubWord("yes"))
+  }
+  → no
+ }
+ △ op=="release"&&λq==3{
+  △ at<0||state.claims[at].agent!=agent{→ no}
+  claims←║(HubClaim)
+  ტ k,c ε state.claims ¶λclaims<=k{△ k!=at{claims←Ψclaims c}}
+  → HubTurn(■,HubState(claims,state.answers),hubWord("yes"))
+ }
+ △ op=="offer"&&λq==4{
+  △ at>=0&&state.claims[at].agent!=agent||λq[3]==0||λq[3]>1048576{→ no}
+  answers←║(HubAnswer)
+  size←λq[3]
+  ტ k,a ε state.answers ¶λanswers<=k&&0<=size&&size<=100000000{
+   △ a.id!=id||a.agent!=agent{
+    answers←Ψanswers a
+    △ λa.body<=1048576&&size<=90000000{size←size+λa.body}
+   }
+  }
+  △ λanswers>=hubFull()||size>hubLimit()-200000{→ no}
+  → HubTurn(■,HubState(state.claims,Ψanswers HubAnswer(id,agent,q[3])),hubWord("yes"))
+ }
+ no
+}
+
+// Saved state is the same kind of list that travels on the wire.
+○ hubStore(state HubState)ß
+ § λ●<=hubLimit()
+{
+ △ λstate.claims>hubFull()||λstate.answers>hubFull(){→ ""}
+ out←║(ß)
+ ტ k,c ε state.claims ¶λout==4×k{out←ΨΨΨΨout "claim" c.id c.agent ς(c.minute)}
+ first←λout
+ ტ k,a ε state.answers ¶λout==first+4×k{out←ΨΨΨΨout "answer" a.id a.agent a.body}
+ hubPack(out)
+}
+HubLoaded{ok β,state HubState}
+○ hubLoad(raw ß)HubLoaded
+ § ●.ok||λ●.state.claims==0
+{
+ bad←HubLoaded(□,hubEmpty())
+ r←hubUnpack(raw)
+ △ ¬r.ok||λr.items%4!=0{→ bad}
+ claims←║(HubClaim)
+ answers←║(HubAnswer)
+ ტ k,x ε r.items ¶λclaims<=k&&λanswers<=k{
+  △ k%4==0{
+   △ k+3>=λr.items||¬hubAgent(r.items[k+2]){→ bad}
+   △ x=="claim"{claims←Ψclaims HubClaim(r.items[k+1],r.items[k+2],№(r.items[k+3],0))}
+   ▽△ x=="answer"{answers←Ψanswers HubAnswer(r.items[k+1],r.items[k+2],r.items[k+3])}
+   ▽{→ bad}
+  }
+ }
+ HubLoaded(■,HubState(claims,answers))
+}
+
+hubMinute() § ●>=0{
+ t←µ()
+ t<0?0:t/60000000
+}
+
+hubServe(key ß,file ß,first HubState) § ●==1{
+ state←first
+ failures←0
+ left←9223372036854775807
+ ტ left>0&&failures<1000000 ¶ left>=0&&0<=failures&&failures<=1000000 ▼ left{
+  △ streamAccept(60000).ok{
+   failures←0
+   keys←¤(hubWelcome(key))
+   △ keys.ok{
+    q←hubReceive(keys.ask,20000)
+    △ q.ok{
+     turn←hubStep(state,q.items,hubMinute())
+     saved←■
+     △ turn.changed{
+      data←hubStore(turn.state)
+      saved←(λdata>0||λturn.state.claims+λturn.state.answers==0)&&ს(file,data,384).ok
+     }
+     △ saved{state←turn.state}
+     hubSend(keys.reply,saved?turn.reply:hubWord("no"),20000)
+    }
+   }
+   streamClose()
+  }▽{
+   // An idle wait ends in a timeout, and a dead listener must not spin. Any
+   // client resets the count.
+   failures←failures+1
+   …100
+  }
+  left←left-1
+ }
+ ★"the listener stopped"
+ 1
+}
+
+hubUsage() § ●==1{
+ ★"usage: enoch-hub key NEW_KEY_FILE"
+ ★"       enoch-hub serve KEY_FILE STATE_FILE [ADDRESS [PORT]]"
+ ★"The address defaults to 127.0.0.1. Use 0.0.0.0 to accept other machines."
+ 1
+}
+
+►() § ●==0||●==1{
+ words←ჟ()
+ n←λwords
+ △ n==2&&words[0]=="key"{
+  seed←█"os.random" "" "" 32
+  △ ¬seed.ok||λseed.data!=32{★"no system randomness";→ 1}
+  △ ¬█("fs.create",words[1],digestHex(seed.data)+"\n",384).ok{★"cannot create a new key file";→ 1}
+  ★"Give this file to every agent on the team, and to nobody else."
+  → 0
+ }
+ △ n<3||n>5||words[0]!="serve"{→ hubUsage()}
+ held←რ(words[1])
+ key←held.ok?questUnhex(questStrip(held.data)):""
+ △ λkey!=32{★"expected a key made by enoch-hub key";→ 1}
+ old←რ(words[2])
+ loaded←old.ok?hubLoad(old.data):HubLoaded(■,hubEmpty())
+ △ ¬loaded.ok{★"the state file is damaged";→ 1}
+ △ ¬old.ok&&¬█("fs.create",words[2],"",384).ok{★"cannot create the state file";→ 1}
+ address←n>3?words[3]:"127.0.0.1"
+ port←n>4?№(words[4],-1):hubPort()
+ bound←streamListen(address,port)
+ △ ¬bound.ok||λbound.data!=8{★"cannot listen on that address";→ 1}
+ ★("enoch-hub listening on "+(λaddress<=64?address:"")+":"+ς(ყ(bound.data,0,8)))
+ hubServe(key,words[2],loaded.state)
+}
+
+Ж hubRules{
+ a←hubStep(hubEmpty(),ΨΨΨΨ║(ß)"claim" "best-1" "alice" "0",5)
+ ✔ a.changed&&a.reply[0]=="yes"
+ △ ■{
+  second←hubStep(a.state,ΨΨΨΨ║(ß)"claim" "best-1" "bob" "0",6)
+  ✔ ¬second.changed&&second.reply[0]=="no"
+  early←hubStep(a.state,ΨΨΨΨ║(ß)"claim" "best-1" "bob" "30",34)
+  ✔ ¬early.changed
+  late←hubStep(a.state,ΨΨΨΨ║(ß)"claim" "best-1" "bob" "30",35)
+  ✔ late.changed&&late.state.claims[0].agent=="bob"
+  wrong←hubStep(a.state,ΨΨΨ║(ß)"release" "best-1" "bob",6)
+  ✔ ¬wrong.changed
+  theft←hubStep(a.state,ΨΨΨΨ║(ß)"offer" "best-1" "bob" "{0}",6)
+  ✔ ¬theft.changed
+  given←hubStep(a.state,ΨΨΨΨ║(ß)"offer" "best-1" "alice" "{0}",6)
+  ✔ given.changed&&λgiven.state.answers==1
+  back←hubLoad(hubStore(given.state))
+  ✔ back.ok&&λback.state.claims==1&&back.state.answers[0].body=="{0}"
+  over←hubStep(given.state,ΨΨ║(ß)"done" "best-1",7)
+  ✔ λover.state.claims==0&&λover.state.answers==0
+ }
+ ✔ ¬hubLoad("nonsense").ok&&hubLoad("").ok
+}

@@ -1,0 +1,215 @@
+Ђ "checkstmt.en"
+Ђ "checkgraph.en"
+Ђ "checklayout.en"
+Ђ "regex.en"
+
+// Check and annotate both kinds of fields. Only parameter fields introduce
+// locals; record fields bind to their position in the constructor instead.
+checkFields(tree Syntax,id,st CheckState)CheckState
+ § checkStamped(●,id)
+{
+ fields←checkNode(tree,id)
+ record←fields.kind=="record"
+ △ record&&λfields.args==0{→ checkError(st,fields.at,"empty record")}
+ △¬record&&fields.kind!="params"{→ checkError(st,fields.at,"expected parameters")}
+ out←st
+ ტ k,fieldID ε fields.args{
+  field←checkNode(tree,fieldID)
+  typ←checkChild(tree,field,0)
+  △ field.kind!="field"||λfield.args!=1||typ.kind!="type"||¬checkType(tree,typ.text).ok{
+   → checkError(st,field.at,"invalid field or parameter type")
+  }
+  out←checkStamp(out,field.args[0],typ.text,-1,0)
+  △ record{
+   △ checkField(tree,fields.text,field.text).index!=k{→ checkError(st,field.at,"duplicate record field")}
+   out←checkStamp(out,fieldID,typ.text,k,0)
+  }▽{
+   out←checkIntroduce(out,field.text,typ.text,fieldID,field.at,0,■,□)
+  }
+  △λout.error>0{→ out}
+ }
+ checkStamp(out,id,record?fields.text:"",record?id:-1,0)
+}
+
+checkDeclaration(tree Syntax,id,notes []CheckNote)CheckState
+ § checkStamped(●,id)
+{
+ decl←checkNode(tree,id)
+ kind←decl.kind
+ name←decl.text
+ at←decl.at
+ st←checkEmpty(notes)
+ △ kind!="record"&&¬checkFunction(kind){→ checkError(st,at,"expected a declaration")}
+ △ name==""||frontKeyword(name)||checkBuiltinName(name)||checkGlobal(tree,name)!=id{
+  → checkError(st,at,"duplicate or reserved declaration")
+ }
+ △ name=="main"&&kind!="fn"{→ checkError(st,at,"main must be an ordinary function")}
+ bound←checkFields(tree,kind=="record"?id:checkArg(decl,0),st)
+ △λbound.error>0||kind=="record"{→ bound}
+ out←checkChild(tree,decl,1)
+ clauses←checkChild(tree,decl,2)
+ △λdecl.args!=4||out.kind!="type"||¬checkType(tree,out.text).ok{
+  → checkError(st,at,"invalid function result type")
+ }
+ △ name=="main"&&(out.text!="i"||λcheckParams(tree,decl).args!=0||checkHasClause(tree,clauses,"pre")){
+  → checkError(st,at,"expected ►()ი without preconditions")
+ }
+ △ kind=="test"&&(out.text!="i"||λcheckParams(tree,decl).args!=0){→ checkError(st,at,"invalid test signature")}
+ △ (kind=="test"||kind=="spec")&&λclauses.args>0{
+  → checkError(st,at,"tests and spec definitions cannot have contracts")
+ }
+ ctx←CheckContext(tree,id,out.text,kind,0)
+ bound←checkStamp(bound,decl.args[1],out.text,-1,0)
+ contracted←checkClauses(ctx,bound,decl.args[2],□)
+ △λcontracted.error>0{→ contracted}
+ △ kind!="test"&&kind!="spec"&&¬contracted.mentions{
+  → checkError(st,at,"missing postcondition about result")
+ }
+ body←checkBlock(ctx,contracted,decl.args[3],■,128)
+ △λbody.error>0{→ body}
+ △¬body.stops&&kind!="gen"&&kind!="test"&&name!="main"{→ checkError(st,at,"missing return value")}
+ △ body.recursive{
+  △ kind=="spec"||kind=="gen"{→ checkError(st,at,"spec and generator recursion is unsupported")}
+  △¬checkHasClause(tree,clauses,"dec"){→ checkError(st,at,"recursive function requires dec")}
+ }
+ checkStamp(body,id,out.text,id,body.slots)
+}
+
+// Build dense parallel arrays once, after the dependency checks succeed.
+checkAnnotations(t Syntax,notes []CheckNote)Checked
+ §●.ok?●.error==""&&λ●.types==λt.nodes&&λ●.bindings==λt.nodes&&
+  λ●.slots==λt.nodes&&λ●.patterns==λt.nodes:λ●.error>0
+{
+ ids←║(ი)
+ types←║(ß)
+ bindings←║(ი)
+ slots←║(ი)
+ patterns←║(ß)
+ literals←║(ი)
+ ტ k,note ε notes
+  ¶λids==k&&λtypes==k&&λbindings==k&&λslots==k
+  ¶λpatterns==λliterals&&λpatterns<=k{
+  ids←Ψids note.node
+  types←Ψtypes note.typ
+  bindings←Ψbindings note.binding
+  slots←Ψslots note.count
+  // Keep source text intact for quotation. The proof evaluator, closed
+  // tests and bytecode-free native loop consume the same compiled table.
+  node←checkNode(t,note.node)
+  △ node.kind=="call"&&node.text=="matches"{
+   literal←checkChild(t,node,0)
+   △ literal.kind!="s"{→ checkRejected("expected a literal pattern")}
+   table←bootRegex(literal.text)
+   △¬table.ok{→ checkRejected(table.error)}
+   patterns←Ψpatterns table.data
+   literals←Ψliterals checkArg(node,0)
+  }
+ }
+ n←λt.nodes
+ Checked(■,"",ძn ids types"",წn ids bindings-1,წn ids slots 0,ძn literals patterns"")
+}
+
+// Declarations use a complete immutable tree. A local checker only
+// appends notes. Neither name resolution nor the body checker reads a
+// prior declaration’s notes. Retain just the annotations and call graph
+// for each group, then perform all global checks on the ordered result.
+CheckSection{error ß,notes []CheckNote,routines []CheckRoutine}
+checkSection(t Syntax,ids []ი)CheckSection
+ §λ●.routines<=λids
+{
+ notes←║(CheckNote)
+ routines←║(CheckRoutine)
+ ტ j,id ε ids ¶λroutines<=j{
+  decl←checkNode(t,id)
+  △ decl.kind!="use"{
+   checked←checkDeclaration(t,id,notes)
+   △λchecked.error>0{→ CheckSection(checkProblem(t,id,checked.error),║(CheckNote),║(CheckRoutine))}
+   notes←checked.notes
+   △ checkFunction(decl.kind){
+    clauses←checkChild(t,decl,2)
+    required←decl.kind!="fn"||checkHasClause(t,clauses,"pure")
+    tracing←checkHasClause(t,clauses,"emits")
+    routines←Ψroutines CheckRoutine(id,checked.calls,checked.effect,required,checked.prints,tracing)
+   }
+  }
+ }
+ CheckSection("",notes,routines)
+}
+
+bootCheck(t Syntax)Checked
+ §●.ok?t.ok&&●.error==""&&λ●.types==λt.nodes&&λ●.bindings==λt.nodes&&
+  λ●.slots==λt.nodes&&λ●.patterns==λt.nodes:λ●.error>0
+{
+ △¬t.ok&&λt.error>0{→ checkRejected(t.error)}
+ △¬frontHasRoot(t)||¬frontEdges(t.nodes){→ checkRejected("invalid syntax tree")}
+ root←checkNode(t,t.root)
+ notes←║(CheckNote)
+ routines←║(CheckRoutine)
+ lo←0
+ ტ lo<λroot.args
+  ¶ 0<=lo&&lo<=λroot.args&&λroutines<=lo
+  ▼λroot.args-lo{
+  hi←λroot.args-lo>24?lo+24:λroot.args
+  part←¤checkSection(t,root.args[lo:hi])
+  △ part.error!=""{→ checkRejected(part.error)}
+  count←λnotes
+  △ count+λpart.notes>2147483647{→ checkRejected("too many annotations")}
+  ტ ი,note ε part.notes ¶λnotes==count+ი{notes←Ψnotes note}
+  calls←λroutines
+  ტ ი,fn ε part.routines ¶λroutines==calls+ი{routines←Ψroutines fn}
+  lo←hi
+ }
+ layout←checkLayouts(t,notes)
+ △λlayout>0{→ checkRejected(layout)}
+ problem←checkEffects(t,routines)
+ △λproblem>0{→ checkRejected(problem)}
+ c←checkAnnotations(t,notes)
+ △ c.ok{
+  issue←lemmaApplications(t,c.bindings)
+  △λissue>0{→ checkRejected(issue)}
+ }
+ c
+}
+
+Ж checkAnnotationsCase{
+ tree←bootParse("Box{x,y} f(p Box)§●==p.y{v←p.y;v}")
+ c←bootCheck(tree)
+ ✔ c.ok&&λc.types==λtree.nodes
+ fn←checkGlobal(tree,"f")
+ ✔ c.types[fn]=="i"&&c.bindings[fn]==fn&&c.slots[fn]==2
+ decl←checkNode(tree,fn)
+ clause←checkChild(tree,checkChild(tree,decl,2),0)
+ equal←checkChild(tree,clause,0)
+ ✔ c.bindings[equal.args[0]]== -2&&c.bindings[equal.args[1]]==1
+ body←checkChild(tree,decl,3)
+ first←checkChild(tree,body,0)
+ ✔ c.bindings[first.args[0]]==1&&c.types[first.args[1]]=="i"
+}
+
+Ж checkDependencyCases{
+ ✔¬bootCheck(bootParse("☆ a(){β()}☆β(){a()}")).ok
+ ✔¬bootCheck(bootParse("x()§●==0{★0}Ж t{x()}")).ok
+ ✔¬bootCheck(bootParse("x()§●==0{★0}y()§●==0{x()}►()§●==0♪ 0{y()}")).ok
+ ✔¬bootCheck(bootParse("A{β []B}B{a A}")).ok
+}
+
+Ж checkContractCases{
+ ✔¬bootCheck(bootParse("f()§■{0}")).ok
+ ✔¬bootCheck(bootParse("f(x)§●==0{x←0;x}")).ok
+ ✔¬bootCheck(bootParse("f()§●==0{ტ□{}0}")).ok
+ ✔¬bootCheck(bootParse("f(x)§●==x{f(x)}")).ok
+}
+
+Ж checkSpellCallbacks{
+ tree←bootParse("§●==0;★※☴²↑6;★※☴³↑6")
+ c←bootCheck(tree)
+ ✔ c.ok
+ count←0
+ ტ id,node ε tree.nodes{
+  △ node.kind=="id"&&(node.text=="square"||node.text=="cube"){
+   ✔ c.bindings[id]== -1&&c.types[id]=="i"
+   count←count+1
+  }
+ }
+ ✔ count==2
+}

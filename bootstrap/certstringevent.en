@@ -1,0 +1,77 @@
+Ђ "certvectorevent.en"
+
+// Every operation is tied to one source occurrence and one independently
+// recognized runtime body. Return references are logical object tokens,
+// stable even when the arena relocates a surviving byte string.
+cfreshGuard(op,args []ß,machine β,site)ß
+ †λargs==cfreshArity(op)
+ §λ●<=1048576
+{
+ x←certWord(args[0])
+ guard←"true"
+ △ op==12{
+  guard←machine?vcTwo("bvult",x.term,certBV(256)):
+   vcAnd(vcTwo("bvsge",x.term,certBV(0)),vcTwo("bvsle",x.term,certBV(255)))
+ }▽△ op==13{
+  // The shared replay independently proves the exact overflow rule for
+  // both lengths. Check each continuation for either outcome, without
+  // assuming that even one concatenation must succeed. Argument equality
+  // is required on the path BEFORE this operation's status is observed.
+  guard←certCallSuccess(site)
+ }▽△ op==48{
+  // The decoded unsigned guard is proved equivalent to this signed
+  // predicate for every masked length and all 64-bit lo, hi (made_slice).
+  // Using the same predicate avoids repeating the arithmetic lemma under
+  // every caller's loop, division and multiplication conditions.
+  guard←cvGuard(49,certLengthOf(x),args[1],args[2],□)
+ }
+ λguard>1048576?"":guard
+}
+
+☆ cfreshExpected(op,j)ß{
+ op==13||op==26||op==55||op==48&&j==0?"s":""
+}
+cfreshRecord(t Syntax,st CertState,id,args []ß,machine β)CertState
+ § certExprState(●)
+ § certFailed(●)||λ●.events==λst.events+1
+{
+ △ st.error!=""{→ st}
+ op←cfreshKind(t,st.annotations,id)
+ k←λst.events
+ △¬cfreshNative(op)||λargs!=cfreshArity(op)||k>=8192||
+  id<0||id>=λt.nodes{→ certFault(st,"invalid byte operation")}
+ ტ j,arg ε args{
+  word←certWord(arg)
+  △¬certArgument(word.term)||word.layout!=cfreshExpected(op,j){→ certFault(st,"wrong byte argument type")}
+ }
+ guard←cfreshGuard(op,args,machine,k)
+ △ guard==""{→ certFault(st,"invalid byte operation guard")}
+ z←st
+ △ guard!="true"{z←certPath(st,vcAnd(st.path,guard))}
+ △ z.error!=""{→ z}
+ out←certWith(z,certTag("s",certCallValue(k)))
+ out.events←Ψst.events CertEvent(cfreshEvent(id),st.path,args)
+ out
+}
+
+cfreshDispatch(t Syntax,z CertState,events []CertEvent,op)CertState
+ § certExprState(●)
+ § certFailed(●)||λ●.words==λz.words&&λ●.words>=32&&●.words[0]==●.value
+{
+ k←λz.events
+ △ k>=λevents||λz.words<32||¬cfreshEffect(events[k].◎)||¬cfreshNative(op){
+  → certFault(z,"unmatched byte operation")
+ }
+ id←cfreshNode(events[k].◎)
+ △ cfreshKind(t,z.annotations,id)!=op{→ certFault(z,"wrong byte operation target")}
+ out←cfreshRecord(t,z,id,z.words[0:cfreshArity(op)],■)
+ △ out.error!=""{→ out}
+ words←z.words
+ j←1
+ ტ j<32 ¶ 1<=j&&j<=32&&λwords==λz.words ▼ 32-j{
+  words←Δwords j""
+  j←j+1
+ }
+ out.words←Δwords 0 out.value
+ out
+}

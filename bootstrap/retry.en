@@ -1,0 +1,60 @@
+// Only a complete, otherwise correct transcript containing an explicit
+// "unknown" qualifies for a second search. An actual counterexample,
+// diagnostic, malformed reply or missing/extra line is final.
+vcRetryable(wanted []ß,text ß)β
+ §¬●||λwanted>0&&φtext"unknown\n">=0
+{
+ △λwanted==0||φtext"unknown\n"<0{→□}
+ at←0
+ changed←□
+ ტ line ε wanted ¶ 0<=at&&at<=λtext{
+  △ line!="sat\n"&&line!="unsat\n"{→□}
+  end←at+λline
+  △ end<=λtext&&text[at:end]==line{at←end}
+  ▽△ at+8<=λtext&&text[at:at+8]=="unknown\n"{
+   changed←■
+   at←at+8
+  }▽{→□}
+ }
+ changed&&at==λtext
+}
+
+// Generated commands are separated by LF. Replace only the compiler's own
+// timeout command, including its delimiters. All terms, queries, expected
+// polarities and the order of the obligations stay identical.
+vcRetryRequest(script ß)ß
+ §●==""||λ●>λscript
+{
+ old←"\n(set-option :timeout 5000)\n"
+ more←"\n(set-option :timeout 20000)\n"
+ start←0
+ out←║(ß)
+ ტ start<λscript ¶ 0<=start&&start<=λscript&&λout<=start ▼λscript-start{
+  k←φscript[start:λscript]old
+  △ k<0{
+   text←ჯΨout script[start:λscript]""
+   →λtext>λscript?text:""
+  }
+  pos←start+k
+  end←pos+λold
+  △ pos<start||end>λscript||end<=start||λout>2147483645{→ ""}
+  out←ΨΨout script[start:pos]more
+  start←end
+ }
+ text←ჯout""
+ λtext>λscript?text:""
+}
+
+Ж strictRetry{
+ w←ΨΨ║(ß)"sat\n""unsat\n"
+ ✔ vcRetryable(w,"unknown\nunsat\n")
+ ✔ vcRetryable(w,"sat\nunknown\n")
+ ✔¬vcRetryable(w,"unsat\nunknown\n")
+ ✔¬vcRetryable(w,"unknown\nsat\n")
+ ✔¬vcRetryable(w,"unknown\n")
+ ✔¬vcRetryable(w,"sat\nunsat\n")
+ ✔¬vcRetryable(w,"sat\nunknown\nextra\n")
+ ✔¬vcRetryable(w,"(error)\nunknown\n")
+ ✔ vcRetryRequest("header\n(set-option :timeout 5000)\n(check-sat)")=="header\n(set-option :timeout 20000)\n(check-sat)"
+ ✔ vcRetryRequest("(check-sat)")==""
+}

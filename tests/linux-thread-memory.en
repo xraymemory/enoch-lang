@@ -1,0 +1,104 @@
+// Guest-only measurements use /proc to distinguish reserved address
+// space, resident anonymous pages and the actual number of live threads.
+○ spinThread(n,seed)
+ † 0<=n&&n<=500000000
+ §●==seed+n
+{
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n ▼ n-ი{ი←ი+1}
+ seed+ი
+}
+
+○ nestedThread(n,seed)
+ † 0<=n&&n<=500000000
+ §●==seed+n
+{
+ inner←◇ spinThread(n,seed)
+ ◆ inner
+}
+
+○ appendThread(xs []ი,word ß,delta)
+ †λxs==3
+ §●==delta+λword
+{
+ newer←Ψxs delta
+ newer[3]+λword
+}
+
+○ allocateThread(bytes)
+ † 0<=bytes&&bytes<=4194304
+ §●==bytes||●== -1
+{
+ value←ჯძbytes║(ი)║(ß)"x"""
+ △λvalue!=bytes{→ -1}
+ λvalue
+}
+
+sampleLine(report ß,field ß) §●==0{
+ at←φreport field
+ △ at<0||at>=λreport{→ 0}
+ tail←report[at:λreport]
+ end←φtail"\n"
+ △ end>=0&&end<=λtail{★tail[0:end]}
+ 0
+}
+
+sampleThread(label ß) §●==0{
+ ★label
+ status←რ"/proc/self/status"
+ rollup←რ"/proc/self/smaps_rollup"
+ △¬status.ok{★"procfs status unavailable"}
+ △¬rollup.ok{★"resident memory report unavailable"}
+ ტ field ε ["VmSize:","Threads:","SigBlk:"]{sampleLine(status.data,field)}
+ ტ field ε ["Rss:","Anonymous:"]{sampleLine(rollup.data,field)}
+ 0
+}
+
+►() §●==0||●==1{
+ △¬ა◎()"linux-"{★"Linux procfs is required for measurements";→ 0}
+ n←№გ1 240000000
+ △ n<0||n>500000000{→ 1}
+ sampleThread("BEFORE")
+ a←◇ spinThread(n,1)
+ β←◇ spinThread(n,2)
+ c←◇ spinThread(n,3)
+ d←◇ spinThread(n,4)
+ e←◇ spinThread(n,5)
+ f←◇ spinThread(n,6)
+ g←◇ spinThread(n,7)
+ h←◇ nestedThread(n,8)
+ sampleThread("DURING")
+ r8←◆ h
+ r7←◆ g
+ r6←◆ f
+ r5←◆ e
+ r4←◆ d
+ r3←◆ c
+ r2←◆β
+ r1←◆ a
+ △ r8!=n+8||r7!=n+7||r6!=n+6||r5!=n+5||r4!=n+4||r3!=n+3||r2!=n+2||r1!=n+1{→ 1}
+ sampleThread("JOINED")
+ count←0
+ ტ count<64 ¶ 0<=count&&count<=64 ▼ 64-count{
+  ▬←Ψ↑2 count
+  △λ▬!=3{→ 1}
+  future←◇ appendThread(▬,"immutable",17)
+  parent←Ψ▬42
+  child←◆ future
+  △ child!=26||λparent!=4||parent[3]!=42||▬[2]!=count{→ 1}
+  count←count+1
+ }
+ sampleThread("BORROWED")
+ ი←0
+ ტ ი<24 ¶ 0<=ი&&ი<=24 ▼ 24-ი{
+  small←◇ allocateThread(49152)
+  large←◇ allocateThread(2097152)
+  high←◆ large
+  low←◆ small
+  △ high!=2097152||low!=49152{→ 1}
+  ი←ი+1
+ }
+ sampleThread("RECYCLED")
+ ★"THREADS-OK"
+ 0
+}

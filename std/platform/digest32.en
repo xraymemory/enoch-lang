@@ -1,0 +1,91 @@
+// Standard 32-bit checksums. The numeric API is independent of the file
+// format. ZIP and GZIP store CRC32 little-endian, zlib uses Adler big-endian.
+☆ word32(x)β{0<=x&&x<=4294967295}
+☆ crcIEEEPolynomial(){0xedb88320}
+☆ crcCastagnoliPolynomial(){0x82f63b78}
+☆ smallAdler(a)β{0<=a&&a<65521}
+
+○ adler32Extend(prior,data ß)
+ † word32(prior)&&smallAdler(prior%65536)&&smallAdler(prior/65536)
+ § word32(●)&&smallAdler(●%65536)&&smallAdler(●/65536)
+ §λdata!=0||●==prior
+{
+ a←prior%65536
+ β←prior/65536
+ ტ ი,x ε data
+  ¶ smallAdler(a)&&smallAdler(β)
+  ¶ი>0||a+β×65536==prior{
+  a←(a+x)%65521
+  β←(β+a)%65521
+ }
+ β×65536+a
+}
+
+○ adler32Word(data ß)
+ § word32(●)&&smallAdler(●%65536)&&smallAdler(●/65536)
+ §λdata!=0||●==1
+{adler32Extend(1,data)}
+
+☆ crc32Bit(w,polynomial){
+ ((w>>1)^((w&1)==0?0:polynomial))&4294967295
+}
+
+○ crc32Remainder(x,polynomial)
+ † 0<=x&&x<256&&word32(polynomial)
+ § word32(●)
+ § x!=0||●==0
+{
+ w←x
+ j←0
+ ტ j<8 ¶ 0<=j&&j<=8&&word32(w) ¶ x!=0||w==0 ▼ 8-j{
+  w←crc32Bit(w,polynomial)
+  j←j+1
+ }
+ w
+}
+
+○ crc32Table(polynomial)[]ი
+ † word32(polynomial)
+ §λ●==256&&●[0]==0&&∀j 0 256 word32(●[j])
+{
+ words←║(ი)
+ ტ ი,x ε ↑256
+  ¶λwords==ი&&(ი==0||words[0]==0)
+  ¶∀j 0 იword32(words[j]){
+  words←Ψwords crc32Remainder(ი,polynomial)
+ }
+ words
+}
+
+// A finalized checksum can be extended. Complement once on each side.
+○ crc32Extend(prior,data ß,polynomial)
+ † word32(prior)&&word32(polynomial)
+ § word32(●)&& (λdata!=0||●==prior)
+{
+ △λdata==0{→ prior}
+ table←λdata<256?║(ი):crc32Table(polynomial)
+ w←4294967295-prior
+ ტ β ε data{
+  k←(w^β)&255
+  rem←λtable==256?table[k]:crc32Remainder(k,polynomial)
+  w←((w>>8)^rem)&4294967295
+ }
+ (w^4294967295)&4294967295
+}
+
+○ crc32IEEEWord(data ß)
+ § word32(●)&&(λdata!=0||●==0)
+{crc32Extend(0,data,crcIEEEPolynomial())}
+
+○ crc32CWord(data ß)
+ § word32(●)&&(λdata!=0||●==0)
+{crc32Extend(0,data,crcCastagnoliPolynomial())}
+
+Ж checksumFormats{
+ ✔ adler32Word("")==1&&adler32Word("Wikipedia")==0x11e60398
+ ✔ adler32Extend(adler32Word("Wik"),"ipedia")==adler32Word("Wikipedia")
+ ✔ crc32IEEEWord("")==0&&crc32CWord("")==0
+ ✔ crc32IEEEWord("123456789")==0xcbf43926
+ ✔ crc32CWord("123456789")==0xe3069283
+ ✔ crc32Extend(crc32IEEEWord("123"),"456789",crcIEEEPolynomial())==0xcbf43926
+}

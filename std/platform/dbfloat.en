@@ -1,0 +1,50 @@
+Ђ "std/realkernel"
+
+// Canonical finite IEEE binary64 storage. The sign occupies the high bit
+// of a signed word. Preserve negative zero and every subnormal quantum.
+☆ dbRealMagnitude(bits){bits<0?bits-(-9223372036854775808):bits}
+☆ dbRealEncoding(bits)β{0<=dbRealMagnitude(bits)&&dbRealMagnitude(bits)<0x7ff0000000000000}
+
+○ dbRealFromBits(bits)ф
+ § dbRealEncoding(bits)||ø(●)
+ § dbRealMagnitude(bits)!=0||≈(●,bits<0?-0.0:0.0)
+{
+ △ ¬dbRealEncoding(bits){→ rkNaN()}
+ mag←dbRealMagnitude(bits)
+ △ mag==0{→ bits<0?-0.0:0.0}
+ biased←mag/4503599627370496
+ fraction←mag%4503599627370496
+ integerPart←biased==0?fraction:4503599627370496+fraction
+ exponent←biased==0?-1074:biased-1075
+ value←rkScale(ð(integerPart),exponent)
+ bits<0?-value:value
+}
+
+○ dbRealBits(x ф)
+ § ¬Ф(x)||dbRealEncoding(●)
+ § Ф(x)||¬dbRealEncoding(●)
+ § x!=0.0||●==(rkNegative(x)?-9223372036854775808:0)
+{
+ △ ¬Ф(x){→ 0x7ff0000000000000}
+ sign←rkNegative(x)?-9223372036854775808:0
+ △ x==0.0{→ sign}
+ parts←rkParts(rkAbs(x))
+ mag←0
+ △ parts.e< -1022{
+  mag←rkWhole(rkScale(parts.m,parts.e+1074))
+ }▽{
+  m←rkWhole(parts.m×4503599627370496.0)
+  mag←(parts.e+1022)×4503599627370496+m
+ }
+ △ mag<=0||mag>=0x7ff0000000000000{→ sign}
+ sign+mag
+}
+
+Ж dbFloatCells{
+ ✔ dbRealBits(1.0)==0x3ff0000000000000
+ ✔ dbRealBits(5e-324)==1&&dbRealBits(-0.0)== -9223372036854775808
+ ტ x ε [0.0,-0.0,0.1,-123.5,5e-324,2.2250738585072014e-308,1.7976931348623157e308]{
+  ✔ ≈(dbRealFromBits(dbRealBits(x)),x)
+ }
+ ✔ ¬dbRealEncoding(dbRealBits(rkInfinity()))&&ø(dbRealFromBits(0x7ff0000000000000))
+}

@@ -1,0 +1,85 @@
+Ђ "std/py/utf8"
+
+☆ diffMax(x,y){x>y?x:y}
+☆ diffMin(x,y){x<y?x:y}
+☆ diffDelta(x,y){x<y?y-x:x-y}
+☆ diffCost(value,ი,j)β{
+ 0<=ი&&ი<=1024&&0<=j&&j<=1024&&ი-j<=value&&j-ი<=value&&(value<=ი||value<=j)
+}
+
+// Distance of the next two prefixes from deletion, insertion and
+// substitution (zero for a match). All three inputs have inductive bounds.
+diffCell(previous,current,diagonal,ი,j,same β)
+ † 0<=ი&&ი<1024&&0<=j&&j<1024
+ † diffCost(previous,ი,j+1)&&diffCost(current,ი+1,j)&&diffCost(diagonal,ი,j)
+ § diffCost(●,ი+1,j+1)
+ § ●==diffMin(diffMin(previous,current)+1,diagonal+(same?0:1))
+{diffMin(diffMin(previous,current)+1,diagonal+(same?0:1))}
+
+diffNextRow(row []ი,β []ი,ი,x)[]ი
+ † λ(β)<=1024&&0<=ი&&ი<1024&&λ(row)==λ(β)+1
+ † row[0]==ი&&∀(k,1,λ(row),diffCost(row[k],ი,k))
+ § λ(●)==λ(β)+1&&●[0]==ი+1
+ § ∀(k,0,λ(●),diffCost(●[k],ი+1,k))
+{
+ next←Ψ(║(ი),ი+1)
+ ტ j,y ε β
+  ¶ λ(next)==j+1&&next[0]==ი+1
+  ¶ ∀(k,0,λ(next),diffCost(next[k],ი+1,k)){
+  cell←diffCell(row[j+1],next[j],row[j],ი,j,x==y)
+  next←Ψ(next,cell)
+ }
+ next
+}
+
+diffDistanceUnits(a []ი,β []ი)
+ † λ(a)<=1024&&λ(β)<=1024
+ § diffCost(●,λ(a),λ(β))
+{
+ row←↑(λ(β)+1)
+ ტ ი,x ε a
+  ¶ λ(row)==λ(β)+1&&row[0]==ი
+  ¶ ∀(k,0,λ(row),diffCost(row[k],ი,k)){
+  row←diffNextRow(row,β,ი,x)
+ }
+ row[λ(β)]
+}
+
+diffCodePoints(x ß)[]ი
+ § λ(●)<=λ(x)&&λ(x)<=4×λ(●)
+ § ∀(j,0,λ(●),utf8Scalar(●[j]))
+{
+ out←║(ი)
+ ი←0
+ ტ ი<λ(x)
+  ¶ λ(out)<=ი&&ი<=λ(x)&&ი<=4×λ(out)
+  ¶ ∀(j,0,λ(out),utf8Scalar(out[j]))
+  ▼ λ(x)-ი{
+  r←utf8At(x,ი)
+  out←Ψ(out,r.code)
+  ი←ი+r.width
+ }
+ out
+}
+
+// Levenshtein distance in Unicode code points. Malformed bytes consume a
+// single position represented by U+FFFD, as in the Rune decoder.
+diffDistance(a ß,β ß)
+ † λ(a)<=1024&&λ(β)<=1024
+ § 0<=●&&●<=diffMax(λ(a),λ(β))
+ § a!=β||●==0
+ § λ(a)!=0||λ(β)<=4×●
+ § λ(β)!=0||λ(a)<=4×●
+{
+ △ a==β{→ 0}
+ diffDistanceUnits(diffCodePoints(a),diffCodePoints(β))
+}
+
+Ж diffDistanceCases{
+ ✔ diffDistance("kitten","sitting")==3
+ ✔ diffDistance("cat","cut")==1
+ ✔ diffDistance("猫","犬")==1
+ ✔ diffDistance("","🐈🪶")==2
+ ✔ diffDistance("same","same")==0
+ ✔ diffDistanceUnits(↑(4),↑(7))==3
+}

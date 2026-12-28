@@ -1,0 +1,130 @@
+Ђ "certcall.en"
+Ђ "certcollection.en"
+Ђ "certliteral.en"
+
+// The numeric targets are the runtime ABI observed by the decoded machine.
+// Negative event IDs distinguish these actions from source declarations.
+☆ ctOutput(op)β{op==35||op==37||op==38}
+☆ ctBinary(op)β{op==16||op==17||op==19||op==51}
+☆ ctNative(op)β{ctOutput(op)||ctBinary(op)||op==56}
+☆ ctArity(op){ctOutput(op)?1:ctBinary(op)?2:op==56?3:0}
+☆ ctOpcode(name ß,typ ß){
+ name=="starts"?51:name=="ends"?16:name=="find"?19:name=="unlittle"?56:
+ name!="print"?0:typ=="s"?38:typ=="i"?37:typ=="b"?35:0
+}
+☆ ctKind(op,j)ß{
+ op==35||op==37||op==56&&j>0?"":"s"
+}
+☆ ctTextHeader()ß{
+ "(declare-fun literal_ref (W) W)\n(declare-fun byte_match (W W W) Bool)\n(declare-fun byte_search (W W) W)"
+}
+
+// A comparison is over bytes, never descriptor identity. byte_match names
+// equality of all bytes of y against x at offset start. byte_search names
+// its least satisfying offset or -1. The input words and these functions
+// remain unrestricted in SMT. Proving every interpretation suffices for
+// their concrete interpretation, established by the byte-loop checks.
+ctCompare(op,x CertWord,y CertWord,machine β)ß
+ § op==16||op==17||op==19||op==51||●==""
+{
+ △¬ctBinary(op)||x.layout!="s"||y.layout!="s"||x.term==""||y.term==""{→ ""}
+ a←certLengthOf(x)
+ β←certLengthOf(y)
+ less←vcTwo("bvslt",a,β)
+ △ op==19{
+  ╗←vcTwo("byte_search",x.term,y.term)
+  → vcIf(certZero(β),certBV(0),vcIf(less,certBV(-1),╗))
+ }
+ off←op==16?vcTwo("bvsub",a,β):certBV(0)
+ same←vcTwo("or",certZero(β),vcThree("byte_match",x.term,off,y.term))
+ △ machine{
+  skip←op==17?vcTwo("distinct",a,β):less
+  → vcIf(skip,certBV(0),certBit(same))
+ }
+ ok←op==17?vcEqual(a,β):vcTwo("bvuge",a,β)
+ certBit(vcAnd(ok,same))
+}
+
+// Source semantics place byte i at bit 8*i. The target iterates from the
+// highest address downwards and shifts the accumulator before every OR.
+ctLittleWord(ref ß,offset ß,n,machine β)ß
+ † n==1||n==2||n==4||n==8
+ §λ●<=1048576
+{
+ acc←certBV(0)
+ j←0
+ ტ j<n ¶ 0<=j&&j<=n&&λacc<=1048576 ▼ n-j{
+  ი←machine?n-1-j:j
+  addr←vcTwo("bvadd",offset,certBV(ი))
+  value←certByteRead(vcTwo("memory_element",ref,addr))
+  next←machine?vcTwo("bvor",vcTwo("bvshl",acc,certBV(8)),value):
+   vcTwo("bvor",acc,vcTwo("bvshl",value,certBV(8×ი)))
+  △ value==""||next==""||λnext>1048576{→ ""}
+  acc←next
+  j←j+1
+ }
+ acc
+}
+
+ctLittle(x CertWord,offset ß,width ß,machine β)ß
+ §λ●<=1048576
+{
+ △ x.layout!="s"||x.term==""||offset==""||width==""{→ ""}
+ n←certLengthOf(x)
+ resultWord←certBV(0)
+ ტ bytes ε [1,2,4,8] ¶λresultWord<=1048576{
+  △ bytes!=1&&bytes!=2&&bytes!=4&&bytes!=8{→ ""}
+  w←certBV(bytes)
+  within←vcAnd(vcTwo("bvuge",n,w),vcTwo("bvule",offset,vcTwo("bvsub",n,w)))
+  active←vcAnd(vcEqual(width,w),within)
+  candidate←ctLittleWord(x.term,offset,bytes,machine)
+  resultWord←vcIf(active,candidate,resultWord)
+  △ candidate==""||resultWord==""||λresultWord>1048576{→ ""}
+ }
+ resultWord
+}
+
+ctEvent(z CertState,op,args []ß,machine β)CertState
+ § certExprState(●)
+ § certFailed(●)||λ●.events==λz.events+1
+{
+ △ z.error!=""{→ z}
+ △¬ctNative(op)||λargs!=ctArity(op)||λargs==0||λz.events>=8192||z.path==""{
+  → certFault(z,"invalid text primitive event")
+ }
+ ტ j,arg ε args{
+  word←certWord(arg)
+  △ word.layout!=ctKind(op,j)||¬certArgument(word.term){→ certFault(z,"wrong primitive argument layout")}
+ }
+ value←certBV(0)
+ // The shared text replay discharges the boolean wrappers for two
+ // arbitrary descriptors. Having compared the active guard, target and
+ // operands, check the caller for either answer at this occurrence.
+ △ op==19&&λargs==2{value←ctCompare(op,certWord(args[0]),certWord(args[1]),machine)}
+ △ op==16||op==17||op==51{value←certTypedWord("b",certCallValue(λz.events))}
+ // Both read algorithms are checked for arbitrary descriptors, offsets
+ // and widths in ctReplay. The observed inputs must still agree here.
+ △ op==56&&λargs==3{value←certCallValue(λz.events)}
+ out←certDef(z,value,□)
+ △ out.error!=""{→ out}
+ out.events←Ψz.events CertEvent(-op,z.path,args)
+ out
+}
+
+ctDispatch(z CertState,op)CertState
+ § certExprState(●)
+ § certFailed(●)||λ●.words==λz.words&&λ●.words>=32&&●.words[0]==●.value
+{
+ △λz.words<32||¬ctNative(op){→ certFault(z,"unsupported primitive call")}
+ args←z.words[0:ctArity(op)]
+ out←ctEvent(z,op,args,■)
+ △ out.error!=""{→ out}
+ words←z.words
+ r←1
+ ტ r<32 ¶ 1<=r&&r<=32&&λwords==λz.words ▼ 32-r{
+  words←Δwords r""
+  r←r+1
+ }
+ out.words←Δwords 0 out.value
+ out
+}

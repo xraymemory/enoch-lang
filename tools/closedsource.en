@@ -1,0 +1,135 @@
+Ђ "../bootstrap/certcore.en"
+Ђ "../bootstrap/evidencedigest.en"
+Ђ "../bootstrap/reduce.en"
+Ђ "../bootstrap/linksource.en"
+
+// This checker proves one closed entry computation. No OS response tape,
+// arguments, filesystem access, plugin, or dynamic call can supply data
+// to the program being checked. The compiler and the general image audit
+// remain responsible for universal contracts of all its declarations.
+ClosedEntry{error ß,t Syntax,c Checked,stamp ß,entry,status,output []ReduceValue}
+☆ clNoEntry(why ß)ClosedEntry{
+ ClosedEntry(why==""?"invalid closed entry":why,frontInvalid("invalid"),checkRejected("invalid"),"",-1,-1,║(ReduceValue))
+}
+☆ clCoreOutput(x ReduceValue)β{
+ x.tag==1||x.tag==2&&(x.word==0||x.word==1)||x.tag==3&&λx.data<=1048576
+}
+☆ clEntryOK(x ClosedEntry)β{
+ x.error==""&&frontHasRoot(x.t)&&x.c.ok&&λx.c.types==λx.t.nodes&&λx.c.bindings==λx.t.nodes&&
+ λx.c.patterns==λx.t.nodes&&λx.c.slots==λx.t.nodes&&λx.stamp==32&&
+ 0<=x.status&&x.status<=255&&0<=x.entry&&x.entry<λx.t.nodes&&
+ x.t.nodes[x.entry].kind=="fn"&&x.t.nodes[x.entry].text=="main"&&
+ λx.output<=4096&&∀j 0λx.output clCoreOutput(x.output[j])
+}
+
+clLocalOnly(t Syntax)β
+ §¬●||frontHasRoot(t)
+{
+ △¬frontHasRoot(t){→□}
+ ტ n ε t.nodes{
+  △ n.kind=="macro"||n.kind=="plugin"||n.kind=="derive"||n.kind=="gen"{→□}
+  △ n.kind=="call"&&(checkExternal(n.text)&&n.text!="print"||n.text=="target"){→□}
+  △ n.kind=="unary"&&(n.text=="async"||n.text=="await"){→□}
+ }
+ ■
+}
+
+// The entry specification must fix its exact exit word with a canonical
+// literal in the portable OS range. Additional postconditions are checked
+// on the same return, even after the exact equation has been found.
+clExit(t Syntax,c Checked,fn Node)
+ § -1<=●&&●<=255
+{
+ clauses←checkChild(t,fn,2)
+ ტ id ε clauses.args{
+  term←checkNode(t,id)
+  eq←checkChild(t,term,0)
+  △ term.kind=="post"&&eq.kind=="binary"&&eq.text=="=="&&λeq.args==2{
+   lhs←checkNode(t,eq.args[0])
+   rhs←checkNode(t,eq.args[1])
+   △ lhs.kind=="id"&&lhs.text=="result"&&linkBinding(c,eq.args[0])== -2&&rhs.kind=="i"{
+    n←№rhs.text-1
+    △ 0<=n&&n<=255&&ςn==rhs.text{→ n}
+   }
+  }
+ }
+ -1
+}
+
+clSource(t Syntax,keep β)ClosedEntry
+ §●.error!=""||clEntryOK(●)
+{
+ △¬clLocalOnly(t){→ clNoEntry("expected closed source with print as its only external operation")}
+ c←¤bootCheck(t)
+ △¬c.ok{→ clNoEntry(c.error)}
+ id←checkGlobal(t,"main")
+ f←checkNode(t,id)
+ △ f.kind!="fn"||λcheckParams(t,f).args!=0||checkReturn(t,f)!="i"{→ clNoEntry("missing ►()ი")}
+ status←clExit(t,c,f)
+ △ status<0{→ clNoEntry("► needs§●==Nტ a literal exit code 0..255")}
+ tested←bootTests(t,c)
+ △¬tested.ok{→ clNoEntry(tested.error)}
+ initial←reduceInitial(50000000)
+ initial.world←simulated(║(ß),║(WorldCall))
+ reduced←reduceEval(ReduceContext(t,c,-1,-1,reduceEmpty()),initial,id,□,1024)
+ △ reduced.error!=""{→ clNoEntry(reduced.error)}
+ △ reduced.value.tag!=1||reduced.value.word!=status{→ clNoEntry("source exit disagrees with contract")}
+ events←reduced.world.output
+ △¬reduced.world.enabled||reduced.world.cursor!=0||λevents>4096{→ clNoEntry("unsupported effect or output limit")}
+ △λevents>0&&¬checkHasClause(t,checkChild(t,f,2),"emits"){→ clNoEntry("every print must be named in the main contract")}
+ digest←evStamp(t)
+ tree←t
+ △¬keep{
+  projected←linkProject(t,c)
+  △ projected.ok{tree←projected}
+ }
+ out←ClosedEntry("",tree,c,digest,id,status,events)
+ clEntryOK(out)?out:clNoEntry("invalid concrete entry or unsupported output")
+}
+
+clText(v ReduceValue)ß
+ † clCoreOutput(v)
+ §λ●<=1048576
+ § v.tag==1?●==ςv.word:v.tag==2?●==(v.word==1?"true":"false"):●==v.data
+{v.tag==1?ςv.word:v.tag==2?(v.word==1?"true":"false"):v.data}
+
+clOutput(entry ClosedEntry)Θ
+ † clEntryOK(entry)
+ § certStatus(●)
+ §¬●.ok||λ●.data<=16777216
+{
+ parts←║(ß)
+ total←0
+ ტ j,x ε entry.output ¶λparts==j&&0<=total&&total<=16777216{
+  row←clText(x)+"\n"
+  △ total+λrow>16777216{→ certErr("closed output exceeds 16 MiB")}
+  total←total+λrow
+  parts←Ψparts row
+ }
+ text←ჯparts""
+ λtext==total?Θ(■,text,""):certErr("invalid output length")
+}
+
+Ж closedSourceChecks{
+ a←clSource(bootParse("►()§●==3♪ 9{★9;3}"),□)
+ ✔ clEntryOK(a)&&a.status==3&&clOutput(a).data=="9\n"
+}
+Ж closedNoOutput{
+ ✔ clSource(bootParse("►()§●==0{0}"),■).error==""
+}
+Ж closedBadStatus{
+ ტ bad ε ["►()§●==0{★1}","►()§●==1{0}","►()§●==0♪ 1{★■}"]{
+  ✔ clSource(bootParse(bad),□).error!=""
+ }
+}
+Ж closedBadEffect{
+ ტ bad ε ["►()§●==0{გ1;0}","►()§●==0{რ\"x\";0}",
+  "►()§●==0||●==1{0}","►()§●==256{256}",
+  "►()§●==0{0}Ж broken{✔□}","☆ add(x,y){x+y}"]{
+  ✔ clSource(bootParse(bad),■).error!=""
+ }
+}
+Ж closedValues{
+ ✔ clText(reduceString("A\x00B"))=="A\x00B"&&clText(reduceBool(□))=="false"
+ ✔ clText(reduceBool(■))=="true"&&clText(reduceInt(-19))=="-19"
+}

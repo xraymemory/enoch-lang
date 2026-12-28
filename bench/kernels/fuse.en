@@ -1,0 +1,8 @@
+☆ positive(x)β{x>0}
+
+☆ pipeline(n){
+ n<0||n>10000000?0:※☴²♀positive↑n
+}
+►() §●==0{★pipeline(№გ1 1000000)}
+
+Ж sample{✔ pipeline(6)==55}

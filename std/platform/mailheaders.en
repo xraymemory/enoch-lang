@@ -1,0 +1,189 @@
+Ђ "std/result"
+Ђ "std/py/textmail"
+Ђ "std/py/utf8"
+
+MailMessage{ok β,error ß,headers []TextHeader,body ß}
+
+☆ mailShape(m MailMessage)β{
+ m.ok?m.error==""&&λ(m.headers)<=256&&λ(m.body)<=8388608:
+  0<λ(m.error)&&λ(m.error)<=4096&&λ(m.headers)==0&&m.body==""
+}
+☆ mailFailure(why ß)MailMessage{
+ MailMessage(□,λ(why)==0||λ(why)>4096?"invalid message":why,║(TextHeader),"")
+}
+☆ mailBytes(out Θ)β{validOutcome(out)&&λ(out.data)<=8388608}
+☆ mailUnique(key ß)β{
+ key=="from"||key=="sender"||key=="reply-to"||key=="to"||key=="cc"||key=="bcc"||
+ key=="subject"||key=="date"||key=="message-id"||key=="mime-version"||key=="content-type"||
+ key=="content-transfer-encoding"||key=="content-disposition"||key=="content-id"
+}
+☆ mailWhitespace(c)β{c==32||c==9}
+
+○ mailFieldsValid(fields []TextHeader)β
+ § ¬●||λ(fields)<=256
+{
+ △ λ(fields)>256{→ □}
+ size←2
+ ტ j,h ε fields ¶ 2<=size&&size<=65536{
+  △ λ(h.name)>128||λ(h.value)>65532||¬textHeaderName(h.name)||
+    ¬textHeaderContent(h.value)||¬utf8Valid(h.value){→ □}
+  size←size+λ(h.name)+λ(h.value)+4
+  △ size>65536{→ □}
+  key←ц(h.name)
+  △ mailUnique(key)&&Э(k,0,j,ц(fields[k].name)==key){→ □}
+ }
+ ■
+}
+
+○ mailMake(fields []TextHeader,body ß)MailMessage
+ § mailShape(●)
+ § ¬●.ok||●.body==body&&λ(●.headers)==λ(fields)
+{
+ △ λ(body)>8388608{→ mailFailure("message body exceeds 8 MiB")}
+ △ ¬mailFieldsValid(fields){→ mailFailure("invalid or duplicate singleton message header")}
+ MailMessage(■,"",fields,body)
+}
+
+// Locate the explicit header/body separator. Enforce one newline convention
+// in the header, at most 998 content bytes per line, and a 64 KiB section.
+// Nothing after the separator is interpreted as a message header.
+○ mailHeaderEnd(raw ß)
+ § ●== -1||1<=●&&●<=λ(raw)&&●<=65536&&raw[●-1]==10
+{
+ n←λ(raw)
+ ი←0
+ lines←0
+ crlf←□
+ ტ ი<n
+  ¶ 0<=ი&&ი<=n&&0<=lines&&lines<=1024
+  ▼ n-ი{
+  △ lines>=1024||ი>=65536{→ -1}
+  stop←ი
+  ტ stop<n&&stop-ი<=999&&raw[stop]!=10 ¶ ი<=stop&&stop<=n ▼ n-stop{stop←stop+1}
+  △ stop==n||stop>=65536||raw[stop]!=10{→ -1}
+  cr←stop>ი&&raw[stop-1]==13
+  △ lines>0&&crlf!=cr{→ -1}
+  crlf←cr
+  end←cr?stop-1:stop
+  △ end==ი{→ stop+1}
+  △ end-ი>998||¬textHeaderContent(raw[ი:end]){→ -1}
+  ი←stop+1
+  lines←lines+1
+ }
+ -1
+}
+
+○ mailParse(raw ß)MailMessage
+ § mailShape(●)
+ § ¬●.ok||1<=λ(raw)&&λ(raw)<=8388608&&λ(●.body)<λ(raw)
+{
+ △ λ(raw)>8388608{→ mailFailure("message exceeds 8 MiB")}
+ end←mailHeaderEnd(raw)
+ △ end<0{→ mailFailure("invalid message header lines or missing separator")}
+ parsed←textMailParse(raw)
+ △ ¬parsed.ok||parsed.body!=raw[end:λ(raw)]{→ mailFailure("malformed message header")}
+ mailMake(parsed.headers,parsed.body)
+}
+
+○ mailHeader(m MailMessage,key ß,fallback ß)ß
+ § m.ok||●==fallback
+ § ●==fallback||Э(j,0,λ(m.headers),ц(m.headers[j].name)==ц(key)&&m.headers[j].value==●)
+{m.ok?textHeaderGet(m.headers,key,fallback):fallback}
+
+○ mailHeaders(m MailMessage,key ß)[]ß
+ § λ(●)<=λ(m.headers)
+ § m.ok||λ(●)==0
+{m.ok?textHeaderValues(m.headers,key):║(ß)}
+
+// Fold at an existing single space when possible. Prefer 78 columns but
+// never split an unbreakable token, UTF-8 scalar or encoded word.
+○ mailFoldAt(value ß,start,prefix)
+ † 0<=start&&start<λ(value)&&1<=prefix&&prefix<=130
+ § ●== -1||start<●&&●<=λ(value)&&●-start+prefix<=998
+ § ●<=start||●==λ(value)||value[●]==32
+{
+ n←λ(value)
+ △ n-start+prefix<=78{→ n}
+ best← -1
+ ი←start+1
+ ტ ი<n&&ი-start+prefix<=998
+  ¶ start<ი&&ი<=n
+  ¶ best== -1||start<best&&best<ი&&best-start+prefix<=78&&value[best]==32
+  ▼ n-ი{
+  △ value[ი]==32&&ი+1<n&&¬mailWhitespace(value[ი-1])&&¬mailWhitespace(value[ი+1]){
+   △ ი-start+prefix>78{→ best<0?ი:best}
+   best←ი
+  }
+  ი←ი+1
+ }
+ △ best>=0{→ best}
+ n-start+prefix<=998?n:-1
+}
+
+○ mailFold(h TextHeader)Θ
+ § validOutcome(●)&&λ(●.data)<=65536
+ § ¬●.ok||λ(●.data)>=4&&textHeaderName(h.name)&&textHeaderContent(h.value)
+{
+ △ λ(h.name)>128||λ(h.value)>65532||¬textHeaderName(h.name)||¬textHeaderContent(h.value)||¬utf8Valid(h.value){
+  → failure("invalid message field")
+ }
+ prefix←h.name+": "
+ △ λ(h.value)+λ(prefix)<=78{→ success(prefix+h.value+"\r\n")}
+ parts←║(ß)
+ ი←0
+ size←0
+ n←λ(h.value)
+ △ n==0{→ success(prefix+"\r\n")}
+ ტ ი<n
+  ¶ 0<=ი&&ი<=n&&λ(parts)<=ი&&1<=λ(prefix)&&λ(prefix)<=130
+  ¶ 0<=size&&size<=65536
+  ▼ n-ი{
+  at←mailFoldAt(h.value,ი,λ(prefix))
+  △ at<0{→ failure("unbreakable header line exceeds 998 bytes")}
+  line←prefix+h.value[ი:at]+"\r\n"
+  size←size+λ(line)
+  △ size>65536{→ failure("folded header too long")}
+  parts←Ψ(parts,line)
+  prefix←" "
+  ი←at==n?n:at+1
+ }
+ out←ჯ(parts,"")
+ λ(out)==size&&size>=4?success(out):failure("header assembly failed")
+}
+
+○ mailRender(message MailMessage)Θ
+ § mailBytes(●)
+ § ¬●.ok||message.ok&&λ(●.data)>=λ(message.body)+2
+{
+ △ ¬message.ok||¬mailFieldsValid(message.headers)||λ(message.body)>8388608{→ failure("invalid message")}
+ parts←║(ß)
+ total←2
+ ტ j,field ε message.headers ¶ λ(parts)==j&&2<=total&&total<=65536{
+  folded←mailFold(field)
+  △ ¬folded.ok{→ failure(folded.error)}
+  total←total+λ(folded.data)
+  △ total>65536{→ failure("header section exceeds 64 KiB")}
+  parts←Ψ(parts,folded.data)
+ }
+ △ total+λ(message.body)>8388608{→ failure("rendered message exceeds 8 MiB")}
+ head←ჯ(Ψ(parts,"\r\n"),"")
+ △ λ(head)!=total||mailHeaderEnd(head)!=total{→ failure("invalid folded header section")}
+ success(head+message.body)
+}
+
+Ж mailHeaderCases{
+ msg←mailParse("Received: 1\r\nReceived: 2\r\nSubject: first\r\n second\r\n\r\nBody\r\nx\x00")
+ ✔ msg.ok&&msg.body=="Body\r\nx\x00"&&mailHeader(msg,"subject","")=="first second"
+ received←mailHeaders(msg,"RECEIVED")
+ ✔ λ(received)==2&&received[0]=="1"&&received[1]=="2"
+ ✔ mailParse(mailRender(msg).data).body==msg.body
+ ✔ mailParse("Subject: note\n\nbody").ok&&mailParse("\r\n").ok
+ ტ bad ε ["subject: no separator","Subject: x\n\r\n"," continued\r\n\r\n","bad name: value\r\n\r\n",
+  "Subject: one\r\nsubject: two\r\n\r\n","Subject: x\rBcc: y\r\n\r\n","X: \xff\r\n\r\n"]{
+  ✔ ¬mailParse(bad).ok
+ }
+ ✔ ¬mailFold(TextHeader("Subject","x\r\nInjected: z")).ok
+ long←"A long field value with multiple words that should wrap while preserving the original value"
+ folded←mailFold(TextHeader("Subject",long))
+ ✔ folded.ok&&φ(folded.data,"\r\n ")>0&&mailHeader(mailParse(folded.data+"\r\n"),"subject","")==long
+}

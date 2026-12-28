@@ -1,0 +1,87 @@
+Ђ "certvalue.en"
+
+// A descriptor's first word is the length, its second is the data address.
+// The model quantifies over every valid immutable collection. A physical
+// byte or word may be read only if its offset is aligned and in range.
+☆ certContent(value ß)β{აvalue"$*"||აvalue"$+"}
+☆ certLengthOf(ref CertWord)ß{
+ checkVec(ref.layout)&&ref.term=="empty_vector"?certBV(0):
+ certLengthWord(vcTwo("memory_word",ref.term,certBV(0)))
+}
+☆ certInRange(ref CertWord,index ß)ß{vcTwo("bvult",index,certLengthOf(ref))}
+☆ certByteRead(value ß)ß{vcTwo("bvand",value,certBV(255))}
+☆ certFiniteRef(ref CertWord)β{certExtent(ref.layout)&&λref.term>0}
+
+certAt(st CertState,ref CertWord,index ß)CertState
+ § certExprState(●)
+{
+ △¬certFiniteRef(ref)||index==""{→ certFault(st,"invalid element address")}
+ typ←checkElement(ref.layout)
+ △¬certWordType(typ){→ certFault(st,"unsupported element layout")}
+ readWord←vcTwo("memory_element",ref.term,index)
+ △λreadWord==0{→ certFault(st,"element term too large")}
+ val←ref.layout=="s"?certByteRead(readWord):typ=="b"?vcTwo("bvand",readWord,certBV(1)):readWord
+ z←certDef(st,val,□)
+ △ z.error!=""{→ z}
+ certWith(z,certTag(typ,z.value))
+}
+
+certSourceAt(st CertState,x ß,y ß)CertState
+ § certExprState(●)
+{
+ ▬←certWord(x)
+ △¬certFiniteRef(▬)||y==""||აy"$"{→ certFault(st,"invalid index operation")}
+ z←certPath(st,vcAnd(st.path,certInRange(▬,y)))
+ certAt(z,▬,y)
+}
+
+// Only the checked descriptor load creates a data pointer. Address tags
+// cannot be used as numeric operands, returned values or call arguments.
+certDataBase(z CertState,d,ref CertWord)CertState
+ † certLive(z)
+ § certLive(●)
+{
+ △ z.error!=""{→ z}
+ △¬certFiniteRef(ref){→ certFault(z,"missing collection")}
+ certAssign(z,d,certTag(vc2("*",ref.layout),ref.term))
+}
+
+certDataPlus(z CertState,d,▬ß,delta ß)CertState
+ † certLive(z)
+ § certLive(●)
+{
+ △ z.error!=""{→ z}
+ △¬ა▬"$*"||delta==""||აdelta"$"||φdelta"|">=0{
+  → certFault(z,"invalid address calculation")
+ }
+ raw←certWord(▬)
+ △λraw.layout<2||raw.term==""||φraw.term"|">=0{→ certFault(z,"invalid collection data")}
+ typed←certTag(vc2("+",raw.layout[1:λraw.layout]),vc3(raw.term,"|",delta))
+ △λtyped>1048576{→ certFault(z,"address term too large")}
+ certAssign(z,d,typed)
+}
+
+certDataLoad(z CertState,x Instruction,▬ß)CertState
+ § certLive(●)
+{
+ raw←certWord(▬)
+ △λraw.layout<2||¬ა▬"$+"||x.imm!=0{→ certFault(z,"unrecognized element load")}
+ typ←raw.layout[1:λraw.layout]
+ bytes←typ=="s"
+ △¬certExtent(typ)||x.op!=(bytes?11:8){→ certFault(z,"element width disagrees with collection")}
+ k←φraw.term"|"
+ △ k<=0||k>=λraw.term-1{→ certFault(z,"missing element offset")}
+ ref←CertWord(typ,raw.term[0:k])
+ delta←raw.term[k+1:λraw.term]
+ index←bytes?delta:vcTwo("bvlshr",delta,certBV(3))
+ ok←certInRange(ref,index)
+ △¬bytes{ok←vcAnd(ok,certZero(vcTwo("bvand",delta,certBV(7))))}
+ // A memory fault itself counts as an error, even where both executions
+ // would eventually trap or the returned element's value would be ignored.
+ st←certDef(z,certUnion(z.returned,vcAnd(z.path,vcNot(ok))),■)
+ △ st.error!=""{→ st}
+ st.returned←st.value
+ loaded←certAt(st,ref,index)
+ △ loaded.error!=""{→ loaded}
+ certAssign(loaded,x.a,loaded.value)
+}

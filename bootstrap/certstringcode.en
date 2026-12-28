@@ -1,0 +1,147 @@
+Ђ "certrelocate.en"
+Ђ "certprint.en"
+
+cfreshView(ops []Instruction,k)β
+ §¬●||0<=k&&k+11<λops
+{
+ △ k<0||k+11>=λops{→□}
+ ტ ი,x ε [
+  cbSymbol(57),ctFrame(1,0),cbALU(5,2,0,0),cbConst(0,24),ctRuntimeCall(7),
+  cbConst(3,0),cbStore(1,0,0),cbStore(2,0,8),cbStore(3,0,16)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ cbAt(ops,k+9).op==0&&cbMatch(ops,k+10,ctFrame(2,0))&&cbAt(ops,k+11).op==3
+}
+
+cfreshScratch(ops []Instruction,k)β
+ §¬●||0<=k&&k+7<λops
+{
+ △ k<0||k+7>=λops{→□}
+ ტ ი,x ε [cbSymbol(45),ctFrame(1,0),cbALU(5,1,0,0),ctRuntimeCall(7),ctRuntimeCall(57)]{
+  △¬cbMatch(ops,k+ი,x){→□}
+ }
+ cbAt(ops,k+5).op==0&&cbMatch(ops,k+6,ctFrame(2,0))&&cbAt(ops,k+7).op==3
+}
+
+cfreshSlice(ops []Instruction,k)β
+ §¬●||0<=k&&k+14<λops
+{
+ △ k<0||k+14>=λops{→□}
+ ტ ი,x ε [
+  cbSymbol(48),ctFrame(1,0),cbLoad(3,0,0),cbALU(33,4,3,2),cbJumpTo(36,4,3),
+  cbALU(33,4,2,1),cbJumpTo(36,4,3),cbALU(17,3,2,1),cbLoad(0,0,8),
+  cbALU(16,0,0,1),cbALU(5,1,3,0),ctRuntimeCall(57)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ cbAt(ops,k+12).op==0&&cbMatch(ops,k+13,ctFrame(2,0))&&cbAt(ops,k+14).op==3
+}
+
+// Concatenation aliases a nonempty operand on either empty case. The
+// overflow test must precede both allocations and the two copy calls.
+cfreshCat(ops []Instruction,k)β
+ §¬●||0<=k&&k+35<λops
+{
+ △ k<0||k+35>=λops{→□}
+ ▬←cbAt(ops,k+13).imm-1
+ △¬ctLocalValid(▬){→□}
+ ტ ი,x ε [
+  cbSymbol(13),ctFrame(1,32),cbStore(0,9,0),cbStore(1,9,8),cbLoad(2,0,0),cbLoad(3,1,0),
+  cbJumpTo(36,2,▬+2),cbLoad(0,9,8),cbJumpTo(34,0,▬),
+  cbSymbol(▬+2),cbJumpTo(36,3,▬+1),cbLoad(0,9,0),cbJumpTo(34,0,▬),
+  cbSymbol(▬+1),cbALU(16,0,2,3),cbConst(7,2147483647),cbALU(31,4,0,7),
+  cbJumpTo(36,4,3),ctRuntimeCall(45),cbStore(0,9,16),cbLoad(0,0,8),
+  cbLoad(1,9,0),cbLoad(2,1,0),cbLoad(1,1,8),ctRuntimeCall(14),
+  cbLoad(1,9,0),cbLoad(1,1,0),cbALU(16,0,0,1),cbLoad(1,9,8),cbLoad(2,1,0),cbLoad(1,1,8),
+  ctRuntimeCall(14),cbLoad(0,9,16),cbSymbol(▬),ctFrame(2,32),ctFrame(3,0)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ ■
+}
+
+cfreshByte(ops []Instruction,k)β
+ §¬●||0<=k&&k+9<λops
+{
+ △ k<0||k+9>=λops{→□}
+ ტ ი,x ε [
+  cbSymbol(12),ctFrame(1,0),cbConst(7,256),cbALU(33,2,0,7),cbJumpTo(35,2,3),
+  cbConst(1,1),ctRuntimeCall(25)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ cbAt(ops,k+7).op==0&&cbMatch(ops,k+8,ctFrame(2,0))&&cbAt(ops,k+9).op==3
+}
+
+cfreshLittle(ops []Instruction,k)β
+ §¬●||0<=k&&k+24<λops
+{
+ △ k<0||k+24>=λops{→□}
+ ▬←cbAt(ops,k+16).imm-1
+ △¬ctLocalValid(▬)||¬cbMatch(ops,k,cbSymbol(25))||¬cbMatch(ops,k+1,ctFrame(1,0)){→□}
+ ტ j,w ε [1,2,4,8]{
+  ტ ი,x ε [cbConst(7,w),cbALU(27,5,1,7),cbJumpTo(36,5,▬+1)]{
+   △¬cbMatch(ops,k+2+3×j+ი,x){→□}
+  }
+ }
+ ტ ი,x ε [
+  cbLoad(0,8,40),cbJumpTo(34,0,▬),cbSymbol(▬+1),cbALU(5,2,0,0),
+  cbConst(0,8),ctRuntimeCall(7),cbStore(2,0,0),ctRuntimeCall(57),
+  cbSymbol(▬),ctFrame(2,0),ctFrame(3,0)
+ ]{△¬cbMatch(ops,k+14+ი,x){→□}}
+ ■
+}
+
+cfreshLower(ops []Instruction,k)β
+ §¬●||0<=k&&k+30<λops
+{
+ △ k<0||k+30>=λops{→□}
+ ▬←cbAt(ops,k+9).imm-1
+ △¬ctLocalValid(▬){→□}
+ ტ ი,x ε [
+  cbSymbol(26),ctFrame(1,16),cbStore(0,9,0),cbLoad(0,0,0),ctRuntimeCall(45),cbLoad(1,9,0),
+  cbLoad(2,0,8),cbLoad(3,1,0),cbLoad(1,1,8),
+  cbSymbol(▬+1),cbJumpTo(35,3,▬),ctByte(4,1),cbConst(7,65),cbALU(17,5,4,7),
+  cbConst(7,26),cbALU(33,6,5,7),cbJumpTo(35,6,▬+2),cbConst(7,32),cbALU(16,4,4,7),
+  cbSymbol(▬+2),Instruction(15,4,2,0,0),cbConst(7,1),cbALU(16,1,1,7),
+  cbConst(7,1),cbALU(16,2,2,7),cbConst(7,-1),cbALU(16,3,3,7),cbJumpTo(34,0,▬+1),
+  cbSymbol(▬),ctFrame(2,16),ctFrame(3,0)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ ■
+}
+
+cfreshTrim(ops []Instruction,k)β
+ §¬●||0<=k&&k+38<λops
+{
+ △ k<0||k+38>=λops{→□}
+ ▬←cbAt(ops,k+4).imm-1
+ △¬ctLocalValid(▬){→□}
+ ტ ი,x ε [
+  cbSymbol(55),ctFrame(1,0),cbLoad(1,0,0),cbLoad(0,0,8),
+  cbSymbol(▬+1),cbJumpTo(35,1,▬+3),ctByte(2,0),cbConst(7,32),cbALU(27,3,2,7),
+  cbJumpTo(36,3,▬+2),cbConst(7,9),cbALU(28,3,2,7),cbJumpTo(36,3,▬+3),
+  cbSymbol(▬+2),cbConst(7,-1),cbALU(16,1,1,7),cbConst(7,1),cbALU(16,0,0,7),cbJumpTo(34,0,▬+1),
+  cbSymbol(▬+3),cbSymbol(▬+4),cbJumpTo(35,1,▬+6),cbALU(16,2,0,1),
+  Instruction(11,2,2,0,-1),cbConst(7,32),cbALU(27,3,2,7),cbJumpTo(36,3,▬+5),
+  cbConst(7,9),cbALU(28,3,2,7),cbJumpTo(36,3,▬+6),
+  cbSymbol(▬+5),cbConst(7,-1),cbALU(16,1,1,7),cbJumpTo(34,0,▬+4),
+  cbSymbol(▬+6),ctRuntimeCall(57),cbSymbol(▬),ctFrame(2,0),ctFrame(3,0)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ ■
+}
+
+cfreshRuntime(arch ß,ops []Instruction,labels []AsmSymbol,index []ი,mask,retain β)ß
+ §λ●<=120
+{
+ view←certPosition(labels,index,57)
+ △ retain&&¬crMoveCode(arch,ops,certPosition(labels,index,60)){→ "invalid retained string relocation"}
+ △ (retain||(mask&~(1<<11))!=0)&&¬cfreshView(ops,view){→ "invalid byte view"}
+ △ (retain||ctNeeded(mask,13))&&¬cqCopyCode(ops,certPosition(labels,index,14)){→ "invalid byte transfer"}
+ △ (ctNeeded(mask,13)||ctNeeded(mask,26))&&¬cfreshScratch(ops,certPosition(labels,index,45)){
+  → "invalid byte allocation"
+ }
+ △ ctNeeded(mask,13)&&¬cfreshCat(ops,certPosition(labels,index,13)){→ "invalid concatenation"}
+ △ ctNeeded(mask,48)&&¬cfreshSlice(ops,certPosition(labels,index,48)){→ "invalid byte slice"}
+ △ ctNeeded(mask,12)&&¬cfreshByte(ops,certPosition(labels,index,12)){→ "invalid byte guard"}
+ △ (ctNeeded(mask,25)||ctNeeded(mask,12))&&¬cfreshLittle(ops,certPosition(labels,index,25)){
+  → "invalid little-endian output"
+ }
+ △ ctNeeded(mask,52)&&¬ctIntegerCode(ops,certPosition(labels,index,52),view){→ "invalid decimal conversion"}
+ △ ctNeeded(mask,11)&&¬ctBooleanCode(ops,certPosition(labels,index,11)){→ "invalid boolean conversion"}
+ △ ctNeeded(mask,55)&&¬cfreshTrim(ops,certPosition(labels,index,55)){→ "invalid byte trimming"}
+ △ ctNeeded(mask,26)&&¬cfreshLower(ops,certPosition(labels,index,26)){→ "invalid ASCII lowercase"}
+ ""
+}

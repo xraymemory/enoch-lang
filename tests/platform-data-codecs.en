@@ -1,0 +1,47 @@
+Ђ "std/platform/encoding"
+Ђ "std/platform/quote"
+Ђ "std/platform/html"
+
+○ platformOctets()ß
+ § λ(●)==256&&∀(j,0,256,●[j]==j)
+{
+ out←""
+ j←0
+ ტ j<256
+  ¶ 0<=j&&j<=256&&λ(out)==j
+  ¶ ∀(k,0,j,out[k]==k)
+  ▼ 256-j{
+  out←out+ბ(j)
+  j←j+1
+ }
+ out
+}
+
+►() § ●==0||●==1{
+ octets←platformOctets()
+ ტ j,unused ε ↑(257){
+  raw←octets[0:j]
+  △ goUnquote(goQuote(raw)).data!=raw||goUnquote(quoteASCII(raw)).data!=raw{
+   ★("quotation mismatch");→ 1
+  }
+  △ unescapeHTML(escapeHTML(raw))!=raw{★("HTML escaping mismatch");→ 1}
+  △ ascii85Decode(ascii85Encode(raw).data).data!=raw{★("Ascii85 mismatch");→ 1}
+  △ standard32Decode(standard32Encode(raw)).data!=raw||hex32Decode(hex32Encode(raw)).data!=raw{
+   ★("Base32 mismatch");→ 1
+  }
+  △ standard64Decode(standard64Encode(raw)).data!=raw||url64Decode(url64Encode(raw)).data!=raw||
+     raw64Decode(raw64Encode(raw)).data!=raw||rawURL64Decode(rawURL64Encode(raw)).data!=raw{
+   ★("Base64 mismatch");→ 1
+  }
+  △ fromHex(toHex(raw)).data!=raw{★("hexadecimal mismatch");→ 1}
+ }
+ raw←octets
+ ტ ი ε ↑(7) ¶ 256<=λ(raw)&&λ(raw)<=32768{
+  △ λ(raw)>16384{→ 1}
+  raw←raw+raw
+ }
+ △ λ(raw)!=32768||rawURL64Decode(rawURL64Encode(raw)).data!=raw||fromHex(toHex(raw)).data!=raw{
+  ★("multi-chunk decoding mismatch");→ 1
+ }
+ ★("ok: 257 binary prefixes across eleven codecs, including all octets, and 32 KiB chunk boundaries")
+}

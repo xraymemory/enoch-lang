@@ -1,0 +1,65 @@
+Ђ "std/platform/transport"
+Ђ "std/platform/provider"
+
+// Opt-in OpenSSL 3 CLI adapter. Never accept a caller's arbitrary arguments.
+// The original logical host is used for certificate identity verification,
+// including IP-address verification when the endpoint is a literal.
+TLSConfig{executable ß,roots ß}
+☆ tlsConfigOK(c TLSConfig)β{providerPath(c.executable)&&(c.roots==""||providerPath(c.roots))}
+☆ tlsArgvOK(a []ß,p NetPeer,peer ß,roots ß)β{
+ λ(a)==(p.literal?14:15)+(roots==""?0:2)&&
+ a[0]=="s_client"&&a[1]=="-quiet"&&a[2]=="-nocommands"&&a[3]=="-verify_return_error"&&
+ a[4]=="-min_protocol"&&a[5]=="TLSv1.2"&&a[6]=="-purpose"&&a[7]=="sslserver"&&
+ a[8]=="-connect"&&a[9]==peer&&a[10]=="-verify_quiet"&&a[11]==(p.literal?"-verify_ip":"-verify_hostname")&&
+ a[12]==p.name&&a[13]==(p.literal?"-noservername":"-servername")&&(p.literal||a[14]==p.name)&&
+ (roots==""||a[λ(a)-2]=="-verifyCAfile"&&a[λ(a)-1]==roots)
+}
+○ tlsArgs(p NetPeer,peer ß,roots ß)[]ß
+ § tlsArgvOK(●,p,peer,roots)
+{
+ args←║(ß)
+ args←Ψ(Ψ(Ψ(Ψ(args,"s_client"),"-quiet"),"-nocommands"),"-verify_return_error")
+ args←Ψ(Ψ(Ψ(Ψ(args,"-min_protocol"),"TLSv1.2"),"-purpose"),"sslserver")
+ args←Ψ(Ψ(Ψ(args,"-connect"),peer),"-verify_quiet")
+ args←Ψ(Ψ(args,p.literal?"-verify_ip":"-verify_hostname"),p.name)
+ args←Ψ(args,p.literal?"-noservername":"-servername")
+ △ ¬p.literal{args←Ψ(args,p.name)}
+ △ roots!=""{args←Ψ(Ψ(args,"-verifyCAfile"),roots)}
+ args
+}
+
+tlsExchangeWith(cfg TLSConfig,address ß,data ß,timeoutMs)Θ
+ § validOutcome(●)
+ § ¬●.ok||tlsConfigOK(cfg)&&netTimeout(timeoutMs)&&λ(data)<=1048576&&λ(●.data)<=1048576
+{
+ △ ¬tlsConfigOK(cfg){→ failure("set an absolute OpenSSL 3 provider path for TLS")}
+ △ ¬netTimeout(timeoutMs)||λ(data)>1048576{→ failure("invalid TLS request limits")}
+ start←µ()
+ p←netPeer(address,timeoutMs)
+ △ ¬p.ok{→ failure("invalid TLS endpoint or lookup failed")}
+ dest←hostPort(p.ip,p.port)
+ △ dest==""{→ failure("missing TLS destination")}
+ args←tlsArgs(p,dest,cfg.roots)
+ left←netLeft(start,µ(),timeoutMs)
+ △ left==0{→ failure("TLS deadline")}
+ r←providerRun(cfg.executable,args,data,left)
+ △ ¬r.ok{→ failure("TLS provider or verification failed")}
+ △ λ(r.data)>1048576{→ failure("TLS response too large")}
+ r
+}
+
+tlsExchange(address ß,data ß,timeoutMs)Θ
+ § validOutcome(●)&&(¬●.ok||netTimeout(timeoutMs)&&λ(●.data)<=1048576)
+{tlsExchangeWith(TLSConfig(configuredProvider(),""),address,data,timeoutMs)}
+
+Ж tlsProviderIdentity{
+ dest←"192.0.2.1:443"
+ named←NetPeer(■,"example.test","192.0.2.1",443,□)
+ args←tlsArgs(named,dest,"")
+ ✔ tlsArgvOK(args,named,dest,"")&&¬tlsArgvOK(Δ(args,3,"-quiet"),named,dest,"")
+ ✔ args[12]=="example.test"&&args[14]=="example.test"&&args[9]==dest
+ literal←NetPeer(■,"::1","::1",9443,■)
+ ip←tlsArgs(literal,"[::1]:9443","/tmp/roots")
+ ✔ ip[11]=="-verify_ip"&&ip[13]=="-noservername"&&ip[15]=="/tmp/roots"
+ ✔ ¬tlsConfigOK(TLSConfig("openssl","/tmp/roots"))&&¬tlsConfigOK(TLSConfig("/bin/provider","relative"))
+}

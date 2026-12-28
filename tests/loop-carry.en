@@ -1,0 +1,70 @@
+Ђ "std/platform/memory"
+
+// Keep a small slice from every iteration of a condition loop, followed
+// by a fresh block large enough to overwrite abandoned storage.
+carryLoop(n)
+ † 0<=n&&n<=16384
+ § ●==0||●==1
+{
+ initial←memoryUsage()
+ △ ¬initial.ok{→ 1}
+ last←"start"
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n&&λ(last)<=7 ▼ n-ი{
+  △ ი>0&&last!="A\x00BCD"{→ 1}
+  scratch←ჯ(ძ(32768,║(ი),║(ß),"x"),"")
+  △ λ(scratch)!=32768{→ 1}
+  raw←scratch+"A\x00BCD"+ς(ი)
+  last←raw[32768:32773]
+  ი←ი+1
+ }
+ after←memoryUsage()
+ △ ¬after.ok||after.activeHeapBytes>initial.activeHeapBytes+4194304{→ 1}
+ △ n>0&&last!="A\x00BCD"{→ 1}
+ 0
+}
+
+carryEach(input ß)
+ † λ(input)>=1&&λ(input)<=32768
+ § ●==0||●==1
+{
+ out←input
+ ტ j,c ε input ¶ λ(out)>0{
+  △ j%3!=0{
+   expected←input[0:1]
+   suffix←ჯ(ძ(8191,║(ი),║(ß),"x"),"")
+   △ λ(suffix)!=8191{→ 1}
+   live←suffix+expected
+   out←live[8191:8192]
+  }
+  △ out[0]!=input[0]{→ 1}
+ }
+ out[0]==input[0]?0:1
+}
+
+carryEscape()
+ § ●==0||●==1
+{
+ left←""
+ right←""
+ saved←║(ß)
+ ტ ი ε ↑(64)
+  ¶ λ(left)<=65536&&λ(right)<=65536&&λ(saved)<=64{
+  next←ჯ(ძ(65536,║(ი),║(ß),ბ(ი%256)),"")
+  △ λ(next)!=65536{→ 1}
+  right←left
+  left←next
+  △ λ(saved)<64{saved←Ψ(saved,next)}
+ }
+ △ λ(saved)!=64||λ(left)!=65536||λ(right)!=65536||right[1]!=62||left[1]!=63{→ 1}
+ ტ ი,item ε saved{△ λ(item)!=65536||item[0]!=ი||item[65535]!=ი{→ 1}}
+ 0
+}
+
+►() § ●==0||●==1{
+ △ carryLoop(0)!=0||carryLoop(8192)!=0{★("loop");→ 1}
+ text←ჯ(ძ(16384,║(ი),║(ß),"q"),"")
+ △ λ(text)!=16384||carryEach(text)!=0{★("each");→ 1}
+ △ carryEscape()!=0{★("escapes");→ 1}
+ ★("ok bounded string carry, borrowed source and escaping aliases")
+}

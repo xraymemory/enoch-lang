@@ -1,0 +1,5 @@
+○ columns(rows,cols,m[][]ი[rows][cols])§ ●==cols{cols}
+►()§ ●==0{a←ΨΨ║(ი)1 2
+β←Ψ║(ი)3
+columns(2,2,ΨΨ║([]ი)aβ)
+0;}

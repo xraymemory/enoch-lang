@@ -1,0 +1,27 @@
+Ђ "certisoshape.en"
+Ђ "certcall.en"
+
+// An entry event names a typed isolation site and its frame-relative mark.
+// A completion records the immutable value present before relocation.
+// The addresses themselves are not observable values in Enoch.
+cxRecord(st CertState,id,area,typ ß,close β)CertState
+ § certExprState(●)
+ §●.error!=""||λ●.events==λst.events+1&&●.path==st.path
+ §●.error!=""||¬close||●.value==st.value
+{
+ △ st.error!=""{→ st}
+ △ id<0||id>2147483647||area<0||area>8192||typ==""||st.path==""||λst.events>=8192{
+  → certFault(st,"bad isolation source")
+ }
+ items←Ψ║(ß)certBV(area)
+ △ close{
+  view←certWord(st.value)
+  △¬certAccepts(view,certLayoutOf(typ))||¬certArgument(view.term){→ certFault(st,"invalid isolated value")}
+  items←Ψitems st.value
+ }
+ out←st
+ out.events←Ψout.events CertEvent(cxEvent(id,close),st.path,items)
+ out.value←close?st.value:certBV(0)
+ △ out.value==""{→ certFault(st,"empty isolation event")}
+ out
+}

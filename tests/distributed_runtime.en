@@ -1,0 +1,102 @@
+// Executable multi-process assertions. See docs/DISTRIBUTED.md for startup.
+// Contact only the two loopback listeners supplied by the test runner.
+Ђ "std/distributed"
+
+☆ delivered(d DistDelivery,node,slot,status,value,version)β{
+ d.remote&&d.received&&d.reply.status==status&&d.reply.pid.node==node&&d.reply.pid.slot==slot&&
+ d.reply.value==value&&d.reply.version==version
+}
+
+distLivePair(net DistNet)
+ § 0<=●&&●<=16
+{
+ client←distOpen(71,42,77)
+ supervisor←PID(1,0)
+ child←PID(1,1)
+ sink←PID(2,0)
+ // The first acknowledgment disappears after node 2 committed its root.
+ first←distSend(client,net,distSpawn(client,PID(2,-1),1,0,0,0,0))
+ △¬delivered(first,2,0,0,0,0)||¬first.replay||first.attempts!=2{→ 1}
+ root←distSend(client,net,distSpawn(client,PID(1,-1),2,0,0,2,1))
+ △¬delivered(root,1,0,0,0,0)||root.reply.credit!=2{→ 2}
+ born←distSend(client,net,distSpawn(client,supervisor,3,10,0,0,0))
+ △¬delivered(born,1,1,0,10,0){→ 3}
+ msg←distTell(client,child,4,1,7,"")
+ accepted←distSend(client,net,msg)
+ △¬delivered(accepted,1,1,0,17,1)||accepted.replay{→ 4}
+ again←distSend(client,net,msg)
+ △¬delivered(again,1,1,0,17,1)||¬again.replay{→ 5}
+ conflict←distSend(client,net,distTell(client,child,4,1,999,""))
+ △¬conflict.received||conflict.reply.status!=6{→ 6}
+ queued←distSend(client,net,distTell(client,child,5,4,13,distRelayBody(sink,1)))
+ △¬delivered(queued,1,1,0,17,2)||queued.reply.body!="queued"{→ 7}
+ reset←distSend(client,net,distCrash(client,child,6))
+ △¬delivered(reset,1,1,7,10,3)||reset.reply.starts!=1{→ 8}
+ △ყreset.reply.body 0 8!=0||ყreset.reply.body 8 8!=1{→ 9}
+ // The caller never sent an add to node 2. Its state came from actor 1:1.
+ received←distSend(client,net,distInspect(client,sink,7))
+ △¬delivered(received,2,0,0,13,1){→ 10}
+ parent←distSend(client,net,distInspect(client,supervisor,7))
+ △¬delivered(parent,1,0,0,0,0)||parent.reply.credit!=1{→ 11}
+ stopped←distSend(client,net,distShutdown(client,supervisor,8))
+ △¬delivered(stopped,1,0,0,0,1){→ 12}
+ blocked←distSend(client,net,distInspect(client,child,9))
+ △¬delivered(blocked,1,1,2,10,3){→ 13}
+ // A local message has the very same interface and slot rules.
+ local←distSend(client,net,distSpawn(client,distOwner(client),1,10,0,2,0))
+ △¬local.received||local.remote||¬distSamePID(local.reply.pid,PID(42,0)){→ 14}
+ updated←distSend(local.node,net,distTell(local.node,local.reply.pid,2,1,7,""))
+ △¬updated.received||updated.remote||updated.reply.value!=17||updated.reply.version!=1{→ 15}
+ ★"pair ok: retry, spawn, replay, conflict, relay, supervised restart, subtree stop, local parity"
+ 0
+}
+
+distLiveResume(net DistNet)
+ § 0<=●&&●<=3
+{
+ client←distOpen(71,42,77)
+ replay←distSend(client,net,distInspect(client,PID(1,1),9))
+ △¬delivered(replay,1,1,2,10,3)||¬replay.replay{→ 1}
+ stale←distSend(client,net,distTell(client,PID(1,1),4,1,7,""))
+ △¬stale.received||stale.reply.status!=5{→ 2}
+ born←distSend(client,net,distSpawn(client,PID(1,-1),10,25,0,0,0))
+ △¬delivered(born,1,2,0,25,0){→ 3}
+ ★"resume ok: prior acknowledgment, replay rejection, no PID reuse"
+ 0
+}
+
+// Start one node with a single request and drop its reply after the save.
+// Reopen its checkpoint and invoke this same client with mode recovered.
+distInterrupted(net DistNet,recovered β)
+ § 0<=●&&●<=4
+{
+ client←distOpen(71,42,77)
+ request←distSpawn(client,PID(1,-1),1,50,0,2,0)
+ single←DistNet(net.sites,1000,1,0)
+ outcome←distSend(client,single,request)
+ △¬recovered{
+  △ outcome.received||outcome.attempts!=1{→ 1}
+  ★"lost acknowledgment as expected"
+  → 0
+ }
+ △¬delivered(outcome,1,0,0,50,0)||¬outcome.replay{→ 2}
+ add←distSend(client,net,distTell(client,PID(1,0),2,1,8,""))
+ △¬delivered(add,1,0,0,58,1){→ 3}
+ other←distSend(client,net,distSpawn(client,PID(1,-1),3,0,0,0,0))
+ △¬delivered(other,1,1,0,0,0){→ 4}
+ ★"recovered ok: one spawn, one increment, receipt survived lost reply"
+ 0
+}
+
+►() § 0<=●&&●<=16{
+ mode←გ1
+ a←№გ2 0
+ β←№გ3 0
+ routes←ΨΨ║(DistSite)DistSite(1,"127.0.0.1",a)DistSite(2,"127.0.0.1",β)
+ net←DistNet(routes,1000,3,50)
+ △ mode=="pair"{→ distLivePair(net)}
+ △ mode=="resume"{→ distLiveResume(net)}
+ △ mode=="lost"||mode=="recovered"{→ distInterrupted(net,mode=="recovered")}
+ ★"usage: distributed_runtime pair A B | resume A | lost A | recovered A"
+ 1
+}

@@ -1,0 +1,70 @@
+Ђ "certthreadlaw.en"
+
+// Conditional on the Linux clone and futex ABI, check the disjoint
+// regions and the ownership conditions for successful or failed launch,
+// every observed wait state, and each possible argument and result word.
+☆ ctrReplay()ß{
+ "; private Linux thread mapping, transfer and completion\n"+
+ "(declare-const th_base W)\n(declare-const th_count W)\n(declare-const th_i W)\n"+
+ "(declare-const th_arg W)\n(declare-const th_result W)\n"+
+ "(declare-const th_tid W)\n(declare-const th_ready Bool)\n"+
+ "(declare-const th_mapped Bool)\n(declare-const th_guard Bool)\n"+
+ "(declare-const th_masked Bool)\n(declare-const th_clone Bool)\n"+
+ "(declare-const th_total W)\n(declare-const th_room W)\n(declare-const th_used W)\n"+
+ "(define-fun th_end () W (bvadd th_base th_total))\n"+
+ "(define-fun th_stack () W (bvsub th_end (_ bv16 64)))\n"+
+ "(define-fun th_guard_start () W (bvadd th_base (_ bv131072 64)))\n"+
+ "(define-fun th_guard_stop () W (bvadd th_guard_start (_ bv131072 64)))\n"+
+ "(define-fun th_slot ((i W)) W (bvadd th_base (bvadd (_ bv1280 64) (bvshl i (_ bv3 64)))))\n"+
+ "(define-fun th_valid () Bool (and\n"+
+ " (bvugt th_end th_base) (= (bvand th_base (_ bv4095 64)) (_ bv0 64))\n"+
+ " (bvule (_ bv393216 64) th_total) (bvule th_total (_ bv8650752 64))\n"+
+ " (= (bvand th_total (_ bv65535 64)) (_ bv0 64))\n"+
+ " (bvule th_count (_ bv8192 64)) (bvule th_i th_count)))\n"+
+ "(define-fun th_space () Bool (and\n"+
+ " (= (bvand th_stack (_ bv15 64)) (_ bv0 64))\n"+
+ " (bvuge (bvsub th_end th_guard_stop) (_ bv131072 64))\n"+
+ " (bvule (bvsub th_end th_guard_stop) (_ bv8388608 64))\n"+
+ " (bvugt th_stack th_guard_stop)\n"+
+ " (bvuge (th_slot th_i) (bvadd th_base (_ bv1280 64)))\n"+
+ " (bvule (th_slot th_count) th_guard_start)\n"+
+ " (=> (bvult th_i th_count) (bvule (bvadd (th_slot th_i) (_ bv8 64)) (th_slot th_count)))\n"+
+ " (bvugt (bvsub th_guard_stop (_ bv65568 64)) th_guard_start)))\n"+
+ "(define-fun th_cleared () Bool (= ((_ extract 31 0) th_tid) (_ bv0 32)))\n"+
+ "(define-fun th_release () Bool (= (bvand th_tid (_ bv4294967295 64)) (_ bv0 64)))\n"+
+ "(define-fun th_take () Bool (and th_release th_ready))\n"+
+ "(define-fun th_live () Bool (and th_mapped th_guard th_masked th_clone))\n"+
+ "(define-fun th_drop () Bool (and th_mapped (or (not th_guard) (not th_masked) (not th_clone))))\n"+
+ "(define-fun th_words () (_ BitVec 128) (concat th_result th_arg))\n"+
+ "(define-fun th_frame () Bool (=> (and (bvule th_room (_ bv8388608 64))\n"+
+ " (bvule th_used (_ bv65536 64)) (bvule (bvadd th_used (_ bv32 64)) th_room))\n"+
+ " (and (bvult (bvsub th_room (bvadd th_used (_ bv32 64))) th_room)\n"+
+ " (bvuge (bvsub th_room (bvadd th_used (_ bv16 64)))\n"+
+ "  (bvsub th_room (bvadd th_used (_ bv32 64)))))))\n"+
+ "(declare-const th_signal W)\n"+
+ "(declare-const th_prior W)\n"+
+ "(define-fun th_raw_mask () W #xffffffffbffbfa27)\n"+
+ "(define-fun th_inherited () W (bvor th_prior th_raw_mask))\n"+
+ "(define-fun th_bit () W (bvshl (_ bv1 64) th_signal))\n"+
+ "(define-fun th_sync () Bool (or (= th_signal (_ bv3 64)) (= th_signal (_ bv4 64))\n"+
+ " (= th_signal (_ bv6 64)) (= th_signal (_ bv7 64)) (= th_signal (_ bv8 64))\n"+
+ " (= th_signal (_ bv10 64)) (= th_signal (_ bv18 64)) (= th_signal (_ bv30 64))))\n"+
+ "(define-fun th_masks () Bool (and\n"+
+ " (= (bvand th_inherited th_prior) th_prior)\n"+
+ " (=> (bvult th_signal (_ bv64 64)) (and\n"+
+ "  (= (= (bvand th_raw_mask th_bit) (_ bv0 64)) th_sync)\n"+
+ "  (=> th_sync (= (bvand th_inherited th_bit) (bvand th_prior th_bit)))))))\n"+
+ "(define-fun th_published () (_ BitVec 256)\n"+
+ " (concat th_prior (concat th_result (concat (_ bv1 64) th_tid))))\n"+
+ "(define-fun th_done () (_ BitVec 256)\n"+
+ " (concat ((_ extract 255 32) th_published) (_ bv0 32)))\n"+
+ "(define-fun th_control () Bool (and\n"+
+ " (= ((_ extract 31 0) th_done) (_ bv0 32))\n"+
+ " (= ((_ extract 127 64) th_done) (_ bv1 64))\n"+
+ " (= ((_ extract 191 128) th_done) th_result)\n"+
+ " (= ((_ extract 255 192) th_done) th_prior)))\n"+
+ "(define-fun thread_bad () Bool (or (not th_masks) (not th_control) (and th_valid (not th_space)) (not th_frame)\n"+
+ " (xor th_release th_cleared) (and th_take (not th_cleared))\n"+
+ " (xor th_mapped (or th_live th_drop)) (and th_live th_drop)\n"+
+ " (distinct ((_ extract 63 0) th_words) th_arg) (distinct ((_ extract 127 64) th_words) th_result)))"
+}

@@ -1,0 +1,135 @@
+Ђ "std/py/logjson"
+Ђ "std/result"
+
+// Bound fields stay at the group depth where they were attached. A derived
+// logger may enter more groups. Earlier immutable values remain available.
+LogAttr{key ß,kind ß,text ß,word,value ф}
+LogBinding{depth,attr LogAttr}
+Logger{ok β,error ß,name ß,threshold,style ß,groups []ß,bound []LogBinding,hidden []ß}
+
+☆ logString(key ß,value ß)LogAttr{LogAttr(key,"string",value,0,0.0)}
+☆ logInteger(key ß,value)LogAttr{LogAttr(key,"int","",value,0.0)}
+☆ logBoolean(key ß,value β)LogAttr{LogAttr(key,"bool","",value?1:0,0.0)}
+☆ logFloat(key ß,value ф)LogAttr{LogAttr(key,"real","",0,value)}
+☆ logDuration(key ß,ns)LogAttr{LogAttr(key,"duration","",ns,0.0)}
+☆ logNull(key ß)LogAttr{LogAttr(key,"null","",0,0.0)}
+☆ logSecret(key ß)LogAttr{LogAttr(key,"secret","",0,0.0)}
+☆ logKey(key ß)β{
+ 1<=λ(key)&&λ(key)<=64&&∀(j,0,λ(key),textAlphaByte(key[j])||textDigitByte(key[j])||key[j]==95||key[j]==45)
+}
+☆ loggerError(why ß)Logger{Logger(□,why,"",0,"",║(ß),║(LogBinding),║(ß))}
+☆ loggerReady(l Logger)β{
+ l.ok&&l.error==""&&λ(l.name)<=256&&(l.style=="text"||l.style=="json")&&
+ λ(l.groups)<=8&&λ(l.bound)<=128&&λ(l.hidden)<=64
+}
+☆ loggerStatus(l Logger)β{l.ok?loggerReady(l):l.error!=""&&λ(l.bound)==0}
+☆ loggerEnabled(l Logger,level)β{l.ok&&logEnabled(level,l.threshold)}
+☆ loggerHidden(l Logger,key ß)β{Э(ი,0,λ(l.hidden),l.hidden[ი]==ц(key))}
+
+○ logger(name ß,threshold,style ß)Logger
+ § loggerStatus(●)&&(¬●.ok||●.name==name&&●.threshold==threshold&&●.style==style)
+ § ¬●.ok||λ(●.bound)==0&&λ(●.groups)==0&&λ(●.hidden)==0
+{
+ △ λ(name)>256||¬utf8Valid(name)||style!="text"&&style!="json"{→ loggerError("invalid logger name or style")}
+ Logger(■,"",name,threshold,style,║(ß),║(LogBinding),║(ß))
+}
+
+○ logAttrValid(a LogAttr)β
+ § ¬●||logKey(a.key)&&λ(a.text)<=8192&&Ф(a.value)
+{
+ △ ¬logKey(a.key)||λ(a.text)>8192||¬Ф(a.value){→ □}
+ △ a.kind=="real"{→ a.text==""&&a.word==0}
+ △ ¬≈(a.value,0.0){→ □}
+ △ a.kind=="string"{→ a.word==0&&utf8Valid(a.text)}
+ △ a.text!=""{→ □}
+ △ a.kind=="int"||a.kind=="duration"{→ ■}
+ △ a.kind=="bool"{→ a.word==0||a.word==1}
+ (a.kind=="null"||a.kind=="secret")&&a.word==0
+}
+
+○ loggerChecked(l Logger)β
+ § ¬●||loggerReady(l)
+{
+ △ ¬loggerReady(l)||¬utf8Valid(l.name){→ □}
+ ტ key ε l.groups{△ ¬logKey(key){→ □}}
+ ტ hidden ε l.hidden{△ ¬logKey(hidden)||hidden!=ц(hidden){→ □}}
+ depth←0
+ ტ j,x ε l.bound ¶ 0<=depth&&depth<=λ(l.groups){
+  △ x.depth<depth||x.depth>λ(l.groups)||¬logAttrValid(x.attr){→ □}
+  △ x.depth<λ(l.groups)&&x.attr.key==l.groups[x.depth]{→ □}
+  △ Э(k,0,j,l.bound[k].depth==x.depth&&l.bound[k].attr.key==x.attr.key){→ □}
+  depth←x.depth
+ }
+ ■
+}
+
+○ loggerGroup(l Logger,name ß)Logger
+ § loggerStatus(●)&&(¬●.ok||λ(●.groups)==λ(l.groups)+1&&●.groups[λ(l.groups)]==name)
+ § ¬●.ok||λ(●.bound)==λ(l.bound)&&●.threshold==l.threshold
+{
+ △ ¬loggerChecked(l)||¬logKey(name)||λ(l.groups)==8{→ loggerError("invalid log group or depth")}
+ △ Э(ი,0,λ(l.bound),l.bound[ი].depth==λ(l.groups)&&l.bound[ი].attr.key==name){→ loggerError("group conflicts with bound field")}
+ out←l
+ out.groups←Ψ(l.groups,name)
+ out
+}
+
+○ loggerWith(l Logger,attrs []LogAttr)Logger
+ § loggerStatus(●)&&(¬●.ok||λ(●.bound)==λ(l.bound)+λ(attrs))
+ § ¬●.ok||λ(●.groups)==λ(l.groups)&&●.style==l.style&&●.threshold==l.threshold
+{
+ △ ¬loggerChecked(l)||λ(l.bound)+λ(attrs)>128{→ loggerError("invalid logger or field count")}
+ out←l
+ bindings←l.bound
+ depth←λ(l.groups)
+ ტ ი,a ε attrs ¶ λ(bindings)==λ(l.bound)+ი{
+  △ ¬logKey(a.key)||Э(j,0,λ(bindings),bindings[j].depth==depth&&bindings[j].attr.key==a.key){
+   → loggerError("invalid or duplicate log key")
+  }
+  field←loggerHidden(l,a.key)?logSecret(a.key):a
+  △ ¬logAttrValid(field){→ loggerError("invalid log value")}
+  bindings←Ψ(bindings,LogBinding(depth,field))
+ }
+ out.bound←bindings
+ out
+}
+
+// Redact by case-insensitive key at every group depth. Scrub previous
+// bindings in this new logger too. The caller still owns the original.
+○ loggerHide(l Logger,key ß)Logger
+ § loggerStatus(●)&&(¬●.ok||loggerHidden(●,key))
+ § ¬●.ok||λ(●.bound)==λ(l.bound)&&
+  ∀(ი,0,λ(●.bound),ц(●.bound[ი].attr.key)!=ц(key)||●.bound[ი].attr.kind=="secret")
+{
+ △ ¬loggerChecked(l)||¬logKey(key){→ loggerError("invalid redaction key")}
+ out←l
+ hidden←l.hidden
+ △ ¬loggerHidden(l,key){
+  △ λ(hidden)==64{→ loggerError("too many redaction keys")}
+  hidden←Ψ(hidden,ц(key))
+ }
+ scrubbed←║(LogBinding)
+ ტ j,binding ε l.bound
+  ¶ λ(scrubbed)==j
+  ¶ ∀(ი,0,j,ц(scrubbed[ი].attr.key)!=ц(key)||scrubbed[ი].attr.kind=="secret"){
+  next←binding
+  △ ц(binding.attr.key)==ц(key){next.attr←logSecret(binding.attr.key)}
+  scrubbed←Ψ(scrubbed,next)
+ }
+ out.hidden←hidden
+ out.bound←scrubbed
+ out
+}
+
+Ж loggerContextCases{
+ ▬←logger("web",logInfo(),"json")
+ child←loggerWith(▬,Ψ(║(LogAttr),logString("token","private")))
+ redacted←loggerHide(child,"TOKEN")
+ ✔ loggerChecked(redacted)&&redacted.bound[0].attr.kind=="secret"&&redacted.bound[0].attr.text==""
+ ✔ child.bound[0].attr.text=="private"&&λ(▬.bound)==0
+ ✔ ¬loggerWith(child,Ψ(║(LogAttr),logInteger("token",3))).ok&&¬loggerGroup(child,"token").ok
+ request←loggerGroup(redacted,"request")
+ extra←loggerWith(request,Ψ(║(LogAttr),logSecret("token")))
+ ✔ extra.ok&&extra.bound[1].depth==1
+ ✔ ¬loggerEnabled(▬,logDebug())&&loggerEnabled(▬,logInfo())
+}

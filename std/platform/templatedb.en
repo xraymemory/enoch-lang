@@ -1,0 +1,51 @@
+Ђ "std/platform/template"
+Ђ "std/platform/dbtypes"
+Ђ "std/py/base64"
+
+// Adapt a typed query to an ordered array of objects. Binary data requires
+// an explicit choice of Base64 representation and never becomes raw markup.
+○ templateCell(v DbValue,base64 β)TemplateValue
+ § templateHeader(●)
+ §¬●.ok||v.kind!="blob"||base64&&templateRoot(●).kind=="string"
+{
+ △¬dbValueValid(v){→ templateInvalid("invalid database cell")}
+ △ v.kind=="null"{→ templateNull()}
+ △ v.kind=="integer"{→ templateInt(v.word)}
+ △ v.kind=="boolean"{→ templateBool(v.word==1)}
+ △ v.kind=="real"{→ templateReal(v.value)}
+ △ v.kind=="text"{→ templateString(v.data)}
+ △¬base64{→ templateInvalid("project text fields or enable Base64 for blobs")}
+ templateString(goBase64Encode(v.data,□,■))
+}
+
+○ templateRows(reply DbReply,base64 β)TemplateValue
+ § templateHeader(●)
+ §¬●.ok||reply.ok&&templateRoot(●).kind=="array"&&λtemplateRoot(●).children==λreply.rows
+{
+ △¬reply.ok||λreply.fields>64||λreply.rows>1024{→ templateInvalid("invalid or oversized query result")}
+ △ (λreply.fields+1)×λreply.rows>4095{→ templateInvalid("too many template cells")}
+ keys←║(ß)
+ ტ j,field ε reply.fields ¶λkeys==j{keys←Ψkeys field.name}
+ items←║(TemplateValue)
+ ტ ი,row ε reply.rows ¶λitems==ი{
+  △λrow.values!=λreply.fields{→ templateInvalid("wrong query row width")}
+  values←║(TemplateValue)
+  ტ j,cell ε row.values ¶λvalues==j{
+   item←templateCell(cell,base64)
+   △¬item.ok{→ item}
+   values←Ψvalues item
+  }
+  record←templateObject(keys,values)
+  △¬record.ok{→ record}
+  items←Ψitems record
+ }
+ templateArray(items)
+}
+
+Ж templateQueryCells{
+ ✔¬templateCell(dbBlob("\xff"),□).ok
+ ✔ templateRoot(templateCell(dbBlob("\xff"),■)).text=="/w=="
+ ✔ templateRoot(templateCell(dbBoolean(■),□)).word==1
+ ✔ templateRoot(templateCell(dbReal(1.25),□)).value==1.25
+ ✔¬templateRows(dbReject(dbNew(),"missing table"),□).ok
+}

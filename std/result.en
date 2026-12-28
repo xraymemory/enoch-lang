@@ -1,0 +1,7 @@
+// Failed operations carry an error, successful ones carry arbitrary bytes.
+☆ validOutcome(x Θ)β{
+ x.ok==(x.error=="")&&(x.ok||x.data=="")&&λx.error<=4096&&λx.data<=33554432
+}
+☆ valueOr(x Θ,fallback ß)ß{x.ok?x.data:fallback}
+☆ success(data ß)Θ{Θ(■,data,"")}
+☆ failure(message ß)Θ{Θ(□,"",λmessage==0?"operation failed":message)}

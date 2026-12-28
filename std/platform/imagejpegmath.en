@@ -1,0 +1,165 @@
+Ђ "std/platform/imagebase"
+
+// Baseline JPEG zigzag order maps scan positions to natural 8 by 8 indices.
+○ jpegZig(k)
+ † 0<=k&&k<64
+ § 0<=●&&●<64
+{
+ order←"\x00\x01\x08\x10\x09\x02\x03\x0a\x11\x18\x20\x19\x12\x0b\x04\x05"+
+  "\x0c\x13\x1a\x21\x28\x30\x29\x22\x1b\x14\x0d\x06\x07\x0e\x15\x1c"+
+  "\x23\x2a\x31\x38\x39\x32\x2b\x24\x1d\x16\x0f\x17\x1e\x25\x2c\x33"+
+  "\x3a\x3b\x34\x2d\x26\x1f\x27\x2e\x35\x3c\x3d\x36\x2f\x37\x3e\x3f"
+ order[k]&63
+}
+
+☆ jpegCos(k){
+ k==0?8192:k==1?8035:k==2?7568:k==3?6811:k==4?5793:
+ k==5?4551:k==6?3135:k==7?1598:0
+}
+
+// The orthonormal DCT basis is rounded to 14 fractional bits. DC uses
+// 1/sqrt(8), and the AC rows use cos((2*x+1)*u*pi/16)/2.
+○ jpegBasis(u,x)
+ † 0<=u&&u<8&&0<=x&&x<8
+ § -8192<=●&&●<=8192
+ § u!=0||●==5793
+{
+ △ u==0{→ 5793}
+ phase←((2×x+1)×u)&31
+ k←phase>16?32-phase:phase
+ k>8?-jpegCos(16-k):jpegCos(k)
+}
+
+☆ jpegBlock(v []ი,limit)β{λ(v)==64&&∀(j,0,64,-limit<=v[j]&&v[j]<=limit)}
+☆ jpegSourceLimit(vertical β){vertical?34359738368:524288}
+☆ jpegProductLimit(vertical β){vertical?281474976710656:4294967296}
+
+○ jpegTransform(v []ი,vertical β,inverse β)[]ი
+ † jpegBlock(v,jpegSourceLimit(vertical))
+ § jpegBlock(●,8×jpegProductLimit(vertical))
+{
+ out←║(ი)
+ limit←jpegProductLimit(vertical)
+ ტ index,unused ε ↑(64)
+  ¶ λ(out)==index&&∀(j,0,index,-8×limit<=out[j]&&out[j]<=8×limit){
+  freq←vertical?index/8:index%8
+  total←0
+  k←0
+  ტ k<8 ¶ 0<=k&&k<=8&& -k×limit<=total&&total<=k×limit ▼ 8-k{
+   pos←vertical?index%8+k×8:index/8×8+k
+   weight←inverse?jpegBasis(k,freq):jpegBasis(freq,k)
+   sample←v[pos]
+   term←sample×weight
+   ✔ -limit<=term&&term<=limit
+   total←total+term
+   k←k+1
+  }
+  out←Ψ(out,total)
+ }
+ out
+}
+
+☆ jpegBound(x,lo,hi){x<lo?lo:x>hi?hi:x}
+☆ jpegRound(v,unit){unit<=0?0:v<0?-((-v+unit/2)/unit):(v+unit/2)/unit}
+☆ jpegCoeff(v []ი)β{
+ λ(v)==64&&∀(k,0,64,(k==0?-1024:-1023)<=v[k]&&v[k]<=1023)
+}
+
+○ jpegForward(samples []ი,quant ß)[]ი
+ † jpegBlock(samples,524288)&&λ(quant)==64
+ § jpegCoeff(●)
+{
+ scaled←jpegTransform(jpegTransform(samples,□,□),■,□)
+ out←║(ი)
+ ტ j,q ε quant
+  ¶ λ(out)==j&&∀(k,0,j,(k==0?-1024:-1023)<=out[k]&&out[k]<=1023){
+  unrounded←scaled[jpegZig(j)]
+  value←jpegRound(unrounded,268435456×q)
+  out←Ψ(out,jpegBound(value,j==0?-1024:-1023,1023))
+ }
+ out
+}
+
+○ jpegInverse(coefficients []ი)ß
+ † jpegBlock(coefficients,524288)
+ § λ(●)==0||λ(●)==64
+{
+ values←jpegTransform(jpegTransform(coefficients,□,■),■,■)
+ pieces←║(ß)
+ ტ ი,v ε values ¶ λ(pieces)==ი{
+  pieces←Ψ(pieces,ბ(rgbaClamp(128+((v+134217728)>>28))))
+ }
+ out←ჯ(pieces,"")
+ λ(out)==64?out:""
+}
+
+// Full-range YCbCr, with the level shift folded into each component.
+○ jpegChannel(pixel RGBA,component)
+ † rgbaValid(pixel)&&0<=component&&component<=2
+ § -128<=●&&●<=127
+{
+ r←pixel.r
+ g←pixel.g
+ β←pixel.β
+ △ component==0{→ jpegBound(((19595×r+38470×g+7471×β+32768)>>16)-128,-128,127)}
+ △ component==1{→ jpegBound((-11059×r-21709×g+32768×β+32768)>>16,-128,127)}
+ jpegBound((32768×r-27439×g-5329×β+32768)>>16,-128,127)
+}
+
+○ jpegRGB(y,cb,cr)RGBA
+ † imageOctet(y)&&imageOctet(cb)&&imageOctet(cr)
+ § rgbaValid(●)&&●.a==255
+ § cb!=128||cr!=128||●.r==y&&●.g==y&&●.β==y
+{
+ u←cb-128
+ v←cr-128
+ r←y+((91881×v+32768)>>16)
+ g←y+((-22554×u-46802×v+32768)>>16)
+ β←y+((116130×u+32768)>>16)
+ rgb(rgbaClamp(r),rgbaClamp(g),rgbaClamp(β))
+}
+
+○ jpegSamples(img Image,originX,originY,component)[]ი
+ † imageReady(img)&&0<=originX&&originX<img.width&&0<=originY&&originY<img.height
+ † 0<=component&&component<=2
+ § jpegBlock(●,128)
+{
+ out←║(ი)
+ ტ j,unused ε ↑(64)
+  ¶ λ(out)==j&&∀(k,0,j,-128<=out[k]&&out[k]<=127){
+  x←originX+j%8
+  y←originY+j/8
+  pixel←imageAt(img,x<img.width?x:img.width-1,y<img.height?y:img.height-1)
+  out←Ψ(out,jpegChannel(pixel,component))
+ }
+ out
+}
+
+// A smooth radial quantizer in scan order. Quality 100 uses unit steps.
+○ jpegQuantizer(quality)ß
+ † 1<=quality&&quality<=100
+ § λ(●)==0||λ(●)==64&&∀(k,0,64,●[k]>0)
+{
+ scale←quality<50?5000/quality:200-quality×2
+ parts←║(ß)
+ ტ j,unused ε ↑(64) ¶ λ(parts)==j{
+  index←jpegZig(j)
+  u←index%8
+  v←index/8
+  ▬←8+2×(u+v)+(u×u+v×v)/2
+  ▷←jpegBound((▬×scale+50)/100,1,255)
+  parts←Ψ(parts,ბ(▷))
+ }
+ out←ჯ(parts,"")
+ △ λ(out)!=64||Э(k,0,64,out[k]==0){→ ""}
+ out
+}
+
+Ж jpegTransformCases{
+ ✔ jpegBasis(0,1)==5793&&jpegBasis(1,0)==8035&&jpegBasis(1,7)== -8035
+ ✔ jpegZig(0)==0&&jpegZig(2)==8&&jpegZig(63)==63
+ ✔ jpegChannel(rgb(0,0,0),0)== -128&&jpegChannel(rgb(255,255,255),0)==127
+ ✔ rgbaEqual(jpegRGB(17,128,128),rgb(17,17,17))
+ table←jpegQuantizer(100)
+ ✔ λ(table)==64&&∀(j,0,64,table[j]==1)
+}

@@ -1,0 +1,96 @@
+Ђ "certioread.en"
+
+// Once the current buffer fills, request strictly more than the live
+// prefix. A promoted successor is disjoint. The old scratch header is
+// unlinked only after the copy and both predecessor loads.
+iyReadGrow(arch ß,ops []Instruction,z HRBlock,β)HRBlock
+ § hrGood(●)
+{
+ a←hrFixed(ops,z,0,β+4)
+ a←hrLive(a,"","","","io_used","","","","")
+ a←hrLoad(ops,a,"heap_sp",8,"io_buffer")
+ larger←hrAddress(hrEnd("io_used","io_used"),1)
+ ceiling←certBV(33554433)
+ a←hrMath(ops,a,6)
+ a←hrReg(hrReg(hrReg(a,0,larger),1,"io_buffer"),2,"io_used")
+ a←hrBranch(ops,a,β+7,vcNot(hrBefore(ceiling,larger)))
+ a←hrMath(ops,a,1)
+ a←hrReg(hrReg(hrReg(a,0,ceiling),1,"io_buffer"),2,"io_used")
+ a←hrFixed(ops,a,0,β+7)
+ a←hrLive(a,iyMin(larger,ceiling),"io_buffer","io_used","","","","","")
+ a←hrStore(ops,a,"heap_sp",32,"io_buffer")
+ a←hrFixed(ops,a,37,59)
+ a←hrLive(a,"io_next","io_buffer","io_used","","","","","")
+ a←hrStore(ops,a,"heap_sp",8,"io_next")
+ a←hrFixed(ops,a,37,14)
+ a←hrLive(a,"","","","","","","","")
+ a←hrLoad(ops,a,"heap_sp",32,"io_buffer")
+ a←hrLoad(ops,a,"heap_sp",24,"io_mark")
+ a←hrBranch(ops,hrMath(ops,a,1),β+1,vcEqual("io_buffer","io_mark"))
+ a←hrLoad(ops,a,"heap_sp",8,"io_next")
+ a←hrLoad(ops,a,"io_next",-32,"io_previous")
+ a←hrBranch(ops,hrMath(ops,a,1),3,vcTwo("distinct","io_previous","io_buffer"))
+ a←hrLoad(ops,a,"io_next",-24,"io_buffer_end")
+ a←hrLoad(ops,a,"io_buffer",-32,"io_parent")
+ a←hrLoad(ops,a,"io_buffer",-24,"io_parent_end")
+ a←hrStore(ops,a,"io_next",-32,"io_parent")
+ a←hrStore(ops,a,"io_next",-24,"io_parent_end")
+ a←hrRelease(ops,a,"io_buffer","io_buffer_end","io_dropped",arch)
+ hrFixed(ops,a,34,β+1)
+}
+
+// The success and failure paths use the same three-word allocation.
+// Counts and bytes remain private until the matching descriptor exists.
+iyResult(ops []Instruction,z HRBlock,value ß,ok β)HRBlock
+ § hrGood(●)
+{
+ a←hrReg(hrReg(hrReg(z,0,certBV(24)),1,value),2,"io_empty")
+ a←hrFixed(ops,a,37,7)
+ a←hrLive(a,"io_result",value,"io_empty","","","","","")
+ a←hrMath(ops,a,1)
+ a←hrStore(ops,a,"io_result",8,ok?value:"io_empty")
+ a←hrStore(ops,a,"io_result",16,ok?"io_empty":value)
+ a←hrStore(ops,a,"io_result",0,certBV(ok?1:0))
+ hrReg(a,0,"io_result")
+}
+
+iyReadEnd(ops []Instruction,z HRBlock,β)HRBlock
+ § hrGood(●)
+{
+ a←hrFixed(ops,z,0,β+3)
+ a←hrLive(a,"","","","","","","","")
+ a←hrLoad(ops,a,"heap_sp",16,"io_used")
+ a←hrReg(hrReg(hrMath(ops,a,1),0,"io_used"),1,"io_used")
+ a←hrFixed(ops,a,37,7)
+ a←hrLive(a,"io_buffer","io_used","","","","","","")
+ a←hrFixed(ops,a,37,57)
+ a←hrLive(a,"io_view","","","","","","","")
+ a←hrLoad(ops,hrMath(ops,a,1),"heap_ctx",40,"io_empty")
+ a←iyResult(ops,hrMath(ops,a,1),"io_view",■)
+ a←hrFixed(ops,a,34,β)
+ a←hrFixed(ops,a,0,β+2)
+ a←hrLive(a,"","","","","","","","")
+ a←hrLoad(ops,a,"heap_sp",24,"io_mark")
+ a←hrStore(ops,a,"heap_ctx",0,"io_mark")
+ a←hrLoad(ops,a,"heap_ctx",40,"io_empty")
+ a←hrLoad(ops,hrMath(ops,a,3),"heap_ctx",40,"io_empty")
+ a←iyResult(ops,hrMath(ops,a,1),hrAddress("io_empty",288),□)
+ a←hrFixed(ops,a,0,β)
+ a←hrFixed(ops,a,2,48)
+ hrFixed(ops,a,3,0)
+}
+
+iyReader(arch ß,ops []Instruction,k)HRBlock
+ § hrGood(●)
+ §●.error!=""||●.pc==k+138
+{
+ △¬certTarget(arch)||k<0||k>λops-138{→ hrFault(hrStart(k),"missing bounded reader")}
+ β←ops[k+135].imm
+ △¬hrClosed(ops,k,k+138,41,β,8){→ hrFault(hrStart(k),"invalid read edge")}
+ a←iyHint(arch,ops,k,β)
+ a←iyReadStep(arch,ops,a,β)
+ a←iyReadGrow(arch,ops,a,β)
+ a←iyReadEnd(ops,a,β)
+ △ a.error==""&&a.pc!=k+138{→ hrFault(a,"incomplete bounded reader")}
+ a
+}

@@ -1,0 +1,15 @@
+Ђ"outcomes.en"
+Σ Equivalence(A){eq(A,A)β
+უ reflexive(x){A::eq(x,x)}
+უ symmetric(x A,y A){A::eq(x,y)==A::eq(y,x)}
+უ transitive(x,y,z){¬A::eq(x,y)||¬A::eq(y,z)||A::eq(x,z)}
+}
+☆ eq_i(x,y)β{x==y}
+Γ[T:Equivalence]○ containsValue(o Option::[T],wanted T)β
+§ ●==╗ o{None::[T]←>□
+Some::[T](v)←>T::eq(v,wanted)}
+{╗ o{Some::[T](v)←>T::eq(v,wanted)
+None::[T]←>□}
+}
+Ж integerMembership{✔ containsValue::[ი](Some::[ი](42),42)
+✔¬containsValue::[ი](None::[ი](),0);}

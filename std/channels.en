@@ -1,0 +1,76 @@
+Ђ "std/channelsround"
+
+Γ[T] ChannelRun{status ß,pool ChannelPool::[T],clock CancelTree,done []ChannelDelivery::[T],deadline}
+Γ[T] ☆ channelRunError(clock CancelTree,why ß)ChannelRun::[T]{
+ ChannelRun::[T]("invalid",channelPoolBad::[T](why),clock,║(ChannelDelivery::[T]),-1)
+}
+Γ[T] ☆ channelRunOK(r ChannelRun::[T],before ChannelPool::[T])β{
+ r.status=="invalid"?¬r.pool.ok&&λ(r.done)==0:
+ r.pool.ok&&channelPoolShape::[T](r.pool)&&r.clock.ok&&cancelTreeOK(r.clock)&&
+ λ(r.pool.channels)==λ(before.channels)&&λ(r.done)+λ(r.pool.waiting)==λ(before.waiting)&&
+ (r.status=="idle"?λ(r.pool.waiting)==0:r.status=="parked"&&λ(r.pool.waiting)>0)
+}
+
+// Resolve ready operations. If every remaining operation is blocked, a
+// finite horizon allows a jump to the next logical deadline. Every such
+// jump must actually retire a ticket before the next iteration.
+Γ[T] ○ channelRunUntil(pool ChannelPool::[T],tree CancelTree,horizon)ChannelRun::[T]
+ § channelRunOK::[T](●,pool)
+ § ●.status=="invalid"||tree.now<=●.clock.now&&●.clock.now<=horizon
+ § ●.status!="parked"||●.deadline== -1||●.deadline>horizon
+{
+ △ ¬channelPoolValid::[T](pool)||¬tree.ok||¬cancelTreeOK(tree)||horizon<tree.now{
+  → channelRunError::[T](tree,"invalid scheduler state or horizon")
+ }
+ current←pool
+ clock←tree
+ complete←║(ChannelDelivery::[T])
+ ტ λ(current.waiting)>0
+  ¶ current.ok&&channelPoolShape::[T](current)&&λ(current.channels)==λ(pool.channels)
+  ¶ clock.ok&&cancelTreeOK(clock)&&tree.now<=clock.now&&clock.now<=horizon
+  ¶ λ(complete)+λ(current.waiting)==λ(pool.waiting)
+  ▼ λ(current.waiting){
+  ▷←channelTurn::[T](current,clock)
+  △ ▷.status=="parked"{
+   when←▷.deadline
+   △ when<0||when>horizon{→ ChannelRun::[T]("parked",current,clock,complete,when)}
+   clock←cancelAdvance(clock,when)
+   △ ¬clock.ok{→ channelRunError::[T](tree,"scheduler clock failure")}
+   ▷←channelTurn::[T](current,clock)
+  }
+  △ ▷.status!="progress"||¬channelRoundOK::[T](▷,current){
+   → channelRunError::[T](tree,"scheduler turn failed")
+  }
+  n←λ(complete)
+  ტ j,item ε ▷.done ¶ λ(complete)==n+j{complete←Ψ(complete,item)}
+  current←▷.pool
+ }
+ ChannelRun::[T]("idle",current,clock,complete,-1)
+}
+
+Γ[T] ○ channelRun(pool ChannelPool::[T],tree CancelTree)ChannelRun::[T]
+ § channelRunOK::[T](●,pool)
+ § ●.status=="invalid"||●.clock.now==tree.now
+{channelRunUntil::[T](pool,tree,tree.now)}
+
+Ж channelSchedulerCases{
+ lanes←Ψ(Ψ(║(Channel::[ი]),channelNew::[ი](0)),channelNew::[ი](1))
+ pool←channelPool::[ი](lanes)
+ clock←cancelChild(cancelRoot(100,-1),0,50)
+ send←channelSingle::[ი](1,0,channelSendCase::[ი](0,42))
+ wait←channelSingle::[ი](2,1,channelReceiveCase::[ი](1))
+ choices←Ψ(Ψ(║(ChannelCase::[ი]),channelReceiveCase::[ი](1)),channelReceiveCase::[ი](0))
+ receive←ChannelWait::[ი](3,0,choices,0)
+ pool←channelPark::[ი](channelPark::[ი](channelPark::[ი](pool,send),wait),receive)
+ run←channelRun::[ი](pool,clock)
+ ✔ run.status=="parked"&&run.deadline==150&&λ(run.done)==2
+ ✔ run.done[0].ticket==1&&run.done[0].status=="sent"
+ ✔ run.done[1].ticket==3&&run.done[1].index==1&&optionOr::[ი](run.done[1].item,0)==42
+ ✔ λ(run.pool.waiting)==1&&run.pool.waiting[0].ticket==2
+ early←channelRunUntil::[ი](run.pool,run.clock,149)
+ ✔ early.status=="parked"&&λ(early.done)==0
+ expired←channelRunUntil::[ი](early.pool,early.clock,150)
+ ✔ expired.status=="idle"&&expired.clock.now==150&&expired.done[0].status=="timeout"
+ canceled←channelRun::[ი](pool,cancelStop(clock,0,"stop"))
+ ✔ canceled.status=="idle"&&λ(canceled.done)==3&&canceled.done[1].reason=="stop"
+}

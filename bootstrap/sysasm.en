@@ -1,0 +1,189 @@
+Ђ "asmcore.en"
+Ђ "syskernel.en"
+Ђ "sysos.en"
+
+// ABI: 1 enters the program (lowerbase), 2 initializes literal descriptors,
+// 3 and 4 are fatal exits. Runtime entry points start at 5.
+// Leave room for new entries without renumbering routine-local labels.
+☆ sysLocalBase(){1024}
+systemCallLabel(key ß) § -1<=●&&●<1000000{
+ names←["actorLane","actors","alloc","arg","argv","await","boolStr","byte",
+  "cat","copy","cstr","ends","eqS","equal","find","fs.readFile","fs.writeFile",
+  "io.readStdin","io.writeStderr","join","little","lower","netClient","netLoop",
+  "netSeconds","newV","number","os.architecture","os.operatingSystem","path",
+  "printB","printF","printI","printS","push","read","readAll","save","scatterI",
+  "scatterS","scratch","serve","setAt","slice","sliceV","solve","starts","str",
+  "target","temp","trim","unlittle","view","write","reserve","retain","repeatBytes",
+  "os.success","os.failure","os.status","os.invalid","os.pid","os.ppid","os.uid","os.gid","os.argv0","os.env",
+  "io.line","fs.stat","fs.lstat","fs.mkdir","fs.chmod","fs.truncate","fs.unlink","fs.rmdir",
+  "fs.rename","fs.link","fs.symlink","fs.readlink","fs.cwd","fs.append","fs.create","fs.part","os.random","fs.entries","os.hostname","os.processors","clock.elapsed","os.memory","isoBegin","isoFinish","strF","fs.sync","os.trim","proof.batch","os.executable","imagePath"]
+ ტ ი,name ε names{△ key==name{→ 5+ი}}
+ -1
+}
+
+sysSymbol(key ß,▬) § -1<=●&&●<1000000{
+ △ key=="start"{→ 1}
+ △ key=="literals"{→ 2}
+ △ key=="trap"{→ 3}
+ △ key=="oom"{→ 4}
+ △ λ(key)>1&&key[0]==76{
+  text←key[1:λ(key)]
+  n←№(text,-1)
+  △ ▬<59||▬>=1000000||n<0||n>=1000000-▬||ς(n)!=text{→ -1}
+  → ▬+n
+ }
+ systemCallLabel(key)
+}
+
+// The index in the mnemonic list is Instruction.op. Only the portable
+// vocabulary and the two AArch64 handshakes are accepted.
+sysOpcode(key ß) § -1<=●&&●<=48||●==60||●==61{
+ △ key=="acquire"{→ 60}
+ △ key=="release"{→ 61}
+ names←["label","enter","leave","ret","imm","mov","data","address",
+  "load","load32","load16","load8","store","store32","store16","store8",
+  "add","sub","mul","div","rem","and","or","xor","shl","shr","ushr",
+  "eq","ne","lt","le","gt","ge","ult","jmp","jz","jnz","call","callreg",
+  "syscall","fadd","fsub","fmul","fdiv","feq","flt","fle","itof","ftoi"]
+ ტ ი,name ε names{△ key==name{→ ი}}
+ -1
+}
+☆ sysReg(text ß){
+ text=="ctx"?8:text=="sp"?9:λ(text)==2&&text[0]==114&&48<=text[1]&&text[1]<=55?text[1]-48:-1
+}
+
+// An instruction consists of a mnemonic, zero to three registers, then
+// at most one signed decimal, label or kernel call. Require the exact arity.
+☆ sysRegisters(op){
+ op<=3||op==34||op==37||op==39?0:
+ op==4||op==6||op==7||op==35||op==36||op==38?1:
+ op==5||8<=op&&op<=15||op==47||op==48||op==60||op==61?2:3
+}
+☆ sysBranch(op)β{op==0||op==7||34<=op&&op<=37}
+☆ sysImmediate(op)β{op==1||op==2||op==4||op==6||8<=op&&op<=15}
+☆ sysInvalid()Instruction{Instruction(-1,0,0,0,0)}
+
+sysFields(line ß)[]ß § λ(●)<=4{
+ words←║(ß)
+ start←0
+ ტ ი,c ε line ¶ 0<=start&&start<=ი&&λ(words)<=4{
+  △ c==32{
+   △ ი>start{
+    △ λ(words)==4{→ ║(ß)}
+    words←Ψ(words,line[start:ი])
+   }
+   start←ი+1
+  }
+ }
+ △ start<λ(line){
+  △ λ(words)==4{→ ║(ß)}
+  words←Ψ(words,line[start:λ(line)])
+ }
+ words
+}
+
+sysInstruction(t ß,line ß,▬)Instruction § -1<=●.op&&●.op<=48||●.op==60||●.op==61{
+ words←sysFields(line)
+ △ λ(words)==0{→ sysInvalid()}
+ op←sysOpcode(words[0])
+ regs←sysRegisters(op)
+ extra←sysBranch(op)||sysImmediate(op)||op==39
+ △ op<0||λ(words)!=1+regs+(extra?1:0){→ sysInvalid()}
+ a←regs>0?sysReg(words[1]):0
+ β←regs>1?sysReg(words[2]):0
+ c←regs>2?sysReg(words[3]):0
+ n←0
+ △ extra{
+  arg←words[λ(words)-1]
+  △ sysBranch(op){n←sysSymbol(გ,▬)}
+  ▽ △ op==39{
+   n←sysKernel(t,arg)
+   △ n<0{n←osNumber(t,arg)}
+   △ n<0{→ sysInvalid()}
+  }▽{
+   n←№(გ,0)
+   △ ς(n)!=arg{→ sysInvalid()}
+  }
+ }
+ Instruction(op,a,β,c,n)
+}
+
+sysFindLabel(labels []ი,id)
+ § -1<=●&&●<λ(labels)
+ § ●<0||labels[●]==id
+{
+ ტ ი,label ε labels{△ label==id{→ ი}}
+ -1
+}
+
+// Semicolon-terminated instructions. L0, L1, ... are routine-local: the
+// next named entry opens a new range after every definition *and reference*.
+// A missing local cannot accidentally bind to a later routine's label.
+// Any syntax or operand error discards the whole program, never a suffix.
+sysAssemble(t ß,src ß)[]Instruction
+ § ∀(k,0,λ(●),asmKernel(t,●[k]))
+ § asmTarget(t)||λ(●)==0
+{
+ out←║(Instruction)
+ △ ¬asmTarget(t){→ out}
+ labels←║(ი)
+ start←0
+ ▬←sysLocalBase()
+ next←sysLocalBase()
+ ტ ი,c ε src
+  ¶ 0<=start&&start<=ი&&λ(out)<=start&&λ(labels)<=λ(out)
+  ¶ ∀(k,0,λ(out),asmKernel(t,out[k])){
+  △ c==59{
+   x←sysInstruction(t,src[start:ი],▬)
+   △ ¬asmKernel(t,x){→ ║(Instruction)}
+   out←Ψ(out,x)
+   △ x.op==0{
+    △ x.imm==1||sysFindLabel(labels,x.imm)>=0{→ ║(Instruction)}
+    labels←Ψ(labels,x.imm)
+    △ x.imm<sysLocalBase(){▬←next}
+   }
+   △ sysBranch(x.op)&&x.imm>=next{next←x.imm+1}
+   start←ი+1
+  }
+ }
+ △ start!=λ(src){→ ║(Instruction)}
+ // Only start is external. The final assembler links it to user startup.
+ ტ x ε out{
+  △ sysBranch(x.op)&&x.op!=0&&x.imm!=1&&sysFindLabel(labels,x.imm)<0{→ ║(Instruction)}
+ }
+ out
+}
+
+Ж checkedRuntimeSyntax{
+ ✔ λ(sysAssemble("darwin-arm64","acquire r3 r1; release r4 r2;"))==2
+ ✔ λ(sysAssemble("linux-arm64","acquire r0 r7;"))==1
+ ✔ λ(sysAssemble("linux-amd64","acquire r0 r7;"))==0
+ ✔ λ(sysAssemble("linux-arm64","release r0 sp;"))==0
+ ✔ λ(sysAssemble("linux-arm64","acquire r0 r7 16;"))==0
+ t←"darwin-arm64"
+ code←sysAssemble(t,"label alloc; enter 16; store r0 sp 8; jz r0 L0; syscall write; label L0; leave 16; ret;")
+ ✔ λ(code)==8&&code[0].imm==7&&code[2].β==9&&code[3].imm==sysLocalBase()&&code[4].imm==4
+ ✔ λ(sysAssemble(t,"imm r0 -9223372036854775808;"))==1
+ ✔ λ(sysAssemble("unknown","ret;"))==0
+ ✔ λ(sysAssemble(t,"ret;garbage;"))==0
+ ✔ λ(sysAssemble(t,"ret;ret"))==0
+ ✔ λ(sysAssemble(t,"ret;;"))==0
+ ✔ λ(sysAssemble(t,"ret 0;"))==0
+ ✔ λ(sysAssemble(t,"add r1 r2;"))==0
+ ✔ λ(sysAssemble(t,"load r8 sp 0;"))==0
+ ✔ λ(sysAssemble(t,"store sp ctx 8;"))==0
+ ✔ λ(sysAssemble(t,"imm r0 12x;"))==0
+ ✔ λ(sysAssemble(t,"imm r0 9223372036854775808;"))==0
+ ✔ λ(sysAssemble(t,"call missing;"))==0
+ ✔ λ(sysAssemble(t,"jmp L-1;"))==0
+ ✔ λ(sysAssemble(t,"syscall unknown;"))==0
+ ✔ λ(sysAssemble(t,"enter 3;"))==0
+ ✔ λ(sysAssemble(t,"label start;"))==0
+ ✔ λ(sysAssemble(t,"label alloc; label alloc;"))==0
+ ✔ λ(sysAssemble(t,"label L0; label L0;"))==0
+ ✔ λ(sysAssemble(t,"call alloc;"))==0
+ ✔ λ(sysAssemble(t,"label alloc; jmp L0; label arg; label L0;"))==0
+ ✔ λ(sysAssemble(t,"label alloc; label L0; label arg; label L0; call start;"))==5
+ ✔ λ(sysAssemble("linux-arm64","syscall open;"))==0
+ ✔ sysKernel("linux-arm64","read")==63&&sysKernel("linux-amd64","read")==0
+}

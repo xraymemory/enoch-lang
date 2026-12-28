@@ -1,0 +1,79 @@
+Ђ "reduceflow.en"
+
+// A separate test harness may invoke a program against a finite recording.
+// Normal verification always starts with closedWorld(), and cannot consume
+// this tape. No branch here invokes a syscall, compiler or solver.
+☆ simulated(args []ß,tape []WorldCall)TestWorld{
+ TestWorld(■,args,tape,0,║(ReduceValue))
+}
+☆ worldResponse(o Θ)β{
+ o.ok==(o.error=="")&&(o.ok||o.data=="")&&λo.data<=33554432&&λo.error<=4096
+}
+☆ worldEmpty(c WorldCall)β{c.key==""&&worldResponse(c.answer)}
+☆ worldABI(op ß)β{
+ op=="read"||op=="save"||op=="capture"||op=="host"||op=="osCall"||op=="solve"||op=="exchange"
+}
+☆ worldMatches(c WorldCall,op ß,args []ReduceValue)β{
+ op==c.op&&worldResponse(c.answer)&&
+ (worldABI(op)?λargs>0&&args[0].tag==3&&args[0].data==c.key:
+  op=="wallMicros"?worldEmpty(c)&&λargs==0&&c.answer.ok&&c.answer.data==ς№c.answer.data 0:
+  op=="pauseMillis"&&λargs==1&&args[0].tag==1&&c.key==ςargs[0].word&&
+   c.answer.ok&&(c.answer.data=="0"||c.answer.data=="1"))
+}
+
+worldObserve(st ReduceState,n Node,args []ReduceValue)ReduceState
+ § reduceBudget(st.fuel,●.fuel)&&¬●.done
+ §λ●.error>0||st.world.enabled
+{
+ w←st.world
+ op←n.text
+ △¬w.enabled{→ reduceFault(st,n.at,"model disabled")}
+ △ op=="argc"&&λargs==0{→ reduceWith(st,reduceInt(λw.args))}
+ △ op=="argv"&&λargs==0{
+  argvValues←║(ReduceValue)
+  ტ ი,text ε w.args ¶λargvValues==ი{argvValues←ΨargvValues reduceString(text)}
+  → reducePack(st,4,argvValues,n.at)
+ }
+ △ op=="arg"&&λargs==1&&args[0].tag==1{
+  k←args[0].word
+  → reduceWith(st,reduceString(k>=1&&k<=λw.args?w.args[k-1]:""))
+ }
+ △ op=="print"&&λargs==1{
+  △λw.output>=1000000{→ reduceFault(st,n.at,"model output limit")}
+  w.output←Ψw.output args[0]
+  next←reduceWith(st,reduceInt(0))
+  next.world←w
+  → next
+ }
+ pos←w.cursor
+ △ pos<0||pos>=λw.tape{→ reduceFault(st,n.at,"unexpected simulated request")}
+ effect←w.tape[pos]
+ △¬worldMatches(effect,op,args){→ reduceFault(st,n.at,"simulated request mismatch")}
+ next←st
+ w.cursor←pos+1
+ next.world←w
+ r←effect.answer
+ △ op=="wallMicros"||op=="pauseMillis"{→ reduceWith(next,reduceInt(№r.data 0))}
+ values←ΨΨΨ║(ReduceValue)reduceBool(r.ok)reduceString(r.data)reduceString(r.error)
+ reducePack(next,6,values,n.at)
+}
+
+Ж explicitWorldOnly{
+ call←Node("read","read",42,║(ი))
+ st←reduceInitial(1000)
+ args←Ψ║(ReduceValue)reduceString("item")
+ ✔ worldObserve(st,call,args).error!=""
+ ok←Θ(■,"value","")
+ w←simulated(Ψ║(ß)"item",Ψ║(WorldCall)WorldCall("read","item",ok))
+ st.world←w
+ ✔ worldObserve(st,call,║(ReduceValue)).error!=""
+ got←worldObserve(st,call,args)
+ ✔ got.error==""&&got.world.cursor==1
+ ✔ reduceItem(got.pool,got.value,1).data=="value"
+ ✔ worldObserve(got,call,args).error!=""
+ ✔¬worldResponse(Θ(□,"untrusted","error"))
+ ✔ worldObserve(st,Node("call","argc",1,║(ი)),║(ReduceValue)).value.word==1
+ ✔ worldObserve(st,Node("call","argv",1,║(ი)),║(ReduceValue)).value.tag==4
+ reply←worldObserve(st,Node("call","print",1,║(ი)),args)
+ ✔λreply.world.output==1&&reply.world.output[0].data=="item"
+}

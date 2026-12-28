@@ -1,0 +1,6 @@
+Ђ "std/pipeline"
+
+Gap{value}
+☆ same_Gap(a Gap,β Gap)β{a.value==β.value}
+☆ combine_Gap(a Gap,β Gap)Gap{Gap(a.value-β.value)}
+►() §●==0{foldItems::[Gap](║(Gap),Gap(0));0}

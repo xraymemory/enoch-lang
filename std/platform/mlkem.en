@@ -1,0 +1,360 @@
+Ђ "std/platform/sha3"
+Ђ "std/platform/random"
+Ђ "std/platform/hmac"
+
+// ML-KEM-768, the post-quantum key encapsulation of FIPS 203. A polynomial has
+// 256 coefficients modulo 3329. Every operation proves that its results stay in
+// that range. Agreement with the standard rests on the tests against it.
+☆ kemQ(){3329}
+☆ kemPoly(p []ი)β{λp==256&&∀(j,0,λp,0<=p[j]&&p[j]<3329)}
+☆ kemAt(p []ი,k){0<=k&&k<λp?p[k]:0}
+☆ kemByte(raw ß,k){0<=k&&k<λraw?raw[k]:0}
+○ kemMod(x) § 0<=●&&●<3329{
+ r←x%3329
+ r<0?r+3329:r
+}
+// Powers of 17 in bit-reversed order.
+☆ kemZetas()[128]ი{
+ [1,1729,2580,3289,2642,630,1897,848,1062,1919,193,797,2786,3260,569,1746,
+  296,2447,1339,1476,3046,56,2240,1333,1426,2094,535,2882,2393,2879,1974,821,
+  289,331,3253,1756,1197,2304,2277,2055,650,1977,2513,632,2865,33,1320,1915,
+  2319,1435,807,452,1438,2868,1534,2402,2647,2617,1481,648,2474,3110,1227,910,
+  17,2761,583,2649,1637,723,2288,1100,1409,2662,3281,233,756,2156,3015,3050,
+  1703,1651,2789,1789,1847,952,1461,2687,939,2308,2437,2388,733,2337,268,641,
+  1584,2298,2037,3220,375,2549,2090,1645,1063,319,2773,757,2099,561,2466,2594,
+  2804,1092,403,1026,1143,2150,2775,886,1722,1212,1874,1029,2110,2935,885,2154]
+}
+
+○ kemAdd(a []ი,β []ი)[]ი
+ § kemPoly(●)
+{
+ out←║(ი)
+ k←0
+ ტ k<256 ¶ 0<=k&&k<=256&&λout==k&&∀(j,0,λout,0<=out[j]&&out[j]<3329) ▼ 256-k{
+  out←Ψ(out,kemMod(kemAt(a,k)+kemAt(β,k)))
+  k←k+1
+ }
+ out
+}
+○ kemSubtract(a []ი,β []ი)[]ი
+ § kemPoly(●)
+{
+ out←║(ი)
+ k←0
+ ტ k<256 ¶ 0<=k&&k<=256&&λout==k&&∀(j,0,λout,0<=out[j]&&out[j]<3329) ▼ 256-k{
+  out←Ψ(out,kemMod(kemAt(a,k)-kemAt(β,k)))
+  k←k+1
+ }
+ out
+}
+
+// One layer of the number-theoretic transform, with blocks of 2×half.
+○ kemLayer(f []ი,half,inverse β)[]ი
+ † half==2||half==4||half==8||half==16||half==32||half==64||half==128
+ § kemPoly(●)
+{
+ zetas←kemZetas()
+ out←║(ი)
+ k←0
+ ტ k<256 ¶ 0<=k&&k<=256&&λout==k&&∀(j,0,λout,0<=out[j]&&out[j]<3329) ▼ 256-k{
+  block←k/(2×half)
+  low←k%(2×half)<half
+  at←inverse?256/half-1-block:128/half+block
+  z←0<=at&&at<128?zetas[at]:0
+  a←kemAt(f,low?k:k-half)
+  β←kemAt(f,low?k+half:k)
+  value←inverse?(low?a+β:z×(β-a)):(low?a+z×β:a-z×β)
+  out←Ψ(out,kemMod(value))
+  k←k+1
+ }
+ out
+}
+○ kemForward(f []ი)[]ი
+ § kemPoly(●)
+{
+ a←¤(kemLayer(f,128,□))
+ a←¤(kemLayer(a,64,□))
+ a←¤(kemLayer(a,32,□))
+ a←¤(kemLayer(a,16,□))
+ a←¤(kemLayer(a,8,□))
+ a←¤(kemLayer(a,4,□))
+ kemLayer(a,2,□)
+}
+○ kemInverse(f []ი)[]ი
+ § kemPoly(●)
+{
+ a←¤(kemLayer(f,2,■))
+ a←¤(kemLayer(a,4,■))
+ a←¤(kemLayer(a,8,■))
+ a←¤(kemLayer(a,16,■))
+ a←¤(kemLayer(a,32,■))
+ a←¤(kemLayer(a,64,■))
+ a←¤(kemLayer(a,128,■))
+ out←║(ი)
+ k←0
+ // 3303 is the inverse of 128.
+ ტ k<256 ¶ 0<=k&&k<=256&&λout==k&&∀(j,0,λout,0<=out[j]&&out[j]<3329) ▼ 256-k{
+  out←Ψ(out,kemMod(kemAt(a,k)×3303))
+  k←k+1
+ }
+ out
+}
+// Multiply pairs modulo X²-γ in the transformed domain.
+○ kemTimes(a []ი,β []ი)[]ი
+ § kemPoly(●)
+{
+ zetas←kemZetas()
+ out←║(ი)
+ k←0
+ ტ k<256 ¶ 0<=k&&k<=256&&λout==k&&∀(j,0,λout,0<=out[j]&&out[j]<3329) ▼ 256-k{
+  even←k-k%2
+  a0←kemAt(a,even)
+  a1←kemAt(a,even+1)
+  b0←kemAt(β,even)
+  b1←kemAt(β,even+1)
+  at←64+k/4
+  z←0<=at&&at<128?zetas[at]:0
+  γ←k%4<2?z:-z
+  value←k%2==0?a0×b0+kemMod(a1×b1)×γ:a0×b1+a1×b0
+  out←Ψ(out,kemMod(value))
+  k←k+1
+ }
+ out
+}
+
+// Uniform coefficients by rejection from SHAKE128. The output is long enough
+// that running short is far less likely than a hardware fault.
+○ kemSample(seed ß,j,ი)[]ი
+ † λseed==32&&0<=j&&j<=255&&0<=ი&&ი<=255
+ § kemPoly(●)||λ●==0
+{
+ raw←shake128(seed+ბj+ბი,1008)
+ out←║(ი)
+ k←0
+ ტ k<336&&λout<256 ¶ 0<=k&&k<=336&&λout<=256&&∀(q,0,λout,0<=out[q]&&out[q]<3329) ▼ 336-k{
+  a←kemByte(raw,3×k)
+  β←kemByte(raw,3×k+1)
+  c←kemByte(raw,3×k+2)
+  d1←a+256×(β%16)
+  d2←β/16+16×c
+  △ 0<=d1&&d1<3329{out←Ψ(out,d1)}
+  △ 0<=d2&&d2<3329&&λout<256{out←Ψ(out,d2)}
+  k←k+1
+ }
+ λout==256?out:║(ი)
+}
+// Small noise: the difference of two sums of two bits.
+○ kemNoise(seed ß,n)[]ი
+ † λseed==32&&0<=n&&n<=255
+ § kemPoly(●)
+{
+ raw←shake256(seed+ბn,128)
+ out←║(ი)
+ k←0
+ ტ k<256 ¶ 0<=k&&k<=256&&λout==k&&∀(j,0,λout,0<=out[j]&&out[j]<3329) ▼ 256-k{
+  x←kemByte(raw,k/2)>>(4×(k%2))
+  out←Ψ(out,kemMod((x&1)+((x>>1)&1)-((x>>2)&1)-((x>>3)&1)))
+  k←k+1
+ }
+ out
+}
+
+☆ kemWidth(d)β{d==1||d==4||d==10||d==12}
+☆ kemPower(d){d==1?2:d==4?16:d==10?1024:4096}
+// Pack d bits of each value, low bits first.
+○ kemEncode(p []ი,d)ß
+ † kemWidth(d)
+ § λ●==32×d
+{
+ size←32×d
+ out←""
+ ტ λout<size ¶ λout<=size&&(size==32||size==128||size==320||size==384) ▼ size-λout{
+  bit←8×λout
+  first←bit/d
+  low←kemAt(p,first)|(kemAt(p,first+1)<<d)|(d<8?kemAt(p,first+2)<<(2×d):0)
+  △ d==1{
+   ტ j ε ↑8{△ j>2{low←low|(kemAt(p,first+j)<<j)}}
+  }
+  out←out+ბ((low>>(bit%d))&255)
+ }
+ out
+}
+○ kemDecode(raw ß,d)[]ი
+ † kemWidth(d)
+ § λ●==256&&∀(j,0,λ●,0<=●[j]&&●[j]<kemPower(d))
+{
+ out←║(ი)
+ power←kemPower(d)
+ k←0
+ ტ k<256 ¶ 0<=k&&k<=256&&λout==k&&∀(j,0,λout,0<=out[j]&&out[j]<power) ▼ 256-k{
+  bit←k×d
+  first←bit/8
+  word←kemByte(raw,first)+256×kemByte(raw,first+1)+65536×kemByte(raw,first+2)
+  value←(word>>(bit%8))%power
+  out←Ψ(out,0<=value&&value<power?value:0)
+  k←k+1
+ }
+ out
+}
+○ kemCompress(p []ი,d)[]ი
+ † d==1||d==4||d==10
+ § λ●==256
+{
+ out←║(ი)
+ power←kemPower(d)
+ k←0
+ ტ k<256 ¶ 0<=k&&k<=256&&λout==k ▼ 256-k{
+  out←Ψ(out,((kemAt(p,k)×power+1664)/3329)%power)
+  k←k+1
+ }
+ out
+}
+○ kemExpand(p []ი,d)[]ი
+ † d==1||d==4||d==10
+ § kemPoly(●)
+{
+ out←║(ი)
+ power←kemPower(d)
+ k←0
+ ტ k<256 ¶ 0<=k&&k<=256&&λout==k&&∀(j,0,λout,0<=out[j]&&out[j]<3329) ▼ 256-k{
+  out←Ψ(out,kemMod((kemAt(p,k)×3329+power/2)/power))
+  k←k+1
+ }
+ out
+}
+
+// A row of the public matrix times a vector, still transformed. The standard
+// names an entry by column and then row. Encryption uses the transpose.
+KemVector{x []ი,y []ი,z []ი}
+○ kemRow(seed ß,row,across β,v KemVector)[]ი
+ † λseed==32&&0<=row&&row<3
+ § kemPoly(●)||λ●==0
+{
+ a←¤(across?kemSample(seed,row,0):kemSample(seed,0,row))
+ β←¤(across?kemSample(seed,row,1):kemSample(seed,1,row))
+ c←¤(across?kemSample(seed,row,2):kemSample(seed,2,row))
+ △ λa!=256||λβ!=256||λc!=256{→ ║(ი)}
+ ¤(kemAdd(kemAdd(kemTimes(a,v.x),kemTimes(β,v.y)),kemTimes(c,v.z)))
+}
+○ kemNoises(seed ß,n)KemVector
+ † λseed==32&&0<=n&&n<=10
+ § kemPoly(●.x)&&kemPoly(●.y)&&kemPoly(●.z)
+{KemVector(¤(kemNoise(seed,n)),¤(kemNoise(seed,n+1)),¤(kemNoise(seed,n+2)))}
+○ kemForwards(v KemVector)KemVector
+ § kemPoly(●.x)&&kemPoly(●.y)&&kemPoly(●.z)
+{KemVector(¤(kemForward(v.x)),¤(kemForward(v.y)),¤(kemForward(v.z)))}
+○ kemPack(v KemVector)ß § λ●==1152{kemEncode(v.x,12)+kemEncode(v.y,12)+kemEncode(v.z,12)}
+○ kemUnpack(raw ß)KemVector
+ † λraw>=1152
+ § λ●.x==256&&λ●.y==256&&λ●.z==256
+{KemVector(kemDecode(raw[0:384],12),kemDecode(raw[384:768],12),kemDecode(raw[768:1152],12))}
+
+KemPair{ok β,public ß,secret ß}
+☆ kemPairOK(p KemPair)β{p.ok?λp.public==1184&&λp.secret==2400:p.public==""&&p.secret==""}
+
+// Deterministic key generation from two 32-byte seeds. Keep both secret.
+○ kemKeysFrom(d ß,z ß)KemPair
+ § kemPairOK(●)
+ § ¬●.ok||λd==32&&λz==32
+{
+ bad←KemPair(□,"","")
+ △ λd!=32||λz!=32{→ bad}
+ h←sha3_512(d+"\x03")
+ rho←h[0:32]
+ sigma←h[32:64]
+ secret←kemForwards(kemNoises(sigma,0))
+ e←kemForwards(kemNoises(sigma,3))
+ a←kemRow(rho,0,□,secret)
+ β←kemRow(rho,1,□,secret)
+ c←kemRow(rho,2,□,secret)
+ △ λa!=256||λβ!=256||λc!=256{→ bad}
+ public←kemPack(KemVector(kemAdd(a,e.x),kemAdd(β,e.y),kemAdd(c,e.z)))+rho
+ KemPair(■,public,kemPack(secret)+public+sha3_256(public)+z)
+}
+
+// Reject a public key with a coefficient outside the field.
+○ kemPublicOK(public ß)β
+ § ¬●||λpublic==1184
+{
+ △ λpublic!=1184{→ □}
+ v←kemUnpack(public)
+ ტ x ε v.x{△ x>=3329{→ □}}
+ ტ x ε v.y{△ x>=3329{→ □}}
+ ტ x ε v.z{△ x>=3329{→ □}}
+ ■
+}
+
+○ kemEncrypt(public ß,message ß,coins ß)ß
+ † λpublic==1184&&λmessage==32&&λcoins==32
+ § λ●==1088||λ●==0
+{
+ t←kemUnpack(public)
+ rho←public[1152:1184]
+ y←kemForwards(kemNoises(coins,0))
+ e←kemNoises(coins,3)
+ a←kemRow(rho,0,■,y)
+ β←kemRow(rho,1,■,y)
+ c←kemRow(rho,2,■,y)
+ △ λa!=256||λβ!=256||λc!=256{→ ""}
+ u0←kemEncode(kemCompress(kemAdd(kemInverse(a),e.x),10),10)
+ u1←kemEncode(kemCompress(kemAdd(kemInverse(β),e.y),10),10)
+ u2←kemEncode(kemCompress(kemAdd(kemInverse(c),e.z),10),10)
+ inner←¤(kemAdd(kemAdd(kemTimes(t.x,y.x),kemTimes(t.y,y.y)),kemTimes(t.z,y.z)))
+ v←kemAdd(kemAdd(kemInverse(inner),kemNoise(coins,6)),kemExpand(kemDecode(message,1),1))
+ u0+u1+u2+kemEncode(kemCompress(v,4),4)
+}
+○ kemDecrypt(secret ß,cipher ß)ß
+ † λsecret>=1152&&λcipher==1088
+ § λ●==32
+{
+ s0←kemUnpack(secret)
+ u←kemForwards(KemVector(kemExpand(kemDecode(cipher[0:320],10),10),kemExpand(kemDecode(cipher[320:640],10),10),kemExpand(kemDecode(cipher[640:960],10),10)))
+ v←kemExpand(kemDecode(cipher[960:1088],4),4)
+ inner←¤(kemAdd(kemAdd(kemTimes(s0.x,u.x),kemTimes(s0.y,u.y)),kemTimes(s0.z,u.z)))
+ kemEncode(kemCompress(kemSubtract(v,kemInverse(inner)),1),1)
+}
+
+KemShared{ok β,cipher ß,key ß}
+☆ kemSharedOK(p KemShared)β{p.ok?λp.cipher==1088&&λp.key==32:p.cipher==""&&p.key==""}
+○ kemWrapFrom(public ß,message ß)KemShared
+ § kemSharedOK(●)
+ § ¬●.ok||λpublic==1184&&λmessage==32
+{
+ bad←KemShared(□,"","")
+ △ λmessage!=32||λpublic!=1184||¬kemPublicOK(public){→ bad}
+ g←sha3_512(message+sha3_256(public))
+ cipher←kemEncrypt(public,message,g[32:64])
+ λcipher==1088?KemShared(■,cipher,g[0:32]):bad
+}
+// The shared key. A damaged ciphertext yields an unrelated key rather than an
+// error, as the standard requires. An empty result means malformed input.
+○ kemUnwrap(secret ß,cipher ß)ß
+ § λ●==32||●==""
+{
+ △ λsecret!=2400||λcipher!=1088{→ ""}
+ public←secret[1152:2336]
+ h←secret[2336:2368]
+ △ sha3_256(public)!=h{→ ""}
+ message←kemDecrypt(secret,cipher)
+ g←sha3_512(message+h)
+ other←shake256(secret[2368:2400]+cipher,32)
+ again←kemEncrypt(public,message,g[32:64])
+ secureEqual(again,cipher)?g[0:32]:other
+}
+
+kemKeys()KemPair § kemPairOK(●){
+ a←randomBytes(32)
+ β←randomBytes(32)
+ a.ok&&β.ok?kemKeysFrom(a.data,β.data):KemPair(□,"","")
+}
+kemWrap(public ß)KemShared § kemSharedOK(●)&&(¬●.ok||λpublic==1184){
+ m←randomBytes(32)
+ m.ok?kemWrapFrom(public,m.data):KemShared(□,"","")
+}
+
+Ж kemRefusals{
+ ✔ ¬kemKeysFrom("short","seed").ok&&¬kemWrapFrom("short","").ok&&kemUnwrap("","")==""
+ ✔ kemMod(-1)==3328&&kemMod(3329)==0&&kemZetas()[127]==2154
+ // 0xfff in the first coefficient is not a field element.
+ ✔ ¬kemPublicOK(ჯ(ძ(1184,║(ი),║(ß),"\xff"),""))
+}

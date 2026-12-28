@@ -1,0 +1,156 @@
+// Persistent integer slices. Every edit returns a new value.
+SliceItem{index,value}
+☆ sliceHas(a []ი,x)β{Э(k,0,λ(a),a[k]==x)}
+☆ sliceSame(a []ი,β []ი)β{
+ λ(a)==λ(β)&&∀(k,0,λ(a),a[k]==β[k])
+}
+
+sliceEqual(a []ი,β []ი)β
+ § ●==sliceSame(a,β)
+{
+ △ λ(a)!=λ(β){→ □}
+ ტ ი,x ε a ¶ ∀(j,0,ი,a[j]==β[j]){
+  △ x!=β[ი]{→ □}
+ }
+ ■
+}
+
+sliceContains(a []ი,x)β
+ § ●==sliceHas(a,x)
+{
+ ტ ი,v ε a ¶ ∀(j,0,ი,a[j]!=x){
+  △ v==x{→ ■}
+ }
+ □
+}
+
+sliceIndex(a []ი,x)
+ § ●==-1?¬sliceHas(a,x):
+  0<=●&&●<λ(a)&&a[●]==x&&∀(j,0,●,a[j]!=x)
+{
+ ტ ი,v ε a ¶ ∀(j,0,ი,a[j]!=x){
+  △ v==x{→ ი}
+ }
+ -1
+}
+
+sliceLastIndex(a []ი,x)
+ § ●==-1?¬sliceHas(a,x):
+  0<=●&&●<λ(a)&&a[●]==x&&∀(j,●+1,λ(a),a[j]!=x)
+{
+ k←λ(a)
+ ტ k>0 ¶ 0<=k&&k<=λ(a) ¶ ∀(j,k,λ(a),a[j]!=x) ▼ k{
+  k←k-1
+  △ a[k]==x{→ k}
+ }
+ -1
+}
+
+sliceCompare(a []ი,β []ი)
+ § -1<=●&&●<=1
+ § (●==0)==sliceSame(a,β)
+ § ●==0||
+  (λ(a)!=λ(β)&&∀(j,0,λ(a)<λ(β)?λ(a):λ(β),a[j]==β[j])&&●==(λ(a)<λ(β)?-1:1))||
+  Э(k,0,λ(a)<λ(β)?λ(a):λ(β),
+   a[k]!=β[k]&&∀(j,0,k,a[j]==β[j])&&●==(a[k]<β[k]?-1:1))
+{
+ n←λ(a)<λ(β)?λ(a):λ(β)
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n ¶ ∀(k,0,ი,a[k]==β[k]) ▼ n-ი{
+  △ a[ი]!=β[ი]{→ a[ი]<β[ი]?-1:1}
+  ი←ი+1
+ }
+ λ(a)==λ(β)?0:λ(a)<λ(β)?-1:1
+}
+
+sliceMin(a []ი)
+ † λ(a)>0
+ § sliceHas(a,●)&&∀(j,0,λ(a),●<=a[j])
+{
+ v←a[0]
+ ტ ი,x ε a ¶ sliceHas(a,v)&&∀(j,0,ი,v<=a[j]){
+  △ x<v{v←x}
+ }
+ v
+}
+sliceMax(a []ი)
+ † λ(a)>0
+ § sliceHas(a,●)&&∀(j,0,λ(a),●>=a[j])
+{
+ v←a[0]
+ ტ ი,x ε a ¶ sliceHas(a,v)&&∀(j,0,ი,v>=a[j]){
+  △ x>v{v←x}
+ }
+ v
+}
+
+sliceClone(a []ი)[]ი
+ § sliceSame(a,●)
+{a}
+sliceReverse(a []ი)[]ი
+ § λ(●)==λ(a)&&∀(j,0,λ(a),●[j]==a[λ(a)-1-j])
+{Я(a)}
+
+sliceConcat(a []ი,β []ი)[]ი
+ † λ(a)+λ(β)<=2147483647
+ § λ(●)==λ(a)+λ(β)
+ § ∀(j,0,λ(a),●[j]==a[j])
+ § ∀(j,0,λ(β),●[j+λ(a)]==β[j])
+{
+ out←a
+ ტ ი,x ε β
+  ¶ λ(out)==λ(a)+ი
+  ¶ ∀(j,0,λ(a),out[j]==a[j])
+  ¶ ∀(j,0,ი,out[j+λ(a)]==β[j]){
+  out←Ψ(out,x)
+ }
+ out
+}
+
+sliceInsert(a []ი,ი,x)[]ი
+ † 0<=ი&&ი<=λ(a)&&λ(a)<2147483647
+ § λ(●)==λ(a)+1&&●[ი]==x
+ § ∀(j,0,ი,●[j]==a[j])&&∀(j,0,λ(a)-ი,●[j+(ი+1)]==a[ი+j])
+{sliceConcat(Ψ(a[0:ი],x),a[ი:λ(a)])}
+
+sliceDelete(a []ი,lo,hi)[]ი
+ † 0<=lo&&lo<=hi&&hi<=λ(a)
+ § λ(●)==λ(a)-(hi-lo)
+ § ∀(j,0,lo,●[j]==a[j])&&∀(j,0,λ(a)-hi,●[j+lo]==a[hi+j])
+{sliceConcat(a[0:lo],a[hi:λ(a)])}
+
+sliceReplace(a []ი,lo,hi,β []ი)[]ი
+ † 0<=lo&&lo<=hi&&hi<=λ(a)&&λ(a)-(hi-lo)+λ(β)<=2147483647
+ § λ(●)==λ(a)-(hi-lo)+λ(β)
+ § ∀(j,0,lo,●[j]==a[j])
+ § ∀(j,0,λ(β),●[j+lo]==β[j])
+ § ∀(j,0,λ(a)-hi,●[j+(lo+λ(β))]==a[hi+j])
+{sliceConcat(sliceConcat(a[0:lo],β),a[hi:λ(a)])}
+
+Ξ sliceAll(a []ი)SliceItem
+ § 0<=●.index&&●.index<λ(a)&&●.value==a[●.index]
+{
+ ტ ი,x ε a{↓ SliceItem(ი,x)}
+}
+Ξ sliceBackward(a []ი)SliceItem
+ § 0<=●.index&&●.index<λ(a)&&●.value==a[●.index]
+{
+ ი←λ(a)
+ ტ ი>0 ¶ 0<=ი&&ი<=λ(a) ▼ ი{
+  ი←ი-1
+  ↓ SliceItem(ი,a[ი])
+ }
+}
+
+Ж sliceEdits{
+ a←Ψ(Ψ(Ψ(║(ი),1),2),3)
+ β←sliceInsert(a,1,9)
+ ✔ sliceEqual(a,sliceDelete(β,1,2))
+ ✔ sliceCompare(a,β)==-1&&sliceCompare(β,a)==1
+ ✔ sliceCompare(a,sliceClone(a))==0
+ c←sliceReplace(a,1,2,β)
+ ✔ λ(c)==6&&c[2]==9&&a[1]==2
+ ✔ sliceIndex(c,1)==0&&sliceLastIndex(c,1)==1
+ ✔ sliceContains(c,9)&&sliceMin(c)==1&&sliceMax(c)==9
+ ✔ sliceReverse(c)[0]==3
+}

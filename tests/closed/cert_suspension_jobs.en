@@ -1,0 +1,72 @@
+// A pending scalar task remains in one lexical slot across a loop.
+// Joining consumes the handle before the next yield.
+Ж tcSuspendedJob{
+ src←"○▷(x)§●==x+1{x+1}Ξ feed(n)§●==n{↓ n}"+
+  "Ξ plusOne(n)§●==n+1{ტ itemε feed(n){token←◇▷(item);x←◆ token;↓ x}}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ fn←checkGlobal(t,"plusOne")
+ f←t.nodes[fn]
+ ✔ certEligible(t,c,fn)&&caSlots(t,fn)
+ state←certSource(t,c,f,║(ß))
+ ✔ state.error==""&&λstate.events==5
+ ✔ cgoNew(state.events[0].◎)&&cgoPull(state.events[1].◎)
+ ✔ cjEvent(state.events[2].◎)&&cjEvent(state.events[3].◎)&&cgoSent(state.events[4].◎)
+ arch←"darwin-arm64"
+ prefix←║(Instruction)
+ text←sysEntry(arch)
+ at←0
+ ტ k,x ε text{
+  △ x==59{
+   prefix←Ψprefix sysInstruction(arch,text[at:k],sysLocalBase())
+   at←k+1
+  }
+ }
+ ✔ cjPlatform(prefix)==arch
+ ir←irFunction(t,c,fn,║(ი),frontOne(-2),IR(prefix,""),arch)
+ ✔ ir.error==""
+ ops←ir.ops
+ labels←║(AsmSymbol)
+ ტ k,x ε ops{△ x.op==0{labels←Ψlabels AsmSymbol(x.imm,k)}}
+ labels←asmSort(labels)
+ index←║(ი)
+ ტ item ε labels{index←Ψindex cbTarget(ops,item.name)}
+ start←cbTarget(ops,irLabel(fn))
+ stop←cbTarget(ops,irLabel(fn)+1)
+ m←certMachineWithSlots(t,f,ops,labels,index,start,stop,state.lines,■,state.cuts,certNoMap(),
+  certLiteralIDs(t),c.types,c.bindings,c.slots,state.events)
+ ✔ m.error==""&&λm.events==5
+ ტ k,x ε m.events{✔ x.◎==state.events[k].◎}
+}
+
+Ж tcSuspensionGuardEdges{
+ t←bootParse("Ξ empty()§●==0{→}Ξ genValue(n)§●==n{↓ n}")
+ c←bootCheck(t)
+ ✔ c.ok
+ id←checkGlobal(t,"empty")
+ f←t.nodes[id]
+ ✔¬caSlots(t,id)
+ o←irFunction(t,c,id,║(ი),║(ი),IR(║(Instruction),""),"linux-amd64")
+ ✔ o.error==""
+ end←cbTarget(o.ops,irLabel(id)+1)
+ ✔ cgoEntry(t,id,o.ops,║(AsmSymbol),║(ი),0,end)==5
+ ✔ cgoEntry(t,id,Δo.ops 4 cbSymbol(3),║(AsmSymbol),║(ი),0,end)== -1
+ ტ j,◎ ε [id,checkGlobal(t,"genValue")]{
+  offset←j==0?0:8
+  ops←║(Instruction)
+  ტ op ε [cbALU(5,0,9,0),cbConst(7,offset),cbALU(16,0,0,7),cxCall(irLabel(◎)),cbSymbol(42)]{
+   ops←Ψops op
+  }
+  ✔ cgoFrame(t,ops,0,4,24,16)
+ }
+ z←certStart(║(ß))
+ z.generator←■
+ z.area←19
+ z.taskSlots←4
+ ✔ cgoSpill(z)==15
+ active←CJOperation(■,□,■,■,■)
+ inline←CJOperation(■,□,□,■,■)
+ ledger←cjLedger(ΨΨ║(CJOperation)active inline)
+ ✔ ledger.ok&&ledger.active==1&&ledger.acquired==1&&ledger.released==0
+}

@@ -1,0 +1,117 @@
+// Formatting is a source transformation. Check both the tree after
+// reparsing and the value observed by the same closed tests.
+Ж tcPrettyExpressions{
+ source←"Box{items []ი,factorф}"+
+  "☆ pick(xβ,a,β){x?a:β}"+
+  "Ξ countdown(n)† n>=0§●>0{k←n;ტ k>0¶ k>=0▼ k{↓ k;k←k-1}→}"+
+  "f(n)§●>=0{x←0;ტ j,vε [1,2]¶ j<=2{△ v>n{x←x+1}▽{x←x+2}}→ x}"+
+  "Ж check{p←Box(Ψ║(ი)3,4.25);a←[7;3];"+
+  "✔ a[1]==7&&p.items[0:1][0]==3&&p.factor==4.25;"+
+  "✔ pick(¬□,-1,3)== -1&&f(1)==3;"+
+  "ß←\"a\\x00\\xff\\n\";✔ß[0:1]==\"a\";ტ xε countdown(2){✔ x>0}}"
+ t←bootParse(source)
+ ✔ t.ok
+ formatted←bootFormat(t)
+ ✔ formatted.ok
+ ✔φformatted.data"[7; 3]">=0&&φformatted.data" ? ">=0
+ ✔φformatted.data"ტ j, v ε [1, 2]">=0&&φformatted.data"▽">=0
+ ✔φformatted.data"\\x00\\xff\\n">=0&&φformatted.data"↓ k">=0
+ parsed←bootParse(formatted.data)
+ next←bootCheck(parsed)
+ ✔ next.ok&&bootTests(parsed,next).ok
+ ✔ prettySame(t,t.root,parsed,parsed.root,□,512)
+ withImports←bootParse("Ђ \"dep.en\"მ \"mac.en\"☆ value(){ -9223372036854775808}")
+ plain←bootFormat(withImports)
+ ✔ plain.ok&&φplain.data"Ђ"<0&&φplain.data"მ"<0
+}
+
+Ж tcPrettyComparison{
+ lit←Node("i","9223372036854775808",0,║(ი))
+ hex←Node("i","0x8000000000000000",80,║(ი))
+ named←Node("id","i",23,║(ი))
+ typed←Node("type","i",22,║(ი))
+ allNodes←ΨΨΨΨ║(Node)lit hex named typed
+ allNodes←ΨallNodes Node("id","other",1,║(ი))
+ allNodes←ΨallNodes Node("type","other",2,║(ი))
+ allNodes←ΨallNodes Node("i","9",2,║(ი))
+ allNodes←ΨallNodes Node("call","vec",3,frontOne(3))
+ allNodes←ΨallNodes Node("call","vec",3,frontOne(2))
+ allNodes←ΨallNodes Node("call","vec",3,frontOne(4))
+ allNodes←ΨallNodes Node("call","vec",3,║(ი))
+ t←Syntax(■,"",allNodes,10)
+ ✔ prettySame(t,0,t,1,□,8)&&¬prettySame(t,6,t,0,□,8)&&¬prettySame(t,0,t,6,□,8)
+ ✔ prettySame(t,3,t,2,■,8)&&¬prettySame(t,3,t,2,□,8)
+ ✔¬prettySame(t,0,t,2,■,8)&&¬prettySame(t,3,t,1,■,8)
+ ✔¬prettySame(t,2,t,4,□,8)&&¬prettySame(t,3,t,5,■,8)
+ ✔ prettySame(t,7,t,8,□,8)&&¬prettySame(t,7,t,9,□,8)&&¬prettySame(t,7,t,10,□,8)
+ ✔¬prettySame(t,0,t,0,□,0)
+ ტ k ε [-1,11]{
+  ✔¬prettySame(t,k,t,0,□,8)&&¬prettySame(t,0,t,k,□,8)
+ }
+}
+
+Ж tcPrettyInvalidFragments{
+ w←Pretty(║(ß),0,"")
+ bad←prettyBad("already failed")
+ a←Node("id","x",1,║(ი))
+ f←Node("field","n",2,frontOne(0))
+ stmt←Node("assert","",3,║(ი))
+ record←Node("record","R",4,frontOne(1))
+ t←Syntax(■,"",ΨΨΨΨ║(Node)a f stmt record,3)
+ ✔ prettyPut(bad,"x").error==bad.error&&prettyExpr(t,0,bad,1).error==bad.error
+ ✔ prettyBlock(t,0,bad,"",1).error==bad.error
+ ✔ prettyExpr(t,0,w,0).error!=""&&prettyExpr(t,3,w,2).error!=""
+ ✔ prettySimple(t,stmt,w).error!=""&&prettySimple(t,f,w).error!=""
+ ✔ prettyFields(t,a,w).error!=""&&prettyFields(t,record,w).error!=""
+ ✔ prettyFields(t,Node("record","R",0,frontOne(0)),w).error!=""
+ ✔ prettyBlock(t,0,w,"",0).error!=""&&prettyBlock(t,0,w,"",3).error!=""
+ long←ჯძ257║(ი)║(ß)"x"""
+ ✔ prettyBlock(t,0,w,long,3).error!=""
+ ✔ prettyClauses(t,record,w,"",□).error!=""
+ ✔ prettyClauses(t,Node("contracts","",2,frontOne(1)),w,"",□).error!=""
+ ✔ prettyDecl(t,Node("fn","f",0,║(ი)),w).error!=""&&prettyDecl(t,a,w).error!=""
+ ✔¬bootFormat(t).ok
+ ტ cap ε [-1,8388609]{
+  ✔ prettyPut(Pretty(║(ß),cap,""),"a").error!=""
+ }
+ ✔ prettyPut(Pretty(ძ2000000║(ი)║(ß)"",0,""),"x").error!=""
+ ✔ prettyString(Pretty(║(ß),8388607,""),"\x00").error!=""
+ parsed←bootParse("☆ pick(n){n+1}")
+ fn←checkGlobal(parsed,"pick")
+ block←checkChild(parsed,parsed.nodes[fn],3)
+ parent←checkArg(checkChild(parsed,block,0),0)
+ ✔ prettyExpr(parsed,parent,w,1).error!=""
+ ✔ prettyFields(parsed,checkParams(parsed,parsed.nodes[fn]),bad).error!=""
+ ტ k ε ["s","i","id","f64","type","b","unary","binary","?:","index","slice","get","array","repeat"]{
+  args←k=="s"?frontOne(0):║(ი)
+  altered←parsed
+  altered.nodes←Δparsed.nodes parent Node(k,"",0,args)
+  ✔ prettyExpr(altered,parent,w,2).error!=""
+ }
+}
+
+Ж tcPrettyInvalidModule{
+ t←bootParse("☆ pick(x){x}")
+ fn←checkGlobal(t,"pick")
+ block←checkChild(t,t.nodes[fn],3)
+ child←checkArg(checkChild(t,block,0),0)
+ ტ text ε ["0",")","x+1"]{
+  bad←t
+  bad.nodes←Δt.nodes child Node("id",text,2,║(ი))
+  ✔¬bootFormat(bad).ok
+ }
+ bad←t
+ bad.error←"untrusted"
+ ✔¬bootFormat(bad).ok
+ bad←t
+ bad.nodes←Ψt.nodes Node("i","0",0,║(ი))
+ ✔¬bootFormat(bad).ok
+ bad←t
+ bad.nodes←Δt.nodes child Node("id","x",1,frontOne(child))
+ ✔¬bootFormat(bad).ok
+ ტ n ε [Node("use","",0,║(ი)),Node("macro","x",0,frontOne(0))]{
+  bad←t
+  bad.nodes←Δt.nodes fn n
+  ✔¬bootFormat(bad).ok
+ }
+}

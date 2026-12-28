@@ -1,0 +1,91 @@
+Ђ "std/platform/recordstream"
+
+☆ sampleWireFields()[]WireField{
+ Ψ(Ψ(Ψ(Ψ(Ψ(Ψ(Ψ(║(WireField),
+  wireVar("row",□)),wireVar("change",■)),wireIntField("port",2,□,□)),
+  wireBoolean("ready")),wireDouble("price",■)),wireText("name",256)),wireBlob("raw",8192))
+}
+
+○ sampleWireRow(j)[]WireValue
+ † 0<=j&&j<=4096
+ § λ(●)==7&&●[0].word==j
+{
+ weight←j==0?-0.0:ð(j)/4.0
+ Ψ(Ψ(Ψ(Ψ(Ψ(Ψ(Ψ(║(WireValue),
+  wireU(j)),wireI(77-j)),wireU(8080)),wireB(j%2==0)),wireF(weight)),wireS("row-"+ς(j))),wireBytes("\x00\xff"))
+}
+
+○ testWord(value,signed β)Θ
+ § validOutcome(●)&&(¬●.ok||1<=λ(●.data)&&λ(●.data)<=10)
+{
+ raw←signed?textVarint(value):textUvarint(value)
+ ტ n,unused ε ↑(λ(raw)+1){
+  prefix←varintFeed("",raw[0:n],signed)
+  △ ¬prefix.ok{→ failure("bad varint prefix")}
+  △ n==λ(raw){
+   △ ¬prefix.done||prefix.value!=value||prefix.used!=n{→ failure("bad complete word")}
+  }▽{
+   △ prefix.done||prefix.used!=n||prefix.pending!=raw[0:n]{→ failure("bad partial word")}
+   tail←varintFeed(prefix.pending,raw[n:λ(raw)]+"extra",signed)
+   △ ¬tail.done||tail.used!=λ(raw)-n||tail.value!=value{→ failure("bad continuation")}
+  }
+ }
+ success(raw)
+}
+
+►() § ●==0||●==1{
+ ტ signed ε [□,■]{
+  ტ value ε [-9223372036854775808,-1,0,1,63,64,127,128,16383,16384,2147483647,4294967296,9223372036854775807]{
+   △ ¬testWord(value,signed).ok{→ 1}
+  }
+  numbers←║(ი)
+  ტ j,unused ε ↑(4096) ¶ λ(numbers)==j{
+   x←314159265358979323×j+271828182845904523
+   numbers←Ψ(numbers,x)
+  }
+  packed←varintsPack(numbers,signed)
+  restored←varintsUnpack(packed.data,signed)
+  △ ¬restored.ok||λ(restored.items)!=λ(numbers)||Э(k,0,λ(numbers),restored.items[k]!=numbers[k]){
+   ★("varint round trip");→ 1
+  }
+ }
+ fields←sampleWireFields()
+ rows←║([]WireValue)
+ ტ j,unused ε ↑(128) ¶ λ(rows)==j{rows←Ψ(rows,sampleWireRow(j))}
+ encoded←wirePackStream(fields,rows)
+ △ ¬encoded.ok{★(encoded.error);→ 1}
+ raw←encoded.data
+ pos←0
+ count←0
+ pending←""
+ ტ pos<λ(raw)
+  ¶ 0<=pos&&pos<=λ(raw)&&0<=count&&count<=128&&λ(pending)<=1048586
+  ▼ λ(raw)-pos{
+  size←1+pos%23
+  stop←pos+size<λ(raw)?pos+size:λ(raw)
+  chunk←¤(wireFeed(fields,pending,raw[pos:stop],stop==λ(raw)))
+  △ ¬chunk.ok{★(chunk.error);→ 1}
+  ტ row ε chunk.rows ¶ 0<=count&&count<=128{
+   △ count>=128||¬wireRowSame(row.items,rows[count])||wireByName(fields,row,"port").word!=8080{→ 1}
+   count←count+1
+  }
+  pending←chunk.pending
+  pos←stop
+ }
+ △ count!=128||λ(pending)!=0{→ 1}
+ △ λ(raw)==0||wireUnpackStream(fields,raw[0:λ(raw)-1]).ok{→ 1}
+ malformed←wireUnpackStream(fields,raw+"\x80\x00")
+ △ malformed.ok||λ(malformed.rows)!=0{→ 1}
+ △ wirePack(fields,Ψ(sampleWireRow(0),wireI(1))).ok{→ 1}
+ ★("ok: 8192 varint round trips, every byte split of 26 edge words, 128 framed mixed records and malformed tails")
+}
+
+Ж wireRejections{
+ ✔ ¬varintRead("\x81\x00",0,■).ok&&¬varintRead("\x81\x00",0,■).need
+ ✔ ¬varintFeed("\x01","rest",□).ok
+ ✔ ¬wireReadField(wireFixed("tag",1),"",0).ok
+ ✔ ¬wirePackField(wireText("name",2),wireS("雪")).ok
+ ✔ ¬wirePackField(wireDouble("price",■),wireF(1e308×1e308)).ok
+ ✔ ¬wireReadField(wireBlob("data",3),"\x04abcd",0).ok
+ ✔ ¬wireUnpackStream(Ψ(║(WireField),wireBoolean("flag")),"\x02\x01\x00").ok
+}

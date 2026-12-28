@@ -1,0 +1,37 @@
+Ђ "std/platform/htmlrender"
+
+// Enumerate an already parsed batch. Inspect batch.ok before interpreting
+// an empty traversal as an empty document.
+Ξ htmlEvents(batch HtmlBatch)HtmlEvent
+ § batch.ok&&htmlKind(●.kind)&&0<=●.at&&●.at<●.stop&&●.stop<=2147483647
+{
+ △ ¬batch.ok||λ(batch.events)>65536{→}
+ ტ e ε batch.events{
+  △ htmlKind(e.kind)&&0<=e.at&&e.at<e.stop&&e.stop<=2147483647{↓ e}
+ }
+}
+
+○ htmlHasAttr(event HtmlEvent,name ß)β
+ § ●==Э(k,0,λ(event.attrs),event.attrs[k].name==ц(name))
+{Э(k,0,λ(event.attrs),event.attrs[k].name==ц(name))}
+
+HtmlList{ok β,events []HtmlEvent}
+○ htmlAppendEvents(left []HtmlEvent,right []HtmlEvent)HtmlList
+ § ●.ok==(λ(left)+λ(right)<=65536)
+ § ●.ok?λ(●.events)==λ(left)+λ(right):λ(●.events)==0
+{
+ △ λ(left)+λ(right)>65536{→ HtmlList(□,║(HtmlEvent))}
+ items←left
+ ტ j,event ε right ¶ λ(items)==λ(left)+j{items←Ψ(items,event)}
+ HtmlList(■,items)
+}
+
+Ж htmlVisitor{
+ parsed←htmlParse("<a href='#' hidden>label</a>")
+ count←0
+ ტ e ε htmlEvents(parsed){
+  △ e.kind=="start"{✔ htmlHasAttr(e,"HIDDEN")&&htmlHasAttr(e,"href")}
+  count←count+1
+ }
+ ✔ count==3
+}

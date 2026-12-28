@@ -1,0 +1,146 @@
+// Exercise dependency selection on fully resolved trees, then perturb the
+// proposal only. Every surviving expression keeps its original AST index.
+Ж tcLinkSourceReachability{
+ src←"Payload{dataß}☆ unused(v Payload)ß{v.data}☆ plus(x,y){x+y} "+
+  "☆ positive(x)β{x>0}☆▷(x){x+1}Ξ one()§●==1{↓ 1} "+
+  "►()§●==0{ტ nε one(){numbers←☴▷↑n;"+
+  "good←♀positive numbers;★Ωplus 0 good}0}Ж extra{✔ unused(Payload(\"ok\"))==\"ok\"}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ id←checkGlobal(t,"main")
+ rows←linkRows(t,c)
+ mask←linkMask(t,rows,id)
+ projected←linkProject(t,c)
+ ✔ projected.ok&&linkClosure(t,c,projected)&&linkRoot(t,projected,id)
+ ტ name ε ["Payload","plus","positive","step","one","main"]{
+  k←checkGlobal(t,name)
+  ✔ linkLive(mask,k)&&checkGlobal(projected,name)==k
+  ✔ linkIdentical(t.nodes[k],projected.nodes[k])
+ }
+ ტ name ε ["unused","extra"]{
+  k←checkGlobal(t,name)
+  ✔ k>=0&&¬linkLive(mask,k)&&¬linkExists(projected,k)&&checkGlobal(projected,name)== -1
+ }
+ ტ name ε ["plus","step","Payload"]{
+  k←checkGlobal(t,name)
+  wrong←projected
+  wrong.nodes←Δ(wrong.nodes,k,Node("","",0,║(ი)))
+  ✔ ¬linkClosure(t,c,wrong)
+ }
+ ✔ linkDecl("use")&&linkRoutine("gen")&&¬linkRoutine("record")
+ ✔ ¬linkLive(mask,-1)&&¬linkLive(mask,λ(mask))
+ ✔ ¬linkExists(projected,-1)&&¬linkExists(projected,λ(t.nodes))
+ ✔ ¬linkTargetOK(projected,projected.root)&&¬linkTargetOK(projected,λ(projected.nodes))
+}
+
+Ж tcLinkCallEdges{
+ args←Ψ(Ψ(frontFour(0,1,2,3),4),5)
+ ტ key ε ["filter","fold","map","scan","zipWith"]{✔ linkCallback(Node("call",key,0,args))==0}
+ ✔ linkCallback(Node("call","actors",0,args))==5&&linkCallback(Node("call","serve",0,args))==3
+ ✔ linkCallback(Node("id","actors",0,args))== -1&&linkCallback(Node("call","other",0,args))== -1
+ c←checkRejected("none")
+ ✔ linkBinding(c,1)== -1&&linkBinding(c,-1)== -1
+ t←bootParse("►()§●==0{0}")
+ entry←checkGlobal(t,"main")
+ ▬←Ψ(║(LinkRow),LinkRow(entry,║(ი)))
+ ✔ λ(linkMask(t,║(LinkRow),entry))==0&&λ(linkMask(t,▬,-1))==0
+ ტ k ε [-1,t.root,λ(t.nodes)]{
+  broken←Ψ(║(LinkRow),LinkRow(entry,frontOne(k)))
+  ✔ λ(linkMask(t,broken,entry))==0
+ }
+ ტ k ε [-1,λ(t.nodes)]{
+  ✔ λ(linkMask(t,Ψ(▬,LinkRow(k,║(ი))),entry))==0
+ }
+ ✔ linkSlot(frontOne(9),-1)== -1&&linkSlot(frontOne(9),1)== -1
+ n←Node("get","value",42,frontOne(1))
+ ტ bad ε [Node("id","value",42,frontOne(1)),Node("get","field",42,frontOne(1)),
+  Node("get","value",41,frontOne(1)),Node("get","value",42,║(ი)),Node("get","value",42,frontOne(2))]{
+  ✔ ¬linkIdentical(n,bad)
+ }
+ ✔ ¬linkEdgeOK(Node("expr","",0,frontOne(-1)),t,c,0)
+}
+
+Ж tcLinkProjectionRefusals{
+ t←bootParse("P{v}☆ forward(n){n}►()§●==0{forward(0)}")
+ c←bootCheck(t)
+ entry←checkGlobal(t,"main")
+ f←checkGlobal(t,"forward")
+ p←linkProject(t,c)
+ ✔ p.ok&&entry>=0&&f>=0
+ bad←frontInvalid("bad")
+ ✔ ¬linkRoot(bad,p,entry)&&¬linkRoot(t,bad,entry)&&¬linkRoot(t,p,-1)&&¬linkRoot(t,p,f)
+ ✔ ¬linkClosure(bad,c,p)&&¬linkClosure(t,c,bad)&&¬linkClosure(t,checkRejected("bad"),p)
+ ✔ ¬linkRetained(t,c,p,-1)&&¬linkRetained(t,c,p,λ(t.nodes))
+ ✔ ¬linkProject(bad,c).ok
+ ტ ი,n ε t.nodes{
+  △ n.kind=="call"&&n.text=="forward"{
+   other←c
+   other.bindings←Δ(c.bindings,ი,λ(t.nodes))
+   ✔ ¬linkClosure(t,other,p)&&¬linkProject(t,other).ok
+  }
+ }
+ root←p.nodes[p.root]
+ other←p
+ other.nodes←Ψ(p.nodes,root)
+ ✔ ¬linkClosure(t,c,other)
+ other.root←λ(other.nodes)-1
+ ✔ ¬linkClosure(t,c,other)
+ ტ order ε [frontOne(entry),frontTwo(f,entry),frontTwo(entry,f),Ψ(root.args,f),║(ი)]{
+  updated←Node("module","",root.at,order)
+  wrong←p
+  wrong.nodes←Δ(p.nodes,p.root,updated)
+  ✔ ¬linkRoot(t,wrong,entry)
+ }
+ missing←c
+ missing.bindings←║(ი)
+ ✔ ¬linkProject(t,missing).ok
+}
+
+Ж tcKeepInventoryOptions{
+ keep←"--keep-all"
+ ტ action ε ["build","trace","certificate","attest"]{
+  args←Ψ(Ψ(║(ß),action),"source.en")
+  △ action=="attest"{args←Ψ(Ψ(args,"--image"),"app")}
+  ✔ driverKeep(Ψ(args,keep))
+  ✔ driverArgs(Ψ(args,keep),"linux-amd64").error==""
+ }
+ ტ action ε ["check","smt","test","coverage","snapshot"]{
+  args←Ψ(Ψ(Ψ(║(ß),action),"x.en"),keep)
+  ✔ driverArgs(args,"linux-arm64").error!=""
+ }
+ ტ option ε ["-o","--image","--target"]{
+  args←Ψ(Ψ(Ψ(║(ß),"build"),option),keep)
+  ✔ ¬driverKeep(args)&&driverKeep(Ψ(args,keep))
+ }
+ strict←Ψ(Ψ(Ψ(Ψ(║(ß),"build"),"source.en"),"--require-equivalence"),keep)
+ ✔ driverArgs(strict,"linux-arm64").action=="certified"&&driverKeep(strict)
+}
+
+Ж tcProjectionStructuralLimits{
+ t←bootParse("►()§●==0{0} Record{x}")
+ c←bootCheck(t)
+ p←linkProject(t,c)
+ entry←checkGlobal(t,"main")
+ ✔ p.ok&&linkRoutine("fn")
+ root←t.nodes[t.root]
+ p.nodes←Δ(p.nodes,p.root,Node("module","",root.at,frontOne(entry)))
+ ✔ ¬linkRoot(t,p,entry)
+ appended←t
+ appended.nodes←Ψ(t.nodes,Node("i","0",0,║(ი)))
+ stale←c
+ stale.bindings←Ψ(c.bindings,-1)
+ candidate←linkProject(appended,stale)
+ ✔ ¬candidate.ok||¬linkExists(candidate,λ(t.nodes))
+ cycle←t
+ cycle.nodes←Δ(t.nodes,t.root,Node("module","",root.at,Ψ(root.args,t.root)))
+ ✔ ¬linkProject(cycle,c).ok
+ rows←║(LinkRow)
+ nodes←║(Node)
+ ტ ი ε ↑(512){
+  rows←Ψ(rows,LinkRow(ი,║(ი)))
+  nodes←Ψ(nodes,Node("fn","test",ი,║(ი)))
+ }
+ live←linkMask(Syntax(■,"",nodes,511),rows,0)
+ ✔ λ(live)==512&&live[0]==0&&∀(j,1,λ(live),live[j]== -1)
+}

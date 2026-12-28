@@ -1,0 +1,137 @@
+// Sort tagged keys with bottom-up merges. The low word identifies the
+// original row, so equal ranks are ordered deterministically. Each pass
+// is append-only, without temporary per-rotation subarrays.
+○ bzePass(tagged []ი,span)[]ი
+ † λ(tagged)<=65535&&1<=span&&span<=65535
+ § λ(●)==λ(tagged)
+{
+ n←λ(tagged)
+ out←║(ი)
+ left←0
+ ტ left<n ¶ 0<=left&&left<=n&&λ(out)==left ▼ n-left{
+  center←left+span<n?left+span:n
+  end←center+span<n?center+span:n
+  a←left
+  β←center
+  ტ a<center||β<end
+   ¶ left<=a&&a<=center&&center<=β&&β<=end&&λ(out)==a+β-center
+   ▼ (center-a)+(end-β){
+   △ a<center&&(β==end||tagged[a]<=tagged[β]){
+    out←Ψ(out,tagged[a])
+    a←a+1
+   }▽{
+    out←Ψ(out,tagged[β])
+    β←β+1
+   }
+  }
+  left←end
+ }
+ out
+}
+
+☆ bzeTag(a,k){a×65536+k}
+☆ bzeInOrder(keys []ი,positions []ი)β{
+ λ(keys)==λ(positions)&&∀(ი,0,λ(keys),0<=positions[ი]&&positions[ი]<λ(keys)&&
+  (ი==0||0<=positions[ი-1]&&positions[ი-1]<λ(keys)&&
+  (keys[positions[ი-1]]<keys[positions[ი]]||
+   keys[positions[ი-1]]==keys[positions[ი]]&&positions[ი-1]<positions[ი])))
+}
+○ bzeStable(keys []ი)[]ი
+ † λ(keys)<=65535
+ § λ(●)==0||bzeInOrder(keys,●)
+{
+ tagged←║(ი)
+ n←λ(keys)
+ ტ ი,key ε keys ¶ λ(tagged)==ი{
+  △ key<0||key>=4294967296{→ ║(ი)}
+  tagged←Ψ(tagged,bzeTag(key,ი))
+ }
+ span←1
+ ტ span<n ¶ 1<=span&&span<=131072&&λ(tagged)==n ▼ 131072-span{
+  tagged←¤(bzePass(tagged,span))
+  span←span×2
+ }
+ positions←║(ი)
+ ტ ი,value ε tagged ¶ λ(positions)==ი{
+  positions←Ψ(positions,value&65535)
+ }
+ △ ¬bzeInOrder(keys,positions){→ ║(ი)}
+ positions
+}
+
+Ж bzeStableTies{
+ keys←Ψ(Ψ(Ψ(Ψ(Ψ(║(ი),19),7),19),0),19)
+ order←bzeStable(keys)
+ ✔ bzeInOrder(keys,order)
+ ✔ order[0]==3&&order[1]==1&&order[2]==0&&order[3]==2&&order[4]==4
+ ✔ λ(bzeStable(Ψ(║(ი),4294967296)))==0
+ ✔ ¬bzeInOrder(keys,Δ(order,3,order[2]))
+}
+
+// In a doubling pass the old order is already sorted by the high
+// coordinate. Only runs of equal high ranks need any further work.
+○ bzeTie(keys []ი,prior []ი)[]ი
+ † λ(keys)<=65535&&λ(prior)<=λ(keys)
+ § λ(●)==0||λ(●)==λ(prior)
+{
+ rows←║(ი)
+ ტ j,pos ε prior ¶ λ(rows)==j{
+  △ pos<0||pos>=λ(keys)||keys[pos]<0||keys[pos]>=4294967296{→ ║(ი)}
+  rows←Ψ(rows,bzeTag(keys[pos],pos))
+ }
+ ▷←1
+ ტ ▷<λ(prior)
+  ¶ 1<=▷&&▷<=131072&&λ(rows)==λ(prior)
+  ▼ 131072-▷{
+  rows←λ(rows)>1024?¤(bzePass(rows,▷)):bzePass(rows,▷)
+  ▷←▷×2
+ }
+ ids←║(ი)
+ ტ j,x ε rows ¶ λ(ids)==j{ids←Ψ(ids,x&65535)}
+ ids
+}
+
+○ bzeRefine(keys []ი,prior []ი)[]ი
+ † λ(keys)<=65535
+ § λ(●)==0||bzeInOrder(keys,●)
+{
+ n←λ(keys)
+ △ λ(prior)!=n{→ bzeStable(keys)}
+ left←0
+ order←║(ი)
+ ტ left<n ¶ 0<=left&&left<=n&&λ(order)==left ▼ n-left{
+  row←prior[left]
+  △ row<0||row>=n{→ ║(ი)}
+  rank←keys[row]/65536
+  end←left+1
+  ascending←■
+  previous←keys[row]
+  ტ end<n&&0<=prior[end]&&prior[end]<n&&keys[prior[end]]/65536==rank
+   ¶ left<end&&end<=n ▼ n-end{
+   key←keys[prior[end]]
+   △ key<previous{ascending←□}
+   previous←key
+   end←end+1
+  }
+  △ end==left+1{order←Ψ(order,row)}
+  ▽{
+   chunk←prior[left:end]
+   △ ¬ascending{
+    chunk←bzeTie(keys,chunk)
+    △ λ(chunk)!=end-left{→ ║(ი)}
+   }
+   ტ k,pos ε chunk ¶ λ(order)==left+k{order←Ψ(order,pos)}
+  }
+  left←end
+ }
+ △ ¬bzeInOrder(keys,order){→ ║(ი)}
+ order
+}
+
+Ж bzeRankGroups{
+ v←Ψ(Ψ(Ψ(Ψ(║(ი),10),9),65536),2×65536)
+ a←bzeRefine(v,↑(4))
+ ✔ bzeInOrder(v,a)&&a[0]==1&&a[1]==0&&a[2]==2&&a[3]==3
+ ✔ λ(bzeRefine(v,Δ(↑(4),0,4)))==0
+ ✔ λ(bzeRefine(v,Δ(↑(4),0,1)))==0
+}

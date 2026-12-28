@@ -1,0 +1,227 @@
+Ђ "questledger.en"
+Ђ "../std/platform/stream.en"
+Ђ "../std/platform/pq.en"
+
+// How agents on different machines share quests. One machine runs enoch-hub and
+// every agent holds the same team key. Every connection is encrypted and proves
+// both sides' knowledge of that key.
+Hub{ip ß,port,key ß}
+HubFields{ok β,items []ß}
+HubEntry{agent ß,minute,body ß}
+
+☆ hubLimit(){2097152}
+☆ hubPort(){7707}
+☆ hubBad()HubFields{HubFields(□,║(ß))}
+
+// A list of byte strings, each after its length in four bytes.
+○ hubPack(items []ß)ß
+ § λ●<=hubLimit()
+{
+ △ λitems>1000000{→ ""}
+ parts←║(ß)
+ size←0
+ ტ k,x ε items ¶ λparts==2×k&&0<=size&&size<=hubLimit(){
+  △ λx>hubLimit()||size+λx+4>hubLimit(){→ ""}
+  size←size+λx+4
+  parts←ΨΨparts ლ(λx,4) x
+ }
+ text←ჯparts ""
+ λtext<=hubLimit()?text:""
+}
+○ hubUnpack(raw ß)HubFields
+ § ●.ok||λ●.items==0
+ § λ●.items<=λraw
+{
+ out←║(ß)
+ at←0
+ ტ at<λraw ¶ 0<=at&&at<=λraw&&λout<=at ▼ λraw-at{
+  △ λraw-at<4{→ hubBad()}
+  n←ყ(raw,at,4)
+  △ n<0||n>hubLimit()||n>λraw-at-4{→ hubBad()}
+  out←Ψout raw[at+4:at+4+n]
+  at←at+4+n
+ }
+ HubFields(■,out)
+}
+
+// The channel. The hub sends a nonce. The client answers with a fresh ML-KEM
+// public key, and the hub with a key wrapped to it. Both messages carry a tag
+// made with the team key. The two directions then use separate AES-256-GCM
+// keys, derived from the wrapped key, the team key and the whole exchange. The
+// fresh secrets are forgotten, so a later leak of the team key does not open a
+// recorded conversation. Someone who already has the team key can still pose as
+// either side.
+HubKeys{ok β,ask ß,reply ß}
+☆ hubNoKeys()HubKeys{HubKeys(□,"","")}
+☆ hubKeysOK(k HubKeys)β{¬k.ok||λk.ask==32&&λk.reply==32}
+○ hubTag(key ß,side ß,data ß)ß
+ § λ●==32
+{hmac256(key,λside<=16&&λdata<=65536?side+data:"")}
+○ hubDerive(team ß,nonce ß,public ß,cipher ß,shared ß)HubKeys
+ § hubKeysOK(●)
+{
+ △ λteam!=32||λnonce!=16||λpublic!=1184||λcipher!=1088||λshared!=32{→ hubNoKeys()}
+ root←hmac256(team,"enoch-hub-2"+shared+sha3_256(nonce+public+cipher))
+ HubKeys(■,hmac256(root,"ask"),hmac256(root,"reply"))
+}
+// Each key protects a single message, so the fixed nonce is used only once.
+☆ hubNonce()ß{"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"}
+○ hubClose(key ß,items []ß)ß
+ § λ●<=hubLimit()+40
+{
+ data←hubPack(items)
+ △ λitems>0&&λdata==0||λdata>hubLimit()||λkey!=32{→ ""}
+ box←sealWithNonce(key,hubNonce(),data,"")
+ box.ok&&λbox.data<=hubLimit()+28?box.data:""
+}
+○ hubUncover(key ß,box ß)HubFields
+ § ●.ok||λ●.items==0
+{
+ plain←unseal(key,box,"")
+ △ ¬plain.ok||λbox<12||box[0:12]!=hubNonce(){→ hubBad()}
+ hubUnpack(plain.data)
+}
+
+hubReceive(key ß,ms)HubFields
+ § ●.ok||λ●.items==0
+{
+ head←streamReadExact(4,ms)
+ △ ¬head.ok||λhead.data!=4{→ hubBad()}
+ n←ყ(head.data,0,4)
+ △ n<28||n>hubLimit()+28{→ hubBad()}
+ rest←streamReadExact(n,ms)
+ rest.ok?hubUncover(key,rest.data):hubBad()
+}
+hubSend(key ß,items []ß,ms)β
+ § ¬●||λkey==32
+{
+ box←hubClose(key,items)
+ △ λbox==0||λkey!=32{→ □}
+ streamWrite(ლ(λbox,4)+box,ms).ok
+}
+
+hubGreet(team ß)HubKeys
+ § hubKeysOK(●)
+{
+ nonce←streamReadExact(16,5000)
+ pair←kemKeys()
+ △ ¬nonce.ok||¬pair.ok||λnonce.data!=16{→ hubNoKeys()}
+ △ ¬streamWrite(pair.public+hubTag(team,"client",nonce.data+pair.public),5000).ok{→ hubNoKeys()}
+ back←streamReadExact(1120,10000)
+ △ ¬back.ok||λback.data!=1120{→ hubNoKeys()}
+ cipher←back.data[0:1088]
+ △ ¬secureEqual(back.data[1088:1120],hubTag(team,"hub",nonce.data+pair.public+cipher)){→ hubNoKeys()}
+ hubDerive(team,nonce.data,pair.public,cipher,kemUnwrap(pair.secret,cipher))
+}
+// The hub checks the tag before it does any work with the client's key.
+hubWelcome(team ß)HubKeys
+ § hubKeysOK(●)
+{
+ nonce←randomBytes(16)
+ △ ¬nonce.ok||λnonce.data!=16{→ hubNoKeys()}
+ △ ¬streamWrite(nonce.data,5000).ok{→ hubNoKeys()}
+ hello←streamReadExact(1216,5000)
+ △ ¬hello.ok||λhello.data!=1216{→ hubNoKeys()}
+ public←hello.data[0:1184]
+ △ ¬secureEqual(hello.data[1184:1216],hubTag(team,"client",nonce.data+public)){→ hubNoKeys()}
+ w←kemWrap(public)
+ △ ¬w.ok{→ hubNoKeys()}
+ △ ¬streamWrite(w.cipher+hubTag(team,"hub",nonce.data+public+w.cipher),5000).ok{→ hubNoKeys()}
+ hubDerive(team,nonce.data,public,w.cipher,w.key)
+}
+
+// One request on one connection.
+hubCall(h Hub,items []ß)HubFields
+ § ●.ok||λ●.items==0
+{
+ △ ¬streamConnect(h.ip,h.port,5000).ok{→ hubBad()}
+ keys←hubGreet(h.key)
+ reply←hubBad()
+ △ keys.ok{△ hubSend(keys.ask,items,20000){reply←hubReceive(keys.reply,30000)}}
+ streamClose()
+ reply
+}
+
+// HOST[:PORT] with a numeric IPv4 host.
+○ hubAddress(text ß,key ß)Hub
+ § 1<=●.port&&●.port<=65535||●.port==0
+{
+ △ λkey!=32||λtext<7||λtext>21{→ Hub("",0,"")}
+ cut←φtext ":"
+ △ cut<0{→ Hub(text,hubPort(),key)}
+ △ cut+1>=λtext{→ Hub("",0,"")}
+ port←№(text[cut+1:λtext],0)
+ 1<=port&&port<=65535?Hub(text[0:cut],port,key):Hub("",0,"")
+}
+hubOpen(text ß,keyFile ß)Hub
+ § 1<=●.port&&●.port<=65535||●.port==0
+{
+ △ keyFile==""{→ Hub("",0,"")}
+ held←რkeyFile
+ hubAddress(text,held.ok?questUnhex(questStrip(held.data)):"")
+}
+
+○ hubAgent(name ß)β
+ § ¬●||1<=λname&&λname<=64
+{
+ △ ¬questAgent(name){→ □}
+ ტ c ε name{△ c==46||c==64{→ □}}
+ ■
+}
+
+// The contract is part of a quest's name. If a plan changes a contract, old
+// claims and answers no longer apply to it.
+○ hubQuest(p QuestPlan,d QuestDecl)ß
+ § λ●<=1100
+{
+ h←questHash(questCanon(p.tokens,d.lo,d.body))
+ λh==64&&λd.name<=1000?d.name+"-"+h[0:16]:""
+}
+
+hubSay(h Hub,items []ß)β
+ § ¬●||h.port>0
+{
+ △ h.port<=0{→ □}
+ r←hubCall(h,items)
+ r.ok&&λr.items>0&&r.items[0]=="yes"
+}
+hubPing(h Hub)β § ¬●||h.port>0{hubSay(h,Ψ║(ß)"ping")}
+hubClaim(h Hub,id ß,agent ß,after)β § ¬●||h.port>0{
+ hubSay(h,ΨΨΨΨ║(ß)"claim" id agent ςafter)
+}
+hubRelease(h Hub,id ß,agent ß)β § ¬●||h.port>0{hubSay(h,ΨΨΨ║(ß)"release" id agent)}
+hubOffer(h Hub,id ß,agent ß,body ß)β § ¬●||h.port>0{hubSay(h,ΨΨΨΨ║(ß)"offer" id agent body)}
+hubDone(h Hub,id ß)β § ¬●||h.port>0{hubSay(h,ΨΨ║(ß)"done" id)}
+
+hubHolder(h Hub,id ß)HubEntry
+ § λ●.agent<=64
+{
+ none←HubEntry("",0,"")
+ △ h.port<=0{→ none}
+ r←hubCall(h,ΨΨ║(ß)"holder" id)
+ △ ¬r.ok||λr.items!=3||r.items[0]!="yes"||¬hubAgent(r.items[1]){→ none}
+ HubEntry(r.items[1],№(r.items[2],0),"")
+}
+hubAnswers(h Hub,id ß,bodies β)[]HubEntry
+ § λ●<=2000000
+{
+ out←║(HubEntry)
+ △ h.port<=0{→ out}
+ r←hubCall(h,ΨΨ║(ß)(bodies?"answers":"authors")id)
+ △ ¬r.ok||λr.items==0||λr.items>2000000||r.items[0]!="yes"{→ out}
+ ტ k,x ε r.items ¶ λout<=k{
+  △ k>0&&k%2==1&&k+1<λr.items{△ hubAgent(x){out←Ψout HubEntry(x,0,r.items[k+1])}}
+ }
+ out
+}
+
+Ж hubFrames{
+ items←ΨΨΨ║(ß)"claim" "" "a\x00b"
+ back←hubUnpack(hubPack(items))
+ ✔ back.ok&&λback.items==3&&back.items[0]=="claim"&&back.items[1]==""&&back.items[2]=="a\x00b"
+ ✔ ¬hubUnpack("\x05\x00\x00\x00abc").ok&&¬hubUnpack("\x01").ok&&hubUnpack("").ok
+ key←"0123456789abcdef0123456789abcdef"
+ ✔ hubTag(key,"client","x")!=hubTag(key,"hub","x")
+ ✔ ¬hubDerive(key,"","","","").ok
+ ✔ hubAddress("10.0.0.5:9",key).port==9&&hubAddress("10.0.0.5",key).port==hubPort()&&hubAddress("10.0.0.5:0",key).port==0&&hubAddress("10.0.0.5","k").port==0
+}

@@ -1,0 +1,107 @@
+Ђ "regexatom.en"
+
+// A fragment starts at pc 0 and finishes at pc len(ops). Nonempty pairs
+// consume a matching byte and fall through. An empty predicate jumps by
+// offset, also allowing fall-through if split. Relative jumps make copying
+// a whole fragment for counted repetition independent of its destination.
+RxOp{pairs ß,neg β,offset,split β}
+RxCode{ok β,ops []RxOp}
+RxParse{ops []RxOp,next,scale,error ß}
+
+☆ rxBad(at,why ß)RxParse{
+ RxParse(║(RxOp),at,1,(λwhy>128?"invalid pattern":why)+" at byte "+ςat)
+}
+☆ rxChoice(offset)RxOp{RxOp("",□,offset,■)}
+
+rxEither(left []RxOp,right []RxOp)[]RxOp
+ †λleft+λright+2<=255
+ §λ●==λleft+λright+2
+{
+ out←Ψ║(RxOp)rxChoice(λleft+2)
+ ტ ი,op ε left ¶λout==ი+1{out←Ψout op}
+ out←Ψout RxOp("",□,λright+1,□)
+ ტ ი,op ε right ¶λout==λleft+ი+2{out←Ψout op}
+ out
+}
+
+rxEmit(prefix []RxOp,unit []RxOp,lo,hi)RxCode
+ †λprefix<=255&&λunit<=255
+ † 0<=lo&&lo<=1000&&(hi== -1||lo<=hi&&hi<=1000)
+ §¬●.ok||λprefix<=λ●.ops&&λ●.ops<=255
+{
+ △λunit==0{→ RxCode(■,prefix)}
+ out←prefix
+ n←hi>=0?hi:lo>0?lo:1
+ // Reject an oversized bound before copying even the first fragment.
+ △ n×λunit+(n-lo)+(hi<0?1:0)>255-λprefix{→ RxCode(□,prefix)}
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n&&λprefix<=λout&&λout<=255 ▼ n-ი{
+  optional←ი>=lo
+  loop←hi<0&&ი+1==n
+  △λout+λunit+(optional?1:0)+(loop?1:0)>255{→ RxCode(□,prefix)}
+  △ optional{out←Ψout rxChoice(1+λunit+(loop?1:0))}
+  ▬←λout
+  ტ j,op ε unit ¶λout==▬+j{out←Ψout op}
+  △ loop{out←Ψout rxChoice(-λunit)}
+  ი←ი+1
+ }
+ RxCode(■,out)
+}
+
+// Parse one alternation up to (but not including) ')' or end. Tail branches
+// and nested groups share a depth budget. Track products of nested counts
+// even in groups that emit no instructions, as regexp/syntax limits them.
+rxParse(src ß,start,depth)RxParse
+ † 0<=start&&start<=λsrc&&0<=depth&&depth<=128
+ §λ●.error>0||start<=●.next&&●.next<=λsrc&&
+  λ●.ops<=255&&1<=●.scale&&●.scale<=1000
+ ▼ depth
+{
+ n←λsrc
+ out←║(RxOp)
+ scale←1
+ ი←start
+ ტ ი<n&&src[ი]!=41
+  ¶ start<=ი&&ი<=n&&λout<=255&&1<=scale&&scale<=1000
+  ▼ n-ი{
+  at←ი
+  c←src[ი]
+  △ c==124{
+   △ depth==0{→ rxBad(ი,"pattern nesting limit")}
+   tail←rxParse(src,ი+1,depth-1)
+   △λtail.error>0{→ tail}
+   △λout+λtail.ops+2>255{→ rxBad(ი,"pattern exceeds 255 instructions")}
+   → RxParse(rxEither(out,tail.ops),tail.next,scale>tail.scale?scale:tail.scale,"")
+  }
+  unit←║(RxOp)
+  factor←1
+  △ c==40{
+   △ depth==0{→ rxBad(ი,"pattern nesting limit")}
+   ი←ი+1
+   △ი+1<n&&src[ი]==63&&src[ი+1]==58{ი←ი+2}
+   group←rxParse(src,ი,depth-1)
+   △λgroup.error>0{→ group}
+   △ group.next==n||src[group.next]!=41{→ rxBad(at,"unclosed pattern group")}
+   unit←group.ops
+   factor←group.scale
+   ი←group.next+1
+  }▽{
+   atom←rxAtom(src,ი)
+   △λatom.pairs==0{→ rxBad(ი,"invalid or unsupported byte pattern")}
+   neg←c==91&&rxAt(src,ი+1)==94
+   unit←Ψunit RxOp(atom.pairs,neg,0,□)
+   ი←atom.next
+  }
+  count←rxCount(src,ი)
+  △ count.lo<0{→ rxBad(ი,"invalid repeat count")}
+  copies←count.hi<0?count.lo:count.hi
+  △ copies>1{factor←factor×copies}
+  △ factor>1000{→ rxBad(ი,"nested repeat count exceeds 1000")}
+  △ factor>scale{scale←factor}
+  part←rxEmit(out,unit,count.lo,count.hi)
+  △¬part.ok{→ rxBad(at,"pattern exceeds 255 instructions")}
+  out←part.ops
+  ი←count.next
+ }
+ RxParse(out,ი,scale,"")
+}

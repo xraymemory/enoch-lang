@@ -1,0 +1,108 @@
+Ђ "flatflow.en"
+
+// A small diamond has exactly two internal entries. Neither label can be
+// a loop head or the destination of some other control transfer.
+flatSoleEdge(body []Instruction,pc,◎)β
+ §¬●||0<=pc&&pc<λbody&&body[pc].imm==◎
+{
+ △ pc<0||pc>=λbody||body[pc].imm!=◎{→□}
+ ტ ი,x ε body{
+  △ი!=pc&&x.op!=0&&optEdge(x.op)&&x.imm==◎{→□}
+ }
+ ■
+}
+
+☆ flatCandidate(op)β{op==4||op==5||16<=op&&op<=18||21<=op&&op<=33||51<=op&&op<=54}
+☆ flatPick(dst,cond,lhs,rhs,yes,no)Instruction{
+ Instruction(62,dst,lhs,rhs,cond+(yes<<6)+(no<<11))
+}
+☆ flatConstant(prev Instruction,r){
+ prev.op==4&&prev.a==r&&prev.imm==0?31:r
+}
+☆ flatDirect(prev Instruction,x Instruction){
+ x.op==5?flatConstant(prev,x.β):
+ x.op==4&&x.imm==0?31:
+ x.op==prev.op&&x.imm==prev.imm&&(x.op==4||51<=x.op&&x.op<=54&&x.β==prev.β&&prev.a!=prev.β)?prev.a:-1
+}
+
+FlatChoice{count,first Instruction,last Instruction}
+☆ flatEmptyOp()Instruction{Instruction(-1,0,0,0,0)}
+☆ flatNoChoice()FlatChoice{FlatChoice(0,flatEmptyOp(),flatEmptyOp())}
+
+// The two alternatives share no side effects. Select existing words or
+// feed a common immediate operation with a selected source. A speculative
+// definition can write the result only if the guard and other input do
+// not need its former contents.
+flatDiamond(body []Instruction,ი)FlatChoice
+ § 0<=●.count&&●.count<=2
+ §●.count==0||0<=ი&&ი+5<λbody&&
+  (●.first.op==62||●.last.op==62)
+{
+ bad←flatNoChoice()
+ △ი<0||ი>=λbody-5{→ bad}
+ edge←body[ი]
+ first←body[ი+1]
+ skip←body[ი+2]
+ other←body[ი+4]
+ △ edge.op!=56||skip.op!=34||body[ი+3].op!=0||body[ი+5].op!=0||
+  edge.imm!=body[ი+3].imm||skip.imm!=body[ი+5].imm||edge.imm==skip.imm||
+  ¬flatCandidate(first.op)||¬flatCandidate(other.op)||first.a!=other.a||
+  ¬flatSoleEdge(body,ი,edge.imm)||¬flatSoleEdge(body,ი+2,skip.imm){→ bad}
+ prev←ი>0?body[ი-1]:flatEmptyOp()
+ left←flatConstant(prev,edge.a)
+ right←flatConstant(prev,edge.c)
+ yes←flatDirect(prev,other)
+ no←flatDirect(prev,first)
+ dst←first.a
+ △ yes>=0&&no>=0{
+  → FlatChoice(1,flatPick(dst,edge.β,left,right,yes,no),flatEmptyOp())
+ }
+ △ 51<=first.op&&first.op<=54&&first.op==other.op&&first.imm==other.imm{
+  choose←flatPick(dst,edge.β,left,right,other.β,first.β)
+  → FlatChoice(2,choose,Instruction(first.op,dst,dst,0,first.imm))
+ }
+ △ dst==left||dst==right{→ bad}
+ △ yes>=0&&yes!=dst{→ FlatChoice(2,first,flatPick(dst,edge.β,left,right,yes,dst))}
+ △ no>=0&&no!=dst{→ FlatChoice(2,other,flatPick(dst,edge.β,left,right,dst,no))}
+ bad
+}
+
+flatChoose(body []Instruction)[]Instruction
+ §λ●<=λbody
+{
+ resultOps←║(Instruction)
+ ი←0
+ ტ ი<λbody ¶ 0<=ი&&ი<=λbody&&λresultOps<=ი ▼λbody-ი{
+  choice←flatDiamond(body,ი)
+  △ choice.count==0{
+   next←body[ი]
+   // In a CMP packet a right operand of 31 is XZR. Keep each rotated
+   // entry test intact so its operands still match the backward edge.
+   △ი>0&&next.op==56&&body[ი-1].op==4&&body[ი-1].imm==0&&body[ი-1].a==next.c&&
+    optLocal(body,next.imm)>ი&&
+    (ი+1>=λbody||body[ი+1].op!=0||body[ი+1].imm+1!=next.imm){next.c←31}
+   resultOps←ΨresultOps next
+   ი←ი+1
+  }▽{
+   resultOps←ΨresultOps choice.first
+   △ choice.count==2{resultOps←ΨresultOps choice.last}
+   ი←ი+6
+  }
+ }
+ resultOps
+}
+
+Ж flatChoosing{
+ ops←Ψ║(Instruction)Instruction(51,5,27,0,1)
+ ops←Ψops Instruction(56,5,28,24,15)
+ ops←Ψops Instruction(4,4,0,0,0)
+ ops←Ψops Instruction(34,0,0,0,16)
+ ops←Ψops Instruction(0,0,0,0,15)
+ ops←Ψops Instruction(51,4,27,0,1)
+ ops←Ψops Instruction(0,0,0,0,16)
+ chosen←flatChoose(ops)
+ ✔λchosen==2&&chosen[1].op==62&&chosen[1].a==4
+ ✔ chosen[1].imm==28+(5<<6)+(31<<11)
+ ✔λflatChoose(Ψops Instruction(34,0,0,0,15))==8
+ ✔λflatChoose(Δops 2 Instruction(8,4,20,0,16))==7
+}

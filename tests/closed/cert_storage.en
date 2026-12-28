@@ -1,0 +1,204 @@
+Ж tcConstructorReplay{
+ src←"P{x,y} Box{n,items []P,labelß}☆ born(x,y)P{P(x,y)}"+
+  "☆ wrap(x,y)Box{Box(y,Ψ║(P)born(x,y),\"pair\")} "+
+  "☆ fixed(a,β)[2]ი{[a,β]}☆ list(x,y)[]ი{ΨΨ║(ი)x y} "+
+  "☆ zero()[]P{║(P)}☆ fused(x)Box{Box(x,║(P),\"empty\")} "+
+  "☆ quotient(x,y){x/y+x%y+x/y}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ scope←certCallScope(t,c)
+ profile←certProfile(t,c,scope)
+ ✔ profile.packed==5&&profile.immutable==1&&profile.scalar==1
+ ✔ certEmptyShape(certWord(certEmptyRef()))&&certAccepts(certWord(certEmptyRef()),"[]P")
+ ✔ ¬certAccepts(certWord(certEmptyRef()),"[1]P")&&¬certAccepts(certWord(certEmptyRef()),"P")
+ ✔ certCompatible(certWord("$[]P:object"),certWord(certEmptyRef()))
+ ✔ certCompatible(certWord(certEmptyRef()),certWord("$[]i:v"))
+ ✔ ¬certCompatible(certWord("$P:q"),certWord("$Box:y"))
+ ✔ ¬certEmptyShape(CertWord("[]?","unexpected"))
+ ✔ φ(cgReplay(),"pack_bad")>=0
+ ✔ certFeatures(t,-1,32).loops&&certFeatures(t,λ(t.nodes),32).loops&&certFeatures(t,t.root,0).loops
+ arch←"linux-amd64"
+ pool←irPool(arch,t,c.patterns)
+ literals←certLiteralIDs(t)
+ ტ name ε ["born","wrap","fixed","list","zero","fused","quotient"]{
+  id←checkGlobal(t,name)
+  f←checkNode(t,id)
+  ✔ certIncluded(scope,id)&&certReason(t,c,scope,id)==""
+  srcState←certSource(t,c,f,║(ß))
+  ✔ srcState.error==""
+  ✔ srcState.abstractDivision==(name=="quotient")
+  △ name!="zero"&&name!="quotient"{
+   ✔ λ(srcState.events)>0&&cgPacked(srcState.events[λ(srcState.events)-1].◎)
+  }
+  code←irFunction(t,c,id,pool.offsets,║(ი),IR(║(Instruction),""),arch)
+  ✔ code.error==""
+  ops←code.ops
+  labels←║(AsmSymbol)
+  ტ pc,x ε ops{△ x.op==0{labels←Ψ(labels,AsmSymbol(x.imm,pc))}}
+  labels←asmSort(labels)
+  index←║(ი)
+  ტ item ε labels{index←Ψ(index,cbTarget(ops,item.name))}
+  start←certPosition(labels,index,irLabel(id))
+  stop←certPosition(labels,index,irLabel(id)+1)
+  m←certMachinePool(t,f,ops,labels,index,start,stop,srcState.lines,□,srcState.cuts,certNoMap(),
+   literals,c.types,c.bindings,srcState.events)
+  ✔ m.error==""&&λ(m.events)==λ(srcState.events)
+  ტ k,item ε m.events{
+   ✔ item.◎==srcState.events[k].◎&&λ(item.args)==λ(srcState.events[k].args)
+  }
+ }
+}
+
+Ж tcConstructorShapes{
+ src←"Pair{x,items []ი}☆ point(x)Pair{Pair(x,Ψ║(ი)3)} "+
+  "☆ update(a []ი,x)[]ი{Ψa x}☆ list(x)[]ი{Ψ║(ი)x}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ id←checkGlobal(t,"point")
+ f←t.nodes[id]
+ expr←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+ p←cgPlan(t,c.types,expr)
+ ✔ cgGood(p)&&p.layout=="Pair"&&p.kind==1&&p.count==2&&p.words==6
+ ✔ ¬cgRecord(t,c.types,-1)&&¬cgRecord(t,c.types,λ(t.nodes))
+ ✔ ¬cgGood(cgBadShape())&&¬cgGood(CertPack(2,"",2,5))&&¬cgGood(CertPack(1,"Pair",0,0))
+ ✔ ¬cgGood(CertPack(2,"[]i",3,2))&&¬cgGood(CertPack(2,"[]i",2,536870913))
+ ✔ cgSlotType(t,expr,p,-1)==""&&cgSlotType(t,expr,p,2)==""
+ ✔ cgSlotType(t,expr,CertPack(3,"Pair",2,2),0)==""
+ ✔ cgSlotType(t,expr,CertPack(1,"Frame",2,2),1)==""
+ ✔ cgSlotType(t,expr,p,1)=="i"&&cgSlotType(t,expr,p,0)=="i"
+ ✔ cgPlan(t,c.types,-1).kind==0&&cgPlan(t,c.types,id).kind==0
+ ✔ ¬cgPacked(-999999)&&¬cgPacked(-2148483648)&&cgPacked(-2148483647)
+ v←checkNode(t,checkGlobal(t,"update"))
+ pushId←checkArg(checkChild(t,checkChild(t,v,3),0),0)
+ ✔ certEligible(t,c,checkGlobal(t,"update"))&&λ(cgItems(t,pushId))==0
+ ✔ cgPlan(t,c.types,pushId).kind==0
+ ✔ certOutside(t,c,║(ი),pushId,20)==""
+ extra←checkChild(t,t.nodes[expr],1)
+ ✔ ¬cgGood(cgPlan(t,c.types,extra.args[0]))
+ slots←cgOperands(t,expr,■)
+ ✔ slots[0]==t.nodes[expr].args[0]&&slots[1]==extra.args[1]
+ z←certStart(║(ß))
+ z.annotations←c.types
+ args←Ψ(Ψ(║(ß),"a"),"b")
+ ✔ cgBuild(t,z,expr,args).error==""
+ ✔ cgBuild(t,z,expr,║(ß)).error=="invalid aggregate result shape"
+ ✔ cgBuild(t,certFault(z,"sticky"),expr,args).error=="sticky"
+ ტ bad ε ["","@","$s:data"]{
+  ✔ cgBuild(t,z,expr,Δ(args,0,bad)).error=="wrong constructor field type"
+ }
+ ✔ cgBuild(t,z,-1,args).error=="invalid aggregate result shape"
+ z.path←""
+ ✔ cgBuild(t,z,expr,args).error=="undefined symbolic word"
+}
+
+Ж tcRecordInitializers{
+ t←bootParse("P{x,items []ი}☆ make(x)P{P(x,Ψ║(ი)3)}")
+ c←bootCheck(t)
+ f←t.nodes[checkGlobal(t,"make")]
+ id←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+ n←t.nodes[id]
+ p←cgPlan(t,c.types,id)
+ k←Lower(t,c,║(ი),║(ი),0,0,"linux-arm64",0)
+ seed←IR(║(Instruction),"")
+ ✔ irMaterialize(k,n,0,0,seed).error=="record layout mismatch"
+ ✔ irMaterialize(k,n,0,2,seed).error=="unfilled record storage"
+ code←irMaterialize(k,n,0,1,seed)
+ ops←code.ops
+ end←λ(ops)
+ ✔ code.error==""&&end==16
+ ✔ cgEmbeddedWrites(ops,5,8,16)
+ ✔ ¬cgMatch(ops,-1,0,0,0,0,0)&&¬cgMatch(ops,end,0,0,0,0,0)
+ z←certStart(║(ß))
+ z.annotations←c.types
+ z.words←ძ(33,frontTwo(0,32),Ψ(Ψ(║(ß),certBV(48)),"x"),"")
+ event←Ψ(║(CertEvent),CertEvent(cgEventID(id),"true",║(ß)))
+ good←cgMaterial(t,z,ops,1,end,event)
+ ✔ cgStep(good,1,end)&&good.next==end&&good.state.error==""
+ ✔ good.state.words[1]==""&&good.state.words[32]=="x"&&certWord(good.state.words[0]).layout=="P"
+ ✔ ¬cgStep(good,end,end)&&¬cgStep(good,1,end-1)
+ ✔ cgStep(cgFail(z,"fault"),1,end)
+ ✔ cgFrameWord(z,-1)==""&&cgFrameWord(z,3)==""&&cgFrameWord(z,0)=="x"
+ ტ pc ε [0,end-1,end]{
+  ✔ certFailed(cgMaterial(t,z,ops,pc,end,event).state)
+ }
+ ✔ certFailed(cgMaterial(t,z,ops,1,end+1,event).state)
+ ✔ certFailed(cgMaterial(t,z,ops,1,end,║(CertEvent)).state)
+ ✔ certFailed(cgMaterial(t,certStart(║(ß)),ops,1,end,event).state)
+ ✔ certFailed(cgMaterial(t,z,ops,1,end,Ψ(║(CertEvent),CertEvent(1,"",║(ß)))).state)
+ ✔ certFailed(cgMaterial(t,z,ops,1,end,Ψ(║(CertEvent),CertEvent(cgEventID(t.root),"",║(ß)))).state)
+ z.words←Δ(z.words,0,"changed")
+ ✔ cgMaterial(t,z,ops,1,end,event).state.error=="wrong constructor allocation size"
+ z.words←Δ(z.words,0,certBV(48))
+ ტ j ε ↑(end){
+  corrupted←Δ(ops,j,cbSymbol(0))
+  ✔ certFailed(cgMaterial(t,z,corrupted,1,end,event).state)
+ }
+ ✔ certFailed(cgPackRecord(t,z,ops,2,3,id,p).state)
+ ✔ certFailed(cgPackRecord(t,z,ops,2,end-1,id,p).state)
+ ✔ certFailed(cgPackRecord(t,z,ops,2,end,id,CertPack(1,"P",2,2)).state)
+ ✔ certFailed(cgPackRecord(t,z,ops,2,end,id,CertPack(1,"P",1,2)).state)
+ ✔ certFailed(cgPackRecord(t,z,ops,2,end,id,CertPack(1,"P",2,7)).state)
+}
+
+Ж tcReclaimReferenceLiveness{
+ // A live scalar can cross a rewind, a newly installed reference cannot.
+ empty←║(ი)
+ n←Ψ(║(Node),Node("id","v",0,empty))
+ n←Ψ(n,Node("i","1",0,empty))
+ n←Ψ(n,Node("assign","",0,frontTwo(0,1)))
+ n←Ψ(n,Node("block","",0,frontOne(2)))
+ n←Ψ(n,Node("contracts","",0,empty))
+ n←Ψ(n,Node("for","",0,frontThree(1,4,3)))
+ t←Syntax(■,"",n,5)
+ slots←frontOne(0)
+ refs←Ψ(║(ß),"[]i")
+ ints←Ψ(║(ß),"i")
+ ✔ ¬cgNoEscape(t,slots,refs,slots,5,32)
+ ✔ cgNoEscape(t,slots,ints,slots,5,32)&&cgNoEscape(t,slots,refs,empty,5,32)
+ ✔ ¬cgNoEscape(t,slots,refs,empty,5,0)&&¬cgNoEscape(t,slots,refs,empty,-1,1)
+ ✔ ¬cgNoEscape(t,slots,refs,empty,λ(t.nodes),1)
+ turns←Ψ(║(CertTurn),CertTurn(0,3,8,□))
+ marks←Ψ(║(CertMark),CertMark(3,8,33))
+ known←Ψ(║(ß),"x")
+ cut←CertCut(certLabelFor(5),slots,known,known,known,"p","q")
+ cuts←Ψ(║(CertCut),cut)
+ ✔ cgMarkCut(turns,3)==0&&cgMarkCut(turns,7)== -1
+ reject←Ψ(║(CertTurn),CertTurn(-1,3,8,□))
+ ✔ cgMarkCut(reject,3)== -1
+ ✔ ¬cgRegions(frontInvalid("bad"),slots,ints,marks,turns,cuts)
+ ✔ ¬cgRegions(t,slots,ints,marks,reject,cuts)&&¬cgRegions(t,slots,ints,marks,turns,║(CertCut))
+ ✔ ¬cgRegions(t,slots,refs,marks,turns,cuts)&&cgRegions(t,slots,ints,marks,turns,cuts)
+ ტ label ε [17,certLabelFor(4)]{
+  wrong←cut
+  wrong.label←label
+  ✔ ¬cgRegions(t,slots,ints,marks,turns,Ψ(║(CertCut),wrong))
+ }
+ st←certStart(║(ß))
+ st.words←ძ(35,║(ი),║(ß),"x")
+ erased←cgForget(st,33,6,marks,turns,cuts)
+ ✔ erased.error==""&&λ(erased.words)==35
+ ✔ ∀(ი,0,35,erased.words[ი]==(ი==32?"x":""))
+ ✔ cgForget(st,33,1,marks,turns,cuts).words[34]=="x"
+ ✔ cgForget(st,33,2,marks,turns,cuts).error=="unexpected arena rewind"
+ ✔ cgForget(st,33,6,marks,reject,cuts).error=="missing region boundary"
+ ✔ cgForget(st,33,6,marks,turns,║(CertCut)).error=="missing region boundary"
+ ✔ cgForget(certFault(st,"sticky"),33,1,marks,turns,cuts).error=="sticky"
+}
+
+Ж tcConstructedScopeLevels{
+ t←bootParse("Value{x}☆ fresh(n)Value{Value(n)}☆ pass(n)Value{fresh(n)}")
+ c←bootCheck(t)
+ scope←certCallScope(t,c)
+ ✔ c.ok&&certProfile(t,c,scope).packed==2
+ other←bootParse("Number{xф}☆ make(xф)Number{Number(x)}")
+ wrong←bootCheck(other)
+ ✔ wrong.ok
+ f←other.nodes[checkGlobal(other,"make")]
+ id←checkArg(checkChild(other,checkChild(other,f,3),0),0)
+ st←certStart(║(ß))
+ st.annotations←wrong.types
+ ✔ cgBuild(other,st,id,Ψ(║(ß),"x")).error==""
+ ✔ cgBuild(other,st,id,Ψ(║(ß),"$s:text")).error=="wrong constructor field type"
+}

@@ -1,0 +1,63 @@
+// Text is the decoded literal or canonical token. Real tokens retain their
+// half-open source span, including quotes and glyphs. Arity is nonzero only
+// before the scanner has expanded a fixed-arity spell.
+BootToken{kind ß,text ß,at,end,arity}
+BootLex{ok β,error ß,tokens []BootToken}
+
+// Rows: one alchemical glyph, optional short glyph, prefix arity digit,
+// English primitive, space. Glyphs are unique UTF-8 substrings. The table
+// is data, not text substitution in the input. See tests/spellbook.en.
+☆ frontSpellTable()ß{
+ "🜀►0main 🜁☆0spec 🜂★1print 🜃→0return 🜄↓0yield 🜅◇0async 🜆◆0await 🜇△0if 🜈▽0else 🜉ტ0for 🜊ε0in 🜋✔0assert 🜌†0pre 🜍§0post 🜎¶0inv 🜏▼0dec 🜐●0result 🜑Ξ0gen 🜒○0pure 🜓Ж0test 🜔Ђ0use 🜕■0true 🜖□0false 🜗λ1len 🜘☴2map 🜙♀2filter 🜚Ω3fold 🜛ω3scan 🜜Ю3zipWith 🜝∀4all 🜞Э4any 🜟※1sum 🜠Π1product 🜡Я1reversed 🜢↑1indices 🜣²1square 🜤³1cube 🜥ҩ0plugin 🜦ҧ0schema 🜧Ψ2push 🜨Δ3setAt 🜩║0vec 🜪ς1str 🜫ბ1byte 🜬№2number 🜭ჭ1trim 🜮ц1lower 🜯φ2find 🜰ა2starts 🜱ჰ2ends 🜲გ1arg 🜳შ4serve 🜵▓0Frame 🜶ი0i 🜷β0b 🜸ß0s 🜹ф0f64 🜺ð1real 🜻Ц1integer 🜼Ф1finite 🜽ø1isNan 🜾ћ0host 🜿Θ0Outcome 🝀0+ 🝁0- 🝂×0* 🝃0/ 🝄0% 🝅0& 🝆0| 🝇0^ 🝈0~ 🝉0<< 🝊0>> 🝋0== 🝌0!= 🝍0< 🝎0<= 🝏0> 🝐0>= 🝑¬0! 🝒0&& 🝓0|| 🝔←0= 🝕0? 🝖0: 🝗Щ2matches 🝘♪0emits 🝙≈2sameReal 🝚ღ0argc 🝛ჟ0argv 🝜ჯ2join 🝝ლ2little 🝞ყ3unlittle 🝟წ4scatterI 🝠ძ4scatterS 🝡რ1read 🝢ს3save 🝣ზ1solve 🝤◎0target 🝥ქ6actors 🝦ც2capture 🝧µ0wallMicros 🝨ხ4exchange 🝩…1pauseMillis 🝪▒5meshSocket 🝫მ0macro 🝬«1quote 🝭»1splice 🝮Д0derive 🝯Γ0generic 🝰Σ0trait 🝱√0refine 🝲ვ0where 🝳ე0enum 🝴╗0match 🝵თ0lemma 🝶პ0apply 🝷კ0ensures 🝸ნ0induct 🝹▬0base 🝺▷0step 🝻უ0law 🝼ჩ0do 🝽█4osCall 🝾¤1isolate 🝿¿0quest 🜴ξ0todo "
+}
+
+frontLexError(at,message ß)BootLex
+ §¬●.ok&&λ●.error>0&&λ●.tokens==0
+{
+ △λmessage>256{→ BootLex(□,"lexical error",║(BootToken))}
+ BootLex(□,message+" at byte "+ςat,║(BootToken))
+}
+
+// The source has already passed UTF-8 validation. An ordinary non-spell
+// character can continue an identifier. The alchemical block is reserved.
+frontGlyph(src ß,at)BootToken
+ † 0<=at&&at<λsrc&&src[at]>=128
+ §●.at==at&&at<●.end&&●.end<=λsrc&&0<=●.arity&&●.arity<=6
+{
+ c←src[at]
+ end←at+(c<224?2:c<240?3:4)
+ bad←BootToken("invalid","",at,at+1,0)
+ △ end>λsrc{→ bad}
+ glyph←src[at:end]
+ table←frontSpellTable()
+ ი←φtable glyph
+ △ი<0{
+  △აglyph"\xf0\x9f\x9c"||აglyph"\xf0\x9f\x9d"{→ bad}
+  → BootToken("letter",glyph,at,end,0)
+ }
+ n←λtable
+ ტ ი<n&&table[ი]>=128 ¶ 0<=ი&&ი<=n ▼ n-ი{ი←ი+1}
+ △ი+1>=n{→ bad}
+ arity←table[ი]-48
+ △ arity<0||arity>6{→ bad}
+ ი←ი+1
+ rest←table[ი:n]
+ size←φrest" "
+ △ size<=0{→ bad}
+ text←rest[0:size]
+ first←rest[0]
+ name←65<=first&&first<=90||97<=first&&first<=122
+ kind←arity>0?"prefix":name?"name":text
+ BootToken(kind,text,at,end,arity)
+}
+
+Ж frontGlyphCases{
+ a←frontGlyph("🜂",0)
+ β←frontGlyph("x★",1)
+ ✔ a.kind=="prefix"&&a.arity==1&&a.text=="print"&&a.end==4
+ ✔β.text==a.text&&β.at==1&&β.end==4
+ ✔ frontGlyph("🝐",0).kind==">="&&frontGlyph("←",0).kind=="="
+ ✔ frontGlyph("ქ",0).text=="actors"&&frontGlyph("群",0).kind=="letter"
+ ✔ frontGlyph("¿",0).kind=="name"&&frontGlyph("¿",0).text=="quest"
+ ✔ frontGlyph("ξ",0).text=="todo"&&frontGlyph("🜴",0).text=="todo"&&frontGlyph("猫",0).kind=="letter"
+}

@@ -1,0 +1,109 @@
+Ђ "certrows.en"
+Ђ "lowerstmt.en"
+
+certProposal(body []Instruction,exit,arm β)CertLocations
+ § certMapLimit(●)
+{
+ △ λ(body)>4096{→ certNoMap()}
+ ტ x ε body{
+  △ x.op==0&&x.imm>=1000025&&(x.imm-1000025)%32==0{→ certNoMap()}
+  △ ¬optLeafOp(x)||¬asmPortable(x){→ certNoMap()}
+ }
+ hoist←λ(optAllocate(body,exit,arm,■))>0
+ ops←optForward(body,arm,hoist)
+ prefix←λ(ops)-λ(body)
+ pool←║(ი)
+ ტ j,x ε ops ¶ λ(pool)<=12{
+  △ j<prefix{
+   △ x.op!=4||x.a!=50+j||λ(pool)>=12{→ certNoMap()}
+   pool←Ψ(pool,x.imm)
+  }
+ }
+ mask←optJoin(ops,exit,0)
+ pass←0
+ ტ pass<4 ¶ 0<=pass&&pass<=4 ¶ λ(ops)<=λ(body)+12 ▼ 4-pass{
+  △ pass==1{ops←optCopies(ops)}
+  old←λ(ops)
+  ops←optSweep(ops,exit,mask,arm)
+  pass←λ(ops)==old?4:pass+1
+ }
+ △ arm{ops←optRotate(ops)}
+ CertLocations(optNames(ops,arm),pool)
+}
+
+// This second lowering is only for the register-name hint. No generated
+// arithmetic, guard, literal, label or spill is used as a proof goal.
+certLiteralSlots(t Syntax,ids []ი)[]ი
+ § λ(●)==λ(t.nodes)
+{
+ slots←║(ი)
+ ტ ი,id ε ids ¶ λ(slots)==ი{slots←Ψ(slots,24×ი)}
+ წ(λ(t.nodes),ids,slots,-1)
+}
+
+certLocationsAt(t Syntax,c Checked,id,arm β,offsets []ი)CertLocations
+ § certMapLimit(●)
+{
+ f←checkNode(t,id)
+ params←checkParams(t,f)
+ n←certIndex(c.slots,id)
+ △ n<0||n>100000{→ certNoMap()}
+ exit←certLabelFor(id)+1
+ k←Lower(t,c,offsets,║(ი),exit,0,arm?"linux-arm64":"linux-amd64",0)
+ body←IR(║(Instruction),"")
+ ტ j,arg ε params.args{
+  body←ir(body,8,1,0,0,8×j)
+  body←irPut(body,1,8×j)
+ }
+ body←irStatement(k,checkArg(f,3),8×n,■,body,512)
+ △ body.error!=""{→ certNoMap()}
+ certProposal(body.ops,exit,arm)
+}
+
+certLocations(t Syntax,c Checked,id,arm β)CertLocations
+ § certMapLimit(●)
+{certLocationsAt(t,c,id,arm,certLiteralSlots(t,certLiteralIDs(t)))}
+
+// Only frame-less loops need register-allocation proposals. The
+// standalone reader receives them as untrusted evidence. It has no
+// instruction selector, optimizer, assembler or executable writer.
+certHintLoop(t Syntax,id,depth)β
+ † 0<=depth&&depth<=1024
+ § ¬●||0<=id&&id<λ(t.nodes)
+ ▼ depth
+{
+ △ id<0||id>=λ(t.nodes){→ □}
+ n←t.nodes[id]
+ △ depth==0||n.kind=="for"||n.kind=="each"||cqnBinder(n){→ ■}
+ ტ child ε n.args{△ certHintLoop(t,child,depth-1){→ ■}}
+ □
+}
+
+certHints(arch ß,t Syntax,c Checked,ops []Instruction,labels []AsmSymbol,index []ი,
+ traced β,slots []ი,ids []ი)[]CertMapHint
+ § λ(●)<=λ(ids)&&(¬traced||λ(●)==0)
+ § ∀(k,0,λ(●),certMapLimit(●[k].locations))
+{
+ out←║(CertMapHint)
+ △ traced{→ out}
+ ტ j,id ε ids ¶ λ(out)<=j&&∀(k,0,λ(out),certMapLimit(out[k].locations)){
+  f←checkNode(t,id)
+  △ f.kind=="spec"||f.kind=="fn"{
+   start←certPosition(labels,index,certLabelFor(id))
+   △ start>=0&&start+1<λ(ops)&&ops[start+1].imm==0&&certHintLoop(t,checkArg(f,3),1024){
+    proposed←certLocationsAt(t,c,id,arch!="linux-amd64",slots)
+    out←Ψ(out,CertMapHint(id,proposed))
+   }
+  }
+ }
+ out
+}
+
+certMakeRows(arch ß,t Syntax,c Checked,ops []Instruction,labels []AsmSymbol,index []ი,
+ traced β,literals []ი,slots []ი,ids []ი,▬)CertRows
+ † 1<=λ(ids)&&λ(ids)<=certWidth()&&1<=▬&&▬<1000000
+ § certRowsValid(●,λ(ids),▬)
+{
+ proposed←certHints(arch,t,c,ops,labels,index,traced,slots,ids)
+ certRowsFrom(arch,t,c,ops,labels,index,traced,literals,proposed,ids,▬)
+}

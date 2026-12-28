@@ -1,0 +1,29 @@
+Ђ "std/platform/imagebase"
+
+// Deterministic synthetic color samples, generated entirely in Enoch.
+○ imageTestRow(w,y,alpha β)ß
+ † 1<=w&&w<=256&&0<=y&&y<256
+ §λ●==0||λ●==4×w
+{
+ pieces←║(ß)
+ ტ x,unused ε ↑w ¶λpieces==x{
+  a←alpha?(x×67+y×29)%256:255
+  color←RGBA((x×13)%256,(y×19)%256,(x×23+y×17)%256,a)
+  pieces←Ψpieces rgbaBytes(color)
+ }
+ row←ჯpieces""
+ λrow==4×w?row:""
+}
+
+○ imageTestPattern(w,h,alpha β)Image
+ † 1<=w&&w<=256&&1<=h&&h<=256
+ § imageResult(●)&&(¬●.ok||●.width==w&&●.height==h)
+{
+ parts←║(ß)
+ ტ j,unused ε ↑h ¶λparts==j{parts←Ψparts imageTestRow(w,j,alpha)}
+ imageFromRGBA(w,h,ჯparts"")
+}
+
+☆ imageTestSame(a Image,β Image)β{
+ imageReady(a)&&imageReady(β)&&a.width==β.width&&a.height==β.height&&a.pixels==β.pixels
+}

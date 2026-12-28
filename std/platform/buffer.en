@@ -1,0 +1,44 @@
+Ђ "std/platform/bufferio"
+Ђ "std/platform/bufferscan"
+Ђ "std/platform/codecstream"
+
+// Connect a stateful decoder to a stateful tokenizer. The decoder offsets
+// count input bytes. Token positions refer to the decoded UTF-8 stream.
+TextScanner{codec CodecState,scanner ScanState}
+TextBatch{ok β,error ß,state TextScanner,tokens []ß,positions []ი}
+☆ textScannerOK(x TextScanner)β{
+ codecReady(x.codec)&&x.codec.◎==3&&scanReady(x.scanner)&&x.codec.closed==x.scanner.closed
+}
+☆ textBatchBad(message ß)TextBatch{
+ TextBatch(□,message,TextScanner(codecInvalid(message),scanInvalid(message)),║(ß),║(ი))
+}
+☆ textBatchOK(x TextBatch)β{
+ x.ok?textScannerOK(x.state)&&x.error==""&&λx.tokens==λx.positions&&λx.tokens<=65536:
+ x.error!=""&&λx.tokens==0&&λx.positions==0
+}
+
+○ textLines(encoding ß,errors ß,limit,keep β)TextScanner
+ §¬textScannerOK(●)||●.scanner.limit==limit&&●.scanner.mode=="lines"&&●.scanner.keep==keep
+{TextScanner(codecDecoder(encoding,errors),scanBegin("lines","",limit,keep))}
+
+○ textFeed(state TextScanner,chunk ß,final β)TextBatch
+ § textBatchOK(●)&&(¬●.ok||●.state.codec.closed==final&&●.state.scanner.closed==final)
+{
+ △¬textScannerOK(state){→ textBatchBad("invalid text scanner")}
+ decoded←codecFeed(state.codec,chunk,final)
+ △¬decoded.ok{→ textBatchBad(decoded.error)}
+ split←scanFeed(state.scanner,decoded.data,final)
+ △¬split.ok{→ textBatchBad(split.error)}
+ next←TextScanner(decoded.state,split.state)
+ TextBatch(■,"",next,split.tokens,split.positions)
+}
+
+Ж bufferTextLines{
+ start←textLines("utf16","strict",128,□)
+ left←textFeed(start,"\xff\xfeA\x00\r\x00\n",□)
+ right←textFeed(left.state,"\x00\xea\x96",■)
+ ✔ left.ok&&left.state.codec.pending=="\n"&&left.state.scanner.pending=="A\r"
+ ✔ right.ok&&λright.tokens==2&&right.tokens[0]=="A"&&right.tokens[1]=="雪"
+ ✔ right.positions[0]==0&&right.positions[1]==3&&right.state.codec.offset==10
+ ✔¬textFeed(right.state,"",■).ok
+}

@@ -1,0 +1,194 @@
+Ђ "checkcalls.en"
+Ђ "checkfloat.en"
+
+checkMagnitude(text ß,negative β)β
+ §¬●||λtext>0
+{
+ n←λtext
+ △ n==0{→□}
+ △¬აtext"0x"{→№text-1>=0||negative&&text=="9223372036854775808"}
+ △ n<=2{→□}
+ ი←2
+ ტ ი<n&&text[ი]==48 ¶ 2<=ი&&ი<=n ▼ n-ი{ი←ი+1}
+ △ n-ი<16{→■}
+ △ n-ი>16{→□}
+ △ text[ი]<56{→■}
+ △¬negative||text[ი]!=56{→□}
+ ი←ი+1
+ ტ ი<n ¶ 0<=ი&&ი<=n ▼ n-ი{
+  △ text[ი]!=48{→□}
+  ი←ი+1
+ }
+ ■
+}
+
+checkIdentifier(ctx CheckContext,st CheckState,id,writable β,postMode β)CheckState
+ § checkStamped(●,id)
+{
+ node←checkNode(ctx.tree,id)
+ △ node.text=="result"&&postMode&&¬writable{
+  out←st
+  out.mentions←■
+  → checkStamp(out,id,ctx.output,-2,0)
+ }
+ k←checkLocal(st.locals,node.text)
+ △ k<0{→ checkError(st,node.at,"unknown binding")}
+ local←st.locals[k]
+ △ local.task{→ checkError(st,node.at,"task requires await")}
+ △ writable&&local.locked{→ checkError(st,node.at,"immutable binding")}
+ checkStamp(st,id,local.typ,local.slot,0)
+}
+
+checkAwait(ctx CheckContext,st CheckState,id)CheckState
+ § checkStamped(●,id)
+{
+ node←checkNode(ctx.tree,id)
+ name←checkChild(ctx.tree,node,0)
+ k←checkLocal(st.locals,name.text)
+ △λnode.args!=1||name.kind!="id"||k<0{→ checkError(st,node.at,"await expects a task")}
+ entry←st.locals[k]
+ △¬entry.task||¬entry.pending||entry.level!=ctx.level{→ checkError(st,node.at,"task must be joined once in its own block")}
+ entry.pending←□
+ out←st
+ out.locals←Δst.locals k entry
+ item←checkStamp(out,checkArg(node,0),entry.typ,entry.slot,0)
+ checkStamp(item,id,entry.typ,entry.slot,0)
+}
+
+checkVector(ctx CheckContext,st CheckState,id)CheckState
+ § checkStamped(●,id)
+{
+ node←checkNode(ctx.tree,id)
+ child←checkChild(ctx.tree,node,0)
+ △λnode.args!=1||child.kind!="id"&&child.kind!="type"||¬checkType(ctx.tree,child.text).ok{
+  → checkError(st,node.at,"vec expects one element type")
+ }
+ typ←checkVectorName(child.text)
+ △ typ==""{→ checkError(st,node.at,"vector type too long")}
+ annotated←checkStamp(st,checkArg(node,0),child.text,-1,0)
+ checkStamp(annotated,id,typ,-1,0)
+}
+
+checkArrayType(tree Syntax,node Node,types []ß)ß
+ §λtypes!=0||●==""
+{
+ △λtypes==0||λtypes>65536{→ ""}
+ first←types[0]
+ △λfirst>2147483600{→ ""}
+ count←λtypes
+ △ node.kind=="repeat"{
+  argNode←checkChild(tree,node,1)
+  △λtypes!=2||argNode.kind!="i"{→ ""}
+  count←frontCount(argNode.text)
+  △ count<1||count>65536{→ ""}
+ }▽{
+  ტ typ ε types{△ typ!=first{→ ""}}
+ }
+ "["+ςcount+"]"+first
+}
+
+checkOperator(ctx CheckContext,st CheckState,id,types []ß,writable β)CheckState
+ § checkStamped(●,id)
+{
+ node←checkNode(ctx.tree,id)
+ kind←node.kind
+ op←node.text
+ n←λtypes
+ a←checkData(types,0)
+ β←checkData(types,1)
+ c←checkData(types,2)
+ typ←""
+ binding← -1
+ △ kind=="get"&&n==1{
+  field←checkField(ctx.tree,a,op)
+  typ←field.typ
+  binding←field.index
+ }▽△ kind=="index"&&n==2&&β=="i"{
+  △ writable&&(a=="s"||checkVec(a)){→ checkError(st,node.at,"indexed sequence is immutable")}
+  typ←checkElement(a)
+ }▽△ kind=="slice"&&n==3&&β=="i"&&c=="i"&&(a=="s"||checkVec(a)){
+  typ←a
+ }▽△ kind=="array"||kind=="repeat"{
+  typ←checkArrayType(ctx.tree,node,types)
+ }▽△ kind=="?:"&&n==3&&a=="b"&&β==c{
+  typ←β
+ }▽△ kind=="binary"&&n==2{
+  typ←checkBinary(op,a,β)
+ }▽△ kind=="unary"&&n==1{
+  △ op=="-"&&checkNumeric(a)||op=="!"&&a=="b"||op=="~"&&a=="i"{typ←a}
+ }
+ △λtyp==0{→ checkError(st,node.at,"invalid operator or operand types")}
+ checkStamp(st,id,typ,binding,0)
+}
+
+// Expression modes 0 read, 1 assignment path, 2 iteration source,
+// 3 new task or await, 4 direct task invocation, 5 await, 6 negated literal.
+checkExpr(ctx CheckContext,st CheckState,id,contract β,postMode β,mode,depth)CheckState
+ † 0<=depth&&depth<=256
+ § checkStamped(●,id)
+ ▼ depth
+{
+ tree←ctx.tree
+ node←checkNode(tree,id)
+ kind←node.kind
+ name←node.text
+ at←node.at
+ △ depth==0{→ checkError(st,at,"expression too deep")}
+ △ mode==1&&kind!="id"&&kind!="get"&&kind!="index"{→ checkError(st,at,"invalid assignment target")}
+ △ mode==4&&(kind!="call"||checkBuiltinName(name)){→ checkError(st,at,"async expects a direct function call")}
+ △ kind=="id"{→ checkIdentifier(ctx,st,id,mode==1,postMode)}
+ △ checkCore(kind){
+  △ kind=="i"&&¬checkMagnitude(name,mode==6){→ checkError(st,at,"integer out of range")}
+  △ kind=="f64"&&¬checkFloat(name){→ checkError(st,at,"invalid or overflowing binary64 literal")}
+  → checkStamp(st,id,kind,-1,0)
+ }
+ △ kind=="unary"&&name=="async"{
+  △ contract||mode!=3||λnode.args!=1{→ checkError(st,at,"async requires a fresh binding")}
+  job←checkExpr(ctx,st,checkArg(node,0),□,□,4,depth-1)
+  △λjob.error!=0{→ job}
+  → checkStamp(job,id,job.typ,job.bind,0)
+ }
+ △ kind=="unary"&&name=="await"{
+  △ contract||mode!=3&&mode!=5{→ checkError(st,at,"misplaced await")}
+  → checkAwait(ctx,st,id)
+ }
+ △ kind=="call"&&name=="vec"{→ checkVector(ctx,st,id)}
+ △ kind=="call"&&(name=="all"||name=="any"){
+  binder←checkChild(tree,node,0)
+  △λnode.args!=4||binder.kind!="id"{→ checkError(st,at,"expected a quantifier index and bounds")}
+  lo←checkExpr(ctx,st,node.args[1],■,postMode,0,depth-1)
+  △λlo.error!=0{→ lo}
+  hi←checkExpr(ctx,lo,node.args[2],■,postMode,0,depth-1)
+  △λhi.error!=0{→ hi}
+  △ lo.typ!="i"||hi.typ!="i"{→ checkError(st,at,"range bounds must be integers")}
+  local←checkIntroduce(hi,binder.text,"i",node.args[0],binder.at,ctx.level,■,□)
+  △λlocal.error!=0{→ local}
+  pred←checkExpr(ctx,local,node.args[3],■,postMode,0,depth-1)
+  △λpred.error!=0{→ pred}
+  △ pred.typ!="b"{→ checkError(st,at,"range predicate must be boolean")}
+  pred.locals←st.locals
+  → checkStamp(pred,id,"b",-1,0)
+ }
+ state←st
+ types←║(ß)
+ ტ ი,child ε node.args ¶λtypes==ი{
+  △ kind=="call"&&ი==5&&name=="actors"{
+   state←checkActorRef(ctx,state,child)
+  }▽△ kind=="call"&&(ი==0&&checkCallback(name)||ი==3&&name=="serve"){
+   state←checkCallbackRef(ctx,state,child,name=="serve")
+  }▽{
+   childMode←mode==1&&ი==0?1:kind=="unary"&&name=="-"?6:0
+   state←checkExpr(ctx,state,child,contract,postMode,childMode,depth-1)
+  }
+  △λstate.error!=0{→ state}
+  types←Ψtypes state.typ
+ }
+ △ kind=="call"{→ checkInvocation(ctx,state,id,types,contract,mode==2,mode==4)}
+ checkOperator(ctx,state,id,types,mode==1)
+}
+
+Ж checkIntegerCases{
+ ✔ checkMagnitude("9223372036854775807",□)&&checkMagnitude("9223372036854775808",■)
+ ✔¬checkMagnitude("9223372036854775808",□)&&¬checkMagnitude("9223372036854775809",■)
+ ✔ checkMagnitude("0x8000000000000000",■)&&¬checkMagnitude("0x8000000000000001",■)
+}

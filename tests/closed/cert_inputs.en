@@ -1,0 +1,140 @@
+Ж tcProcessInputSemantics{
+ ✔ ciKind("arg")==8&&ciKind("argv")==9&&ciKind("join")==24&&ciKind("number")==31
+ ✔ ciKind("target")==53&&ciKind("argc")==62&&ciKind("other")==0
+ ✔¬ciRepeat(frontInvalid("missing"),Node("id","join",0,║(ი)))
+ ✔ ciExternal(8)&&ciExternal(9)&&ciExternal(62)&&¬ciExternal(31)
+ ✔¬ciNative(62)&&¬ciNative(0)&&¬ciNative(17)
+ ✔φciHeader()"process_count">=0&&φciHeader()"process_target">=0
+ ✔ ciReadByte("key",-1)==0&&ciReadByte("key",3)==0&&ciCString("ab\xff")==3
+ ტ n ε [1,2,12]{
+  ტ ი ε ↑n{
+   view←ciVector(n,ი)
+   ✔ view.length==n-1&&view.sourceIndex==(ი<n-1?ი+1:-1)
+  }
+ }
+ ✔ ciOrdinal(2147483648,2147483647)==2147483647&&ciOrdinal(1,1)== -1
+ ტ negative ε [■,□]{
+  ✔ ciRange(-7,negative)&&¬ciRange(1,negative)
+  ✔ ciInverts(-1234,negative)&&ciDigit(-123,4,negative)== -1234
+  ✔ ciAccept(-922337203685477580,8,negative)==negative
+  ✔¬ciAccept(-922337203685477581,0,negative)
+  ✔¬ciAccept(0,-1,negative)&&¬ciAccept(0,10,negative)
+ }
+ ტ text ε ["","-","--1","+3","0","-0","1a"," \t","0042","-900","9223372036854775807",
+  "-9223372036854775808","9223372036854775808","-9223372036854775809","99999999999999999999"]{
+  report←ciParse(text,71)
+  ✔ report.value==№text 71
+  △ report.valid{✔ report.used==λtext}
+ }
+}
+
+Ж tcProcessInputEvents{
+ seed←certStart(║(ß))
+ ტ op ε [8,9,24,31,53,61,62]{
+  args←║(ß)
+  ტ ი ε ↑ciArity(op){args←Ψargs certTag(ciType(op,ი),"arg"+ςი)}
+  source←ciEvent(seed,op,args,□)
+  simulated←ciEvent(seed,op,args,■)
+  ✔ source.error==""&&simulated.error==""
+  ✔ source.events[0].◎== -op&&simulated.events[0].◎== -op
+  ✔ certWord(source.value).layout==(op==31||op==62?"":op==9?"[]s":"s")
+  △ op==62{✔ source.value==ciCount()&&simulated.value==ciRawCount()}
+  △ op==8{✔φsource.value"process_arg">=0&&φsimulated.value"process_empty">=0}
+  △ op==53{✔ certWord(source.value).term=="process_target"}
+  ✔ ciEvent(certFault(seed,"old"),op,args,□).error=="old"
+  ✔ certFailed(ciEvent(seed,op,Ψargs"extra",■))
+  ტ j ε ↑λargs{
+   ✔ certFailed(ciEvent(seed,op,Δargs j"@",■))
+   ✔ certFailed(ciEvent(seed,op,Δargs j"$P:value",□))
+  }
+  state←seed
+  state.words←ძ36 frontThree(0,1,2)args"stored"
+  actual←ciRun(state,op)
+  △ op!=62{
+   ✔ actual.error==""&&actual.words[0]==simulated.value&&actual.words[1]==""&&actual.words[32]=="stored"
+   ✔ certFailed(ciRun(seed,op))
+   △λargs>0{
+    state.words←Δstate.words 0"@"
+    ✔ certFailed(ciRun(state,op))
+   }
+  }▽{✔ certFailed(actual)}
+ }
+ ✔ certFailed(ciEvent(seed,100,║(ß),■))
+ malformed←seed
+ malformed.path←""
+ ✔ certFailed(ciEvent(malformed,62,║(ß),■))
+}
+
+Ж tcInputOperationsInSource{
+ src←"☆ concat(xs []ß,sepß)ß{ჯxs sep} "+
+  "☆ fill(n,xß,sepß)ß{ჯძn║(ი)║(ß)x sep} "+
+  "☆ parse(xß,k){№x k}☆ arch()ß{◎()} "+
+  "captureArgs()§●>=0{v←ჟ();★გ1;ღ()}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ scope←certCallScope(t,c)
+ ✔ ciEnvironmentUsed(t,scope)&&¬ciEnvironmentUsed(t,║(ი))
+ ✔¬ciEnvironment(t,t.root,0)&&¬ciEnvironment(t,-1,8)&&¬ciEnvironment(t,λt.nodes,8)
+ ✔ ciEnvironment(t,checkGlobal(t,"captureArgs"),32)
+ ✔¬ciEnvironment(t,checkGlobal(t,"parse"),32)
+ child←Node("call","argc",0,║(ი))
+ ტ kind ε ["for","each"]{
+  flags←ΨΨΨ║(Node)child Node("i","0",0,║(ი))Node(kind,"",0,frontThree(1,0,1))
+  ✔¬ciEnvironment(Syntax(■,"",flags,2),2,8)
+  flags←Δflags 2 Node(kind,"",0,frontThree(1,1,0))
+  ✔ ciEnvironment(Syntax(■,"",flags,2),2,8)
+ }
+ seen←0
+ ტ ი,n ε t.nodes{
+  △ n.kind=="call"&&n.text=="join"{
+   values←ciInputs(t,n)
+   △ ciRepeat(t,n){
+    ✔λvalues==3&&ciOperation(t,n)==61
+    ✔ t.nodes[values[0]].text=="n"&&t.nodes[values[1]].text=="x"
+   }▽{✔λvalues==2&&ciOperation(t,n)==24}
+   seen←seen+1
+  }
+ }
+ ✔ seen==2
+ ტ key ε ["concat","fill","parse","arch","captureArgs"]{
+  f←checkGlobal(t,key)
+  ✔ certIncluded(scope,f)&&certOutside(t,c,scope,f,64)==""
+  srcState←certSource(t,c,t.nodes[f],║(ß))
+  ✔ srcState.error==""&&λsrcState.events>0
+  arch←"linux-amd64"
+  body←irFunction(t,c,f,║(ი),║(ი),IR(║(Instruction),""),arch)
+  stop←cbTarget(body.ops,irLabel(f)+1)
+  table←Ψ║(AsmSymbol)AsmSymbol(irLabel(f)+1,stop)
+  machine←certMachinePool(t,t.nodes[f],body.ops,table,frontOne(stop),0,stop,srcState.lines,□,
+   srcState.cuts,certNoMap(),║(ი),c.types,c.bindings,srcState.events)
+  ✔ machine.error==""&&λmachine.events==λsrcState.events
+ }
+}
+
+Ж tcJoinBounds{
+ parts←ΨΨΨ║(ß)"left""""right"
+ ტ sep ε ["","-","\x00\xff"]{
+  measure←cjMeasure(parts,sep)
+  ✔ measure.planned==λჯparts sep&&measure.written==measure.planned
+ }
+ start←cjInitial(3,2)
+ ✔ cjAhead(3,0,2,start.planned,start.written)
+ ტ wrong ε [-1,4]{✔¬cjAhead(3,wrong,2,0,0)}
+ ✔¬cjBound(-1)&&¬cjBound(2147483648)&&cjEnd(2147483648)==0
+ ✔¬cjAhead(0,0,0,0,0)&&¬cjAhead(2147483648,0,0,0,0)
+ one←ჯძ1024║(ი)║(ß)"x"""
+ megabyte←ჯძ1024║(ი)║(ß)one""
+ tooMany←ძ2048║(ი)║(ß)megabyte
+ ✔ cjMeasure(tooMany,"").planned==0
+ ✔ cjEnd(2147483647)==2147483647
+ giant←cjInitial(2147483647,2147483647)
+ ✔ giant.planned==2147483646×2147483647
+ data←"sample"
+ ტ ი ε ↑10{
+  seen←cjObserve(data,2,ი,-1)
+  ✔ seen.past==8&&seen.value==(ი>=2&&ი<8?data[ი-2]:-1)
+ }
+ ტ n ε [1,2,17,31,1000]{✔ cjRepeat(n,1)==n}
+ ✔ cjRepeat(2147483647,65536)==2147483647
+}

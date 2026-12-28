@@ -1,0 +1,17 @@
+// The producer and the independent consumer each require roughly 200M
+// reducer steps. This fixture records the nonzero outputs of tcMachHash
+// so the consumer can process the same bytes within its own finite limit.
+// Extract with x=imageMach(little(0,4),"") from the Enoch serializer.
+Ж tcMachSeal{
+ // x[544:560], x[32896:32928] and x[32928:32960] respectively.
+ uuid←"\x5c\x66\x25\xc2\x22\xaa\x92\xe4\x12\x4b\x87\x2a\xfd\x3f\x31\x0c"
+ first←"\xea\x5c\x6a\x99\x2e\x27\x13\x7f\xf6\x46\xbc\xb9\x3a\x67\xfd\x27"+
+  "\x84\x74\x3b\xdd\x96\x05\x06\xba\x71\x93\x37\x1b\x1f\xd2\xb4\x71"
+ zero←"\xad\x7f\xac\xb2\x58\x6f\xc6\xe9\x66\xc0\x04\xd7\xd1\xd1\x6b\x02"+
+  "\x4f\x58\x05\xff\x7c\xb4\x7c\x7a\x85\xda\xbd\x8b\x48\x89\x2c\xa7"
+ pages←first+zero+zero+zero+zero+zero+zero+zero
+ header←imageMachHeader(4,0,32768,32768,384,uuid)
+ file←header+imageZeros(16384)+imageSignature(32768,32768,384)+pages
+ ✔λfile==imageMachSize(4,0)
+ ✔ certImage("darwin-arm64",file,ლ0 4,"")
+}

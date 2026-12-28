@@ -1,0 +1,66 @@
+Ђ "frontbase.en"
+
+// The source parser records theorem and apply markers explicitly. No source
+// offset is evidence that a declaration is a lemma.
+☆ lemmaNode(t Syntax,id)Node{
+ id<0||id>=λ(t.nodes)?Node("","",0,║(ი)):t.nodes[id]
+}
+
+lemmaPureTarget(t Syntax,id,theorem β)β
+ § ¬●||0<=id&&id<λ(t.nodes)
+{
+ △ id<0||id>=λ(t.nodes){→ □}
+ f←t.nodes[id]
+ △ ¬theorem&&(f.kind=="spec"||f.kind=="record"){→ ■}
+ △ f.kind!="fn"||λ(f.args)!=4{→ □}
+ out←lemmaNode(t,f.args[1])
+ △ theorem&&(out.kind!="type"||out.text!="b"){→ □}
+ clauses←lemmaNode(t,f.args[2])
+ ტ item ε clauses.args{
+  marker←lemmaNode(t,item)
+  △ marker.kind=="pure"&&(¬theorem||marker.text=="lemma"){→ ■}
+ }
+ □
+}
+
+// Permit explicitly pure routines, specifications, constructors and known
+// pure builtins as actuals. Don't turn apply into an effectful statement by
+// hiding I/O in a nested call; new primitives are opt-in here.
+lemmaArgument(t Syntax,bindings []ი,id,depth)β
+ † 0<=depth&&depth<=256
+ § ¬●||0<=id&&id<λ(t.nodes)&&id<λ(bindings)
+ ▼ depth
+{
+ △ depth==0||id<0||id>=λ(t.nodes)||id>=λ(bindings){→ □}
+ n←t.nodes[id]
+ △ n.kind=="unary"&&(n.text=="async"||n.text=="await"){→ □}
+ △ n.kind=="call"{
+  △ bindings[id]<0{
+   names←" Frame Outcome len find starts ends trim lower number str byte vec push setAt all any little unlittle join scatterI scatterS real integer isNan finite sameReal square cube indices map filter fold scan zipWith sum product reversed matches isolate "
+   △ λ(n.text)>40||φ(names," "+n.text+" ")<0{→ □}
+  }▽ △ ¬lemmaPureTarget(t,bindings[id],□){→ □}
+ }
+ ტ child ε n.args{△ ¬lemmaArgument(t,bindings,child,depth-1){→ □}}
+ ■
+}
+
+// Run after name resolution on the merged program so apply works across use
+// edges, including forward references, and rejects ordinary boolean calls.
+lemmaApplications(t Syntax,bindings []ი)ß
+ § λ(●)<=128
+{
+ ტ n ε t.nodes{
+  △ n.kind=="assert"&&n.text=="apply"{
+   △ λ(n.args)!=1{→ "apply requires one lemma call"}
+   id←n.args[0]
+   call←lemmaNode(t,id)
+   △ call.kind!="call"||id<0||id>=λ(bindings)||¬lemmaPureTarget(t,bindings[id],■){
+    → "apply requires a declared lemma at byte "+ς(n.at)
+   }
+   ტ arg ε call.args{
+    △ ¬lemmaArgument(t,bindings,გ,256){→ "apply requires pure arguments at byte "+ς(n.at)}
+   }
+  }
+ }
+ ""
+}

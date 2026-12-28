@@ -1,0 +1,63 @@
+Ђ "provebase.en"
+
+// Byte-level equalities cost quantified array/sequence reasoning. Select
+// those laws for definitions that can observe them, including callers whose
+// only quantified predicate is in a different function's specification.
+VCUses{decl,direct β,targets []ი}
+☆ vcMarked(flags []ი,id)β{0<=id&&id<λflags&&flags[id]==id}
+
+// The parser and macro bridge emit complete declarations in postorder.
+// Missing a dependency here can only lose precision, never skip a check.
+vcDependencies(t Syntax,c Checked)[]VCUses
+ §λ●<=λt.nodes
+{
+ out←║(VCUses)
+ targets←║(ი)
+ direct←□
+ ctx←VCContext(t,c,-1)
+ ტ id,node ε t.nodes ¶λout<=id&&λtargets<=id{
+  △ node.kind=="call"{
+   △ node.text=="all"||node.text=="any"{direct←■}
+   ◎←vcBinding(ctx,id)
+   △ checkCallback(node.text){◎←vcBinding(ctx,checkArg(node,0))}
+   △◎>=0{targets←Ψtargets◎}
+  }▽△ checkFunction(node.kind){
+   out←Ψout VCUses(id,direct,targets)
+   targets←║(ი)
+   direct←□
+  }
+ }
+ out
+}
+
+vcLawFlags(t Syntax,c Checked)[]ი
+ §λ●==λt.nodes
+{
+ pending←vcDependencies(t,c)
+ ids←║(ი)
+ flags←წλt.nodes ids ids-1
+ ტ λpending>0
+  ¶λids+λpending<=λt.nodes&&λflags==λt.nodes
+  ▼λpending{
+  initial←λids
+  next←║(VCUses)
+  ტ j,fn ε pending ¶λnext+λids==initial+j{
+   △ fn.direct||Эk 0λfn.targets vcMarked(flags,fn.targets[k]){
+    ids←Ψids fn.decl
+   }▽{next←Ψnext fn}
+  }
+  △λnext>=λpending{→ flags}
+  pending←next
+  flags←წλt.nodes ids ids-1
+ }
+ flags
+}
+
+Ж transitiveQuantifiers{
+ t←bootParse("☆ head(a ß)β{via(a)}☆ via(a ß)β{full(a)}☆ full(a ß)β{∀(k,0,λ(a),a[k]>0)}☆ one(){1}")
+ c←bootCheck(t)
+ ✔ c.ok
+ flags←vcLawFlags(t,c)
+ ✔ vcMarked(flags,checkGlobal(t,"head"))&&vcMarked(flags,checkGlobal(t,"via"))
+ ✔¬vcMarked(flags,checkGlobal(t,"one"))
+}

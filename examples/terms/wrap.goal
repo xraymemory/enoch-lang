@@ -1,0 +1,5 @@
+int max 9223372036854775807
+int increment 1
+int min -9223372036854775808
+next = max + increment
+goal next = min

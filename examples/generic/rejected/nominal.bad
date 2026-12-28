@@ -1,0 +1,4 @@
+Γ[N:ი]Marker{payload}
+☆ takeThree(x Marker::[3]){x.payload}
+►()§ ●==0{takeThree(Marker::[2](42))
+0}

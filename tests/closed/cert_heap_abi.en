@@ -1,0 +1,112 @@
+Ж tcHeapSpillRetention{
+ keep←frontThree(0,2,7)
+ ✔ ¬cgKeepWord(keep,31)&&cgKeepWord(keep,32)&&¬cgKeepWord(keep,33)
+ ✔ cgKeepWord(keep,34)&&cgKeepWord(keep,39)&&¬cgKeepWord(keep,40)
+ values←ძ(42,frontTwo(34,39),Ψ(Ψ(║(ß),"a"),"b"),"old")
+ next←cgPrune(values,keep)
+ ტ k,x ε values{✔ next[k]==(cgKeepWord(keep,k)?x:"")}
+ ✔ cgPrune(values,║(ი))[39]==""
+}
+
+Ж tcDarwinReserveSelection{
+ arch←"darwin-arm64"
+ table←waTable(arch)
+ ops←║(Instruction)
+ ტ key ε [59,98]{
+  pos←waLookup(table,key)
+  ✔ pos>0
+  ტ pos<λ(table)&&table[pos]!=126 ¶ 0<=pos&&pos<=λ(table) ▼ λ(table)-pos{
+   h←waDigit(table[pos])×4096+waDigit(table[pos+1])×64+waDigit(table[pos+2])
+   imm←waSigned(table,pos+3)
+   x←Instruction(h/4096,(h/256)%16,(h/16)%16,h%16,imm.value)
+   ✔ imm.end>pos&&waMatch(table,pos,x)==imm.end
+   ops←Ψ(ops,x)
+   pos←imm.end
+  }
+ }
+ ✔ λ(ops)==177&&ops[136].imm==98
+ ✔ hrTrimCode(ops,136,arch).error==""
+ reserve←ops[0:136]
+ labels←Ψ(║(AsmSymbol),AsmSymbol(59,0))
+ proof←hrProof(arch,reserve,labels,frontOne(0))
+ ✔ proof.ok&&φ(proof.data,"heap_fast_bad () Bool false")>0
+ ✔ φ(proof.data,"heap_pad () W "+certBV(16383))>0
+ ტ j,key ε [60,93,94,95,98]{
+  claim←Ψ(labels,AsmSymbol(key,136))
+  out←hrProof(arch,ops,claim,frontTwo(0,136))
+  ✔ ¬out.ok
+  △ j==0{✔ out.error=="invalid retain copy or view"}
+  △ j==1{✔ out.error=="invalid usage receipt storage"}
+  △ j==4{✔ out.error=="invalid trim receipt storage"}
+ }
+}
+
+Ж tcIncompleteHeapLinks{
+ arch←"linux-arm64"
+ table←waTable(arch)
+ ops←║(Instruction)
+ names←║(AsmSymbol)
+ index←║(ი)
+ ტ key ε [14,45,57,59,60,93,94,95,98]{
+  names←Ψ(names,AsmSymbol(key,λ(ops)))
+  index←Ψ(index,λ(ops))
+  pos←waLookup(table,key)
+  ✔ pos>0
+  ტ pos<λ(table)&&table[pos]!=126 ¶ 0<=pos&&pos<=λ(table) ▼ λ(table)-pos{
+   h←waDigit(table[pos])×4096+waDigit(table[pos+1])×64+waDigit(table[pos+2])
+   imm←waSigned(table,pos+3)
+   x←Instruction(h/4096,(h/256)%16,(h/16)%16,h%16,imm.value)
+   ✔ imm.end>pos&&waMatch(table,pos,x)==imm.end
+   ops←Ψ(ops,x)
+   pos←imm.end
+  }
+ }
+ ✔ hrTrimCode(ops,index[8],arch).error==""
+ // Each table below omits one required dependency or supplies a
+ // candidate with a substituted entry instruction.
+ ტ j ε [4,5,8]{
+  labels←Ψ(names[0:4],names[j])
+  positions←Ψ(index[0:4],index[j])
+  wrong←Δ(ops,index[j],cbConst(1,77))
+  ✔ ¬hrProof(arch,wrong,labels,positions).ok
+ }
+ ტ j ε [4,5,8]{
+  labels←Ψ(names[0:4],names[j])
+  positions←Ψ(index[0:4],index[j])
+  missing←Δ(positions,j==4?0:2,-1)
+  resultCode←hrProof(arch,ops,labels,missing)
+  ✔ ¬resultCode.ok
+  △ j==4{✔ resultCode.error=="invalid retain copy or view"}
+  △ j==5{✔ resultCode.error=="invalid usage receipt storage"}
+  △ j==8{✔ resultCode.error=="invalid trim receipt storage"}
+ }
+}
+
+Ж tcHeapIsolationPair{
+ arch←"linux-arm64"
+ table←waTable(arch)
+ ops←║(Instruction)
+ labels←║(AsmSymbol)
+ index←║(ი)
+ ტ key ε [59,94,95]{
+  labels←Ψ(labels,AsmSymbol(key,λ(ops)))
+  index←Ψ(index,λ(ops))
+  pos←waLookup(table,key)
+  ✔ pos>0
+  ტ pos<λ(table)&&table[pos]!=126 ¶ 0<=pos&&pos<=λ(table) ▼ λ(table)-pos{
+   h←waDigit(table[pos])×4096+waDigit(table[pos+1])×64+waDigit(table[pos+2])
+   imm←waSigned(table,pos+3)
+   x←Instruction(h/4096,(h/256)%16,(h/16)%16,h%16,imm.value)
+   ✔ imm.end>pos&&waMatch(table,pos,x)==imm.end
+   ops←Ψ(ops,x)
+   pos←imm.end
+  }
+ }
+ ✔ hrProof(arch,ops,labels,index).ok
+ ტ j ε [1,2]{
+  wrong←Δ(ops,index[j],cbConst(1,77))
+  ✔ ¬hrProof(arch,wrong,labels,index).ok
+ }
+ missing←hrProof(arch,ops,labels[0:2],index[0:2])
+ ✔ ¬missing.ok&&φ(missing.error,"missing isolation exit")>=0
+}

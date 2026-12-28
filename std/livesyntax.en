@@ -1,0 +1,113 @@
+Ђ "std/syntax"
+Ђ "std/result"
+
+// A live term is a small, closed tree. No declaration can be rendered into
+// this expression channel. The compiler parses and proves the result again.
+☆ liveAtom(c)β{65<=c&&c<=90||97<=c&&c<=122||c==95}
+☆ liveIdent(ß ß)β{
+ λ(ß)>0&&λ(ß)<=128&&liveAtom(ß[0])&&∀(ი,1,λ(ß),liveAtom(ß[ი])||48<=ß[ი]&&ß[ი]<=57)
+}
+☆ liveNumber(ß ß)β{
+ λ(ß)>0&&λ(ß)<64&&48<=ß[0]&&ß[0]<=57&&
+ ∀(ი,0,λ(ß),48<=ß[ი]&&ß[ი]<=57||ß[ი]==46||ß[ი]==69||ß[ი]==101||
+  ი>0&&(ß[ი]==45||ß[ი]==43)&&(ß[ი-1]==69||ß[ი-1]==101))
+}
+☆ liveOperator(ß ß)β{
+ ß=="+"||ß=="-"||ß=="*"||ß=="/"||ß=="%"||ß=="=="||ß=="!="||ß=="<"||ß=="<="||
+ ß==">"||ß==">="||ß=="&&"||ß=="||"||ß=="&"||ß=="|"||ß=="^"||ß=="<<"||ß==">>"
+}
+// Syntax trees hold canonical names. Write each one the way Enoch is written.
+// Names outside this list have no place in a closed scalar expression.
+☆ liveSpells()ß{
+ " true:■ false:□ *:× !:¬ len:λ str:ς byte:ბ find:φ starts:ა ends:ჰ trim:ჭ lower:ц number:№ push:Ψ setAt:Δ all:∀ any:Э little:ლ unlittle:ყ join:ჯ scatterI:წ scatterS:ძ real:ð integer:Ц isNan:ø finite:Ф sameReal:≈ square:² cube:³ indices:↑ map:☴ filter:♀ fold:Ω scan:ω zipWith:Ю sum:※ product:Π reversed:Я matches:Щ vec:║ i:ი b:β s:ß f64:ф "
+}
+○ liveSpell(op ß)ß
+ § λ●<=λop+8
+{
+ △ λop==0||λop>128{→ op}
+ at←φ(liveSpells()," "+op+":")
+ △ at<0{→ op}
+ rest←liveSpells()[at+λop+2:λ(liveSpells())]
+ stop←φ(rest," ")
+ 0<stop&&stop<=8&&stop<=λrest?rest[0:stop]:op
+}
+☆ liveRenderShape(o Θ)β{
+ o.ok?λ(o.data)>0&&λ(o.data)<=65536&&o.error=="":o.data==""&&λ(o.error)>0&&λ(o.error)<=4096
+}
+☆ liveRenderError()Θ{failure("invalid or oversized expression syntax")}
+☆ livePart(ß ß)Θ{λ(ß)>0&&λ(ß)<=65536?success(ß):liveRenderError()}
+
+liveLiteral(ß ß)Θ
+ § liveRenderShape(●)
+{
+ △ λ(ß)>16383{→ liveRenderError()}
+ hex←"0123456789abcdef"
+ parts←Ψ(║(ß),"\"")
+ ტ k,c ε ß ¶ λ(parts)==k+1{
+  parts←Ψ(parts,"\\x"+ბ(hex[c/16])+ბ(hex[c%16]))
+ }
+ livePart(ჯ(Ψ(parts,"\""),""))
+}
+
+liveRenderNode(node Node,children []ß)Θ
+ § liveRenderShape(●)
+{
+ k←node.kind
+ op←node.text
+ n←λ(children)
+ △ n==0{
+  △ k=="s"{→ liveLiteral(op)}
+  △ k=="id"&&liveIdent(op)||k=="b"&&(op=="true"||op=="false")||
+    (k=="i"||k=="f64")&&liveNumber(op){→ livePart(k=="id"||k=="b"?liveSpell(op):op)}
+ }
+ △ n>1024||λ(op)>128||¬∀(j,0,n,0<λ(children[j])&&λ(children[j])<=65536){→ liveRenderError()}
+ △ k=="call"&&liveIdent(op){
+  joined←ჯ(children,",")
+  △ λ(joined)>65536{→ liveRenderError()}
+  → livePart(liveSpell(op)+"("+joined+")")
+ }
+ △ k=="array"&&n>0{
+  joined←ჯ(children,",")
+  △ λ(joined)>65536{→ liveRenderError()}
+  → livePart("["+joined+"]")
+ }
+ △ k=="unary"&&n==1&&(op=="-"||op=="!"||op=="~"){→ livePart("("+liveSpell(op)+children[0]+")")}
+ △ k=="binary"&&n==2&&liveOperator(op){→ livePart("("+children[0]+liveSpell(op)+children[1]+")")}
+ △ k=="?:"&&n==3{→ livePart("("+children[0]+"?"+children[1]+":"+children[2]+")")}
+ △ k=="index"&&n==2{→ livePart("("+children[0]+"["+children[1]+"])")}
+ △ k=="slice"&&n==3{→ livePart("("+children[0]+"["+children[1]+":"+children[2]+"])")}
+ △ k=="get"&&n==1&&liveIdent(op){→ livePart("("+children[0]+"."+op+")")}
+ liveRenderError()
+}
+
+liveRender(t Syntax)Θ
+ § liveRenderShape(●)
+{
+ △ ¬syntaxValid(t)||λ(t.nodes)>4096||t.root+1!=λ(t.nodes){→ liveRenderError()}
+ text←║(ß)
+ used←0
+ ტ j,n ε t.nodes ¶ λ(text)==j&&0<=used&&used<=4194304{
+  △ λ(n.args)>1024||¬syntaxEarlier(n.args,j){→ liveRenderError()}
+  children←║(ß)
+  ტ k,id ε n.args ¶ λ(children)==k{
+   △ id<0||id>=λ(text){→ liveRenderError()}
+   children←Ψ(children,text[id])
+  }
+  value←liveRenderNode(n,children)
+  △ ¬value.ok||used+λ(value.data)>4194304{→ liveRenderError()}
+  used←used+λ(value.data)
+  text←Ψ(text,value.data)
+ }
+ △ t.root<0||t.root>=λ(text){→ liveRenderError()}
+ livePart(text[t.root])
+}
+
+Ж liveTerms{
+ ✔ liveRender(syntaxBinary("+",syntaxInt(40),syntaxInt(2))).data=="(40+2)"
+ ✔ liveRender(syntaxString("A\x00")).data=="\"\\x41\\x00\""
+ ✔ ¬liveRender(syntaxName("x;★1")).ok
+ ✔ ¬liveRender(syntaxBinary(";0;",syntaxInt(0),syntaxInt(1))).ok
+ ✔ ¬liveRender(syntaxError("invalid")).ok
+ ✔ liveRender(syntaxBinary("*",syntaxInt(6),syntaxInt(7))).data=="(6×7)"
+ ✔ liveSpell("len")=="λ"&&liveSpell("read")=="read"&&liveSpell("mine")=="mine"
+}

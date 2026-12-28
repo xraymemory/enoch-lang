@@ -1,0 +1,84 @@
+Ђ "std/platform/dbparse"
+Ђ "std/platform/dbjoin"
+
+☆ dbExecution(d Database,r DbReply)β{
+ dbReplyShape(r)&&
+ (r.ok?r.database.version==d.version||r.database.version==d.version+1:
+  r.database.version==d.version&&λr.database.tables==λd.tables)
+}
+
+○ dbRun(db Database,p DbPlan,args []DbValue)DbReply
+ § dbExecution(db,●)
+ §¬●.ok||p.ok&&λargs==p.arity
+{
+ △¬p.ok||¬dbPlanBounded(p){→ dbReject(db,p.error)}
+ △λargs!=p.arity{→ dbReject(db,"wrong SQL parameter count")}
+ ტ value ε args{△¬dbValueValid(value){→ dbReject(db,"invalid bound value")}}
+ next←p.values
+ filters←║(DbCondition)
+ ტ j,clause ε p.tests ¶λfilters==j&&p.values<=next&&next<=p.arity{
+  bound←dbNull()
+  △ dbNullTest(clause.op){
+   △ clause.parameter!= -1{→ dbReject(db,"IS NULL does not take a parameter")}
+  }▽{
+   △ next>=λargs||clause.parameter!=next{→ dbReject(db,"invalid predicate slot")}
+   bound←args[next]
+   next←next+1
+  }
+  filters←Ψfilters dbWhere(clause.field,clause.op,bound)
+ }
+ limit←p.limit
+ offset←p.offset
+ △ p.limitArg>=0{
+  △ p.limitArg!=next||next>=λargs||args[next].kind!="integer"||args[next].word<0{
+   → dbReject(db,"expected nonnegative LIMIT")
+  }
+  limit←args[next].word
+  next←next+1
+ }
+ △ p.offsetArg>=0{
+  △ p.offsetArg!=next||next>=λargs||args[next].kind!="integer"||args[next].word<0{
+   → dbReject(db,"expected nonnegative OFFSET")
+  }
+  offset←args[next].word
+  next←next+1
+ }
+ △ next!=λargs{→ dbReject(db,"unused SQL parameters")}
+ △ p.action=="select"{→ dbQuery(db,p.table,p.names,filters,p.order,p.descending,limit,offset)}
+ △ p.action=="count"{→ dbCount(db,p.table,filters)}
+ △ p.action=="join"{→ dbJoin(db,p.table,p.leftKey,p.other,p.rightKey)}
+ △ p.action=="create"{→ dbCreate(db,p.table,p.fields)}
+ △ p.action=="drop"{→ dbDrop(db,p.table)}
+ △ p.action=="insert"{→ dbInsertNamed(db,p.table,p.names,args)}
+ △ p.action=="update"{→ dbUpdate(db,p.table,p.names,args[0:p.values],filters)}
+ △ p.action=="delete"{→ dbDelete(db,p.table,filters)}
+ dbReject(db,"unrecognized SQL plan")
+}
+
+○ dbExec(db Database,sql ß,args []DbValue)DbReply
+ § dbExecution(db,●)
+{dbRun(db,dbPrepare(sql),args)}
+
+Ж dbPreparedStatements{
+ create←dbExec(dbNew(),"CREATE TABLE notes(id INT PRIMARY KEY, body TEXT NOT NULL, seen BOOLEAN)",║(DbValue))
+ ✔ create.ok
+ insert←dbPrepare("INSERT INTO notes(body,id) VALUES(?,?)")
+ text←"a'); DROP TABLE notes;--"
+ a←dbRun(create.database,insert,ΨΨ║(DbValue)dbText(text)dbInteger(2))
+ β←dbRun(a.database,insert,ΨΨ║(DbValue)dbText("short")dbInteger(1))
+ ✔ a.ok&&β.ok&&β.database.version==3
+ ✔¬dbRun(β.database,insert,Ψ║(DbValue)dbText("few")).ok
+ q←dbPrepare("select id,body from notes where seen is null and id >= ? order by id desc limit ? offset ?")
+ params←ΨΨΨ║(DbValue)dbInteger(1)dbInteger(1)dbInteger(0)
+ page←dbRun(β.database,q,params)
+ ✔ page.ok&&λpage.rows==1&&dbGet(page,0,"body").data==text
+ ✔ dbGet(page,0,"id").word==2&&dbGet(page,0,"seen").kind==""
+ update←dbExec(β.database,"UPDATE notes SET seen=? WHERE id=?",ΨΨ║(DbValue)dbBoolean(■)dbInteger(2))
+ ✔ update.ok&&update.affected==1
+ count←dbExec(update.database,"SELECT COUNT(*) FROM notes WHERE seen IS NOT NULL",║(DbValue))
+ ✔ count.ok&&dbGet(count,0,"count").word==1
+ remove←dbExec(update.database,"DELETE FROM notes WHERE body=?",Ψ║(DbValue)dbText(text))
+ ✔ remove.ok&&remove.affected==1&&λdbAll(remove.database,"notes").rows==1
+ ✔¬dbExec(remove.database,"SELECT * FROM notes LIMIT ?",Ψ║(DbValue)dbInteger(-1)).ok
+ ✔¬dbExec(remove.database,"DROP TABLE notes; SELECT * FROM notes",║(DbValue)).ok
+}

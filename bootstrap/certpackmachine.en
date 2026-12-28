@@ -1,0 +1,166 @@
+Ђ "certpackevent.en"
+Ђ "certliteral.en"
+
+// A constructor consumes an immediate-size allocation and a straight-line
+// sequence of stores. No label can split those stores, no earlier object
+// can be written, and every payload and hidden descriptor word is checked.
+CertPackStep{state CertState,next}
+☆ cgStep(ß CertPackStep,pc,stop)β{
+ certFailed(ß.state)||certExprState(ß.state)&&pc<ß.next&&ß.next<=stop
+}
+☆ cgMatch(ops []Instruction,k,op,a,β,c,n)β{
+ 0<=k&&k<λops&&ops[k].op==op&&ops[k].a==a&&ops[k].β==β&&ops[k].c==c&&ops[k].imm==n
+}
+☆ cgLiteral(ops []Instruction,k,r,n)β{cgMatch(ops,k,4,r,0,0,n)}
+☆ cgWrite(ops []Instruction,k,r,▬,n)β{cgMatch(ops,k,12,r,▬,0,n)}
+☆ cgAdd(ops []Instruction,k,r,▬)β{cgMatch(ops,k,16,r,▬,7,0)}
+☆ cgFrameWord(z CertState,off)ß{
+ off<0||off%8!=0?"":checkData(z.words,32+off/8)
+}
+
+cgFail(z CertState,why ß)CertPackStep
+ § certFailed(●.state)
+{CertPackStep(certFault(z,why),0)}
+
+// An argument can be read directly from a frame word or projection, a
+// word literal, or a checked static string. Nontrivial expressions and
+// all effects have already been evaluated and spilled in source order.
+cgField(t Syntax,z CertState,ops []Instruction,pc,stop)CertPackStep
+ § cgStep(●,pc,stop)
+{
+ △ pc<0||pc>=stop||stop>λops{→ cgFail(z,"missing field value")}
+ x←ops[pc]
+ △ x.op==4&&x.a==7&&x.imm==72&&pc+1<stop&&cgAdd(ops,pc+1,1,8){
+  → CertPackStep(certWith(z,certEmptyRef()),pc+2)
+ }
+ △ x.op==4&&x.a==1{→ CertPackStep(certWith(z,certBV(x.imm)),pc+1)}
+ △ z.generator&&cgMatch(ops,pc,8,6,9,0,0){
+  △ pc+1>=stop||z.nativeWords<1||z.nativeWords>8192{→ cgFail(z,"missing persistent field")}
+  saved←ops[pc+1]
+  △ saved.op!=8||saved.a!=1||saved.β!=6||saved.imm<16||saved.imm%8!=0{
+   → cgFail(z,"invalid persistent field offset")
+  }
+  local←32+z.nativeWords+(saved.imm-16)/8
+  value←checkData(z.words,local)
+  △¬certArgument(value){→ cgFail(z,"uninitialized persistent field")}
+  △ pc+2<stop&&ops[pc+2].op==8{
+   field←ops[pc+2]
+   △ field.a!=1||field.β!=1||field.imm<0||field.imm%8!=0{→ cgFail(z,"invalid persistent projection")}
+   → CertPackStep(certProject(t,z,value,field.imm/8),pc+3)
+  }
+  → CertPackStep(certWith(z,value),pc+2)
+ }
+ △ x.op!=8||x.a!=1{→ cgFail(z,"invalid field operand")}
+ △ x.β==8&&x.imm==48&&pc+2<stop&&ops[pc+1].op==4&&ops[pc+1].a==7&&cgAdd(ops,pc+2,1,1){
+  △¬certLive(z){→ cgFail(z,"missing field path")}
+  literal←certLiteralAt(z,1,ops[pc+1].imm)
+  → CertPackStep(certWith(literal,checkData(literal.words,1)),pc+3)
+ }
+ △ x.β!=9{→ cgFail(z,"field is not a caller-owned slot")}
+ value←cgFrameWord(z,x.imm)
+ △¬certArgument(value){→ cgFail(z,"uninitialized field value")}
+ △ pc+1<stop&&ops[pc+1].op==8{
+  field←ops[pc+1]
+  △ field.a!=1||field.β!=1||field.imm<0||field.imm%8!=0{→ cgFail(z,"invalid field projection")}
+  → CertPackStep(certProject(t,z,value,field.imm/8),pc+2)
+ }
+ CertPackStep(certWith(z,value),pc+1)
+}
+
+// The embedded descriptor immediately precedes its only element. The
+// owner is zero, so no later append may mutate its backing word.
+☆ cgEmbeddedWrites(ops []Instruction,k,field,header)β{
+ cgLiteral(ops,k,7,header)&&cgAdd(ops,k+1,2,0)&&cgWrite(ops,k+2,2,0,field)&&
+ cgLiteral(ops,k+3,3,1)&&cgWrite(ops,k+4,3,2,0)&&cgLiteral(ops,k+5,7,24)&&
+ cgAdd(ops,k+6,3,2)&&cgWrite(ops,k+7,3,2,8)&&cgLiteral(ops,k+8,3,0)&&
+ cgWrite(ops,k+9,3,2,16)&&cgWrite(ops,k+10,1,2,24)
+}
+
+cgPackRecord(t Syntax,z CertState,ops []Instruction,pc,stop,id,p CertPack)CertPackStep
+ † 0<=pc&&pc<stop&&stop<=λops&&cgGood(p)&&p.kind==1
+ § cgStep(●,pc,stop)
+{
+ n←checkNode(t,id)
+ △λn.args!=p.count{→ cgFail(z,"record size mismatch")}
+ inputs←║(ß)
+ current←z
+ at←pc
+ used←p.count
+ ტ ი,field ε n.args
+  ¶ pc<=at&&at<=stop&&λinputs==ი&&p.count<=used&&used<=p.words{
+  read←cgField(t,current,ops,at,stop)
+  △ read.state.error!=""{→ read}
+  at←read.next
+  current←read.state
+  △ cgSingle(t,field){
+   △ used+4>p.words||at+11>stop||¬cgEmbeddedWrites(ops,at,8×ი,8×used){
+    → cgFail(z,"invalid inline vector descriptor or element")
+   }
+   used←used+4
+   at←at+11
+  }▽{
+   △ at>=stop||¬cgWrite(ops,at,1,0,8×ი){→ cgFail(z,"wrong record field store")}
+   at←at+1
+  }
+  inputs←Ψinputs current.value
+ }
+ △ at<=pc||used!=p.words{→ cgFail(z,"incomplete record initialization")}
+ CertPackStep(cgBuild(t,current,id,inputs),at)
+}
+
+☆ cgVectorHeader(ops []Instruction,k,n)β{
+ cgLiteral(ops,k,2,n)&&cgWrite(ops,k+1,2,0,0)&&cgLiteral(ops,k+2,7,24)&&
+ cgAdd(ops,k+3,1,0)&&cgWrite(ops,k+4,1,0,8)&&cgLiteral(ops,k+5,2,0)&&cgWrite(ops,k+6,2,0,16)
+}
+
+cgPackVector(t Syntax,z CertState,ops []Instruction,pc,stop,id,p CertPack)CertPackStep
+ † 0<=pc&&pc<stop&&stop<=λops&&cgGood(p)&&p.kind==2
+ § cgStep(●,pc,stop)
+{
+ △ pc+7+2×p.count>stop||p.words!=p.count+3||¬cgVectorHeader(ops,pc,p.count){
+  → cgFail(z,"invalid vector header or extent")
+ }
+ words←║(ß)
+ j←0
+ ტ j<p.count ¶ 0<=j&&j<=p.count&&λwords==j ▼ p.count-j{
+  at←pc+7+2×j
+  x←ops[at]
+  △ x.op!=8||x.a!=2||x.β!=9||¬cgWrite(ops,at+1,2,1,8×j){
+   → cgFail(z,"invalid vector element write")
+  }
+  word←cgFrameWord(z,x.imm)
+  △¬certArgument(word){→ cgFail(z,"uninitialized vector element")}
+  words←Ψwords word
+  j←j+1
+ }
+ CertPackStep(cgBuild(t,z,id,words),pc+7+2×p.count)
+}
+
+// The next source event proposes the nominal layout only. The checker
+// takes no value or control term from the proposed event. Instead it
+// independently reconstructs all outgoing fields from the actual frame.
+cgMaterial(t Syntax,z CertState,ops []Instruction,pc,stop,events []CertEvent)CertPackStep
+ § cgStep(●,pc,stop)
+{
+ index←λz.events
+ △ pc<1||pc+1>=stop||stop>λops||λz.words<32||index>=λevents||
+  ¬cgMatch(ops,pc,37,0,0,0,7)||¬cgPacked(events[index].◎){
+  → cgFail(z,"allocation without matching source constructor")
+ }
+ id←cgSourceID(events[index].◎)
+ p←cgPlan(t,z.annotations,id)
+ △¬cgGood(p)||¬cgLiteral(ops,pc-1,0,8×p.words)||z.words[0]!=certBV(8×p.words){
+  → cgFail(z,"wrong constructor allocation size")
+ }
+ built←p.kind==1?cgPackRecord(t,z,ops,pc+1,stop,id,p):cgPackVector(t,z,ops,pc+1,stop,id,p)
+ △ built.state.error!=""{→ built}
+ out←built.state
+ words←z.words
+ j←1
+ ტ j<32 ¶ 1<=j&&j<=32&&λwords==λz.words ▼ 32-j{
+  words←Δwords j""
+  j←j+1
+ }
+ out.words←Δwords 0 out.value
+ CertPackStep(out,built.next)
+}

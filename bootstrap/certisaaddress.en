@@ -1,0 +1,81 @@
+Ђ "certisaservice.en"
+
+☆ isaLoad(op)β{8<=op&&op<=11||op==60||op==63}
+☆ isaWidth(op){op==11||op==15?1:op==10||op==14?2:op==9||op==13?4:8}
+☆ isaLane(code){code==0?1:code==1?2:code==2?4:code==3?8:0}
+☆ isaGroup(w){(w/16777216)%64}
+☆ isaArmMode(w){
+ isaGroup(w)==57?1:isaGroup(w)!=56?0:(w/2097152)%2==0?((w/1024)%4==0?2:0):
+ isaSC(w)==9&&(w/1024)%64==26?3:0
+}
+☆ isaLastWord(v ß){isaWordAt(v,λv-4)}
+☆ isaSigned9(f){f<256?f:f-512}
+☆ isaSlotOffset(w){
+ isaArmMode(w)==1?((w/1024)%4096)×isaLane(w/1073741824):isaSigned9((w/4096)%512)
+}
+
+// An unsigned scaled immediate, unscaled signed imm9, or X9 offset.
+// The register form requires UXTX with no additional shift. Neither
+// pre-index nor post-index writeback is admitted here.
+○ isaArmMemory(v ß,op,d,▬,offset)β
+ §¬●||isaSingle(op)&&4<=λv&&λv<=20&&λv%4==0
+ §¬●||isaU32(isaLastWord(v))&&isaLane(isaLastWord(v)/1073741824)==isaWidth(op)
+ §¬●||(isaLastWord(v)/4194304)%4==(isaLoad(op)?1:0)
+ §¬●||isaLastWord(v)%32==caReg(d)&&isaSN(isaLastWord(v))==caReg(▬)
+ §¬●||isaArmMode(isaLastWord(v))>=1&&
+  (λv==4?isaArmMode(isaLastWord(v))!=3&&isaSlotOffset(isaLastWord(v))==offset:
+   isaArmMode(isaLastWord(v))==3&&isaArmImmediate(v,λv-4)==offset)
+{
+ n←λv
+ △ n<4||n>20||n%4!=0||¬isaSingle(op)||¬certWordReg(d,■)||▬!=9&&¬certWordReg(▬,■){→□}
+ w←isaLastWord(v)
+ △¬isaU32(w)||isaLane(w/1073741824)!=isaWidth(op)||(w/4194304)%4!=(isaLoad(op)?1:0){→□}
+ △ w%32!=caReg(d)||isaSN(w)!=caReg(▬){→□}
+ mode←isaArmMode(w)
+ △ mode==3{→ n>4&&isaArmWide(v,n-4,9,offset)}
+ mode>=1&&n==4&&isaSlotOffset(w)==offset
+}
+
+// The paired form is an offset-only transfer of two consecutive words.
+// Equal load destinations are excluded by the architecture. Stores read
+// their sources from the same pre-state and may repeat a source.
+○ isaArmPairMemory(v ß,op,d,▬,other,offset)β
+ §¬●||λv==4&&(op==63||op==64)&&(op==64||d!=other)
+ §¬●||isaWordAt(v,0)/4194304==(isaLoad(op)?677:676)
+ §¬●||isaWordAt(v,0)%32==caReg(d)&&isaSN(isaWordAt(v,0))==caReg(▬)&&
+  (isaWordAt(v,0)/1024)%32==caReg(other)
+ §¬●||0<=offset&&offset<=504&&offset%8==0&&
+  offset==8×((isaWordAt(v,0)/32768)%128)
+{
+ △λv!=4||op!=63&&op!=64||op==63&&d==other{→□}
+ △¬certWordReg(d,■)||¬certWordReg(▬,■)||¬certWordReg(other,■){→□}
+ w←isaWordAt(v,0)
+ △¬isaU32(w)||w/4194304!=(op==63?677:676){→□}
+ △ w%32!=caReg(d)||isaSN(w)!=caReg(▬)||(w/1024)%32!=caReg(other){→□}
+ field←(w/32768)%128
+ field<64&&8×field==offset
+}
+
+// Classify acquire and release distinctly from plain loads and stores.
+// Their ordering guarantee belongs to the processor memory model.
+○ isaArmAtomic(v ß,op,d,▬,other,offset)β
+ §¬●||λv==4&&(op==60||op==61)&&offset==0&&other==0
+ §¬●||isaWordAt(v,0)==(op==60?0xc8dffc00:0xc89ffc00)+32×▬+d
+{
+ △λv!=4||op!=60&&op!=61||offset!=0||other!=0{→□}
+ △ d<0||d>7||▬<0||▬>7{→□}
+ w←isaWordAt(v,0)
+ isaU32(w)&&w/1024==(op==60?0x3237ff:0x3227ff)&&w%32==d&&isaSN(w)==▬
+}
+
+Ж isaAddressingForms{
+ ✔ isaArmMemory(ლ0xf9400be0 4,8,0,9,16)
+ ✔¬isaArmMemory(ლ0xf9400be0 4,8,0,9,2)
+ ✔ isaArmMemory(ლ0xf85f8020 4,8,0,1,-8)
+ ✔¬isaArmMemory(ლ0xf85f8820 4,8,0,1,-8)
+ ✔ isaArmMemory(ლ0xd2800409 4+ლ0xf8696820 4,8,0,1,32)
+ ✔ isaArmAtomic(ლ0xc8dffc41 4,60,1,2,0,0)
+ ✔¬isaArmAtomic(ლ0xc89ffc41 4,60,1,2,0,0)
+ ✔ isaArmPairMemory(ლ0xa9410440 4,63,0,2,1,16)
+ ✔¬isaArmPairMemory(ლ0xa9410040 4,63,0,2,0,16)
+}

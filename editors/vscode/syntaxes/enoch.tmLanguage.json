@@ -1,0 +1,76 @@
+{
+ "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+ "name": "Enoch",
+ "scopeName": "source.enoch",
+ "patterns": [
+  {
+   "name": "comment.line.double-slash.enoch",
+   "begin": "//",
+   "end": "$"
+  },
+  {
+   "name": "comment.line.shebang.enoch",
+   "match": "\\A#!.*$"
+  },
+  {
+   "name": "string.quoted.double.enoch",
+   "begin": "\"",
+   "end": "\"",
+   "patterns": [
+    {
+     "name": "constant.character.escape.enoch",
+     "match": "\\\\(x[0-9A-Fa-f]{2}|.)"
+    }
+   ]
+  },
+  {
+   "name": "string.quoted.other.enoch",
+   "begin": "`",
+   "end": "`"
+  },
+  {
+   "name": "constant.numeric.enoch",
+   "match": "\\b(0x[0-9A-Fa-f_]+|[0-9][0-9_]*(\\.[0-9]+)?([eE][+-]?[0-9]+)?)\\b"
+  },
+  {
+   "name": "constant.language.enoch",
+   "match": "[■□●]"
+  },
+  {
+   "name": "invalid.deprecated.todo.enoch",
+   "match": "[¿ξ]"
+  },
+  {
+   "name": "keyword.other.contract.enoch",
+   "match": "[†§¶▼♪✔√კ]"
+  },
+  {
+   "name": "keyword.control.enoch",
+   "match": "[→↓◇◆△▽ტε╗ვ]"
+  },
+  {
+   "name": "storage.type.enoch",
+   "match": "[►○☆ЖЂΞ◎ҩҧმДΓΣეთპნ▬▷უჩ]"
+  },
+  {
+   "name": "support.type.enoch",
+   "match": "[იβßф║▓Θ]"
+  },
+  {
+   "name": "support.function.enoch",
+   "match": "[★λ☴♀ΩωЮ∀Э※ΠЯ↑²³ΨΔςბ№ჭцφაჰგშðЦФøћЩ≈ღჟჯლყწძრსზქცµხ…▒«»█¤]"
+  },
+  {
+   "name": "entity.name.type.enoch",
+   "match": "\\b[A-Z][A-Za-z0-9_]*\\b"
+  },
+  {
+   "name": "entity.name.function.enoch",
+   "match": "\\b[a-z_][A-Za-z0-9_]*(?=\\()"
+  },
+  {
+   "name": "keyword.operator.enoch",
+   "match": "[-+×/%&|^~<>¬?:←!=]+"
+  }
+ ]
+}

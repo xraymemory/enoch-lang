@@ -1,0 +1,2 @@
+√ Positive(x ი)←x>0
+shift(x Positive)Positive ვ(●==x+1)† x<100{x}

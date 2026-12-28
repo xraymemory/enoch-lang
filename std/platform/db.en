@@ -1,0 +1,136 @@
+Ђ "std/platform/dbbulk"
+Ђ "std/platform/fsbase"
+
+// One cooperative publisher at a time per pathname. Creating the sibling
+// stage is exclusive. Replacement is one rename. Creating a new database is
+// an atomic no-overwrite link, followed by removal of the private stage.
+DbPersist{ok β,published β,error ß}
+DbFileAction{transaction DbTransaction,status DbPersist}
+
+☆ dbPersistShape(ß DbPersist)β{
+ ß.ok?ß.published&&ß.error=="":0<λß.error&&λß.error<=4096
+}
+☆ dbIOError(reason ß)DbPersist{
+ DbPersist(□,□,λreason==0||λreason>4096?"database publication failed":reason)
+}
+☆ dbPath(path ß)β{
+ 0<λpath&&λpath<=4000&&path[λpath-1]!=47&&φpath"\x00"<0&&¬ჰpath".endb.pending"
+}
+☆ dbStageName(path ß)ß{dbPath(path)?path+".endb.pending":""}
+
+○ dbDirectory(path ß)ß
+ † dbPath(path)
+ § 0<λ●&&λ●<=λpath
+{
+ slash← -1
+ ტ j,c ε path ¶ -1<=slash&&slash<j{△ c==47{slash←j}}
+ slash<0?".":slash==0?"/":path[0:slash]
+}
+
+dbOpen(path ß)DbLoad
+ § dbLoadShape(●)
+ §¬●.ok||dbPath(path)
+{
+ △¬dbPath(path){→ dbLoadError("invalid database path")}
+ info←statLink(path)
+ △¬isRegularFile(info)||info.size<25||info.size>16777216{→ dbLoadError("expected a regular ENDB file")}
+ data←readFile(path)
+ △¬data.ok{→ dbLoadError(data.error)}
+ dbDecode(data.data)
+}
+
+// Called only after this operation has successfully created the stage.
+dbAbortStage(path ß,reason ß)DbPersist
+ † dbPath(path)
+ § dbPersistShape(●)&&¬●.ok&&¬●.published
+{
+ removed←removeFile(dbStageName(path))
+ dbIOError(removed.ok?reason:"publication failed and stage cleanup failed")
+}
+
+// Keep the staging boundary separate so an interrupted writer can be
+// tested before its publication step using exactly the same I/O path.
+dbPrepareStage(path ß,bytes ß)Θ
+ † dbPath(path)&&25<=λbytes&&λbytes<=16777216
+ § validOutcome(●)&&●.data==""
+{
+ stage←dbStageName(path)
+ acquired←newFile(stage,bytes)
+ // A failed exclusive open may belong to another writer. Never unlink it.
+ △¬acquired.ok{→ failure("database busy or unable to create stage")}
+ △¬syncFile(stage).ok{→ failure(dbAbortStage(path,"cannot sync database stage").error)}
+ check←readFile(stage)
+ △¬check.ok||check.data!=bytes{→ failure(dbAbortStage(path,"database stage readback failed").error)}
+ success("")
+}
+
+dbStore(path ß,db Database,▬ Database,mode)DbPersist
+ † 0<=mode&&mode<=2
+ § dbPersistShape(●)
+ §¬●.published||dbPath(path)&&dbBounds(db)
+{
+ △¬dbPath(path){→ dbIOError("invalid database path")}
+ image←dbEncode(db)
+ △¬image.ok{→ dbIOError(image.error)}
+ expected←""
+ △ mode==2{
+  old←dbEncode(▬)
+  △¬old.ok{→ dbIOError(old.error)}
+  expected←old.data
+ }
+ stage←dbStageName(path)
+ ready←dbPrepareStage(path,image.data)
+ △¬ready.ok{→ dbIOError(ready.error)}
+ ◎←statLink(path)
+ leftover←□
+ △◎.ok{
+  △ mode==0{→ dbAbortStage(path,"database already exists")}
+  △¬isRegularFile(◎)||◎.size<25||◎.size>16777216{
+   → dbAbortStage(path,"refusing to replace non-database target")
+  }
+  current←readFile(path)
+  △¬current.ok{→ dbAbortStage(path,"cannot read current database")}
+  △ mode==2{
+   △ current.data!=expected{→ dbAbortStage(path,"transaction snapshot conflict")}
+  }▽△¬dbDecode(current.data).ok{→ dbAbortStage(path,"refusing to replace malformed database")}
+  △¬renameFile(stage,path).ok{→ dbAbortStage(path,"database rename failed")}
+ }▽{
+  △ mode==2{→ dbAbortStage(path,"transaction target is missing")}
+  △¬linkFile(stage,path).ok{→ dbAbortStage(path,"database create failed")}
+  leftover←¬removeFile(stage).ok
+ }
+ // The new snapshot is already visible. A subsequent sync or cleanup failure
+ // cannot be reported as an aborted transaction or silently retried.
+ △¬syncFile(dbDirectory(path)).ok{→ DbPersist(□,■,"published but directory sync failed")}
+ △ leftover{→ DbPersist(□,■,"published but stage cleanup failed")}
+ DbPersist(■,■,"")
+}
+
+dbCreateFile(path ß,db Database)DbPersist
+ § dbPersistShape(●)&&(¬●.published||dbPath(path)&&dbBounds(db))
+{dbStore(path,db,dbNew(),0)}
+
+dbSave(path ß,db Database)DbPersist
+ § dbPersistShape(●)&&(¬●.published||dbPath(path)&&dbBounds(db))
+{dbStore(path,db,dbNew(),1)}
+
+dbCommitFile(tx DbTransaction,path ß)DbFileAction
+ † dbTransactionShape(tx)
+ § dbTransactionShape(●.transaction)&&dbPersistShape(●.status)
+ §●.transaction.open==(tx.open&&¬●.status.published)
+ §●.transaction.work.version==tx.work.version
+{
+ △¬tx.open{→ DbFileAction(tx,dbIOError("transaction is closed"))}
+ status←dbStore(path,tx.work,tx.▬,2)
+ △¬status.published{→ DbFileAction(tx,status)}
+ DbFileAction(DbTransaction(□,"",tx.▬,tx.work),status)
+}
+
+Ж dbPaths{
+ ✔ dbPath("state.endb")&&dbDirectory("state.endb")=="."
+ ✔ dbDirectory("/state.endb")=="/"&&dbDirectory("state/data.endb")=="state"
+ ✔ dbStageName("db")=="db.endb.pending"
+ ✔¬dbPath("")&&¬dbPath("dir/")&&¬dbPath("db\x00x")&&¬dbPath("x.endb.pending")
+ ✔ dbPersistShape(dbIOError(""))&&dbPersistShape(DbPersist(□,■,"after rename"))
+ ✔¬dbPersistShape(DbPersist(■,□,""))
+}

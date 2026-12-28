@@ -1,0 +1,129 @@
+Ђ "std/py/utf8"
+Ђ "std/platform/unicodeclasses"
+
+// Offsets and limits are byte counts, including when tokenizing Unicode.
+ScanState{ok β,error ß,mode ß,delimiter ß,limit,keep β,offset,pending ß,closed β}
+ScanBatch{ok β,error ß,state ScanState,tokens []ß,positions []ი}
+ScanStep{ok β,need β,emit β,end,next}
+☆ scanSeparator(mode ß)β{mode=="lines"||mode=="split"}
+☆ scanMode(mode ß)β{scanSeparator(mode)||mode=="words"||mode=="bytes"||mode=="runes"}
+☆ scanReady(ß ScanState)β{
+ ß.ok&&ß.error==""&&scanMode(ß.mode)&&1<=ß.limit&&ß.limit<=1048576&&
+ (ß.mode=="lines"?ß.delimiter=="\n":ß.mode=="split"?0<λ(ß.delimiter)&&λ(ß.delimiter)<=64:ß.delimiter=="")&&
+ 0<=ß.offset&&ß.offset<=2147483647&&λ(ß.pending)<=ß.limit+64&&ß.offset+λ(ß.pending)<=2147483647&&
+ (¬ß.closed||ß.pending=="")
+}
+☆ scanInvalid(why ß)ScanState{ScanState(□,why,"","",0,□,0,"",■)}
+☆ scanFailure(why ß)ScanBatch{ScanBatch(□,why,scanInvalid(why),║(ß),║(ი))}
+☆ scanBatchOK(x ScanBatch)β{
+ x.ok?scanReady(x.state)&&x.error==""&&λ(x.tokens)==λ(x.positions)&&λ(x.tokens)<=65536:
+ x.error!=""&&¬x.state.ok&&λ(x.tokens)==0&&λ(x.positions)==0
+}
+☆ scanStepOK(x ScanStep,start,n,final β)β{
+ x.ok?¬x.need&&start<x.next&&x.next<=n&&start<=x.end&&x.end<=x.next:
+ (¬final||¬x.need)&&¬x.emit
+}
+☆ scanWait()ScanStep{ScanStep(□,■,□,0,0)}
+☆ scanRefuse()ScanStep{ScanStep(□,□,□,0,0)}
+
+○ scanBegin(mode ß,delimiter ß,limit,keep β)ScanState
+ § ¬●.ok||scanReady(●)&&●.offset==0&&●.pending==""&&¬●.closed
+ § ¬●.ok||●.limit==limit&&●.mode==mode&&●.keep==keep
+{
+ △ mode=="lines"&&delimiter!=""&&delimiter!="\n"{→ scanInvalid("line delimiter is LF")}
+ △ keep&&¬scanSeparator(mode){→ scanInvalid("only separator scanners keep terminators")}
+ state←ScanState(■,"",mode,mode=="lines"?"\n":delimiter,limit,keep,0,"",□)
+ scanReady(state)?state:scanInvalid("invalid scanner configuration")
+}
+
+○ scanWord(data ß,start,rune β,final β)ScanStep
+ † 0<=start&&start<λ(data)
+ § scanStepOK(●,start,λ(data),final)
+ § ¬●.ok||¬●.emit||start<●.end
+{
+ n←λ(data)
+ ი←start
+ ტ ი<n ¶ start<=ი&&ი<=n ▼ n-ი{
+  point←utf8At(data,ი)
+  △ ¬point.ok{
+   △ n-ი<4&&¬final&&¬utf8FullRune(data[ი:n]){→ scanWait()}
+   → scanRefuse()
+  }
+  △ rune{→ ScanStep(■,□,■,ი+point.width,ი+point.width)}
+  △ unicodeSpace(point.code){→ ScanStep(■,□,ი!=start,ი,ი+point.width)}
+  ი←ი+point.width
+ }
+ final?ScanStep(■,□,■,n,n):scanWait()
+}
+
+○ scanNext(data ß,start,state ScanState,final β)ScanStep
+ † scanReady(state)&&0<=start&&start<λ(data)
+ § scanStepOK(●,start,λ(data),final)
+{
+ n←λ(data)
+ △ state.mode=="bytes"{→ ScanStep(■,□,■,start+1,start+1)}
+ △ ¬scanSeparator(state.mode){→ scanWord(data,start,state.mode=="runes",final)}
+ sep←state.delimiter
+ △ λ(sep)==0||λ(sep)>64{→ scanRefuse()}
+ k←φ(data[start:n],sep)
+ △ k<0&&¬final{→ scanWait()}
+ stop←k<0?n:start+k
+ next←k<0?n:stop+λ(sep)
+ end←state.keep?next:stop
+ △ ¬state.keep&&state.mode=="lines"&&end>start&&data[end-1]==13{end←end-1}
+ ScanStep(■,□,■,end,next)
+}
+
+○ scanFeed(state ScanState,chunk ß,final β)ScanBatch
+ § scanBatchOK(●)
+ § ¬●.ok||●.state.closed==final&&●.state.offset+λ(●.state.pending)==state.offset+λ(state.pending)+λ(chunk)
+ § ¬●.ok||∀(k,0,λ(●.tokens),λ(●.tokens[k])<=state.limit)
+{
+ △ ¬scanReady(state)||state.closed{→ scanFailure("invalid or closed scanner")}
+ △ λ(chunk)>1048576||state.offset+λ(state.pending)+λ(chunk)>2147483647{→ scanFailure("scanner input limit")}
+ data←state.pending+chunk
+ n←λ(data)
+ tokens←║(ß)
+ positions←║(ი)
+ ი←0
+ ტ ი<n
+  ¶ 0<=ი&&ი<=n&&λ(tokens)==λ(positions)&&λ(tokens)<=65536
+  ¶ ∀(k,0,λ(tokens),λ(tokens[k])<=state.limit)
+  ▼ n-ი{
+  ▷←scanNext(data,ი,state,final)
+  △ ▷.need{
+   △ n-ი>state.limit+64{→ scanFailure("token limit")}
+   rest←ScanState(■,"",state.mode,state.delimiter,state.limit,state.keep,state.offset+ი,data[ი:n],□)
+   → ScanBatch(■,"",rest,tokens,positions)
+  }
+  △ ¬▷.ok{→ scanFailure("invalid scanner input or UTF-8")}
+  △ ▷.emit{
+   △ λ(tokens)==65536||▷.end-ი>state.limit{→ scanFailure("token count or length limit")}
+   tokens←Ψ(tokens,data[ი:▷.end])
+   positions←Ψ(positions,state.offset+ი)
+  }
+  ი←▷.next
+ }
+ rest←ScanState(■,"",state.mode,state.delimiter,state.limit,state.keep,state.offset+n,"",final)
+ ScanBatch(■,"",rest,tokens,positions)
+}
+
+○ scanFinish(state ScanState)ScanBatch
+ § scanBatchOK(●)&&(¬●.ok||●.state.closed&&●.state.pending=="")
+{scanFeed(state,"",■)}
+
+Ж bufferScanCases{
+ lines←scanBegin("lines","",20,□)
+ first←scanFeed(lines,"hello\r",□)
+ next←scanFeed(first.state,"\n\nlast",■)
+ ✔ first.ok&&first.state.pending=="hello\r"&&λ(first.tokens)==0
+ ✔ λ(next.tokens)==3&&next.tokens[0]=="hello"&&next.tokens[1]==""&&next.tokens[2]=="last"
+ ✔ next.positions[0]==0&&next.positions[1]==7&&next.positions[2]==8&&¬scanFinish(next.state).ok
+ words←scanFeed(scanBegin("words","",32,□),"  x\u2003雪\u00a0end ",■)
+ ✔ words.ok&&λ(words.tokens)==3&&words.tokens[1]=="雪"&&words.positions[1]==6
+ partial←scanFeed(scanBegin("runes","",4,□),"a\xe9\x9b",□)
+ ✔ partial.ok&&partial.tokens[0]=="a"&&scanFeed(partial.state,"\xaa",■).tokens[0]=="雪"
+ ✔ ¬scanFinish(partial.state).ok&&¬scanFeed(lines,"012345678901234567890",■).ok
+ values←scanFeed(scanBegin("split","::",16,■),"a::::b",■)
+ ✔ values.tokens[0]=="a::"&&values.tokens[1]=="::"&&values.tokens[2]=="b"
+}

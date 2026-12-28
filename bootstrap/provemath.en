@@ -1,0 +1,28 @@
+Ђ "provebase.en"
+
+// A numeric binding names a total, effect-free Enoch routine in this same
+// closure. Its input type is binary64 (one or two operands), and its full
+// body, safety and termination obligations are checked separately. Model
+// only congruence. No axiom about ideal real-valued functions or error sizes
+// can be smuggled in by choosing a name. Variables are generated, never
+// interpolated from source spelling, and type signatures are kept distinct.
+vcMathCall(state VCState,ref,values []VCSlot,outType ß,at)VCState
+ § vcValued(●)
+{
+ △ ref<0||λvalues<2||λvalues>3||outType!="f64"&&outType!="b"{→ vcFault(state,at,"invalid numeric model")}
+ fp←vcFloatType()
+ sort←outType=="b"?"Bool":fp
+ key←"math/"+ςref
+ symbol←""
+ ტ op ε state.ops{△ op.key==key{symbol←op.name}}
+ z←state
+ △λsymbol==0{
+  △λz.ops>=1000000{→ vcFault(z,at,"numeric model limit")}
+  symbol←vcName(λz.lines)
+  domain←λvalues==2?fp:vc3(fp," ",fp)
+  z.ops←Ψz.ops VCOp(key,symbol)
+  z←vcLine(z,vc5("(declare-fun ",symbol," (",domain,vc3(") ",sort,")")))
+ }
+ args←λvalues==2?values[1].value:vc3(values[1].value," ",values[2].value)
+ vcDef(z,sort,vcOne(symbol,args))
+}

@@ -1,0 +1,126 @@
+Ђ "std/py/textcodec"
+Ђ "std/py/byteshex"
+Ђ "std/result"
+
+// Keep the original ten text-codec modes. The extra two single-byte maps
+// use Unicode's WINDOWS/CP1252 and ISO8859/8859-15 mapping data.
+☆ codecMode(label ß){
+ цlabel=="cp1252"||цlabel=="windows-1252"?11:
+ цlabel=="iso-8859-15"||цlabel=="latin-9"||цlabel=="latin9"?12:textCodec(label)
+}
+☆ codecErrors(errors ß)β{textCodecErrors(errors)||errors=="backslashreplace"}
+☆ codecLegacy(c,mode){
+ c<0||c>255?-1:mode==11?(c<128||c>=160?c:
+  [8364,-1,8218,402,8222,8230,8224,8225,710,8240,352,8249,338,-1,381,-1,
+   -1,8216,8217,8220,8221,8226,8211,8212,732,8482,353,8250,339,-1,382,376][c-128]):
+ mode==12?(c==164?8364:c==166?352:c==168?353:c==180?381:c==184?382:c==188?338:c==189?339:c==190?376:c):-1
+}
+
+○ codecLegacyByte(code,mode)
+ † utf8Scalar(code)&&(mode==11||mode==12)
+ § -1<=●&&●<=255
+ §●<0||codecLegacy(●,mode)==code
+{
+ △ code<256&&codecLegacy(code,mode)==code{→ code}
+ △ mode==11{
+  ტ ი ε ↑32{△ codecLegacy(ი+128,mode)==code{→ი+128}}
+ }▽{
+  ტ ი ε [164,166,168,180,184,188,189,190]{△ codecLegacy(ი,mode)==code{→ი}}
+ }
+ -1
+}
+
+○ codecReadPoint(data ß,at,mode)UTF8Rune
+ † 0<=at&&at<λdata&&1<=mode&&mode<=12
+ § 1<=●.width&&●.width<=4&&at+●.width<=λdata
+ § utf8Scalar(●.code)&&(●.ok||●.code==65533)
+ § mode<=10||●.width==1&&●.ok==(codecLegacy(data[at],mode)>=0)
+{
+ △ mode<=10{→ textDecodePoint(data,at,mode)}
+ point←codecLegacy(data[at],mode)
+ point<0?UTF8Rune(65533,1,□):UTF8Rune(point,1,■)
+}
+
+○ codecWritePoint(code,mode)TextResult
+ † utf8Scalar(code)&&1<=mode&&mode<=12
+ §●.ok?1<=λ●.value&&λ●.value<=4:●.value==""
+{
+ △ mode<=10{→ textEncodePoint(code,mode)}
+ c←codecLegacyByte(code,mode)
+ c<0?TextResult(□,""):TextResult(■,ბc)
+}
+
+○ codecHexPair(x)ß
+ † 0<=x&&x<=255
+ §λ●==2
+{ბtextHexDigit(x/16,□)+ბtextHexDigit(x%16,□)}
+
+○ codecEscapeCode(code)ß
+ † 0<=code&&code<=1114111
+ §λ●==(code<256?4:code<65536?6:10)
+{
+ △ code<256{→ "\\x"+codecHexPair(code)}
+ low←codecHexPair(code/256%256)+codecHexPair(code%256)
+ △ code<65536{→ "\\u"+low}
+ "\\U00"+codecHexPair(code/65536)+low
+}
+
+// The encoded representation of a malformed input span is a sequence of
+// byte escapes. Representable ASCII must still use the target byte order.
+○ codecEscapeBytes(data ß,mode)ß
+ † 1<=λdata&&λdata<=4&&1<=mode&&mode<=12
+ § 4×λdata<=λ●&&λ●<=16×λdata
+{
+ out←""
+ ტ ი,c ε data ¶ 4×ი<=λout&&λout<=16×ი{
+  escaped←codecEscapeCode(c)
+  before←λout
+  ტ j,h ε escaped ¶ before+j<=λout&&λout<=before+4×j{
+   △ mode>=8&&mode<=10{out←out+textPutWord(h,4,mode!=10)}
+   ▽△ mode>=5&&mode<=7{out←out+textPutWord(h,2,mode!=7)}
+   ▽{out←out+ბh}
+  }
+ }
+ out
+}
+
+○ codecFragment(point UTF8Rune,bytes ß,mode,errors ß)TextResult
+ † utf8Scalar(point.code)&&1<=λbytes&&λbytes<=4&&1<=mode&&mode<=12&&codecErrors(errors)
+ §λ●.value<=64&&(●.ok||●.value=="")
+ § point.ok||errors!="strict"||¬●.ok
+{
+ △¬point.ok{
+  △ errors=="strict"{→ TextResult(□,"")}
+  △ errors=="ignore"{→ TextResult(■,"")}
+  △ errors=="backslashreplace"{→ TextResult(■,codecEscapeBytes(bytes,mode))}
+ }
+ encoded←codecWritePoint(point.code,mode)
+ △ encoded.ok{→ encoded}
+ △ errors=="strict"{→ TextResult(□,"")}
+ △ errors=="ignore"{→ TextResult(■,"")}
+ △ errors=="backslashreplace"{→ TextResult(■,codecEscapeCode(point.code))}
+ TextResult(■,"?")
+}
+
+// The preceding complete bytes are consumed once. A high UTF-16 surrogate
+// waits for its pair, and a valid short UTF-8 prefix waits for continuation.
+○ codecIncomplete(data ß,at,mode)β
+ † 0<=at&&at<λdata&&1<=mode&&mode<=12
+ §¬●||λdata-at<=3&&3<=mode&&mode<=10
+{
+ n←λdata-at
+ △ n>=4||mode<3||mode>10{→□}
+ △ mode<=4{→¬utf8FullRune(data[at:λdata])}
+ △ mode>=8||n<2{→■}
+ first←textWord16(data,at,mode!=7)
+ 55296<=first&&first<56320
+}
+
+Ж codecLegacyCases{
+ ✔ codecLegacy(128,11)==8364&&codecLegacy(129,11)== -1&&codecLegacy(164,12)==8364
+ ✔ codecLegacyByte(8364,11)==128&&codecLegacyByte(339,12)==189
+ ✔ codecLegacyByte(164,12)== -1&&codecLegacyByte(129,11)== -1
+ ✔ codecEscapeCode(65)=="\\x41"&&codecEscapeCode(0x732b)=="\\u732b"&&codecEscapeCode(0x1f642)=="\\U0001f642"
+ ✔ codecEscapeBytes("\xff",3)=="\\xff"&&λcodecEscapeBytes("\xff",7)==8
+ ✔ codecIncomplete("\xe2\x82",0,3)&&codecIncomplete("\xd8\x00\xdd",0,7)
+}

@@ -1,0 +1,133 @@
+Ђ "certisoshape.en"
+Ђ "certpackmachine.en"
+
+// Parse the actual decoded copy packets. The recursive reader consumes
+// exactly one constructor at a time, including every empty branch and
+// the failure and completion targets. It never invokes the emitter.
+CXCode{ops []Instruction,▬,area,limit,first}
+☆ cxLoad(reg,▬,offset)Instruction{Instruction(8,reg,▬,0,offset)}
+☆ cxStore(reg,▬,offset)Instruction{Instruction(12,reg,▬,0,offset)}
+☆ cxMath(op,out,left,right)Instruction{Instruction(op,out,left,right,0)}
+☆ cxNumber(reg,value)Instruction{Instruction(4,reg,0,0,value)}
+☆ cxEdge(op,r,label)Instruction{Instruction(op,r,0,0,label)}
+☆ cxLabel(label)Instruction{cxEdge(0,0,label)}
+☆ cxCall(◎)Instruction{cxEdge(37,0,◎)}
+☆ cxSame(ops []Instruction,pc,x Instruction)β{cgMatch(ops,pc,x.op,x.a,x.β,x.c,x.imm)}
+☆ cxRead(ops []Instruction,k)Instruction{
+ 0<=k&&k<λops?ops[k]:Instruction(-1,0,0,0,0)
+}
+
+cxBudget(c CXCode,k)β
+ §¬●||0<=k&&k<=λc.ops-13
+{
+ △ k<0||k>λc.ops-13{→□}
+ ტ j,x ε [
+  cxNumber(7,7),cxMath(16,0,0,7),cxNumber(7,-8),cxMath(21,0,0,7),
+  cxNumber(7,4294967297),cxMath(33,2,0,7),cxEdge(35,2,c.▬),
+  cxLoad(1,9,c.area+48),cxMath(33,2,1,0),cxEdge(36,2,c.▬),
+  cxMath(17,1,1,0),cxStore(1,9,c.area+48),cxCall(7)
+ ]{△¬cxSame(c.ops,k+j,x){→□}}
+ ■
+}
+
+cxDescriptor(c CXCode,k,spill,empty,unit)β
+ §¬●||0<=k&&k<=λc.ops-31&&0<=spill&&spill+32<=c.limit&&spill<=65536
+{
+ △ k<0||k>λc.ops-31||spill<0||spill>65536||spill+32>c.limit{→□}
+ ტ j,x ε [
+  cxLoad(1,0,0),cxEdge(35,1,empty),
+  cxStore(0,9,spill),cxLoad(0,0,0),cxNumber(7,unit),cxMath(18,0,0,7),
+  cxStore(0,9,spill+24),cxNumber(7,24),cxMath(16,0,0,7)
+ ]{△¬cxSame(c.ops,k+j,x){→□}}
+ △¬cxBudget(c,k+9){→□}
+ ტ j,x ε [
+  cxStore(0,9,spill+8),cxLoad(1,9,spill),cxLoad(1,1,0),cxStore(1,0,0),
+  cxNumber(7,24),cxMath(16,2,0,7),cxStore(2,0,8),cxNumber(1,0),cxStore(1,0,16)
+ ]{△¬cxSame(c.ops,k+22+j,x){→□}}
+ ■
+}
+
+cxPlainBuffer(c CXCode,k,spill,empty,bytes β)
+ §●== -1||0<=k&&●>k&&●<=λc.ops
+{
+ end←bytes?11:12
+ △ k<0||k>λc.ops-end{→ -1}
+ ტ j,x ε [cxLoad(1,9,spill),cxLoad(1,1,8),cxLoad(0,9,spill+8),cxLoad(0,0,8),
+  cxLoad(2,9,spill+24),cxCall(14),cxLoad(0,9,spill+8),cxEdge(34,0,empty+1),cxLabel(empty)]{
+  △¬cxSame(c.ops,k+j,x){→ -1}
+ }
+ △ bytes{
+  △¬cxSame(c.ops,k+9,cxLoad(0,8,40)){→ -1}
+ }▽△¬cxSame(c.ops,k+9,cxNumber(7,72))||¬cxSame(c.ops,k+10,cxMath(16,0,8,7)){→ -1}
+ cxSame(c.ops,k+end-1,cxLabel(empty+1))?k+end: -1
+}
+
+cxArrayHead(c CXCode,k,slot,loop)β §¬●||0<=k&&k<=λc.ops-11{
+ △ k<0||k>λc.ops-11{→□}
+ ტ ი,x ε [cxNumber(1,0),cxStore(1,9,slot+16),cxLabel(loop),
+  cxLoad(1,9,slot+16),cxLoad(2,9,slot+24),cxMath(33,2,1,2),cxEdge(35,2,loop+1),
+  cxLoad(0,9,slot),cxLoad(0,0,8),cxMath(16,0,0,1),cxLoad(0,0,0)]{
+  △¬cxSame(c.ops,k+ი,x){→□}
+ }
+ ■
+}
+
+cxArrayTail(c CXCode,k,slot,empty)β §¬●||0<=k&&k<=λc.ops-16{
+ △ k<0||k>λc.ops-16{→□}
+ ტ ი,x ε [
+  cxLoad(1,9,slot+8),cxLoad(1,1,8),cxLoad(2,9,slot+16),cxMath(16,1,1,2),cxStore(0,1,0),
+  cxNumber(7,8),cxMath(16,2,2,7),cxStore(2,9,slot+16),cxEdge(34,0,empty+2),cxLabel(empty+3),
+  cxLoad(0,9,slot+8),cxEdge(34,0,empty+1),cxLabel(empty),cxNumber(7,72),
+  cxMath(16,0,8,7),cxLabel(empty+1)
+ ]{△¬cxSame(c.ops,k+ი,x){→□}}
+ ■
+}
+
+cxFieldType(t Syntax,typ ß,r Node,k)ß
+ § k>=0||●==""
+{
+ △ k<0{→ ""}
+ △ typ=="Outcome"{→ k==0?"b":k<3?"s":""}
+ △ typ=="Frame"{→ k==0?"i":k==1?"s":k==2?"b":""}
+ △ r.kind!="record"||k>=λr.args{→ ""}
+ f←checkNode(t,r.args[k])
+ f.kind=="field"&&λf.args==1?checkChild(t,f,0).text:""
+}
+
+cxValue(t Syntax,c CXCode,k,slot,typ ß,depth)
+ † 0<=depth&&depth<=64
+ §●== -1||0<=k&&●>k&&●<=λc.ops
+ ▼ depth
+{
+ △ depth==0||k<0||k>=λc.ops||c.first<0||k<c.first||k-c.first>8192||
+  c.area<0||c.area>65536||c.limit>65536||slot<c.area+64||slot>65536||slot%8!=0{→ -1}
+ △ typ=="s"||checkArray(typ){
+  empty←c.▬+8+2×(k-c.first)
+  △¬cxDescriptor(c,k,slot,empty,typ=="s"?1:8){→ -1}
+  elem←checkElement(typ)
+  △ typ=="s"||cxAtomic(elem){→ cxPlainBuffer(c,k+31,slot,empty,typ=="s")}
+  △ elem==""||¬cxArrayHead(c,k+31,slot,empty+2){→ -1}
+  child←cxValue(t,c,k+42,slot+32,elem,depth-1)
+  △ child<=k||¬cxArrayTail(c,child,slot,empty){→ -1}
+  → child+16
+ }
+ def←checkNode(t,checkGlobal(t,typ))
+ n←checkPrimitiveRecord(typ)?3:λdef.args
+ △ n<=0||n>1024||slot+16>c.limit||k>λc.ops-16{→ -1}
+ △¬cxSame(c.ops,k,cxStore(0,9,slot))||¬cxSame(c.ops,k+1,cxNumber(0,n×8))||
+  ¬cxBudget(c,k+2)||¬cxSame(c.ops,k+15,cxStore(0,9,slot+8)){→ -1}
+ pos←k+16
+ ტ ი ε ↑n ¶ k<pos&&pos<=λc.ops {
+  field←cxFieldType(t,typ,def,ი)
+  △ field==""||¬cxSame(c.ops,pos,cxLoad(0,9,slot))||¬cxSame(c.ops,pos+1,cxLoad(0,0,8×ი)){→ -1}
+  pos←pos+2
+  △¬cxAtomic(field){
+   pos←cxValue(t,c,pos,slot+32,field,depth-1)
+   △ pos<=k{→ -1}
+  }
+  △ pos>λc.ops-2||¬cxSame(c.ops,pos,cxLoad(1,9,slot+8))||¬cxSame(c.ops,pos+1,cxStore(0,1,8×ი)){→ -1}
+  pos←pos+2
+ }
+ △ pos>=λc.ops||¬cxSame(c.ops,pos,cxLoad(0,9,slot+8)){→ -1}
+ pos+1
+}

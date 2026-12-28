@@ -1,0 +1,161 @@
+Ђ "std/platform/jsonrpccall"
+
+☆ rpcMessage(code)ß{
+ code== -32700?"Parse error":code== -32600?"Invalid Request":code== -32601?"Method not found":
+ code== -32602?"Invalid params":code== -32603?"Internal error":"Server error"
+}
+
+○ rpcResultMode(id RPCID,payload ß,legacy β)RPCResponse
+ §¬●.ok||rpcResponseShape(●)&&¬●.failed&&●.legacy==legacy&&rpcSameID(●.id,id)
+ §¬●.ok||1<=λpayload&&λpayload<=8192
+{
+ value←rpcValue(payload)
+ △¬value.ok||¬rpcIDText(id).ok{→ rpcInvalidResponse()}
+ reply←RPCResponse(■,legacy,id,□,value.raw,rpcEmptyError())
+ rpcResponseShape(reply)?reply:rpcInvalidResponse()
+}
+
+○ rpcFaultMode(id RPCID,code,message ß,data ß,legacy β)RPCResponse
+ §¬●.ok||rpcResponseShape(●)&&●.failed&&●.legacy==legacy&&rpcSameID(●.id,id)
+ §¬●.ok||●.error.message==message&&●.error.code==code
+{
+ △λmessage==0||λmessage>1024||¬utf8Valid(message)||¬rpcIDText(id).ok{→ rpcInvalidResponse()}
+ △ legacy&&(code!= -32000||data!=""){→ rpcInvalidResponse()}
+ detail←""
+ △ data!=""{
+  extra←rpcValue(data)
+  △¬extra.ok{→ rpcInvalidResponse()}
+  detail←extra.raw
+ }
+ r←RPCResponse(■,legacy,id,■,"",RPCError(code,message,detail))
+ rpcResponseShape(r)?r:rpcInvalidResponse()
+}
+
+○ rpcAnswer(call RPCRequest,payload ß)RPCResponse
+ §¬●.ok||call.ok&&¬rpcNotification(call)&&rpcResponseShape(●)&&¬●.failed&&rpcSameID(●.id,call.id)
+ §¬●.ok||●.legacy==call.legacy
+{
+ △¬call.ok||rpcNotification(call){→ rpcInvalidResponse()}
+ rpcResultMode(call.id,payload,call.legacy)
+}
+
+○ rpcReject(call RPCRequest,code,message ß,data ß)RPCResponse
+ §¬●.ok||call.ok&&¬rpcNotification(call)&&rpcResponseShape(●)&&●.failed&&rpcSameID(●.id,call.id)
+ §¬●.ok||●.legacy==call.legacy&&●.error.code==(call.legacy?-32000:code)
+{
+ △¬call.ok||rpcNotification(call){→ rpcInvalidResponse()}
+ rpcFaultMode(call.id,call.legacy?-32000:code,message,data,call.legacy)
+}
+
+○ rpcStandardError(call RPCRequest,code)RPCResponse
+ §¬●.ok||rpcResponseShape(●)&&●.failed&&rpcSameID(●.id,call.id)
+ §¬●.ok||call.ok&&¬rpcNotification(call)
+{rpcReject(call,code,rpcMessage(code),"")}
+
+○ rpcReadFault(id RPCID,raw ß)RPCResponse
+ §¬●.ok||rpcResponseShape(●)&&●.failed&&¬●.legacy&&rpcSameID(●.id,id)
+{
+ doc←rpcEnvelope(raw,"error",□)
+ △¬doc.ok{→ rpcInvalidResponse()}
+ numberValue←rpcMember(doc,"code")
+ message←rpcMember(doc,"message")
+ △¬numberValue.ok||numberValue.kind!="number"||¬rpcIntegerText(numberValue.raw)||
+  ¬message.ok||message.kind!="string"{→ rpcInvalidResponse()}
+ code←№numberValue.raw 2147483648
+ data←rpcMember(doc,"data")
+ rpcFaultMode(id,code,jsonAsString(message,""),data.ok?data.raw:"",□)
+}
+
+○ rpcReadResponseMode(raw ß,legacy β)RPCResponse
+ §¬●.ok||rpcResponseShape(●)&&●.legacy==legacy&&2<=λraw&&λraw<=8192
+{
+ doc←rpcEnvelope(raw,"reply",legacy)
+ △¬doc.ok{→ rpcInvalidResponse()}
+ id←rpcReadID(rpcMember(doc,"id"))
+ △¬rpcIDOK(id){→ rpcInvalidResponse()}
+ payload←rpcMember(doc,"result")
+ problem←rpcMember(doc,"error")
+ △ legacy{
+  △¬payload.ok||¬problem.ok{→ rpcInvalidResponse()}
+  △ problem.kind=="null"{→ rpcResultMode(id,payload.raw,■)}
+  △ problem.kind!="string"||payload.kind!="null"{→ rpcInvalidResponse()}
+  → rpcFaultMode(id,-32000,jsonAsString(problem,""),"",■)
+ }
+ △ payload.ok==problem.ok{→ rpcInvalidResponse()}
+ △ payload.ok{→ rpcResultMode(id,payload.raw,□)}
+ rpcReadFault(id,problem.raw)
+}
+
+○ rpcReadResponse(raw ß)RPCResponse
+ §¬●.ok||rpcResponseShape(●)&&¬●.legacy&&2<=λraw&&λraw<=8192
+{rpcReadResponseMode(raw,□)}
+
+○ rpcEncodeResponse(r RPCResponse)Θ
+ § validOutcome(●)
+ §¬●.ok||r.ok&&rpcResponseShape(r)&&2<=λ●.data&&λ●.data<=8192
+{
+ △¬r.ok||¬rpcResponseShape(r){→ failure("invalid RPC response")}
+ id←rpcIDText(r.id)
+ △¬id.ok{→ id}
+ raw←(r.legacy?"{\"id\":":"{\"jsonrpc\":\"2.0\",\"id\":")+id.data
+ △ r.failed{
+  err←r.error
+  △¬utf8Valid(err.message)||r.legacy&&err.code!= -32000{→ failure("invalid RPC error")}
+  msg←jsonQuote(err.message,□,□)
+  △ r.legacy{raw←raw+",\"result\":null,\"error\":"+msg}
+  ▽{
+   raw←raw+",\"error\":{\"code\":"+ςerr.code+",\"message\":"+msg
+   △ err.data!=""{
+    detail←rpcValue(err.data)
+    △¬detail.ok{→ failure("invalid RPC error data")}
+    raw←raw+",\"data\":"+detail.raw
+   }
+   raw←raw+"}"
+  }
+ }▽{
+  value←rpcValue(r.payload)
+  △¬value.ok{→ failure("invalid RPC result")}
+  raw←raw+",\"result\":"+value.raw+(r.legacy?",\"error\":null":"")
+ }
+ raw←raw+"}"
+ △λraw>8192{→ failure("RPC message limit")}
+ parsed←rpcReadResponseMode(raw,r.legacy)
+ △¬parsed.ok||parsed.failed!=r.failed||¬rpcSameID(parsed.id,r.id)||parsed.error.code!=r.error.code||
+  parsed.error.message!=r.error.message{→ failure("RPC response round trip")}
+ success(raw)
+}
+
+Ж rpcResponseCases{
+ request←rpcRequest("echo","[]",rpcStringID("q"))
+ answer←rpcAnswer(request,"null")
+ encoded←rpcEncodeResponse(answer)
+ ✔ encoded.ok&&encoded.data=="{\"jsonrpc\":\"2.0\",\"id\":\"q\",\"result\":null}"
+ ✔ rpcReadResponse(encoded.data).payload=="null"&&¬rpcReadResponse(encoded.data).failed
+}
+
+Ж rpcErrorCases{
+ request←rpcRequest("echo","[]",rpcStringID("q"))
+ err←rpcReject(request,-32602,"Invalid params","{\"index\":0}")
+ bad←rpcReadResponse(rpcEncodeResponse(err).data)
+ ✔ bad.ok&&bad.failed&&bad.error.code== -32602&&bad.error.data=="{\"index\":0}"
+ ✔¬rpcAnswer(rpcNotice("event",""),"1").ok&&¬rpcStandardError(rpcNotice("event",""),-32601).ok
+}
+
+Ж rpcLegacyReplyCases{
+ legacy←rpcLegacyCall("Math.Double","2",rpcIntID(7))
+ old←rpcEncodeResponse(rpcAnswer(legacy,"4"))
+ ✔ old.ok&&old.data=="{\"id\":7,\"result\":4,\"error\":null}"
+ goError←rpcEncodeResponse(rpcStandardError(legacy,-32601))
+ ✔ rpcReadResponseMode(goError.data,■).error.message=="Method not found"
+}
+
+Ж rpcRejectedReplies{
+ ტ text ε ["{}","{\"jsonrpc\":\"2.0\",\"result\":3}","{\"jsonrpc\":\"2.0\",\"id\":1}",
+  "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":null,\"error\":null}",
+  "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":1.5,\"message\":\"bad\"}}",
+  "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":9999999999,\"message\":\"bad\"}}",
+  "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":2,\"message\":\"bad\",\"hint\":0}}"]{
+  ✔¬rpcReadResponse(text).ok
+ }
+ ✔¬rpcEncodeResponse(RPCResponse(■,□,rpcIntID(1),□,"true,\"extra\":1",rpcEmptyError())).ok
+}

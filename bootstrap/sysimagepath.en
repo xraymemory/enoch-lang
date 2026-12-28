@@ -1,0 +1,63 @@
+// Locate the running image through the kernel. Mode 0 returns its absolute
+// path. Mode 1 is allowed only directly inside /libexec/enoch/bin/ and
+// constructs a NUL-terminated name there for the packaged proof solver.
+// Never derive an executable path from argv[0], PATH or a relative input.
+☆ imageSubdir()ß{"/libexec/enoch/bin/"}
+☆ imageSolver()ß{"enoch-z3"}
+
+sysImageName()ß
+ § λ(●)<=4096
+{
+ dir←imageSubdir()
+ code←Ψ(║(ß),"imm r7 "+ς(λ(dir))+"; ult r6 r3 r7; jnz r6 L1; sub r2 r3 r7; add r2 r0 r2;")
+ ტ j,c ε dir ¶ λ(code)==j+1{
+  code←Ψ(code,"load8 r4 r2 "+ς(j)+"; imm r7 "+ς(c)+"; ne r4 r4 r7; jnz r4 L1;")
+ }
+ name←imageSolver()+"\x00"
+ code←Ψ(code,"imm r7 "+ς(4097-λ(name))+"; ult r6 r3 r7; jz r6 L1; add r2 r0 r3;")
+ ტ j,c ε name ¶ λ(code)==λ(dir)+2+j{
+  code←Ψ(code,"imm r7 "+ς(c)+"; store8 r7 r2 "+ς(j)+";")
+ }
+ out←ჯ(code,"")
+ λ(out)>4096?"":out
+}
+
+sysImageCode(mac β,amd β)ß
+ § λ(●)<=8192
+{
+ link←"/proc/self/exe\x00\x00"
+ △ λ(link)!=16{→ ""}
+ query←mac?
+  "syscall getpid; mov r1 r0; imm r0 2; imm r2 11; imm r3 0; load r4 sp 8; imm r5 4096;"+
+  "syscall procinfo; imm r7 0; lt r6 r0 r7; jnz r6 L1;":
+  "imm r0 "+ς(ყ(link,0,8))+"; store r0 sp 16;"+
+  "imm r0 "+ς(ყ(link,8,8))+"; store r0 sp 24;"+
+  (amd?"mov r0 sp; imm r7 16; add r0 r0 r7; load r1 sp 8; imm r2 4096;":
+       "imm r0 -100; mov r1 sp; imm r7 16; add r1 r1 r7; load r2 sp 8; imm r3 4096;")+
+  "syscall readlink; imm r7 4096; ult r6 r0 r7; jz r6 L1; load r1 sp 8; add r1 r1 r0; imm r7 0; store8 r7 r1 0;"
+ name←sysImageName()
+ △ λ(name)==0||λ(query)==0||λ(query)>2048{→ ""}
+ text←"label imagePath; enter 32; store r0 sp 0; imm r0 4096; call alloc; store r0 sp 8; imm r7 0; store8 r7 r0 0;"+
+  query+
+  "load r0 sp 8; load8 r2 r0 0; imm r7 47; ne r6 r2 r7; jnz r6 L1; imm r1 0; imm r3 0;"+
+  "label L2; imm r7 4096; ult r6 r1 r7; jz r6 L1; add r2 r0 r1; load8 r2 r2 0; jz r2 L4;"+
+  "imm r7 1; add r1 r1 r7; imm r7 47; ne r6 r2 r7; jnz r6 L2; mov r3 r1; jmp L2;"+
+  "label L4; ult r6 r3 r1; jz r6 L1; load r6 sp 0; jz r6 L0;"+
+  name+"jmp L0; label L1; imm r0 0; label L0; leave 32; ret;"
+ λ(text)>8192?"":text
+}
+
+☆ osImageCode()ß{
+ "label os.executable; enter 0; imm r0 0; call imagePath; jz r0 L1; call cstr; call os.success; jmp L0;"+
+ "label L1; call os.invalid; label L0; leave 0; ret;"
+}
+
+Ж imageCodeShape{
+ ✔ λ(imageSubdir())==19&&λ(imageSolver())==8
+ ტ mac ε [■,□]{
+  code←sysImageCode(mac,□)
+  ✔ ა(code,"label imagePath;")&&φ(code,"store8 r7 r2 8;")>=0
+  ✔ (φ(code,"syscall procinfo;")>=0)==mac
+  ✔ (φ(code,"syscall readlink;")>=0)!=mac
+ }
+}

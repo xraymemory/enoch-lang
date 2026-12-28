@@ -1,0 +1,51 @@
+// Independent equational replay. The executable performs no solver calls.
+// Derivation is a convenience, and every generated script must also replay.
+Ђ "proofmachine.en"
+
+proofUsage() § ●==1{
+ ★("usage: enoch-proof STATEMENT.goal DERIVATION.proof")
+ ★("       enoch-proof derive STATEMENT.goal OUTPUT.proof")
+ ★("       enoch-proof extract FILE.en FUNCTION OUTPUT.goal")
+ ★("       enoch-proof prove|replay FILE.en FUNCTION DERIVATION.proof")
+ ★("       enoch-proof prove-image|replay-image FILE.en FUNCTION IMAGE WITNESS.ewt DERIVATION.proof")
+ 1
+}
+
+►() § ●==0||●==1{
+ op←ღ()==2?"check":გ(1)
+ △ ღ()==6&&(op=="prove-image"||op=="replay-image"){→ wpCommand(op=="prove-image",გ(2),გ(3),გ(4),გ(5),გ(6))}
+ direct←ღ()==4&&(op=="extract"||op=="prove"||op=="replay")
+ △ ¬direct&&¬(ღ()==2||ღ()==3&&op=="derive"){→ proofUsage()}
+ path←გ(ღ())
+ file←გ(ღ()==2?1:2)
+ name←direct?გ(3):""
+ △ (op=="derive"||op=="prove"||op=="extract")&&
+  (¬ჰ(path,op=="extract"?".goal":".proof")||moduleClean(path)==moduleClean(file)){
+  → proofDiagnostic("proof",0,"expected distinct output with the appropriate extension")
+ }
+ statement←direct?proofExtract(bootLoad(file).tree,name):რ(file)
+ △ ¬statement.ok{→ proofDiagnostic("goal",0,statement.error)}
+ d←proofReadGoal(statement.data)
+ △ λ(d.error)>0{→ proofDiagnostic("goal",d.line,d.error)}
+ △ op=="extract"{→ proofWrite(path,statement.data)}
+ header←proofHeader(name,statement.data)
+ △ direct&&λ(header)==0{→ proofDiagnostic("goal",0,"cannot bind to this function")}
+ △ op=="derive"||op=="prove"{
+  script←proofDerive(d)
+  △ script==""{→ proofDiagnostic("proof",0,"no proof found within the search fragment")}
+  text←header+script
+  △ ¬proofReplay(d,proofReadScript(d,text)){→ proofDiagnostic("proof",0,"generated proof did not replay")}
+  → proofWrite(path,text)
+ }
+ source←რ(path)
+ △ ¬source.ok{→ proofDiagnostic("proof",0,"cannot read file")}
+ △ direct&&¬ა(source.data,header){→ proofDiagnostic("proof",0,"derivation belongs to a different statement")}
+ proofInspect(d,source.data)
+}
+
+Ж proofIdentity{
+ a←proofHeader("shift","var t0\ngoal t0 = t0\n")
+ ✔ λ(a)>0&&a!=proofHeader("shift","var t0\nint t1 0\ngoal t0 = t0\n")
+ ✔ a!=proofHeader("other","var t0\ngoal t0 = t0\n")
+ ✔ proofHeader("bad name","")==""
+}

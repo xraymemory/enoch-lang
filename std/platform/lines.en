@@ -1,0 +1,66 @@
+Ђ "std/py/bytestrim"
+
+// Merge two byte-lexical runs. Equal heads are consumed on the left first.
+// The input arrays and every string descriptor remain immutable.
+○ lineMerge(a []ß,β []ß)[]ß
+ † λ(a)+λ(β)<=2147483647
+ § λ(●)==λ(a)+λ(β)
+ § ∀(k,0,λ(●),Э(j,0,λ(a),●[k]==a[j])||Э(j,0,λ(β),●[k]==β[j]))
+{
+ ი←0
+ j←0
+ out←║(ß)
+ ტ ი<λ(a)||j<λ(β)
+  ¶ 0<=ი&&ი<=λ(a)&&0<=j&&j<=λ(β)&&λ(out)==ი+j
+  ¶ ∀(k,0,λ(out),Э(y,0,λ(a),out[k]==a[y])||Э(y,0,λ(β),out[k]==β[y]))
+  ▼ λ(a)-ი+λ(β)-j{
+  △ j==λ(β)||ი<λ(a)&&textCompare(a[ი],β[j])<=0{
+   out←Ψ(out,a[ი])
+   ი←ი+1
+  }▽{
+   out←Ψ(out,β[j])
+   j←j+1
+  }
+ }
+ out
+}
+
+○ lineSort(items []ß)[]ß
+ § λ(●)==λ(items)
+ § λ(items)!=1||●[0]==items[0]
+ ▼ λ(items)
+{
+ △ λ(items)<2{→ items}
+ half←λ(items)/2
+ lineMerge(lineSort(items[0:half]),lineSort(items[half:λ(items)]))
+}
+
+○ lineSplit(data ß)[]ß
+ § λ(●)<=λ(data)
+ § λ(data)!=0||λ(●)==0
+{
+ start←0
+ items←║(ß)
+ ტ k,c ε data ¶ λ(items)<=start&&start<=k{
+  △ c==10{
+   stop←k>start&&data[k-1]==13?k-1:k
+   items←Ψ(items,data[start:stop])
+   start←k+1
+  }
+ }
+ △ start<λ(data){items←Ψ(items,data[start:λ(data)])}
+ items
+}
+
+○ sortedLines(data ß)[]ß
+ § λ(●)<=λ(data)
+ § λ(data)!=0||λ(●)==0
+{lineSort(lineSplit(data))}
+
+Ж lineOrdering{
+ ✔ λ(sortedLines(""))==0
+ a←sortedLines("z\r\na\nb\na\n\n")
+ ✔ λ(a)==5&&a[0]==""&&a[1]=="a"&&a[2]=="a"&&a[3]=="b"&&a[4]=="z"
+ β←sortedLines("\xff\n\x00\nAA\nA")
+ ✔ λ(β)==4&&β[0]=="\x00"&&β[1]=="A"&&β[2]=="AA"&&β[3]=="\xff"
+}

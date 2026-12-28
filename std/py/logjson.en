@@ -1,0 +1,28 @@
+Ђ "std/py/log"
+Ђ "std/py/json"
+
+// Stable key order, JSON string escaping and a numeric severity. One record
+// occupies a single line even when the message contains CR or LF.
+logJson(record LogRecord)ß
+ † λ(record.name)<=8192&&λ(record.message)<=8192&&λ(record.path)<=8192&&λ(record.function)<=8192&&λ(record.time)<=8192
+ § 2<=λ(●)&&λ(●)<=500000
+ § ∀(j,0,2,●[j==0?0:λ(●)-1]==(j==0?123:125))
+{
+ level←jsonDumps(logLevelName(record.level))
+ name←jsonDumps(record.name)
+ msg←jsonDumps(record.message)
+ path←jsonDumps(record.path)
+ fn←jsonDumps(record.function)
+ time←jsonDumps(record.time)
+ "{\"level\":"+ς(record.level)+",\"levelname\":"+level+",\"name\":"+name+
+  ",\"message\":"+msg+",\"path\":"+path+",\"line\":"+ς(record.line)+
+  ",\"function\":"+fn+",\"time\":"+time+"}"
+}
+
+Ж logJsonCases{
+ record←LogRecord(20,"demo","first\nsecond","",0,"","")
+ out←logJson(record)
+ ✔ λ(out)<8192
+ ✔ jsonLoads(out).ok&&φ(out,"\n")<0
+ ✔ jsonAsString(jsonGet(out,"message"),"")=="first\nsecond"
+}

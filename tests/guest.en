@@ -1,0 +1,63 @@
+Ђ "std/platform/process"
+
+// Run inside a disposable Linux guest. The compiler, all rebuilt images,
+// the comparisons, validation and this driver are native Enoch programs.
+☆ guestPair(a ß,β ß)[]ß{Ψ(Ψ(║(ß),a),β)}
+☆ guestBuild(source ß,dest ß)[]ß{Ψ(Ψ(Ψ(guestPair("build",source),"-o"),dest),"--require-equivalence")}
+☆ guestSame(a Θ,β Θ)β{a.ok&&β.ok&&λ(a.data)>0&&a.data==β.data}
+
+guestCall(path ß,args []ß,runner ß)Θ
+ § ●.ok||λ(●.error)>0
+{
+ △ λ(args)>65535{→ Θ(□,"","too many guest arguments")}
+ cmd←runner==""?Ψ(║(ß),path):guestPair(runner,path)
+ ტ j,x ε args ¶ λ(cmd)<=j+2{cmd←Ψ(cmd,x)}
+ reply←runReported(cmd,"",600000,■)
+ △ reply.ok{→ success(reply.output)}
+ △ reply.completed{
+  ★("child status "+ς(reply.status))
+  ★(reply.output)
+ }
+ failure(reply.error)
+}
+
+guestCheck(seed ß,runner ß,depth)
+ † depth>=1&&depth<=3
+ § ●==0||●==1
+{
+ compiler←seed
+ original←რ(seed)
+ △ ¬original.ok{→ 1}
+ version←guestCall(compiler,Ψ(║(ß),"--version"),runner)
+ △ ¬version.ok||¬ა(version.data,"enochc "){→ 1}
+ ★(version.data)
+ ტ ი ε ↑(depth){
+  next←"/build/stage-"+ς(ი+1)
+  before←µ()
+  status←guestCall(compiler,guestBuild("/bootstrap/main.en",next),runner)
+  after←µ()
+  △ ¬status.ok{★("compiler failed");★(status.error);→ 1}
+  built←რ(next)
+  △ ¬guestSame(built,original){★("cross build mismatch");→ 1}
+  ★("stage "+ς(ი+1)+" matched "+ς(λ(built.data))+" bytes in "+ς(after-before)+" us")
+  compiler←next
+ }
+ hello←guestCall(compiler,guestBuild("/hello.en","/build/hello"),runner)
+ △ ¬hello.ok||¬guestSame(guestCall("/build/hello",║(ß),runner),Θ(■,"Hello, world!\n","")){→ 1}
+ bad←"/build/wrong.en"
+ △ ¬ს(bad,"►()§●==0{1}",384).ok{→ 1}
+ prior←რ("/build/hello")
+ broken←guestCall(compiler,guestBuild(bad,"/build/hello"),runner)
+ △ broken.ok||¬guestSame(prior,რ("/build/hello")){→ 1}
+ ★("ok reproduced self, ran hello and refused false contract")
+}
+►() § ●==0||●==1{
+ depth←№(გ(2),0)
+ △ depth<1||depth>3{→ 1}
+ guestCheck(გ(1),გ(3),depth)
+}
+
+Ж guestIdentity{
+ ✔ ¬guestSame(Θ(■,"",""),Θ(■,"",""))
+ ✔ ¬guestSame(Θ(□,"","failure"),Θ(□,"","failure"))
+}

@@ -1,0 +1,181 @@
+Ђ "metavalue.en"
+
+metaPending(t Syntax)β
+ § ¬●||λ(t.nodes)>0
+{
+ ტ n ε t.nodes{△ n.kind=="expand"||n.kind=="tag"||n.kind=="derive"||n.kind=="macro"||n.kind=="inject"{→ ■}}
+ □
+}
+
+// Rebase only the validated syntax payload. No node in it can point
+// into the destination's earlier declarations or another macro invocation.
+metaInsert(before []Node,part MetaBuild,at)MetaBuild
+ § metaMade(●,part.fuel)
+ § ¬●.tree.ok||●.tree.root==λ(before)+part.tree.root&&λ(●.tree.nodes)==λ(before)+λ(part.tree.nodes)
+{
+ ▬←λ(before)
+ t←part.tree
+ △ ¬t.ok||t.root<0||t.root>=λ(t.nodes)||part.fuel<0{→ metaFault(at,"invalid expansion")}
+ △ ▬+λ(t.nodes)>500000{→ metaFault(at,"expanded module too large")}
+ nodes←before
+ ტ ი,n ε t.nodes ¶ λ(nodes)==▬+ი{
+  nodes←Ψ(nodes,Node(n.kind,n.text,n.at,frontShift(n.args,▬)))
+ }
+ MetaBuild(Syntax(■,"",nodes,▬+t.root),part.fuel)
+}
+
+// Follow edges from the merged module root, never the list of arena entries.
+// Each argument is a separate, freshly numbered syntax tree. Nested calls
+// finish before their parent, and never share IDs even on repeated splices.
+metaWalk(t Syntax,lib MetaLibrary,st MetaBuild,id,outer []ß,depth,top β,stem ß)MetaBuild
+ † 0<=depth&&depth<=512
+ § metaMade(●,st.fuel)
+ § ¬●.tree.ok||●.fuel<st.fuel&&●.tree.root>=λ(st.tree.nodes)
+ ▼ depth
+{
+ △ id<0||id>=λ(t.nodes)||¬st.tree.ok{→ metaFault(0,"invalid input tree")}
+ n←t.nodes[id]
+ △ depth==0||st.fuel<32{→ metaFault(n.at,"expansion nesting or budget limit")}
+ △ n.kind=="module"||n.kind=="macro"{→ metaFault(n.at,"unexpected nested declaration")}
+ fuel←st.fuel-32
+ declaring←n.kind=="derive"
+ injecting←n.kind=="inject"
+ △ declaring&&¬top{→ metaFault(n.at,"unexpected nested derive")}
+ △ injecting&&top{→ metaFault(n.at,"unexpected top-level block invocation")}
+ △ n.kind=="expand"||n.kind=="tag"||declaring||injecting{
+  △ n.kind=="tag"&&(λ(n.args)!=1||checkChild(t,n,0).kind!="s"){→ metaFault(n.at,"expected a tagged literal")}
+  △ ¬lib.enabled{→ metaFault(n.at,"missing macro library")}
+  △ λ(n.args)>8192{→ metaFault(n.at,"too many macro arguments")}
+  args←║(Syntax)
+  ტ j,child ε n.args ¶ λ(args)==j&&0<=fuel&&fuel<st.fuel{
+   part←metaWalk(t,lib,metaStart(fuel),child,outer,depth-1,□,stem)
+   △ ¬part.tree.ok{→ part}
+   args←Ψ(args,part.tree)
+   fuel←part.fuel
+  }
+  // A block is flattened into an existing lexical block. Include its unique
+  // input arena ID, so two invocations cannot accidentally update each other.
+  prefix←stem
+  △ injecting{
+   △ λ(stem)==0||λ(stem)>100{→ metaFault(n.at,"private binding prefix limit")}
+   prefix←stem+"block"+ς(id)+"_"
+  }
+  // Only validated output syntax survives a transformation. Release
+  // the reduction pool and call frames before visiting the next site.
+  value←¤(metaApply(lib,n.text,args,outer,metaGrant(fuel),n.at,declaring,injecting,prefix))
+  △ ¬value.tree.ok{→ value}
+  value.fuel←metaBalance(fuel,value.fuel)
+  → metaInsert(st.tree.nodes,value,n.at)
+ }
+ ids←║(ი)
+ cur←MetaBuild(st.tree,fuel)
+ ტ j,child ε n.args
+  ¶ λ(ids)<=500000&&0<=cur.fuel&&cur.fuel<st.fuel&&λ(cur.tree.nodes)>=λ(st.tree.nodes){
+  scope←outer
+  △ j==3&&metaQuantifier(n){
+   binder←checkChild(t,n,0)
+   △ binder.kind!="id"||λ(outer)>=256{→ metaFault(n.at,"expected a literal quantifier binder")}
+   scope←Ψ(outer,binder.text)
+  }
+  cur←metaWalk(t,lib,cur,child,scope,depth-1,□,stem)
+  △ ¬cur.tree.ok{→ cur}
+  △ checkNode(t,child).kind=="inject"{
+   block←checkNode(cur.tree,cur.tree.root)
+   △ n.kind!="block"||block.kind!="block"{→ metaFault(n.at,"a block macro requires statement position")}
+   △ λ(block.args)+λ(ids)>500000{→ metaFault(n.at,"expanded block too large")}
+   count←λ(ids)
+   ტ index,item ε block.args ¶ λ(ids)==count+index{ids←Ψ(ids,item)}
+  }▽{
+   △ λ(ids)==500000{→ metaFault(n.at,"expanded block too large")}
+   ids←Ψ(ids,cur.tree.root)
+  }
+ }
+ next←λ(cur.tree.nodes)
+ △ next>=500000{→ metaFault(n.at,"expanded module too large")}
+ nodes←Ψ(cur.tree.nodes,Node(n.kind,n.text,n.at,ids))
+ MetaBuild(Syntax(■,"",nodes,next),cur.fuel)
+}
+
+// The driver authenticates the library with bootCheck and bootVerify before
+// this pass. Success here is syntax, NOT a certificate for the generated code:
+// the driver must check, prove and reduce the resulting program in its entirety.
+○ bootExpand(t Syntax,defs Syntax,c Checked)Syntax
+ § ●.ok?frontHasRoot(●)&&●.error==""&&●.root+1==λ(●.nodes):λ(●.error)>0
+ § ¬●.ok||∀(ი,0,λ(●.nodes),∀(j,0,λ(●.nodes[ი].args),0<=●.nodes[ი].args[j]&&●.nodes[ი].args[j]<ი))
+{
+ △ ¬frontHasRoot(t)||t.error!=""||t.root+1!=λ(t.nodes)||¬frontEdges(t.nodes){→ frontInvalid("invalid unexpanded module")}
+ △ ¬metaPending(t){→ t}
+ root←checkNode(t,t.root)
+ found←□
+ ტ id ε root.args{
+  decl←checkNode(t,id)
+  △ decl.kind=="macro"{
+   △ found||λ(decl.args)!=0||λ(decl.text)==0{→ frontInvalid("expected one macro import")}
+   found←■
+  }
+ }
+ lib←MetaLibrary(□,defs,c)
+ △ found{
+  lib←metaLibrary(defs,c)
+  △ ¬lib.enabled{→ frontInvalid("checked macro library needs the Node and Syntax layouts")}
+ }
+ stem←declPrefix(t,║(MetaName),"_eno_")
+ cur←metaStart(metaModuleLimit())
+ ids←║(ი)
+ ტ id ε root.args ¶ λ(ids)<=500000&&0<=cur.fuel&&cur.fuel<=metaModuleLimit(){
+  source←checkNode(t,id)
+  △ source.kind!="macro"{
+   cur←metaWalk(t,lib,cur,id,║(ß),512,■,stem)
+   △ ¬cur.tree.ok{→ cur.tree}
+   // As in bootMerge, the module wrapper itself is not a declaration.
+   part←checkNode(cur.tree,cur.tree.root)
+   △ source.kind=="derive"&&part.kind=="module"{
+    ტ child ε part.args ¶ λ(ids)<=500000{
+     △ λ(ids)==500000{→ frontInvalid("too many expanded declarations")}
+     ids←Ψ(ids,child)
+    }
+   }▽{
+    △ λ(ids)==500000{→ frontInvalid("too many expanded declarations")}
+    ids←Ψ(ids,cur.tree.root)
+   }
+  }
+ }
+ last←λ(cur.tree.nodes)
+ △ last>=500000{→ frontInvalid("expanded module too large")}
+ nodes←Ψ(cur.tree.nodes,Node("module","",root.at,ids))
+ △ ¬frontEdges(nodes){→ frontInvalid("invalid expanded module edges")}
+ Syntax(■,"",nodes,last)
+}
+
+Ж metaExpressionCases{
+ a←Node("i","1",3,║(ი))
+ β←Node("id","x",7,║(ი))
+ leaves←Ψ(Ψ(║(Node),a),β)
+ form←Node("binary","+",5,frontTwo(1,0))
+ good←Syntax(■,"",Ψ(leaves,form),2)
+ ✔ metaTree(good)&&metaInspect(good,2,a,-1,║(ß),metaEmptyNames(),256).valid
+ ✔ ¬metaTree(Syntax(■,"",Ψ(leaves,Node("binary","+",5,frontTwo(0,0))),2))
+ ✔ ¬metaTree(Syntax(■,"",Ψ(leaves,Node("unary","-",5,frontOne(2))),2))
+ ✔ ¬metaTree(Syntax(■,"",leaves,1))
+ ✔ ¬metaName("x;★1")&&¬metaName("return")&&¬metaName("0x")
+ ✔ ¬metaInteger("0x1+x",□)&&¬metaInteger("9223372036854775808",□)
+ ✔ ¬metaShape(good,Node("binary","=>",0,form.args),a,-1)
+ ✔ ¬metaShape(good,Node("expand","again",0,║(ი)),a,-1)
+ ✔ ¬metaShape(good,Node("block","",0,║(ი)),a,-1)
+}
+
+Ж metaScopeCases{
+ input←MetaNames(■,Ψ(║(MetaName),MetaName("x",7)),║(ß))
+ binder←MetaNames(■,║(MetaName),Ψ(║(ß),"x"))
+ ✔ ¬metaHygiene(input,binder,║(ß))&&metaHygiene(input,input,binder.binders)
+ ✔ ¬metaHygiene(metaEmptyNames(),input,binder.binders)
+ ✔ ¬metaHygiene(metaEmptyNames(),binder,binder.binders)
+ actorsCall←Node("call","actors",0,Ψ(Ψ(frontFour(0,1,2,3),4),5))
+ ✔ metaLocal(actorsCall,4)&&¬metaLocal(actorsCall,5)
+ // An unreferenced expansion in the arena is not an invocation.
+ unused←Node("expand","unknown",0,║(ი))
+ root←Node("module","",0,║(ი))
+ src←Syntax(■,"",Ψ(Ψ(║(Node),unused),root),1)
+ out←bootExpand(src,frontInvalid("absent"),checkRejected("absent"))
+ ✔ out.ok&&λ(out.nodes)==1&&¬metaPending(out)
+}

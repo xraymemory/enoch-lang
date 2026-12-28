@@ -1,0 +1,13 @@
+// The module walk checks every new type and variant against its
+// predecessors. Keep the quadratic limit case on the extended budget.
+Ж tcEnumDeclarationLimit{
+ ✔ sumDeclLimit()==256
+ row←bootLex("ე E{A;B}").tokens
+ tokens←║(BootToken)
+ ტ ი ε ↑(sumDeclLimit()+1){
+  ტ j,x ε row{
+   tokens←Ψ(tokens,j==1||j==3||j==5?refineWord(x.text+ς(ი),ი):x)
+  }
+ }
+ ✔ ა(sumCollect(tokens).error,"enum module limit")
+}

@@ -1,0 +1,138 @@
+Ђ "std/platform/decimalarith"
+
+☆ decimalDivisorError(x Decimal)DecimalResult{
+ x.digits=="0"?decimalInvalidValue():decimalFailure(2,"division by zero")
+}
+
+// Scale the numerator to retain at least one guard digit beyond the
+// requested precision. The final remainder supplies the exact sticky bit.
+○ decimalDivideValues(x Decimal,y Decimal,c DecimalContext)DecimalResult
+ § decimalReady(●,c)
+ § ¬●.ok||decimalValid(x)&&decimalValid(y)&&y.digits!="0"&&●.value.negative==(x.negative!=y.negative)
+ § ¬decimalContextOK(c)||¬decimalValid(x)||¬decimalValid(y)||y.digits!="0"||●.flags==(x.digits=="0"?1:2)
+{
+ △ ¬decimalValid(x)||¬decimalValid(y)||¬decimalContextOK(c){→ decimalInvalidValue()}
+ △ y.digits=="0"{→ decimalDivisorError(x)}
+ preferred←x.exponent-y.exponent
+ △ ¬decimalExponent(preferred){→ decimalInvalidValue()}
+ negative←x.negative!=y.negative
+ △ x.digits=="0"{→ decimalApply(decimalZero(negative,preferred),c,□,0,□)}
+ extra←c.precision+1+λ(y.digits)-λ(x.digits)
+ shift←extra>0?extra:0
+ △ shift+λ(x.digits)>9000||¬decimalExponent(preferred-shift){→ decimalInvalidValue()}
+ numerator←bigRead(x.digits+decimalZeros(shift))
+ denominator←bigRead(y.digits)
+ qr←bigDivide(numerator,denominator)
+ △ ¬qr.ok||λ(qr.quotient.d)==0{→ decimalInvalidValue()}
+ digits←bigRender(bigMagnitude(qr.quotient)).data
+ △ ¬decimalDigits(digits)||λ(digits)<=c.precision{→ decimalInvalidValue()}
+ q←Decimal(■,negative,digits,preferred-shift)
+ sticky←λ(qr.remainder.d)!=0
+ △ ¬sticky{q←decimalTrim(q,preferred)}
+ decimalApply(q,c,□,0,sticky)
+}
+
+○ decimalDiv(a ß,β ß,c DecimalContext)DecimalResult
+ § decimalReady(●,c)
+ § ¬●.ok||1<=λ(a)&&λ(a)<=4096&&1<=λ(β)&&λ(β)<=4096&&●.value.negative==((a[0]==45)!=(β[0]==45))
+{decimalDivideValues(decimalParse(a),decimalParse(β),c)}
+
+○ decimalToRatio(text ß)Θ
+ § validOutcome(●)&&(¬●.ok||1<=λ(text)&&λ(text)<=4096)
+{
+ x←decimalParse(text)
+ △ ¬x.ok{→ failure("invalid decimal")}
+ e←x.exponent<0?x.exponent:0
+ denominator←bigRead("1"+decimalZeros(-e))
+ bigRatioText(bigRatio(decimalAtScale(x,e),denominator))
+}
+
+○ decimalFromRatio(ratio ß,c DecimalContext)DecimalResult
+ § decimalReady(●,c)&&(¬●.ok||1<=λ(ratio)&&λ(ratio)<=4096)
+{
+ △ λ(ratio)==0||λ(ratio)>4096{→ decimalInvalidValue()}
+ slash←φ(ratio,"/")
+ △ slash<0{
+  △ ¬bigDecimal(ratio){→ decimalInvalidValue()}
+  → decimalCreate(ratio,c)
+ }
+ numerator←ratio[0:slash]
+ denominator←ratio[slash+1:λ(ratio)]
+ △ ¬bigDecimal(numerator)||¬bigDecimal(denominator){→ decimalInvalidValue()}
+ decimalDiv(numerator,denominator,c)
+}
+
+// Integer division truncates toward zero. For a nearest remainder adjust
+// only when the closest integral quotient differs from this truncation.
+○ decimalRemainderValue(q BigValue,r BigValue,divisor BigValue,nearest β)BigValue
+ † bigSane(q)&&bigSane(r)&&bigSane(divisor)
+ § bigSane(●)
+ § nearest&&λ(r.d)!=0||bigSame(●.d,r.d)&&●.negative==r.negative
+{
+ △ ¬nearest||λ(r.d)==0{→ r}
+ △ λ(r.d)>=2048{→ bigInvalid()}
+ twice←bigTimesWord(bigMagnitude(r),2)
+ compare←bigWordCompare(twice.d,divisor.d)
+ △ compare<0||compare==0&&bigAt(q.d,0)%2==0{→ r}
+ magnitude←bigMagnitude(divisor)
+ bigSum(r,r.negative?magnitude:bigNegate(magnitude))
+}
+
+○ decimalIntegral(a ß,β ß,op ß,c DecimalContext)DecimalResult
+ § decimalReady(●,c)
+ § ¬●.ok||op=="//"||op=="%"||op=="near"
+ § ¬●.ok||1<=λ(a)&&λ(a)<=4096&&1<=λ(β)&&λ(β)<=4096
+{
+ x←decimalParse(a)
+ y←decimalParse(β)
+ △ ¬x.ok||¬y.ok||¬decimalContextOK(c){→ decimalInvalidValue()}
+ △ op!="//"&&op!="%"&&op!="near"{→ decimalInvalidValue()}
+ △ y.digits=="0"{
+  △ op=="//"{→ decimalDivisorError(x)}
+  → decimalInvalidValue()
+ }
+ e←x.exponent<y.exponent?x.exponent:y.exponent
+ numerator←decimalAtScale(x,e)
+ divisor←decimalAtScale(y,e)
+ qr←bigDivide(numerator,divisor)
+ △ ¬qr.ok{→ decimalInvalidValue()}
+ quotient←decimalFromBig(qr.quotient,0,x.negative!=y.negative)
+ △ ¬quotient.ok||λ(quotient.digits)>c.precision{→ decimalInvalidValue()}
+ △ op=="//"{→ decimalApply(quotient,c,□,0,□)}
+ rem←decimalRemainderValue(qr.quotient,qr.remainder,divisor,op=="near")
+ △ op=="near"&&rem.negative!=qr.remainder.negative&&λ(quotient.digits)==c.precision&&
+  ∀(ი,0,λ(quotient.digits),quotient.digits[ი]==57){→ decimalInvalidValue()}
+ decimalApply(decimalFromBig(rem,e,x.negative),c,□,0,□)
+}
+
+○ decimalDivideInt(a ß,β ß,c DecimalContext)DecimalResult
+ § decimalReady(●,c)&&(¬●.ok||1<=λ(a)&&λ(a)<=4096&&1<=λ(β)&&λ(β)<=4096)
+{decimalIntegral(a,β,"//",c)}
+
+○ decimalRemainder(a ß,β ß,c DecimalContext)DecimalResult
+ § decimalReady(●,c)&&(¬●.ok||1<=λ(a)&&λ(a)<=4096&&1<=λ(β)&&λ(β)<=4096)
+{decimalIntegral(a,β,"%",c)}
+
+○ decimalRemainderNear(a ß,β ß,c DecimalContext)DecimalResult
+ § decimalReady(●,c)&&(¬●.ok||1<=λ(a)&&λ(a)<=4096&&1<=λ(β)&&λ(β)<=4096)
+{decimalIntegral(a,β,"near",c)}
+
+Ж decimalDivision{
+ c←decimalContext(3,"ROUND_HALF_EVEN")
+ sixth←decimalDiv("1","6",c)
+ ✔ sixth.value.digits=="167"&&sixth.value.exponent== -3&&sixth.flags==96
+ half←decimalDiv("1.00","2",c)
+ ✔ half.value.digits=="50"&&half.value.exponent== -2&&half.flags==0
+ ✔ decimalDiv("1","8",c).value.digits=="125"
+ ✔ decimalDiv("-0.00","-2",c).value.exponent== -2&&¬decimalDiv("-0.00","-2",c).value.negative
+ ✔ decimalDiv("0","0",c).flags==1&&decimalDiv("-1","-0.0",c).flags==2
+ ✔ decimalDiv("1","30",c).value.exponent== -4
+ ✔ decimalDivideInt("-7.9","2",c).value.digits=="3"&&decimalDivideInt("-7.9","2",c).value.negative
+ ✔ decimalRemainder("-7.9","2",c).value.digits=="19"&&decimalRemainder("-7.9","2",c).value.negative
+ ✔ decimalRemainderNear("7","2",c).value.negative&&¬decimalRemainderNear("5","2",c).value.negative
+ ✔ ¬decimalRemainderNear("-7","-2",c).value.negative
+ ✔ ¬decimalRemainderNear("9.9","1",decimalContext(1,"ROUND_DOWN")).ok
+ ✔ decimalToRatio("0.002500").data=="1/400"&&decimalToRatio("-12.5").data=="-25/2"
+ ✔ decimalFromRatio("-25/2",c).value.digits=="125"&&decimalFromRatio("2/-3",c).value.negative
+ ✔ ¬decimalFromRatio("one/two",c).ok&&¬decimalFromRatio("1/0",c).ok
+}

@@ -1,0 +1,80 @@
+Ж tcPluginCollection{
+ ▬←"project/main.en"
+ plain←bootParse("☆ x(){1}")
+ basic←pluginCollect(plain,▬)
+ ✔ pluginSetOK(basic)&&basic.tree.ok&&λ(basic.files)==0
+ ✔ ¬pluginCollect(frontInvalid("bad"),▬).tree.ok
+ valid←bootParse("ҩ \"one.en\"\nҩ \"rules/two.en\"\n☆ x(){1}")
+ gathered←pluginCollect(valid,▬)
+ ✔ valid.ok&&gathered.tree.ok&&pluginSetOK(gathered)
+ ✔ λ(gathered.files)==2&&gathered.files[0]=="project/one.en"&&gathered.files[1]=="project/rules/two.en"
+ ✔ gathered.imports[0]=="one.en"&&gathered.imports[1]=="rules/two.en"
+ ✔ λ(checkNode(gathered.tree,gathered.tree.root).args)==1
+ ✔ bootCheck(gathered.tree).ok
+ ტ name ε ["main.en","/outside.en","std/syntax","bad.txt"]{
+  policy←bootParse("ҩ \""+name+"\"")
+  ✔ ¬pluginCollect(policy,▬).tree.ok
+ }
+ duplicate←bootParse("ҩ \"one.en\"\nҩ \"one.en\"")
+ ✔ pluginCollect(duplicate,▬).tree.error=="duplicate project plugin"
+ node←Node("plugin","extra.en",0,frontOne(0))
+ tree←Syntax(■,"",Ψ(Ψ(║(Node),node),Node("module","",0,frontOne(0))),1)
+ ✔ pluginCollect(tree,▬).tree.error=="expected a relative plugin .en path"
+ pieces←║(ß)
+ ტ ი ε ↑(33){pieces←Ψ(pieces,"ҩ \"check"+ς(ი)+".en\"")}
+ full←bootParse(ჯ(pieces,"\n"))
+ ✔ full.ok&&pluginCollect(full,▬).tree.error=="too many plugin modules"
+ ✔ ¬pluginSetOK(PluginSet(plain,║(ß),Ψ(║(ß),"x")))
+ ✔ ¬pluginSetOK(PluginSet(frontInvalid(""),║(ß),║(ß)))
+}
+
+Ж tcPluginResponses{
+ records←"Node{kindß,textß,at,args []ი} Syntax{okβ,errorß,nodes []Node,root} "
+ head←records+"○ inspect(t Syntax,x []ß,k []ი)ß "
+ policy←bootParse(head+"§●==\"\"||●==\"bad\"{t.ok&&λt.nodes==λx&&λx==λk?\"\":\"bad\"}")
+ gate←metaLibrary(policy,bootCheck(policy))
+ app←bootParse("☆ f(a){a+2}")
+ c←bootCheck(app)
+ ✔ app.ok&&c.ok&&gate.enabled&&pluginEntry(gate)>=0
+ ✔ pluginInspect(app,c,gate)==""
+ ✔ ა(pluginInspect(frontInvalid("bad"),c,gate),"plugin program")
+ broken←c
+ broken.types←║(ß)
+ ✔ ა(pluginInspect(app,broken,gate),"plugin program")
+ ტ part ε ["§●==\"refused\"{\"refused\"}","§●==\"\\x00\"{\"\\x00\"}",
+  "§λ●==0{✔□;\"\"}","§λ●==4001{ჯძ4001║(ი)║(ß)\"x\"\"\"}"]{
+  lib←bootParse(head+part)
+  check←bootCheck(lib)
+  ✔ check.ok
+  reason←pluginInspect(app,c,metaLibrary(lib,check))
+  △ φ(part,"refused")>=0{✔ reason=="project plugin rejected program: refused"}
+  ▽ △ φ(part,"□")>=0{✔ reason=="plugin evaluation failed"}
+  ▽{✔ reason=="invalid plugin response"}
+ }
+}
+
+Ж tcPluginWrongShape{
+ records←"Node{kindß,textß,at,args []ი} Syntax{okβ,errorß,nodes []Node,root} "
+ app←bootParse("☆ g(){42}")
+ c←bootCheck(app)
+ ✔ pluginEntry(metaLibrary(app,c))== -1
+ ტ body ε ["","☆ inspect()ß{\"\"}","inspect()ß§●==\"\"{\"\"}",
+  "○ inspect(n)ß† n>0§●==\"\"{\"\"}",
+  "○ inspect()§●==0{0}","○ inspect()ß§●==\"\"{\"\"}",
+  "○ inspect(t,x []ß,k []ი)ß§●==\"\"{\"\"}",
+  "○ inspect(t Syntax,x []ი,k []ი)ß§●==\"\"{\"\"}",
+  "○ inspect(t Syntax,x []ß,k []ß)ß§●==\"\"{\"\"}"]{
+  lib←bootParse(records+body)
+  check←bootCheck(lib)
+  gate←metaLibrary(lib,check)
+  ✔ check.ok&&gate.enabled
+  ✔ pluginEntry(gate)== -1&&ა(pluginInspect(app,c,gate),"ҩ requires")
+ }
+}
+
+Ж tcPluginDisplay{
+ ✔ pluginDisplay(║(ß),"☆ x(){1}").data=="☆ x(){1}"
+ names←Ψ(Ψ(║(ß),"one.en"),"rules/two.en")
+ shown←pluginDisplay(names,"☆ x(){2}\n")
+ ✔ shown.ok&&shown.data=="ҩ \"one.en\"\nҩ \"rules/two.en\"\n☆ x(){2}\n"
+}

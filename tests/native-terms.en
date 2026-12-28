@@ -1,0 +1,87 @@
+// Build two independent programs per target. Each proof binds both text
+// identity and executable bytes. None of the candidate images is launched.
+LeafTools{cc ß,writer ß,checker ß,dir ß}
+LeafFixture{src ß,image ß,witness ß}
+☆ leafPath(d ß,n ß)ß{λ(d)+λ(n)<4094?d+"/"+n:""}
+☆ leafThree(a ß,β ß,c ß)[]ß{Ψ(Ψ(Ψ(║(ß),a),β),c)}
+☆ leafInput(action ß,f LeafFixture,name ß,out ß)[]ß{
+ Ψ(Ψ(Ψ(leafThree(action,f.src,name),f.image),f.witness),out)
+}
+
+leafBuild(t LeafTools,f LeafFixture,◎ ß,keep β)β
+ § ¬●||λ(◎)>0
+{
+ △ ◎==""{→ □}
+ args←Ψ(Ψ(Ψ(leafThree("build",f.src,"-o"),f.image),"--target"),◎)
+ cmd←Ψ(Ψ(leafThree(f.src,f.image,f.witness),"--target"),◎)
+ △ keep{args←Ψ(args,"--keep-all");cmd←Ψ(cmd,"--keep-all")}
+ made←ც(t.cc,args)
+ △ ¬made.ok{→ □}
+ checked←ც(t.writer,cmd)
+ checked.ok&&ა(checked.data,"checked ")
+}
+
+leafReplay(t LeafTools,f LeafFixture,name ß,path ß)β
+ § ¬●||λ(name)>0
+{
+ △ name==""{→ □}
+ checked←ც(t.checker,leafInput("replay-image",f,name,path))
+ checked.ok&&ა(checked.data,"checked ")&&φ(checked.data,"machine = source body = contract")>=0
+}
+leafReject(t LeafTools,f LeafFixture,name ß,path ß,raw ß)β
+ § ¬●||λ(raw)>0
+{
+ △ λ(raw)==0||¬ს(path,raw,384).ok{→ □}
+ ¬ც(t.checker,leafInput("replay-image",f,name,path)).ok
+}
+
+leafOne(t LeafTools,f LeafFixture,arch ß,name ß)β
+ § ¬●||λ(arch)>0
+{
+ △ arch==""||λ(arch)>64||λ(name)>64{→ □}
+ dest←leafPath(t.dir,arch+"-"+name+".proof")
+ generated←ც(t.checker,leafInput("prove-image",f,name,dest))
+ △ ¬generated.ok||¬leafReplay(t,f,name,dest){→ □}
+ file←რ(dest)
+ △ ¬file.ok||¬ა(file.data,"# enoch-leaf-v1 "+arch+" "+name+" file-bytes "){→ □}
+ text←file.data
+ k←φ(text,"# contract steps\n")
+ △ k<=0||k+17>=λ(text)||λ(text)>65536{→ □}
+ bad←leafPath(t.dir,"wrong.proof")
+ rejected←leafReject(t,f,name,bad,text[0:k])
+ △ ¬rejected||¬leafReject(t,f,name,bad,text+"bad : t0 = t0 by fake\n"){→ □}
+ △ ¬leafReject(t,f,name,bad,"!"+text[1:λ(text)]){→ □}
+ △ ც(t.checker,leafInput("replay-image",f,name=="addUndo"?"rawNeg":"addUndo",dest)).ok{→ □}
+ △ ც(t.checker,leafInput("prove-image",f,"main",dest)).ok{→ □}
+ kept←რ(dest)
+ kept.ok&&kept.data==text
+}
+
+leafSuite(t LeafTools,arch ß)β
+ § ¬●||λ(arch)>0
+{
+ △ arch==""||λ(arch)>64{→ □}
+ a←LeafFixture("examples/terms/algebra.en",leafPath(t.dir,arch+"-a"),leafPath(t.dir,arch+"-a.ewt"))
+ β←LeafFixture("examples/terms/native.en",leafPath(t.dir,arch+"-b"),leafPath(t.dir,arch+"-b.ewt"))
+ △ ¬leafBuild(t,a,arch,■)||¬leafBuild(t,β,arch,□){→ □}
+ ტ fn ε ["reassociate","factors","distribute","retract","localCopy","quadratic","cubic"]{
+  △ ¬leafOne(t,a,arch,fn){★(fn);→ □}
+ }
+ ტ fn ε ["addUndo","rawNeg","sameProduct","swapProduct","mulAdd","endWord","wider"]{
+  △ ¬leafOne(t,β,arch,fn){★(fn);→ □}
+ }
+ path←leafPath(t.dir,"bad.proof")
+ △ ც(t.checker,leafInput("prove-image",β,"halve",path)).ok{→ □}
+ △ ც(t.checker,leafInput("prove-image",LeafFixture(a.src,β.image,β.witness),"distribute",path)).ok{→ □}
+ △ ც(t.checker,leafInput("prove-image",LeafFixture(a.src,β.image,a.witness),"distribute",path)).ok{→ □}
+ △ ც(t.checker,leafInput("prove-image",LeafFixture(a.src,a.image,β.witness),"distribute",path)).ok{→ □}
+ ■
+}
+►() § ●==0||●==1{
+ △ ღ()!=4||გ(4)==""||λ(გ(4))>2000{→ 1}
+ t←LeafTools(გ(1),გ(2),გ(3),გ(4))
+ ტ arch ε ["darwin-arm64","linux-arm64","linux-amd64"]{
+  △ ¬leafSuite(t,arch){★(arch);→ 1}
+ }
+ ★("ok 42 solver-free leaf translations and contracts, corruption and mismatched witnesses")
+}

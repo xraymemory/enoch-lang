@@ -1,0 +1,52 @@
+Ђ "certisacond.en"
+
+// The ARM packet is CBZ/CBNZ followed by an unconditional B. The low
+// register field varies. The first instruction always skips eight bytes
+// when its own comparison succeeds. Relative target recovery for the
+// second instruction is checked by the byte decoder at every call site.
+○ isaArmZeroBranch(op,reg,word,pc,◎)
+ † (op==35||op==36)&&0<=reg&&reg<=30
+ † 0<=pc&&pc<=2147483647&&0<=◎&&◎<=2147483647
+ §●==((op==35?word==0:word!=0)?◎:pc+8)
+{
+ packet←isaArmZero(op)+reg
+ ✔ packet/33554432==90&&packet%32==reg
+ nonzero←(packet/16777216)%2==1
+ skip←4×((packet/32)%524288)
+ ✔ skip==8
+ take←nonzero?word!=0:word==0
+ take?pc+skip:◎
+}
+
+// TEST r64,r64 supplies ZF. The two-byte Jcc opcode is little-endian.
+○ isaXZeroBranch(op,word,pc,◎)
+ † op==35||op==36
+ † 0<=pc&&pc<=2147483647&&0<=◎&&◎<=2147483647
+ §●==((op==35?word==0:word!=0)?◎:pc+9)
+{
+ tested←word&word
+ flags←ISAFlags(tested<0,tested==0,□,□)
+ code←isaXZero(op)
+ ✔ code%256==15&&code/4096==8
+ c←(code/256)%16
+ isaXHolds(c,flags)?◎:pc+9
+}
+
+○ isaBCond(a,β,cc,pc,◎)
+ † 27<=caPred(cc)&&caPred(cc)<=34
+ † 0<=pc&&pc<=2147483647&&0<=◎&&◎<=2147483647
+ §●==(isaTruth(caPred(cc),a,β)?◎:pc+8)
+{
+ f←isaArmSubtract(a,β)
+ ✔ isaArmHolds(cc,f)==isaArmDecision(a,β,cc)
+ isaArmHolds(cc,f)?◎:pc+8
+}
+
+Ж isaBranches{
+ ✔ isaArmZeroBranch(35,7,0,48,12)==12
+ ✔ isaArmZeroBranch(36,19,0,48,12)==56
+ ✔ isaXZeroBranch(35,-1,44,20)==53
+ ✔ isaXZeroBranch(36,-9223372036854775808,44,20)==20
+ ✔ isaBCond(-9223372036854775808,1,11,40,12)==12
+ ✔ isaBCond(-1,0,3,40,12)==48
+}

@@ -1,0 +1,72 @@
+// Only scratch bytes local to one complete iteration may be recycled.
+// Published aliases, outer aggregates, suspended continuations and a value
+// returned from the middle of a loop must all survive the optimization.
+LoopBox{data ß,count}
+
+○ loopScratch(n)
+ † 0<=n&&n<=1000000
+ §●==n||●== -1
+{
+ k←0
+ ტ k<n ¶ 0<=k&&k<=n ▼ n-k{
+  word←ჯძ16384║(ი)║(ß)"z"""
+  △λword!=16384||word[k&16383]!=122{→ -1}
+  scratch←LoopBox("x"+word,k)
+  △ scratch.count!=k||λscratch.data!=16385{→ -1}
+  k←k+1
+ }
+ k
+}
+
+○ loopBorrow(tag ß,n)ß
+ † 0<=n&&n<=1024&&λtag<=128
+ §λ●<=148
+{
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n ▼ n-ი{
+  x←tag+ςი
+  △ი==n-1{→ x}
+  ი←ი+1
+ }
+ ""
+}
+
+○ loopPublish(n)LoopBox
+ † 0<=n&&n<=1024
+ §●.count==n
+{
+ box←LoopBox("",0)
+ ტ box.count<n ¶ 0<=box.count&&box.count<=n ▼ n-box.count{
+  local←"saved:"+ςbox.count
+  box.data←local
+  box.count←box.count+1
+ }
+ box
+}
+
+○ loopStore(names []ß)[]ß
+ †λnames<=64
+ §λ●==λnames
+{
+ out←║(ß)
+ ტ j,x ε names ¶λout==j{
+  row←LoopBox("index:"+ςj,j)
+  out←Ψout row.data
+ }
+ out
+}
+
+►() §●==0||●==1{
+ a←loopPublish(200)
+ β←loopBorrow("alive:",1024)
+ xs←loopStore(ძ12║(ი)║(ß)"x")
+ △ loopScratch(16384)!=16384{→ 1}
+ △ a.data!="saved:199"||β!="alive:1023"||λxs!=12||xs[11]!="index:11"{→ 1}
+ ★"ok loop scratch and escaping string, record, vector"
+}
+Ж borrowedResults{
+ ✔ loopBorrow("held:",3)=="held:2"
+ ✔ loopPublish(3).data=="saved:2"
+ ✔ loopStore(Ψ║(ß)"x")[0]=="index:0"
+ ✔ loopScratch(1)==1
+}

@@ -1,0 +1,142 @@
+Ђ "metacheck.en"
+
+// Raw assignment paths must be rooted in a private key. A spliced argument
+// may be read in a block, but the macro has no authority to rebind it.
+declPrivateTarget(t Syntax,id)β
+ §¬●||0<=id&&id<λt.nodes
+{
+ △ id<0||id>=λt.nodes{→□}
+ k←id
+ ტ k>0&&(t.nodes[k].kind=="get"||t.nodes[k].kind=="index")
+  ¶ 0<=k&&k<=id ▼ k{
+  next←checkArg(t.nodes[k],0)
+  △ next<0||next>=k{→□}
+  k←next
+ }
+ t.nodes[k].kind=="bound"&&λt.nodes[k].args==0
+}
+
+☆ declContainer(n Node,kind ß)β{n.kind==kind&&n.text==""}
+☆ declNames(n MetaNames)β{n.valid&&λn.free<=8192&&λn.binders<=8192}
+
+// An explicit index is visible in loop invariants. The element is first
+// available in the body. An ordinary conditional loop needs exactly one rank.
+declLoopContracts(t Syntax,list Node,scope []ß,initial MetaNames,finiteLoop β)MetaNames
+ §¬●.valid||declNames(●)
+{
+ △¬declContainer(list,"contracts")||¬declNames(initial){→ metaBadNames()}
+ measured←□
+ names←initial
+ ტ id ε list.args ¶ declNames(names){
+  clause←checkNode(t,id)
+  △ measured||clause.text!=""||λclause.args!=1{→ metaBadNames()}
+  △ clause.kind=="dec"&&¬finiteLoop{measured←■}
+  ▽△ clause.kind!="inv"{→ metaBadNames()}
+  names←metaInspect(t,clause.args[0],clause,0,scope,names,256)
+  △¬names.valid{→ names}
+ }
+ △ finiteLoop==measured{→ metaBadNames()}
+ names
+}
+
+declBlock(t Syntax,block Node,start []ß,prior MetaNames,routine ß,depth)MetaNames
+ † 0<=depth&&depth<=128
+ §¬●.valid||declNames(●)
+ ▼ depth
+{
+ △ depth==0||¬declContainer(block,"block")||¬declNames(prior)||λstart>8192{→ metaBadNames()}
+ △ routine=="spec"&&λblock.args!=1{→ metaBadNames()}
+ scope←start
+ names←prior
+ ტ id ε block.args ¶λscope<=8192&&declNames(names){
+  stmt←checkNode(t,id)
+  kind←stmt.kind
+  arity←λstmt.args
+  applying←kind=="assert"&&stmt.text=="apply"
+  △ kind!="each"&&stmt.text!=""&&¬applying{→ metaBadNames()}
+  △ routine=="spec"&&kind!="expr"&&kind!="return"{→ metaBadNames()}
+  △ kind=="expr"||kind=="assert"||kind=="return"||kind=="yield"{
+   △ routine=="test"&&kind!="assert"{→ metaBadNames()}
+   △ kind=="yield"&&routine!="gen"&&routine!="inject"{→ metaBadNames()}
+   △ applying&&checkChild(t,stmt,0).kind!="call"{→ metaBadNames()}
+   △ kind=="return"&&arity==0{
+    △ routine!="gen"&&routine!="inject"{→ metaBadNames()}
+   }▽{
+    △ arity!=1||kind=="return"&&routine=="gen"{→ metaBadNames()}
+    names←metaInspect(t,stmt.args[0],stmt,0,scope,names,256)
+   }
+  }▽△ kind=="assign"{
+   △ arity!=2{→ metaBadNames()}
+   dest←checkNode(t,stmt.args[0])
+   // Evaluate the RHS in the pre-assignment scope. A newly introduced
+   // binding can never satisfy a read in its own initializer.
+   names←metaInspect(t,stmt.args[1],stmt,1,scope,names,256)
+   △¬names.valid{→ names}
+   △ dest.kind=="id"{
+    △¬metaName(dest.text)||λdest.args!=0{→ metaBadNames()}
+    △¬metaBound(scope,dest.text){
+     △λscope>=8192{→ metaBadNames()}
+     scope←Ψscope dest.text
+    }
+   }▽{
+    △ dest.kind!="index"&&dest.kind!="get"{→ metaBadNames()}
+    names←metaInspect(t,stmt.args[0],stmt,0,scope,names,256)
+   }
+  }▽△ kind=="if"{
+   △ arity!=3{→ metaBadNames()}
+   names←metaInspect(t,stmt.args[0],stmt,0,scope,names,256)
+   △¬names.valid{→ names}
+   names←declBlock(t,checkChild(t,stmt,1),scope,names,routine,depth-1)
+   △¬names.valid{→ names}
+   names←declBlock(t,checkChild(t,stmt,2),scope,names,routine,depth-1)
+  }▽△ kind=="for"||kind=="each"{
+   each←kind=="each"
+   △ arity!=3&&(¬each||arity!=4){→ metaBadNames()}
+   names←metaInspect(t,stmt.args[0],stmt,0,scope,names,256)
+   △¬names.valid{→ names}
+   locals←scope
+   △ arity==4{
+    binder←checkChild(t,stmt,3)
+    △ binder.kind!="id"||λbinder.args!=0||¬metaName(binder.text)||
+       metaBound(locals,binder.text)||λlocals>=8192{→ metaBadNames()}
+    locals←Ψlocals binder.text
+   }
+   names←declLoopContracts(t,checkChild(t,stmt,1),locals,names,each)
+   △¬names.valid{→ names}
+   △ each{
+    △¬metaName(stmt.text)||metaBound(locals,stmt.text)||λlocals>=8192{→ metaBadNames()}
+    locals←Ψlocals stmt.text
+   }
+   names←declBlock(t,checkChild(t,stmt,2),locals,names,routine,depth-1)
+  }▽{→ metaBadNames()}
+  △¬names.valid{→ names}
+ }
+ names
+}
+
+// Expressions and do blocks can read caller variables only through supplied
+// syntax. Match both the spelling and the byte offset. This rule applies even
+// when the spelling happens to be a fresh name in a different invocation.
+declReads(input MetaNames,names MetaNames,allowResult β)β
+ §¬●||input.valid&&names.valid
+{
+ △¬declNames(input)||¬declNames(names)||λnames.free×λinput.free>1048576{→□}
+ ტ ref ε names.free{
+  found←□
+  ტ candidate ε input.free{
+   △ ref.text==candidate.text&&ref.at==candidate.at{found←■}
+  }
+  △¬found||¬allowResult&&ref.text=="result"{→□}
+ }
+ ■
+}
+
+declInjected(t Syntax,input MetaNames,outer []ß)β
+ §¬●||input.valid&&t.ok
+{
+ △¬t.ok||¬declNames(input){→□}
+ root←checkNode(t,t.root)
+ △λroot.args==0{→□}
+ names←declBlock(t,root,║(ß),metaEmptyNames(),"inject",128)
+ declReads(input,names,□)&&metaHygiene(input,names,outer)
+}

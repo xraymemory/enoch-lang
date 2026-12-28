@@ -1,0 +1,62 @@
+Ђ "std/platform/htmlevents"
+
+☆ htmlFixture()ß{
+ "<!DOCTYPE html>\n<!-- before --><P data-mixed='a&amp;b' disabled class=x>café 😃 &copy; &#x3C; x < y<br /></P>\n"+
+ "<script>if (a < b && c) x = '&amp;';</ScRiPt><title>&amp; <b>title</b></title>"+
+ "<textarea>2 < 3 &fjlig;</textarea><noscript><a href='/'>off</a></noscript><![CDATA[raw text]]><?demo ok?>"
+}
+
+○ htmlSplitCheck(raw ß,expected []HtmlEvent,at,convert β,scripting β)Θ
+ † 0<=at&&at<=λ(raw)
+ § validOutcome(●)&&(¬●.ok||●.data=="")
+{
+ first←htmlFeed(htmlBegin(convert,scripting),raw[0:at],□)
+ △ ¬first.ok{→ failure("first fragment failed")}
+ second←htmlFeed(first.state,raw[at:λ(raw)],■)
+ △ ¬second.ok||¬second.state.closed||second.state.pos.at!=λ(raw){→ failure("second fragment failed")}
+ combined←htmlAppendEvents(first.events,second.events)
+ △ ¬combined.ok||¬htmlEquivalent(expected,combined.events){→ failure("split changed semantic events")}
+ original←htmlSource(combined.events)
+ △ ¬original.ok||original.data!=raw{→ failure("split changed source bytes")}
+ success("")
+}
+
+►() § ●==0||●==1{
+ raw←htmlFixture()
+ ტ convert ε [■,□]{
+  ტ scripting ε [■,□]{
+   parsed←htmlParseWith(raw,convert,scripting)
+   △ ¬parsed.ok{★(parsed.error);→ 1}
+   rendered←htmlRenderWith(parsed.events,scripting)
+   △ ¬rendered.ok{★(rendered.error);→ 1}
+   ტ j,unused ε ↑(λ(raw)+1){
+    verdict←¤(htmlSplitCheck(raw,parsed.events,j,convert,scripting))
+    △ ¬verdict.ok{★(j);★(verdict.error);→ 1}
+   }
+  }
+ }
+ state←htmlBegin(□,■)
+ events←║(HtmlEvent)
+ ტ c ε raw
+  ¶ λ(events)<=65536{
+  next←htmlFeed(state,ბ(c),□)
+  △ ¬next.ok{★(next.error);→ 1}
+  joined←htmlAppendEvents(events,next.events)
+  △ ¬joined.ok{→ 1}
+  events←joined.events
+  state←next.state
+ }
+ end←htmlFinish(state)
+ joined←htmlAppendEvents(events,end.events)
+ △ ¬end.ok||¬joined.ok||¬htmlEquivalent(htmlParseWith(raw,□,■).events,joined.events){→ 1}
+ △ htmlSource(joined.events).data!=raw{→ 1}
+ attr←htmlParse("<A ID=first id='second' hidden>")
+ △ ¬attr.ok||λ(attr.events)!=1||htmlAttrValue(attr.events[0],"id","")!="first"||¬htmlHasAttr(attr.events[0],"hidden"){→ 1}
+ ტ bad ε ["<p a='","<p x=\"b\"y=2>","</p trash>","</>","<![CDATA[open","<!--open","\xf0\x9f","\x00","<a =b>","<p/>x\xff"]{
+  △ htmlParse(bad).ok{★("accepted invalid HTML");→ 1}
+ }
+ many←ჯ(ძ(2048,║(ი),║(ß),"&amp;"),"")
+ large←¤(htmlParse(many))
+ △ ¬large.ok||λ(large.events)!=2048||λ(htmlContent(large.events,□).data)!=2048{→ 1}
+ ★("ok: HTML UTF-8, attributes, raw text, named and numeric entities, four modes at every byte split, source and rendering")
+}

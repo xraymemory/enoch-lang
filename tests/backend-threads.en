@@ -1,0 +1,84 @@
+// Compound immutable snapshots, isolated temporary allocations and
+// simultaneous writers to distinct logical successors of one vector.
+Borrowed{key ß,values []ი}
+
+○ shape(item Borrowed,size,tag)Borrowed
+ † 1<=size&&size<=2097152&&λitem.values==3
+ §λ●.values==4&&●.values[3]==tag
+{
+ part←ჯძsize║(ი)║(ß)"x"""
+ Borrowed(part,Ψitem.values tag)
+}
+
+○ localWork(item Borrowed,size,tag)
+ † 1<=size&&size<=2097152&&λitem.values==3&&λitem.key==5
+ §●==tag||●== -1
+{
+ first←¤shape(item,size,tag)
+ △λfirst.key!=size||first.key[0]!=120||first.key[size-1]!=120{→ -1}
+ △ first.values[0]!=3||first.values[1]!=5||first.values[2]!=7{→ -1}
+ △ item.key!="prior"{→ -1}
+ first.values[3]
+}
+
+○ recursiveDepth(n)
+ † 0<=n&&n<=30000
+ §●==n
+ ▼ n
+{
+ △ n==0{→ 0}
+ recursiveDepth(n-1)+1
+}
+
+○ countRec(n)
+ † 0<=n&&n<=30000
+ §●==n
+{
+ worker←◇ recursiveDepth(n)
+ ◆ worker
+}
+
+○ innerScalar(x) §●==x{x}
+○ outerScalar(x) §●==x{
+ nested←◇ innerScalar(x)
+ ◆ nested
+}
+
+►() §●==0||●==1{
+ △ countRec(18000)!=18000{→ 1}
+ one←◇ outerScalar(-9223372036854775808)
+ two←◇ outerScalar(0)
+ second←◆ two
+ first←◆ one
+ △ first!= -9223372036854775808||second!=0{→ 1}
+ rounds←ა◎()"linux-"?64:4
+ ი←0
+ ტ ი<rounds ¶ 0<=ი&&ი<=rounds ▼ rounds-ი{
+  fixed←ΨΨ║(ი)3 5
+  spare←ΨΔfixed 0 3 7
+  △λspare!=3{→ 1}
+  item←Borrowed("prior",spare)
+  future←◇ localWork(item,65536,ი+1)
+  other←◇ localWork(item,262144,ი+2)
+  parent←Ψitem.values 9999
+  item.values←Δitem.values 2 0
+  item.key←"after"
+  right←◆ other
+  left←◆ future
+  △λparent!=4||parent[3]!=9999||right!=ი+2||left!=ი+1||spare[2]!=7{→ 1}
+  ი←ი+1
+ }
+ ★"private arena and immutable capture verified"
+ 0
+}
+Ж threadValues{
+ ✔ countRec(23)==23&&countRec(0)==0
+ pending←◇ outerScalar(-9223372036854775808)
+ value←◆ pending
+ ✔ value== -9223372036854775808
+ args←Borrowed("prior",ΨΨΨ║(ი)3 5 7)
+ worker←◇ localWork(args,127,31)
+ sibling←Ψargs.values 32
+ answer←◆ worker
+ ✔ answer==31&&sibling[3]==32&&args.values[2]==7
+}

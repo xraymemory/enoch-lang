@@ -1,0 +1,307 @@
+Ђ "lowerbase.en"
+
+// A reduction consumes an indices/map/filter pipeline directly. The source
+// is evaluated once. Callbacks are pure specs, ordered from the innermost
+// transformation out; a failed filter skips the remaining stages.
+IRStream{source,range β,stages []ი}
+☆ irReduce(name ß)β{name=="sum"||name=="product"||name=="fold"}
+☆ irSequenceName(name ß)β{
+ irReduce(name)||name=="indices"||name=="reversed"||name=="map"||name=="filter"||
+ name=="zipWith"||name=="scan"
+}
+
+irStream(t Syntax,node Node)IRStream
+ § λ(●.stages)<=λ(t.nodes)
+ § ●.source== -1||0<=●.source&&●.source<λ(t.nodes)
+ § ∀(j,0,λ(●.stages),0<=●.stages[j]&&●.stages[j]<λ(t.nodes))
+{
+ source←checkArg(node,node.text=="zipWith"?1:λ(node.args)-1)
+ stages←║(ი)
+ △ irReduce(node.text){
+  ტ 0<=source&&source<λ(t.nodes)
+   ¶ λ(stages)<=λ(t.nodes)
+   ¶ ∀(j,0,λ(stages),0<=stages[j]&&stages[j]<λ(t.nodes))
+   ▼ source{
+   child←t.nodes[source]
+   △ child.kind!="call"||child.text!="map"&&child.text!="filter"&&child.text!="indices"{
+    → IRStream(source,□,stages)
+   }
+   range←child.text=="indices"
+   next←checkArg(child,range?0:1)
+   △ next<0||next>=source||λ(stages)==λ(t.nodes){→ IRStream(-1,□,stages)}
+   △ range{→ IRStream(next,■,stages)}
+   stages←Ψ(stages,source)
+   source←next
+  }
+ }
+ △ source<0||source>=λ(t.nodes){→ IRStream(-1,□,stages)}
+ IRStream(source,node.text=="indices",stages)
+}
+
+irPower(name ß,input IR)IR
+ † name=="square"||name=="cube"
+ § irStep(input,●)
+{
+ △ name=="square"{→ irOp(input,18,0,0,0)}
+ irOp(irOp(input,18,1,0,0),18,0,0,1)
+}
+
+// Callback operand 0 is a declaration reference, never a local value.
+// Named specs use the ordinary argument-block ABI; square/cube are intrinsic.
+irCallback(k Lower,id,args,input IR)IR
+ § irStep(input,●)
+{
+ callback←checkArg(checkNode(k.tree,id),0)
+ name←checkNode(k.tree,callback).text
+ △ name=="square"||name=="cube"{→ irPower(name,irGet(input,0,args))}
+ ref←irNth(k.checked.bindings,callback)
+ △ ref<0||irKind(k,ref)!="spec"{→ irBad(input,"missing sequence callback")}
+ irCall(irPtr(input,0,args),irLabel(ref))
+}
+
+irTransform(k Lower,id,args,next,input IR)IR
+ § irStep(input,●)
+{
+ a←irCallback(k,id,args,irPut(input,0,args))
+ △ checkNode(k.tree,id).text=="filter"{
+  a←irJump(a,35,0,next)
+  a←irGet(a,0,args)
+ }
+ a
+}
+
+// area holds source, second input or accumulator, length, cursor, result,
+// and two callback arguments. No volatile register survives a call.
+irSequence(k Lower,id,stream IRStream,area,input IR)IR
+ § irStep(input,●)
+{
+ node←checkNode(k.tree,id)
+ name←node.text
+ extra←area+8
+ count←area+16
+ cursor←area+24
+ out←area+32
+ args←area+40
+ loop←irLabel(id)
+ next←loop+1
+ done←loop+2
+ // The zero-width marker names this exact checked source producer.
+ a←irGet(irHere(input,loop+31),0,area)
+ △ stream.range{
+  a←irConst(a,33,1,0,2147483648)
+  a←irJump(a,35,1,3)
+ }▽{a←ir(a,8,0,0,0,0)}
+ △ name=="zipWith"{
+  a←irGet(a,1,extra)
+  a←ir(a,8,1,1,0,0)
+  a←irOp(a,32,2,1,0)
+  a←irJump(a,36,2,loop+3)
+  a←irM(a,0,1)
+  a←irHere(a,loop+3)
+ }
+ a←irPut(a,0,count)
+ △ name=="sum"||name=="product"{a←irPut(irI(a,0,name=="sum"?0:1),0,extra)}
+ △ ¬irReduce(name){
+  // Known-length results are filled in a fresh, unpublished vector. Only
+  // filter needs append since its result length is data dependent.
+  △ name=="filter"{a←irI(a,0,0)}
+  a←irPut(irRuntime(a,"newV"),0,out)
+ }
+ a←irPut(irI(a,0,0),0,cursor)
+ a←irHere(a,loop)
+ a←irGet(a,1,cursor)
+ a←irGet(a,2,count)
+ a←irOp(a,32,3,1,2)
+ a←irJump(a,36,3,done)
+ △ stream.range{a←irM(a,0,1)}▽{
+  △ name=="reversed"{
+   a←irOp(a,17,1,2,1)
+   a←irConst(a,17,1,1,1)
+  }
+  a←irIndex(irGet(a,0,area),irType(k,stream.source)=="s")
+ }
+ j←λ(stream.stages)
+ ტ j>0 ¶ 0<=j&&j<=λ(stream.stages) ¶ irStep(input,a) ▼ j{
+  j←j-1
+  a←irTransform(k,stream.stages[j],args,next,a)
+ }
+ △ name=="sum"||name=="product"{
+  a←irGet(a,1,extra)
+  a←irOp(a,name=="sum"?16:18,0,1,0)
+  a←irPut(a,0,extra)
+ }▽ △ name=="map"||name=="filter"{
+  a←irTransform(k,id,args,next,a)
+ }▽ △ name=="fold"||name=="scan"{
+  a←irPut(a,0,args+8)
+  a←irPut(irGet(a,0,extra),0,args)
+  a←irCallback(k,id,args,a)
+  a←irPut(a,0,extra)
+ }▽ △ name=="zipWith"{
+  a←irPut(a,0,args)
+  a←irGet(a,0,extra)
+  a←irGet(a,1,cursor)
+  a←irIndex(a,irType(k,checkArg(node,2))=="s")
+  a←irCallback(k,id,args,irPut(a,0,args+8))
+ }
+ △ name=="filter"{
+  a←irM(a,1,0)
+  a←irPut(irRuntime(irGet(a,0,out),"push"),0,out)
+ }▽ △ ¬irReduce(name){
+  a←irGet(a,1,out)
+  a←ir(a,8,1,1,0,8)
+  a←irConst(irGet(a,2,cursor),24,2,2,3)
+  a←irOp(a,16,1,1,2)
+  a←ir(a,12,0,1,0,0)
+ }
+ a←irHere(a,next)
+ a←irGet(a,0,cursor)
+ a←irPut(irConst(a,16,0,0,1),0,cursor)
+ a←irJump(a,34,0,loop)
+ a←irHere(a,done)
+ irGet(a,0,irReduce(name)?extra:out)
+}
+
+Ж reductionPipeline{
+ nodes←Ψ(║(Node),Node("i","6",0,║(ი)))
+ nodes←Ψ(nodes,Node("call","indices",0,frontOne(0)))
+ nodes←Ψ(nodes,Node("id","square",0,║(ი)))
+ nodes←Ψ(nodes,Node("call","map",0,frontTwo(2,1)))
+ nodes←Ψ(nodes,Node("id","positive",0,║(ი)))
+ nodes←Ψ(nodes,Node("call","filter",0,frontTwo(4,3)))
+ tree←Syntax(■,"",nodes,5)
+ stream←irStream(tree,Node("call","sum",0,frontOne(5)))
+ ✔ stream.source==0&&stream.range&&λ(stream.stages)==2
+ ✔ stream.stages[0]==5&&stream.stages[1]==3
+ direct←irStream(tree,Node("call","reversed",0,frontOne(5)))
+ ✔ direct.source==5&&¬direct.range&&λ(direct.stages)==0
+}
+
+// A direct sum or product consumes exactly one source, without a callback.
+// Its checked register ABI uses R0 for the accumulator, R1 for the byte
+// address or range index, R2 for the remaining count, R3 for a loaded
+// element, and R5/R6 for stride and one. A zero count skips all loads.
+irReductionBody(input IR,id,multiply β,bytes β,range β,powers []ი)IR
+ † 0<=id&&id<=2147483647
+ § irStep(input,●)
+{
+ label←irLabel(id)+25
+ a←irHere(input,label)
+ △ range{
+  a←irConst(a,33,1,0,2147483648)
+  a←irJump(a,35,1,3)
+  a←irI(irM(a,2,0),1,0)
+ }▽{
+  a←ir(a,8,2,0,0,0)
+  a←ir(a,8,1,0,0,8)
+ }
+ a←irI(a,0,multiply?1:0)
+ a←irJump(a,35,2,label+2)
+ a←irI(a,5,range||bytes?1:8)
+ a←irI(a,6,1)
+ a←irHere(a,label+1)
+ △ ¬range{a←ir(a,bytes?11:8,3,1,0,0)}
+ △ range&&λ(powers)!=0{a←irM(a,3,1)}
+ ტ op ε powers ¶ irStep(input,a){
+  △ op==3{a←irOp(a,18,3,3,3)}
+  ▽ △ op==4{a←irOp(irOp(a,18,4,3,3),18,3,3,4)}
+  ▽{→ irBad(a,"unsupported intrinsic stage")}
+ }
+ a←irOp(a,multiply?18:16,0,0,range&&λ(powers)==0?1:3)
+ a←irOp(a,16,1,1,5)
+ a←irOp(a,17,2,2,6)
+ a←irJump(a,36,2,label+1)
+ irHere(a,label+2)
+}
+
+irReduction(input IR,id,multiply β,bytes β,range β)IR
+ † 0<=id&&id<=2147483647
+ § irStep(input,●)
+{irReductionBody(input,id,multiply,bytes,range,║(ი))}
+
+irIntrinsicStages(t Syntax,stages []ი)[]ი
+ § λ(●)==0||λ(●)==λ(stages)
+{
+ out←║(ი)
+ ტ ი,id ε stages ¶ λ(out)==ი{
+  n←checkNode(t,id)
+  △ n.text!="map"{→ ║(ი)}
+  kind←irCollectKind(t,n)
+  △ kind<3{→ ║(ი)}
+  out←Ψ(out,kind)
+ }
+ Я(out)
+}
+
+Ж directReductionLayout{
+ ტ range ε [■,□]{
+  input←IR(║(Instruction),"")
+  code←irReduction(input,9,■,□,range)
+  ✔ code.error==""&&λ(code.ops)==(range?16:14)
+  ✔ code.ops[0].imm==irLabel(9)+25&&code.ops[λ(code.ops)-1].imm==irLabel(9)+27
+  ✔ ∀(k,0,λ(code.ops),asmPortable(code.ops[k]))
+ }
+}
+
+// Single-pass producers. These carry the unpublished destination in R0,
+// its cursor in R1 and a countdown in R2. The source cursor or integer
+// index is R3. There are no heap allocations inside the selected loop.
+☆ irCollectKind(t Syntax,n Node){
+ n.text=="indices"?1:n.text=="reversed"?2:
+ n.text!="map"?0:checkChild(t,n,0).text=="square"?3:checkChild(t,n,0).text=="cube"?4:0
+}
+☆ irRangeInput(t Syntax,n Node)β{
+ n.text=="indices"||checkChild(t,n,λ(n.args)-1).kind=="call"&&
+ checkChild(t,n,λ(n.args)-1).text=="indices"
+}
+
+irCollect(input IR,id,area,kind,range β,bytes β)IR
+ † 0<=id&&id<=2147483647&&1<=kind&&kind<=4
+ § irStep(input,●)
+{
+ label←irLabel(id)+28
+ a←irHere(input,label)
+ △ range{
+  a←irConst(a,33,1,0,2147483648)
+  a←irJump(a,35,1,3)
+ }▽{
+  a←irPut(a,0,area)
+  a←ir(a,8,0,0,0,0)
+ }
+ a←irRuntime(a,"newV")
+ a←ir(a,8,1,0,0,8)
+ a←ir(a,8,2,0,0,0)
+ △ range{
+  a←kind==2?irM(a,3,2):irI(a,3,0)
+ }▽{
+  a←irGet(a,3,area)
+  a←ir(a,8,3,3,0,8)
+  △ kind==2{
+   △ bytes{a←irOp(a,16,3,3,2)}
+   ▽{a←irOp(irConst(a,24,4,2,3),16,3,3,4)}
+  }
+ }
+ a←irI(a,5,range||bytes?1:8)
+ a←irI(a,6,8)
+ a←irI(a,7,1)
+ a←irJump(a,35,2,label+2)
+ a←irHere(a,label+1)
+ △ kind==2{a←irOp(a,17,3,3,5)}
+ △ ¬range{a←ir(a,bytes?11:8,4,3,0,0)}
+ △ kind>=3{
+  src←range?3:4
+  △ kind==4&&¬range{
+   a←irOp(a,18,7,4,4)
+   a←irOp(a,18,4,4,7)
+   a←irI(a,7,1)
+  }▽{
+   a←irOp(a,18,4,src,src)
+   △ kind==4{a←irOp(a,18,4,4,src)}
+  }
+ }
+ a←ir(a,12,range&&kind<=2?3:4,1,0,0)
+ △ kind!=2{a←irOp(a,16,3,3,5)}
+ a←irOp(a,16,1,1,6)
+ a←irOp(a,17,2,2,7)
+ a←irJump(a,36,2,label+1)
+ irHere(a,label+2)
+}

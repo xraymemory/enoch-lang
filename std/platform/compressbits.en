@@ -1,0 +1,104 @@
+Ђ "std/result"
+
+// Cursor positions in the raw codec are absolute bit offsets. Byte strings
+// have at most 2^31-1 bytes, so all offsets and additions fit signed i.
+☆ codecLimit(){33554432}
+☆ codecFailure(why ß)Θ{
+ Θ(□,"",λwhy>0&&λwhy<=4096?why:"invalid compressed data")
+}
+☆ codecSuccess(data ß)Θ{
+ λdata<=codecLimit()?Θ(■,data,""):codecFailure("output exceeds 32 MiB")
+}
+☆ codecFits(data ß,bit,width)β{
+ 0<=width&&width<=16&&bit>=0&&bit+width>=bit&&bit+width<=8×λdata
+}
+☆ codecMask(width){(1<<width)-1}
+
+// DEFLATE fields are low-bit first. Reversing a code is separate from
+// extracting its numeric bits. A truncated field has value -1.
+○ codecBits(data ß,bit,width)
+ § -1<=●&&●<=65535
+ §¬codecFits(data,bit,width)||width!=0||●==0
+ §●<0||codecFits(data,bit,width)&&●<=codecMask(width)
+{
+ △¬codecFits(data,bit,width){→ -1}
+ △ width==0{→ 0}
+ at←bit/8
+ △ at<0||at>=λdata{→ -1}
+ x←data[at]
+ △ at+1<λdata{x←x|(data[at+1]<<8)}
+ △ at+2<λdata{x←x|(data[at+2]<<16)}
+ v←(x>>(bit%8))&codecMask(width)
+ v<0||v>65535||v>codecMask(width)?-1:v
+}
+
+☆ codecReverse4(x){
+ "\x00\x08\x04\x0c\x02\x0a\x06\x0e\x01\x09\x05\x0d\x03\x0b\x07\x0f"[x&15]
+}
+☆ codecReverse8(x){(codecReverse4(x)<<4)|codecReverse4(x>>4)}
+○ codecReverse(x,width)
+ † 1<=width&&width<=16
+ §●==((codecReverse8(x)<<8)|codecReverse8(x>>8))>>(16-width)
+{
+ y←(codecReverse8(x)<<8)|codecReverse8(x>>8)
+ y>>(16-width)
+}
+
+// Positive results pack a symbol and the number of consumed bits. The
+// status -1 is disjoint from symbol zero and all legal instruction widths.
+☆ dzDecoded(word)β{word>=0&&word<16×288&&word%16>=1}
+○ dzToken(sym,width)
+ §●== -1||dzDecoded(●)&&●/16==sym&&●%16==width
+ § (0<=sym&&sym<288&&1<=width&&width<=15)==(●>=0)
+{
+ △ sym<0||sym>=288||width<1||width>15{→ -1}
+ 16×sym+width
+}
+
+○ dzFixedSymbol(data ß,bit,distance β)
+ §●== -1||dzDecoded(●)&&0<=bit&&bit+●%16<=8×λdata
+ §●<0||¬distance||●/16<32
+{
+ △ bit<0||bit>=8×λdata{→ -1}
+ width←distance?5:9
+ available←8×λdata-bit
+ n←available<width?available:width
+ raw←codecBits(data,bit,n)
+ △ raw<0{→ -1}
+ code←codecReverse(raw,width)
+ △ distance{
+  △ n<5||code>=32{→ -1}
+  → dzToken(code,5)
+ }
+ // Read up to nine bits. The shortest code consumes seven. Missing high
+ // bits are harmless only if the selected width actually fits.
+ used←code<96?7:code<400?8:9
+ △ used>n{→ -1}
+ sym←code<96?256+code/4:code<384?code/2-48:code<400?code/2+88:code-256
+ dzToken(sym,used)
+}
+
+☆ dzLenExtra(k){k<8||k>=28?0:k/4-1}
+☆ dzDistExtra(k){k<4||k>29?0:k/2-1}
+☆ dzLenBase(k){
+ k<0||k>28?0:k<8?k+3:k==28?258:3+((4+k%4)<<dzLenExtra(k))
+}
+☆ dzDistBase(k){
+ k<0||k>29?0:k<4?k+1:1+((2+k%2)<<dzDistExtra(k))
+}
+
+Ж codecCursorCases{
+ d←"\x91\x62\xa7"
+ ✔ codecBits(d,0,8)==145&&codecBits(d,1,7)==72
+ ✔ codecBits(d,4,12)==0x629&&codecBits(d,7,16)==0x4ec5
+ ✔ codecBits(d,24,0)==0&&codecBits("",0,0)==0
+ ტ pos ε [-1,24,9223372036854775807]{✔ codecBits(d,pos,1)== -1}
+ ტ n ε [-1,17,64]{✔ codecBits(d,0,n)== -1}
+ ✔ codecReverse(0xb,4)==13&&codecReverse(1,16)==32768
+ ✔ dzToken(-1,2)== -1&&dzToken(0,0)== -1&&dzToken(0,1)==1&&dzToken(287,15)==4607
+ ✔ dzFixedSymbol("\x03\x00",3,□)==dzToken(256,7)
+ ✔ dzFixedSymbol("\x03",3,□)== -1
+ ✔ dzFixedSymbol("\x17",0,■)==dzToken(29,5)
+ ✔ dzLenBase(0)==3&&dzLenBase(8)==11&&dzLenBase(27)==227&&dzLenBase(28)==258
+ ✔ dzDistBase(4)==5&&dzDistBase(29)==24577&&dzDistExtra(29)==13
+}

@@ -1,0 +1,30 @@
+// A repeat evaluates its initializer once, even on the largest count.
+Pane{tag ß,code}
+☆ filled(x)[2]ი{[x+1;2]}
+☆ filledLabels(x ß)[3]ß{[x;3]}
+☆ filledBool(x β)[7]β{[¬x;7]}
+☆ filledPacket(x ß)[3]Pane{[Pane(x,5);3]}
+☆ filledView(xs []ი)[2][]ი{[xs;2]}
+☆ filledFloat(x ф)[4]ф{[x;4]}
+☆ filledLarge(n)[65536]ი{[n;0x10000]}
+☆ filledStep(x)[1]ი{[x;1]}
+☆ filledPair(x,y)[2]ი{x<y?filled(x):filled(y)}
+watchFill(x) §●==x ♪ "once"{★"once";x}
+readFill(x)[37]ი §●[0]==x&&●[36]==x ♪ "once"{[watchFill(x);37]}
+►() §●==0{
+ ★filled(42)[1]
+ ★filledLabels("value")[2]
+ ★filledBool(□)[5]
+ ★filledPacket("item")[2].tag
+ ★filledView(Ψ║(ი)12)[0][0]
+ ★≈filledFloat(-0.0)[1]-0.0
+ ★filledLarge(2718)[65535]
+ ★filledPair(12,11)[1]
+ ★readFill(67)[30]
+ 0
+}
+Ж repeats{
+ ✔ filled(2)[0]==3&&filled(7)[1]==8&&filledStep(4)[0]==4
+ ✔ filledLabels("a\x00b")[1]=="a\x00b"&&filledPacket("P")[0].code==5
+ ✔λfilledView(║(ი))[0]==0
+}

@@ -1,0 +1,8 @@
+# For any two i64s, even if the intermediate sum wraps.
+var x
+var offset
+forward = offset + x
+reverse = x + offset
+shifted = forward - offset
+restored = reverse - offset
+goal shifted = x

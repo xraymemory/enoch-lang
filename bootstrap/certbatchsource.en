@@ -1,0 +1,98 @@
+Ђ "certbatcheval.en"
+Ђ "checkactors.en"
+
+BatchTail{prefix,state,mail,prior β}
+☆ cbEmptyTail()BatchTail{BatchTail(-1,-1,-1,□)}
+
+// Check the actual source tuple. The phase is selected before reading any
+// machine destinations. No expression from the optimizer is used as a goal.
+cbTail(t Syntax,f Node)BatchTail
+ §●.prefix== -1||●.prefix>=0&&●.state>=0&&●.mail>=0
+{
+ bad←cbEmptyTail()
+ params←checkParams(t,f)
+ △¬certOrdinary(f)||checkReturn(t,f)!="Turn"||λparams.args!=4||
+  checkParameterType(t,params,0)!="i"||checkParameterType(t,params,1)!="i"||
+  checkParameterType(t,params,2)!="Mail"||checkParameterType(t,params,3)!="i"{→ bad}
+ block←checkChild(t,f,3)
+ prefix←λblock.args-1
+ △ block.kind!="block"||prefix<0{→ bad}
+ last←checkChild(t,block,prefix)
+ turn←checkChild(t,last,0)
+ action←checkChild(t,turn,1)
+ replies←checkChild(t,turn,2)
+ empty←checkChild(t,replies,0)
+ △ last.kind!="expr"&&last.kind!="return"||turn.kind!="call"||turn.text!="Turn"||λturn.args!=3||
+  action.kind!="i"||vcDecimal(action.text)!="0"||replies.kind!="call"||replies.text!="push"||
+  λreplies.args!=2||empty.kind!="call"||empty.text!="vec"||λempty.args!=1||
+  checkChild(t,empty,0).text!="Mail"{→ bad}
+ state←turn.args[0]
+ mail←replies.args[1]
+ value←checkNode(t,mail)
+ prior←value.kind=="id"
+ △ prior{
+  prefix←prefix-1
+  assign←checkChild(t,block,prefix)
+  lhs←checkChild(t,assign,0)
+  △ assign.kind!="assign"||lhs.kind!="id"||lhs.text!=value.text{→ bad}
+  mail←checkArg(assign,1)
+  value←checkNode(t,mail)
+ }
+ △ prefix<0||mail<0||state<0||value.kind!="call"||value.text!="Mail"||λvalue.args!=4{→ bad}
+ BatchTail(prefix,state,mail,prior)
+}
+
+☆ cbInitial(p)ß{
+ p==0?"batch_me":p==1?"batch_state":p==2?"batch_mail":"batch_count"
+}
+☆ cbInitialReg(p){p==0?27:p==1?0:p==2?-1:24}
+
+cbSource(t Syntax,c Checked,ref,h BatchCutHints,shell BatchShell,lines []ß)CertState
+ § certFailed(●)||λ●.words==5&&λ●.cuts==λh.heads
+{
+ z←certStart(lines)
+ decl←checkNode(t,ref)
+ plan←cbTail(t,decl)
+ count←cbInt(c.slots,ref)
+ △ count<4||count>10||plan.prefix<0||¬checkActorABI(t){
+  → certFault(z,"invalid specialized receiver source")
+ }
+ fields←checkParams(t,decl)
+ ტ j,param ε fields.args{
+  z←cbBind(z,checkNode(t,param).text,cbInitial(j),"i",cbInitialReg(j))
+ }
+ △ h.cache>=0{z←cbBind(z,"#cached",cbField(h.cache),"i",13)}
+ f←BatchEnv(t,c,h,0,-1)
+ tmp←count-3
+ ტ j,id ε checkChild(t,decl,3).args{
+  △ j<plan.prefix{
+   z←cbEval(f,z,id,tmp,0,128)
+   △ z.error!=""{→ z}
+  }
+ }
+ before←λz.words
+ mail←checkNode(t,plan.mail)
+ ტ j ε ↑5{
+  field←plan.prior?(j==4?0:j+1):j
+  id←field==0?plan.state:checkArg(mail,field-1)
+  z←cbEval(f,z,id,tmp+j+1,2,128)
+  △ z.error!=""{→ z}
+  // A live terminal value can be in a different register after copy
+  // propagation. Its actual consumer supplies a correspondence guess.
+  r←field==0?shell.lane.state:cbInt(shell.lane.mail,field-1)
+  z←cbBind(z,"#result",z.value,"i",r)
+ }
+ △ z.error!=""{→ z}
+ △λz.cuts!=λh.heads{→ certFault(z,"source and machine loop counts differ")}
+ values←║(ß)
+ ტ ი ε ↑5 ¶λvalues<=5{
+  △λvalues>=5{→ certFault(z,"invalid output layout")}
+  k←plan.prior?(ი==0?4:ი-1):ი
+  word←checkData(z.words,before+k)
+  △ word==""{→ certFault(z,"lost inlined result")}
+  values←Ψvalues word
+ }
+ △λvalues!=5{→ certFault(z,"missing turn fields")}
+ z.words←values
+ z
+}

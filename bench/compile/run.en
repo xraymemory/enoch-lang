@@ -1,0 +1,69 @@
+// Time only a fresh compilation, including both verification stages.
+// Compare the entire executable outside the timing interval.
+☆ trialJobs(pair,second β){(pair%2==0)==second?1:4}
+☆ trialValid(jobs)β{jobs==1||jobs==4}
+☆ trialPath(ß ß)β{0<λ(ß)&&λ(ß)<=1800&&φ(ß,"\x00")<0}
+
+trialClock() § ●>= -1{
+ time←█("clock.elapsed","","",0)
+ n←№(time.data,-1)
+ time.ok&&n>=0?n:-1
+}
+
+trialCompile(cc ß,source ß,out ß,jobs)
+ † trialPath(cc)&&trialPath(source)&&trialPath(out)&&trialValid(jobs)
+ § ●== -1||●>0
+{
+ args←Ψ(Ψ(Ψ(║(ß),"--jobs"),ς(jobs)),"build")
+ args←Ψ(Ψ(Ψ(args,source),"-o"),out)
+ start←trialClock()
+ r←ც(cc,args)
+ stop←trialClock()
+ △ ¬r.ok||r.data!=""||start<0||stop<=start{→ -1}
+ stop-start
+}
+
+trialOne(cc ß,source ß,out ß,path ß,expected ß,k,jobs)
+ † trialPath(cc)&&trialPath(source)&&trialPath(out)&&trialPath(path)
+ † 0<=k&&k<40&&trialValid(jobs)
+ § 0<=●&&●<=5
+{
+ △ ¬ს(path,ς(k×10+jobs),384).ok{→ 1}
+ elapsed←trialCompile(cc,source,out,jobs)
+ △ ¬ს(path,"0",384).ok{→ 2}
+ △ elapsed<1{→ 3}
+ actual←რ(out)
+ △ ¬actual.ok||λ(actual.data)==0||actual.data!=expected{→ 4}
+ ★(ς(k)+"\t"+ς(jobs)+"\t"+ς(elapsed)+"\t"+ς(λ(expected)))
+}
+
+►() § 0<=●&&●<=10{
+ cc←გ(1)
+ folder←გ(2)
+ pairs←№(გ(3),0)
+ smoke←გ(4)=="--smoke"
+ △ ¬trialPath(cc)||λ(folder)==0||λ(folder)>1700||pairs<1||pairs>20||ღ()!=(smoke?4:3){→ 6}
+ path←folder+"/current"
+ out←folder+"/candidate"
+ △ ¬trialPath(out)||¬trialPath(path)||¬ს(path,"0",384).ok{→ 7}
+ source←smoke?"tests/archives.en":"bootstrap/main.en"
+ △ ¬trialPath(source){→ 7}
+ △ smoke&&trialCompile(cc,source,out,1)<1{→ 8}
+ ref←რ(smoke?out:cc)
+ △ ¬ref.ok||λ(ref.data)==0{→ 9}
+ ★("trial\tjobs\telapsed_ns\timage_bytes")
+ ტ k ε ↑(pairs×2){
+  jobs←trialJobs(k/2,k%2!=0)
+  △ k<0||k>=40||¬trialValid(jobs){→ 10}
+  rc←trialOne(cc,source,out,path,ref.data,k,jobs)
+  △ rc!=0{→ rc}
+ }
+ △ ¬ს(path,"-1",384).ok{→ 1}
+ 0
+}
+
+Ж alternateOrder{
+ ✔ trialJobs(0,□)==4&&trialJobs(0,■)==1
+ ✔ trialJobs(1,□)==1&&trialJobs(1,■)==4
+ ✔ ¬trialPath("a\x00b")
+}

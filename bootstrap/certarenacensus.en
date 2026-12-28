@@ -1,0 +1,195 @@
+Ђ "certarenalifetime.en"
+
+// Delete an interval and move every address above it toward zero by its
+// exact width. This is a ranking argument over a virtual address space.
+// Nothing in a running program moves as part of this proof.
+☆ hrBelow(x HRRange,t HRRange)β{x.past<=t.first-32}
+☆ hrCompressed(x HRRange,t HRRange)HRRange{
+ hrBelow(x,t)?x:HRRange(x.first-hrSize(t),x.past-hrSize(t))
+}
+
+○ hrCompressedRange(x HRRange,t HRRange,limit)HRRange
+ † hrValid(x)&&hrValid(t)&&x.past<=limit&&t.past<=limit&&hrDisjoint(x,t)
+ § hrSame(●,hrCompressed(x,t))&&hrValid(●)
+ § hrSize(●)==hrSize(x)&&●.past<=limit-hrSize(t)
+{
+ △ hrBelow(x,t){→ x}
+ ✔ t.past<=x.first-32
+ ✔ hrSize(t)<=t.past&&hrSize(t)%8==0
+ HRRange(x.first-hrSize(t),x.past-hrSize(t))
+}
+
+○ hrCompressedPair(x HRRange,y HRRange,t HRRange)β
+ † hrValid(x)&&hrValid(y)&&hrValid(t)&&hrDisjoint(x,y)&&hrDisjoint(x,t)&&hrDisjoint(y,t)
+ § ●&&hrDisjoint(hrCompressed(x,t),hrCompressed(y,t))
+{
+ △ ¬hrBelow(x,t){✔ t.past<=x.first-32}
+ △ ¬hrBelow(y,t){✔ t.past<=y.first-32}
+ ■
+}
+
+☆ hrBelowLimit(xs []HRRange,limit)β{
+ 0<=limit&&∀(k,0,λ(xs),hrValid(xs[k])&&xs[k].past<=limit&&
+ ∀(j,0,k,hrDisjoint(xs[k],xs[j])))
+}
+☆ hrTranslated(xs []HRRange,ys []HRRange,t HRRange)β{
+ λ(ys)<=λ(xs)&&∀(k,0,λ(ys),hrSame(ys[k],hrCompressed(xs[k],t))&&hrSize(ys[k])==hrSize(xs[k]))
+}
+
+○ hrCompress(xs []HRRange,limit)[]HRRange
+ † hrBelowLimit(xs,limit)&&λ(xs)>0
+ § λ(●)==λ(xs)-1
+ § hrBelowLimit(●,limit-hrSize(xs[λ(xs)-1]))
+ § hrTranslated(xs,●,xs[λ(xs)-1])
+{
+ last←λ(xs)-1
+ t←xs[last]
+ left←limit-hrSize(t)
+ ys←║(HRRange)
+ ტ k,x ε xs[0:last]
+  ¶ λ(ys)==k&&hrBelowLimit(ys,left)&&hrTranslated(xs,ys,t){
+  ✔ hrDisjoint(t,x)
+  next←hrCompressedRange(x,t,limit)
+  ტ j,y ε ys ¶ ∀(h,0,j,hrDisjoint(next,ys[h])){
+   ✔ hrDisjoint(x,xs[j])&&hrDisjoint(t,xs[j])
+   ✔ hrCompressedPair(x,xs[j],t)
+  }
+  ys←Ψ(ys,next)
+ }
+ ys
+}
+
+Ж hrCompactRanges{
+ a←HRRange(4128,8192)
+ β←HRRange(12320,16384)
+ c←HRRange(8224,12288)
+ xs←Ψ(Ψ(Ψ(║(HRRange),a),β),c)
+ ys←hrCompress(xs,16384)
+ ✔ hrSame(ys[0],a)&&hrSame(ys[1],c)
+ ✔ hrSame(hrCompress(ys,12288)[0],a)
+}
+
+// A compacted vector is a witness that the remaining extents fit in an
+// address space of exactly 'left' bytes. The order of the entries follows
+// predecessors, independently of the address order. No permutation is
+// needed and the resulting bound does not assume a sum fits in a word.
+☆ hrApart(nodes []HRNode)β{
+ ∀(k,0,λ(nodes),∀(j,0,k,hrDisjoint(nodes[k].area,nodes[j].area)))
+}
+☆ hrWidths(nodes []HRNode,xs []HRRange)β{
+ λ(xs)<=λ(nodes)&&∀(k,0,λ(xs),hrSize(xs[k])==hrSize(nodes[k].area))
+}
+○ hrPayloads(nodes []HRNode)[]HRRange
+ † hrChain(nodes)&&hrApart(nodes)
+ § λ(●)==λ(nodes)&&hrBelowLimit(●,9223372036854775807)&&hrWidths(nodes,●)
+{
+ out←║(HRRange)
+ ტ k,x ε nodes
+  ¶ λ(out)==k&&hrBelowLimit(out,9223372036854775807)
+  ¶ ∀(j,0,k,hrSame(out[j],nodes[j].area)){
+  out←Ψ(out,x.area)
+ }
+ out
+}
+
+○ hrWidthAligned(area HRRange)
+ † hrValid(area)
+ § ●==hrSize(area)&&●%8==0
+{area.past-area.first+32}
+
+○ hrAddMapped(total,width)
+ † 0<=total&&0<=width&&width<=9223372036854775807-total
+ † total%8==0&&width%8==0
+ § ●==total+width&&●>=total&&●%8==0
+{total+width}
+
+○ hrPhysicalVolume(nodes []HRNode,home)HRVolume
+ † hrChain(nodes)&&hrApart(nodes)&&0<=home&&home<λ(nodes)
+ § ●.visited==λ(nodes)-1-home
+ § ●.raw%8==0&&0<=●.raw&&●.raw<=9223372036854775807-hrSize(nodes[home].area)
+ § ●.half>=0&&●.half==●.raw/2&&●.raw==●.half×2
+ § ●.half>=512×●.visited&&●.half<=hrVolumeBound(●.visited)
+{
+ limit←9223372036854775807
+ xs←hrPayloads(nodes)
+ left←limit
+ seen←0
+ total←0
+ half←0
+ k←λ(nodes)-1
+ ტ k>home
+  ¶ home<=k&&k<λ(nodes)&&λ(xs)==k+1&&hrBelowLimit(xs,left)&&hrWidths(nodes,xs)
+  ¶ total%8==0
+  ¶ seen==λ(nodes)-1-k&&0<=total&&total==limit-left
+  ¶ 0<=half&&half<=4611686018427387903&&half×2==total
+  ¶ 512×seen<=half&&half<=hrVolumeBound(seen)
+  ▼ k-home{
+  node←nodes[k]
+  ✔ hrSame(node.previous,nodes[k-1].area)
+  width←hrWidthAligned(node.area)
+  ✔ width==hrSize(xs[k])&&1024<=width&&width<=left
+  next←hrCompress(xs,left)
+  ✔ hrWidths(nodes,next)
+  half←hrChargeStep(half,seen,node.area)
+  total←hrAddMapped(total,width)
+  seen←seen+1
+  left←left-width
+  xs←next
+  k←k-1
+ }
+ ✔ hrSize(nodes[home].area)==hrSize(xs[home])&&hrSize(xs[home])<=left
+ HRVolume(seen,total,half)
+}
+
+☆ hrSpareBytes(area HRRange){area.first==0?0:hrSize(area)}
+○ hrCacheSum(nodes []HRNode)
+ † hrChain(nodes)
+ § ●==hrSpareBytes(nodes[λ(nodes)-1].spare)&&0<=●&&●<=65536
+{
+ n←λ(nodes)
+ k←n
+ total←0
+ ტ k>0
+  ¶ 0<=k&&k<=n&&0<=total&&total<=65536
+  ¶ total==(k==n?0:hrSpareBytes(nodes[n-1].spare))
+  ▼ k{
+  k←k-1
+  △ nodes[k].spare.first!=0{
+   ✔ k==n-1
+   total←total+hrSize(nodes[k].spare)
+  }
+ }
+ total
+}
+
+HRSnapshot{active,blocks,cached,free}
+○ hrSnapshot(nodes []HRNode,cursor)HRSnapshot
+ † hrChain(nodes)&&hrApart(nodes)&&hrContains(nodes[λ(nodes)-1].area,cursor)
+ § ●.blocks==λ(nodes)-1&&0<=●.active&&●.active<=9223372036854774783
+ § 1024×●.blocks<=●.active&&●.active%8==0
+ § ●.cached==(nodes[λ(nodes)-1].spare.first==0?0:hrSize(nodes[λ(nodes)-1].spare))
+ § 0<=●.cached&&●.cached<=65536
+ § ●.free==nodes[λ(nodes)-1].area.past-cursor&&0<=●.free
+{
+ measured←hrPhysicalVolume(nodes,0)
+ top←nodes[λ(nodes)-1]
+ cache←hrCacheSum(nodes)
+ HRSnapshot(measured.raw,measured.visited,cache,top.area.past-cursor)
+}
+
+Ж hrPhysicalCounts{
+ none←HRRange(0,50000)
+ root←HRRange(8224,9216)
+ old←HRRange(9223372036854771736,9223372036854775800)
+ young←HRRange(4128,8192)
+ spare←HRRange(16416,20480)
+ ▬←Ψ(║(HRNode),HRNode(root,none,spare))
+ first←hrSnapshot(▬,9000)
+ ✔ first.blocks==0&&first.active==0&&first.cached==4096&&first.free==216
+ a←Ψ(║(HRNode),HRNode(root,none,none))
+ β←Ψ(Ψ(a,HRNode(old,root,none)),HRNode(young,old,spare))
+ sample←hrSnapshot(β,8192)
+ ✔ sample.blocks==2&&sample.active==8192&&sample.cached==4096&&sample.free==0
+ ✔ hrPhysicalVolume(β,1).half==2048
+ ✔ hrPhysicalVolume(β,2).raw==0
+}

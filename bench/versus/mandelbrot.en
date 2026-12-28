@@ -1,0 +1,52 @@
+// Fixed-point Mandelbrot escape counts. One unit = 65536. The strict
+// radius test precedes the update and both shifts round down.
+○ escape(cx,cy,limit)
+ † 1<=limit&&limit<=1000000
+ § 1<=●&&●<=limit
+{
+ x←0
+ y←0
+ k←0
+ ტ k<limit ¶ 0<=k&&k<=limit ¶ k>0||x==0&&y==0 ▼ limit-k{
+  xx←x×x
+  yy←y×y
+  △ xx+yy>17179869184{→ k}
+  y←((x×y)>>15)+cy
+  x←((xx-yy)>>16)+cx
+  k←k+1
+ }
+ k
+}
+
+○ row(side,cy,limit)
+ † 1<=side&&side<=65536&&1<=limit&&limit<=1000000
+ § side<=●&&●<=side×1000000
+{
+ total←0
+ ი←0
+ ტ ი<side ¶ 0<=ი&&ი<=side ¶ი<=total&&total<=ი×1000000 ▼ side-ი{
+  total←total+escape(ი×196608/side-131072,cy,limit)
+  ი←ი+1
+ }
+ total
+}
+
+○ image(side,limit)
+ † 1<=side&&side<=65536&&1<=limit&&limit<=1000000
+ § side<=●&&●<=side×65536000000
+{
+ total←0
+ j←0
+ ტ j<side ¶ 0<=j&&j<=side ¶ j<=total&&total<=j×65536000000 ▼ side-j{
+  total←total+row(side,j×196608/side-98304,limit)
+  j←j+1
+ }
+ total
+}
+
+►() §●==0{
+ side←№გ1 768
+ limit←№გ2 384
+ △ side<1||side>65536||limit<1||limit>1000000{→★-1}
+ ★image(side,limit)
+}

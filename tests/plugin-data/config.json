@@ -1,0 +1,8 @@
+{
+  "items": [
+    {"enabled": true, "id": 7, "name": "cat, 猫", "ratio": 1.25},
+    {"name": "Ada \"A\"", "enabled": false, "ratio": 2, "id": 9}
+  ],
+  "title": "Catalog 🐈",
+  "ports": [8000, 8080]
+}

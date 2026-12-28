@@ -1,0 +1,105 @@
+Ђ "certpackmachine.en"
+Ђ "certmatchevent.en"
+
+// Canonical and optimized packets both load table length and payload,
+// subject length and payload, then initialize row offset zero. Register
+// promotion may change the two descriptor sources. Neither can be read
+// after a setup load destroys it.
+cdaStart(t Syntax,ops []Instruction,k,stop)β
+ §¬●||0<=k&&k<stop&&k+5<stop&&stop<=λops
+{
+ △ k<0||k+5>=stop||k>=stop||stop>λops{→□}
+ ops[k+5].op==0&&cdaLabel(t,ops[k+5].imm)
+}
+
+☆ cdaConstant(st CertState,r,value)β{
+ 7<=r&&r<16&&r!=8&&r!=9&&checkData(st.words,r)==certBV(value)
+}
+☆ cdaPrelude(ops []Instruction,k,table,subject)β{
+ table!=6&&subject!=6&&subject!=0&&subject!=2&&
+ cgMatch(ops,k,8,6,table,0,0)&&cgMatch(ops,k+1,8,0,table,0,8)&&
+ cgMatch(ops,k+2,8,2,subject,0,0)&&cgMatch(ops,k+3,8,1,subject,0,8)&&
+ cgLiteral(ops,k+4,3,0)
+}
+
+// A multiplier or shift amount may be in a proved loop-invariant register.
+// The ARM form can also encode the cursor changes as immediate operations.
+cdaWalk(st CertState,ops []Instruction,k,stop,label,local β)
+ §●== -1||0<=k&&k<●&&●<=stop&&stop<=λops
+{
+ △ k<0||k>=stop||stop>λops||k+12>=stop{→ -1}
+ △¬cgMatch(ops,k,0,0,0,0,label)||¬cgMatch(ops,k+1,16,4,0,3,0)||
+  ¬cgMatch(ops,k+2,35,2,0,0,label+1)||¬cgMatch(ops,k+3,11,5,1,0,0){→ -1}
+ at←k+4
+ △ local{
+  △¬cgLiteral(ops,at,7,1){→ -1}
+  at←at+1
+ }
+ shift←ops[at].c
+ △ local?shift!=7:¬cdaConstant(st,shift,1){→ -1}
+ △¬cgMatch(ops,at,24,5,5,shift,0)||¬cgMatch(ops,at+1,16,4,4,5,0)||
+  ¬cgMatch(ops,at+2,10,3,4,0,1){→ -1}
+ at←at+3
+ △ local{
+  △¬cgLiteral(ops,at,7,513){→ -1}
+  at←at+1
+ }
+ factor←ops[at].c
+ △ local?factor!=7:¬cdaConstant(st,factor,513){→ -1}
+ △¬cgMatch(ops,at,18,3,3,factor,0)||¬cgMatch(ops,at+1,33,5,3,6,0)||
+  ¬cgMatch(ops,at+2,35,5,0,0,3){→ -1}
+ at←at+3
+ △ cgMatch(ops,at,52,2,2,0,1)&&cgMatch(ops,at+1,51,1,1,0,1){at←at+2}
+ ▽△ local{
+  △¬cgLiteral(ops,at,7,1)||¬cgMatch(ops,at+1,17,2,2,7,0)||
+   ¬cgLiteral(ops,at+2,7,1)||¬cgMatch(ops,at+3,16,1,1,7,0){→ -1}
+  at←at+4
+ }▽{
+  △¬cgMatch(ops,at,17,2,2,shift,0)||¬cgMatch(ops,at+1,16,1,1,shift,0){→ -1}
+  at←at+2
+ }
+ △ at+3>stop||¬cgMatch(ops,at,34,0,0,0,label)||
+  ¬cgMatch(ops,at+1,0,0,0,0,label+1)||¬cgMatch(ops,at+2,11,0,4,0,0){→ -1}
+ at+3
+}
+
+cdaRun(t Syntax,z CertState,ops []Instruction,k,stop)CertPackStep
+ § cgStep(●,k,stop)
+{
+ △ z.error!=""{→ CertPackStep(z,k)}
+ △λz.words<32||¬cdaStart(t,ops,k,stop){→ cgFail(z,"invalid automaton entry")}
+ table←ops[k].β
+ subject←ops[k+2].β
+ label←ops[k+5].imm
+ △¬cdaPrelude(ops,k,table,subject){→ cgFail(z,"invalid automaton setup")}
+ local←cgLiteral(ops,k+9,7,1)
+ next←cdaWalk(z,ops,k+5,stop,label,local)
+ △ next<0{→ cgFail(z,"invalid automaton transition")}
+ out←cdaRecord(t,z,(label-1000000)/32,checkData(z.words,table),checkData(z.words,subject))
+ △ out.error!=""{→ CertPackStep(out,k)}
+ words←z.words
+ r←1
+ ტ r<=(local?7:6)
+  ¶ 1<=r&&r<=8&&λwords==λz.words
+  ▼ 8-r{
+  words←Δwords r""
+  r←r+1
+ }
+ // The accepting byte is exactly zero or one. The subsequent comparison
+ // with one may be optimized like any boolean expression, so leave that
+ // comparison and all following operations to ordinary symbolic execution.
+ out.words←Δwords 0 out.value
+ CertPackStep(out,next)
+}
+
+// The two private labels accept only the loop latch and its exit guard.
+// Also reject code-address references, including from unrelated routines.
+☆ cdaEdge(t Syntax,ops []Instruction,j,x Instruction)β{
+ ¬certRef(x.op)||(
+ (¬cdaLabel(t,x.imm)||x.op==34&&cgMatch(ops,j+1,0,0,0,0,x.imm+1))&&
+ (¬cdaLabel(t,x.imm-1)||x.op==35&&x.a==2&&cgMatch(ops,j-2,0,0,0,0,x.imm-1)))
+}
+
+cdaClosed(t Syntax,ops []Instruction)β
+ §●==∀k 0λops cdaEdge(t,ops,k,ops[k])
+{∀k 0λops cdaEdge(t,ops,k,ops[k])}

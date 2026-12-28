@@ -1,0 +1,37 @@
+Ж tcMachineProcessRuntime{
+ seed←irHere(IR(║(Instruction),""),42)
+ ტ t ε ["darwin-arm64","linux-arm64","linux-amd64"]{
+  runtime←processRuntime(t,seed)
+  ops←runtime.ops
+  n←λ(ops)
+  ✔ runtime.error==""&&processEntry(runtime,0,42)&&processEntry(runtime,1,900000)
+  ✔ n>4&&ops[2].op==1&&ops[2].imm==96&&ops[n-2].op==2&&ops[n-2].imm==16&&ops[n-1].op==3
+  ✔ Э(ი,2,n,processEntry(runtime,ი,900001))
+  ტ key ε ["fork","wait4","execve","dup2","lseek","close","exit","gettimeofday"]{
+   call←sysKernel(t,key)
+   ✔ Э(ი,1,n,ops[ი].op==39&&ops[ი].imm==call)
+  }
+  unlink←sysKernel(t,t=="linux-arm64"?"unlinkat":"unlink")
+  ✔ Э(ი,1,n,ops[ი].op==39&&ops[ი].imm==unlink)
+  ✔ Э(ი,1,n,ops[ი].op==(t=="darwin-arm64"?9:8)&&ops[ი].a==1&&ops[ი].β==9&&ops[ი].imm==8)
+ }
+}
+
+Ж tcMachineProcessBounds{
+ empty←IR(║(Instruction),"")
+ ✔ processRuntime("unknown",empty).error=="unsupported process target"
+ failed←irBad(empty,"prior failure")
+ ✔ processRuntime("linux-amd64",failed).error=="prior failure"
+ ✔ ¬processEntry(empty,-1,1)&&¬processEntry(empty,0,1)&&¬processEntry(irI(empty,0,1),0,1)
+ ✔ ¬processLocal(900009)&&processLocal(900010)&&processLocal(900999)&&¬processLocal(901000)
+ ტ x ε [Instruction(-1,0,0,0,0),Instruction(0,0,0,0,900002),Instruction(1,0,0,0,32),
+  Instruction(34,0,0,0,4),Instruction(35,0,0,0,4),Instruction(37,0,0,0,4),
+  Instruction(37,0,0,0,900000),Instruction(39,0,0,0,0),Instruction(39,0,0,0,512),
+  Instruction(8,0,9,0,-1),Instruction(12,2,9,0,89)]{✔ ¬processSafe(x)}
+ ✔ processSafe(Instruction(36,6,0,0,4))&&processSafe(Instruction(37,0,0,0,5))
+ text←processText(empty,"0123456789abcdefghijklmn")
+ n←λ(text.ops)
+ ✔ text.error==""&&n==λ(processText(empty,"").ops)+48
+ ✔ text.ops[n-2].op==4&&text.ops[n-2].imm==110
+ ✔ text.ops[n-1].op==15&&text.ops[n-1].imm==47
+}

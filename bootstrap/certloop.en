@@ -1,0 +1,143 @@
+Ђ "certsource.en"
+
+// Cutpoint correspondence is a witness to be checked, never an assumption
+// about the actual emitted program. The optimizer can propose any location
+// for an input word. Both incoming edges then have to establish its value.
+CertLocations{names []ი,pool []ი}
+CertTurn{cut,head,latch,rotated β}
+CertTurns{turns []CertTurn,error ß}
+
+☆ certNoMap()CertLocations{CertLocations(║(ი),║(ი))}
+☆ certMapLimit(m CertLocations)β{λ(m.names)<=14&&λ(m.pool)<=12}
+
+certBound(m CertLocations,cut CertCut,values []ß,reg)ß
+ § λ(●)==0||reg>=0
+{
+ △ reg<0{→ ""}
+ slot←reg-32
+ △ reg<32{
+  △ reg==8||reg==9||reg>15{→ ""}
+  virtual←certIndex(m.names,reg<8?reg:reg-2)
+  △ virtual>=50&&virtual<50+λ(m.pool){→ certBV(m.pool[virtual-50])}
+  △ virtual<10||virtual>=50{→ ""}
+  slot←virtual-10
+ }
+ ტ k,x ε cut.slots{△ x==slot{→ checkData(values,k)}}
+ ""
+}
+
+certLinkState(st CertState,m CertLocations,cut CertCut,first β,count)CertState
+ † certLive(st)
+ § certLive(●)
+{
+ △ st.error!=""{→ st}
+ △ λ(st.words)!=count||λ(cut.slots)!=λ(cut.fresh)||λ(cut.initial)!=λ(cut.fresh)||
+  λ(cut.updated)<λ(cut.fresh){→ certFault(st,"invalid loop state width")}
+ incoming←first?cut.initial:cut.updated
+ when←first?cut.enter:cut.repeatPath
+ △ when==""{→ certFault(st,"invalid loop transition")}
+ diff←vcTwo("distinct",when,st.path)
+ z←certDef(st,certUnion(st.challenge,diff),■)
+ △ z.error!=""{→ z}
+ z.challenge←z.value
+ // A missing correspondence frees the machine word at loop entry. This
+ // makes equivalence harder to prove, not easier. Mapped physical words
+ // each have a single source value or an independently checked constant.
+ ტ j,word ε st.words ¶ certLive(z){
+  expected←certBound(m,cut,incoming,j)
+  △ expected!=""&&st.path!="false"{
+   △ word==""||word=="@"{→ certFault(z,"uninitialized loop correspondence")}
+   actual←certWord(word)
+   ideal←certWord(expected)
+   △ actual.term==""||ideal.term==""||¬certCompatible(actual,ideal){→ certFault(z,"loop slot layout mismatch")}
+   bad←vcAnd(st.path,vcTwo("distinct",actual.term,ideal.term))
+   z←certDef(z,certUnion(z.challenge,bad),■)
+   △ z.error!=""{→ z}
+   z.challenge←z.value
+  }
+ }
+ △ ¬first{z.path←"false";→ z}
+ fresh←certHavoc(z,count)
+ △ fresh.error!=""{→ fresh}
+ values←║(ß)
+ ტ j,word ε fresh.words ¶ λ(values)==j{
+  expected←certBound(m,cut,cut.fresh,j)
+  values←Ψ(values,expected==""?word:expected)
+ }
+ fresh.words←values
+ certPath(fresh,certPhase(cut.label))
+}
+
+certPosition(labels []AsmSymbol,index []ი,label)
+ § ●== -1||0<=●&&●<=2147483647
+{
+ slot←certLocate(labels,label)
+ △ slot<0||slot>=λ(index){→ -1}
+ k←index[slot]
+ 0<=k&&k<=2147483647?k:-1
+}
+
+// Check the one allowed loop rotation as a control-flow equivalence.
+// There must be exactly one edge to the moved label and its branch must
+// test the logical complement over precisely the same two operands.
+☆ certOpposite(a,β)β{
+ a==27&&β==28||a==28&&β==27||a==29&&β==32||a==32&&β==29||
+ a==30&&β==31||a==31&&β==30
+}
+
+certTurns(cuts []CertCut,ops []Instruction,labels []AsmSymbol,index []ი,start,stop)CertTurns
+ † 0<=start&&start<stop&&stop<λ(ops)
+ § ●.error!=""||λ(●.turns)==λ(cuts)
+{
+ out←║(CertTurn)
+ ტ ი,cut ε cuts ¶ λ(out)==ი{
+  h←certPosition(labels,index,cut.label)
+  d←certPosition(labels,index,cut.label+1)
+  △ h<start||h>=stop||d<=h+1||d>=stop||ops[h].op!=0||ops[h].imm!=cut.label||
+   ops[d].op!=0||ops[d].imm!=cut.label+1{→ CertTurns(out,"missing loop boundaries")}
+  back←ops[d-1]
+  △ back.imm!=cut.label{→ CertTurns(out,"wrong loop target")}
+  rotated←back.op==56
+  △ rotated{
+   △ h<=start{→ CertTurns(out,"missing rotated entry")}
+   front←ops[h-1]
+   △ front.op!=56||front.imm!=cut.label+1||front.a!=back.a||front.c!=back.c||
+    ¬certOpposite(front.β,back.β){→ CertTurns(out,"rotated guard differs from entry")}
+  }▽ △ back.op!=34{→ CertTurns(out,"missing loop latch")}
+  k←start
+  ტ k<stop ¶ start<=k&&k<=stop ▼ stop-k{
+   x←ops[k]
+   △ k!=d-1&&(34<=x.op&&x.op<=36||x.op==56)&&x.imm==cut.label{
+    → CertTurns(out,"unexpected secondary loop entry")
+   }
+   k←k+1
+  }
+  out←Ψ(out,CertTurn(ი,h,d-1,rotated))
+ }
+ CertTurns(out,"")
+}
+
+☆ certAtTurn(turn CertTurn,pc)β{
+ pc==turn.latch||pc==turn.head||turn.rotated&&pc==turn.head-1
+}
+certTurnAt(turns []CertTurn,pc)
+ § ●== -1||0<=●&&●<λ(turns)&&certAtTurn(turns[●],pc)
+{
+ ტ j,entry ε turns{△ certAtTurn(entry,pc){→ j}}
+ -1
+}
+
+// A hint proposes which symbolic value lives in each machine register.
+// Only checked entry, latch and use equations can establish the relation.
+CertMapHint{id,locations CertLocations}
+
+certReadHint(maps []CertMapHint,id)CertLocations
+ § certMapLimit(●)
+{
+ ტ item ε maps{
+  △ item.id==id{
+   → certMapLimit(item.locations)?item.locations:certNoMap()
+  }
+ }
+ certNoMap()
+}

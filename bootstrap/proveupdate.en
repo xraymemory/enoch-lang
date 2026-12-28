@@ -1,0 +1,88 @@
+Ђ "proveexpr.en"
+
+// Walk out from the local, checking and evaluating each subscript once
+// before the RHS. Rebuild the path in reverse; aliases retain the old value.
+VCPart{typ ß,▬ß,index ß,field}
+
+vcRoot(ctx VCContext,left)
+ §●== -1||0<=●&&●<λctx.tree.nodes
+{
+ id←left
+ ტ 0<=id&&id<λctx.tree.nodes ▼ id{
+  n←checkNode(ctx.tree,id)
+  △ n.kind=="id"{→ id}
+  △ n.kind!="get"&&n.kind!="index"{→ -1}
+  parent←checkArg(n,0)
+  △ parent<0||parent>=id{→ -1}
+  id←parent
+ }
+ -1
+}
+
+vcRebuild(tree Syntax,state VCState,p VCPart,at)VCState
+ § vcValued(●)
+{
+ △λp.index>0{
+  → vcDef(state,vcSort(tree,p.typ),vcThree("store",p.▬,p.index,state.value))
+ }
+ rec←vcRecordID(tree,p.typ)
+ count←checkPrimitiveRecord(p.typ)?3:λcheckNode(tree,rec).args
+ △ rec<0||p.field<0||p.field>=count{→ vcFault(state,at,"invalid update field")}
+ fields←║(ß)
+ ტ λfields<count ▼ count-λfields{
+  k←λfields
+  member←k==p.field?state.value:vcOne(vcSelector(rec,k),p.▬)
+  fields←Ψfields member
+ }
+ data←ჯfields" "
+ △λdata==0{→ vcFault(state,at,"empty update")}
+ vcDef(state,vcRecord(rec),vcOne(vcConstructor(rec),data))
+}
+
+vcAssign(ctx VCContext,state VCState,left,right,at)VCState
+ §λ●.error>0||λ●.vars>0
+{
+ root←vcRoot(ctx,left)
+ △ root<0{→ vcFault(state,at,"missing assignment root")}
+ local←vcBinding(ctx,root)
+ ids←║(ი)
+ id←left
+ ტ id!=root
+  ¶λids<=256
+  ▼ 256-λids{
+  △ id<root||λids>=256{→ vcFault(state,at,"invalid update path")}
+  next←checkArg(checkNode(ctx.tree,id),0)
+  △ next<root||next>=id{→ vcFault(state,at,"invalid update edge")}
+  ids←Ψids id
+  id←next
+ }
+ z←state
+ value←vcVariable(z,local).value
+ parts←║(VCPart)
+ ტ j,ignored ε ids ¶λparts==j{
+  ▷←ids[λids-1-j]
+  n←checkNode(ctx.tree,▷)
+  typ←vcType(ctx,checkArg(n,0))
+  index←""
+  before←value
+  △ n.kind=="index"{
+   △¬checkArray(typ)||checkVec(typ){→ vcFault(z,at,"immutable update path")}
+   z←vcExpr(ctx,z,checkArg(n,1),0,256)
+   index←z.value
+   size←vcSize(typ,value)
+   △λsize==0{→ vcFault(z,at,"missing array bound")}
+   z←vcAssert(z,vcRange(index,size),n.at,"assignment index",□)
+   value←vcTwo("select",value,index)
+  }▽{
+   rec←vcRecordID(ctx.tree,typ)
+   △ rec<0{→ vcFault(z,at,"invalid assignment record")}
+   value←vcOne(vcSelector(rec,vcBinding(ctx,▷)),value)
+  }
+  parts←Ψparts VCPart(typ,before,index,vcBinding(ctx,▷))
+ }
+ z←vcExpr(ctx,z,right,0,256)
+ ტ j,ignored ε parts{z←vcRebuild(ctx.tree,z,parts[λparts-1-j],at)}
+ z←vcPut(z,local,vcType(ctx,root),z.value,at)
+ △λz.vars==0{→ vcFault(z,at,"missing assignment slot")}
+ z
+}

@@ -1,0 +1,75 @@
+Ђ "load.en"
+Ђ "stream.en"
+Ђ "meta.en"
+
+// A macro library is a separate verified program, not an extension of the
+// caller's effect environment. This keeps the invocation boundary one-way:
+// raw parser data -> pure transformer -> fresh syntax -> ordinary checks.
+ExtensionRequest{exact β,export β,dest ß,jobs}
+Expanded{tree Syntax,library ProofSummary}
+
+// The same source gate as the main program. A normal invocation retains
+// only counters. An explicit replay export also retains each solver group.
+extensionProof(t Syntax,c Checked,request ExtensionRequest)ProofSummary
+ §●.error!=""||vcChecked(t,c)&&request.export==(λ●.script>0)
+{
+ △¬proofWorkers(request.jobs){→ proofSummaryFailure("invalid proof worker count")}
+ proof←¤proofScheduled(t,c,request.exact,request.export,request.jobs)
+ △¬request.export{proof.script←""}
+ proof
+}
+
+☆ expansionError(reason ß)Expanded{
+ Expanded(frontInvalid(λreason==0?"macro expansion failed":reason),proofSummaryFailure(reason))
+}
+
+driverExpand(t Syntax,file ß,request ExtensionRequest)Expanded
+ §●.tree.ok?frontHasRoot(●.tree)&&λ●.library.error==0:λ●.tree.error>0
+{
+ △¬frontHasRoot(t){→ expansionError("invalid source module")}
+ path←""
+ root←checkNode(t,t.root)
+ ტ id ε root.args{
+  decl←checkNode(t,id)
+  △ decl.kind=="macro"{
+   △λpath>0{→ expansionError("only one macro module can be selected")}
+   path←modulePath(file,decl.text,□)
+   △λpath==0||აdecl.text"std/"{→ expansionError("expected a relative macro .en path")}
+  }
+ }
+ △λpath==0{
+  △ metaPending(t){→ expansionError("macro invocation requires a macro module")}
+  → Expanded(t,ProofSummary("","",0,0,0,0))
+ }
+ modules←¤bootLoadInto(path,request.dest)
+ defs←modules.tree
+ △¬defs.ok{→ expansionError(defs.error)}
+ △ metaPending(defs){→ expansionError("macro libraries cannot import or invoke macros")}
+ checked←¤bootCheck(defs)
+ △¬checked.ok{→ expansionError(checked.error)}
+ certificate←extensionProof(defs,checked,request)
+ △λcertificate.error>0{→ expansionError(certificate.error)}
+ tree←bootExpand(t,defs,checked)
+ △¬tree.ok{→ expansionError(tree.error)}
+ Expanded(tree,certificate)
+}
+
+// A combined replay contains the library's independent obligations followed
+// by those of the expanded program. No assumptions cross the solver reset.
+driverReplay(library ß,program ß)Θ
+ §●.ok?λ●.data>0&&●.error=="":●.data==""&&λ●.error>0
+{
+ △λprogram==0{→Θ(□,"","missing proof request")}
+ △λlibrary==0{→Θ(■,program,"")}
+ n←λlibrary
+ △ n<6||library[n-6:n]!="(exit)"||n+λprogram>2147483600{
+  →Θ(□,"","invalid macro replay")
+ }
+ Θ(■,library[0:n-6]+"(reset)\n"+program,"")
+}
+
+Ж independentReplays{
+ x←driverReplay("(check-sat)\n(exit)","(check-sat)\n(exit)")
+ ✔ x.ok&&x.data=="(check-sat)\n(reset)\n(check-sat)\n(exit)"
+ ✔¬driverReplay("oops","(exit)").ok
+}

@@ -1,0 +1,131 @@
+Ђ "std/platform/tomlparse"
+
+○ tomlField(t TomlDocument,parent,key ß)
+ § -1<=●&&●<λ(t.nodes)
+ § ●<0||tomlKind(t,parent)=="table"&&t.nodes[●].parent==parent&&t.nodes[●].key==key
+{
+ △ tomlKind(t,parent)!="table"{→ -1}
+ tomlFind(t.nodes,parent,key)
+}
+
+○ tomlChildren(t TomlDocument,parent)[]ი
+ § λ(●)<=λ(t.nodes)
+ § ∀(j,0,λ(●),0<=●[j]&&●[j]<λ(t.nodes)&&t.nodes[●[j]].parent==parent&&
+  (j==0||●[j-1]<●[j]))
+{
+ ids←║(ი)
+ △ ¬t.ok||parent<0||parent>=λ(t.nodes){→ ids}
+ ტ k,node ε t.nodes
+  ¶ λ(ids)<=k
+  ¶ ∀(j,0,λ(ids),0<=ids[j]&&ids[j]<k&&t.nodes[ids[j]].parent==parent&&(j==0||ids[j-1]<ids[j])){
+  △ node.parent==parent{ids←Ψ(ids,k)}
+ }
+ ids
+}
+
+○ tomlAt(t TomlDocument,parent,index)
+ § -1<=●&&●<λ(t.nodes)
+ § ●<0||tomlKind(t,parent)=="array"&&0<=index&&index<λ(t.nodes)&&t.nodes[●].parent==parent
+{
+ △ tomlKind(t,parent)!="array"||index<0{→ -1}
+ count←0
+ ტ j,node ε t.nodes ¶ 0<=count&&count<=j{
+  △ node.parent==parent{
+   △ count==index{→ j}
+   count←count+1
+  }
+ }
+ -1
+}
+
+○ tomlWalk(t TomlDocument,parent,keys []ß)
+ † 0<=parent&&parent<λ(t.nodes)
+ § -1<=●&&●<λ(t.nodes)
+ § λ(keys)!=0||●==parent
+{
+ id←parent
+ ტ j,key ε keys ¶ 0<=id&&id<λ(t.nodes)&&(j!=0||id==parent){
+  id←tomlField(t,id,key)
+  △ id<0{→ -1}
+ }
+ id
+}
+
+// Paths extend TOML's dotted keys with zero-based array selectors. Use
+// quoted components for empty names or keys containing dots or brackets.
+○ tomlLookup(t TomlDocument,path ß)
+ § -1<=●&&●<λ(t.nodes)
+ § ●<0||t.ok&&1<=λ(path)&&λ(path)<=4096
+{
+ △ ¬t.ok||λ(t.nodes)==0||λ(path)==0||λ(path)>4096{→ -1}
+ keys←tomlKeys(path,0)
+ △ ¬keys.ok{→ -1}
+ id←tomlWalk(t,0,keys.parts)
+ △ id<0{→ -1}
+ ი←keys.at
+ ტ ი<λ(path)
+  ¶ 0<ი&&ი<=λ(path)&&0<=id&&id<λ(t.nodes)
+  ▼ λ(path)-ი{
+  △ path[ი]==91{
+   start←ი+1
+   stop←tomlDecimalStop(path,start)
+   △ stop==start||stop-start>4||stop==λ(path)||path[stop]!=93||
+    ¬∀(j,start,stop,tomlDigit(path[j])){→ -1}
+   index←№(path[start:stop],-1)
+   id←tomlAt(t,id,index)
+   ი←tomlSpace(path,stop+1)
+  }▽ △ path[ი]==46{
+   more←tomlKeys(path,ი+1)
+   △ ¬more.ok{→ -1}
+   id←tomlWalk(t,id,more.parts)
+   ი←more.at
+  }▽{→ -1}
+  △ id<0{→ -1}
+ }
+ id
+}
+
+○ tomlGet(t TomlDocument,path ß)TomlScalar
+ § ●.kind==""||tomlScalarType(●.kind)&&t.ok
+{
+ id←tomlLookup(t,path)
+ △ id<0{→ tomlNoScalar()}
+ n←t.nodes[id]
+ △ ¬tomlScalarType(n.kind){→ tomlNoScalar()}
+ TomlScalar(n.kind,n.text,n.word)
+}
+
+○ tomlString(t TomlDocument,path ß,fallback ß)ß
+ § t.ok||●==fallback
+ § ●==fallback||Э(ი,0,λ(t.nodes),t.nodes[ი].kind=="string"&&t.nodes[ი].text==●)
+{
+ id←tomlLookup(t,path)
+ id<0||t.nodes[id].kind!="string"?fallback:t.nodes[id].text
+}
+○ tomlInt(t TomlDocument,path ß,fallback)
+ § t.ok||●==fallback
+ § ●==fallback||Э(ი,0,λ(t.nodes),t.nodes[ი].kind=="integer"&&t.nodes[ი].word==●)
+{
+ id←tomlLookup(t,path)
+ id<0||t.nodes[id].kind!="integer"?fallback:t.nodes[id].word
+}
+○ tomlBool(t TomlDocument,path ß,fallback β)β
+ § t.ok||●==fallback
+ § ●==fallback||Э(ი,0,λ(t.nodes),t.nodes[ი].kind=="boolean"&&(t.nodes[ი].word==1)==●)
+{
+ id←tomlLookup(t,path)
+ id<0||t.nodes[id].kind!="boolean"?fallback:t.nodes[id].word==1
+}
+
+Ж tomlNavigation{
+ t←tomlParse("title='hello'\n[[site]]\nname='first'\n[[site]]\nname='second'\n[site.tls]\non=true\nports=[80,443]\n\"dotted.key\"='exact'")
+ ✔ t.ok&&tomlString(t,"title","")=="hello"
+ ✔ tomlString(t,"site[0].name","")=="first"&&tomlString(t,"site[1].name","")=="second"
+ ✔ tomlBool(t,"site[1].tls.on",□)&&tomlInt(t,"site[1].tls.ports[1]",0)==443
+ ✔ tomlString(t,"site[1].tls.'dotted.key'","")=="exact"
+ ✔ tomlLookup(t,"site[0].tls")== -1&&tomlLookup(t,"site[2]")== -1
+ ✔ tomlLookup(t,"site[-1]")== -1&&tomlLookup(t,"site[0]name")== -1
+ ✔ tomlString(t,"site[0]","missing")=="missing"&&tomlInt(t,"title",7)==7
+ ✔ tomlKind(t,tomlLookup(t,"site"))=="array"&&λ(tomlChildren(t,0))==2
+ ✔ tomlGet(t,"site[1].tls.ports[0]").word==80
+}

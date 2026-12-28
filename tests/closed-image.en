@@ -1,0 +1,115 @@
+Ђ "std/platform/process"
+Ђ "../bootstrap/imagehash.en"
+
+// Exercise the offline proof reader against real native program images.
+// Only an original image for the host architecture is run, and only after
+// the ordinary compiler and the independent receipt have both passed.
+ClosedTools{cc ß,writer ß,reader ß,dir ß}
+ClosedFixture{src ß,exe ß,ewt ß}
+ClosedCase{src ß,expected ß,code}
+☆ closedPath(d ß,n ß)ß{λ(d)+λ(n)<4000?d+"/"+n:""}
+☆ closedFixture(t ClosedTools,src ß,tag ß)ClosedFixture{
+ ClosedFixture(src,closedPath(t.dir,tag)+".bin",closedPath(t.dir,tag)+".ewt")
+}
+☆ closedThree(x ß,y ß,z ß)[]ß{Ψ(Ψ(Ψ(║(ß),x),y),z)}
+☆ closedTriplet(f ClosedFixture)[]ß{closedThree(f.src,f.exe,f.ewt)}
+
+closedMake(t ClosedTools,f ClosedFixture,arch ß,keep β)β
+ § ¬●||λ(arch)>0
+{
+ △ arch==""{→ □}
+ args←Ψ(Ψ(Ψ(closedThree("build",f.src,"-o"),f.exe),"--target"),arch)
+ writer←Ψ(Ψ(closedTriplet(f),"--target"),arch)
+ △ keep{args←Ψ(args,"--keep-all");writer←Ψ(writer,"--keep-all")}
+ △ ¬ც(t.cc,args).ok{→ □}
+ a←ც(t.writer,writer)
+ a.ok&&ა(a.data,"checked ")
+}
+
+closedValid(t ClosedTools,c ClosedCase,arch ß,keep β)β
+ § ¬●||λ(arch)>0
+{
+ item←closedFixture(t,c.src,"subject")
+ △ ¬closedMake(t,item,arch,keep){★("build or witness");→ □}
+ expected←closedPath(t.dir,"transcript.out")
+ △ ¬ს(expected,c.expected,384).ok{→ □}
+ args←Ψ(Ψ(closedTriplet(item),"--expect"),expected)
+ receipt←ც(t.reader,args)
+ △ λ(arch)>64||¬receipt.ok||¬ა(receipt.data,"checked closed entry "+arch+"\nexit "+ς(c.code)+", "){
+  ★("receipt")
+  → □
+ }
+ △ λ(c.expected)>4096||¬ს(expected,c.expected+"x",384).ok||ც(t.reader,args).ok{→ □}
+ △ arch==◎(){
+  child←runReported(Ψ(║(ß),item.exe),"",10000,■)
+  △ ¬child.completed||¬child.exited||child.code!=c.code||child.output!=c.expected{→ □}
+ }
+ ■
+}
+
+// Deliberately refresh the transport checksum on an alternate image.
+// The decision must come from the checked event and exit environments.
+closedBind(candidate ß,original ß)ß
+ § λ(●)==0||λ(●)==λ(candidate)
+{
+ △ λ(candidate)<128||λ(candidate)>33554432||λ(original)<128{→ ""}
+ head←candidate[0:32]+original[32:64]+candidate[64:96]
+ rest←candidate[128:λ(candidate)]
+ head+sha256Bytes(head+rest)+rest
+}
+
+closedAlter(t ClosedTools,arch ß,original ß,other ß,accept β,why ß)β
+ § ¬●||λ(arch)>0
+{
+ a←closedFixture(t,closedPath(t.dir,"a.en"),"a")
+ β←closedFixture(t,closedPath(t.dir,"b.en"),"b")
+ △ ¬ს(a.src,original,384).ok||¬ს(β.src,other,384).ok{→ □}
+ △ ¬closedMake(t,a,arch,■)||¬closedMake(t,β,arch,■){→ □}
+ △ ¬ც(t.reader,closedTriplet(a)).ok||¬ც(t.reader,closedTriplet(β)).ok{→ □}
+ x←რ(a.ewt)
+ y←რ(β.ewt)
+ △ ¬x.ok||¬y.ok{→ □}
+ v←closedBind(y.data,x.data)
+ △ v==""||¬ს(β.ewt,v,384).ok{→ □}
+ resultInfo←runReported(Ψ(Ψ(Ψ(Ψ(║(ß),t.reader),a.src),β.exe),β.ewt),"",10000,■)
+ △ ¬resultInfo.completed||¬resultInfo.exited{→ □}
+ △ accept{→ resultInfo.ok&&ა(resultInfo.output,"checked closed entry ")}
+ ¬resultInfo.ok&&resultInfo.code==1&&φ(resultInfo.output,why)>=0
+}
+
+closedChecks(t ClosedTools,arch ß)β
+ § ¬●||λ(arch)>0
+{
+ ტ c ε [
+  ClosedCase("examples/hello.en","Hello, world!\n",0),
+  ClosedCase("examples/closed/count.en","55\ntrue\nA\x00B\n",7),
+  ClosedCase("examples/closed/arithmetic.en","42\ntrue\n-9223372036854775808\n-2\n5\n",0),
+  ClosedCase("examples/closed/loop.en","8192\n",0),
+  ClosedCase("examples/closed/spell.en","55\n",0)
+ ]{
+  ტ keep ε [■,□]{
+   △ ¬closedValid(t,c,arch,keep){★(c.src);→ □}
+  }
+ }
+ a←"○ pair(x,y)§●==x+y{x+y}►()§●==0♪ 42{★pair(30,12)}"
+ sub←"○ pair(x,y)§●==x-y{x-y}►()§●==0♪ 18{★pair(30,12)}"
+ rev←"○ pair(x,y)§●==y+x{y+x}►()§●==0♪ 42{★pair(30,12)}"
+ △ ¬closedAlter(t,arch,a,sub,□,"closed machine trace"){★("subtraction");→ □}
+ △ ¬closedAlter(t,arch,a,rev,■,""){★("commutation");→ □}
+ △ ¬closedAlter(t,arch,"►()§●==7{7}","►()§●==8{8}",□,"machine exit"){★("status");→ □}
+ tmp←closedFixture(t,closedPath(t.dir,"unsupported.en"),"unsupported")
+ ტ src ε ["►()§●==0{★42}","►()§●==0||●==1{0}","►()§●==0{გ1;0}"]{
+  △ ¬ს(tmp.src,src,384).ok||¬closedMake(t,tmp,arch,■){→ □}
+  △ ც(t.reader,closedTriplet(tmp)).ok{→ □}
+ }
+ λ(arch)>0
+}
+
+►() § ●==0||●==1{
+ △ ღ()!=4||გ(4)==""||λ(გ(4))>2000{→ 1}
+ t←ClosedTools(გ(1),გ(2),გ(3),გ(4))
+ ტ arch ε ["darwin-arm64","linux-arm64","linux-amd64"]{
+  △ ¬closedChecks(t,arch){★(arch);→ 1}
+ }
+ ★("ok 30 closed program proofs, exact outputs, native status and independently substituted images")
+}

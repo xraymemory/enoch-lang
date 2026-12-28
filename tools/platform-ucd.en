@@ -1,0 +1,419 @@
+// Generate Enoch literals from the Unicode 17.0.0 UCD text distributions.
+// Inputs are data. The only source fragments produced from their contents
+// are length-checked, byte-escaped string literals.
+UcdPair{source,◎}
+UcdFold{next,canonical}
+UcdInterval{lo,hi}
+UcdCore{ok β,classes ß,cases ß}
+UcdProperties{ok β,index ß,intervals ß}
+
+☆ ucdGroups()ß{"CnLuLlLtLmLoMnMcMeNdNlNoPcPdPsPePiPfPoSmScSkSoZsZlZpCcCfCsCo"}
+☆ ucdHex(c){48<=c&&c<=57?c-48:65<=c&&c<=70?c-55:-1}
+☆ ucdCode(x)β{0<=x&&x<=1114111}
+
+○ ucdNumber(text ß)
+ § ●== -1||ucdCode(●)
+{
+ △ λ(text)==0||λ(text)>6{→ -1}
+ v←0
+ ტ c ε text ¶ ucdCode(v){
+  d←ucdHex(c)
+  △ d<0||v>69631{→ -1}
+  v←v×16+d
+ }
+ v
+}
+
+○ ucdRange(text ß)UcdInterval
+ § ●.lo== -1||ucdCode(●.lo)&&●.lo<=●.hi&&●.hi<=1114111
+{
+ marker←φ(text,"..")
+ △ marker<0{
+  x←ucdNumber(text)
+  → UcdInterval(x,x)
+ }
+ lo←ucdNumber(text[0:marker])
+ hi←ucdNumber(text[marker+2:λ(text)])
+ △ lo<0||hi<lo{→ UcdInterval(-1,-1)}
+ UcdInterval(lo,hi)
+}
+
+// Discard comments before splitting. UnicodeData has significant empty
+// entries, including at end of line.
+○ ucdFields(line ß)[]ß
+ § λ(●)<=32
+{
+ comment←φ(line,"#")
+ n←comment<0?λ(line):comment
+ fields←║(ß)
+ start←0
+ j←0
+ ტ j<=n ¶ 0<=start&&start<=j&&j<=n+1&&λ(fields)<=32 ▼ n+1-j{
+  △ j==n||line[j]==59{
+   △ λ(fields)>=32{→ ║(ß)}
+   fields←Ψ(fields,ჭ(line[start:j]))
+   start←j+1
+  }
+  j←j+1
+ }
+ fields
+}
+
+○ ucdSimpleFolds(raw ß)[]UcdPair
+ § λ(●)<=8192
+{
+ out←║(UcdPair)
+ start←0
+ previous← -1
+ ტ j,c ε raw ¶ 0<=start&&start<=j&&λ(out)<=8192{
+  △ c==10{
+   f←ucdFields(raw[start:j])
+   start←j+1
+   △ λ(f)>=3&&(f[1]=="C"||f[1]=="S"){
+    src←ucdNumber(f[0])
+    dst←ucdNumber(f[2])
+    △ src<=previous||dst<0||src==dst||λ(out)>=8192{→ ║(UcdPair)}
+    out←Ψ(out,UcdPair(src,dst))
+    previous←src
+   }
+  }
+ }
+ out
+}
+
+// SimpleFold visits each equivalence class in ascending order and wraps at
+// the highest code point. The canonical member need not be the lowest one.
+○ ucdOrbit(code,pairs []UcdPair)UcdFold
+ † ucdCode(code)
+ § ucdCode(●.next)&&ucdCode(●.canonical)
+{
+ canonical←code
+ ტ p ε pairs ¶ ucdCode(canonical){
+  △ code==p.source&&ucdCode(p.◎){canonical←p.◎}
+ }
+ first←canonical
+ next←canonical
+ ტ p ε pairs ¶ ucdCode(first)&&ucdCode(next){
+  △ canonical==p.◎&&ucdCode(p.source){
+   △ p.source<first{first←p.source}
+   △ p.source>code&&(next<=code||p.source<next){next←p.source}
+  }
+ }
+ UcdFold(next<=code?first:next,canonical)
+}
+
+☆ ucdTriple(a,β,c){a+β×2097152+c×4398046511104}
+☆ ucdBroken()UcdCore{UcdCore(□,"","")}
+
+○ ucdHas(keys []ი,code)β
+ § ¬●||λ(keys)>0
+{
+ lo←0
+ hi←λ(keys)
+ ტ lo<hi ¶ 0<=lo&&lo<=hi&&hi<=λ(keys) ▼ hi-lo{
+  mid←(lo+hi)/2
+  △ keys[mid]<code{lo←mid+1}▽{hi←mid}
+ }
+ lo<λ(keys)&&keys[lo]==code
+}
+
+○ ucdSorted(keys []ი)[]ი
+ § λ(●)==λ(keys)
+ ▼ λ(keys)
+{
+ n←λ(keys)
+ △ n<2{→ keys}
+ a←ucdSorted(keys[0:n/2])
+ β←ucdSorted(keys[n/2:n])
+ out←║(ი)
+ j←0
+ k←0
+ ტ j+k<n
+  ¶ 0<=j&&j<=λ(a)&&0<=k&&k<=λ(β)&&λ(out)==j+k
+  ▼ n-j-k{
+  △ j<λ(a)&&(k==λ(β)||a[j]<=β[k]){
+   out←Ψ(out,a[j])
+   j←j+1
+  }▽{
+   out←Ψ(out,β[k])
+   k←k+1
+  }
+ }
+ out
+}
+
+○ ucdClass(name ß)
+ § -1<=●&&●<30
+{
+ △ λ(name)!=2{→ -1}
+ p←φ(ucdGroups(),name)
+ p<0||p%2!=0?-1:p/2
+}
+
+// The category table stores a new entry only when the category changes.
+// Case and fold data share a row of six unsigned 21-bit fields.
+○ ucdCore(raw ß,pairs []UcdPair)UcdCore
+ § ¬●.ok||0<λ(●.classes)&&λ(●.classes)%4==0&&λ(●.cases)%16==0
+{
+ △ λ(pairs)>8192{→ ucdBroken()}
+ // A fold target can have three identity case mappings, as for U+00DF.
+ points←║(ი)
+ ტ ი,p ε pairs ¶ λ(points)==2×ი{points←Ψ(Ψ(points,p.source),p.◎)}
+ foldKeys←ucdSorted(points)
+ classes←║(ß)
+ cases←║(ß)
+ keys←║(ი)
+ previous← -1
+ lastClass← -1
+ pending← -1
+ pendingClass← -1
+ start←0
+ ტ j,c ε raw
+  ¶ 0<=start&&start<=j&&λ(classes)<=32768&&λ(cases)<=8192&&λ(keys)==λ(cases)
+  ¶ -1<=previous&&previous<=1114111{
+  △ c==10{
+   f←ucdFields(raw[start:j])
+   start←j+1
+   △ λ(f)!=15{→ ucdBroken()}
+   code←ucdNumber(f[0])
+   kind←ucdClass(f[2])
+   △ code<=previous||kind<0{→ ucdBroken()}
+   △ ჰ(f[1],", First>"){
+    △ pending>=0{→ ucdBroken()}
+    pending←code
+    pendingClass←kind
+   }▽{
+    lo←code
+    △ ჰ(f[1],", Last>"){
+     △ pending<0||pending>=code||pendingClass!=kind{→ ucdBroken()}
+     lo←pending
+     pending← -1
+    }▽ △ pending>=0{→ ucdBroken()}
+    △ λ(classes)>32766{→ ucdBroken()}
+    △ previous+1<lo{
+     classes←Ψ(classes,ლ(previous+1,4))
+     lastClass←0
+    }
+    △ lastClass!=kind{
+     classes←Ψ(classes,ლ(lo+kind×2097152,4))
+     lastClass←kind
+    }
+    previous←code
+    △ λ(f[12])+λ(f[13])+λ(f[14])>0||ucdHas(foldKeys,code){
+     △ lo!=code||λ(cases)>=8192{→ ucdBroken()}
+     up←λ(f[12])==0?code:ucdNumber(f[12])
+     down←λ(f[13])==0?code:ucdNumber(f[13])
+     title←λ(f[14])==0?code:ucdNumber(f[14])
+     △ up<0||down<0||title<0{→ ucdBroken()}
+     orbit←ucdOrbit(code,pairs)
+     row←ლ(ucdTriple(code,up,down),8)+ლ(ucdTriple(title,orbit.next,orbit.canonical),8)
+     cases←Ψ(cases,row)
+     keys←Ψ(keys,code)
+    }
+   }
+  }
+ }
+ △ start!=λ(raw)||pending>=0||previous<0{→ ucdBroken()}
+ △ previous<1114111{classes←Ψ(classes,ლ(previous+1,4))}
+ ტ p ε pairs{△ ¬ucdHas(keys,p.source)||¬ucdHas(keys,p.◎){→ ucdBroken()}}
+ a←ჯ(classes,"")
+ β←ჯ(cases,"")
+ △ λ(a)==0||λ(a)!=λ(classes)×4||λ(β)!=λ(cases)×16{→ ucdBroken()}
+ UcdCore(■,a,β)
+}
+
+☆ ucdPropertyError()UcdProperties{UcdProperties(□,"","")}
+☆ ucdName(name ß)β{
+ 1<=λ(name)&&λ(name)<=64&&∀(j,0,λ(name),name[j]==95||
+   65<=name[j]&&name[j]<=90||97<=name[j]&&name[j]<=122||48<=name[j]&&name[j]<=57)
+}
+
+○ ucdPropertyIndex(name ß,lo,hi)ß
+ † λ(name)<=64
+ § λ(●)==λ(name)+13
+{"\xff\xff\xff\xff"+name+"\xff"+ლ(lo,4)+ლ(hi,4)}
+
+// UCD binary property files group disjoint intervals by the canonical
+// property name. Merge adjacent entries before recording the byte ranges.
+○ ucdProperties(raw ß)UcdProperties
+ § ¬●.ok||λ(●.index)>0&&λ(●.intervals)>0&&λ(●.intervals)%8==0
+{
+ index←║(ß)
+ rows←║(ß)
+ group←""
+ ▬←0
+ lo← -1
+ hi← -1
+ start←0
+ ტ j,c ε raw
+  ¶ 0<=start&&start<=j&&λ(rows)<=32768&&λ(index)<=1024&&λ(group)<=64{
+  △ c==10{
+   f←ucdFields(raw[start:j])
+   start←j+1
+   △ λ(f)==0{→ ucdPropertyError()}
+   △ λ(f[0])!=0{
+    △ λ(f)<2{→ ucdPropertyError()}
+    // InCB is an enumerated property, outside this binary-property index.
+    △ f[1]!="InCB"{
+     △ λ(f)!=2||¬ucdName(f[1]){→ ucdPropertyError()}
+     value←ucdRange(f[0])
+     △ value.lo<0||λ(rows)>=32768||λ(index)>=1024{→ ucdPropertyError()}
+     same←group==f[1]
+     △ same&&value.lo<=hi{→ ucdPropertyError()}
+     △ same&&value.lo==hi+1{
+      hi←value.hi
+     }▽{
+      △ lo>=0{rows←Ψ(rows,ლ(lo+2097152×hi,8))}
+      △ ¬same{
+       △ λ(group)>0{index←Ψ(index,ucdPropertyIndex(group,▬,λ(rows)))}
+       ▬←λ(rows)
+       group←f[1]
+      }
+      lo←value.lo
+      hi←value.hi
+     }
+    }
+   }
+  }
+ }
+ △ start!=λ(raw)||lo<0||λ(group)==0{→ ucdPropertyError()}
+ rows←Ψ(rows,ლ(lo+2097152×hi,8))
+ index←Ψ(index,ucdPropertyIndex(group,▬,λ(rows)))
+ a←ჯ(index,"")
+ β←ჯ(rows,"")
+ △ λ(a)==0||λ(β)==0||λ(β)!=λ(rows)×8{→ ucdPropertyError()}
+ UcdProperties(■,a,β)
+}
+
+○ ucdAliases(raw ß)ß
+ § λ(●)<=65536
+{
+ out←║(ß)
+ start←0
+ ტ j,c ε raw ¶ 0<=start&&start<=j&&λ(out)<=65536{
+  △ c==10{
+   f←ucdFields(raw[start:j])
+   start←j+1
+   △ λ(f)>=3&&(f[0]=="sc"||f[0]=="gc"){
+    canonical←f[0]=="sc"?f[2]:f[1]
+    △ ¬ucdName(canonical){→ ""}
+    ტ k,key ε f ¶ λ(out)<=65536{
+     △ k!=0&&key!=canonical{
+      △ ¬ucdName(key)||λ(out)>=65536{→ ""}
+      out←Ψ(out,"\x00"+key+"\x01"+canonical+"\x00")
+     }
+    }
+   }
+  }
+ }
+ data←ჯ(out,"")
+ λ(data)<=65536?data:""
+}
+
+○ ucdLiteral(data ß)ß
+ § λ(●)<=640002
+{
+ △ λ(data)>160000{→ ""}
+ digits←"0123456789abcdef"
+ escapes←║(ß)
+ ტ n,unused ε [0;256] ¶ λ(escapes)==n{
+  plain←n>=32&&n<=126&&n!=34&&n!=92
+  code←plain?ბ(n):"\\x"+ბ(digits[n/16])+ბ(digits[n%16])
+  escapes←Ψ(escapes,code)
+ }
+ out←║(ß)
+ ტ ი,c ε data ¶ λ(out)==ი{out←Ψ(out,escapes[c])}
+ bytes←ჯ(out,"")
+ △ λ(bytes)<λ(data)||λ(bytes)>4×λ(data){→ ""}
+ "\""+bytes+"\""
+}
+
+○ ucdDeclaration(name ß,data ß)ß
+ † λ(name)<=64
+ § λ(●)<=640100
+{
+ literal←ucdLiteral(data)
+ △ λ(literal)==0||λ(data)==0{→ ""}
+ "spec "+name+"()s{"+literal+"}\n"
+}
+
+○ ucdSource(core UcdCore,props UcdProperties,aliases ß,part)ß
+ § λ(●)<=4000000
+{
+ △ ¬core.ok||¬props.ok||λ(aliases)==0||part<0||part>2{→ ""}
+ labels←["ucdCategories","ucdCaseRows","ucdPropertyKeys","ucdPropertyRanges","ucdAliasRows"]
+ values←[core.classes,core.cases,props.index,props.intervals,aliases]
+ out←"// Unicode 17.0.0 data. See unicode-license.txt for the Unicode License v3.\n"+
+  "// Generated by tools/platform-ucd.en from the official Unicode Character Database.\n"
+ △ part==0{
+  out←out+"☆ unicodeVersion()ß{\"17.0.0\"}\n"+"spec ucdCategoryNames()s{\""+ucdGroups()+"\"}\n"
+ }
+ ტ j,name ε labels ¶ λ(out)<=512+640100×j{
+  △ (j<2?j:2)==part{
+   △ λ(name)>64{→ ""}
+   line←ucdDeclaration(name,values[j])
+   △ λ(line)==0{→ ""}
+   out←out+line
+  }
+ }
+ out
+}
+
+ucdRead(dir ß,name ß)Θ
+ † λ(dir)<=4000&&λ(name)<=64
+ § ¬●.ok||λ(●.data)<=8388608
+{
+ r←რ(dir+"/"+name+".txt")
+ △ ¬r.ok||λ(r.data)>8388608{→ Θ(□,"","missing or oversized input")}
+ r
+}
+
+►() § ●==0||●==1{
+ dir←გ(1)
+ dest←გ(2)
+ △ λ(dir)==0||λ(dir)>4000||λ(dest)==0||λ(dest)>4000{
+  ★("usage: platform-ucd UCD-directory output-directory")
+  → 1
+ }
+ data←ucdRead(dir,"UnicodeData")
+ folds←ucdRead(dir,"CaseFolding")
+ scripts←ucdRead(dir,"Scripts")
+ props←ucdRead(dir,"PropList")
+ core←ucdRead(dir,"DerivedCoreProperties")
+ aliases←ucdRead(dir,"PropertyValueAliases")
+ △ ¬data.ok||¬folds.ok||¬scripts.ok||¬props.ok||¬core.ok||¬aliases.ok{
+  ★("missing or oversized UCD input")
+  → 1
+ }
+ △ λ(data.data)!=2198209||¬ა(folds.data,"# CaseFolding-17.0.0.txt")||
+  ¬ა(scripts.data,"# Scripts-17.0.0.txt")||¬ა(props.data,"# PropList-17.0.0.txt")||
+  ¬ა(core.data,"# DerivedCoreProperties-17.0.0.txt")||¬ა(aliases.data,"# PropertyValueAliases-17.0.0.txt"){
+  ★("expected Unicode 17.0.0 data files with LF line endings")
+  → 1
+ }
+ pairs←ucdSimpleFolds(folds.data)
+ △ λ(pairs)==0{★("invalid simple folds");→ 1}
+ db←ucdCore(data.data,pairs)
+ △ ¬db.ok{★("invalid category or case table");→ 1}
+ properties←ucdProperties(scripts.data+"\n"+props.data+"\n"+core.data)
+ △ ¬properties.ok{★("invalid property table");→ 1}
+ labels←ucdAliases(aliases.data)
+ ტ j,name ε ["unicodeclassesdata.en","unicodecasedata.en","unicodepropsdata.en"]{
+  source←ucdSource(db,properties,labels,j)
+  △ λ(source)==0||λ(name)>64{★("invalid UCD data");→ 1}
+  △ ¬ს(dest+"/"+name,source,420).ok{★("write failed");→ 1}
+  ★("wrote "+ς(λ(source))+" source bytes to "+name)
+ }
+ ★("category runs "+ς(λ(db.classes)/4)+", case rows "+ς(λ(db.cases)/16)+", property intervals "+ς(λ(properties.intervals)/8))
+}
+
+Ж ucdGenerator{
+ ✔ ucdNumber("10FFFF")==1114111&&ucdNumber("110000")== -1&&ucdNumber("00af")== -1
+ ✔ ucdRange("0030..0039").hi==57&&ucdRange("0071..0061").lo== -1
+ ✔ ¬ucdCore("broken\n",║(UcdPair)).ok
+ ✔ ¬ucdProperties("0020 ; White_Space\n001F ; White_Space\n").ok
+ f←ucdSimpleFolds("004B; C; 006B; # K\n212A; C; 006B;\n")
+ ✔ λ(f)==2&&ucdOrbit(75,f).next==107&&ucdOrbit(107,f).next==8490&&ucdOrbit(8490,f).next==75
+ ✔ ucdOrbit(8490,f).canonical==107&&ucdOrbit(0,f).next==0
+ ✔ ucdLiteral("a\"\x00\\\xff")=="\"a\\x22\\x00\\x5c\\xff\""
+}

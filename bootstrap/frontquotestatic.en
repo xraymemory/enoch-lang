@@ -1,0 +1,92 @@
+Ђ "frontbase.en"
+
+// Materialize ordinary typed constructor calls. The source payload is bytes
+// in a literal node, not a source fragment to parse or execute.
+frontQuoteMake(nodes []Node,n Node,parts,constructor ß)Front
+ § frontDone(●,0)
+ § ¬●.ok||●.id==λ(nodes)+3&&●.id+1==λ(●.nodes)
+{
+ △ n.at<0||parts>=λ(nodes){→ frontFail(n.at,"invalid template node")}
+ kind←frontStore(nodes,"s",n.kind,n.at,║(ი),0)
+ △ ¬kind.ok{→ kind}
+ text←frontStore(kind.nodes,"s",n.text,n.at,║(ი),0)
+ △ ¬text.ok{→ text}
+ pos←frontStore(text.nodes,"i",ς(n.at),n.at,║(ი),0)
+ △ ¬pos.ok{→ pos}
+ args←frontThree(kind.id,text.id,pos.id)
+ △ parts>=0{args←Ψ(args,parts)}
+ frontStore(pos.nodes,"call",constructor,n.at,args,0)
+}
+
+frontQuoteVector(nodes []Node,typ ß,at)Front
+ § frontDone(●,0)
+ § ¬●.ok||●.id==λ(nodes)+1&&●.id+1==λ(●.nodes)
+{
+ elem←frontStore(nodes,"id",typ,at,║(ი),0)
+ △ ¬elem.ok{→ elem}
+ frontStore(elem.nodes,"call","vec",at,frontOne(elem.id),0)
+}
+
+// A parsed expression occupies a contiguous postorder interval. Find its
+// lower endpoint by following backward edges, but leave splices, nested
+// templates and large expressions to the dynamic builder. The limit keeps
+// the generated push chain shallow enough for ordinary expression checking.
+frontQuoteFirst(src []Node,id)
+ † 0<=id&&id<λ(src)
+ § ●== -1||0<=●&&●<=id&&id-●<64
+{
+ first←id
+ ი←id+1
+ ტ ი>first ¶ 0<=first&&first<=id&&first<=ი&&ი<=id+1 ▼ ი{
+  ი←ი-1
+  △ id-ი>=64{→ -1}
+  n←src[ი]
+  △ n.kind=="expand"||n.kind=="call"&&(n.text=="quote"||n.text=="splice"){→ -1}
+  ტ child ε n.args ¶ 0<=first&&first<=id&&first<=ი{
+   △ child<0||child>=ი{→ -1}
+   △ child<first{first←child}
+  }
+ }
+ id-first<64?first:-1
+}
+
+// Closed templates can be represented entirely by Node and Syntax record
+// constructors. Their fields remain transparent even inside a spec or post.
+frontQuoteStatic(src []Node,first,last,before []Node)Front
+ † 0<=first&&first<=last&&last<λ(src)
+ § frontDone(●,0)
+ § ¬●.ok||●.id>=λ(before)&&●.id+1==λ(●.nodes)
+{
+ at←src[last].at
+ items←frontQuoteVector(before,"Node",at)
+ △ ¬items.ok{→ items}
+ ი←first
+ ტ ი<=last
+  ¶ first<=ი&&ი<=last+1
+  ¶ items.ok&&items.id>=λ(before)&&items.id+1==λ(items.nodes)
+  ▼ last+1-ი{
+  n←src[ი]
+  ids←frontQuoteVector(items.nodes,"i",n.at)
+  △ ¬ids.ok{→ ids}
+  ტ child ε n.args
+   ¶ ids.ok&&ids.id>=λ(items.nodes)&&ids.id+1==λ(ids.nodes){
+   △ child<first||child>=ი{→ frontFail(n.at,"invalid static template edge")}
+   local←frontStore(ids.nodes,"i",ς(child-first),n.at,║(ი),0)
+   △ ¬local.ok{→ local}
+   ids←frontStore(local.nodes,"call","push",n.at,frontTwo(ids.id,local.id),0)
+   △ ¬ids.ok{→ ids}
+  }
+  value←frontQuoteMake(ids.nodes,n,ids.id,"Node")
+  △ ¬value.ok{→ value}
+  items←frontStore(value.nodes,"call","push",n.at,frontTwo(items.id,value.id),0)
+  △ ¬items.ok{→ items}
+  ი←ი+1
+ }
+ ok←frontStore(items.nodes,"b","true",at,║(ი),0)
+ △ ¬ok.ok{→ ok}
+ empty←frontStore(ok.nodes,"s","",at,║(ი),0)
+ △ ¬empty.ok{→ empty}
+ root←frontStore(empty.nodes,"i",ς(last-first),at,║(ი),0)
+ △ ¬root.ok{→ root}
+ frontStore(root.nodes,"call","Syntax",at,frontFour(ok.id,empty.id,items.id,root.id),0)
+}

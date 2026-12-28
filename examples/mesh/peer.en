@@ -1,0 +1,14 @@
+Ђ"std/meshwire"
+☆ meshFrameOK(dataß,f▓)β{0<=f.used&&f.used<=λdata&&λf.out<=112&&(f.used>0||f.close||λf.out==0);}
+○ firstPeer(dataß)▓ § meshFrameOK(data,●){meshPeer(data,1)}
+○ secondPeer(dataß)▓ § meshFrameOK(data,●){meshPeer(data,2)}
+○ corruptPeer(dataß)▓ § meshFrameOK(data,●){f←meshPeer(data,1)
+△ λf.out!=112{→ f}
+▓(f.used,f.out[0:104]+ლ(ყf.out 104 8+1,8),■);}
+►()§ ●==0||●==1{node←№გ1 1
+port←№(გ2,38190+node)
+△ node==1&&გ3=="corrupt"{→ შport 1 4096 corruptPeer}
+△ node==1{→ შport 1 4096 firstPeer}
+△ node==2{→ შport 1 4096 secondPeer}
+★"usage: peer 1|2 PORT [corrupt]"
+1;}

@@ -1,0 +1,40 @@
+// No runtime constructor is needed to return one of these read-only
+// arguments, fields or elements. The closed tests build concrete inputs.
+Panel{code,words []ß}
+View{panel Panel,peers []Panel}
+☆ oldVector(a []ი)[]ი{a}
+☆ oldArray(a [2]ი)[2]ი{a}
+☆ oldFrame(f ▓)▓{f}
+☆ oldOutcome(o Θ)Θ{o}
+☆ chosen(yes β,x Panel,y Panel)Panel{yes?x:y}
+☆ fromField(v View)Panel{v.panel}
+☆ fromElement(v View,k)Panel{0<=k&&k<λv.peers?v.peers[k]:v.panel}
+☆ pass(v View,k)Panel{chosen(k==0,fromField(v),fromElement(v,k))}
+☆ rows(v View,k)[]ß{pass(v,k).words}
+☆ fieldAt(v View,k)ß{λrows(v,k)>0?rows(v,k)[0]:""}
+○ loopRelay(v View,n)Panel
+ † 0<=n&&n<=32
+ §●.code==v.panel.code
+{
+ ი←0
+ p←v.panel
+ ტ ი<n ¶ 0<=ი&&ი<=n&&p.code==v.panel.code ▼ n-ი{
+  p←fromField(v)
+  ი←ი+1
+ }
+ p
+}
+►() §●==0{0}
+
+Ж immutableValues{
+ p←Panel(3,Ψ║(ß)"one")
+ q←Panel(5,Ψ║(ß)"two")
+ v←View(p,ΨΨ║(Panel)p q)
+ ✔ fromElement(v,1).code==5&&fromElement(v,-1).code==3
+ ✔ fieldAt(v,1)=="two"&&fieldAt(v,0)=="one"
+ ✔ loopRelay(v,5).code==3
+ ✔ oldVector(Ψ║(ი)17)[0]==17
+ ✔ oldArray([17,19])[1]==19
+ ✔ oldOutcome(Θ(■,"x","")).ok
+ ✔ oldFrame(▓(1,"abc",□)).used==1
+}

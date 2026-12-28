@@ -1,0 +1,145 @@
+// Validate frame boundaries before following any transfer. The optional
+// saved pointer pair occupies a private 16-byte tail of the frame.
+Ж tcClosedStackBounds{
+ start←certLabelFor(1)
+ ids←ΨΨ║(AsmSymbol)AsmSymbol(start,0)AsmSymbol(start+1,20)
+ ops←║(Instruction)
+ ტ op ε [clHit(start),ctFrame(1,32),cbLoad(6,8,0),cbStore(6,9,16),cbConst(0,42),
+  clHit(start+1),cbLoad(6,9,16),cbStore(6,8,0),ctFrame(2,32),ctFrame(3,0)]{
+  ops←Ψops op
+ }
+ p←ClProgram(ops,ids,frontTwo(0,5),║(ß))
+ β←clBounds(p,1)
+ ✔ clValidBody(β,λops)&&β.start==4&&β.stop==5&&β.words==2
+ ✔¬clValidBody(clNoBody(),0)&&¬clWithin(β,3)&&¬clWithin(β,6)
+ ✔ clBounds(p,-1).start<0&&clBounds(p,1000001).start<0
+ ✔ clBounds(p,0).start<0&&clWhere(p,start+7)== -1
+ ტ j ε [0,1,2,3,5,6,7,8,9]{
+  bad←p
+  bad.code←Δops j cbConst(1,0)
+  ✔ clBounds(bad,1).start<0
+ }
+ ტ n ε [-16,0,17,4112]{
+  bad←p
+  bad.code←Δops 1 ctFrame(1,n)
+  ✔ clBounds(bad,1).start<0
+ }
+ ტ badidx ε [║(ი),frontOne(0),frontTwo(-1,5),frontTwo(10,5),frontTwo(5,0),frontTwo(0,2)]{
+  bad←p
+  bad.index←badidx
+  ✔ clBounds(bad,1).start<0
+ }
+ ტ cut ε [6,7,8,9]{
+  bad←p
+  bad.code←ops[0:cut]
+  ✔ clBounds(bad,1).start<0
+ }
+ f←clInitialize(2,║(ClWord))
+ done←clBatch(p,β,f,β.stop,1)
+ ✔ done.ok&&done.pc==β.stop&&done.used==0
+ next←clBatch(p,β,f,β.start,1)
+ ✔ next.ok&&next.pc==β.stop&&next.used==1&&next.frame.regs[0].value==42
+ // Neither an unsupported syscall nor a write to the private tail can pass.
+ ტ x ε [cbStore(9,9,16),Instruction(39,0,0,0,1),Instruction(34,0,0,0,start),Instruction(35,7,0,0,start+1)]{
+  bad←p
+  bad.code←Δops 4 x
+  ✔¬clBatch(bad,β,f,4,256).ok
+ }
+ fall←p
+ fall.code←Δops 4 Instruction(35,1,0,0,start)
+ ✔ clBatch(fall,β,clSet(f,1,clInt(1)),4,1).ok
+ ✔¬clBatch(fall,β,clSet(f,1,clInt(0)),4,1).ok
+}
+
+Ж tcClosedCallFrame{
+ t←bootParse("☆ send(n,validβ,msgß){valid?n:λmsg}►()§●==0{0}")
+ ✔ t.ok&&bootCheck(t).ok
+ id←checkGlobal(t,"send")
+ ►←checkGlobal(t,"main")
+ p←ClProgram(║(Instruction),║(AsmSymbol),║(ი),Ψ║(ß)"a")
+ r←ClRuntime(p,t,║(ReduceValue))
+ ✔ clCallable(t,id)&&clCallable(t,►)&&¬clCallable(t,t.root)&&¬clCallable(t,-1)
+ ✔¬clCallable(t,λt.nodes)&&clCallee(999999)== -1&&clCallee(33000001)== -1
+ ✔ clCallee(certLabelFor(id))==id
+ f←clInitialize(4,║(ClWord))
+ ✔ clArguments(r,►,f).ok&&¬clArguments(r,-1,f).ok&&¬clArguments(r,id,f).ok
+ f←clSet(f,0,ClWord(2,8))
+ ✔¬clArguments(r,id,f).ok&&¬clArguments(r,id,clSet(f,0,ClWord(2,16))).ok
+ f←clStore(f,ClWord(2,0),8,clInt(-2))
+ f←clStore(f,ClWord(2,0),16,clInt(1))
+ f←clStore(f,ClWord(2,0),24,ClWord(4,0))
+ args←clArguments(r,id,f)
+ ✔ args.ok&&λargs.items==3&&args.items[0].value== -2&&args.items[1].value==1&&args.items[2].kind==4
+ ✔¬clArguments(r,id,clStore(f,ClWord(2,0),16,clInt(2))).ok
+ ✔¬clArguments(r,id,clStore(f,ClWord(2,0),24,ClWord(2,0))).ok
+ ✔¬clArguments(r,id,clStore(f,ClWord(2,0),24,ClWord(4,8))).ok
+ crowded←t
+ params←t.nodes[id].args[0]
+ many←t.nodes[params]
+ many.args←Я[many.args[0];65]
+ crowded.nodes←Δt.nodes params many
+ ✔¬clArguments(ClRuntime(p,crowded,║(ReduceValue)),id,f).ok
+ ✔ clHasType(p,clInt(0),"b")&&¬clHasType(p,ClWord(4,0),"b")
+ ✔¬clHasType(p,clInt(0),"f64")&&¬clHasType(p,ClWord(4,0),"i")
+ ✔¬clRun(r,id,args.items,0,1024,64).ok
+ ✔¬clRun(r,id,Δargs.items 1 clInt(3),0,1024,64).ok
+ ✔¬clRun(r,id,║(ClWord),0,1024,64).ok
+}
+
+Ж tcClosedInterprocedural{
+ // inc(x) loads its own argument and returns x+1. Entry supplies the
+ // frame address, calls inc and prints the returned value exactly once.
+ t←bootParse("☆ inc(x){x+1}►()§●==0♪ 42{★inc(41);0}")
+ c←bootCheck(t)
+ inc←checkGlobal(t,"inc")
+ ►←checkGlobal(t,"main")
+ a←certLabelFor(inc)
+ β←certLabelFor(►)
+ ✔ c.ok&&a<β
+ labels←║(AsmSymbol)
+ ტ x ε [a,a+1,β,β+1]{labels←Ψlabels AsmSymbol(x,0)}
+ locations←ΨfrontThree(0,4,7)15
+ code←║(Instruction)
+ ტ op ε [clHit(a),ctFrame(1,0),cbLoad(0,0,0),Instruction(51,0,0,0,1),clHit(a+1),ctFrame(2,0),ctFrame(3,0),
+  clHit(β),ctFrame(1,16),cbConst(0,41),cbStore(0,9,0),Instruction(5,0,9,0,0),
+  Instruction(37,0,0,0,a),Instruction(37,0,0,0,37),cbConst(0,0),clHit(β+1),ctFrame(2,16),ctFrame(3,0)]{
+  code←Ψcode op
+ }
+ p←ClProgram(code,labels,locations,║(ß))
+ events←Ψ║(ReduceValue)reduceInt(42)
+ r←ClRuntime(p,t,events)
+ args←║(ClWord)
+ result1←clRun(r,►,args,0,10,2)
+ ✔ result1.ok&&result1.seen==1&&result1.left==0&&result1.word.kind==1&&result1.word.value==0
+ ✔ clRun(r,►,args,0,512,2).left==502
+ ✔¬clRun(r,►,args,0,9,2).ok&&¬clRun(r,►,args,0,0,2).ok
+ ✔¬clRun(r,►,args,0,10,1).ok&&¬clRun(r,►,args,0,10,0).ok
+ ✔¬clRun(r,►,args,1,10,2).ok&&¬clRun(r,-1,args,0,10,2).ok
+ ✔¬clRun(r,►,clBlank(65),0,10,2).ok
+ ტ ი,pc ε [2,3,10,11,12,13,14]{
+  replace←[cbLoad(0,0,8),Instruction(51,0,0,0,2),ctFrame(0,0),cbConst(0,0),
+   Instruction(37,0,0,0,5),Instruction(37,0,0,0,35),Instruction(5,0,9,0,0)]
+  bad←p
+  bad.code←Δcode pc replace[ი]
+  x←ClRuntime(bad,t,events)
+  ✔¬clRun(x,►,args,0,20,4).ok
+ }
+ ტ wrong ε [reduceInt(41),reduceString("42"),reduceBool(■)]{
+  x←ClRuntime(p,t,Ψ║(ReduceValue)wrong)
+  ✔¬clRun(x,►,args,0,10,2).ok
+ }
+}
+
+Ж tcClosedLiteralIdentity{
+ p←ClProgram(║(Instruction),║(AsmSymbol),║(ი),ΨΨ║(ß)"first""last")
+ ptr←ClWord(4,24)
+ ✔ clTextRef(p,ptr)&&clVisible(ptr,38,p,reduceString("last"))
+ ✔¬clVisible(ptr,38,p,reduceString("first"))&&¬clVisible(ptr,0,p,reduceString("last"))
+ ტ v ε [ClWord(4,-24),ClWord(4,33554433),ClWord(4,48),ClWord(4,8),clInt(24)]{
+  ✔¬clTextRef(p,v)&&¬clVisible(v,38,p,reduceString("last"))
+ }
+ ✔¬clVisible(ClWord(2,1),35,p,reduceBool(■))&&¬clVisible(clInt(0),35,p,reduceBool(■))
+ ✔ clVisible(clInt(0),35,p,reduceBool(□))
+ ✔¬clVisible(ClWord(3,1),37,p,reduceInt(1))&&¬clVisible(clInt(0),37,p,reduceInt(1))
+ ✔ clOutputStep(p,Ψ║(ReduceValue)reduceBool(□),-1,35,clInt(0))== -1
+}

@@ -1,0 +1,172 @@
+Ђ "std/py/configbase"
+Ђ "std/py/textnumber"
+
+// ConfigParser's basic interpolation. A literal percent is doubled. A
+// reference resolves in the requested section before falling back to DEFAULT.
+configExpand(doc Config,section ß,raw ß,remaining)TextResult
+ † 0<=remaining&&remaining<=10
+ § ●.ok||●.value==""
+ § φ(raw,"%")>=0||●.ok&&●.value==raw
+ § remaining>0||φ(raw,"%")<0||¬●.ok
+ ▼ remaining
+{
+ △ φ(raw,"%")<0{→ TextResult(■,raw)}
+ fail←TextResult(□,"")
+ △ remaining==0{→ fail}
+ parts←║(ß)
+ ი←0
+ start←0
+ n←λ(raw)
+ ტ ი<n ¶ λ(parts)<=start&&start<=ი&&ი<=n ▼ n-ი{
+  △ raw[ი]!=37{ი←ი+1}▽{
+   △ start<ი{parts←Ψ(parts,raw[start:ი])}
+   △ ი+1==n{→ fail}
+   △ raw[ი+1]==37{
+    parts←Ψ(parts,"%")
+    ი←ი+2
+   }▽{
+    △ raw[ი+1]!=40{→ fail}
+    tail←raw[ი+2:n]
+    k←φ(tail,")")
+    △ k<=0||k+1>=λ(tail)||tail[k+1]!=115{→ fail}
+    value←configRaw(doc,section,tail[0:k])
+    △ ¬value.ok{→ fail}
+    expanded←configExpand(doc,section,value.value,remaining-1)
+    △ ¬expanded.ok{→ fail}
+    parts←Ψ(parts,expanded.value)
+    ი←ი+4+k
+   }
+   start←ი
+  }
+ }
+ △ start<n{parts←Ψ(parts,raw[start:n])}
+ textJoin(parts,"")
+}
+
+configGet(doc Config,section ß,key ß)TextResult
+ § ●.ok||●.value==""
+ § ¬●.ok||doc.ok&&configSection(doc,section)
+{
+ raw←configRaw(doc,section,key)
+ △ ¬raw.ok{→ TextResult(□,"")}
+ configExpand(doc,section,raw.value,10)
+}
+configGetInt(doc Config,section ß,key ß)TextInteger
+ § ●.ok||●.value==0
+ § ¬●.ok||doc.ok&&configSection(doc,section)
+{
+ item←configGet(doc,section,key)
+ item.ok?textParseInteger(item.value,10,□):TextInteger(□,0)
+}
+☆ configTruthy(text ß)β{text=="1"||text=="yes"||text=="true"||text=="on"}
+☆ configFalsy(text ß)β{text=="0"||text=="no"||text=="false"||text=="off"}
+configGetBool(doc Config,section ß,key ß)TextBool
+ § ●.ok||¬●.value
+ § ¬●.ok||doc.ok&&configSection(doc,section)
+{
+ item←configGet(doc,section,key)
+ △ ¬item.ok{→ TextBool(□,□)}
+ word←ц(item.value)
+ TextBool(configTruthy(word)||configFalsy(word),configTruthy(word))
+}
+
+// Preserve the order of existing keys. Override a default by adding a local
+// key, leaving other sections and the caller's original document untouched.
+configSet(doc Config,section ß,name ß,value ß)Config
+ § ¬●.ok||doc.ok&&configSection(doc,section)
+ § ¬●.ok||λ(●.sections)==λ(doc.sections)
+ § ¬●.ok||λ(doc.options)<=λ(●.options)&&λ(●.options)<=λ(doc.options)+1
+ § ¬●.ok||Э(k,0,λ(●.options),●.options[k].section==section&&●.options[k].key==ц(name)&&●.options[k].value==value)
+{
+ △ ¬doc.ok||¬configSection(doc,section)||¬configNameValid(name)||configDelimiter(name)>=0{→ configError(0)}
+ key←ц(name)
+ opt←ConfigOption(section,key,value,0,0)
+ k←configLookup(doc.options,section,key)
+ △ k>=0{→ Config(■,0,doc.sections,Δ(doc.options,k,opt))}
+ △ λ(doc.options)==2147483647{→ configError(0)}
+ Config(■,0,doc.sections,Ψ(doc.options,opt))
+}
+
+configAddSection(doc Config,section ß)Config
+ § ¬●.ok||doc.ok&&λ(●.sections)==λ(doc.sections)+1&&●.sections[λ(doc.sections)]==section
+ § ¬●.ok||λ(●.options)==λ(doc.options)
+{
+ △ ¬doc.ok||¬configNameValid(section)||configSection(doc,section)||λ(doc.sections)==2147483647{→ configError(0)}
+ Config(■,0,Ψ(doc.sections,section),doc.options)
+}
+☆ configNameValid(name ß)β{λ(name)>0&&φ(name,"\r")<0&&φ(name,"\n")<0}
+
+// Preserve continuation lines with tab indentation on output.
+configMultiline(value ß)TextResult
+ § ●.ok||●.value==""
+ § φ(value,"\n")>=0||●.ok&&●.value==value
+{
+ △ φ(value,"\n")<0{→ TextResult(■,value)}
+ parts←║(ß)
+ start←0
+ ტ ი,c ε value ¶ λ(parts)<=start&&start<=ი{
+  △ c==10{
+   parts←Ψ(parts,value[start:ი+1])
+   start←ი+1
+  }
+ }
+ △ start<λ(value){parts←Ψ(parts,value[start:λ(value)])}
+ textJoin(parts,"\t")
+}
+
+configWriteSection(doc Config,section ß)TextResult
+ § ¬●.ok||doc.ok
+ § ●.ok||●.value==""
+ § ¬●.ok||λ(●.value)==0||λ(●.value)>=λ(section)+4
+{
+ fail←TextResult(□,"")
+ △ ¬doc.ok||¬configNameValid(section){→ fail}
+ parts←║(ß)
+ ტ ი,opt ε doc.options ¶ λ(parts)<=ი{
+  △ opt.section==section{
+   △ ¬configNameValid(opt.key)||configDelimiter(opt.key)>=0{→ fail}
+   value←configMultiline(opt.value)
+   △ ¬value.ok||λ(opt.key)+λ(value.value)+4>2147483647{→ fail}
+   parts←Ψ(parts,opt.key+" = "+value.value+"\n")
+  }
+ }
+ △ λ(parts)==0&&section=="DEFAULT"{→ TextResult(■,"")}
+ body←textJoin(parts,"")
+ △ ¬body.ok||λ(section)+λ(body.value)+4>2147483647{→ fail}
+ TextResult(■,"["+section+"]\n"+body.value+"\n")
+}
+
+configWrite(doc Config)TextResult
+ § ¬●.ok||doc.ok
+ § ●.ok||●.value==""
+{
+ fail←TextResult(□,"")
+ defaults←configWriteSection(doc,"DEFAULT")
+ △ ¬defaults.ok{→ fail}
+ blocks←║(ß)
+ ტ ი,section ε doc.sections ¶ λ(blocks)==ი{
+  body←configWriteSection(doc,section)
+  △ ¬body.ok{→ fail}
+  blocks←Ψ(blocks,body.value)
+ }
+ other←textJoin(blocks,"")
+ △ ¬other.ok||λ(defaults.value)+λ(other.value)>2147483647{→ fail}
+ TextResult(■,defaults.value+other.value)
+}
+
+Ж configParserExamples{
+ raw←"[DEFAULT]\nroot=/tmp\nlog=%(root)s/logs\n[dev]\nroot=/local\nenabled=Yes\nport=7_501\ncomplete=80%%\n"
+ doc←configParse(raw)
+ ✔ doc.ok&&configGet(doc,"dev","log").value=="/local/logs"
+ ✔ configGet(doc,"DEFAULT","log").value=="/tmp/logs"
+ ✔ configGet(doc,"dev","complete").value=="80%"
+ ✔ configGetBool(doc,"dev","enabled").value
+ ✔ configGetInt(doc,"dev","port").value==7501
+ ✔ ¬configGetBool(doc,"dev","port").ok
+ ✔ ¬configGet(configParse("[a]\nloop=%(loop)s"),"a","loop").ok
+ replaced←configSet(doc,"dev","Root","/other")
+ ✔ configGet(replaced,"dev","log").value=="/other/logs"&&configGet(doc,"dev","log").value=="/local/logs"
+ prod←configSet(configAddSection(replaced,"prod"),"prod","note","two\nlines")
+ serialized←configWrite(prod)
+ ✔ serialized.ok&&configRaw(configParse(serialized.value),"prod","note").value=="two\nlines"
+}

@@ -1,0 +1,121 @@
+Ђ "std/py/setsbase"
+
+setIsSubset(a []ი,β []ი)β
+ § ●==setIncluded(a,β)
+{setIncluded(a,β)}
+setIsSuperset(a []ი,β []ი)β
+ § ●==setIncluded(β,a)
+{setIncluded(β,a)}
+setIsDisjoint(a []ი,β []ი)β
+ § ●==setApart(a,β)
+{setApart(a,β)}
+setEqual(a []ი,β []ი)β
+ § ●==(setIncluded(a,β)&&setIncluded(β,a))
+{setIncluded(a,β)&&setIncluded(β,a)}
+
+SetIndex{items []ი,first []ი,positions []ი}
+☆ setIndexValid(a []ი,n,items []ი,first []ი,pos []ი)β{
+ 0<=n&&n<=λ(a)&&λ(items)<=n&&λ(first)==λ(items)&&λ(pos)==n&&
+ setUnique(items)&&
+ ∀(j,0,n,0<=pos[j]&&pos[j]<λ(items)&&items[pos[j]]==a[j])&&
+ ∀(k,0,λ(items),0<=first[k]&&first[k]<n&&items[k]==a[first[k]])&&
+ ∀(k,1,λ(items),first[k-1]<first[k])
+}
+
+setIndex(a []ი)SetIndex
+ § setIndexValid(a,λ(a),●.items,●.first,●.positions)
+{
+ items←║(ი)
+ first←║(ი)
+ positions←║(ი)
+ ტ ი,x ε a ¶ setIndexValid(a,ი,items,first,positions){
+  index←sliceIndex(items,x)
+  △ index<0{
+   index←λ(items)
+   first←Ψ(first,ი)
+   items←Ψ(items,x)
+  }
+  positions←Ψ(positions,index)
+ }
+ SetIndex(items,first,positions)
+}
+
+setFrom(a []ი)[]ი
+ § λ(●)<=λ(a)&&setUnique(●)
+ § setIncluded(●,a)&&setIncluded(a,●)
+{setIndex(a).items}
+
+setAdd(a []ი,x)[]ი
+ † setUnique(a)&&λ(a)<2147483647
+ § setUnique(●)&&sliceHas(●,x)
+ § λ(●)==λ(a)+(sliceHas(a,x)?0:1)
+ § ∀(j,0,λ(a),a[j]==●[j])
+ § λ(a)==λ(●)||●[λ(a)]==x
+{sliceHas(a,x)?a:Ψ(a,x)}
+
+setUnion(a []ი,β []ი)[]ი
+ † λ(a)+λ(β)<=2147483647
+ § setUnique(●)&&λ(●)<=λ(a)+λ(β)
+ § setIncluded(a,●)&&setIncluded(β,●)
+ § ∀(j,0,λ(●),sliceHas(a,●[j])||sliceHas(β,●[j]))
+{
+ both←sliceConcat(a,β)
+ ✔ ∀(j,0,λ(both),j<λ(a)?both[j]==a[j]:both[j]==β[j-λ(a)])
+ ✔ ∀(j,0,λ(both),sliceHas(a,both[j])||sliceHas(β,both[j]))
+ setFrom(both)
+}
+
+setSelect(a []ი,β []ი,present β)[]ი
+ § setUnique(●)&&λ(●)<=λ(a)&&setIncluded(●,a)
+ § ∀(k,0,λ(●),sliceHas(β,●[k])==present)
+ § ∀(j,0,λ(a),sliceHas(β,a[j])!=present||sliceHas(●,a[j]))
+{
+ t←║(ი)
+ ტ ი,x ε a
+  ¶ setUnique(t)&&λ(t)<=ი&&setIncluded(t,a)
+  ¶ ∀(k,0,λ(t),sliceHas(β,t[k])==present)
+  ¶ ∀(j,0,ი,sliceHas(β,a[j])!=present||sliceHas(t,a[j])){
+  △ sliceHas(β,x)==present&&¬sliceHas(t,x){t←Ψ(t,x)}
+ }
+ t
+}
+
+setIntersection(a []ი,β []ი)[]ი
+ § setUnique(●)&&λ(●)<=λ(a)
+ § setIncluded(●,a)&&setIncluded(●,β)
+ § ∀(k,0,λ(a),¬sliceHas(β,a[k])||sliceHas(●,a[k]))
+{setSelect(a,β,■)}
+
+setDifference(a []ი,β []ი)[]ი
+ § setUnique(●)&&λ(●)<=λ(a)
+ § setIncluded(●,a)&&setApart(●,β)
+ § ∀(k,0,λ(a),sliceHas(β,a[k])||sliceHas(●,a[k]))
+{setSelect(a,β,□)}
+
+setDiscard(a []ი,x)[]ი
+ § setUnique(●)&&λ(●)<=λ(a)&&setIncluded(●,a)
+ § ¬sliceHas(●,x)
+ § ∀(k,0,λ(a),a[k]==x||sliceHas(●,a[k]))
+{setDifference(a,Ψ(║(ი),x))}
+
+setSymmetricDifference(a []ი,β []ი)[]ი
+ † λ(a)+λ(β)<=2147483647
+ § setUnique(●)&&λ(●)<=λ(a)+λ(β)
+ § ∀(k,0,λ(●),sliceHas(a,●[k])!=sliceHas(β,●[k]))
+ § ∀(k,0,λ(a),sliceHas(β,a[k])||sliceHas(●,a[k]))
+ § ∀(k,0,λ(β),sliceHas(a,β[k])||sliceHas(●,β[k]))
+{setUnion(setDifference(a,β),setDifference(β,a))}
+
+Ж setExamples{
+ a←Ψ(Ψ(Ψ(║(ი),7),2),7)
+ β←Ψ(Ψ(║(ი),2),8)
+ idx←setIndex(a)
+ ✔ λ(idx.items)==2&&idx.first[0]==0&&idx.first[1]==1&&idx.positions[2]==0
+ union←setUnion(a,β)
+ ✔ λ(union)==3&&union[0]==7&&union[1]==2&&union[2]==8
+ ✔ setIsSubset(a,union)&&setIsSuperset(union,β)
+ ✔ setIntersection(a,β)[0]==2
+ ✔ setDifference(a,β)[0]==7
+ ✔ setEqual(setDiscard(a,2),Ψ(║(ი),7))
+ ✔ setIsDisjoint(setSymmetricDifference(a,β),Ψ(║(ი),2))
+}

@@ -1,0 +1,126 @@
+Ђ "std/order"
+Ђ "std/option"
+
+// Tie-break by the original index. The witness for stable sorting is a
+// vector of positions that covers every source index and has the same size.
+Γ[T:Ordered] ☆ precedes(items []T,a,β)β{
+ 0<=a&&a<λ(items)&&0<=β&&β<λ(items)&&
+ (T::less(items[a],items[β])||a<β&&¬T::less(items[β],items[a]))
+}
+
+Γ[T:Ordered] ☆ orderedIndices(items []T,ids []ი,lo,hi)β{
+ 0<=lo&&lo<=hi&&hi<=λ(items)&&λ(ids)==hi-lo&&
+ ∀(j,0,λ(ids),lo<=ids[j]&&ids[j]<hi&&(j==0||precedes::[T](items,ids[j-1],ids[j])))&&
+ ∀(j,0,λ(ids),∀(ი,0,j,ids[ი]!=ids[j]))
+}
+
+Γ[T:Ordered] ○ sortIndicesRange(items []T,lo,hi)[]ი
+ † 0<=lo&&lo<=hi&&hi<=λ(items)
+ § orderedIndices::[T](items,●,lo,hi)
+ ▼ hi-lo
+{
+ △ lo==hi{→ ║(ი)}
+ △ lo+1==hi{→ Ψ(║(ი),lo)}
+ mid←(lo+hi)/2
+ left←sortIndicesRange::[T](items,lo,mid)
+ right←sortIndicesRange::[T](items,mid,hi)
+ ids←║(ი)
+ a←0
+ β←0
+ ტ a+β<hi-lo
+  ¶ 0<=a&&a<=λ(left)&&0<=β&&β<=λ(right)&&λ(ids)==a+β
+  ¶ ∀(j,0,λ(ids),lo<=ids[j]&&ids[j]<hi&&(j==0||precedes::[T](items,ids[j-1],ids[j])))
+  ¶ a==λ(left)||λ(ids)==0||precedes::[T](items,ids[λ(ids)-1],left[a])
+  ¶ β==λ(right)||λ(ids)==0||precedes::[T](items,ids[λ(ids)-1],right[β])
+  ¶ ∀(j,0,λ(ids),∀(k,0,j,ids[k]!=ids[j]))
+  ¶ ∀(j,0,λ(ids),∀(k,a,λ(left),ids[j]!=left[k]))
+  ¶ ∀(j,0,λ(ids),∀(k,β,λ(right),ids[j]!=right[k]))
+  ▼ hi-lo-a-β{
+  first←a<λ(left)&&(β==λ(right)||precedes::[T](items,left[a],right[β]))
+  △ first{
+   ids←Ψ(ids,left[a])
+   a←a+1
+  }▽{
+   ids←Ψ(ids,right[β])
+   β←β+1
+  }
+ }
+ ids
+}
+
+Γ[T:Ordered] ○ sortIndices(items []T)[]ი
+ § orderedIndices::[T](items,●,0,λ(items))
+{sortIndicesRange::[T](items,0,λ(items))}
+
+Γ[T:Ordered] ○ sorted(items []T)[]T
+ § λ(●)==λ(items)&&isSorted::[T](●)
+{
+ ids←sortIndices::[T](items)
+ out←║(T)
+ ტ j,id ε ids
+  ¶ λ(out)==j&&isSorted::[T](out)
+  ¶ j==0||j==λ(ids)||¬T::less(items[ids[j]],out[j-1]){
+  out←Ψ(out,items[id])
+ }
+ out
+}
+
+Γ[T:Ordered] ○ lowerBound(items []T,key T)
+ † isSorted::[T](items)
+ § 0<=●&&●<=λ(items)
+ § ●==0||T::less(items[●-1],key)
+ § ●==λ(items)||¬T::less(items[●],key)
+{
+ lo←0
+ hi←λ(items)
+ ტ lo<hi
+  ¶ 0<=lo&&lo<=hi&&hi<=λ(items)
+  ¶ lo==0||T::less(items[lo-1],key)
+  ¶ hi==λ(items)||¬T::less(items[hi],key)
+  ▼ hi-lo{
+  mid←(lo+hi)/2
+  △ T::less(items[mid],key){lo←mid+1}▽{hi←mid}
+ }
+ lo
+}
+
+Γ[T:Ordered] ○ upperBound(items []T,key T)
+ † isSorted::[T](items)
+ § 0<=●&&●<=λ(items)
+ § ●==0||¬T::less(key,items[●-1])
+ § ●==λ(items)||T::less(key,items[●])
+{
+ lo←0
+ hi←λ(items)
+ ტ lo<hi
+  ¶ 0<=lo&&lo<=hi&&hi<=λ(items)
+  ¶ lo==0||¬T::less(key,items[lo-1])
+  ¶ hi==λ(items)||T::less(key,items[hi])
+  ▼ hi-lo{
+  mid←(lo+hi)/2
+  △ T::less(key,items[mid]){hi←mid}▽{lo←mid+1}
+ }
+ lo
+}
+
+Γ[T:Ordered] ○ binarySearch(items []T,key T)Option::[ი]
+ † isSorted::[T](items)
+ § ╗ ●{
+  Option::[ი]::None←>Э(gap,0,λ(items)+1,(gap==0||T::less(items[gap-1],key))&&(gap==λ(items)||T::less(key,items[gap])))
+  Option::[ი]::Some(position)←>0<=position&&position<λ(items)&&(position==0||T::less(items[position-1],key))&&¬T::less(items[position],key)&&¬T::less(key,items[position])
+ }
+{
+ ი←lowerBound::[T](items,key)
+ ი<λ(items)&&¬T::less(key,items[ი])?Option::[ი]::Some(ი):Option::[ი]::None()
+}
+
+Ж sortedData{
+ x←Ψ(Ψ(Ψ(Ψ(║(ი),4),1),4),0)
+ ids←sortIndices::[ი](x)
+ ✔ orderedIndices::[ი](x,ids,0,4)&&ids[0]==3&&ids[1]==1&&ids[2]==0&&ids[3]==2
+ y←sorted::[ი](x)
+ ✔ isSorted::[ი](y)&&y[0]==0&&y[1]==1&&y[2]==4&&y[3]==4
+ ✔ lowerBound::[ი](y,4)==2&&upperBound::[ი](y,4)==4
+ ✔ optionOr::[ი](binarySearch::[ი](y,1),-1)==1&&Option::[ი]::isNone(binarySearch::[ი](y,2))
+ ✔ λ(sorted::[ი](║(ი)))==0&&x[0]==4
+}

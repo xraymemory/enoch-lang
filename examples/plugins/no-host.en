@@ -1,0 +1,6 @@
+Ђ"std/syntax"
+○ inspect(tree Syntax,types[]ß,bindings[]ი)ß
+§ ●==""||●=="process calls disabled"
+{ტ node ε tree.nodes{△ node.kind=="call"&&(node.text=="host"||node.text=="capture"){→"process calls disabled"}
+}
+"";}

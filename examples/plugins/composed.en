@@ -1,0 +1,4 @@
+მ"../macros/ops.en"
+ҩ"integer-output.en"
+○ double(x)§ ●==twice¬(x){x+x}
+►()§ ●==0 ♪42{★double(21)}

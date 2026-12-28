@@ -1,0 +1,155 @@
+Ђ "certmachine.en"
+
+// Symbolic interpreter for the allocator's word-sized operations. At a
+// cutpoint only the listed registers are live. Every load must establish
+// its address before the model supplies the field. Every store checks the
+// address and the value. A syscall checks its arguments and kills volatile
+// registers. The candidate never supplies a premise or a solver fragment.
+HRBlock{pc,words []ß,faults []ß,error ß}
+☆ hrGood(z HRBlock)β{
+ z.error!=""||0<=z.pc&&z.pc<=2147483647&&λz.words==10&&λz.faults<=1024
+}
+☆ hrProgress(a HRBlock,β HRBlock,n)β{
+ hrGood(β)&&(β.error!=""||a.error==""&&β.pc==a.pc+n)
+}
+
+hrFault(z HRBlock,why ß)HRBlock
+ §●.error!=""&&λ●.error<=160
+{
+ msg←λwhy==0||λwhy>96?"invalid allocator operation":why
+ HRBlock(z.pc,║(ß),║(ß),msg+" at instruction "+ςz.pc)
+}
+
+hrLive(z HRBlock,r0 ß,r1 ß,r2 ß,r3 ß,r4 ß,r5 ß,r6 ß,r7 ß)HRBlock
+ § hrProgress(z,●,0)
+{
+ △ z.error!=""{→ z}
+ △ z.pc<0||z.pc>2147483647||λz.faults>1024{→ hrFault(z,"invalid allocator cutpoint")}
+ values←║(ß)
+ ტ ი,x ε [r0,r1,r2,r3,r4,r5,r6,r7,"heap_ctx","heap_sp"] ¶λvalues==ი{values←Ψvalues x}
+ HRBlock(z.pc,values,z.faults,"")
+}
+
+hrStart(k)HRBlock § hrGood(●){
+ hrLive(HRBlock(k,║(ß),║(ß),""),"","","","","","","","")
+}
+
+☆ hrRead(z HRBlock,r)ß{checkData(z.words,r)}
+☆ hrAddress(▬ß,off)ß{
+ ▬==""?"":off==0?▬:vcTwo("bvadd",▬,certBV(off))
+}
+☆ hrAvailable(ops []Instruction,z HRBlock)β{
+ z.error==""&&0<=z.pc&&z.pc<λops&&λz.words==10&&λz.faults<=1024
+}
+
+hrEqual(z HRBlock,actual ß,expected ß)HRBlock
+ § hrProgress(z,●,0)
+{
+ △ z.error!=""{→ z}
+ △¬hrGood(z)||actual==""||expected==""||λz.faults>=1024{
+  → hrFault(z,"undefined allocator observation")
+ }
+ mismatch←vcTwo("distinct",actual,expected)
+ △ mismatch==""||λmismatch>131072{→ hrFault(z,"allocator expression too large")}
+ HRBlock(z.pc,z.words,Ψz.faults mismatch,"")
+}
+
+hrReg(z HRBlock,r,word ß)HRBlock
+ § hrProgress(z,●,0)
+{hrEqual(z,hrRead(z,r),word)}
+
+hrAdvance(z HRBlock)HRBlock
+ § hrProgress(z,●,1)
+{
+ △ z.error!=""{→ z}
+ △¬hrGood(z)||z.pc==2147483647{→ hrFault(z,"invalid allocator advance")}
+ HRBlock(z.pc+1,z.words,z.faults,"")
+}
+
+hrAssign(z HRBlock,r,word ß)HRBlock
+ § hrProgress(z,●,1)
+{
+ △ z.error!=""{→ z}
+ △¬hrGood(z)||r<0||r>=8||word==""||λword>131072{→ hrFault(z,"invalid allocator register")}
+ hrAdvance(HRBlock(z.pc,Δz.words r word,z.faults,""))
+}
+
+hrArithmetic(ops []Instruction,z HRBlock)HRBlock
+ § hrProgress(z,●,1)
+{
+ △ z.error!=""{→ z}
+ △¬hrAvailable(ops,z){→ hrFault(z,"missing allocator arithmetic")}
+ x←ops[z.pc]
+ △ x.op==4{→ hrAssign(z,x.a,certBV(x.imm))}
+ △ x.op==5{→ hrAssign(z,x.a,hrRead(z,x.β))}
+ △ x.op<16||x.op==19||x.op==20||x.op>33{→ hrFault(z,"unexpected allocator arithmetic")}
+ state←certStart(║(ß))
+ state.words←z.words
+ hrAssign(z,x.a,certArithmetic(x,state))
+}
+
+hrMath(ops []Instruction,z HRBlock,n)HRBlock
+ † 0<=n&&n<=32
+ § hrProgress(z,●,n)
+{
+ current←z
+ △¬hrGood(z){→ hrFault(z,"bad allocator inputs")}
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n&&hrProgress(z,current,ი) ▼ n-ი{
+  current←hrArithmetic(ops,current)
+  ი←ი+1
+ }
+ current
+}
+
+hrLoad(ops []Instruction,z HRBlock,▬ß,offset,value ß)HRBlock
+ § hrProgress(z,●,1)
+{
+ △ z.error!=""{→ z}
+ △¬hrAvailable(ops,z)||ops[z.pc].op!=8{→ hrFault(z,"expected allocator word load")}
+ x←ops[z.pc]
+ checked←hrEqual(z,hrAddress(hrRead(z,x.β),x.imm),hrAddress(▬,offset))
+ hrAssign(checked,x.a,value)
+}
+
+hrStore(ops []Instruction,z HRBlock,▬ß,offset,value ß)HRBlock
+ § hrProgress(z,●,1)
+{
+ △ z.error!=""{→ z}
+ △¬hrAvailable(ops,z)||ops[z.pc].op!=12{→ hrFault(z,"expected allocator word store")}
+ x←ops[z.pc]
+ checked←hrEqual(z,hrAddress(hrRead(z,x.β),x.imm),hrAddress(▬,offset))
+ hrAdvance(hrReg(checked,x.a,value))
+}
+
+hrBranch(ops []Instruction,z HRBlock,label,expect ß)HRBlock
+ § hrProgress(z,●,1)
+{
+ △ z.error!=""{→ z}
+ △¬hrAvailable(ops,z){→ hrFault(z,"missing allocator branch")}
+ x←ops[z.pc]
+ operand←hrRead(z,x.a)
+ △ (x.op!=35&&x.op!=36)||operand==""||x.imm!=label{→ hrFault(z,"invalid allocator branch")}
+ seen←x.op==35?certZero(operand):certBool(operand)
+ hrAdvance(hrEqual(z,seen,expect))
+}
+
+hrFixed(ops []Instruction,z HRBlock,op,imm)HRBlock
+ § hrProgress(z,●,1)
+{
+ △ z.error!=""{→ z}
+ △¬hrAvailable(ops,z)||¬cgMatch(ops,z.pc,op,0,0,0,imm){→ hrFault(z,"invalid allocator control")}
+ hrAdvance(z)
+}
+
+// Each successful transition uses the returned word of the actual kernel
+// call. Its failure edge must be checked before relying on that return.
+hrSys(ops []Instruction,z HRBlock,n,args []ß,answer ß)HRBlock
+ § hrProgress(z,●,1)
+{
+ state←z
+ △¬hrGood(z)||λargs>6||answer==""{→ hrFault(z,"invalid allocator syscall")}
+ ტ ი,x ε args ¶ hrProgress(z,state,0){state←hrReg(state,ი,x)}
+ called←hrFixed(ops,state,39,n)
+ hrLive(called,answer,"","","","","","","")
+}

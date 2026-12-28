@@ -1,0 +1,77 @@
+Ђ "sysarena.en"
+
+// A string result is immutable and flat. A nonsuspending function may
+// return a caller-owned value, a new view of older bytes, or fresh data.
+// The stack frame stores the original description before moving any byte.
+// No general record, vector, or suspended generator follows this path.
+☆ retainBytes(n){arenaRound(n,8)+24}
+☆ retainHere(lo,hi,p)β{lo<=p&&p<hi}
+
+○ retainLayout(start,limit,n)
+ † 0<=start&&start<=limit&&limit<=9223372036854775807&&0<=n&&n<=2147483647
+ † start%8==0&&retainBytes(n)<=limit-start
+ §●==start+retainBytes(n)&&●<=limit&&●%8==0
+ §●-24>=start+n
+{start+retainBytes(n)}
+
+// Source and destination may overlap. Forward byte or word copies are
+// correct when the destination starts no later than the source.
+○ retainForward(dst,src,n,k,width)β
+ † 0<=dst&&dst<=src&&src<=9223372034707292160&&0<=n&&n<=2147483647
+ † 0<=k&&k<=n&&(width==1||width==8)&&width<=n-k
+ §●&&dst+k+width<=src+k+width&&src+k+width<=src+n
+{■}
+
+// R0 is the returned string, R6 the allocation cursor on function entry.
+// 0 mark, 8 descriptor, 16 length, 24 bytes, 32 new descriptor flag,
+// 40 new backing flag, 48 mark block, 56 mark limit, 64 retained extent,
+// 72 chosen payload start, 80 previous block, 88 previous end.
+sysRetain()ß § 0<λ●&&λ●<8192{
+ parts←[
+  "label retain; enter 96; store r6 sp 0; store r0 sp 8; load r1 r0 0; store r1 sp 16;",
+  "load r2 r0 8; store r2 sp 24; imm r0 0; store r0 sp 32; store r0 sp 40; call reserve;",
+  "load r2 ctx 120; load r3 ctx 8; load r4 sp 0;",
+  // Inspect the current suffix and then older blocks until the mark.
+  "label L1; jz r2 trap; ult r5 r4 r2; ult r6 r3 r4; or r5 r5 r6; mov r1 r2; jnz r5 L2; mov r1 r4;",
+  "label L2; load r0 sp 8; ult r6 r0 r1; jnz r6 L3; ult r6 r0 r3; jz r6 L3; store r6 sp 32;",
+  "label L3; load r0 sp 24; ult r6 r0 r1; jnz r6 L4; ult r6 r0 r3; jz r6 L4; store r6 sp 40;",
+  "label L4; jz r5 L5; load r3 r2 -24; load r2 r2 -32; jmp L1;",
+  "label L5; load r0 sp 32; jnz r0 L6; store r4 ctx 0; load r0 sp 8; jmp L0;",
+  // Bytes in the caller are already stable. Copy only the view.
+  "label L6; load r0 sp 40; load r1 sp 16; jz r1 L17; jnz r0 L8;",
+  "label L7; store r4 ctx 0; load r0 sp 24; call view; jmp L0;",
+  "label L17; store r4 ctx 0; load r0 ctx 40; jmp L0;",
+  // Fresh bytes. Reuse the marked block if possible. Otherwise retain
+  // one block, place the bytes at its beginning, and unlink only the
+  // intervening slabs after the copy has finished.
+  "label L8; store r2 sp 48; store r3 sp 56; imm r7 31; add r1 r1 r7; imm r7 -8; and r1 r1 r7; store r1 sp 64;",
+  "sub r5 r3 r4; ult r5 r5 r1; jnz r5 L9; store r4 sp 72; jmp L11;",
+  "label L9; load r0 ctx 120; eq r5 r0 r2; jnz r5 L10; load r5 ctx 8; sub r5 r5 r0; ult r5 r5 r1; jz r5 L12;",
+  "label L10; mov r0 r1; call reserve; load r0 ctx 120;",
+  "label L12; store r0 sp 72;",
+  "label L11; load r0 sp 72; load r1 sp 24; load r2 sp 16; eq r3 r0 r1; jnz r3 L13; call copy;",
+  "label L13; load r1 sp 64; add r1 r1 r0; store r1 ctx 0; load r2 sp 16;",
+  "store r2 r1 -24; store r0 r1 -16; imm r7 0; store r7 r1 -8;",
+  "load r2 sp 0; eq r2 r0 r2; jnz r2 L16;",
+  "load r3 r0 -32; load r4 r0 -24;",
+  "label L14; load r1 sp 48; eq r2 r3 r1; jnz r2 L15; jz r3 trap;",
+  "load r5 r3 -32; store r5 sp 80; load r5 r3 -24; store r5 sp 88;",
+  "imm r7 -32; add r0 r3 r7; sub r1 r4 r0; syscall munmap; jnz r0 oom;",
+  "load r3 sp 80; load r4 sp 88; jmp L14;",
+  "label L15; load r0 sp 72; store r1 r0 -32; load r2 sp 56; store r2 r0 -24;",
+  "label L16; load r0 ctx 0; imm r7 -24; add r0 r0 r7;",
+  "label L0; leave 96; ret;"
+ ]
+ code←║(ß)
+ ტ j,p ε parts ¶λcode==j{code←Ψcode p}
+ text←ჯcode""
+ λtext==0||λtext>=8192?"invalid;":text
+}
+
+Ж retainRanges{
+ ✔ retainBytes(0)==24&&retainBytes(1)==32&&retainBytes(4096)==4120
+ ✔ retainLayout(32,64,8)==64
+ ✔ retainHere(16,24,16)&&¬retainHere(16,24,24)
+ ✔ retainForward(8,9,16,8,8)
+ ✔λsysRetain()>1000
+}

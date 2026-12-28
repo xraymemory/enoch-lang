@@ -1,0 +1,454 @@
+// Base 64, 32 and 16 codecs over arbitrary bytes. Decode errors carry a byte offset.
+BaseDecoded{ok β,data ß,offset}
+
+☆ base64ABC()ß{"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"}
+☆ base64URL()ß{"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"}
+☆ base32ABC()ß{"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"}
+☆ base32HexABC()ß{"0123456789ABCDEFGHIJKLMNOPQRSTUV"}
+☆ base16ABC()ß{"0123456789ABCDEF"}
+☆ base16Lower()ß{"0123456789abcdef"}
+
+☆ baseRead(data ß,k){0<=k&&k<λ(data)?data[k]:0}
+☆ base64Part(a,β,c,j){
+ j==0?a/4:j==1?a%4×16+β/16:j==2?β%16×4+c/64:c%64
+}
+☆ base32Part(a,β,c,d,e,j){
+ j==0?a/8:j==1?a%8×4+β/64:j==2?β/2%32:j==3?β%2×16+c/16:
+ j==4?c%16×2+d/128:j==5?d/4%32:j==6?d%4×8+e/32:e%32
+}
+☆ base16Part(a,j){j==0?a/16:a%16}
+☆ baseRadix(r)β{r==16||r==32||r==64}
+☆ baseRawSize(n,r){r==64?(4×n+2)/3:r==32?(8×n+4)/5:2×n}
+☆ baseBlockSize(n,r){r==64?4×((n+2)/3):r==32?8×((n+4)/5):2×n}
+☆ baseEncodedSize(n,r,pad β){pad?baseBlockSize(n,r):baseRawSize(n,r)}
+
+goBase64EncodedLen(n,pad β)
+ † 0<=n&&n<=1073741823
+ § ●==baseEncodedSize(n,64,pad)&&n<=●&&●<=2147483647
+{baseEncodedSize(n,64,pad)}
+
+goBase32EncodedLen(n,pad β)
+ † 0<=n&&n<=1073741823
+ § ●==baseEncodedSize(n,32,pad)&&n<=●&&●<=2147483647
+{baseEncodedSize(n,32,pad)}
+
+goHexEncodedLen(n)
+ † 0<=n&&n<=1073741823
+ § ●==n×2
+{n×2}
+
+goBase64DecodedLen(n,pad β)
+ † 0<=n&&n<=2147483647
+ § ●==(pad?n/4×3:n×3/4)&&0<=●&&●<=n
+{pad?n/4×3:n×3/4}
+
+goBase32DecodedLen(n,pad β)
+ † 0<=n&&n<=2147483647
+ § ●==(pad?n/8×5:n×5/8)&&0<=●&&●<=n
+{pad?n/8×5:n×5/8}
+
+goHexDecodedLen(n)
+ † 0<=n&&n<=2147483647
+ § ●==n/2
+{n/2}
+
+// Select the jth digit as a projection of the input block, with zero extension.
+☆ base64Digit(data ß,j){
+ base64Part(baseRead(data,j/4×3),baseRead(data,j/4×3+1),baseRead(data,j/4×3+2),j%4)
+}
+☆ base32Digit(data ß,j){
+ base32Part(baseRead(data,j/8×5),baseRead(data,j/8×5+1),baseRead(data,j/8×5+2),
+ baseRead(data,j/8×5+3),baseRead(data,j/8×5+4),j%8)
+}
+☆ baseDigit(data ß,r,j){
+ r==64?base64Digit(data,j):r==32?base32Digit(data,j):base16Part(baseRead(data,j/2),j%2)
+}
+
+☆ baseByteValue(c)β{0<=c&&c<=255}
+
+// Each encoding block proves both digit ranges and the inverse byte equations.
+base64Quartet(a,β,c)[4]ი
+ † baseByteValue(a)&&baseByteValue(β)&&baseByteValue(c)
+ § ●[0]×4+●[1]/16==a
+ § ●[1]%16×16+●[2]/4==β
+ § ●[2]%4×64+●[3]==c
+ § ∀(j,0,4,0<=●[j]&&●[j]<64&&●[j]==base64Part(a,β,c,j))
+{
+ [a/4,a%4×16+β/16,β%16×4+c/64,c%64]
+}
+
+base32Octet(a,β,c,d,e)[8]ი
+ † baseByteValue(a)&&baseByteValue(β)&&baseByteValue(c)&&baseByteValue(d)&&baseByteValue(e)
+ § ●[0]×8+●[1]/4==a
+ § ●[1]%4×64+●[2]×2+●[3]/16==β
+ § ●[3]%16×16+●[4]/2==c
+ § ●[4]%2×128+●[5]×4+●[6]/8==d
+ § ●[6]%8×32+●[7]==e
+ § ∀(j,0,8,0<=●[j]&&●[j]<32&&●[j]==base32Part(a,β,c,d,e,j))
+{
+ ✔ (a%8×4+β/64)%4==β/64
+ ✔ (β%2×16+c/16)/16==β%2
+ ✔ β/64×64+β/2%32×2+β%2==β
+ ✔ (c%16×2+d/128)%2==d/128
+ ✔ (d%4×8+e/32)/8==d%4
+ ✔ d/128×128+d/4%32×4+d%4==d
+ [a/8,a%8×4+β/64,β/2%32,β%2×16+c/16,c%16×2+d/128,d/4%32,d%4×8+e/32,e%32]
+}
+
+base16Nibbles(a)[2]ი
+ † baseByteValue(a)
+ § ●[0]×16+●[1]==a
+ § ∀(j,0,2,0<=●[j]&&●[j]<16&&●[j]==base16Part(a,j))
+{[a/16,a%16]}
+
+baseIndex(data ß,r,j)
+ † baseRadix(r)&&0<=j&&j<=2147483647
+ § 0<=●&&●<r&&●==baseDigit(data,r,j)
+{
+ △ r==64{
+  k←j/4×3
+  → base64Quartet(baseRead(data,k),baseRead(data,k+1),baseRead(data,k+2))[j%4]
+ }
+ △ r==32{
+  k←j/8×5
+  → base32Octet(baseRead(data,k),baseRead(data,k+1),baseRead(data,k+2),baseRead(data,k+3),baseRead(data,k+4))[j%8]
+ }
+ base16Nibbles(baseRead(data,j/2))[j%2]
+}
+
+// Balanced assembly bounds the number of intermediate copies of each byte.
+baseSpan(data ß,alphabet ß,lo,hi)ß
+ † baseRadix(λ(alphabet))&&0<=lo&&lo<=hi&&hi<=2147483647
+ § λ(●)==hi-lo
+ ▼ hi-lo
+{
+ n←hi-lo
+ △ n>32{
+  mid←lo+n/2
+  → baseSpan(data,alphabet,lo,mid)+baseSpan(data,alphabet,mid,hi)
+ }
+ out←""
+ ი←lo
+ ტ ი<hi ¶ lo<=ი&&ი<=hi&&λ(out)==ი-lo ▼ hi-ი{
+  digit←baseIndex(data,λ(alphabet),ი)
+  out←out+ბ(alphabet[digit])
+  ი←ი+1
+ }
+ out
+}
+
+baseEncode(data ß,alphabet ß,pad β)ß
+ † λ(data)<=33554432&&baseRadix(λ(alphabet))
+ § λ(●)==baseEncodedSize(λ(data),λ(alphabet),pad)
+ § λ(●)<=2×λ(data)+6
+{
+ r←λ(alphabet)
+ count←baseRawSize(λ(data),r)
+ total←baseEncodedSize(λ(data),r,pad)
+ baseSpan(data,alphabet,0,count)+"======"[0:total-count]
+}
+
+base64Encode(data ß)ß
+ † λ(data)<=33554432
+ § λ(●)==4×((λ(data)+2)/3)
+{baseEncode(data,base64ABC(),■)}
+
+base64EncodeAlt(data ß,alt ß)ß
+ † λ(data)<=33554432&&λ(alt)==2
+ § λ(●)==4×((λ(data)+2)/3)
+{baseEncode(data,"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"+alt,■)}
+
+base64UrlEncode(data ß)ß
+ † λ(data)<=33554432
+ § λ(●)==4×((λ(data)+2)/3)
+{baseEncode(data,base64URL(),■)}
+
+base32Encode(data ß)ß
+ † λ(data)<=33554432
+ § λ(●)==8×((λ(data)+4)/5)
+{baseEncode(data,base32ABC(),■)}
+
+base32HexEncode(data ß)ß
+ † λ(data)<=33554432
+ § λ(●)==8×((λ(data)+4)/5)
+{baseEncode(data,base32HexABC(),■)}
+
+base16Encode(data ß)ß
+ † λ(data)<=33554432
+ § λ(●)==2×λ(data)
+{baseEncode(data,base16ABC(),□)}
+
+goBase64Encode(data ß,url β,pad β)ß
+ † λ(data)<=33554432
+ § λ(●)==baseEncodedSize(λ(data),64,pad)
+{baseEncode(data,url?base64URL():base64ABC(),pad)}
+
+goBase32Encode(data ß,hex β,pad β)ß
+ † λ(data)<=33554432
+ § λ(●)==baseEncodedSize(λ(data),32,pad)
+{baseEncode(data,hex?base32HexABC():base32ABC(),pad)}
+
+goHexEncode(data ß)ß
+ † λ(data)<=33554432
+ § λ(●)==2×λ(data)
+{baseEncode(data,base16Lower(),□)}
+
+Ж baseEncoding{
+ ✔ base64Encode("")==""
+ ✔ base64Encode("f")=="Zg=="
+ ✔ base64Encode("fo")=="Zm8="
+ ✔ base64Encode("foobar")=="Zm9vYmFy"
+ ✔ base64EncodeAlt("\xfb\xff","-_")=="-_8="
+ ✔ base64UrlEncode("\xfb\xff")=="-_8="
+ ✔ goBase64Encode("\xfb\xff",■,□)=="-_8"
+ ✔ base32Encode("f")=="MY======"
+ ✔ base32Encode("fo")=="MZXQ===="
+ ✔ base32Encode("foo")=="MZXW6==="
+ ✔ base32Encode("foob")=="MZXW6YQ="
+ ✔ base32Encode("fooba")=="MZXW6YTB"
+ ✔ base32Encode("foobar")=="MZXW6YTBOI======"
+ ✔ base32HexEncode("foobar")=="CPNMUOJ1E8======"
+ ✔ goBase32Encode("foo",■,□)=="CPNMU"
+ ✔ base16Encode("foo")=="666F6F"
+ ✔ goHexEncode("foo")=="666f6f"
+}
+
+// Decoding uses finite-state digit accumulators. Invariants bound every carry,
+// every emitted byte, and the size of the output at every input position.
+// Flush completed chunks once. Repeatedly extending a growing output string
+// makes decoding quadratic and retains avoidable intermediate allocations.
+baseFinish(parts []ß,tail ß,count,n)BaseDecoded
+ † 0<=count&&count<=n&&n<=33554432&&λ(parts)<=count
+ § ●.offset==n&&(●.ok?λ(●.data)==count:●.data=="")
+{
+ data←ჯ(Ψ(parts,tail),"")
+ λ(data)==count?BaseDecoded(■,data,n):BaseDecoded(□,"",n)
+}
+
+☆ base64State(phase,carry)β{
+ 0<=phase&&phase<4&&0<=carry&&
+ (phase==0?carry==0:phase==1?carry<64:phase==2?carry<16:carry<4)
+}
+
+base64DecodeWith(data ß,alphabet ß,strict β,pad β,goMode β,canonical β)BaseDecoded
+ † λ(data)<=33554432&&λ(alphabet)==64
+ § 0<=●.offset&&●.offset<=λ(data)
+ § ●.ok?●.offset==λ(data)&&λ(●.data)<=λ(data):●.data==""
+{
+ n←λ(data)
+ out←║(ß)
+ size←0
+ chunk←""
+ phase←0
+ carry←0
+ pads←0
+ done←□
+ ტ ი,c ε data
+ ¶ base64State(phase,carry)
+ ¶ λ(out)<=size&&size<=ი&&size+λ(chunk)<=ი&&0<=pads&&pads<=2
+ ¶ done||pads<=1{
+  △ goMode&&(c==10||c==13){
+   // Go ignores physical line separators even after padding.
+  }▽ △ done{
+   → BaseDecoded(□,"",ი)
+  }▽ △ c==61{
+   △ ¬pad||strict&&phase<2{→ BaseDecoded(□,"",ი)}
+   △ phase>=2{
+    pads←pads+1
+    △ phase+pads>=4{
+     △ canonical&&carry!=0{→ BaseDecoded(□,"",ი)}
+     △ ¬strict{→ baseFinish(out,chunk,size+λ(chunk),n)}
+     done←■
+    }
+   }
+  }▽{
+   d←φ(alphabet,ბ(c))
+   // Python altchars replace '+' and '/' on input while retaining both.
+   △ ¬goMode{
+    △ c==alphabet[63]{d←63}▽ △ c==alphabet[62]{d←62}
+    ▽ △ c==43{d←62}▽ △ c==47{d←63}
+   }
+   △ d<0{
+    △ strict{→ BaseDecoded(□,"",ი)}
+   }▽{
+    △ strict&&pads>0{→ BaseDecoded(□,"",ი)}
+    pads←0
+    △ phase==0{
+     carry←d
+     phase←1
+    }▽ △ phase==1{
+     chunk←chunk+ბ(carry×4+d/16)
+     carry←d%16
+     phase←2
+    }▽ △ phase==2{
+     chunk←chunk+ბ(carry×16+d/4)
+     carry←d%4
+     phase←3
+    }▽{
+     chunk←chunk+ბ(carry×64+d)
+     carry←0
+     phase←0
+    }
+   }
+  }
+  △ λ(chunk)>=256{size←size+λ(chunk);out←Ψ(out,chunk);chunk←""}
+ }
+ △ done||phase==0||¬pad&&phase>=2&&(¬canonical||carry==0){
+  → baseFinish(out,chunk,size+λ(chunk),n)
+ }
+ BaseDecoded(□,"",n)
+}
+
+base64Decode(data ß)BaseDecoded
+ † λ(data)<=33554432
+ § ●.ok?●.offset==λ(data)&&λ(●.data)<=λ(data):●.data==""
+{base64DecodeWith(data,base64ABC(),□,■,□,□)}
+
+base64DecodeAlt(data ß,alt ß,validate β)BaseDecoded
+ † λ(data)<=33554432&&λ(alt)==2&&alt[0]!=61&&alt[1]!=61
+ § ●.ok?●.offset==λ(data)&&λ(●.data)<=λ(data):●.data==""
+{base64DecodeWith(data,"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"+alt,validate,■,□,□)}
+
+base64UrlDecode(data ß)BaseDecoded
+ † λ(data)<=33554432
+ § ●.ok?●.offset==λ(data)&&λ(●.data)<=λ(data):●.data==""
+{base64DecodeWith(data,base64URL(),□,■,□,□)}
+
+goBase64Decode(data ß,url β,pad β,strict β)BaseDecoded
+ † λ(data)<=33554432
+ § ●.ok?●.offset==λ(data)&&λ(●.data)<=λ(data):●.data==""
+{base64DecodeWith(data,url?base64URL():base64ABC(),■,pad,■,strict)}
+
+☆ base32State(phase,carry)β{
+ 0<=phase&&phase<8&&0<=carry&&
+ (phase==0?carry==0:phase==1?carry<32:phase==2?carry<4:phase==3?carry<128:
+ phase==4?carry<16:phase==5?carry<2:phase==6?carry<64:carry<8)
+}
+
+☆ base32End(phase)β{phase==2||phase==4||phase==5||phase==7}
+☆ baseUpper(c){97<=c&&c<=122?c-32:c}
+
+base32DecodeWith(data ß,hex β,casefold β,map01,pad β,goMode β)BaseDecoded
+ † λ(data)<=33554432&&(map01==0||¬hex&&(map01==73||map01==76))
+ § 0<=●.offset&&●.offset<=λ(data)
+ § ●.ok?●.offset==λ(data)&&λ(●.data)<=λ(data):●.data==""
+{
+ alphabet←hex?base32HexABC():base32ABC()
+ n←λ(data)
+ out←║(ß)
+ size←0
+ chunk←""
+ phase←0
+ carry←0
+ pads←0
+ ტ ი,c ε data
+ ¶ base32State(phase,carry)
+ ¶ λ(out)<=size&&size<=ი&&size+λ(chunk)<=ი&&0<=pads&&pads<=6{
+  △ goMode&&(c==10||c==13){
+   // Skip line separators.
+  }▽ △ c==61{
+   △ ¬pad||¬base32End(phase)||phase+pads>=8{→ BaseDecoded(□,"",ი)}
+   pads←pads+1
+  }▽{
+   △ pads>0{→ BaseDecoded(□,"",ი)}
+   x←casefold?baseUpper(c):c
+   △ map01!=0{
+    △ c==48{x←79}▽ △ c==49{x←map01}
+   }
+   d←φ(alphabet,ბ(x))
+   △ d<0{→ BaseDecoded(□,"",ი)}
+   △ phase==0{
+    carry←d
+   }▽ △ phase==1{
+    chunk←chunk+ბ(carry×8+d/4)
+    carry←d%4
+   }▽ △ phase==2||phase==5{
+    carry←carry×32+d
+   }▽ △ phase==3{
+    chunk←chunk+ბ(carry×2+d/16)
+    carry←d%16
+   }▽ △ phase==4{
+    chunk←chunk+ბ(carry×16+d/2)
+    carry←d%2
+   }▽ △ phase==6{
+    chunk←chunk+ბ(carry×4+d/8)
+    carry←d%8
+   }▽{
+    chunk←chunk+ბ(carry×32+d)
+    carry←0
+   }
+   phase←phase==7?0:phase+1
+  }
+  △ λ(chunk)>=256{size←size+λ(chunk);out←Ψ(out,chunk);chunk←""}
+ }
+ △ phase==0||base32End(phase)&&(¬pad||phase+pads==8){→ baseFinish(out,chunk,size+λ(chunk),n)}
+ BaseDecoded(□,"",n)
+}
+
+base32Decode(data ß)BaseDecoded
+ † λ(data)<=33554432
+ § ●.ok?●.offset==λ(data)&&λ(●.data)<=λ(data):●.data==""
+{base32DecodeWith(data,□,□,0,■,□)}
+
+base32HexDecode(data ß)BaseDecoded
+ † λ(data)<=33554432
+ § ●.ok?●.offset==λ(data)&&λ(●.data)<=λ(data):●.data==""
+{base32DecodeWith(data,■,□,0,■,□)}
+
+goBase32Decode(data ß,hex β,pad β)BaseDecoded
+ † λ(data)<=33554432
+ § ●.ok?●.offset==λ(data)&&λ(●.data)<=λ(data):●.data==""
+{base32DecodeWith(data,hex,□,0,pad,■)}
+
+base16DecodeWith(data ß,casefold β)BaseDecoded
+ † λ(data)<=33554432
+ § 0<=●.offset&&●.offset<=λ(data)
+ § ●.ok?●.offset==λ(data)&&λ(●.data)×2==λ(data):●.data==""
+{
+ n←λ(data)
+ out←║(ß)
+ size←0
+ chunk←""
+ carry←0
+ ტ ი,c ε data
+ ¶ 0<=carry&&carry<16
+ ¶ λ(out)<=size&&size<=ი&&size+λ(chunk)==ი/2{
+  d←φ(base16ABC(),ბ(casefold?baseUpper(c):c))
+  △ d<0{→ BaseDecoded(□,"",ი)}
+  △ ი%2==0{carry←d}▽{chunk←chunk+ბ(carry×16+d)}
+  △ λ(chunk)>=256{size←size+λ(chunk);out←Ψ(out,chunk);chunk←""}
+ }
+ △ n%2!=0{→ BaseDecoded(□,"",n)}
+ baseFinish(out,chunk,size+λ(chunk),n)
+}
+
+base16Decode(data ß)BaseDecoded
+ † λ(data)<=33554432
+ § ●.ok?●.offset==λ(data)&&λ(●.data)×2==λ(data):●.data==""
+{base16DecodeWith(data,□)}
+
+goHexDecode(data ß)BaseDecoded
+ † λ(data)<=33554432
+ § ●.ok?●.offset==λ(data)&&λ(●.data)×2==λ(data):●.data==""
+{base16DecodeWith(data,■)}
+
+Ж baseDecoding{
+ ✔ base64Decode("Zm9vYmFy").data=="foobar"
+ ✔ base64Decode("Zg==ignored").data=="f"
+ ✔ base64Decode(" Z\ng==").data=="f"
+ ✔ ¬base64Decode("Zg=").ok
+ ✔ ¬base64DecodeAlt("Zg==!", "+/", ■).ok
+ ✔ base64UrlDecode("-_8=").data=="\xfb\xff"
+ ✔ goBase64Decode("Zm8",□,□,■).data=="fo"
+ ✔ ¬goBase64Decode("AB==",□,■,■).ok
+ ✔ goBase64Decode("AB==\n",□,■,□).ok
+ ✔ base32Decode("MZXW6YTBOI======").data=="foobar"
+ ✔ ¬base32Decode("MZ======X").ok
+ ✔ base32DecodeWith("mzxw6===",□,■,0,■,□).data=="foo"
+ ✔ base32HexDecode("CPNMUOJ1E8======").data=="foobar"
+ ✔ goBase32Decode("MZX\nW6",□,□).data=="foo"
+ ✔ base16Decode("666F6F").data=="foo"
+ ✔ ¬base16Decode("666f6f").ok
+ ✔ ¬base16Decode("0").ok
+ ✔ goHexDecode("00fF").data=="\x00\xff"
+}

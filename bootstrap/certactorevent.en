@@ -1,0 +1,26 @@
+Ђ "certactorshape.en"
+Ђ "certcall.en"
+
+// Dispatch is one observable operation. The scheduler has a checked
+// interface, with the same caller inputs and pure receiver on both sides.
+// Do not use the source monitor's bounds on its result to prove the caller.
+cadRecord(t Syntax,z CertState,handler,args []ß)CertState
+ § certExprState(●)
+ § certFailed(●)||λ●.events==λz.events+1
+{
+ △ z.error!=""{→ z}
+ k←λz.events
+ f←checkNode(t,handler)
+ △ k>=8192||z.path==""||handler<0||¬certOrdinary(f)||checkReturn(t,f)!="Turn"||
+  λargs!=5||¬checkActorABI(t){→ certFault(z,"invalid actor boundary")}
+ ტ j,raw ε args{
+  arg←certWord(raw)
+  △¬certArgument(arg.term)||¬certAccepts(გ,certLayoutOf(cadActorType(j))){
+   → certFault(z,"invalid actor argument layout")
+  }
+ }
+ out←certWith(certPath(z,vcAnd(z.path,certCallSuccess(k))),certTag("ActorReport",certCallValue(k)))
+ △ out.error!=""{→ out}
+ out.events←Ψz.events CertEvent(cadRefEvent(handler),z.path,args)
+ out
+}

@@ -1,0 +1,191 @@
+Ђ "memory-values.en"
+Ђ "memory-regions.en"
+
+// A caller holds a record, a vector, two stale prefixes and a slice alive
+// across temporary allocation and reclamation in scalar callees.
+memoryCheckValue(n)
+ † 0<=n&&n<=memoryLimit()
+ § ●==0||●==1
+{
+ a←memoryValue(71,n)
+ β←a
+ β.id←72
+ β.words←Δ(β.words,0,72)
+ β.factor← -0.0
+ rows←Ψ(║(MemoryValue),a)
+ left←Ψ(rows,β)
+ right←Ψ(rows,a)
+ △ memoryScratch(n,131072)!=131072{→ 1}
+ ✔ a.id==71&&a.words[0]==71&&β.words[0]==72&&λ(rows)==1
+ ✔ left[1].id==72&&right[1].id==71&&left[1].words[0]==72
+ ✔ ≈(left[1].factor,-0.0)&&right[1].factor==4.25
+ △ ¬memoryBytes(rows[0].data,n)||¬memoryBytes(left[1].data,n)||¬memoryBytes(right[1].data,n){→ 1}
+ mid←n/2
+ view←a.data[mid:n]
+ tags←Ψ(║(ß),view)
+ ✔ memoryScratchPush(tags,"scratch")==7
+ old←Ψ(tags,"old")
+ later←Ψ(tags,"new")
+ after←memoryScratch(n+1,131073)
+ ✔ λ(tags)==1&&old[1]=="old"&&later[1]=="new"&&later[0]==view
+ △ after!=131073||old[0]!=a.data[mid:n]||later[0]!=β.data[mid:n]{→ 1}
+ △ ¬memoryBytes(a.data[0:mid]+old[0],n){→ 1}
+ 0
+}
+
+memoryExercise()
+ § ●==0||●==1
+{
+ ტ n ε [0,1,3,4,5,7,8,15,16,31,32,63,64,1023,1024,1025,4095,4096,4097,65535,65536,65537]{
+  ✔ memoryPreserve(n)==n+2
+ }
+ ტ n ε [0,1,7,8,9,255,1023,1024,1025,4095,4096,4097,16385,65537,1048593]{
+  △ memoryCheckValue(n)!=0{→ 1}
+ }
+ ტ n ε [0,1,1025,16383,65537]{
+  △ memoryNested(12,n)!=12||memorySuspended(n)!=2||memoryTasks(n)!=0{→ 1}
+ }
+ 0
+}
+
+memoryShow()
+ § ●==0
+ ♪ 71 ♪ 1025 ♪ 1025 ♪ 4.25 ♪ ■ ♪ "intact"
+{
+ original←memoryValue(71,1025)
+ copy←original
+ copy.factor← -0.0
+ bag←Ψ(Ψ(║(MemoryValue),original),copy)
+ names←Ψ(║(ß),"intact")
+ memoryScratchPush(names,"temporary")
+ memoryScratch(7,131072)
+ ★(bag[0].id)
+ ★(λ(bag[1].data))
+ ★(bag[1].words[1])
+ ★(bag[0].factor)
+ ★(≈(bag[1].factor,-0.0))
+ ★(names[0])
+ 0
+}
+
+memoryLoop(rounds)
+ † 0<=rounds&&rounds<=1024
+ § ●== -1||●==rounds
+{
+ k←0
+ ტ k<rounds ¶ 0<=k&&k<=rounds ▼ rounds-k{
+  △ memoryScratch(k,131072)!=131072{→ -1}
+  k←k+1
+ }
+ k
+}
+
+// Linux reports each size as a nonnegative number of KiB. Require the
+// exact unit and a complete row. Missing fields are measurement failures.
+memoryKiB(text ß,key ß)
+ † 0<λ(key)&&λ(key)<=32
+ § ●>= -1
+{
+ field←"\n"+key+":"
+ at←φ(text,field)
+ △ at<0{→ -1}
+ start←at+λ(field)
+ tail←text[start:λ(text)]
+ end←φ(tail,"\n")
+ △ end<3{→ -1}
+ row←tail[0:end]
+ △ ¬ჰ(row," kB"){→ -1}
+ value←№(ჭ(row[0:end-3]),-1)
+ value<0?-1:value
+}
+
+MemoryStat{ok β,vm,rss,peak,high}
+memoryStat()MemoryStat
+ § ●.ok==(●.vm>=0&&●.rss>=0&&●.peak>=0&&●.high>=0)
+{
+ data←რ("/proc/self/status")
+ △ ¬data.ok{→ MemoryStat(□,-1,-1,-1,-1)}
+ vm←memoryKiB(data.data,"VmSize")
+ rss←memoryKiB(data.data,"VmRSS")
+ peak←memoryKiB(data.data,"VmPeak")
+ high←memoryKiB(data.data,"VmHWM")
+ MemoryStat(vm>=0&&rss>=0&&peak>=0&&high>=0,vm,rss,peak,high)
+}
+
+memoryPrintStat(label ß,m MemoryStat)
+ † λ(label)<=20
+ § ●==0
+{
+ ★(label+"\t"+ς(m.vm)+"\t"+ς(m.rss)+"\t"+ς(m.peak)+"\t"+ς(m.high))
+ 0
+}
+
+// Report process-wide counters independently of correctness checks. The
+// optional allowance is a bound on growth after warm-up, in KiB.
+memoryMeasure(allowance,regions β)
+ § ●==0||●==1
+{
+ initial←memoryStat()
+ △ ¬initial.ok{→ 1}
+ △ regions?memoryRegionSeries(4,131072)!=12:memoryLoop(4)!=4{→ 1}
+ warm←memoryStat()
+ △ ¬warm.ok{→ 1}
+ △ regions?memoryRegionSeries(128,131072)!=384:memoryLoop(384)!=384{→ 1}
+ after←memoryStat()
+ △ ¬after.ok{→ 1}
+ ★("phase\tVmSize_kib\tVmRSS_kib\tVmPeak_kib\tVmHWM_kib")
+ memoryPrintStat("initial",initial)
+ memoryPrintStat("warm",warm)
+ memoryPrintStat("after",after)
+ △ allowance>=0&&(after.vm-warm.vm>allowance||after.rss-warm.rss>allowance){→ 1}
+ △ regions&&allowance>=0&&(after.peak-warm.peak>allowance||after.high-warm.high>allowance){→ 1}
+ 0
+}
+
+►() § ●==0||●==1{
+ mode←გ(1)
+ △ mode=="--show"{
+  △ memoryExercise()!=0{→ 1}
+  → memoryShow()
+ }
+ △ mode=="--scratch"{
+  △ memoryLoop(384)!=384{→ 1}
+  ★(384)
+  → 0
+ }
+ △ mode=="--regions"{
+  △ memoryRegionSeries(128,131072)!=384||memoryLoopEscapes(256)!=0{→ 1}
+  ★(384)
+  → 0
+ }
+ △ mode=="--proc"||mode=="--proc-regions"{
+  cap←№(გ(2),-1)
+  △ ღ()>2||ღ()==2&&cap<0{→ 1}
+  → memoryMeasure(cap,mode=="--proc-regions")
+ }
+ △ mode=="--emit"{
+  n←№(გ(2),-1)
+  △ n<0||n>memoryLimit(){→ 1}
+  ★(memoryPayload(n))
+  → 0
+ }
+ △ mode=="--file"{
+  input←რ(გ(2))
+  △ ¬input.ok{→ 1}
+  ★(input.data)
+  → 0
+ }
+ 1
+}
+
+Ж memoryLinuxFields{
+ sample←"Name:\tsample\nVmRSS:\t  1152 kB\nVmSize:\t2320 kB\nVmHWM:\t1176 kB\n"
+ ✔ memoryKiB(sample,"VmSize")==2320&&memoryKiB(sample,"VmRSS")==1152
+ ✔ memoryKiB(sample,"VmHWM")==1176&&memoryKiB(sample,"VmPeak")== -1
+ ✔ memoryKiB("\nVmSize: 0 kB\n","VmSize")==0
+ ✔ memoryKiB("\nVmSize: 8 MB\n","VmSize")== -1
+ ✔ memoryKiB("\nVmRSS: -1 kB\n","VmRSS")== -1
+ ✔ memoryKiB("\nVmRSS:\n","VmRSS")== -1
+ ✔ memoryKiB("\nVmRSS: 3 kB","VmRSS")== -1
+ ✔ memoryKiB("\nOldVmRSS: 3 kB\n","VmRSS")== -1
+}

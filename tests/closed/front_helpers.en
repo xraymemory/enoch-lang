@@ -1,0 +1,75 @@
+// The high-level lexer rejects some inputs before the underlying checkers
+// run. Feed those checkers boundary values through their public input types.
+Ж tcNumericStringBoundaries{
+ ტ x ε ["","0x","0x11111111111111111","0x08000000000000001"]{
+  ✔¬checkMagnitude(x,■)
+ }
+ ✔ checkMagnitude("0x0000",□)&&checkMagnitude("0x0008000000000000000",■)
+ ტ x ε ["",".","x.0","1234","1.0suffix","1.0.0"]{✔¬checkFloat(x)}
+ ✔ checkFloat("1.6e308")&&¬checkFloat("1.9e308")&&checkFloat("1.0e-308")
+ ✔ checkExponent("",0)==0&&checkExponent("-12",3)==0
+ ✔ checkExponent("1x",0)==0&&checkExponent("1/",0)==0
+ ✔ checkExponent("x-42",1)== -42
+ t←Syntax(■,"",Ψ║(Node)Node("i","",0,║(ი)),0)
+ ctx←CheckContext(t,-1,"i","fn",0)
+ ✔აcheckExpr(ctx,checkEmpty(║(CheckNote)),0,□,□,0,4).error"integer out of range"
+}
+
+Ж tcSemanticDiagnostics{
+ p←bootParse("T{x}☆ f(x){x}")
+ ✔ p.ok
+ ტ typ ε ["","[","[]","[[","[[1]","[0]i","[no]x","[4294967296]i"]{
+  ✔¬checkType(p,typ).ok
+ }
+ ✔ checkElement("[invalid")==""
+ ✔ checkField(p,"f","x").index== -1&&checkField(p,"T","absent").index== -1
+ ✔ checkProblem(p,-1,"")=="invalid program"
+ ✔ checkProblem(p,-1,"bad")=="bad"
+ large←ჯძ257║(ი)║(ß)"x"""
+ long←Syntax(■,"",Ψ║(Node)Node("id",large,0,║(ი)),0)
+ ✔ checkProblem(long,0,large)=="invalid program"
+ st←checkEmpty(║(CheckNote))
+ ტ name ε ["","if","return"]{
+  ✔აcheckIntroduce(st,name,"i",0,1,0,□,□).error"duplicate or reserved binding"
+ }
+ ტ size ε [-1,2147483647]{
+  bad←st
+  bad.slots←size
+  ✔აcheckIntroduce(bad,"x","i",0,1,0,□,□).error"too many locals"
+ }
+ nodes←ΨΨΨ║(Node)Node("id","if",0,║(ი))Node("i","0",0,║(ი))Node("assign","",0,frontTwo(0,1))
+ ctx←CheckContext(Syntax(■,"",nodes,2),-1,"i","fn",0)
+ ✔აcheckAssignment(ctx,st,2).error"duplicate or reserved binding"
+ ტ op ε ["~","?"]{
+  neg←Ψnodes Node("unary",op,0,frontOne(1))
+  c←CheckContext(Syntax(■,"",neg,3),-1,"i","fn",0)
+  ✔ checkOperator(c,st,3,Ψ║(ß)"b",□).error!=""
+ }
+ ✔ frontContractList(║(BootToken),0,║(Node),□,■,□).ok
+ one←Ψ║(BootToken)BootToken("int","3",0,1,0)
+ item←frontSimple(one,0,║(Node))
+ ✔ item.ok&&item.next==1&&item.nodes[item.id].kind=="expr"
+}
+
+Ж tcTwoArgumentMathBindings{
+ ტ key ε ["math.atan2","math.copySign","math.hypot","math.maxReal"]{
+  fn←checkHostMath(key)
+  src←"○ "+fn+"(xф,yф)ф§≈●x{x} "+
+   "☆ relay(a ф,β ф)ф{ћ(\""+key+"\",a,β)}"
+  tree←bootParse(src)
+  c←bootCheck(tree)
+  ✔ c.ok
+  env←Lower(tree,c,║(ი),║(ი),0,0,"linux-arm64",0)
+  count←0
+  ტ id,n ε tree.nodes{
+   △ n.kind=="call"&&n.text=="host"{
+    ✔ c.bindings[id]==checkGlobal(tree,fn)
+    code←irInvoke(env,id,16,IR(║(Instruction),""))
+    ✔ code.error==""&&λcode.ops==4
+    ✔ cbOp(code.ops[1],4,7,0,0,24)&&cbOp(code.ops[3],37,0,0,0,irLabel(c.bindings[id]))
+    count←count+1
+   }
+  }
+  ✔ count==1
+ }
+}

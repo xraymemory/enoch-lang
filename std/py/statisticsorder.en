@@ -1,0 +1,147 @@
+// Strict order on (value, original index) makes duplicates stable. Distinct
+// ordered indices in [0,n) imply a permutation when the output length is n.
+☆ statBefore(x,ი,y,j)β{x<y||x==y&&ი<j}
+☆ statPart(a []ი,t []ი,n)β{
+ 0<=n&&n<=λ(a)&&
+ ∀(j,0,λ(t),0<=t[j]&&t[j]<n)&&
+ ∀(j,1,λ(t),statBefore(a[t[j-1]],t[j-1],a[t[j]],t[j]))
+}
+statExtend(a []ი,t []ი,n,x)[]ი
+ † statPart(a,t,n)&&λ(t)<n
+ † 0<=x&&x<n
+ † λ(t)==0||statBefore(a[t[λ(t)-1]],t[λ(t)-1],a[x],x)
+ § λ(●)==λ(t)+1&&●[λ(t)]==x
+ § statPart(a,●,n)
+{Ψ(t,x)}
+
+statInsert(a []ი,t []ი)[]ი
+ † λ(t)<λ(a)&&statPart(a,t,λ(t))
+ § λ(●)==λ(t)+1&&statPart(a,●,λ(●))
+{
+ n←λ(t)
+ ი←0
+ ტ ი<n&&a[t[ი]]<=a[n]
+  ¶ 0<=ი&&ი<=n
+  ¶ ი==0||a[t[ი-1]]<=a[n]
+  ▼ n-ი{
+  ი←ი+1
+ }
+ u←statExtend(a,t[0:ი],n+1,n)
+ j←ი
+ ტ j<n
+  ¶ ი<=j&&j<=n
+  ¶ λ(u)==j+1&&statPart(a,u,n+1)
+  ¶ u[j]==(j==ი?n:t[j-1])
+  ▼ n-j{
+  u←statExtend(a,u,n+1,t[j])
+  j←j+1
+ }
+ u
+}
+
+statOrder(a []ი)[]ი
+ § λ(●)==λ(a)&&statPart(a,●,λ(a))
+{
+ t←║(ი)
+ ტ ი,x ε a ¶ λ(t)==ი&&statPart(a,t,ი){
+  t←statInsert(a,t)
+ }
+ t
+}
+
+StatSorted{values []ი,order []ი}
+☆ statView(a []ი,p StatSorted)β{
+ λ(p.values)==λ(a)&&λ(p.order)==λ(a)&&statPart(a,p.order,λ(a))&&
+ ∀(k,0,λ(a),p.values[k]==a[p.order[k]])
+}
+☆ statAscending(a []ი)β{∀(k,1,λ(a),a[k-1]<=a[k])}
+
+statSort(a []ი)StatSorted
+ § statView(a,●)
+ § statAscending(●.values)
+{
+ ord←statOrder(a)
+ values←║(ი)
+ ტ ი,k ε ord ¶ λ(values)==ი&&∀(j,0,ი,values[j]==a[ord[j]]){
+  values←Ψ(values,a[k])
+ }
+ StatSorted(values,ord)
+}
+
+statSorted(a []ი)[]ი
+ § λ(●)==λ(a)&&statAscending(●)
+ § ∀(k,0,λ(●),Э(j,0,λ(a),a[j]==●[k]))
+{
+ view←statSort(a)
+ ✔ statView(a,view)
+ view.values
+}
+
+StatMiddle{lo,hi,ordered StatSorted}
+statMiddle(a []ი)StatMiddle
+ † λ(a)>0
+ § statView(a,●.ordered)
+ § ●.lo==●.ordered.values[(λ(a)-1)/2]
+ § ●.hi==●.ordered.values[λ(a)/2]
+ § ●.lo<=●.hi
+ § λ(a)%2==0||●.lo==●.hi
+{
+ sorted←statSort(a)
+ StatMiddle(sorted.values[(λ(a)-1)/2],sorted.values[λ(a)/2],sorted)
+}
+
+statMedianLow(a []ი)
+ † λ(a)>0
+ § Э(j,0,λ(a),a[j]==●)
+{statMiddle(a).lo}
+
+statMedianHigh(a []ი)
+ † λ(a)>0
+ § Э(j,0,λ(a),a[j]==●)
+{statMiddle(a).hi}
+
+☆ statBeforeCut(v,x,right β)β{v<x||right&&v==x}
+
+statBisect(a []ი,x,right β)
+ † statAscending(a)
+ § 0<=●&&●<=λ(a)
+ § ●==0||statBeforeCut(a[●-1],x,right)
+ § ●==λ(a)||¬statBeforeCut(a[●],x,right)
+{
+ lo←0
+ hi←λ(a)
+ ტ lo<hi
+  ¶ 0<=lo&&lo<=hi&&hi<=λ(a)
+  ¶ lo==0||statBeforeCut(a[lo-1],x,right)
+  ¶ hi==λ(a)||¬statBeforeCut(a[hi],x,right)
+  ▼ hi-lo{
+  mid←(lo+hi)/2
+  △ statBeforeCut(a[mid],x,right){lo←mid+1}▽{hi←mid}
+ }
+ lo
+}
+
+statBisectLeft(a []ი,x)
+ † statAscending(a)
+ § 0<=●&&●<=λ(a)
+ § ●==0||a[●-1]<x
+ § ●==λ(a)||a[●]>=x
+{statBisect(a,x,□)}
+
+statBisectRight(a []ი,x)
+ † statAscending(a)
+ § 0<=●&&●<=λ(a)
+ § ●==0||a[●-1]<=x
+ § ●==λ(a)||a[●]>x
+{statBisect(a,x,■)}
+
+Ж statOrdering{
+ a←Ψ(Ψ(Ψ(Ψ(║(ი),9),4),9),-1)
+ ß←statSort(a)
+ ✔ ß.values[0]==-1&&ß.values[1]==4&&ß.values[2]==9&&ß.values[3]==9
+ ✔ ß.order[0]==3&&ß.order[1]==1&&ß.order[2]==0&&ß.order[3]==2
+ ✔ statMedianLow(a)==4&&statMedianHigh(a)==9
+ ✔ statBisectLeft(ß.values,9)==2&&statBisectRight(ß.values,9)==4
+ ✔ statBisectLeft(ß.values,5)==2&&statBisectRight(ß.values,5)==2
+ ✔ statBisectRight(║(ი),1)==0
+}

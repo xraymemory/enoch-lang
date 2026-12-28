@@ -1,0 +1,43 @@
+Ђ "../bootstrap/certproofbatchfacts.en"
+Ђ "../bootstrap/system.en"
+
+ibEvaluate(arch ß,ops []Instruction,position,out ß)β
+ § ¬●||0<=position&&position+187<=λ(ops)
+{
+ p←ibProof(arch,ops,position)
+ △ ¬p.ok{★(p.error);→ □}
+ query←"(set-logic QF_UFBV)\n(define-sort W () (_ BitVec 64))\n"+
+  "(declare-const heap_sp W)\n(declare-const heap_ctx W)\n"+p.data+
+  "(check-sat)\n(assert io_batch_bad)\n(check-sat)\n(exit)\n"
+ △ out!=""&&¬ს(out,query,384).ok{→ □}
+ answer←ზ(query)
+ △ ¬answer.ok{★(answer.error);→ □}
+ △ answer.data!="sat\nunsat\n"{★(answer.data);→ □}
+ ■
+}
+
+►() § 0<=●&&●<=7{
+ ტ arch ε ["darwin-arm64","linux-arm64","linux-amd64"]{
+  system←systemSelected(arch,■)
+  index← -1
+  ტ j,x ε system{△ x.op==0&&x.imm==99{index←j}}
+  △ index<0||index>λ(system)-187{→ 1}
+  ops←system[index:index+187]
+  △ ¬ibEvaluate(arch,ops,0,"build/proof-check/lane-"+arch+".smt2"){→ 2}
+  ტ k ε [2,8,13,20,28,34,41,54,66,77,82,87,97,102,113,124,128,134,138,147,150,155,161,166,171,174,177,180,183]{
+   △ k<0||k>=λ(ops){→ 3}
+   x←ops[k]
+   x.imm←x.imm+1
+   damaged←Δ(ops,k,x)
+   p←ibProof(arch,damaged,0)
+   △ p.ok{
+    query←"(set-logic QF_UFBV)\n(define-sort W () (_ BitVec 64))\n(declare-const heap_sp W)\n"+
+     "(declare-const heap_ctx W)\n"+p.data+"(check-sat)\n(assert io_batch_bad)\n(check-sat)\n(exit)\n"
+    reply←ზ(query)
+    △ ¬reply.ok||reply.data!="sat\nsat\n"{★(k);→ 4}
+   }
+  }
+  ★(arch)
+ }
+ ★("ok solver batch decoding and 87 control mutations")
+}

@@ -1,0 +1,131 @@
+// Closed evidence for the independent packet decoders. The checked encoder
+// and decoder must agree on the same instruction, operands and displacement.
+Ж tcCertPortablePackets{
+ lines←["enter 16","leave 16","ret","imm r3 9","mov r5 sp",
+  "load r0 r7 0","load32 r1 r6 0","load16 r2 r5 2","load8 r3 r4 -1",
+  "store r4 r3 -8","store32 r5 r2 256","store16 r6 r1 -256","store8 r7 r0 4096",
+  "add r0 r1 r2","sub r0 r1 r2","mul r0 r1 r2","div r0 r1 r2","rem r0 r1 r2",
+  "and r0 r1 r2","or r0 r1 r2","xor r0 r1 r2","shl r0 r1 r2","shr r0 r1 r2","ushr r0 r1 r2",
+  "eq r0 r1 r2","ne r0 r1 r2","lt r0 r1 r2","le r0 r1 r2","gt r0 r1 r2","ge r0 r1 r2","ult r0 r1 r2",
+  "callreg r7","syscall read",
+  "fadd r0 r1 r2","fsub r0 r1 r2","fmul r0 r1 r2","fdiv r0 r1 r2",
+  "feq r0 r1 r2","flt r0 r1 r2","fle r0 r1 r2","itof r0 r1","ftoi r0 r1"]
+ ტ line ε lines{
+  a←sysInstruction("linux-arm64",line,59)
+  x←sysInstruction("linux-amd64",line,59)
+  ✔ certOperands(a,■)&&certOperands(x,□)
+  ✔ certA64(asmArm(a,□),a,0,0,□)
+  ✔ certX64(asmX86(x),x,0,0)
+ }
+ ტ size ε [0,16,4080,4096,4112,16777216]{
+  ტ op ε [1,2]{
+   ins←Instruction(op,0,0,0,size)
+   ✔ certA64(asmArm(ins,■),ins,0,0,■)
+   ✔ certX64(asmX86(ins),ins,0,0)
+  }
+ }
+ ტ n ε [-9223372036854775808,-2147483649,-65537,-1,0,4095,65536,4294967295,4294967296,9223372036854775807]{
+  ins←Instruction(4,3,0,0,n)
+  a←asmArm(ins,□)
+  x←asmX86(ins)
+  ✔ certA64(a,ins,0,0,□)&&certX64(x,ins,0,0)
+  other←Instruction(4,4,0,0,n)
+  ✔ ¬certA64(a,other,0,0,□)&&¬certX64(x,other,0,0)
+ }
+}
+
+Ж tcCertSelectedAndRelative{
+ ტ x ε [Instruction(49,1,2,3,4),Instruction(50,1,2,3,7),Instruction(51,1,2,0,4095),
+  Instruction(52,1,2,0,0),Instruction(53,1,2,0,17),Instruction(54,1,2,0,41),
+  Instruction(55,1,2,3,4),Instruction(57,1,2,3,5),Instruction(58,1,2,3,7),Instruction(59,1,2,3,13)]{
+  ✔ certA64(asmArm(x,□),x,0,0,□)
+  ✔ ¬certX64("\x00",x,0,0)
+ }
+ ტ op ε [6,7,34,35,36,37]{
+  x←Instruction(op,1,0,0,0)
+  a←asmRelocate(x,2048,0,□)
+  amd←asmRelocate(x,2048,0,■)
+  ✔ certA64(a,x,2048,0,□)&&certX64(amd,x,2048,0)
+  ✔ ¬certA64(a,x,2048,4,□)&&¬certX64(amd,x,2048,4)
+ }
+ ტ pred ε [27,28,29,30,31,32,34]{
+  x←Instruction(56,1,pred,2,0)
+  ✔ certA64(asmRelocate(x,40,84,□),x,40,84,□)
+ }
+ ტ n ε [2,4,98]{
+  x←Instruction(39,0,0,0,n)
+  ✔ certA64(asmArm(x,■),x,0,0,■)
+  ✔ ¬certA64(asmArm(x,■),x,0,0,□)
+ }
+}
+
+Ж tcCertAliasesAndAddressing{
+ ტ d ε [0,1,2]{
+  ტ op ε [16,17,18,19,20,21,22,23,24,25,26,27,31,33]{
+   x←Instruction(op,d,0,1,0)
+   ✔ certX64(asmX86(x),x,0,0)
+   ✔ certA64(asmArm(x,□),x,0,0,□)
+  }
+ }
+ ტ n ε [-2147483649,-257,-128,0,127,128,4096,32761,4294967296]{
+  ტ op ε [8,11,12,15]{
+   x←Instruction(op,1,9,0,n)
+   ✔ certX64(asmX86(x),x,0,0)
+   ✔ certA64(asmArm(x,□),x,0,0,□)
+  }
+ }
+ x←Instruction(5,0,8,0,0)
+ ✔ certA64(asmArm(x,■),x,0,0,■)
+ ✔ certX64(asmX86(x),x,0,0)
+}
+
+Ж tcCertPacketGuards{
+ a←Instruction(0,0,0,0,0)
+ ✔ ¬certA64("",a,0,0,□)&&¬certA64("abc",a,0,0,□)&&¬certA64("abcd",a,0,0,□)
+ ✔ ¬certA64("1234567890123456789012345678",a,0,0,□)
+ ✔ ¬certX64("",a,0,0)&&¬certX64("abc",a,0,0)&&¬certX64("123456789012345678901234567",a,0,0)
+ ტ x ε [Instruction(-1,0,0,0,0),Instruction(127,0,0,0,0),Instruction(0,0,0,0,-1),
+  Instruction(1,0,0,0,15),Instruction(2,0,0,0,-16),Instruction(1,0,0,0,2147483648),
+  Instruction(16,9,0,0,0),Instruction(16,0,9,0,0),Instruction(16,0,0,9,0),
+  Instruction(51,0,1,0,-1),Instruction(52,0,1,0,4096),Instruction(53,1,2,0,0),
+  Instruction(54,1,2,0,-1),Instruction(57,1,2,3,64),Instruction(55,1,2,3,9),
+  Instruction(56,0,26,0,0),Instruction(56,0,35,0,0),Instruction(56,0,27,0,-1)]{
+  ✔ ¬certOperands(x,■)&&¬certOperands(x,□)
+ }
+ ტ r ε [0,1,2,3,4,5,6,7,8,10,15,20,28]{✔ certWordReg(r,■)}
+ ტ r ε [-1,9,16,19,29]{✔ ¬certWordReg(r,■)}
+}
+
+Ж tcCertActorHandshake{
+ ტ j,name ε ["acquire","release"]{
+  line←name+" r3 r1"
+  x←sysInstruction("linux-arm64",line,59)
+  ✔ x.op==60+j&&x.a==3&&x.β==1
+  ✔ asmAtomic(x)&&asmValid(x)&&¬asmPortable(x)
+  ✔ certOperands(x,■)&&¬certOperands(x,□)
+  ✔ λ(sysAssemble("linux-amd64",line+";"))==0
+  ✔ ¬asmKernel("linux-amd64",x)&&¬asmKernel("unknown",x)
+  expected←ლ(j==0?0xc8dffc23:0xc89ffc23,4)
+  ტ targetName ε ["linux-arm64","darwin-arm64"]{
+   mac←targetName=="darwin-arm64"
+   ✔ asmKernel(targetName,x)&&asmArm(x,mac)==expected
+   ✔ certA64(expected,x,0,0,mac)
+   ✔ ¬certA64(expected+expected,x,0,0,mac)
+   ✔ ¬certA64(expected,Instruction(61-j,3,1,0,0),0,0,mac)
+   ✔ ¬certA64(expected,Instruction(x.op,2,1,0,0),0,0,mac)
+   ✔ ¬certA64(expected,Instruction(x.op,3,2,0,0),0,0,mac)
+   ტ suffix ε [""," r0"," r0 ctx"," sp r0"," r1 r2 8"]{
+    ✔ λ(sysAssemble(targetName,name+suffix+";"))==0
+   }
+  }
+  ტ bad ε [Instruction(x.op,-1,1,0,0),Instruction(x.op,8,1,0,0),Instruction(x.op,2,-1,0,0),
+   Instruction(x.op,3,8,0,0),Instruction(x.op,3,1,1,0),Instruction(x.op,3,1,0,8)]{
+   ✔ ¬asmAtomic(bad)&&¬asmValid(bad)&&¬certOperands(bad,■)
+  }
+ }
+ ✔ ¬asmAtomic(Instruction(62,0,0,0,0))
+ ✔ nativeDigest("")=="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ ტ image ε ["ELF","\x00\x00\x00\x00","\x7fELF\x01\x01"]{
+  ✔ nativeDigest(image)==driverImagePath(image)[10:74]
+ }
+}

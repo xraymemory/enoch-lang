@@ -1,0 +1,203 @@
+Ђ "std/platform/tzifseason"
+
+// Keep the clock module's compact transition table. The additional metadata
+// carries abbreviations, daylight flags and a parsed POSIX footer.
+ZoneInfo{ok β,error ß,key ß,table ZoneData,kinds []ZoneType,future TZRules}
+☆ tzInvalid(message ß)ZoneInfo{ZoneInfo(□,message,"",zoneEmpty(),║(ZoneType),tzNoRules())}
+☆ tzInfoOK(z ZoneInfo)β{
+ z.ok&&z.error==""&&λ(z.key)<=255&&zoneDataValid(z.table)&&λ(z.kinds)==λ(z.table.offsets)&&
+ (¬z.future.ok||tzRulesOK(z.future))
+}
+☆ tzStatus(z ZoneInfo)β{z.ok?tzInfoOK(z):0<λ(z.error)&&λ(z.error)<=4096}
+☆ tzDesignation(text ß)β{
+ 0<λ(text)&&λ(text)<=64&&∀(k,0,λ(text),33<=text[k]&&text[k]<=126)
+}
+
+○ tzFixed(key ß,offset)ZoneInfo
+ § tzStatus(●)&&(¬●.ok||●.key==key&&λ(●.kinds)==1&&●.kinds[0].offset==offset)
+{
+ △ ¬zoneOffsetValid(offset)||¬tzDesignation(key)||key=="-00"{→ tzInvalid("invalid fixed time zone")}
+ kind←ZoneType(■,offset,□,key)
+ ZoneInfo(■,"",key,fixedZone(offset),Ψ(║(ZoneType),kind),tzNoRules())
+}
+
+○ tzFromRules(key ß,specification ß)ZoneInfo
+ § tzStatus(●)&&(¬●.ok||●.future.ok&&●.key==key)
+{
+ rules←tzParseRules(specification,■)
+ △ ¬rules.ok||λ(key)==0||λ(key)>255{→ tzInvalid("invalid POSIX time zone")}
+ kind←tzRuleType(rules,□)
+ ZoneInfo(■,"",key,fixedZone(rules.offset),Ψ(║(ZoneType),kind),rules)
+}
+
+// The optional indicators describe source rule notation. Transition
+// timestamps in the file are already UTC. Reject malformed indicator pairs.
+○ tzIndicators(raw ß,first,kinds,standard,universal)β
+ § ¬●||1<=kinds&&kinds<=256&&0<=first&&first<=λ(raw)
+{
+ △ kinds<1||kinds>256||first<0||first>λ(raw)||
+  standard!=0&&standard!=kinds||universal!=0&&universal!=kinds||
+  first+standard+universal>λ(raw){→ □}
+ ტ j,unused ε ↑(kinds){
+  ß←standard==0?0:raw[first+j]
+  u←universal==0?0:raw[first+standard+j]
+  △ ß>1||u>1||u>ß{→ □}
+ }
+ ■
+}
+
+○ tzMetadata(raw ß,header,index ZoneIndex)[]ZoneType
+ § λ(●)==0||λ(●)==index.kinds&&1<=λ(●)&&λ(●)<=256
+{
+ bad←║(ZoneType)
+ △ ¬zoneStructure(index,λ(raw))||header<0||header>λ(raw)-44||index.first!=header+44{→ bad}
+ △ ¬∀(k,header+5,header+20,raw[k]==0)||zoneCount(raw,header+28)!=0{→ bad}
+ bytes←zoneCount(raw,header+40)
+ standard←zoneCount(raw,header+24)
+ universal←zoneCount(raw,header+20)
+ end←index.chars+bytes
+ △ bytes<1||bytes>1048576||end>index.end||end+standard+universal!=index.end||raw[end-1]!=0{→ bad}
+ △ ¬tzIndicators(raw,end,index.kinds,standard,universal){→ bad}
+ kinds←║(ZoneType)
+ ტ j,unused ε ↑(index.kinds) ¶ λ(kinds)==j{
+  at←index.types+6×j
+  △ at<0||at>λ(raw)-6{→ bad}
+  seconds←zoneSigned(zoneWord(raw,at))
+  dst←raw[at+4]
+  start←index.chars+raw[at+5]
+  △ ¬zoneOffsetValid(seconds)||dst>1||start<0||start>=end{→ bad}
+  limit←start+65<end?start+65:end
+  count←φ(raw[start:limit],"\x00")
+  △ count<0{→ bad}
+  name←raw[start:start+count]
+  △ name!=""&&¬tzDesignation(name){→ bad}
+  kinds←Ψ(kinds,ZoneType(name!=""&&name!="-00",seconds,dst==1,name))
+ }
+ kinds
+}
+
+○ tzLegacyHistory(raw ß,index ZoneIndex)β
+ § ¬●||zoneStructure(index,λ(raw))&&index.width==4
+{
+ △ ¬zoneStructure(index,λ(raw))||index.width!=4{→ □}
+ last←0
+ ტ j,unused ε ↑(index.transitions){
+  next←zoneTime(raw,index.first+4×j,4)
+  id←index.utc+j
+  △ id<0||id>=λ(raw)||raw[id]>=index.kinds||j>0&&next<=last{→ □}
+  last←next
+ }
+ ■
+}
+
+○ tzTransitionIndex(times []ი,seconds)
+ § -1<=●&&●<λ(times)
+ § ●<0||times[●]<=seconds
+ § ●+1==λ(times)||seconds<times[●+1]
+{
+ lo←0
+ hi←λ(times)
+ ტ lo<hi
+  ¶ 0<=lo&&lo<=hi&&hi<=λ(times)
+  ¶ lo==0||times[lo-1]<=seconds
+  ¶ hi==λ(times)||seconds<times[hi]
+  ▼ hi-lo{
+  mid←(lo+hi)/2
+  △ times[mid]<=seconds{lo←mid+1}▽{hi←mid}
+ }
+ lo-1
+}
+
+○ tzFooterConsistent(table ZoneData,kinds []ZoneType,rules TZRules)β
+ † zoneDataValid(table)&&λ(kinds)==λ(table.offsets)
+ § ●||rules.ok&&λ(table.times)>0&&tzUnix(table.times[λ(table.times)-1])
+{
+ n←λ(table.times)
+ △ ¬rules.ok||n==0||¬tzUnix(table.times[n-1]){→ ■}
+ id←table.choices[n-1]
+ △ id<0||id>=λ(kinds){→ □}
+ current←kinds[id]
+ future←tzFutureType(rules,table.times[n-1])
+ △ ¬current.ok||¬future.ok{→ current.name=="-00"&&¬future.ok}
+ current.offset==future.offset&&current.dst==future.dst&&current.name==future.name
+}
+
+○ tzifParse(key ß,raw ß)ZoneInfo
+ § tzStatus(●)
+ § ¬●.ok||●.key==key&&44<=λ(raw)&&λ(raw)<=4194304
+{
+ △ λ(key)>255||λ(raw)<44||λ(raw)>4194304{→ tzInvalid("invalid TZif name or length")}
+ version←raw[4]
+ △ version!=0&&version!=50&&version!=51&&version!=52{→ tzInvalid("unsupported TZif version")}
+ primary←zoneIndex(raw,0,4)
+ △ ¬primary.ok{→ tzInvalid("invalid TZif header")}
+ △ zoneCount(raw,28)!=0{→ tzInvalid("leap-second TZif requires a different timescale")}
+ kinds←tzMetadata(raw,0,primary)
+ △ λ(kinds)==0{→ tzInvalid("invalid TZif types or indicators")}
+ future←tzNoRules()
+ △ version==0{
+  △ primary.end!=λ(raw){→ tzInvalid("trailing TZif v1 bytes")}
+ }▽{
+  at←primary.end
+  △ ¬tzLegacyHistory(raw,primary)||at<0||at>λ(raw)-44||raw[at+4]!=version{
+   → tzInvalid("invalid TZif compatibility block")
+  }
+  △ zoneCount(raw,at+28)!=0{→ tzInvalid("leap-second TZif requires a different timescale")}
+  index←zoneIndex(raw,at,8)
+  △ ¬index.ok{→ tzInvalid("invalid TZif 64-bit header")}
+  kinds←tzMetadata(raw,at,index)
+  △ λ(kinds)==0{→ tzInvalid("invalid TZif 64-bit metadata")}
+  tail←raw[index.end:λ(raw)]
+  △ λ(tail)<2||λ(tail)>1026||tail[0]!=10||tail[λ(tail)-1]!=10{→ tzInvalid("invalid TZif footer")}
+  △ λ(tail)>2{
+   future←tzParseRules(tail[1:λ(tail)-1],version>=51)
+   △ ¬future.ok{→ tzInvalid("unsupported or malformed TZif future rule")}
+  }
+ }
+ table←zoneTable(raw)
+ △ ¬table.ok||λ(kinds)!=λ(table.offsets){→ tzInvalid("invalid TZif transitions")}
+ △ ¬tzFooterConsistent(table,kinds,future){→ tzInvalid("TZif footer conflicts with final transition")}
+ ZoneInfo(■,"",key,table,kinds,future)
+}
+
+○ tzifDecode(raw ß)ZoneInfo
+ § tzStatus(●)&&(¬●.ok||44<=λ(raw)&&λ(raw)<=4194304)
+{tzifParse("",raw)}
+
+loadTimeZone(name ß)ZoneInfo
+ § tzStatus(●)&&(¬●.ok||●.key==name)
+{
+ △ name=="UTC"||name=="GMT"||name=="Z"{→ tzFixed(name,0)}
+ △ ¬zoneName(name){→ tzInvalid("invalid time zone name")}
+ data←რ("/usr/share/zoneinfo/"+name)
+ △ ¬data.ok{→ tzInvalid("local zone file unavailable")}
+ tzifParse(name,data.data)
+}
+
+○ timeZoneAt(z ZoneInfo,seconds)ZoneType
+ § ¬●.ok||tzInfoOK(z)&&tzUnix(seconds)&&tzTypeOK(●)
+{
+ △ ¬tzInfoOK(z)||¬tzUnix(seconds){→ tzNoType()}
+ table←z.table
+ n←λ(table.times)
+ △ n==0||seconds>=table.times[n-1]{
+  △ z.future.ok{→ tzFutureType(z.future,seconds)}
+  △ n>0&&seconds>table.times[n-1]{→ tzNoType()}
+ }
+ position←tzTransitionIndex(table.times,seconds)
+ id←position<0?0:table.choices[position]
+ △ id<0||id>=λ(z.kinds){→ tzNoType()}
+ kind←z.kinds[id]
+ △ ¬tzTypeOK(kind)||kind.offset!=table.offsets[id]{→ tzNoType()}
+ kind
+}
+
+Ж tzFixedZones{
+ z←tzFixed("NPT",20700)
+ ✔ z.ok&&timeZoneAt(z,0).offset==20700&&¬timeZoneAt(z,0).dst
+ ✔ ¬tzFixed("bad label",0).ok&&¬tzFixed("wide",93600).ok
+ rules←tzFromRules("custom","EST5EDT,M3.2.0,M11.1.0")
+ ✔ timeZoneAt(rules,1719792000).name=="EDT"
+ ✔ ¬tzFromRules("custom","invalid").ok&&¬tzifDecode("TZif").ok
+ ✔ ¬tzIndicators("\x00\x01",0,1,1,1)&&tzIndicators("\x01\x01",0,1,1,1)
+}

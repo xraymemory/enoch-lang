@@ -1,0 +1,109 @@
+// Source and machine views of a guarded scalar call must agree on argument
+// order, target and guard. The library itself is the program being tested.
+Ж tcCertCallReplay{
+ t←bootParse("☆ plus(x,y){x+y}☆ twice(n){plus(n,n)}")
+ c←bootCheck(t)
+ ✔ c.ok
+ scope←certCallScope(t,c)
+ callee←checkGlobal(t,"plus")
+ caller←checkGlobal(t,"twice")
+ ✔ certIncluded(scope,callee)&&certIncluded(scope,caller)
+ fn←checkNode(t,caller)
+ ✔ certCallSignature(t,fn)
+ source←certSource(t,c,fn,║(ß))
+ ✔ source.error==""&&λsource.events==1
+ ✔ source.events[0].◎==callee&&λsource.events[0].args==2
+ ✔ source.events[0].args[0]==source.events[0].args[1]
+ code←IR(║(Instruction),"")
+ ტ id ε [callee,caller]{
+  code←irFunction(t,c,id,║(ი),║(ი),code,"linux-amd64")
+ }
+ ✔ code.error==""
+ plan←asmLayout("linux-amd64",code.ops)
+ ✔ plan.ok
+ labels←asmSort(plan.labels)
+ assembled←encodeNative("linux-amd64",code.ops,imageDisplacement("linux-amd64",plan.size))
+ ✔ assembled.ok
+ proof←certPackets("linux-amd64",code.ops,plan.pieces,labels,assembled.data,0)
+ ✔ proof.ok
+ replay←certScript("linux-amd64",t,c,code.ops,labels,proof.opAt)
+ ✔ replay.ok&&φreplay.data"call_value_0">=0&&φreplay.data"call_ok_0">=0
+ start←certPosition(labels,proof.opAt,irLabel(caller))
+ stop←certPosition(labels,proof.opAt,irLabel(caller)+1)
+ ✔ start>=0&&stop>start&&certCallFrame(code.ops,start,stop,code.ops[start+1].imm)
+ ✔¬certCallFrame(code.ops,start,stop,0)&&¬certCallFrame(code.ops,start,stop,65537)
+ ✔¬certCallFrame(code.ops,-1,stop,32)&&¬certCallFrame(code.ops,start,start,32)
+ ✔¬certCallFrame(code.ops,λcode.ops,stop,32)&&¬certCallFrame(code.ops,start,λcode.ops-1,32)
+}
+
+Ж tcCertCallScope{
+ t←bootParse("☆ a(x){x+1}☆ q(x){a(x)}☆ size(xß){λx}"+
+  "☆ get(p Pair){p.x}Pair{x}☆ index(xs []ი,k){xs[k]}"+
+  "☆ lenF(x){a(x)}☆ bad(x){lenF(x)}☆ next(x){bad(x)}")
+ c←bootCheck(t)
+ ✔ c.ok
+ clean←certCallScope(t,c)
+ ტ name ε ["lenF","bad","next"]{✔ certIncluded(clean,checkGlobal(t,name))}
+ // Break one direct edge. Its transitive callers must then be excluded.
+ caller←t.nodes[checkGlobal(t,"lenF")]
+ broken←checkArg(checkChild(t,checkChild(t,caller,3),0),0)
+ c.bindings←Δc.bindings broken-1
+ scope←certCallScope(t,c)
+ ✔λscope==λt.nodes
+ ტ name ε ["a","q","size","get","index"]{✔ certIncluded(scope,checkGlobal(t,name))}
+ ტ name ε ["lenF","bad","next","Pair"]{✔¬certIncluded(scope,checkGlobal(t,name))}
+ ✔λcertCallScope(frontInvalid("missing"),c)==0
+ ✔λcertCallScope(t,checkRejected("missing"))==0
+ ✔¬certDependencies(t,c,scope,t.root,0)&&¬certDependencies(t,c,scope,-1,1)
+ ✔¬certDependencies(t,c,scope,λt.nodes,1)
+ fn←checkNode(t,checkGlobal(t,"q"))
+ call←checkArg(checkChild(t,checkChild(t,fn,3),0),0)
+ ✔ certDependencies(t,c,scope,call,12)
+ ✔¬certDependencies(t,checkRejected("absent"),scope,call,12)
+ changed←c
+ changed.bindings←Δc.bindings call checkGlobal(t,"size")
+ ✔¬certDependencies(t,changed,scope,call,12)
+}
+
+Ж tcCertCallFaults{
+ t←bootParse("☆ scalar(x){x}☆ pred(x)β{x>0}☆ ref(xß){λx}")
+ st←certStart(║(ß))
+ st.words←ძ33║(ი)║(ß)"x"
+ ◎←checkGlobal(t,"scalar")
+ bad←certFault(st,"first")
+ args←Ψ║(ß)"x"
+ ✔ certCallRecord(t,bad,◎,args).error=="first"
+ ✔ certFailed(certCallRecord(t,st,◎,║(ß)))
+ ✔ certFailed(certCallRecord(t,st,-1,args))
+ ✔ certFailed(certCallRecord(t,st,◎,Ψ║(ß)"@"))
+ ✔ certFailed(certCallRecord(t,st,◎,Ψ║(ß)"$s:data"))
+ ✔ certFailed(certCallRecord(t,st,checkGlobal(t,"ref"),args))
+ ✔ certCallRecord(t,st,checkGlobal(t,"ref"),Ψ║(ß)"$s:data").error==""
+ ✔აcertCallRecord(t,st,checkGlobal(t,"pred"),args).value"(bvand "
+ ✔ certCallSource(t,st,-1,args).error=="expected a user call"
+ ✔ certCallWrong(║(CertEvent),║(CertEvent))=="false"
+ q←Ψ║(CertEvent)CertEvent(1,"p",args)
+ ✔ certCallWrong(q,Ψ║(CertEvent)CertEvent(1,"p",║(ß)))=="true"
+ ✔ certCallWrong(q,Ψ║(CertEvent)CertEvent(1,"",args))=="true"
+ ✔ certCallWrong(q,Ψ║(CertEvent)CertEvent(1,"p",Ψ║(ß)"$s:x"))=="true"
+ ✔ certCallWrong(q,Ψ║(CertEvent)CertEvent(1,"p",Ψ║(ß)"@"))=="true"
+ ✔λcertCallPrelude(2)==2&&φcertCallPrelude(2)[1]"call_value_1">0
+ ops←Ψ║(Instruction)Instruction(5,0,9,0,0)
+ ops←Ψops Instruction(4,7,0,0,0)
+ ops←Ψops Instruction(16,0,0,7,0)
+ ops←Ψops Instruction(37,0,0,0,irLabel(◎))
+ ops←Ψops Instruction(3,0,0,0,0)
+ called←certCallMachine(t,st,ops,0,4)
+ ✔ called.error==""&&called.words[0]==called.value&&called.words[1]==""&&called.words[32]=="x"
+ ✔ certFailed(certCallMachine(t,st,ops,-1,4))
+ ✔ certFailed(certCallMachine(t,st,ops,0,3))
+ ✔ certFailed(certCallMachine(t,st,ops,0,5))
+ ✔ certFailed(certCallMachine(t,st,ops,1,4))
+ ✔ certFailed(certCallMachine(t,certStart(║(ß)),ops,0,4))
+ badops←Δops 1 Instruction(4,7,0,0,1)
+ ✔ certCallMachine(t,st,badops,0,4).error!=""
+ badops←Δops 1 Instruction(4,7,0,0,8)
+ ✔ certCallMachine(t,st,badops,0,4).error!=""
+ st.words←Δst.words 32""
+ ✔ certFailed(certCallMachine(t,st,ops,0,4))
+}

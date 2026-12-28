@@ -1,0 +1,131 @@
+Ж tcVectorProducerReplay{
+ code←"☆ make(n)[]ი{↑n}☆ backward(n)[]ი{Я↑n} "+
+  "☆ sq(n)[]ი{☴²↑n}☆ cb(n)[]ი{☴³↑n} "+
+  "☆ reverseWords(xs []ი)[]ი{Яxs}☆ reverseBytes(xß)[]ი{Яx} "+
+  "☆ squareWords(xs []ი)[]ი{☴²xs}☆ cubeBytes(xß)[]ი{☴³x}"
+ t←bootParse(code)
+ c←bootCheck(t)
+ ✔ c.ok
+ scope←certCallScope(t,c)
+ ტ j,name ε ["make","backward","sq","cb","reverseWords","reverseBytes","squareWords","cubeBytes"]{
+  fn←checkGlobal(t,name)
+  id←checkArg(checkChild(t,checkChild(t,t.nodes[fn],3),0),0)
+  node←t.nodes[id]
+  mode←cdKind(t,node)
+  range←cdRange(t,node)
+  bytes←checkData(c.types,cdInput(t,node))=="s"
+  ✔ certIncluded(scope,fn)&&certOutside(t,c,scope,id,64)==""
+  ✔ certUse(t,c,║(ი),id,□,32)==4
+  ✔ mode==[1,2,3,4,2,2,3,4][j]&&range==(j<4)&&bytes==(j==5||j==7)
+  ✔ cqBuiltIn(t,node)==(mode>=3)
+  ✔ cqPlan(t,node).mode==0
+  operand←certTag(checkData(c.types,cdInput(t,node)),"input")
+  state←certStart(║(ß))
+  state.annotations←c.types
+  state.words←ძ(64,frontOne(0),Ψ(║(ß),operand),"old")
+  event←cdObserve(t,state,id,operand,□)
+  ✔ event.error==""&&event.events[0].◎==cdEventID(id)&&cdEffect(event.events[0].◎)
+  ir←irCollect(IR(║(Instruction),""),id,32,mode,range,bytes)
+  ops←ir.ops
+  n←λ(ops)
+  ✔ ir.error==""&&n>8&&cdTargets(ops,λ(t.nodes))
+  done←cdRun(t,state,ops,0,n)
+  ✔ done.state.error==""&&done.next==n&&done.state.words[1]==""&&done.state.words[63]=="old"
+  △ ¬range{✔ done.state.words[36]==operand}
+  ტ k ε ↑(n){
+   bad←Δ(ops,k,cbSymbol(0))
+   ✔ certFailed(cdRun(t,state,bad,0,n).state)
+  }
+  ✔ certFailed(cdRun(t,state,ops,0,n-1).state)
+  ✔ certFailed(cdObserve(t,state,id,"@",□))
+  ✔ cdObserve(t,certFault(state,"old"),id,operand,□).error=="old"
+  ტ x ε [0,1,2]{
+   label←certLabelFor(id)+28+x
+   ✔ ¬cdTargets(Ψ(ops,cbJumpTo(34,0,label)),λ(t.nodes))
+  }
+ }
+ ✔ ¬cdEffect(-5999999999)&&¬cdEffect(-8147483648)
+ ✔ ¬cdMarker(1000027,1)&&¬cdMarker(1000029,1)&&¬cdMarker(1000028,0)
+ ✔ φ(cdReplay(),"collect_bad")>=0
+}
+
+Ж tcVectorProducerFailures{
+ t←bootParse("☆ reverse(xs []ი)[]ი{Яxs}")
+ c←bootCheck(t)
+ fn←checkGlobal(t,"reverse")
+ id←checkArg(checkChild(t,checkChild(t,t.nodes[fn],3),0),0)
+ ops←irCollect(IR(║(Instruction),""),id,32,2,□,□).ops
+ n←λ(ops)
+ z←certStart(║(ß))
+ z.annotations←c.types
+ z.words←ძ(32,║(ი),║(ß),"$[]i:data")
+ ✔ cdRun(t,z,ops,0,n).state.error=="collection spill leaves frame"
+ ტ k ε [-1,n-1,n]{✔ certFailed(cdRun(t,z,ops,k,n).state)}
+ ✔ certFailed(cdRun(t,z,ops,0,n+1).state)
+ ✔ certFailed(cdRun(t,certStart(║(ß)),ops,0,n).state)
+ ✔ certFailed(cdRun(t,z,Δ(ops,0,cbSymbol(irLabel(t.root)+28)),0,n).state)
+ ✔ certFailed(cdObserve(t,z,t.root,"x",□))
+ ✔ certFailed(cdObserve(t,certStart(║(ß)),id,"x",□))
+ ✔ cdSetup(ops,0,-1,2,□,□)== -1&&cdSetup(ops,0,3,2,□,□)== -1
+ ✔ certFailed(cdRun(t,z,ops,0,2).state)
+ z.words←Δ(z.words,0,"@")
+ ✔ certFailed(cdRun(t,z,ops,0,n).state)
+}
+
+Ж tcVectorStorageHeaders{
+ arch←"linux-amd64"
+ common←sysCommon(arch)
+ ტ section ε ["copy","push","newV"]{
+  offset←φ(common,"label "+section+";")
+  ✔ offset>=0
+  rest←common[offset:λ(common)]
+  stop←φ(rest,"ret;")+4
+  ✔ stop>=4
+  code←rest[0:stop]
+  ops←║(Instruction)
+  start←0
+  ტ ი,c ε code{
+   △ c==59{
+    x←sysInstruction(arch,code[start:ი],sysLocalBase())
+    ✔ asmKernel(arch,x)
+    ops←Ψ(ops,x)
+    start←ი+1
+   }
+  }
+  △ section=="copy"{
+   ✔ cqCopyCode(ops,0)&&¬cqCopyCode(ops,-1)&&¬cqCopyCode(ops,1)
+   ტ ▬ ε [0,1000000]{✔ ¬cqCopyCode(Δ(ops,3,cbSymbol(▬)),0)}
+  }▽ △ section=="push"{
+   ✔ cqAppendCode(ops,0)&&¬cqAppendCode(ops,-1)&&¬cqAppendCode(ops,6)
+   ტ ▬ ε [0,1000000]{✔ ¬cqAppendCode(Δ(ops,10,cbJumpTo(35,3,▬)),0)}
+  }▽{✔ cdAllocator(ops,0)&&¬cdAllocator(ops,-1)&&¬cdAllocator(ops,1)}
+  ტ ი ε ↑(λ(ops)){
+   bad←Δ(ops,ი,cbConst(4,9999))
+   △ section=="copy"{✔ ¬cqCopyCode(bad,0)}
+   ▽ △ section=="push"{✔ ¬cqAppendCode(bad,0)}
+   ▽{✔ ¬cdAllocator(bad,0)}
+  }
+ }
+}
+
+Ж tcCollectionLawBoundaries{
+ input←CSInput(2,0,"",frontThree(-2,4,9))
+ ✔ cdRelation(input,2,0,CDState(24,0,3))
+ ტ value ε [CDState(0,0,3),CDState(24,1,3),CDState(24,0,1)]{
+  ✔ ¬cdRelation(input,2,0,value)
+ }
+ ✔ ¬cdRelation(input,2,-1,CDState(24,0,3))&&¬cdRelation(input,2,4,CDState(0,32,0))
+ ტ mode ε [1,2,3,4]{
+  ✔ cdWalk(input,mode,0).observed==cdElement(input,mode,0)
+  ✔ cdWalk(input,mode,3).writes==3
+ }
+ ✔ cdPower(4,-2,□)== -8&&cdPower(3,-2,■)==4
+ ✔ cdPowers(║(ი),7).actual==7
+ ✔ cqAppend(0,5,□).capacity==5&&cqAppend(2,3,■).capacity==8
+ ✔ cqCopy(3,3).position== -1&&cqCopy(3,0).position==0
+ ✔ csInput(bootParse(""),Node("id","x",0,frontOne(7)))==7
+ source←bootParse("☆ sumRange(n){※↑n}")
+ f←checkNode(source,checkGlobal(source,"sumRange"))
+ expr←checkChild(source,checkChild(source,checkChild(source,f,3),0),0)
+ ✔ checkNode(source,csInput(source,expr)).text=="n"
+}

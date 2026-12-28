@@ -1,0 +1,117 @@
+// Frequency profiles keep the running count as a checkable witness.
+☆ statHits(a []ი,x,t []ი,n)β{
+ 0<=n&&n<=λ(a)&&λ(t)==n+1&&t[0]==0&&
+ ∀(j,0,n,t[j+1]==t[j]+(a[j]==x?1:0))
+}
+☆ statContains(a []ი,x)β{Э(k,0,λ(a),a[k]==x)}
+
+statFrequencyTrace(a []ი,x)[]ი
+ † λ(a)<2147483647
+ § statHits(a,x,●,λ(a))
+ § 0<=●[λ(a)]&&●[λ(a)]<=λ(a)
+ § (●[λ(a)]>0)==statContains(a,x)
+{
+ t←Ψ(║(ი),0)
+ ტ ი,v ε a
+  ¶ statHits(a,x,t,ი)
+  ¶ 0<=t[ი]&&t[ი]<=ი
+  ¶ (t[ი]>0)==Э(k,0,ი,a[k]==x){
+  t←Ψ(t,t[ი]+(v==x?1:0))
+ }
+ t
+}
+
+statFrequency(a []ი,x)
+ † λ(a)<2147483647
+ § 0<=●&&●<=λ(a)
+ § (●>0)==statContains(a,x)
+{
+ t←statFrequencyTrace(a,x)
+ ✔ statHits(a,x,t,λ(a))
+ t[λ(a)]
+}
+
+statFrequencies(a []ი)[]ი
+ † λ(a)<2147483647
+ § λ(●)==λ(a)
+ § ∀(j,0,λ(a),1<=●[j]&&●[j]<=λ(a))
+{
+ counts←║(ი)
+ ტ ი,x ε a
+  ¶ λ(counts)==ი&&∀(j,0,ი,1<=counts[j]&&counts[j]<=λ(a)){
+  counts←Ψ(counts,statFrequency(a,x))
+ }
+ counts
+}
+
+statMaxValue(a []ი)
+ † λ(a)>0
+ § statContains(a,●)&&∀(j,0,λ(a),a[j]<=●)
+{
+ high←a[0]
+ ტ ი,x ε a ¶ statContains(a,high)&&∀(k,0,ი,a[k]<=high){
+  △ x>high{high←x}
+ }
+ high
+}
+
+statPickModes(a []ი,counts []ი,best)[]ი
+ † λ(a)==λ(counts)&&λ(a)>0
+ † statContains(counts,best)&&∀(j,0,λ(counts),counts[j]<=best)
+ § 0<λ(●)&&λ(●)<=λ(a)
+ § ∀(k,0,λ(a),counts[k]!=best||statContains(●,a[k]))
+ § ∀(k,0,λ(●),Э(j,0,λ(a),counts[j]==best&&a[j]==●[k]))
+ § ∀(k,0,λ(●),statContains(a,●[k]))
+ § ∀(k,0,λ(●),∀(j,0,k,●[k]!=●[j]))
+{
+ values←║(ი)
+ ტ ი,x ε a
+  ¶ λ(values)<=ი
+  ¶ ∀(k,0,ი,counts[k]!=best||statContains(values,a[k]))
+  ¶ ∀(k,0,λ(values),Э(j,0,ი,counts[j]==best&&a[j]==values[k]))
+  ¶ λ(values)>0||∀(j,0,ი,counts[j]!=best)
+  ¶ ∀(k,0,λ(values),statContains(a,values[k]))
+  ¶ ∀(k,0,λ(values),∀(j,0,k,values[k]!=values[j])){
+  △ counts[ი]==best&&¬statContains(values,x){values←Ψ(values,x)}
+ }
+ values
+}
+
+statMultimode(a []ი)[]ი
+ † λ(a)<2147483647
+ § (λ(a)==0)==(λ(●)==0)&&λ(●)<=λ(a)
+ § ∀(k,0,λ(●),statContains(a,●[k]))
+ § ∀(k,0,λ(●),∀(j,0,k,●[k]!=●[j]))
+{
+ △ λ(a)==0{→ ║(ი)}
+ frequencies←statFrequencies(a)
+ statPickModes(a,frequencies,statMaxValue(frequencies))
+}
+
+statArgmax(a []ი)
+ † λ(a)>0
+ § 0<=●&&●<λ(a)
+ § ∀(k,0,λ(a),a[k]<=a[●])&&∀(j,0,●,a[j]<a[●])
+{
+ best←0
+ ტ ი,x ε a
+  ¶ 0<=best&&best<λ(a)
+  ¶ ∀(k,0,ი,a[k]<=a[best])&&∀(j,0,best,a[j]<a[best]){
+  △ x>a[best]{best←ი}
+ }
+ best
+}
+
+statMode(a []ი)
+ † λ(a)>0&&λ(a)<2147483647
+ § statContains(a,●)
+{a[statArgmax(statFrequencies(a))]}
+
+Ж statModes{
+ a←Ψ(Ψ(Ψ(Ψ(Ψ(║(ი),7),2),3),2),7)
+ ✔ statMode(a)==7&&statFrequency(a,7)==2&&statFrequency(a,-1)==0
+ modes←statMultimode(a)
+ ✔ λ(modes)==2&&modes[0]==7&&modes[1]==2
+ ✔ λ(statMultimode(║(ი)))==0
+ ✔ statArgmax(Ψ(Ψ(║(ი),9),9))==0
+}

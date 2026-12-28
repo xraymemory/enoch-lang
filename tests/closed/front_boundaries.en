@@ -1,0 +1,90 @@
+// Direct helper tests complement complete parse failures. The outer
+// preprocessor rejects many of these token sequences before dispatch.
+Ж tcEnumInputBounds{
+ empty←║(BootToken)
+ long←ჯ(ძ(130,║(ი),║(ß),"n"),"")
+ huge←ჯ(ძ(1201,║(ი),║(ß),"n"),"")
+ ✔ ¬sumName(long)&&sumName("__poly_"+long)&&¬sumName("__poly_"+huge)
+ ✔ sumKey(huge)==""&&sumPred(huge)==""
+ ✔ sumTypeIndex(bootLex("☆ v()Box{β}").tokens,"Box")== -1
+ ტ part ε ["(","(x","(x,","(x y)","(x,0)","(x,x)"]{
+  list←sumList(bootLex(part).tokens,0,□)
+  ✔ list.error!=""
+ }
+ names←"(a,β,c,d,e,f,g,h,ი,j,k,l,m,n,o,p,q)"
+ ✔ sumList(bootLex(names).tokens,0,□).error=="enum payload limit"
+ ტ part ε ["notenum","ე△{A;B}","ე T{T;B}","ე T{△;B}","ე T{A B}","ე T{A;}"]{
+  ✔ sumRead(bootLex(part).tokens,0).error!=""
+ }
+ members←║(ß)
+ ტ ი ε ↑(33){members←Ψ(members,"Some"+ς(ი))}
+ many←bootLex("ე T{"+ჯ(members,",")+"}").tokens
+ ✔ sumRead(many,0).error=="enum variant limit"
+ ტ part ε ["ე T{A;B}ე T{D;E}","ე T{A;B}ე U{D;A}"]{
+  ✔ sumCollect(bootLex(part).tokens).error!=""
+ }
+ ✔ ¬sumExpand(bootLex("ე T{A;B}╗△{A←>1;B←>2}").tokens).ok
+ ✔ sumDepth(bootLex("╗ x{}╗ y{}").tokens)==0
+ ✔ sumDepth(empty)== -1
+}
+
+Ж tcEnumExpandedDeclarations{
+ ✔ sumDeclLimit()==256
+ declarations←║(ß)
+ ტ ი ε ↑(33){declarations←Ψ(declarations,"ე E"+ς(ი)+"{A"+ς(ი)+";B"+ς(ი)+"}")}
+ collected←sumCollect(bootLex(ჯ(declarations,"\n")).tokens)
+ ✔ collected.error==""&&λ(collected.decls)==33&&collected.decls[32].name=="E32"
+}
+
+Ж tcEnumDefaultBoundaries{
+ defs←║(SumDecl)
+ tokens←║(BootToken)
+ badType←sumTypeTokens(tokens,5,"[\x00")
+ ✔ λ(badType)==1&&badType[0].kind=="bad"
+ ტ typ ε ["","[", "[]", "[a]i", "[0]i", "[1]Missing", "NoRecord"]{
+  ✔ λ(sumInitial(tokens,defs,typ,0,32))==0
+ }
+ malformed←bootLex("Box{v").tokens
+ ✔ λ(sumInitial(malformed,defs,"Box",0,32))==0
+ ✔ λ(sumInitial(tokens,defs,"i",1,0))==0
+ sample←bootLex("ე T{A;B([]ი)}").tokens
+ d←sumRead(sample,0)
+ ✔ d.error==""
+ built←sumConstructor(tokens,d,0,║(SumSeed))
+ ✔ λ(built)>0&&built[λ(built)-1].kind=="bad"
+ recursive←bootLex("ე Cycle{First(Cycle);Last}").tokens
+ ✔ ¬sumExpand(recursive).ok
+ variables←Ψ(║(ß),"x")
+ blankCall←Node("call","f",0,║(ი))
+ plain←Front(■,"",Ψ(║(Node),blankCall),1,0)
+ slots←sumSlots(plain,0,variables)
+ ✔ λ(slots)==1&&slots[0]== -1
+ ტ at ε [-1,1]{
+  invalid←Front(■,"",Ψ(║(Node),Node("id","x",at,║(ი))),1,0)
+  ✔ λ(sumSlots(invalid,0,variables))==0
+ }
+ ✔ sumArms(bootLex("A").tokens,0,d.cases).error=="expected => after pattern"
+}
+
+Ж tcGenericDeclarationBoundaries{
+ ✔ ¬polyBinder("▓")&&¬polyBinder("Θ")&&¬polyBinder("1")&&¬polyBinder("_")
+ ✔ polyBinder("Alpha")&&polyBinder("Z9")
+ ✔ polyEnd(bootLex("}").tokens,0)== -1
+ ✔ polyEnd(bootLex("╗ x{}").tokens,0)== -1
+ ✔ polyEnd(bootLex("╗ x{} {nested{}}").tokens,0)>4
+ ტ code ε ["Γ","Γ[","Γ[0]","Γ[T","Γ[T:1]","Γ[T];"]{
+  ✔ ¬polyGenericHead(bootLex(code).tokens,0)
+ }
+ ტ code ε ["Γ[","Γ[T]","Γ[T,","Γ[T]truncated",
+  "Γ[T]☆ bad","Γ[T]ე Test()","Γ[T]☆ bad(x)"]{
+  ✔ polyReadGeneric(bootLex(code).tokens,0).error!=""
+ }
+ ✔ polyShapeLabel("[]")==""&&polyLabel("A",Ψ(║(ß),"[]"))==""
+ huge←ჯ(ძ(1024,║(ი),║(ß),"t"),"")
+ ✔ polyLabel("A",Ψ(║(ß),huge))==""&&polyLabel("A",Ψ(║(ß),huge+"x"))==""
+ defs←polyGather(bootLex("Γ[T] Box{value T}").tokens).defs
+ ტ code ε ["Box::[","Box::[ი,","Box::[ი","Box::[ი,,]"]{
+  reject←polyResolve(bootLex(code).tokens,0,defs,polyGlobal(),║(PolyUse),32)
+  ✔ reject.error!=""
+ }
+}

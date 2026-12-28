@@ -1,0 +1,129 @@
+Ђ "std/py/stringbase"
+Ђ "std/py/textjoin"
+
+// kind 0 = malformed placeholder, 1 = literal dollar, 2 = name.
+TextTemplatePart{next,kind,name ß}
+☆ textIdentifierStart(c)β{c==95||textAlphaByte(c)}
+
+textTemplateAt(x ß,at)TextTemplatePart
+ † 0<=at&&at<λ(x)&&x[at]==36
+ § at<●.next&&●.next<=λ(x)&&0<=●.kind&&●.kind<=2
+ § ●.kind==0?●.next==at+1:●.next>=at+2
+ § ●.kind==1?x[at+1]==36&&●.next==at+2:■
+ § ●.kind==2?textIsIdentifier(●.name):λ(●.name)==0
+{
+ failed←TextTemplatePart(at+1,0,"")
+ n←λ(x)
+ ი←at+1
+ △ ი==n{→ failed}
+ △ x[ი]==36{→ TextTemplatePart(ი+1,1,"")}
+ braced←x[ი]==123
+ △ braced{ი←ი+1}
+ △ ი==n||¬textIdentifierStart(x[ი]){→ failed}
+ start←ი
+ ი←ი+1
+ ტ ი<n&&textWordByte(x[ი])
+  ¶ start<ი&&ი<=n
+  ¶ ∀(j,start,ი,textWordByte(x[j]))
+  ▼ n-ი{ი←ი+1}
+ name←x[start:ი]
+ △ braced{
+  △ ი==n||x[ი]!=125{→ failed}
+  ი←ი+1
+ }
+ TextTemplatePart(ი,2,name)
+}
+
+textTemplateValid(x ß)β
+ § ●||Э(k,0,λ(x),x[k]==36)
+{
+ ი←0
+ ტ ი<λ(x) ¶ 0<=ი&&ი<=λ(x) ▼ λ(x)-ი{
+  △ x[ი]!=36{ი←ი+1}▽{
+   field←textTemplateAt(x,ი)
+   △ field.kind==0{→ □}
+   ი←field.next
+  }
+ }
+ ■
+}
+
+textLookup(keys []ß,name ß)
+ § -1<=●&&●<λ(keys)
+ § ●==-1||keys[●]==name
+ § ∀(k,0,●<0?λ(keys):●,keys[k]!=name)
+{
+ ტ ი,key ε keys ¶ ∀(k,0,ი,keys[k]!=name){
+  △ key==name{→ ი}
+ }
+ -1
+}
+
+textTemplateIdentifiers(x ß)[]ß
+ § 2×λ(●)<=λ(x)
+ § ∀(j,0,λ(●),textIsIdentifier(●[j]))
+{
+ names←║(ß)
+ ი←0
+ ტ ი<λ(x)
+  ¶ 2×λ(names)<=ი&&ი<=λ(x)
+  ¶ ∀(j,0,λ(names),textIsIdentifier(names[j]))
+  ▼ λ(x)-ი{
+  △ x[ი]!=36{ი←ი+1}▽{
+   field←textTemplateAt(x,ი)
+   △ field.kind==2&&textLookup(names,field.name)==-1{
+    names←Ψ(names,field.name)
+   }
+   ი←field.next
+  }
+ }
+ names
+}
+
+// The first matching key wins. safe preserves malformed or absent fields.
+// Values are literal, so a dollar in a value does not start another pass.
+textSubstitute(x ß,keys []ß,values []ß,safe β)TextResult
+ † λ(keys)==λ(values)
+ § ●.ok||●.value==""
+ § φ(x,"$")>=0||●.ok&&●.value==x
+{
+ △ φ(x,"$")<0{→ TextResult(■,x)}
+ parts←║(ß)
+ start←0
+ ი←0
+ ტ ი<λ(x)
+  ¶ λ(parts)<=start&&start<=ი&&ი<=λ(x)
+  ▼ λ(x)-ი{
+  △ x[ი]!=36{ი←ი+1}▽{
+   field←textTemplateAt(x,ი)
+   △ start<ი{parts←Ψ(parts,x[start:ი])}
+   △ field.kind==1{
+    parts←Ψ(parts,"$")
+   }▽{
+    key←field.kind==2?textLookup(keys,field.name):-1
+    △ key>=0{parts←Ψ(parts,values[key])}▽{
+     △ ¬safe{→ TextResult(□,"")}
+     parts←Ψ(parts,x[ი:field.next])
+    }
+   }
+   ი←field.next
+   start←ი
+  }
+ }
+ △ start<ი{parts←Ψ(parts,x[start:ი])}
+ textJoin(parts,"")
+}
+
+Ж textDollarTemplates{
+ keys←Ψ(Ψ(║(ß),"first"),"_last")
+ values←Ψ(Ψ(║(ß),"Ada"),"Lovelace")
+ x←"Hello $first ${_last}! $$5"
+ ✔ textTemplateValid(x)&&¬textTemplateValid("a ${}")
+ ✔ ¬textTemplateValid("$")&&¬textTemplateValid("$9")
+ ✔ textSubstitute(x,keys,values,□).value=="Hello Ada Lovelace! $5"
+ ✔ textSubstitute("$$$first-$unknown",keys,values,■).value=="$Ada-$unknown"
+ ✔ ¬textSubstitute("$unknown",keys,values,□).ok
+ ✔ textSubstitute("$1 ${oops",keys,values,■).value=="$1 ${oops"
+ names←textTemplateIdentifiers("$first $$ $_last $first $! ${_last}")
+ ✔ λ(names)==2&&names[0]=="first"&&names[1]=="_last"
+}

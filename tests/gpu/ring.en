@@ -1,0 +1,51 @@
+Ђ "std/actors"
+Ђ "mix.en"
+
+// Two tags share each mailbox. Even forwards one hop around the ring and
+// emits a second message to its mirror. Odd updates or restarts the actor.
+// The two can arrive in either order, so the input-index merge matters.
+○ receive(me,state,m Mail,n)Turn
+ † 1<=n&&n<=1048576&&0<=me&&me<n
+ § turnOK(me,n,●)
+{
+ salt←(m.from<<32)^(me<<9)^m.tag
+ value←mixWords(state^m.value,salt,17)
+ △ (m.tag&1)!=0{→ Turn(value,(value&31)==0?2:0,║(Mail))}
+ △ m.tag==0{→ Turn(value,1,║(Mail))}
+ next←me+1==n?0:me+1
+ a←Mail(next,me,m.tag-2,value+m.value)
+ β←Mail(n-1-me,me,m.tag-1,value^(m.value>>7))
+ Turn(value,0,Ψ(Ψ(║(Mail),a),β))
+}
+
+// argv: output path, actor count, round limit, signed seed, workers.
+// Odd seeds leave a pending round. Even seeds stop at the round limit.
+►() § 0<=●&&●<=2{
+ n←№(გ(2),0)
+ rounds←№(გ(3),0)
+ seed←№(გ(4),0)
+ workers←№(გ(5),0)
+ △ n<1||n>524287||rounds<1||rounds>1024||workers<1||workers>64{→ 2}
+ tag←2×(rounds-1+(seed&1))
+ states←║(ი)
+ inbox←║(Mail)
+ ტ λ(states)<n
+  ¶ λ(states)<=n&&λ(inbox)==2×λ(states)
+  ▼ n-λ(states){
+  ი←λ(states)
+  states←Ψ(states,seed+ი×2862933555777941757)
+  inbox←Ψ(inbox,initialMail(ი,tag,(~seed)^(ი× -7046029254386353131)))
+  inbox←Ψ(inbox,initialMail(ი,tag+1,seed-ი×6364136223846793005))
+ }
+ r←ქ(states,inbox,workers,2×n,rounds,receive)
+ out←║(ß)
+ ტ ი,v ε [r.status,r.workers,r.rounds,r.delivered,r.sent,r.dropped,r.restarts,r.pending]
+  ¶ λ(out)==ი{
+  out←Ψ(out,ლ(v,8))
+ }
+ ტ ი,v ε r.states ¶ λ(out)<=ი+8{
+  out←Ψ(out,ლ(v,8))
+ }
+ saved←ს(გ(1),ჯ(out,""),384)
+ saved.ok?0:1
+}

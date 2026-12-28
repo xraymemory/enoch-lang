@@ -1,0 +1,66 @@
+Ђ "std/platform/net"
+Ђ "std/platform/httprequest"
+Ђ "std/platform/mailaddr"
+
+// A request is sent once. Redirects are explicit so callers choose what
+// authority and credentials may be used on a second connection.
+httpDoWith(cfg TLSConfig,method ß,url ß,fields []ß,body ß,timeoutMs)HTTPResponse
+ § httpResultOK(●)
+ § ¬●.ok||netTimeout(timeoutMs)&&λ(url)<=8192&&λ(body)<1048576
+ § ¬●.ok||method!="HEAD"||●.body==""
+{
+ △ ¬netTimeout(timeoutMs){→ httpRejected("HTTP deadline out of range")}
+ request←httpEncode(method,url,fields,body)
+ △ ¬request.ok{→ httpRejected(request.error)}
+ response←request.secure?tlsExchangeWith(cfg,request.endpoint,request.data,timeoutMs):
+  tcpExchange(request.endpoint,request.data,timeoutMs)
+ △ ¬response.ok{→ httpRejected(response.error)}
+ httpDecode(response.data,method=="HEAD")
+}
+
+httpDo(method ß,url ß,fields []ß,body ß,timeoutMs)HTTPResponse
+ § httpResultOK(●)
+ § ¬●.ok||netTimeout(timeoutMs)&&λ(body)<1048576&&λ(url)<=8192
+ § ¬●.ok||method!="HEAD"||λ(●.body)==0
+{
+ cfg←TLSConfig(λ(url)<=8192&&ა(ц(url),"https:")?configuredProvider():"","")
+ httpDoWith(cfg,method,url,fields,body,timeoutMs)
+}
+
+// The convenience HEAD API emits the status and ordered header lines.
+// httpDo exposes those fields and the status in structured form.
+○ httpSummary(r HTTPResponse)Θ
+ § validOutcome(●)
+ § ¬●.ok||httpResultOK(r)&&r.ok&&λ(●.data)<=65536
+{
+ △ ¬r.ok||¬httpResultOK(r){→ failure("invalid HTTP result")}
+ parts←Ψ(║(ß),"HTTP/1.1 "+ς(r.status)+"\r\n")
+ ტ ი,field ε r.fields ¶ λ(parts)==ი+1{
+  △ ¬field.ok||λ(field.name)+λ(field.value)>16384||¬httpToken(field.name)||¬httpOctets(field.value){
+   → failure("invalid response field")
+  }
+  parts←Ψ(parts,field.name+": "+field.value+"\r\n")
+ }
+ raw←ჯ(Ψ(parts,"\r\n"),"")
+ △ λ(raw)==0||λ(raw)>65536{→ failure("headers too large")}
+ success(raw)
+}
+
+httpRequest(method ß,url ß,fields []ß,body ß,timeoutMs)Θ
+ § validOutcome(●)&&(¬●.ok||netTimeout(timeoutMs)&&λ(●.data)<=1048576)
+{
+ r←httpDo(method,url,fields,body,timeoutMs)
+ △ ¬r.ok{→ failure(λ(r.error)>4096?"HTTP request failed":r.error)}
+ △ method=="HEAD"{→ httpSummary(r)}
+ △ r.status<200||r.status>=300{→ failure("HTTP "+ς(r.status))}
+ success(r.body)
+}
+httpGet(url ß)Θ § validOutcome(●)&&λ(●.data)<=1048576{
+ httpRequest("GET",url,║(ß),"",30000)
+}
+httpHead(url ß)Θ § validOutcome(●)&&λ(●.data)<=1048576{
+ httpRequest("HEAD",url,║(ß),"",30000)
+}
+httpPost(url ß,contentType ß,body ß)Θ § validOutcome(●)&&λ(●.data)<=1048576{
+ httpRequest("POST",url,Ψ(Ψ(║(ß),"Content-Type"),contentType),body,30000)
+}

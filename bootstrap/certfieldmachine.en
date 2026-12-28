@@ -1,0 +1,48 @@
+Ђ "certfieldevent.en"
+Ђ "certpackmachine.en"
+
+// The old descriptor and each dynamic index are captured before the RHS.
+// Scaling and visibility of those reads are checked by the ordinary index
+// proof. Reconstruct the update operations from their real operands.
+cfMachine(t Syntax,z CertState,ops []Instruction,pc,stop,events []CertEvent)CertPackStep
+ § cgStep(●,pc,stop)
+{
+ k←λz.events
+ △ pc<0||pc>=stop||stop>λops||λz.words<32||¬cfWitness(events,k){
+  → cgFail(z,"invalid update witness")
+ }
+ id←cfSourceID(events[k].◎)
+ n←checkNode(t,id)
+ next←pc+1
+ value←z.words[2]
+ part←CFPart(id,z.words[0],z.words[1])
+ △ n.kind=="get"{
+  △ pc<2||pc+6>stop{→ cgFail(z,"truncated record copy")}
+  typ←checkData(z.annotations,checkArg(n,0))
+  ordinal←certOrdinal(t,typ,n.text)
+  count←cfWords(t,typ)
+  size←8×count
+  restore←ops[pc+4]
+  source←ops[pc+1]
+  △ ordinal<0||ordinal>=count||¬cgWrite(ops,pc-2,0,9,restore.imm)||
+   ¬cgLiteral(ops,pc-1,0,size)||z.words[0]!=certBV(size)||¬cgMatch(ops,pc,37,0,0,0,7)||
+   ¬cgMatch(ops,pc+1,8,1,9,0,source.imm)||¬cgLiteral(ops,pc+2,2,size)||
+   ¬cgMatch(ops,pc+3,37,0,0,0,14)||¬cgMatch(ops,pc+4,8,1,9,0,restore.imm)||
+   ¬cgWrite(ops,pc+5,1,0,8×ordinal){
+   → cgFail(z,"invalid record copy extent, source or field")
+  }
+  part←CFPart(id,cgFrameWord(z,source.imm),"")
+  value←cgFrameWord(z,restore.imm)
+  next←pc+6
+ }▽△ n.kind!="index"||¬cgMatch(ops,pc,37,0,0,0,47){→ cgFail(z,"wrong update operation")}
+ out←cfReplace(t,z,part,value,■)
+ △ out.error!=""{→ CertPackStep(out,0)}
+ words←z.words
+ ი←1
+ ტ ი<32 ¶ 1<=ი&&ი<=32&&λwords==λz.words ▼ 32-ი{
+  words←Δwords ი""
+  ი←ი+1
+ }
+ out.words←Δwords 0 out.value
+ CertPackStep(out,next)
+}

@@ -1,0 +1,191 @@
+Ђ "std/platform/compressbits"
+
+// A canonical tree stores the first code, the first sorted symbol and
+// the number of codes at each depth. Unused widths have a count of zero.
+DzTree{ok β,maximum,first []ი,offset []ი,count []ი,symbols []ი}
+DzLengths{ok β,next,widths []ი}
+DzTables{ok β,next,lit DzTree,dist DzTree}
+☆ dzNoTree()DzTree{DzTree(□,0,║(ი),║(ი),║(ი),║(ი))}
+☆ dzNoTables()DzTables{DzTables(□,0,dzNoTree(),dzNoTree())}
+☆ codecTreeShape(t DzTree,depth)β{
+ t.ok&&0<=t.maximum&&t.maximum<=depth&&λ(t.first)==depth+1&&λ(t.offset)==depth+1&&
+ λ(t.count)==depth+1&&λ(t.symbols)<=288
+}
+☆ dzTreeShape(t DzTree)β{codecTreeShape(t,15)}
+
+// Free prefixes double at each depth. Reject oversubscription immediately.
+// A single one-bit code is legal for lengths and distances. Only the
+// distance alphabet may be empty, in a block containing no matches.
+○ codecTree(widths []ი,single β,empty β,depth)DzTree
+ † depth==15||depth==20
+ § ¬●.ok||codecTreeShape(●,depth)&&λ(●.symbols)<=λ(widths)
+ § ¬●.ok||empty||●.maximum>=1
+{
+ bad←dzNoTree()
+ △ λ(widths)>288{→ bad}
+ counts←წ(depth+1,║(ი),║(ი),0)
+ max←0
+ ტ k ε widths ¶ λ(counts)==depth+1&&0<=max&&max<=depth{
+  △ k<0||k>depth{→ bad}
+  △ k!=0{
+   △ counts[k]<0||counts[k]>=288{→ bad}
+   counts←Δ(counts,k,counts[k]+1)
+   △ k>max{max←k}
+  }
+ }
+ △ max==0&&¬empty{→ bad}
+ first←Ψ(║(ი),0)
+ offsets←Ψ(║(ი),0)
+ k←1
+ room←1
+ total←0
+ code←0
+ ტ k<=depth
+  ¶ 1<=k&&k<=depth+1&&λ(first)==k&&λ(offsets)==k
+  ¶ 0<=room&&room<=1048576&&0<=code&&code<=1048576&&0<=total&&total<=λ(widths)
+  ▼ depth+1-k{
+  n←counts[k]
+  △ n<0||n>288||room>524288||n>room×2||total+n>λ(widths){→ bad}
+  first←Ψ(first,code)
+  offsets←Ψ(offsets,total)
+  total←total+n
+  room←room×2-n
+  k←k+1
+  △ k<=depth{
+   △ code+n>524288{→ bad}
+   code←2×(code+n)
+  }
+ }
+ △ room!=0&&max!=0&&¬(single&&max==1&&total==1){→ bad}
+ next←offsets
+ keys←║(ი)
+ values←║(ი)
+ ტ j,width ε widths ¶ λ(next)==depth+1&&λ(keys)==λ(values)&&λ(keys)<=j{
+  △ width>0{
+   △ width>depth{→ bad}
+   p←next[width]
+   △ p<0||p>=total{→ bad}
+   keys←Ψ(keys,p)
+   values←Ψ(values,j)
+   next←Δ(next,width,p+1)
+  }
+ }
+ △ λ(keys)!=total{→ bad}
+ DzTree(■,max,first,offsets,counts,წ(total,keys,values,-1))
+}
+
+○ dzTree(widths []ი,single β,empty β)DzTree
+ § ¬●.ok||dzTreeShape(●)&&λ(●.symbols)<=λ(widths)
+ § ¬●.ok||empty||●.maximum>=1
+{codecTree(widths,single,empty,15)}
+
+○ dzSymbol(t DzTree,data ß,bit)
+ § ●== -1||dzDecoded(●)&&0<=bit&&bit+●%16<=8×λ(data)
+{
+ △ ¬dzTreeShape(t)||bit<0||bit>=8×λ(data){→ -1}
+ available←8×λ(data)-bit
+ n←available<t.maximum?available:t.maximum
+ raw←codecBits(data,bit,n)
+ △ raw<0{→ -1}
+ code←0
+ width←1
+ ტ width<=n ¶ 1<=width&&width<=n+1 ▼ n+1-width{
+  code←code×2+((raw>>(width-1))&1)
+  delta←code-t.first[width]
+  △ 0<=delta&&delta<t.count[width]{
+   p←t.offset[width]+delta
+   △ p<0||p>=λ(t.symbols){→ -1}
+   → dzToken(t.symbols[p],width)
+  }
+  width←width+1
+ }
+ -1
+}
+
+○ dzReadLengths(data ß,bit,tree DzTree,count)DzLengths
+ † 0<=bit&&bit<=8×λ(data)&&0<=count&&count<=318
+ § ●.ok?λ(●.widths)==count&&bit<=●.next&&●.next<=8×λ(data):
+  λ(●.widths)==0
+{
+ bad←DzLengths(□,0,║(ი))
+ widths←║(ი)
+ pos←bit
+ ტ λ(widths)<count
+  ¶ λ(widths)<=count&&bit<=pos&&pos<=8×λ(data)
+  ▼ count-λ(widths){
+  token←dzSymbol(tree,data,pos)
+  △ token<0{→ bad}
+  symbol←token/16
+  pos←pos+token%16
+  value←symbol
+  times←1
+  △ symbol>=16{
+   △ symbol>18||symbol==16&&λ(widths)==0{→ bad}
+   extra←symbol==16?2:symbol==17?3:7
+   bits←codecBits(data,pos,extra)
+   △ bits<0{→ bad}
+   times←bits+(symbol==18?11:3)
+   pos←pos+extra
+   value←symbol==16?widths[λ(widths)-1]:0
+  }
+  △ times<1||times>count-λ(widths){→ bad}
+  saved←λ(widths)
+  j←0
+  ტ j<times ¶ 0<=j&&j<=times&&λ(widths)==saved+j ▼ times-j{
+   widths←Ψ(widths,value)
+   j←j+1
+  }
+ }
+ DzLengths(■,pos,widths)
+}
+
+○ dzDynamic(data ß,bit)DzTables
+ † 0<=bit&&bit<=8×λ(data)
+ § ¬●.ok||bit<●.next&&●.next<=8×λ(data)&&
+  dzTreeShape(●.lit)&&dzTreeShape(●.dist)&&●.lit.maximum>0
+{
+ bad←dzNoTables()
+ △ ¬codecFits(data,bit,14){→ bad}
+ literals←257+codecBits(data,bit,5)
+ distances←1+codecBits(data,bit+5,5)
+ count←4+codecBits(data,bit+10,4)
+ △ literals<257||literals>286||distances<1||distances>32||count<4||count>19{→ bad}
+ order←[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15]
+ widths←წ(19,║(ი),║(ი),0)
+ pos←bit+14
+ ი←0
+ ტ ი<count ¶ 0<=ი&&ი<=count&&λ(widths)==19&&bit+14<=pos&&pos<=8×λ(data) ▼ count-ი{
+  n←codecBits(data,pos,3)
+  k←order[ი]
+  △ n<0||n>7||k<0||k>=19{→ bad}
+  widths←Δ(widths,k,n)
+  pos←pos+3
+  ი←ი+1
+ }
+ codes←dzTree(widths,□,□)
+ △ ¬codes.ok{→ bad}
+ size←literals+distances
+ parsed←dzReadLengths(data,pos,codes,size)
+ △ ¬parsed.ok||parsed.widths[256]==0{→ bad}
+ lit←dzTree(parsed.widths[0:literals],■,□)
+ dist←dzTree(parsed.widths[literals:size],■,■)
+ △ ¬lit.ok||¬dist.ok{→ bad}
+ DzTables(■,parsed.next,lit,dist)
+}
+
+Ж dzCanonicalExamples{
+ sizes←Ψ(Ψ(Ψ(║(ი),1),2),2)
+ codes←dzTree(sizes,□,□)
+ ✔ codes.ok&&codes.first[1]==0&&codes.first[2]==2
+ ✔ dzSymbol(codes,"\x00",0)==dzToken(0,1)
+ ✔ dzSymbol(codes,"\x01",0)==dzToken(1,2)
+ ✔ dzSymbol(codes,"\x03",0)==dzToken(2,2)
+ ✔ dzSymbol(codes,"\x80",7)== -1
+ ✔ ¬dzTree(Ψ(sizes,2),□,□).ok
+ ✔ ¬dzTree(Ψ(║(ი),2),■,□).ok
+ ✔ dzTree(Ψ(║(ი),1),■,□).ok
+ ✔ ¬dzTree(Ψ(║(ი),1),□,□).ok
+ ✔ ¬dzTree(║(ი),■,□).ok&&dzTree(║(ი),■,■).ok
+ ✔ ¬dzTree(Ψ(║(ი),16),■,□).ok
+ ✔ ¬dzDynamic("",0).ok&&¬dzDynamic("\xff\xff\xff\xff",0).ok
+}

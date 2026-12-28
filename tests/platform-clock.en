@@ -1,0 +1,26 @@
+Ђ "std/platform/clock"
+
+►() §●==0||●==1{
+ epoch←unixMillis()
+ stamp←nowUTC()
+ △¬epoch.ok||¬stamp.ok||¬parseUTC(stamp.data,"RFC3339").ok{→ 1}
+ start←elapsedNanos()
+ △ sleepMillis(-1).ok||sleepMillis(60001).ok||¬sleepMillis(2).ok{→ 1}
+ finish←elapsedNanos()
+ △¬start.ok||¬finish.ok||№finish.data 0<=№start.data 0{★"no clock progress";→ 1}
+ // Named zones use the host's TZif data. UTC works without filesystem data.
+ △¬formatZone(0,"UTC","RFC3339").ok||parseZone("1970-01-01T00:00:00","UTC","iso").data!="0"{→ 1}
+ winter←formatZone(1704067200000,"America/New_York","RFC3339")
+ summer←formatZone(1719792000000,"America/New_York","RFC3339")
+ △¬winter.ok||¬summer.ok{★winter.error;★summer.error;→ 1}
+ △ winter.data!="2023-12-31T19:00:00-05:00"||summer.data!="2024-06-30T20:00:00-04:00"{
+  ★winter.data;★summer.data;→ 1
+ }
+ △ parseZone(summer.data,"America/New_York","RFC3339").data!="1719792000000"{→ 1}
+ △ parseZone("2024-03-10T02:30:00","America/New_York","iso").ok{→ 1}
+ △ parseZone("2024-11-03T01:30:00","America/New_York","iso").ok{→ 1}
+ first←parseZone("2024-11-03T01:30:00-04:00","America/New_York","iso")
+ last←parseZone("2024-11-03T01:30:00-05:00","America/New_York","iso")
+ △¬first.ok||¬last.ok||№last.data 0-№first.data 0!=3600000{→ 1}
+ ★"ok UTC and zone conversion, fold, gap and explicit numeric offsets"
+}

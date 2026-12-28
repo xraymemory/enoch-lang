@@ -1,0 +1,131 @@
+Ђ "std/platform/smtp"
+Ђ "std/platform/pop3"
+Ђ "std/platform/imap"
+
+MailSession{ok β,error ß,protocol ß,phase ß,pending ß,tag ß,serial,buffer ß,features []MailFeature,last MailReply}
+MailRequest{ok β,error ß,wire ß,session MailSession}
+
+☆ mailProtocol(protocol ß)β{protocol=="smtp"||protocol=="pop3"||protocol=="imap"}
+☆ mailCanRequest(protocol ß,action ß)β{
+ mailProtocol(protocol)&&(action=="caps"||action=="quit"||
+  action=="noop"&&protocol!="pop3"||protocol=="smtp"&&(action=="reset"||action=="hello"))
+}
+☆ mailSessionShape(ß MailSession)β{
+ ¬ß.ok?ß.phase=="failed"&&0<λß.error&&λß.error<=4096&&ß.buffer=="":
+ ß.error==""&&mailProtocol(ß.protocol)&&0<=ß.serial&&ß.serial<=4096&&λß.buffer<=1048576&&
+ λß.features<=256&&mailReplyShape(ß.last,1048576)&&
+ (ß.phase=="waiting"?ß.pending=="greeting"||mailCanRequest(ß.protocol,ß.pending):
+  (ß.phase=="ready"||ß.phase=="closed")&&ß.pending==""&&ß.buffer=="")
+}
+☆ mailSessionError(why ß)MailSession{
+ MailSession(□,λwhy==0||λwhy>4096?"mail protocol failure":why,
+  "","failed","","",0,"",║(MailFeature),mailNeedReply())
+}
+☆ mailSession(protocol ß)MailSession{
+ mailProtocol(protocol)?
+ MailSession(■,"",protocol,"waiting","greeting","",0,"",║(MailFeature),mailNeedReply()):
+ mailSessionError("unknown mail protocol")
+}
+☆ mailTag(protocol ß,serial)ß{protocol=="imap"?"T"+ςserial:""}
+☆ mailRequestError(state MailSession,why ß)MailRequest{MailRequest(□,why,"",state)}
+
+// A closed command vocabulary. No supplied data or server response is
+// interpolated into a command. Only the local numeric IMAP counter varies.
+☆ mailWireBytes(protocol ß,action ß,serial)ß{
+ ¬mailCanRequest(protocol,action)?"":
+ protocol=="smtp"?
+  (action=="caps"?"EHLO enoch.test\r\n":action=="hello"?"HELO enoch.test\r\n":
+   action=="reset"?"RSET\r\n":action=="noop"?"NOOP\r\n":"QUIT\r\n"):
+ protocol=="pop3"?(action=="caps"?"CAPA\r\n":"QUIT\r\n"):
+ mailTag(protocol,serial)+(action=="caps"?" CAPABILITY\r\n":action=="noop"?" NOOP\r\n":" LOGOUT\r\n")
+}
+
+○ mailRequest(state MailSession,action ß)MailRequest
+ † mailSessionShape(state)
+ § mailSessionShape(●.session)
+ §●.ok?state.ok&&state.phase=="ready"&&mailCanRequest(state.protocol,action)&&
+  ●.session.phase=="waiting"&&●.session.pending==action&&●.session.serial==state.serial+1&&
+  ●.wire==mailWireBytes(state.protocol,action,state.serial+1)&&0<λ●.wire&&λ●.wire<=64:
+  λ●.error>0&&●.wire==""
+{
+ △¬state.ok||state.phase!="ready"{→ mailRequestError(state,"no idle mail session")}
+ △¬mailCanRequest(state.protocol,action){→ mailRequestError(state,"unsupported metadata command")}
+ △ state.serial>=4096{→ mailRequestError(state,"mail command limit")}
+ serial←state.serial+1
+ tag←mailTag(state.protocol,serial)
+ wire←mailWireBytes(state.protocol,action,serial)
+ next←MailSession(■,"",state.protocol,"waiting",action,tag,serial,"",state.features,state.last)
+ MailRequest(■,"",wire,next)
+}
+
+○ mailParseReply(state MailSession,raw ß)MailReply
+ § mailReplyShape(●,λraw)
+{
+ caps←state.pending=="caps"
+ △ state.protocol=="smtp"{→ smtpReply(raw,caps)}
+ △ state.protocol=="pop3"{→ caps?popCapabilities(raw):popReply(raw,□)}
+ △ state.protocol=="imap"{→ imapReply(raw,state.tag,state.pending=="quit")}
+ mailBadReply("unknown metadata protocol")
+}
+
+○ mailFeed(state MailSession,chunk ß,eof β)MailSession
+ † mailSessionShape(state)
+ § mailSessionShape(●)
+ §¬●.ok||state.ok&&state.phase=="waiting"&&●.protocol==state.protocol&&●.serial==state.serial
+ §¬●.ok||●.phase!="waiting"||¬eof&&λ●.buffer==λstate.buffer+λchunk
+ §¬●.ok||●.phase=="waiting"||●.last.done
+{
+ △¬state.ok||state.phase!="waiting"{→ mailSessionError("unexpected mail response bytes")}
+ △λstate.buffer+λchunk>1048576{→ mailSessionError("mail reply exceeds 1 MiB")}
+ raw←state.buffer+chunk
+ reply←mailParseReply(state,raw)
+ △¬reply.ok{→ mailSessionError(reply.error)}
+ △¬reply.done{
+  △ eof{→ mailSessionError("unexpected EOF in mail reply")}
+  waiting←state
+  waiting.buffer←raw
+  → waiting
+ }
+ △ reply.used!=λraw{→ mailSessionError("unexpected data after mail reply")}
+ greeting←state.pending=="greeting"
+ quit←state.pending=="quit"
+ △ state.protocol=="smtp"&&reply.positive{
+  expected←greeting?"220":quit?"221":"250"
+  △ reply.code!=expected{→ mailSessionError("unexpected SMTP success code")}
+ }
+ close←eof||reply.closing||greeting&&¬reply.positive||quit&&reply.positive
+ features←state.features
+ △ reply.positive&&(state.pending=="caps"||state.pending=="hello"||greeting){features←reply.features}
+ MailSession(■,"",state.protocol,close?"closed":"ready","","",state.serial,"",features,reply)
+}
+
+Ж mailCommandStates{
+ smtp←mailSession("smtp")
+ ✔¬mailRequest(smtp,"caps").ok
+ partial←mailFeed(smtp,"220 hi\r",□)
+ ✔ partial.ok&&partial.phase=="waiting"&&λpartial.buffer>0
+ ready←mailFeed(partial,"\n",□)
+ ✔ ready.phase=="ready"
+ request←mailRequest(ready,"caps")
+ ✔ request.ok&&request.wire=="EHLO enoch.test\r\n"&&¬mailRequest(request.session,"noop").ok
+ reply←mailFeed(request.session,"250-server\r\n250 SIZE 42\r\n",□)
+ ✔ reply.ok&&reply.phase=="ready"&&mailCapability(reply.features,"size").data=="42"
+ denied←mailFeed(mailRequest(reply,"reset").session,"451 later\r\n",□)
+ ✔ denied.ok&&¬denied.last.positive&&denied.phase=="ready"
+ done←mailFeed(mailRequest(denied,"quit").session,"221 bye\r\n",□)
+ ✔ done.ok&&done.phase=="closed"&&¬mailRequest(done,"noop").ok
+ ✔¬mailFeed(smtp,"220 ok\r\n250 injected\r\n",□).ok&&¬mailFeed(smtp,"220 hi",■).ok
+ ✔¬mailRequest(ready,"caps\r\nOTHER").ok
+}
+
+Ж mailProtocolStates{
+ imap←mailFeed(mailSession("imap"),"* OK ready\r\n",□)
+ first←mailRequest(imap,"caps")
+ ✔ first.ok&&first.wire=="T1 CAPABILITY\r\n"
+ second←mailFeed(first.session,"* CAPABILITY IMAP4rev2 IDLE\r\nT1 OK done\r\n",□)
+ ✔ mailHasCapability(second.features,"idle")&&mailRequest(second,"quit").wire=="T2 LOGOUT\r\n"
+ pop←mailFeed(mailSession("pop3"),"+OK hi\r\n",□)
+ ✔ mailRequest(pop,"caps").wire=="CAPA\r\n"&&¬mailRequest(pop,"noop").ok
+ ✔ mailFeed(mailSession("pop3"),"-ERR unavailable\r\n",□).phase=="closed"
+ ✔¬mailSession("other").ok
+}

@@ -1,0 +1,6 @@
+Ђ "std/pipeline"
+
+Item{id}
+☆ same_Item(x Item,y Item)β{x.id==y.id}
+transform_Item(x Item)Item §●.id==x.id{★x.id;x}
+►() §●==0{mapItems::[Item](║(Item));0}

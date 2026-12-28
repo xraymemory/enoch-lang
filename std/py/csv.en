@@ -1,0 +1,326 @@
+// Python csv and Go encoding/csv over byte strings.
+// mode 0 = minimal, 1 = all, 3 = none. Escape -1 disables backslash-style escapes.
+CSVDialect{delimiter,«,escape,doubleQuote β,skipSpace β,strict β,mode,ending ß}
+CSVRow{ok β,cells []ß,next}
+CSVTable{ok β,rows [][]ß,offset}
+CSVEncoded{ok β,data ß}
+
+☆ csvSymbol(c)β{0<c&&c<128&&c!=13&&c!=10}
+☆ csvValid(d CSVDialect)β{
+ csvSymbol(d.delimiter)&&csvSymbol(d.quote)&&d.delimiter!=d.quote&&
+ (d.escape== -1||csvSymbol(d.escape)&&d.escape!=d.delimiter&&d.escape!=d.quote)&&
+ (d.mode==0||d.mode==1||d.mode==3)&&1<=λ(d.ending)&&λ(d.ending)<=8
+}
+☆ csvOrdinary(d CSVDialect,sep,mode,ending ß)β{
+ csvValid(d)&&d.delimiter==sep&&d.quote==34&&d.escape== -1&&d.doubleQuote&&
+ ¬d.skipSpace&&¬d.strict&&d.mode==mode&&d.ending==ending
+}
+
+csvExcel()CSVDialect § csvOrdinary(●,44,0,"\r\n"){
+ CSVDialect(44,34,-1,■,□,□,0,"\r\n")
+}
+
+csvExcelTab()CSVDialect § csvOrdinary(●,9,0,"\r\n"){
+ CSVDialect(9,34,-1,■,□,□,0,"\r\n")
+}
+
+csvUnix()CSVDialect § csvOrdinary(●,44,1,"\n"){
+ CSVDialect(44,34,-1,■,□,□,1,"\n")
+}
+
+// Scan a single logical record. next is the next offset or the error offset.
+// Quoted line separators stay in the field, including CRLF in Python mode.
+csvScan(data ß,start,d CSVDialect,goMode β)CSVRow
+ † λ(data)<=8192&&0<=start&&start<=λ(data)&&csvValid(d)
+ § start<=●.next&&●.next<=λ(data)
+ § ¬●.ok||start==λ(data)||●.next>start
+ § ●.ok?λ(●.cells)<=●.next-start+1:λ(●.cells)==0&&d.strict
+ § start<λ(data)||●.ok&&λ(●.cells)==0
+{
+ n←λ(data)
+ row←║(ß)
+ △ start==n{→ CSVRow(■,row,n)}
+ ი←start
+ quoted←□
+ after←□
+ fresh←■
+ pending←□
+ out←""
+ chunk←""
+ ტ ი<n
+ ¶ start<=ი&&ი<=n
+ ¶ λ(row)<=ი-start
+ ¶ λ(out)+λ(chunk)<=ი-start
+ ▼ n-ი{
+  c←data[ი]
+  crlf←c==13&&ი+1<n&&data[ი+1]==10
+  △ quoted{
+   △ c==d.escape{
+    △ ი+1==n{
+     △ d.strict{→ CSVRow(□,║(ß),n)}
+     chunk←chunk+"\n"
+     ი←ი+1
+    }▽{
+     chunk←chunk+ბ(data[ი+1])
+     ი←ი+2
+    }
+   }▽ △ c==d.quote{
+    △ d.doubleQuote&&ი+1<n&&data[ი+1]==d.quote{
+     chunk←chunk+ბ(c)
+     ი←ი+2
+    }▽{
+     quoted←□
+     after←d.doubleQuote
+     ი←ი+1
+    }
+   }▽ △ goMode&&crlf{
+    chunk←chunk+"\n"
+    ი←ი+2
+   }▽{
+    chunk←chunk+ბ(c)
+    ი←ი+1
+   }
+  }▽ △ c==10||c==13&&(¬goMode||crlf){
+   △ ი>start{row←Ψ(row,out+chunk)}
+   → CSVRow(■,row,ი+(crlf?2:1))
+  }▽ △ fresh&&d.skipSpace&&(c==32||goMode&&(c==9||c==11||c==12||c==13)){
+   ი←ი+1
+  }▽ △ c==d.delimiter{
+   row←Ψ(row,out+chunk)
+   out←""
+   chunk←""
+   after←□
+   fresh←■
+   pending←□
+   ი←ი+1
+  }▽ △ after&&d.strict{
+   → CSVRow(□,║(ß),ი)
+  }▽ △ fresh&&d.mode!=3&&c==d.quote{
+   quoted←■
+   fresh←□
+   ი←ი+1
+  }▽ △ c==d.escape&&¬after{
+   △ ი+1==n{
+    △ d.strict{→ CSVRow(□,║(ß),n)}
+    chunk←chunk+"\n"
+    ი←ი+1
+   }▽{
+    pending←data[ი+1]==10||data[ი+1]==13
+    chunk←chunk+ბ(data[ი+1])
+    ი←ი+2
+   }
+   fresh←□
+  }▽{
+   △ goMode&&d.strict&&c==d.quote{→ CSVRow(□,║(ß),ი)}
+   chunk←chunk+ბ(c)
+   fresh←□
+   after←□
+   ი←ი+1
+  }
+  △ λ(chunk)>=256{out←out+chunk;chunk←""}
+ }
+ △ (quoted||pending)&&d.strict{→ CSVRow(□,║(ß),n)}
+ CSVRow(■,Ψ(row,out+chunk),n)
+}
+
+csvReadTable(data ß,d CSVDialect,goMode β,fields)CSVTable
+ † λ(data)<=8192&&csvValid(d)&&fields>= -1
+ § 0<=●.offset&&●.offset<=λ(data)
+ § ●.ok?●.offset==λ(data):d.strict||goMode
+ § λ(●.rows)<=λ(data)
+ § goMode||¬●.ok||(λ(●.rows)==0)==(λ(data)==0)
+{
+ n←λ(data)
+ pos←0
+ rows←║([]ß)
+ width←fields
+ ტ pos<n
+ ¶ 0<=pos&&pos<=n&&λ(rows)<=pos
+ ¶ goMode||pos==0||λ(rows)>0
+ ▼ n-pos{
+  r←csvScan(data,pos,d,goMode)
+  △ ¬r.ok{→ CSVTable(□,rows,r.next)}
+  △ ¬goMode||λ(r.cells)>0{
+   △ goMode&&width>0&&width!=λ(r.cells){→ CSVTable(□,rows,pos)}
+   △ width==0{width←λ(r.cells)}
+   rows←Ψ(rows,r.cells)
+  }
+  pos←r.next
+ }
+ CSVTable(■,rows,n)
+}
+
+csvReadWith(data ß,d CSVDialect)CSVTable
+ † λ(data)<=8192&&csvValid(d)
+ § ●.ok?●.offset==λ(data):d.strict&&0<=●.offset&&●.offset<=λ(data)
+ § λ(●.rows)<=λ(data)
+{csvReadTable(data,d,□,-1)}
+
+csvRead(data ß)[][]ß
+ † λ(data)<=8192
+ § λ(●)<=λ(data)&&(λ(●)==0)==(λ(data)==0)
+{csvReadTable(data,csvExcel(),□,-1).rows}
+
+Ξ csvReader(data ß)[]ß
+ † λ(data)<=8192
+ § λ(●)<=λ(data)+1
+{
+ pos←0
+ d←csvExcel()
+ ტ pos<λ(data) ¶ 0<=pos&&pos<=λ(data) ▼ λ(data)-pos{
+  r←csvScan(data,pos,d,□)
+  ↓ r.cells
+  pos←r.next
+ }
+}
+
+// In Go mode fields = 0 infers the first record width. Set -1 to allow ragged rows.
+goCSVReadWith(data ß,delimiter,fields,trimSpace β)CSVTable
+ † λ(data)<=8192&&csvSymbol(delimiter)&&delimiter!=34&&fields>= -1
+ § ●.offset>=0&&●.offset<=λ(data)
+ § λ(●.rows)<=λ(data)
+{
+ d←CSVDialect(delimiter,34,-1,■,trimSpace,■,0,"\n")
+ n←λ(data)
+ body←n>0&&data[n-1]==13?data[0:n-1]:data
+ csvReadTable(body,d,■,fields)
+}
+
+goCSVReadAll(data ß)CSVTable
+ † λ(data)<=8192
+ § ●.offset>=0&&●.offset<=λ(data)
+ § λ(●.rows)<=λ(data)
+{goCSVReadWith(data,44,0,□)}
+
+Ж csvReading{
+ r←csvRead("a,b,\r\n\"a,b\",\"a\"\"b\",\"line\r\nwrap\"\n\n")
+ ✔ λ(r)==3&&λ(r[0])==3&&r[0][2]==""
+ ✔ r[1][0]=="a,b"&&r[1][1]=="a\"b"&&r[1][2]=="line\r\nwrap"
+ ✔ λ(r[2])==0
+ ✔ λ(csvRead(""))==0
+ ✔ csvReadWith("x\ty",csvExcelTab()).rows[0][1]=="y"
+ ✔ csvReadWith("a, \"quoted\"",CSVDialect(44,34,-1,■,■,■,0,"\r\n")).rows[0][1]=="quoted"
+ ✔ csvReadWith("one\\,two",CSVDialect(44,34,92,■,□,■,3,"\r\n")).rows[0][0]=="one,two"
+ ✔ ¬csvReadWith("\"bad",CSVDialect(44,34,-1,■,□,■,0,"\r\n")).ok
+ ✔ goCSVReadAll("\r\n\"a\r\nb\"\r\n").rows[0][0]=="a\nb"
+ ✔ ¬csvReadWith("a\\\nb",CSVDialect(44,34,92,■,□,■,0,"\r\n")).ok
+ ✔ ¬goCSVReadAll("a,b\nx").ok
+ ✔ ¬goCSVReadAll("a\"b").ok
+ ✔ goCSVReadWith("a;b\nc",59,-1,□).ok
+ ი←0
+ ტ row ε csvReader("a\nb\n"){ი←ი+λ(row)}
+ ✔ ი==2
+}
+
+☆ csvMustQuoteOne(field ß,single β,d CSVDialect)β{
+ λ(field)==0&&(single||d.delimiter==32&&d.skipSpace)
+}
+
+☆ csvGoQuote(field ß)β{
+ field=="\\."||λ(field)>0&&(field[0]==32||9<=field[0]&&field[0]<=13)
+}
+
+☆ csvWritable(d CSVDialect)β{d.mode!=3&&(d.doubleQuote||d.escape>=0)}
+
+// Each byte contributes at most two bytes. Flush small chunks rather than
+// copying the entire encoded prefix on every input byte.
+csvEncodeCell(field ß,single β,d CSVDialect,goMode β)CSVEncoded
+ † csvValid(d)&&λ(field)<=8192
+ § ●.ok?λ(●.data)<=2×λ(field)+2:●.data==""&&¬csvWritable(d)
+ § ¬●.ok||goMode||λ(●.data)>=λ(field)
+{
+ △ d.mode==3&&¬goMode&&csvMustQuoteOne(field,single,d){→ CSVEncoded(□,"")}
+ quoted←d.mode==1||(goMode?csvGoQuote(field):csvMustQuoteOne(field,single,d))
+ crlf←goMode&&d.ending=="\r\n"
+ out←""
+ chunk←""
+ ტ ი,c ε field
+ ¶ λ(out)+λ(chunk)<=2×ი
+ ¶ goMode||λ(out)+λ(chunk)>=ი{
+  special←c==d.delimiter||c==13||c==10||φ(d.ending,ბ(c))>=0
+  escape←c==d.escape||d.mode==3&&(special||c==d.quote)||c==d.quote&&¬d.doubleQuote
+  △ escape{
+   △ d.escape<0{→ CSVEncoded(□,"")}
+   chunk←chunk+ბ(d.escape)+ბ(c)
+  }▽ △ c==d.quote{
+   chunk←chunk+ბ(c)+ბ(c)
+   quoted←■
+  }▽{
+   △ special{quoted←■}
+   △ crlf&&c==10{chunk←chunk+"\r\n"}▽ △ ¬crlf||c!=13{chunk←chunk+ბ(c)}
+  }
+  △ λ(chunk)>=256{out←out+chunk;chunk←""}
+ }
+ data←out+chunk
+ CSVEncoded(■,quoted?ბ(d.quote)+data+ბ(d.quote):data)
+}
+
+☆ csvSmallRow(row []ß)β{
+ λ(row)<=128&&∀(j,0,λ(row),λ(row[j])<=2048)
+}
+
+csvEncodeRow(row []ß,d CSVDialect,goMode β)CSVEncoded
+ † csvValid(d)&&csvSmallRow(row)
+ § ●.ok?λ(●.data)>=λ(d.ending)&&λ(●.data)<=4099×λ(row)+λ(d.ending):●.data==""&&¬csvWritable(d)
+{
+ out←""
+ ტ ი,cell ε row ¶ λ(out)<=4099×ი{
+  field←csvEncodeCell(cell,λ(row)==1,d,goMode)
+  △ ¬field.ok{→ field}
+  out←out+(ი==0?"":ბ(d.delimiter))+field.data
+ }
+ CSVEncoded(■,out+d.ending)
+}
+
+csvWriteWith(row []ß,d CSVDialect)CSVEncoded
+ † csvValid(d)&&csvSmallRow(row)
+ § ●.ok?λ(●.data)>=λ(d.ending)&&λ(●.data)<=4099×λ(row)+λ(d.ending):●.data==""&&¬csvWritable(d)
+{csvEncodeRow(row,d,□)}
+
+csvWrite(row []ß)ß
+ † csvSmallRow(row)
+ § 2<=λ(●)&&λ(●)<=4099×λ(row)+2
+{csvWriteWith(row,csvExcel()).data}
+
+goCSVWrite(row []ß,delimiter,useCRLF β)ß
+ † csvSmallRow(row)&&csvSymbol(delimiter)&&delimiter!=34
+ § 1<=λ(●)&&λ(●)<=4099×λ(row)+2
+{
+ d←CSVDialect(delimiter,34,-1,■,□,■,0,useCRLF?"\r\n":"\n")
+ csvEncodeRow(row,d,■).data
+}
+
+Ξ csvWriter(rows [][]ß)ß
+ † ∀(j,0,λ(rows),csvSmallRow(rows[j]))
+ § 2<=λ(●)&&λ(●)<=524674
+{
+ ტ row ε rows{↓ csvWrite(row)}
+}
+
+// Concatenate output in bounded batches. Larger jobs may stream csvWriter.
+csvWriteRows(rows [][]ß)ß
+ † λ(rows)<=64&&∀(j,0,λ(rows),csvSmallRow(rows[j]))
+ § 2×λ(rows)<=λ(●)&&λ(●)<=524674×λ(rows)
+{
+ out←""
+ ტ ი,row ε rows ¶ 2×ი<=λ(out)&&λ(out)<=524674×ი{
+  out←out+csvWrite(row)
+ }
+ out
+}
+
+Ж csvWriting{
+ row←Ψ(Ψ(Ψ(║(ß),"a"),"b,c"),"a\"b")
+ ✔ csvWrite(row)=="a,\"b,c\",\"a\"\"b\"\r\n"
+ ✔ csvWrite(Ψ(║(ß),""))=="\"\"\r\n"
+ ✔ csvWrite(║(ß))=="\r\n"
+ ✔ csvWriteWith(row,csvUnix()).data=="\"a\",\"b,c\",\"a\"\"b\"\n"
+ ✔ csvWriteWith(row,csvExcelTab()).data=="a\tb,c\t\"a\"\"b\"\r\n"
+ ✔ ¬csvWriteWith(row,CSVDialect(44,34,-1,■,□,■,3,"\r\n")).ok
+ ✔ csvWriteWith(row,CSVDialect(44,34,92,■,□,■,3,"\r\n")).data=="a,b\\,c,a\\\"b\r\n"
+ ✔ goCSVWrite(Ψ(║(ß)," a"),44,□)=="\" a\"\n"
+ ✔ goCSVWrite(Ψ(║(ß),"a\nb"),44,■)=="\"a\r\nb\"\r\n"
+ rows←Ψ(Ψ(║([]ß),row),Ψ(║(ß),"x"))
+ ✔ csvWriteRows(rows)=="a,\"b,c\",\"a\"\"b\"\r\nx\r\n"
+ ✔ csvRead(csvWriteRows(rows))[0][2]=="a\"b"
+}

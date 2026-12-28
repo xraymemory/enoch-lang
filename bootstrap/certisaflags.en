@@ -1,0 +1,98 @@
+Ђ "certisacode.en"
+
+// A word has a sign bit and a nonnegative 63-bit low part. Comparing
+// low parts after separating the high bit gives unsigned order.
+☆ isaBit(p β){p?1:0}
+☆ isaLow(x){x<0?x+9223372036854775807+1:x}
+☆ isaLess(a,β)β{(a<0)==(β<0)?isaLow(a)<isaLow(β):β<0}
+☆ isaTruth(op,a,β)β{
+ op==27?a==β:op==28?a!=β:op==29?a<β:op==30?a<=β:op==31?a>β:op==32?a>=β:
+ op==33?isaLess(a,β):op==34&&¬isaLess(a,β)
+}
+
+// The semantic interpreter selects the SMT command by this same table.
+// Distinguish every admitted command by its mathematical relation.
+○ isaSource(op,a,β)β
+ † 27<=op&&op<=34
+ §●==isaTruth(op,a,β)
+{
+ predicate←isaPredicate(op)
+ △ predicate=="="{→ a==β}
+ △ predicate=="distinct"{→ a!=β}
+ △ predicate=="bvslt"{→ a<β}
+ △ predicate=="bvsle"{→ a<=β}
+ △ predicate=="bvsgt"{→ a>β}
+ △ predicate=="bvsge"{→ a>=β}
+ △ predicate=="bvult"{→ isaLess(a,β)}
+ ✔ predicate=="bvuge"
+ ¬isaLess(a,β)
+}
+
+// Subtract the low limbs before the top column. AArch64 adds A, the
+// complement of B and one. AMD64 subtracts B with a propagated borrow.
+// The top columns fit ordinary signed words even when A-B wraps.
+ISAColumn{low,carry β,borrow β,arm,x86}
+☆ isaSplit(a,β,z ISAColumn)β{
+ 0<=z.low&&z.low==isaLow(a-β)&&
+ z.carry==(isaLow(a)>=isaLow(β))&&z.borrow==(isaLow(a)<isaLow(β))&&
+ z.arm==isaBit(a<0)+isaBit(β>=0)+isaBit(z.carry)&&
+ z.x86==isaBit(a<0)-isaBit(β<0)-isaBit(z.borrow)&&
+ 0<=z.arm&&z.arm<=3&& -2<=z.x86&&z.x86<=1&&z.arm==z.x86+2
+}
+○ isaColumn(a,β)ISAColumn
+ § isaSplit(a,β,●)
+{
+ l←isaLow(a)
+ r←isaLow(β)
+ low←l>=r?l-r:9223372036854775807-r+l+1
+ carry←l>=r
+ borrow←l<r
+ arm←isaBit(a<0)+isaBit(β>=0)+isaBit(carry)
+ x86←isaBit(a<0)-isaBit(β<0)-isaBit(borrow)
+ ISAColumn(low,carry,borrow,arm,x86)
+}
+
+ISAFlags{n β,z β,c β,v β}
+☆ isaFlagsFor(a,β,f ISAFlags,arm β)β{
+ f.n==(a-β<0)&&f.z==(a==β)&&f.z==(a-β==0)&&
+ f.c==(arm?¬isaLess(a,β):isaLess(a,β))&&
+ f.v==((a<0)!=(β<0)&&(a-β<0)!=(a<0))&&
+ (f.n!=f.v)==(a<β)
+}
+
+○ isaArmSubtract(a,β)ISAFlags
+ § isaFlagsFor(a,β,●,■)
+{
+ t←isaColumn(a,β)
+ n←t.arm==1||t.arm==3
+ z←¬n&&t.low==0
+ c←t.arm>=2
+ v←t.carry!=c
+ ISAFlags(n,z,c,v)
+}
+
+○ isaXSubtract(a,β)ISAFlags
+ § isaFlagsFor(a,β,●,□)
+{
+ t←isaColumn(a,β)
+ n←t.x86==1||t.x86== -1
+ z←¬n&&t.low==0
+ c←t.x86<0
+ v←t.borrow!=c
+ ISAFlags(n,z,c,v)
+}
+
+Ж isaSubtraction{
+ min← -9223372036854775808
+ max←9223372036854775807
+ ტ a ε [min,-1,0,1,max]{
+  ტ β ε [min,-1,0,1,max]{
+   arm←isaArmSubtract(a,β)
+   intel←isaXSubtract(a,β)
+   ✔ arm.n==intel.n&&arm.v==intel.v&&arm.c!=intel.c
+   ✔ arm.z==(a==β)&&(arm.n!=arm.v)==(a<β)
+  }
+ }
+ ✔ isaArmSubtract(min,1).v&&isaXSubtract(max,-1).v
+ ✔ isaArmSubtract(min,0).c&&isaXSubtract(0,min).c
+}

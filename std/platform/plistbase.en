@@ -1,0 +1,206 @@
+Ђ "std/py/utf8"
+Ђ "std/py/datetime"
+Ђ "std/result"
+
+// Postorder tree. An object owns a contiguous subtree and only refers to
+// earlier child indices. Dictionaries retain the order of the supplied keys.
+PlistNode{kind ß,word,realValue ф,text ß,keys []ß,children []ი}
+Plist{ok β,error ß,nodes []PlistNode,weight}
+☆ plistHeader(p Plist)β{
+ p.ok?p.error==""&&1<=λ(p.nodes)&&λ(p.nodes)<=4096&&0<=p.weight&&p.weight<=4194304:
+  1<=λ(p.error)&&λ(p.error)<=4096&&λ(p.nodes)==0&&p.weight==0
+}
+☆ plistBad(message ß)Plist{
+ Plist(□,λ(message)>0&&λ(message)<=4096?message:"invalid property list",║(PlistNode),0)
+}
+☆ plistValue(kind ß,word,x ф,text ß)PlistNode{
+ PlistNode(kind,word,x,text,║(ß),║(ი))
+}
+☆ plistNone()PlistNode{plistValue("",0,0.0,"")}
+☆ plistRoot(p Plist){p.ok&&λ(p.nodes)>0?λ(p.nodes)-1:-1}
+☆ plistNode(p Plist,id)PlistNode{
+ p.ok&&0<=id&&id<λ(p.nodes)?p.nodes[id]:plistNone()
+}
+☆ plistContainer(kind ß)β{kind=="array"||kind=="dict"}
+☆ plistLeaf(kind ß,word,x ф,text ß)Plist{
+ Plist(■,"",Ψ(║(PlistNode),plistValue(kind,word,x,text)),λ(text))
+}
+☆ plistBool(value β)Plist{plistLeaf("bool",value?1:0,0.0,"")}
+☆ plistInt(value)Plist{plistLeaf("integer",value,0.0,"")}
+☆ plistUInt(bits)Plist{bits<0?plistLeaf("uint",bits,0.0,""):plistInt(bits)}
+☆ plistUID(bits)Plist{plistLeaf("uid",bits,0.0,"")}
+☆ plistNull()Plist{plistLeaf("null",0,0.0,"")}
+☆ plistReal(value ф)Plist{
+ Ф(value)?plistLeaf("real",0,value,""):plistBad("nonfinite real")
+}
+☆ plistData(bytes ß)Plist{
+ λ(bytes)<=1048576?plistLeaf("data",0,0.0,bytes):plistBad("data value exceeds 1 MiB")
+}
+☆ plistDate(micros)Plist{
+ dateEpochOK(micros)?plistLeaf("date",micros,0.0,""):plistBad("invalid date")
+}
+○ plistString(text ß)Plist
+ § plistHeader(●)
+ § ¬●.ok||λ(●.nodes)==1&&λ(text)<=1048576&&plistNode(●,0).text==text&&●.weight==λ(text)
+{
+ △ λ(text)>1048576||¬utf8Valid(text){→ plistBad("invalid or oversized UTF-8 string")}
+ plistLeaf("string",0,0.0,text)
+}
+
+○ plistField(p Plist,parent,key ß)
+ § -1<=●&&●<λ(p.nodes)
+ § ●<0||p.ok&&●<parent&&parent<λ(p.nodes)&&p.nodes[parent].kind=="dict"
+{
+ node←plistNode(p,parent)
+ △ node.kind!="dict"||λ(node.keys)!=λ(node.children){→ -1}
+ ტ j,k ε node.keys{
+  △ k==key{
+   id←node.children[j]
+   → 0<=id&&id<parent?id:-1
+  }
+ }
+ -1
+}
+○ plistAt(p Plist,parent,index)
+ § -1<=●&&●<λ(p.nodes)
+ § ●<0||p.ok&&●<parent&&parent<λ(p.nodes)&&p.nodes[parent].kind=="array"
+{
+ node←plistNode(p,parent)
+ △ node.kind!="array"||index<0||index>=λ(node.children){→ -1}
+ id←node.children[index]
+ 0<=id&&id<parent?id:-1
+}
+
+○ plistNodeWeight(node PlistNode)
+ § -1<=●&&●<=4194304
+ § ●<0||λ(node.text)<=1048576&&λ(node.keys)<=1024&&λ(node.children)<=1024
+{
+ n←λ(node.children)
+ △ n>1024||λ(node.text)>1048576||λ(node.keys)>1024{→ -1}
+ △ node.kind!="real"&&¬≈(node.realValue,0.0){→ -1}
+ △ node.kind=="dict"||node.kind=="array"{
+  △ node.text!=""||node.word!=0||λ(node.keys)!=(node.kind=="dict"?n:0){→ -1}
+  size←0
+  ტ j,key ε node.keys ¶ 0<=size&&size<=4194304{
+   △ λ(key)>4096||¬utf8Valid(key)||Э(ი,0,j,node.keys[ი]==key){→ -1}
+   size←size+λ(key)
+   △ size>4194304{→ -1}
+  }
+  → size
+ }
+ △ n!=0||λ(node.keys)!=0{→ -1}
+ △ node.kind=="string"||node.kind=="data"{
+  △ node.word!=0||node.kind=="string"&&¬utf8Valid(node.text){→ -1}
+  → λ(node.text)
+ }
+ △ node.text!=""{→ -1}
+ △ node.kind=="integer"||node.kind=="uid"{→ 0}
+ △ node.kind=="uint"&&node.word<0{→ 0}
+ △ node.kind=="date"&&dateEpochOK(node.word){→ 0}
+ △ node.kind=="null"&&node.word==0{→ 0}
+ △ node.kind=="bool"&&(node.word==0||node.word==1){→ 0}
+ △ node.kind=="real"&&node.word==0&&Ф(node.realValue){→ 0}
+ -1
+}
+
+○ plistValid(p Plist)β
+ § ¬●||p.ok&&plistHeader(p)
+{
+ △ ¬p.ok||¬plistHeader(p){→ □}
+ starts←║(ი)
+ levels←║(ი)
+ weight←0
+ ტ id,node ε p.nodes
+  ¶ λ(starts)==id&&λ(levels)==id&&0<=weight&&weight<=4194304{
+  bytes←plistNodeWeight(node)
+  △ bytes<0||weight+bytes>4194304{→ □}
+  weight←weight+bytes
+  level←0
+  cursor←id
+  k←λ(node.children)
+  ტ k>0
+   ¶ 0<=k&&k<=λ(node.children)&&0<=cursor&&cursor<=id&&0<=level&&level<=32
+   ▼ k{
+   k←k-1
+   child←node.children[k]
+   △ cursor==0||child!=cursor-1{→ □}
+   △ levels[child]<0||levels[child]>=32||starts[child]<0||starts[child]>child{→ □}
+   △ levels[child]>=level{level←levels[child]+1}
+   cursor←starts[child]
+  }
+  starts←Ψ(ა,cursor)
+  levels←Ψ(levels,level)
+ }
+ weight==p.weight&&starts[λ(starts)-1]==0
+}
+
+○ plistRebase(node PlistNode,offset)PlistNode
+ † 0<=offset&&offset<=4096
+ § ●.kind==node.kind&&λ(●.children)==λ(node.children)
+ § ∀(ი,0,λ(node.children),●.children[ი]==node.children[ი]+offset)
+{
+ refs←║(ი)
+ ტ k,id ε node.children ¶ λ(refs)==k&&∀(j,0,k,refs[j]==node.children[j]+offset){
+  refs←Ψ(refs,id+offset)
+ }
+ PlistNode(node.kind,node.word,node.realValue,node.text,node.keys,refs)
+}
+
+○ plistGroup(kind ß,keys []ß,items []Plist)Plist
+ § plistHeader(●)
+ § ¬●.ok||plistContainer(kind)&&plistNode(●,plistRoot(●)).kind==kind&&
+  λ(plistNode(●,plistRoot(●)).children)==λ(items)&&λ(items)<=1024
+{
+ △ ¬plistContainer(kind)||λ(items)>1024||λ(keys)!=(kind=="dict"?λ(items):0){→ plistBad("invalid property-list container")}
+ nodes←║(PlistNode)
+ refs←║(ი)
+ weight←0
+ ტ j,item ε items
+  ¶ λ(refs)==j&&λ(nodes)<4096&&0<=weight&&weight<=4194304{
+  △ ¬plistValid(item)||λ(nodes)+λ(item.nodes)>=4096||weight+item.weight>4194304{→ plistBad("invalid child or tree limit")}
+  offset←λ(nodes)
+  ტ k,n ε item.nodes ¶ λ(nodes)==offset+k{nodes←Ψ(nodes,plistRebase(n,offset))}
+  refs←Ψ(refs,λ(nodes)-1)
+  weight←weight+item.weight
+ }
+ root←PlistNode(kind,0,0.0,"",keys,refs)
+ size←plistNodeWeight(root)
+ △ size<0||size+weight>4194304{→ plistBad("invalid dictionary keys or size")}
+ p←Plist(■,"",Ψ(nodes,root),size+weight)
+ plistValid(p)?p:plistBad("property-list depth limit")
+}
+
+○ plistArray(items []Plist)Plist
+ § plistHeader(●)&&(¬●.ok||plistNode(●,plistRoot(●)).kind=="array")
+{plistGroup("array",║(ß),items)}
+
+○ plistDict(keys []ß,items []Plist)Plist
+ § plistHeader(●)&&(¬●.ok||λ(keys)==λ(items)&&plistNode(●,plistRoot(●)).kind=="dict")
+{
+ △ λ(keys)!=λ(items){→ plistBad("mismatched dictionary keys")}
+ plistGroup("dict",keys,items)
+}
+
+○ plistEqual(a Plist,β Plist)β
+ § ¬●||a.ok&&β.ok&&λ(a.nodes)==λ(β.nodes)&&a.weight==β.weight
+{
+ △ ¬plistValid(a)||¬plistValid(β)||λ(a.nodes)!=λ(β.nodes)||a.weight!=β.weight{→ □}
+ ტ j,x ε a.nodes{
+  y←β.nodes[j]
+  △ x.kind!=y.kind||x.word!=y.word||x.text!=y.text||¬≈(x.realValue,y.realValue)||
+    λ(x.keys)!=λ(y.keys)||λ(x.children)!=λ(y.children){→ □}
+  △ Э(ი,0,λ(x.keys),x.keys[ი]!=y.keys[ი])||Э(ი,0,λ(x.children),x.children[ი]!=y.children[ი]){→ □}
+ }
+ ■
+}
+
+Ж plistValueCases{
+ items←Ψ(Ψ(║(Plist),plistString("雪")),plistInt(-42))
+ pair←plistArray(items)
+ p←plistDict(Ψ(║(ß),"items"),Ψ(║(Plist),pair))
+ ✔ plistValid(p)&&plistEqual(p,p)
+ list←plistField(p,plistRoot(p),"items")
+ ✔ list==2&&plistNode(p,plistAt(p,list,1)).word== -42
+ ✔ ¬plistDict(Ψ(Ψ(║(ß),"a"),"a"),items).ok&&¬plistReal(1e308×1e308).ok
+ ✔ ¬plistString("\xff").ok&&plistValid(plistUID(-1))&&plistValid(plistNull())
+}

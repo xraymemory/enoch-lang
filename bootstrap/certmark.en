@@ -1,0 +1,161 @@
+Ђ "certloop.en"
+
+// A register-only loop has no frame marks. In a call frame the checkpoint
+// protocol depends on the loop kind and whether one string survives.
+// Other uses of CTX+0 by ordinary code are unsupported.
+CertMark{head,latch,word}
+CertMarks{error ß,items []CertMark}
+☆ cmTransfer(op)β{op==34||op==35||op==36||op==56}
+☆ cmSite(m CertMark,k)β{k==m.head-2||k==m.latch-2||k==m.latch+2}
+☆ cmPair(ops []Instruction,k,offset)β{
+ 0<=k&&k<λ(ops)-1&&certRegionMove(ops[k],8,9,offset)&&certRegionMove(ops[k+1],12,8,0)
+}
+☆ cmError()CertMarks{CertMarks("invalid loop arena checkpoint",║(CertMark))}
+
+// Collection loops have four cursor-increment instructions between their
+// rewind and latch. Empty collections never enter the allocation region.
+☆ cmIteration(t Syntax,ops []Instruction,h)β{
+ 0<=h&&h<λ(ops)&&ops[h].op==0&&ops[h].imm>=1000000&&
+ (ops[h].imm-1000000)%32==0&&checkNode(t,(ops[h].imm-1000000)/32).kind=="each"
+}
+
+// A carry site protects one pre-loop string. Inspect the actual call
+// position, independent of the source-side slot proposal.
+☆ cmCarried(t Syntax,ops []Instruction,h,k)β{
+ cmIteration(t,ops,h)?
+  6<=k&&k<λ(ops)&&ops[k-6].op==37&&ops[k-6].imm==60:
+  2<=k&&k<λ(ops)&&ops[k-2].op==37&&ops[k-2].imm==60
+}
+☆ cmDistance(iteration β,carry β){(iteration?6:2)+(carry?2:0)}
+☆ cmKeepAt(ops []Instruction,k,mark,outer)β{
+ 0<=k&&k<λ(ops)-3&&ops[k].op==8&&ops[k].a==0&&ops[k].β==9&&ops[k].imm==outer&&
+ certRegionMove(ops[k+1],8,9,mark)&&ops[k+2].op==37&&ops[k+2].imm==60&&
+ ops[k+3].op==12&&ops[k+3].a==0&&ops[k+3].β==9&&ops[k+3].imm==outer
+}
+
+cmSurvivor(t Syntax,ops []Instruction,m CertMark)
+ § ●== -1||0<=●&&●<=8192
+{
+ △ ¬cmCarried(t,ops,m.head,m.latch){→ -1}
+ start←m.latch-cmDistance(cmIteration(t,ops,m.head),■)
+ △ start<0||start>=λ(ops){→ -1}
+ off←ops[start].imm
+ off>=0&&off<=65536&&off%8==0?off/8:-1
+}
+
+cmStringBinding(cut CertCut,slot)β
+ § ¬●||slot>=0&&λ(cut.fresh)>0
+{
+ △ slot<0||λ(cut.fresh)!=λ(cut.slots){→ □}
+ ტ j,value ε cut.fresh{
+  △ cut.slots[j]==slot{→ certWord(value).layout=="s"}
+ }
+ □
+}
+
+// A marked slot must be private until rewind. No external branch may
+// enter the region after the save. A return reaches the ordinary routine
+// epilogue. An aggregate result keeps all storage reachable from it.
+cmIsolated(t Syntax,ops []Instruction,labels []AsmSymbol,index []ი,
+ start,stop,m CertMark)β
+ § ¬●||0<=start&&start<m.head&&m.head<m.latch&&m.latch+1<stop&&stop<λ(ops)
+{
+ iteration←cmIteration(t,ops,m.head)
+ carry←cmCarried(t,ops,m.head,m.latch)
+ △ start<0||m.head<=start||m.latch<=m.head||m.latch>=stop||
+  m.latch+(iteration?1:carry?5:3)>=stop||stop>=λ(ops){→ □}
+ restore←m.latch-(iteration?6:2)-(carry?1:0)
+ pos←start
+ slot←(m.word-32)×8
+ ტ pos<stop ¶ start<=pos&&pos<=stop ▼ stop-pos{
+  x←ops[pos]
+  inside←m.head<=pos&&pos<=m.latch
+  △ cmTransfer(x.op)&&x.imm!=3{
+   edge←certPosition(labels,index,x.imm)
+   enters←m.head<=edge&&edge<=m.latch+1
+   △ enters!=inside&&¬(inside&&edge==stop){→ □}
+  }
+  △ inside{
+   △ 8<=x.op&&x.op<=15&&x.β==9&&x.imm==slot&&pos!=restore{→ □}
+   △ certCallPrefix(x){
+    △ pos>=stop-3{→ □}
+    area←ops[pos+1].imm
+    △ ops[pos+3].op==37&&ops[pos+3].imm==94{
+     // A separately checked isolation frame can never cover the loop mark.
+     △ area<0||area>65536||area<=slot&&slot<area+64{→ □}
+    }▽{
+     △ ¬certCallPacket(x,ops[pos+1],ops[pos+2],ops[pos+3]){→ □}
+     callee←(ops[pos+3].imm-1000000)/32
+     count←λ(checkParams(t,checkNode(t,callee)).args)
+     △ area<=slot&&slot<area+8×count{→ □}
+    }
+   }
+  }
+  pos←pos+1
+ }
+ ■
+}
+
+cmCheck(t Syntax,ops []Instruction,labels []AsmSymbol,index []ი,
+ start,stop,width,turns []CertTurn,cuts []CertCut)CertMarks
+ § ●.error!=""||λ(●.items)<=λ(turns)
+{
+ marks←║(CertMark)
+ ტ j,turn ε turns ¶ λ(marks)<=j{
+  h←turn.head
+  k←turn.latch
+  △ h>=2&&h>=start+2&&h<λ(ops)&&certRegionMove(ops[h-2],8,8,0){
+   iteration←cmIteration(t,ops,h)
+   △ turn.rotated||turn.cut<0||turn.cut>=λ(cuts)||k<h+(iteration?7:3)||
+    k>=λ(ops)-(iteration?1:3){→ cmError()}
+   slot←ops[h-1].imm
+   △ slot<0||slot%8!=0||slot/8>=width-32||¬certRegionMove(ops[h-1],12,9,slot){→ cmError()}
+   cut←cuts[turn.cut]
+   △ Э(p,0,λ(cut.slots),cut.slots[p]==slot/8){→ cmError()}
+   m←CertMark(h,k,32+slot/8)
+   △ cmCarried(t,ops,h,k){
+    outer←cmSurvivor(t,ops,m)
+    at←k-cmDistance(iteration,■)
+    △ at<=h||outer<0||outer>=width-32||¬cmStringBinding(cut,outer)||
+     ¬cmKeepAt(ops,at,slot,8×outer)||¬iteration&&¬cmKeepAt(ops,k+2,slot,8×outer){→ cmError()}
+   }▽ △ ¬cmPair(ops,k-(iteration?6:2),slot)||¬iteration&&¬cmPair(ops,k+2,slot){→ cmError()}
+   △ ¬cmIsolated(t,ops,labels,index,start,stop,m){→ cmError()}
+   marks←Ψ(marks,m)
+  }
+ }
+ CertMarks("",marks)
+}
+
+cmAt(marks []CertMark,pc)
+ § ●== -1||●>=32
+{
+ ტ m ε marks{△ cmSite(m,pc)&&m.word>=32{→ m.word}}
+ -1
+}
+
+// The saved word is never a source variable. The hidden protocol cannot
+// lend a usable address to an arithmetic instruction or a later call.
+cmClear(st CertState,k)CertState
+ † certLive(st)
+ § certLive(●)
+ § certFailed(●)||λ(●.words)==λ(st.words)&&32<=k&&k<λ(●.words)&&
+  ●.words[6]==""&&●.words[k]==""
+ § certFailed(●)||∀(j,0,λ(●.words),●.words[j]==(j==6||j==k?"":st.words[j]))
+{
+ △ st.error!=""{→ st}
+ △ k<32||k>=λ(st.words){→ certFault(st,"loop mark leaves frame")}
+ z←st
+ z.words←Δ(Δ(st.words,6,""),k,"")
+ z
+}
+
+cmTransition(t Syntax,ops []Instruction,marks []CertMark,pc)
+ § ●== -1||0<=●&&●<λ(marks)
+{
+ ტ j,m ε marks{
+  iteration←cmIteration(t,ops,m.head)
+  back←m.latch-cmDistance(iteration,cmCarried(t,ops,m.head,m.latch))
+  △ pc==m.head-2||pc==back||¬iteration&&pc==m.latch+2{→ j}
+ }
+ -1
+}

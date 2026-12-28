@@ -1,0 +1,4 @@
+{t←v[0]
+at←0
+ტ k,x ε v ¶ 0<=at&&at<λ(v)&&v[at]==t&&∀(j,0,k,v[j]<=t){△ x>t{t←x;at←k}}
+t}

@@ -1,0 +1,5 @@
+swap : forward = reverse by comm
+keep : x = x by refl
+align : shifted = restored by cong swap keep
+undo : restored = x by cancel
+done : shifted = x by trans align undo

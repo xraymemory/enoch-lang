@@ -1,0 +1,9 @@
+Ђ"std/liveabi"
+☆ migrate(old LiveState)LiveReply{LiveReply(old.version==0||old.version==1,LiveState(1,old.value))
+}
+○▷(x LiveState)LiveReply
+§ ●.ok==(x.version==1)&&●.state.version==1&&●.state.value==x.value+1
+{LiveReply(x.version==1,LiveState(1,x.value+1))}
+Ж counterStep{first←migrate(LiveState(0,40))
+✔ first.ok&&▷(first.state).state.value==41
+✔¬migrate(LiveState(2,3)).ok;}

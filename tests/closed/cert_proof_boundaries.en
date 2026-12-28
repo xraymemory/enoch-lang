@@ -1,0 +1,101 @@
+Ж tcIncompleteGeneratorSource{
+ t←bootParse("Ξ stream(x)§●==x{↓ x}"+
+  "direct()§●==0{ტ itemε stream(0){item}0}"+
+  "argument(n)§●==0{ტ itemε stream(n){item}0}"+
+  "native()§●==0{ტ itemε║(ი){item}0}"+
+  "compound(xs []ი)§●==0{ტ itemε xs{item}0}")
+ c←bootCheck(t)
+ ✔ c.ok
+ scope←certCallScope(t,c)
+ z←certStart(║(ß))
+ z.annotations←c.types
+ z.sourceSlots←c.bindings
+ z.slotCounts←c.slots
+ z.area←8
+ ტ name ε ["argument","compound"]{
+  f←t.nodes[checkGlobal(t,name)]
+  loop←checkArg(checkChild(t,f,3),0)
+  ✔ certStatement(t,z,loop,□,32).error!=""
+ }
+ ტ j,name ε ["direct","native"]{
+  f←t.nodes[checkGlobal(t,name)]
+  loop←checkArg(checkChild(t,f,3),0)
+  node←t.nodes[loop]
+  ✔ certOutside(t,c,scope,loop,64)==""
+  valid←certStatement(t,z,loop,□,32)
+  ✔ valid.error==""&&λ(valid.cuts)==1
+  tooMany←z
+  tooMany.lines←ძ(1000000,║(ი),║(ß),"")
+  ✔ certStatement(t,tooMany,loop,□,32).error=="loop state limit"
+  short←z
+  short.lines←ძ(1000000-(j==0?1:2),║(ი),║(ß),"")
+  ✔ certStatement(t,short,loop,□,32).error!=""
+  missing←z
+  missing.sourceSlots←Δ(c.bindings,loop,-1)
+  ✔ certStatement(t,missing,loop,□,32).error=="invalid iteration slot"
+  blocked←z
+  blocked.area← -1
+  ✔ certStatement(t,blocked,loop,□,32).error=="invalid iteration slot"
+  △ j==0{
+   bad←z
+   bad.slotCounts←║(ი)
+   ✔ certStatement(t,bad,loop,□,32).error=="invalid generator arguments"
+   malformed←t
+   node.args←Ψ(node.args,-1)
+   malformed.nodes←Δ(t.nodes,loop,node)
+   ✔ ¬certSyntax(malformed,c,loop,32)
+   ✔ certOutside(malformed,c,scope,loop,32)=="malformed generator iteration"
+  }
+ }
+}
+
+Ж tcAnnotationLimits{
+ t←bootParse("☆ f(x){x}☆ g(n){f(n)}☆ flag(ββ)ß{ςβ}")
+ c←bootCheck(t)
+ ✔ c.ok
+ ✔ certCoverage(t,c).eligible==3
+ id←checkGlobal(t,"g")
+ f←t.nodes[id]
+ call←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+ lost←c
+ lost.bindings←Δ(c.bindings,call,-1)
+ ✔ certCoverage(t,lost).eligible==2
+ gone←t
+ gone.nodes←Δ(t.nodes,f.args[1],Node("type","",0,║(ი)))
+ ✔ ა(certReason(gone,c,║(ი),id),"unsupported result type")
+ flag←t.nodes[checkGlobal(t,"flag")]
+ text←checkArg(checkChild(t,checkChild(t,flag,3),0),0)
+ ✔ certUse(t,c,║(ი),text,□,32)==3
+ z←certStart(║(ß))
+ ✔ certProject(t,z,certEmptyRef(),0).value==certBV(0)
+ ✔ certLengthOf(certWord(certEmptyRef()))==certBV(0)
+ full←z
+ full.events←Я([CertEvent(0,"p",║(ß));8192])
+ ✔ certCallRecord(t,full,id,Ψ(║(ß),"x")).error=="call transcript limit or missing guard"
+ mixed←evalUnit("\"x\"==\"y\"")
+ ✔ certExpression(mixed.tree,full,mixed.id,4).error!=""
+ quotient←evalUnit("8/2")
+ direct←certExpression(quotient.tree,z,quotient.id,4)
+ ✔ direct.error==""&&φ(ჯ(direct.lines,"\n"),"bvsdiv")>=0
+ many←Ψ(║(Instruction),cbSymbol(1000025))
+ ✔ λ(certProposal(many,1000030,□).names)==0
+ strange←t
+ strange.nodes←Δ(t.nodes,call,Node("unknown","bad",0,║(ი)))
+ ✔ λ(certLocationsAt(strange,c,id,□,║(ი)).names)==0
+}
+
+Ж tcMissingRuntimeFrames{
+ t←bootParse("☆ leaf(){42}Ξ stream()§●==3{↓ 3}")
+ c←bootCheck(t)
+ id←checkGlobal(t,"leaf")
+ f←t.nodes[id]
+ ops←sysAssemble("linux-amd64","label L0; enter 0; imm r0 42; imm r1 0; label L1; leave 0; ret;")
+ patch←Ψ(║(CertEvent),CertEvent(cgoCreate(id),"true",║(ß)))
+ ტ j,x ε [cxCall(7),cxCall(certLabelFor(checkGlobal(t,"stream"))),cxEdge(7,5,certLabelFor(id))]{
+  bad←Δ(ops,2,x)
+  a←certMachineWithSlots(t,f,bad,║(AsmSymbol),║(ი),0,4,║(ß),□,║(CertCut),certNoMap(),
+   ║(ი),c.types,c.bindings,c.slots,patch)
+  why←["missing generator allocation frame","missing generator pull frame","missing actor call frame"]
+  ✔ a.error==why[j]
+ }
+}

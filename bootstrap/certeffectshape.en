@@ -1,0 +1,55 @@
+Ђ "checkbase.en"
+
+// Independent ABI binding for external requests. Names are literal source
+// operands. No runtime dispatch or arbitrary machine address is permitted.
+☆ cwSystem(name ß){
+ name=="os.pid"?66:name=="os.ppid"?67:name=="os.uid"?68:name=="os.gid"?69:
+ name=="os.argv0"?70:name=="os.env"?71:name=="io.line"?72:
+ name=="fs.stat"?73:name=="fs.lstat"?74:name=="fs.mkdir"?75:name=="fs.chmod"?76:
+ name=="fs.truncate"?77:name=="fs.unlink"?78:name=="fs.rmdir"?79:name=="fs.rename"?80:
+ name=="fs.link"?81:name=="fs.symlink"?82:name=="fs.readlink"?83:name=="fs.cwd"?84:
+ name=="fs.append"?85:name=="fs.create"?86:name=="fs.part"?87:name=="os.random"?88:
+ name=="fs.entries"?89:name=="os.hostname"?90:name=="os.processors"?91:
+ name=="clock.elapsed"?92:name=="os.memory"?93:name=="fs.sync"?97:name=="os.trim"?98:name=="proof.batch"?99:name=="os.executable"?100:
+ name=="io.readStdin"?22:name=="io.writeStderr"?23:0
+}
+☆ cwPlatform(op)β{op==22||op==23||66<=op&&op<=93||op==97||op==98||op==99||op==100}
+☆ cwProcess(op)β{op==900000||op==904000||op==904061||op==904065}
+☆ cwNative(op)β{
+ cwPlatform(op)||cwProcess(op)||op==40||op==42||op==46||op==50||op==900001||901000<=op&&op<=901002
+}
+☆ cwKey(op){-60000000000-op}
+☆ cwEffect(id)β{ -60000904065<=id&&id< -60000000000&&cwNative(-60000000000-id)}
+☆ cwArity(op){
+ cwPlatform(op)||op==42?3:op==900001?0:op==900000?2:op==904000||op==46?4:
+ op==904061||op==901002?5:op==901000||op==904065?6:1
+}
+☆ cwRaw(t Syntax,n Node){
+ n.kind!="call"?0:n.text=="osCall"?cwSystem(checkChild(t,n,0).text):
+ n.text=="serve"?46:n.text=="read"?40:n.text=="save"?42:n.text=="solve"?50:n.text=="wallMicros"?900001:
+ n.text=="exchange"?901000:n.text=="pauseMillis"?901001:n.text=="meshSocket"?901002:
+ n.text=="capture"||n.text=="host"?λn.args==2?900000:λn.args==4?904000:λn.args==5?904061:λn.args==6?904065:0:0
+}
+☆ cwOperation(t Syntax,n Node,tag ß){n.text=="host"&&tag!="Outcome"?0:cwRaw(t,n)}
+☆ cwType(op,j)ß{
+ cwPlatform(op)||op==42?j<2?"s":"i":
+ cwProcess(op)?j==1?"[]s":j==3?"i":j==4||j==5?"b":"s":
+ op==901000?j==0||j==2?"s":j==5?"b":"i":
+ op==46?"i":op==901002?j==1||j==3?"s":"i":op==901001?"i":"s"
+}
+☆ cwResult(op)ß{op==46||op==900001||op==901001?"i":"Outcome"}
+
+cwCallee(t Syntax,n Node) §●== -1||0<=●&&●<λt.nodes{checkGlobal(t,checkChild(t,n,3).text)}
+☆ cwHandler(t Syntax,id)β{
+ 0<=id&&id<λt.nodes&&(t.nodes[id].kind=="fn"||t.nodes[id].kind=="spec")&&
+ checkReturn(t,t.nodes[id])=="Frame"&&λcheckParams(t,t.nodes[id]).args==1&&
+ checkParameterType(t,checkParams(t,t.nodes[id]),0)=="s"
+}
+
+Ж cwBindings{
+ ✔ cwKey(40)!=cwKey(42)&&cwEffect(cwKey(97))&&cwEffect(cwKey(904061))&&cwEffect(cwKey(98))&&cwEffect(cwKey(100))&&¬cwEffect(cwKey(101))
+ ✔ cwSystem("proof.batch")==99&&cwEffect(cwKey(99))&&cwArity(99)==3&&cwType(99,2)=="i"
+ ✔ cwEffect(cwKey(904065))&&cwType(904065,5)=="b"&&cwArity(904065)==6
+ ✔ cwType(904061,1)=="[]s"&&cwType(901000,5)=="b"&&cwArity(901000)==6
+ ✔ cwSystem("io.line")==72&&cwSystem("os.argv0")==70&&cwSystem("syscall")==0
+}

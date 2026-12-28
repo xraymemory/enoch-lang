@@ -1,0 +1,139 @@
+Ђ "polyvalue.en"
+
+// A named implementation is a compile-time selection. It never changes
+// the run-time representation of its receiver, even when forwarded to
+// another specialization. Choices are part of the specialization key.
+PolyUse{item PolyDef,args []ß,label ß,choices []ß}
+PolyChoice{typ ß,selected ß,next}
+☆ polyDefault(item PolyDef,args []ß,label ß)PolyUse{PolyUse(item,args,label,║(ß))}
+☆ polyNoChoice()PolyChoice{PolyChoice("","",0)}
+☆ polyChoice(u PolyUse,j)ß{j<0||j>=λ(u.choices)?"":u.choices[j]}
+☆ polyInstanceKey(name ß)ß{λ(name)>96?"":"__poly_impl_"+name}
+☆ polyMethodLabel(label ß,j,name ß)ß{ჯ(Ψ(Ψ(Ψ(║(ß),label),ς(j)),name),"_")}
+
+○ polyTarget(d PolyDef,key ß)ß
+ § ●==""||Э(k,0,λ(d.instance.bindings),d.instance.bindings[k].name==key&&d.instance.bindings[k].◎==●)
+{
+ ტ pair ε d.instance.bindings{△ pair.name==key{→ pair.◎}}
+ ""
+}
+
+○ polySelectedLabel(label ß,choices []ß)ß
+ § λ(●)<=1024
+ § ●==""||λ(label)<=λ(●)&&λ(label)>0
+{
+ △ λ(label)==0||λ(label)>1024||λ(choices)>8{→ ""}
+ out←label
+ ტ j,entry ε choices ¶ λ(label)<=λ(out)&&λ(out)<=1024{
+  △ entry!=""{
+   △ ¬polyBinder(entry){→ ""}
+   next←out+"__via"+ς(j)+"_"+ς(λ(entry))+"_"+entry
+   △ λ(next)<λ(out)||λ(next)>1024{→ ""}
+   out←next
+  }
+ }
+ out
+}
+
+○ polyMember(defs []PolyDef,name ß,member ß,typesOnly β)ß
+ § ¬polyIdent(member)||λ(●)<=512
+{
+ impl←polyDef(defs,name)
+ △ ¬polyNamed(impl)||¬polyBinder(name)||¬polyIdent(member){→ ""}
+ d←polyDef(defs,impl.instance.constraint)
+ △ ¬polyTrait(d){→ ""}
+ ტ key ε d.associated{
+  △ key==member{
+   actual←polyTarget(impl,member)
+   → polyIdent(actual)?actual:""
+  }
+ }
+ △ typesOnly{→ ""}
+ ტ m ε d.methods{
+  △ m.name==member{
+   key←polyMethodLabel(polyInstanceKey(name),0,member)
+   → λ(key)>512?"":key
+  }
+ }
+ ""
+}
+
+○ polyProjection(defs []PolyDef,scope PolyUse,word ß,member ß,typesOnly β)ß
+ § ¬polyIdent(member)||λ(●)<=512
+{
+ index←polyParam(scope.item.params,word)
+ name←index>=0?polyChoice(scope,index):word
+ △ name==""{→ ""}
+ polyMember(defs,name,member,typesOnly)
+}
+
+// Explicit `i:Descending` and abbreviated `Descending` select the same
+// dictionary. An unadorned T propagates its choice only to an identical
+// constraint. A container parameter with no constraint receives just T.
+○ polyChoose(t []BootToken,start,after,typ ß,defs []PolyDef,scope PolyUse,need ß)PolyChoice
+ † 0<=start&&start<after&&after<=λ(t)
+ § ●.typ==""||after<=●.next&&●.next<=λ(t)
+ § ●.selected==""||polyBinder(●.selected)&&need!=""&&need!="i"&&●.typ!=""
+{
+ alias←""
+ actual←typ
+ end←after
+ △ frontKind(t,after)==":"{
+  △ after+2>λ(t)||¬frontIdentifier(t,after+1){→ polyNoChoice()}
+  alias←frontWord(t,after+1)
+  end←after+2
+ }▽ △ after==start+1{
+  source←frontWord(t,start)
+  j←polyParam(scope.item.params,source)
+  △ j>=0{
+   △ need!=""&&scope.item.params[j].need==need{alias←polyChoice(scope,j)}
+  }▽{
+   impl←polyDef(defs,source)
+   △ polyNamed(impl){alias←source;actual←impl.instance.receiver}
+  }
+ }
+ △ alias==""{→ PolyChoice(actual,"",end)}
+ impl←polyDef(defs,alias)
+ △ ¬polyBinder(alias)||need==""||need=="i"||actual==""||¬polyNamed(impl)||
+    impl.instance.constraint!=need||impl.instance.receiver!=actual{→ polyNoChoice()}
+ PolyChoice(actual,alias,end)
+}
+
+○ polyLinkedType(tr PolyDef,d PolyDef,typ ß)ß
+ § ●==""||●==typ||Э(k,0,λ(d.instance.bindings),d.instance.bindings[k].name==typ&&d.instance.bindings[k].◎==●)
+{
+ ტ key ε tr.associated{△ key==typ{→ polyTarget(d,typ)}}
+ typ
+}
+
+○ polyLinkedMethod(tr PolyDef,d PolyDef,m PolyMethod)PolyMethod
+ § ●.name==m.name&&λ(●.inputs)==λ(m.inputs)
+{
+ inputs←║(ß)
+ ტ j,typ ε m.inputs ¶ λ(inputs)==j{inputs←Ψ(inputs,polyLinkedType(tr,d,typ))}
+ PolyMethod(m.name,inputs,polyLinkedType(tr,d,m.output))
+}
+
+○ polyLinkedLaw(tr PolyDef,d PolyDef,r PolyLaw)PolyLaw
+ § ●.name==r.name&&λ(●.types)==λ(r.types)&&λ(●.body)==λ(r.body)
+{
+ types←║(ß)
+ ტ j,typ ε r.types ¶ λ(types)==j{types←Ψ(types,polyLinkedType(tr,d,typ))}
+ body←║(BootToken)
+ ტ j,x ε r.body ¶ λ(body)==j{
+  item←x
+  △ x.kind=="name"&&frontKind(r.body,j-1)=="("&&frontWord(r.body,j-2)=="vec"{
+   item←BootToken(x.kind,polyLinkedType(tr,d,x.text),x.at,x.end,x.arity)
+  }
+  body←Ψ(body,item)
+ }
+ PolyLaw(r.name,r.at,r.names,types,body)
+}
+
+Ж traitChoiceKeys{
+ key←"__poly_4_pick_1_i"
+ ✔ polySelectedLabel(key,║(ß))==key
+ ✔ polySelectedLabel(key,Ψ(║(ß),"Ascending"))!=polySelectedLabel(key,Ψ(║(ß),"Descending"))
+ ✔ polySelectedLabel(key,Ψ(Ψ(║(ß),""),"A"))!=polySelectedLabel(key,Ψ(║(ß),"A"))
+ ✔ polySelectedLabel(key,Ψ(║(ß),"bad"))==""
+}

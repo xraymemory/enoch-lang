@@ -1,0 +1,70 @@
+// Build per-routine proof requests, never execute the nested effectful code.
+Ж tcTransportContracts{
+ t←bootParse("☆ reply(xß)▓{▓(λx,\"ok\",□)}►()§●>=0{შ0 1 16 reply}")
+ c←bootCheck(t)
+ ✔ c.ok
+ p←vcPlan(t,c,□)
+ ✔ p.error==""
+ reasons←║(ß)
+ ტ goal ε p.goals{reasons←Ψreasons goal.reason}
+ text←ჯreasons"|"
+ ✔φtext"transport input consumption">=0&&φtext"transport progress">=0
+ ✔φtext"transport response size">=0
+}
+
+Ж tcProofByteIO{
+ t←bootParse("►()§●==0♪ \"ok\"{"+
+  "f←რგ1;w←ს\"name\"f.data 420;x←ზ\"(check-sat)\";"+
+  "y←ც\"prog\"ჟ();t←◎();n←µ();"+
+  "z←ღ();★\"ok\"}")
+ c←bootCheck(t)
+ ✔ c.ok
+ state←vcStart(║(ß))
+ mainID←checkGlobal(t,"main")
+ ctx←VCContext(t,c,mainID)
+ z←vcFunction(ctx,state,□)
+ ✔ z.error==""&&λz.events==1&&z.events[0].typ=="s"
+ ✔ z.events[0].offset=="0"
+ ✔φჯz.lines"\n""machineTarget">=0
+ empty←vcOutcome(t,state,0)
+ ✔ empty.error==""&&λempty.value>0
+ ✔ vcMachine(state).value=="machineTarget"
+ noTrace←vcPrint(state,"i","23",9)
+ ✔ noTrace.error==""&&λnoTrace.events==0
+ state.tracing←■
+ state.loops←1
+ ✔φvcPrint(state,"s","x",9).error"inside a loop">=0
+ ✔φvcMember(ctx,state,-1,"z").error"unsupported field">=0
+}
+
+Ж tcActorObligations{
+ abi←"Mail{to,from,tag,value}Turn{state,action,out []Mail}ActorReport{status,workers,rounds,delivered,sent,dropped,restarts,pending,states []ი}"
+ cb←"☆▷(a,β,m Mail,n)Turn{Turn(β,0,Ψ║(Mail)Mail(a,a,m.tag,m.value))}"
+ t←bootParse(abi+cb+"►()§●==0{report←ქΨ║(ი)1║(Mail)1 4 7▷;0}")
+ c←bootCheck(t)
+ ✔ c.ok
+ p←vcPlan(t,c,□)
+ ✔ p.error==""&&φp.script"; actor receiver step">=0
+ seen←║(ß)
+ ტ g ε p.goals{seen←Ψseen g.reason}
+ text←ჯseen","
+ ✔φtext"actor sender must be self">=0&&φtext"actor outbox limit">=0
+ ✔φtext"actor destination in range">=0&&φtext"actor action">=0
+ ✔აvcInitialMail(5,"q","n")"(forall ((mi Int))"
+ context←VCContext(t,c,checkGlobal(t,"main"))
+ state←vcStart(║(ß))
+ ✔φvcReceiver(context,state).error"invalid receiver ABI">=0
+ ✔φvcActorReport(t,state,║(VCSlot),0).error"invalid actors ABI">=0
+ partial←bootParse("ActorReport{status}")
+ ✔φvcActorReport(partial,state,║(VCSlot),0).error"invalid actors ABI">=0
+ ✔φvcActorReport(bootParse(""),state,║(VCSlot),0).error"invalid actors ABI">=0
+}
+
+Ж tcActorOrdinaryReceiver{
+ abi←"Mail{to,from,tag,value}Turn{state,action,out []Mail}ActorReport{status,workers,rounds,delivered,sent,dropped,restarts,pending,states []ი}"
+ t←bootParse(abi+"f(a,β,m Mail,n)Turn† n>=1§●.action==0&&λ●.out==0{Turn(β,0,║(Mail))}")
+ c←bootCheck(t)
+ ✔ c.ok
+ z←vcReceiver(VCContext(t,c,checkGlobal(t,"f")),vcStart(║(ß)))
+ ✔ z.error==""&&λz.goals>=5&&z.goals[0].reason=="actor receiver precondition"
+}

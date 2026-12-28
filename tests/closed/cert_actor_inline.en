@@ -1,0 +1,123 @@
+Ж tcInlineNodeErrors{
+ nodes←ΨΨ║(Node)Node("id","x",0,║(ი))Node("i","3",0,║(ი))
+ nodes←Ψnodes Node("id","m",1,║(ი))
+ nodes←Ψnodes Node("get","value",2,frontOne(2))
+ nodes←Ψnodes Node("assign","",1,frontTwo(0,1))
+ nodes←Ψnodes Node("block","",1,║(ი))
+ nodes←Ψnodes Node("unary","~",2,frontOne(0))
+ nodes←Ψnodes Node("binary","+",1,frontTwo(1,2))
+ nodes←Ψnodes Node("b","false",0,║(ი))
+ nodes←Ψnodes Node("?:","",0,frontThree(8,1,2))
+ t←Syntax(■,"",nodes,9)
+ types←ძ10 frontOne(8)Ψ║(ß)"b""i"
+ bindings←წ10 frontThree(0,2,3)frontThree(4,2,3)-1
+ c←Checked(■,"",types,bindings,║(ი),║(ß))
+ h←BatchCutHints("",║(ი),║(ი),-1,║(ი))
+ model←BatchEnv(t,c,h,0,-1)
+ emitter←FlatEnv(t,c,-1,5,4000,║(ი))
+ ir0←IR(║(Instruction),"")
+ z←certStart(║(ß))
+ ✔ cbEval(model,z,5,0,1,16).error=="empty inline tail"
+ ✔ flatEmit(emitter,5,1,0,ir0,16).error=="empty scalar body"
+ ✔ cbEval(model,z,4,1,0,16).error==""
+ ✔ cbEval(model,z,4,1,1,16).error!=""
+ ✔ cbEval(model,z,7,0,2,16).error!=""
+ ✔ cbEval(model,z,9,0,2,16).error!=""
+ ✔ flatEmit(emitter,8,0,1,ir0,16).ops[0].imm==0
+ ✔ flatEmit(emitter,0,0,0,ir0,16).error==""
+ ✔ flatEmit(emitter,6,0,11,ir0,16).error=="batch register budget"
+ ✔ flatEmit(emitter,9,0,1,ir0,16).error!=""
+ ✔ cbEval(model,z,3,0,2,16).error=="invalid mail projection"
+ ტ bad ε [Node("b","neither",0,║(ი)),Node("i","?",0,║(ი)),Node("unary","bad",0,frontOne(1)),
+  Node("get","value",0,frontOne(1)),Node("?:","",0,frontThree(8,2,1))]{
+  changed←t
+  changed.nodes←Δnodes 9 bad
+  ▷←cbEval(BatchEnv(changed,c,h,0,-1),z,9,0,2,16)
+  ✔ certFailed(▷)
+  △ bad.kind=="unary"{✔ flatEmit(FlatEnv(changed,c,-1,5,4000,║(ი)),9,0,1,ir0,16).error!=""}
+ }
+ ტ bad ε [Node("assign","",0,frontTwo(3,1)),Node("assign","",0,frontTwo(0,2)),
+  Node("for","",0,frontThree(8,0,5))]{
+  changed←t
+  changed.nodes←Δnodes 9 bad
+  ✔ certFailed(cbEval(BatchEnv(changed,c,h,0,-1),z,9,0,0,16))
+ }
+ wrong←c
+ wrong.bindings←Δc.bindings 0-1
+ ✔ certFailed(cbEval(BatchEnv(t,wrong,h,0,-1),z,4,0,0,16))
+ ✔ flatEmit(FlatEnv(t,wrong,-1,5,4000,║(ი)),0,0,1,ir0,16).error=="invalid local"
+ wrong.bindings←Δc.bindings 0 1
+ ✔ flatEmit(FlatEnv(t,wrong,-1,5,4000,║(ი)),4,-1,1,ir0,16).error=="not a scalar local"
+ wrong.types←Δc.types 0"s"
+ ✔ certFailed(cbEval(BatchEnv(t,wrong,h,0,-1),z,4,0,0,16))
+ ✔ flatEmit(FlatEnv(t,wrong,-1,5,4000,║(ი)),4,-1,1,ir0,16).error=="not a scalar local"
+ current←cbBind(cbBind(cbBind(z,"me","a","i",27),"state","s","i",0),"m","message","i",-1)
+ ✔ cbEval(model,current,3,1,2,16).value=="batch_value"
+ ✔ cbEval(BatchEnv(t,c,h,0,0),current,3,1,2,16).error=="invalid mail projection"
+ unknown←t
+ unknown.nodes←Δt.nodes 3 Node("get","missing",0,frontOne(2))
+ ✔ certFailed(cbEval(BatchEnv(unknown,c,h,0,-1),current,3,1,2,16))
+ ტ field ε [-1,4]{
+  wrong←c
+  wrong.types←Δc.types 2"Mail"
+  wrong.bindings←Δc.bindings 3 field
+  ✔ flatEmit(FlatEnv(t,wrong,-1,5,4000,║(ი)),3,1,2,ir0,16).error=="bad envelope field"
+ }
+}
+
+Ж tcInlineCallLayouts{
+ text←"☆ pair(a,β){a+β}☆ size(xß){λx}☆ both(){pair(1,2)}"+
+  "☆ atom(){²1}☆ sequence(){[0,1][0]}☆ ref(){size(\"x\")}"
+ t←bootParse(text)
+ c←bootCheck(t)
+ ✔ c.ok
+ h←BatchCutHints("",║(ი),║(ი),-1,║(ი))
+ ctx←BatchEnv(t,c,h,0,-1)
+ z←certStart(║(ß))
+ flat←FlatEnv(t,c,-1,4,4000,║(ი))
+ empty←IR(║(Instruction),"")
+ ტ name ε ["atom","sequence"]{
+  block←checkArg(t.nodes[checkGlobal(t,name)],3)
+  ✔ flatEmit(flat,block,0,1,empty,16).error!=""
+ }
+ refBlock←checkArg(t.nodes[checkGlobal(t,"ref")],3)
+ ✔ cbEval(ctx,z,refBlock,0,1,16).error=="non-scalar inline parameter"
+ block←checkChild(t,t.nodes[checkGlobal(t,"both")],3)
+ call←checkArg(checkChild(t,block,0),0)
+ pair←checkGlobal(t,"pair")
+ ✔ flatEmit(flat,call,0,11,empty,16).error!=""
+ ტ count ε [0,64]{
+  wrong←c
+  wrong.slots←Δc.slots pair count
+  ✔ flatEmit(FlatEnv(t,wrong,-1,4,4000,║(ი)),call,0,1,empty,16).error!=""
+ }
+ wrong←c
+ wrong.bindings←Δc.bindings call checkGlobal(t,"size")
+ ✔ flatEmit(FlatEnv(t,wrong,-1,4,4000,║(ი)),call,0,1,empty,16).error!=""
+}
+
+Ж tcInlineReceiverLimits{
+ abi←"Mail{to,from,tag,value}Turn{state,action,out []Mail}ActorReport{status,workers,rounds,delivered,sent,dropped,restarts,pending,states []ი}"
+ prefix←"☆▷(me,state,m Mail,n)Turn{"
+ ტ body ε ["Turn(state,1,║(Mail))","Turn(state,0,Ψ║(Mail)m)",
+  "Turn(state/2,0,Ψ║(Mail)Mail(me,me,m.tag,m.value))"]{
+  t←bootParse(abi+prefix+body+"}")
+  c←bootCheck(t)
+  ✔ c.ok&&λflatKernel(t,c,checkGlobal(t,"step"))==0
+ }
+ t←bootParse(abi+prefix+"Turn(state+12345,0,Ψ║(Mail)Mail(0,me,m.tag,m.value))}")
+ c←bootCheck(t)
+ id←checkGlobal(t,"step")
+ ✔ c.ok
+ ტ size ε [0,11]{
+  bad←c
+  bad.slots←Δc.slots id size
+  ✔λflatKernel(t,bad,id)==0
+ }
+ kernel←flatKernel(t,c,id)
+ shell←cbShell(kernel,0,id)
+ ✔ shell.error==""&&λshell.pool>0&&shell.pool[0]==12345
+ ✔ shell.full.guardTo!=27&&shell.lane.guardTo!=27
+ wrong←Δkernel 5 cbConst(2,12345)
+ ✔ cbShell(wrong,0,id).error!=""
+}

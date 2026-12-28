@@ -1,0 +1,74 @@
+Ђ "certcallscope.en"
+Ђ "certjobshape.en"
+
+// The front end has already rejected effectful task closures. Recompute
+// a separate closed set here before granting read-only worker access.
+// A top-level argument expression still runs in its caller and may have
+// effects. The asynchronous target and its transitive dependencies may not.
+ctrLocalOnly(t Syntax,c Checked,id,depth)β
+ † 0<=depth&&depth<=1024
+ §¬●||0<=id&&id<λt.nodes&&depth>0
+ ▼ depth
+{
+ △ id<0||id>=λt.nodes||depth==0{→□}
+ n←t.nodes[id]
+ △ n.kind=="call"&&(n.text=="print"||ciExternal(ciKind(n.text))||
+  cwOperation(t,n,checkData(c.types,id))>0||cadSite(n)){→□}
+ ტ j,child ε n.args{
+  △ (n.kind!="for"&&n.kind!="each"||j!=1)&&¬ctrLocalOnly(t,c,child,depth-1){→□}
+ }
+ ■
+}
+
+ctrSafeSet(t Syntax,c Checked)[]ი
+ §λ●==0||λ●==λt.nodes
+{
+ ids←║(ი)
+ ტ j,id ε checkNode(t,t.root).args ¶λids<=j{
+  f←checkNode(t,id)
+  △ (f.kind=="gen"||certOrdinary(f))&&ctrLocalOnly(t,c,checkArg(f,3),1024){
+   ids←Ψids id
+  }
+ }
+ rounds←λids+1
+ ტ rounds>0 ¶λids<rounds&&rounds<=2147483648 ▼ rounds{
+  scope←წλt.nodes ids ids-1
+  kept←║(ი)
+  ტ j,id ε ids ¶λkept<=j{
+   △ certDependencies(t,c,scope,checkArg(checkNode(t,id),3),1024){kept←Ψkept id}
+  }
+  △λkept==λids{→ scope}
+  ids←kept
+  rounds←rounds-1
+ }
+ ║(ი)
+}
+
+ctrTaskSafe(t Syntax,c Checked)β
+ §¬●||frontHasRoot(t)&&c.ok
+{
+ △¬frontHasRoot(t)||¬c.ok{→□}
+ allowed←ctrSafeSet(t,c)
+ △λallowed!=λt.nodes{→□}
+ ტ ი,n ε t.nodes{
+  △ cjAsync(n){
+   ◎←certIndex(c.bindings,ი)
+   △¬certIncluded(allowed,◎)||¬certOrdinary(checkNode(t,◎))||
+    ◎!=checkGlobal(t,checkChild(t,n,0).text){→□}
+  }
+ }
+ ■
+}
+
+Ж ctrClosure{
+ t←bootParse("○ value(x)§●==x{x}○ worker(x)§●==x{value(x)}"+
+  "►()§●==0{job←◇ worker(5);v←◆ job;★v}")
+ c←bootCheck(t)
+ ✔ t.ok&&c.ok&&ctrTaskSafe(t,c)
+ set←ctrSafeSet(t,c)
+ ✔ certIncluded(set,checkGlobal(t,"worker"))&&¬certIncluded(set,checkGlobal(t,"main"))
+ ტ ი,n ε t.nodes{△ n.kind=="call"&&n.text=="value"{c.bindings←Δc.bindings ი-1}}
+ ✔¬ctrTaskSafe(t,c)
+ impure←bootParse("noisy(x)§●==0{★x}►()§●==0{w←◇ noisy(1);◆ w}")
+ ✔ impure.ok&&¬bootCheck(impure).ok
+}

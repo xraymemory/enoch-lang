@@ -1,0 +1,195 @@
+Ђ "std/platform/dbquery"
+
+// Mutations construct a candidate without modifying the input snapshot.
+// Publication checks the whole candidate, including all primary keys.
+○ dbPublish(db Database,tables []DbTable,affected)DbReply
+ † 0<=affected&&affected<=4096
+ § dbWriteReply(db,●)
+ § ¬●.ok||●.affected==affected&&λ(●.database.tables)==λ(tables)
+{
+ △ db.version<0||db.version==9223372036854775807{→ dbReject(db,"database version exhausted")}
+ next←Database(db.version+1,tables)
+ issue←dbProblem(next)
+ △ issue!=""{→ dbReject(db,issue)}
+ DbReply(■,"",next,║(DbField),║(DbRow),affected)
+}
+
+○ dbCreate(db Database,name ß,fields []DbField)DbReply
+ § dbWriteReply(db,●)
+ § ¬●.ok||λ(●.database.tables)==λ(db.tables)+1&&●.affected==0
+{
+ △ ¬dbValid(db){→ dbReject(db,"invalid database")}
+ △ λ(db.tables)>=32{→ dbReject(db,"table count limit")}
+ △ ¬dbIdentifier(ц(name))||¬dbSchema(fields){→ dbReject(db,"invalid table definition")}
+ △ dbTableIndex(db,name)>=0{→ dbReject(db,"table already exists")}
+ dbPublish(db,Ψ(db.tables,DbTable(ц(name),fields,║(DbRow))),0)
+}
+
+○ dbDrop(db Database,name ß)DbReply
+ § dbWriteReply(db,●)
+ § ¬●.ok||λ(●.database.tables)+1==λ(db.tables)&&●.affected==0
+{
+ lookup←dbLookup(db,name)
+ △ ¬lookup.ok{→ dbReject(db,lookup.error)}
+ tables←║(DbTable)
+ ტ j,t ε db.tables ¶ λ(tables)==(j<=lookup.index?j:j-1){
+  △ j!=lookup.index{tables←Ψ(tables,t)}
+ }
+ dbPublish(db,tables,0)
+}
+
+○ dbCheckValues(fields []DbField,values []DbValue)β
+ § ¬●||λ(fields)==λ(values)&&∀(ი,0,λ(fields),dbAccepts(fields[ი],values[ი]))
+{
+ △ λ(fields)!=λ(values){→ □}
+ ტ ი,v ε values ¶ ∀(k,0,ი,dbAccepts(fields[k],values[k])){
+  △ ¬dbAccepts(fields[ი],v)||¬dbValueValid(v){→ □}
+ }
+ ■
+}
+
+○ dbBlank(width)DbRow
+ † 0<=width&&width<=32
+ § λ(●.values)==width&&∀(j,0,width,●.values[j].kind=="null")
+{
+ values←║(DbValue)
+ ტ j,k ε ↑(width) ¶ λ(values)==j&&∀(ი,0,j,values[ი].kind=="null"){
+  values←Ψ(values,dbNull())
+ }
+ DbRow(values)
+}
+
+☆ dbIdenticalCell(a DbValue,β DbValue)β{
+ a.kind==β.kind&&a.word==β.word&&a.data==β.data&&≈(a.value,β.value)
+}
+
+○ dbPatch(row DbRow,ids []ი,values []DbValue)DbRow
+ † λ(ids)==λ(values)&&∀(j,0,λ(ids),0<=ids[j]&&ids[j]<λ(row.values))
+ § λ(●.values)==λ(row.values)
+ § λ(ids)==0||dbIdenticalCell(●.values[ids[λ(ids)-1]],values[λ(ids)-1])
+ § ∀(k,0,λ(row.values),Э(j,0,λ(ids),ids[j]==k)||dbIdenticalCell(●.values[k],row.values[k]))
+{
+ out←row.values
+ ტ j,id ε ids
+  ¶ λ(out)==λ(row.values)
+  ¶ j==0||dbIdenticalCell(out[ids[j-1]],values[j-1])
+  ¶ ∀(k,0,λ(row.values),Э(ი,0,j,ids[ი]==k)||dbIdenticalCell(out[k],row.values[k])){
+  out←Δ(out,id,values[j])
+ }
+ DbRow(out)
+}
+
+// A table with a primary key is physically ordered by it. Other tables
+// retain insertion order, including after deleting or updating rows.
+○ dbInsertRow(t DbTable,row DbRow)[]DbRow
+ † dbTableBounds(t)&&λ(t.rows)<4096&&λ(row.values)==λ(t.fields)
+ § λ(●)==λ(t.rows)+1&&dbWidths(●,λ(t.fields))
+{
+ key←dbPrimaryIndex(t.fields)
+ △ key<0{→ Ψ(t.rows,row)}
+ placed←□
+ rows←║(DbRow)
+ ტ j,old ε t.rows
+  ¶ λ(rows)==j+(placed?1:0)&&dbWidths(rows,λ(t.fields)){
+  △ ¬placed&&dbCompare(row.values[key],old.values[key])<0{
+   rows←Ψ(rows,row)
+   placed←■
+  }
+  rows←Ψ(rows,old)
+ }
+ △ ¬placed{rows←Ψ(rows,row)}
+ rows
+}
+
+○ dbInsertNamed(db Database,name ß,columns []ß,values []DbValue)DbReply
+ § dbWriteReply(db,●)
+ § ¬●.ok||●.affected==1&&λ(●.database.tables)==λ(db.tables)
+{
+ lookup←dbLookup(db,name)
+ △ ¬lookup.ok{→ dbReject(db,lookup.error)}
+ t←lookup.table
+ △ λ(t.rows)>=4096{→ dbReject(db,"table row limit")}
+ projection←dbProjection(t.fields,columns)
+ △ projection.error!=""{→ dbReject(db,projection.error)}
+ △ ¬dbCheckValues(projection.fields,values){→ dbReject(db,"invalid insert values")}
+ row←dbPatch(dbBlank(λ(t.fields)),projection.↑,values)
+ △ ¬dbRowShape(t.fields,row){→ dbReject(db,"missing required field")}
+ rows←dbInsertRow(t,row)
+ table←DbTable(t.name,t.fields,rows)
+ dbPublish(db,Δ(db.tables,lookup.index,table),1)
+}
+
+○ dbInsert(db Database,name ß,values []DbValue)DbReply
+ § dbWriteReply(db,●)
+ § ¬●.ok||●.affected==1&&λ(●.database.tables)==λ(db.tables)
+{dbInsertNamed(db,name,║(ß),values)}
+
+○ dbUpdate(db Database,name ß,columns []ß,values []DbValue,ვ []DbCondition)DbReply
+ § dbWriteReply(db,●)
+ § ¬●.ok||λ(columns)==λ(values)&&λ(values)>0&&λ(●.database.tables)==λ(db.tables)
+{
+ △ λ(columns)==0{→ dbReject(db,"empty update")}
+ lookup←dbLookup(db,name)
+ △ ¬lookup.ok{→ dbReject(db,lookup.error)}
+ t←lookup.table
+ projection←dbProjection(t.fields,columns)
+ △ projection.error!=""{→ dbReject(db,projection.error)}
+ △ ¬dbCheckValues(projection.fields,values){→ dbReject(db,"invalid update values")}
+ predicate←dbPredicate(t.fields,ვ)
+ △ predicate.error!=""{→ dbReject(db,predicate.error)}
+ rows←║(DbRow)
+ count←0
+ ტ ი,row ε t.rows
+  ¶ λ(rows)==ი&&dbWidths(rows,λ(t.fields))&&0<=count&&count<=ი{
+  △ dbMatches(row,predicate.parts){
+   rows←Ψ(rows,dbPatch(row,projection.↑,values))
+   count←count+1
+  }▽{rows←Ψ(rows,row)}
+ }
+ key←dbPrimaryIndex(t.fields)
+ △ key>=0&&Э(ი,0,λ(projection.indices),projection.indices[ი]==key){
+  rows←dbOrder(rows,λ(t.fields),key,□)
+ }
+ table←DbTable(t.name,t.fields,rows)
+ dbPublish(db,Δ(db.tables,lookup.index,table),count)
+}
+
+○ dbDelete(db Database,name ß,ვ []DbCondition)DbReply
+ § dbWriteReply(db,●)
+ § ¬●.ok||λ(●.database.tables)==λ(db.tables)
+{
+ lookup←dbLookup(db,name)
+ △ ¬lookup.ok{→ dbReject(db,lookup.error)}
+ t←lookup.table
+ predicate←dbPredicate(t.fields,ვ)
+ △ predicate.error!=""{→ dbReject(db,predicate.error)}
+ rows←║(DbRow)
+ ტ ი,row ε t.rows ¶ λ(rows)<=ი{
+  △ ¬dbMatches(row,predicate.parts){rows←Ψ(rows,row)}
+ }
+ table←DbTable(t.name,t.fields,rows)
+ dbPublish(db,Δ(db.tables,lookup.index,table),λ(t.rows)-λ(rows))
+}
+
+Ж dbWriteCases{
+ fields←Ψ(Ψ(║(DbField),dbPrimary("Id","integer")),dbColumn("title","text",■))
+ created←dbCreate(dbNew(),"items",fields)
+ ✔ created.ok&&created.database.version==1
+ p←Ψ(║(ß),"id")
+ a←dbInsertNamed(created.database,"items",p,Ψ(║(DbValue),dbInteger(2)))
+ ✔ a.ok&&dbGet(dbAll(a.database,"items"),0,"title").kind=="null"
+ row←Ψ(Ψ(║(DbValue),dbInteger(1)),dbText("tea"))
+ β←dbInsert(a.database,"items",row)
+ ✔ β.ok&&β.database.version==3&&dbGet(dbAll(β.database,"items"),0,"title").data=="tea"
+ ✔ λ(dbAll(a.database,"items").rows)==1
+ ✔ ¬dbInsert(β.database,"items",row).ok
+ ✔ ¬dbInsertNamed(β.database,"items",Ψ(║(ß),"title"),Ψ(║(DbValue),dbText("none"))).ok
+ failed←dbUpdate(β.database,"items",p,Ψ(║(DbValue),dbInteger(5)),║(DbCondition))
+ ✔ ¬failed.ok&&failed.database.version==β.database.version&&λ(dbAll(failed.database,"items").rows)==2
+ updated←dbUpdate(β.database,"items",Ψ(║(ß),"title"),Ψ(║(DbValue),dbText("coffee")),Ψ(║(DbCondition),dbIsNull("title")))
+ ✔ updated.ok&&updated.affected==1&&dbGet(dbAll(updated.database,"items"),1,"title").data=="coffee"
+ removed←dbDelete(updated.database,"items",Ψ(║(DbCondition),dbWhere("id","<",dbInteger(2))))
+ ✔ removed.ok&&removed.affected==1&&λ(dbAll(removed.database,"items").rows)==1
+ dropped←dbDrop(removed.database,"items")
+ ✔ dropped.ok&&λ(dropped.database.tables)==0&&¬dbDrop(dropped.database,"items").ok
+}

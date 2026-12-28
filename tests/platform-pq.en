@@ -1,0 +1,70 @@
+Ђ "../std/platform/pq.en"
+Ђ "../tools/hubwire.en"
+
+// Digests of runs that two other implementations of FIPS 203 agree on.
+// tests/mlkem-vectors.en prints the same values for any seeds.
+KemCase{d ß,z ß,m ß,public ß,secret ß,cipher ß,key ß,damaged ß}
+fail(what ß) § ●==1{★what;1}
+same(raw ß,want ß)β § ¬●||λwant>0{λraw<=4096&&λwant>0&&digestHex(raw)==want}
+repeat32(x ß)ß
+ † λx==1
+ § λ●==32
+{
+ out←""
+ ტ k,u ε ↑32 ¶ λout==k{out←out+x}
+ out
+}
+
+►() § ●==0||●==1{
+ △ ¬same(sha3_512("abc"),"b751850b1a57168a5693cd924b6b096e08f621827444f70d884f5d0240d2712e10e116e9192af3c91a7ec57647e3934057340b4cf408d5a56592f8274eec53f0"){→ fail("SHA3-512")}
+ △ ¬same(shake256(repeat32("a")+repeat32("b")+repeat32("c")+repeat32("d")+repeat32("e"),200)[136:200],"cffecf8e078c28ace9c99c8786203bd0be71ec2f5d6cecd56211a0a06f4339e270890b1ac354ac3a4f3529db01aaf0a1cdb263d8479f1a95679e1c31cfffd345"){→ fail("SHAKE256 blocks")}
+ ტ t ε [
+  KemCase("\x00","\x00","\x00","07f81a8b0e266a3ee92d3a63cdae5cff921905544c9dd797a849e1d054180eca","b476cca5af51be72dd16e096491931b4c7c2236772d3a091d6cff0287e83c70b","458a9896b26a4cba613b45288e09d89f688d69f181d4f11e3c486057fb3066ac","b4d29cd55bab43e16554b74b9098cdfce583996c968bcd2cfd1ad9455e351fbf","108900a6f1142a30515b957a44eb73ee2b336d833f5c5be5ccff6956a4472834"),
+  KemCase("\x01","\x02","\x03","605a1583f2f42c2622d4bb3714033272ba2528b8257fe30aeca1f7d2d88d4d8b","e4b49f9fc5cac0810ddce5b730772c90ed6e9c8d86da624943623f0f27362cb5","e7602b781fadc526ddb1125db569f8107f8efb2c0988cb796af3c1c19ad6ba3d","f39b95557ee52af1954cd59f19febcb39f127e4abefc6f90546e7b8139ce94ba","2dde224dc1ae4aecc5445dd5e1e5c1772386c8650767975432eb34175dadb8fa")
+ ]{
+  p←kemKeysFrom(repeat32(t.d),repeat32(t.z))
+  △ ¬p.ok||¬same(sha3_256(p.public),t.public)||¬same(sha3_256(p.secret),t.secret){→ fail("key generation")}
+  w←kemWrapFrom(p.public,repeat32(t.m))
+  △ ¬w.ok||¬same(sha3_256(w.cipher),t.cipher)||¬same(w.key,t.key){→ fail("encapsulation")}
+  △ kemUnwrap(p.secret,w.cipher)!=w.key{→ fail("decapsulation")}
+  △ λw.cipher!=1088{→ 1}
+  bad←w.cipher[0:5]+ბ(w.cipher[5]^1)+w.cipher[6:1088]
+  △ ¬same(kemUnwrap(p.secret,bad),t.damaged){→ fail("implicit rejection")}
+  △ λp.secret!=2400{→ 1}
+  swapped←p.secret[0:2336]+repeat32("x")+p.secret[2368:2400]
+  △ kemUnwrap(swapped,w.cipher)!=""{→ fail("damaged secret key")}
+ }
+
+ me←pqSecret()
+ △ ¬me.ok{→ fail("randomness")}
+ public←pqPublic(me.data)
+ △ ¬public.ok{→ fail("public key")}
+ ტ text ε ["","hello","λ→§\x00\xff"]{
+  box←pqSeal(public.data,text,"to me")
+  △ ¬box.ok||λbox.data!=λtext+1116{→ fail("seal")}
+  back←pqOpen(me.data,box.data,"to me")
+  △ ¬back.ok||back.data!=text{→ fail("open")}
+  △ pqOpen(me.data,box.data,"to you").ok{→ fail("accepted another context")}
+  ტ at ε [0,1087,1088,1100,λbox.data-1]{
+   △ 0<=at&&at<λbox.data{
+    bent←box.data[0:at]+ბ(box.data[at]^1)+box.data[at+1:λbox.data]
+    △ pqOpen(me.data,bent,"to me").ok{→ fail("accepted a changed envelope")}
+   }
+  }
+  △ pqOpen(me.data,box.data[0:λbox.data-1],"to me").ok{→ fail("accepted a short envelope")}
+  again←pqSeal(public.data,text,"to me")
+  △ again.data==box.data{→ fail("repeated an envelope")}
+ }
+
+ key←repeat32("k")
+ items←ΨΨΨ║(ß)"claim" "" "a\x00b"
+ box←hubClose(key,items)
+ △ λbox<40{→ fail("hub message")}
+ open←hubUncover(key,box)
+ △ ¬open.ok||λopen.items!=3||open.items[0]!="claim"||φ(box,"claim")>=0{→ fail("hub message")}
+ △ hubUncover(repeat32("j"),box).ok{→ fail("hub accepted another key")}
+ △ hubUncover(key,box[0:20]+ბ(box[20]^1)+box[21:λbox]).ok{→ fail("hub accepted a changed message")}
+ △ hubUncover(key,box[0:3]+"\x01"+box[4:λbox]).ok{→ fail("hub accepted another nonce")}
+ ★"ok SHA-3, ML-KEM-768 vectors, implicit rejection, sealed envelopes and hub messages"
+ 0
+}

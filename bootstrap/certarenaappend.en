@@ -1,0 +1,89 @@
+Ђ "certarenavector.en"
+
+// When any of the four reuse guards fails, R2 must still supply the
+// original length. Reuse needs both the original owner and payload.
+hvChoose(ops []Instruction,k,β)HRBlock
+ § hrGood(●)
+{
+ a←hrLive(hrStart(k),"heap_descriptor","heap_item","","","","","","")
+ a←hrFixed(ops,a,0,39)
+ a←hrFixed(ops,a,1,32)
+ a←hrStore(ops,a,"heap_sp",0,"heap_descriptor")
+ a←hrStore(ops,a,"heap_sp",8,"heap_item")
+ a←hrLoad(ops,a,"heap_descriptor",0,"heap_length")
+ a←hrStore(ops,a,"heap_sp",16,"heap_length")
+ a←hrBranch(ops,hrMath(ops,a,2),3,vcTwo("bvsge","heap_length",certBV(2147483647)))
+ a←hrLoad(ops,a,"heap_descriptor",16,"heap_owner")
+ a←hrBranch(ops,hrReg(a,2,"heap_length"),β+1,certZero("heap_owner"))
+ a←hrLoad(ops,a,"heap_ctx",56,"heap_protected")
+ a←hrBranch(ops,hrReg(a,2,"heap_length"),β+1,certBool("heap_protected"))
+ a←hrLoad(ops,a,"heap_owner",0,"heap_frontier")
+ a←hrReg(hrMath(ops,a,1),2,"heap_length")
+ a←hrBranch(ops,a,β+1,vcTwo("distinct","heap_length","heap_frontier"))
+ a←hrLoad(ops,a,"heap_owner",8,"heap_capacity")
+ a←hrReg(hrMath(ops,a,1),2,"heap_length")
+ a←hrBranch(ops,a,β+1,vcTwo("bvsge","heap_length","heap_capacity"))
+ a←hrLoad(ops,a,"heap_descriptor",8,"heap_data")
+ a←hrReg(hrReg(a,2,"heap_data"),3,"heap_owner")
+ hrFixed(ops,a,34,β+2)
+}
+
+// Every copy reads only the original logical length. It must never
+// read a stale frontier, unowned suffix, or spare capacity.
+hvClone(ops []Instruction,z HRBlock,β)HRBlock
+ § hrGood(●)
+{
+ a←hrFixed(ops,z,0,β+1)
+ a←hrLive(a,"","","heap_length","","","","","")
+ a←hrFixed(ops,hrReg(hrMath(ops,a,4),0,hvGrowth()),37,30)
+ a←hrLive(a,"heap_fresh","","","","","","","")
+ a←hrStore(ops,a,"heap_sp",24,"heap_fresh")
+ a←hrLoad(ops,a,"heap_fresh",8,hvSlots())
+ a←hrLoad(ops,a,"heap_sp",0,"heap_descriptor")
+ a←hrLoad(ops,a,"heap_descriptor",8,"heap_data")
+ a←hrLoad(ops,a,"heap_sp",16,"heap_length")
+ a←hrMath(ops,a,2)
+ a←hrReg(hrReg(hrReg(a,0,hvSlots()),1,"heap_data"),2,hvSpan("heap_length"))
+ a←hrFixed(ops,a,37,14)
+ a←hrLive(a,"","","","","","","","")
+ a←hrLoad(ops,a,"heap_sp",24,"heap_fresh")
+ a←hrLoad(ops,a,"heap_fresh",8,hvSlots())
+ a←hrLoad(ops,a,"heap_fresh",16,hvFront())
+ hrReg(hrReg(a,2,hvSlots()),3,hvFront())
+}
+
+// Both predecessors establish R2 as the chosen data and R3 as the
+// corresponding owner. Check the write before advancing the frontier.
+// Each result descriptor is fresh, including in the reuse case.
+hvPublish(ops []Instruction,z HRBlock,β)HRBlock
+ § hrGood(●)
+{
+ a←hrFixed(ops,z,0,β+2)
+ a←hrLive(a,"","","heap_chosen_data","heap_chosen_owner","","","","")
+ a←hrLoad(ops,a,"heap_sp",16,"heap_length")
+ a←hrLoad(ops,hrMath(ops,a,3),"heap_sp",8,"heap_item")
+ a←hrStore(ops,a,hrEnd("heap_chosen_data",hvSpan("heap_length")),0,"heap_item")
+ longer←hrAddress("heap_length",1)
+ a←hrStore(ops,hrMath(ops,a,2),"heap_chosen_owner",0,longer)
+ a←hvAlloc(ops,hrMath(ops,a,1),certBV(24),longer,"heap_chosen_data","heap_chosen_owner")
+ a←hrStore(ops,a,"heap_fresh",0,longer)
+ a←hrStore(ops,a,"heap_fresh",8,"heap_chosen_data")
+ a←hrStore(ops,a,"heap_fresh",16,"heap_chosen_owner")
+ a←hrFixed(ops,hrReg(a,0,"heap_fresh"),0,β)
+ a←hrFixed(ops,a,2,32)
+ hrFixed(ops,a,3,0)
+}
+
+hvAppend(ops []Instruction,k)HRBlock
+ § hrGood(●)
+ §●.error!=""||●.pc==k+56
+{
+ △ k<0||k>λops-56{→ hrFault(hrStart(k),"missing append")}
+ β←ops[k+53].imm
+ △¬hrClosed(ops,k,k+56,39,β,3){→ hrFault(hrStart(k),"invalid append edge")}
+ a←hvChoose(ops,k,β)
+ a←hvClone(ops,a,β)
+ a←hvPublish(ops,a,β)
+ △ a.error==""&&a.pc!=k+56{→ hrFault(a,"incomplete append")}
+ a
+}

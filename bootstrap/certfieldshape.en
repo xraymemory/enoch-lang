@@ -1,0 +1,57 @@
+Ђ "certshape.en"
+
+// Record fields and fixed array elements are value updates. Their slot
+// chain is traversed from the local binding to the leaf before evaluating
+// the right hand side. A successful program rebuilds the chain outwards.
+CFPath{root,inside []ი}
+☆ cfEventID(id){-15000000000-id}
+☆ cfSourceID(event){-15000000000-event}
+☆ cfPatch(event)β{-17147483647<=event&&event<= -15000000000}
+☆ cfFixed(typ ß)β{checkArray(typ)&&¬checkVec(typ)}
+
+cfPath(t Syntax,id)CFPath
+ §●.root== -1||0<=●.root&&●.root<λt.nodes&&t.nodes[●.root].kind=="id"
+ §λ●.inside<=256
+{
+ path←║(ი)
+ cur←id
+ ტ 0<=cur&&cur<λt.nodes ¶λpath<=256 ▼ cur{
+  n←t.nodes[cur]
+  △ n.kind=="id"{→ CFPath(cur,path)}
+  △λpath>=256||n.kind!="index"&&n.kind!="get"{→ CFPath(-1,║(ი))}
+  parent←checkArg(n,0)
+  △ parent<0||parent>=cur{→ CFPath(-1,║(ი))}
+  path←Ψpath cur
+  cur←parent
+ }
+ CFPath(-1,║(ი))
+}
+
+cfWritable(t Syntax,types []ß,id)β
+ §¬●||0<=id&&id<λt.nodes
+{
+ △ id<0||id>=λt.nodes{→□}
+ p←cfPath(t,id)
+ △ p.root<0{→□}
+ ტ ▷ ε p.inside{
+  n←checkNode(t,▷)
+  typ←checkData(types,checkArg(n,0))
+  field←checkData(types,▷)
+  △¬certWordType(field){→□}
+  △ n.kind=="index"{
+   △¬cfFixed(typ)||checkElement(typ)!=field||λn.args!=2{→□}
+  }▽{
+   ordinal←certOrdinal(t,typ,n.text)
+   △ ordinal<0||certProjectionType(t,typ,ordinal)!=field{→□}
+  }
+ }
+ ■
+}
+
+cfWords(t Syntax,typ ß)
+ § 0<=●&&●<=536870912
+{
+ △ checkPrimitiveRecord(typ){→ 3}
+ f←checkNode(t,checkGlobal(t,typ))
+ f.kind=="record"&&λf.args<=536870912?λf.args:0
+}

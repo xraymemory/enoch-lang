@@ -1,0 +1,193 @@
+// Fixed-width math/bits profile. An i carries a full 64-bit pattern.
+☆ numBit(x,k){(x&(1<<k))==0?0:1}
+☆ numLogical(x,k){
+ k<=0?x:k>=64?0:(x>>k)&((1<<(64-k))-1)
+}
+
+numLogicalRight(x,k)
+ † k>=0
+ §●==numLogical(x,k)
+{numLogical(x,k)}
+
+numRotateLeft64(x,k)
+ §●==((x<<(k&63))|numLogical(x,64-(k&63)))
+{
+ r←k&63
+ (x<<r)|numLogical(x,64-r)
+}
+
+☆ numSwap(x,mask,width){((x&mask)<<width)|((x>>width)&mask)}
+☆ numSwapBytes(x){
+ numSwap(numSwap(numSwap(x,0x00ff00ff00ff00ff,8),0x0000ffff0000ffff,16),0x00000000ffffffff,32)
+}
+☆ numSwapBits(x){
+ numSwap(numSwap(numSwap(x,0x5555555555555555,1),0x3333333333333333,2),0x0f0f0f0f0f0f0f0f,4)
+}
+numReverseBytes64(x)
+ §●==numSwapBytes(x)
+{
+ y←numSwap(x,0x00ff00ff00ff00ff,8)
+ y←numSwap(y,0x0000ffff0000ffff,16)
+ numSwap(y,0x00000000ffffffff,32)
+}
+numReverse64(x)
+ §●==numSwapBytes(numSwapBits(x))
+{numReverseBytes64(numSwapBits(x))}
+
+
+// Decompose a word into high and low halves, stopping at a single byte.
+☆ numLz8(x){
+ (x&128)!=0?0:(x&64)!=0?1:(x&32)!=0?2:(x&16)!=0?3:
+ (x&8)!=0?4:(x&4)!=0?5:(x&2)!=0?6:(x&1)!=0?7:8
+}
+☆ numTz8(x){
+ (x&1)!=0?0:(x&2)!=0?1:(x&4)!=0?2:(x&8)!=0?3:
+ (x&16)!=0?4:(x&32)!=0?5:(x&64)!=0?6:(x&128)!=0?7:8
+}
+☆ numLz16(x){(x&0xff00)!=0?numLz8(x>>8):8+numLz8(x)}
+☆ numTz16(x){(x&255)!=0?numTz8(x):8+numTz8(x>>8)}
+☆ numLz32(x){(x&0xffff0000)!=0?numLz16(x>>16):16+numLz16(x)}
+☆ numTz32(x){(x&65535)!=0?numTz16(x):16+numTz16(x>>16)}
+☆ numLz64(x){(x>>32)!=0?numLz32(x>>32):32+numLz32(x)}
+☆ numTz64(x){(x&4294967295)!=0?numTz32(x):32+numTz32(x>>32)}
+
+numLeadingZeros64(x)
+ §●==numLz64(x)
+{numLz64(x)}
+
+numTrailingZeros64(x)
+ §●==numTz64(x)
+{numTz64(x)}
+
+numLen64(x)
+ §●==64-numLz64(x)
+{64-numLeadingZeros64(x)}
+
+numBitLength(x)
+ §●==64-numLz64(x<0?-x:x)
+{numLen64(x<0?-x:x)}
+
+☆ numPop8(x){
+ numBit(x,0)+numBit(x,1)+numBit(x,2)+numBit(x,3)+
+ numBit(x,4)+numBit(x,5)+numBit(x,6)+numBit(x,7)
+}
+☆ numPop64(x){
+ numPop8(x)+numPop8(x>>8)+numPop8(x>>16)+numPop8(x>>24)+
+ numPop8(x>>32)+numPop8(x>>40)+numPop8(x>>48)+numPop8(x>>56)
+}
+
+numOnesCount64(x)
+ §●==numPop64(x)
+{numPop64(x)}
+
+numBitCount(x)
+ §●==numPop64(x<0?-x:x)
+{numOnesCount64(x<0?-x:x)}
+
+NumCarry{word,carry}
+☆ numUnsignedLess(a,β)β{(a<0)!=(β<0)?a>=0:a<β}
+
+numAdd64(a,β,carry)NumCarry
+ † carry==0||carry==1
+ §●.word==a+β+carry
+ §●.carry==(numUnsignedLess(a+β,a)||numUnsignedLess(a+β+carry,a+β)?1:0)
+{
+ partial←a+β
+ word←partial+carry
+ NumCarry(word,numUnsignedLess(partial,a)||numUnsignedLess(word,partial)?1:0)
+}
+numSub64(a,β,borrow)NumCarry
+ † borrow==0||borrow==1
+ §●.word==a-β-borrow
+ §●.carry==(numUnsignedLess(a,β)||a==β&&borrow!=0?1:0)
+{
+ NumCarry(a-β-borrow,numUnsignedLess(a,β)||a==β&&borrow==1?1:0)
+}
+// Unsigned two-word arithmetic, stored with the high limb first.
+NumProduct{high,low}
+☆ numLow(x){x&4294967295}
+☆ numHigh(x){(x>>32)&4294967295}
+☆ numFirstCross(a,β){numHigh(a)×numLow(β)+numHigh(numLow(a)×numLow(β))}
+☆ numSecondCross(a,β){numLow(a)×numHigh(β)+numLow(numFirstCross(a,β))}
+☆ numHighProduct(a,β){
+ numHigh(a)×numHigh(β)+numHigh(numFirstCross(a,β))+numHigh(numSecondCross(a,β))
+}
+
+numMul64(a,β)NumProduct
+ §●.low==a×β&&●.high==numHighProduct(a,β)
+{
+ p←numLow(a)×numLow(β)
+ q←numHigh(a)×numLow(β)+numHigh(p)
+ r←numLow(a)×numHigh(β)+numLow(q)
+ NumProduct(numHigh(a)×numHigh(β)+numHigh(q)+numHigh(r),a×β)
+}
+
+NumUnsignedDiv{quotient,remainder}
+☆ numTakeBit(r,bit,d)β{r<0||¬numUnsignedLess(r+r+bit,d)}
+numDivisionStep(r,bit,d)NumUnsignedDiv
+ † numUnsignedLess(r,d)&&0<=bit&&bit<=1
+ §●.quotient==(numTakeBit(r,bit,d)?1:0)
+ §●.remainder==r+r+bit-(numTakeBit(r,bit,d)?d:0)
+ § numUnsignedLess(●.remainder,d)
+ § r!=0||bit!=0||●.quotient==0&&●.remainder==0
+{
+ y←r+r+bit
+ △ r<0||¬numUnsignedLess(y,d){→ NumUnsignedDiv(1,y-d)}
+ NumUnsignedDiv(0,y)
+}
+
+numDiv64(hi,lo,d)NumUnsignedDiv
+ † numUnsignedLess(hi,d)
+ § numUnsignedLess(●.remainder,d)
+ § hi!=0||lo!=0||●.quotient==0&&●.remainder==0
+{
+ q←0
+ r←hi
+ j←64
+ ტ j>0
+  ¶ 0<=j&&j<=64&&numUnsignedLess(r,d)
+  ¶ hi!=0||lo!=0||q==0&&r==0
+  ▼ j{
+  j←j-1
+  bit←lo==0?0:numBit(lo,j)
+  next←numDivisionStep(r,bit,d)
+  q←q+q+next.quotient
+  r←next.remainder
+ }
+ NumUnsignedDiv(q,r)
+}
+
+numRem64(hi,lo,d)
+ † d!=0
+ § numUnsignedLess(●,d)
+{
+ high←numDiv64(0,hi,d).remainder
+ numDiv64(high,lo,d).remainder
+}
+
+Ж numBitPatterns{
+ ✔ numLeadingZeros64(0)==64&&numTrailingZeros64(0)==64
+ ✔ numLeadingZeros64(1)==63&&numTrailingZeros64(40)==3
+ ✔ numLen64(-1)==64&&numOnesCount64(-1)==64
+ ✔ numBitLength(-1)==1&&numBitCount(-1)==1
+ ✔ numBitLength(-9223372036854775808)==64&&numBitCount(-9223372036854775808)==1
+ ✔ numReverseBytes64(0x0102030405060708)==0x0807060504030201
+ ✔ numReverse64(1)==-9223372036854775808
+ ✔ numLogicalRight(-1,1)==9223372036854775807
+ ✔ numRotateLeft64(1,-1)==-9223372036854775808
+ ✔ numRotateLeft64(-9223372036854775808,1)==1
+}
+
+Ж numWideArithmetic{
+ a←numAdd64(-1,0,1)
+ ✔ a.carry==1&&a.word==0
+ β←numSub64(0,1,1)
+ ✔β.carry==1&&β.word==-2
+ p←numMul64(-1,-1)
+ ✔ p.high==-2&&p.low==1
+ q←numDiv64(p.high,p.low,-1)
+ ✔ q.quotient==-1&&q.remainder==0
+ r←numDiv64(1,0,3)
+ ✔ r.quotient==6148914691236517205&&r.remainder==1
+ ✔ numRem64(-1,-1,3)==0
+}

@@ -1,0 +1,447 @@
+Ђ "../bootstrap/cert.en"
+Ђ "../bootstrap/certreport.en"
+Ђ "../bootstrap/lower.en"
+Ђ "../bootstrap/load.en"
+
+// Rebuild fresh machine code and seals after every mutation. The decoder
+// must accept them as correctly encoded packets and the semantic gate
+// must still reject the change. No altered program is executed.
+PackCase{arch ß,t Syntax,c Checked,work NativeProduct,traced β}
+
+packAdmit(ex PackCase,w NativeProduct)Θ
+ § certStatus(●)
+{
+ △ ¬w.image.ok{→ certErr("missing aggregate image")}
+ certBackendTrace(ex.arch,ex.t,ex.c,w.ops,w.layout,w.labels,w.text,w.data,w.image.data,ex.traced)
+}
+
+// Independently request the equations from the storage interpreter.
+// The modified packet must have a genuine disagreeing observation,
+// even when the earlier ABI check already rejects the encoding.
+packTraffic(code []Instruction,labels []AsmSymbol,index []ი)β
+ § ¬●||λ(code)>0
+{
+ △ λ(code)==0{→ □}
+ live←hvStorage(code,labels,index)
+ failures←hrFaults(live)
+ △ live.error!=""||failures==""{★(live.error);→ □}
+ script←certHeader()+"(define-sort W () (_ BitVec 64))\n"+hrHeader()+hvHeader()+
+  "(check-sat)\n(assert "+failures+")\n(check-sat)\n(exit)\n"
+ response←ზ(script)
+ response.ok&&response.data=="sat\nsat\n"
+}
+
+packAttempt(ex PackCase,pc,x Instruction,reason ß,observe β)β
+ § ¬●||0<=pc&&pc<λ(ex.work.ops)
+{
+ old←ex.work
+ △ pc<0||pc>=λ(old.ops)||reason==""{→ □}
+ code←Δ(old.ops,pc,x)
+ fresh←irProduct(ex.arch,IR(code,""),old.data)
+ △ ¬fresh.image.ok||fresh.image.data==old.image.data{→ □}
+ decoded←certInspect(ex.arch,code,fresh.layout,fresh.labels,fresh.text,fresh.data,fresh.image.data)
+ △ ¬decoded.ok{★(decoded.error);→ □}
+ △ observe&&¬packTraffic(code,fresh.labels,decoded.opAt){★("missing storage counterexample");★(pc);→ □}
+ checked←packAdmit(ex,fresh)
+ △ checked.ok||φ(checked.error,reason)<0{
+  ★(reason)
+  ★(checked.error)
+  → □
+ }
+ ■
+}
+
+packReject(ex PackCase,pc,x Instruction,reason ß)β
+ § ¬●||0<=pc&&pc<λ(ex.work.ops)
+{packAttempt(ex,pc,x,reason,□)}
+
+packSite(ex PackCase,name ß)
+ § ●== -1||1<=●&&●<λ(ex.work.ops)
+{
+ begin←certLabelFor(checkGlobal(ex.t,name))
+ active←□
+ ტ j,x ε ex.work.ops{
+  △ x.op==0&&x.imm==begin{active←■}
+  △ x.op==0&&x.imm==begin+1{active←□}
+  △ active&&x.op==37&&x.imm==7&&j>0{→ j}
+ }
+ -1
+}
+
+packChecks(arch ß,traced β)β
+ § ¬●||asmTarget(arch)
+{
+ △ ¬asmTarget(arch){→ □}
+ t←bootLoad("tests/backend-storage.en").tree
+ △ ¬t.ok{★(t.error);→ □}
+ c←bootCheck(t)
+ △ ¬c.ok{★(c.error);→ □}
+ n←certCoverage(t,c)
+ profile←certProfile(t,c,certCallScope(t,c))
+ △ n.total!=14||n.eligible!=n.total||profile.packed<10{★(n.eligible);★(profile.packed);→ □}
+ w←bootProduct(arch,t,c,traced?"private.trace":"")
+ ex←PackCase(arch,t,c,w,traced)
+ first←packAdmit(ex,w)
+ △ ¬first.ok||φ(first.data,"(assert pack_bad)")<0{★(first.error);→ □}
+ ops←w.ops
+ wrong←"counterexample to machine equivalence"
+ p←packSite(ex,"point")
+ △ p<1||¬cgMatch(ops,p+1,8,1,9,0,0){→ □}
+ △ ¬packReject(ex,p-1,cbConst(0,8),"wrong constructor allocation size"){→ □}
+ △ ¬packReject(ex,p+1,cbLoad(1,9,8),wrong){→ □}
+ △ ¬packReject(ex,p+2,cbStore(1,0,8),"wrong record field store"){→ □}
+ ტ name ε ["fixed","vector"]{
+  at←packSite(ex,name)
+  △ at<1||at+11>=λ(ops){→ □}
+  △ ¬packReject(ex,at+3,cbConst(7,16),"invalid vector header"){→ □}
+  △ ¬packReject(ex,at+6,cbConst(2,1),"invalid vector header"){→ □}
+  △ ¬packReject(ex,at+8,ops[at+10],wrong){→ □}
+  △ ¬packReject(ex,at+9,cbStore(2,1,8),"invalid vector element write"){→ □}
+ }
+ inline← -1
+ ტ j,x ε ops ¶ -1<=inline&&inline<j{
+  △ x.op==4&&cgEmbeddedWrites(ops,j,8,24){inline←j}
+ }
+ △ inline<0{→ □}
+ △ ¬packReject(ex,inline+5,cbConst(7,16),"invalid inline vector descriptor"){→ □}
+ △ ¬packReject(ex,inline+10,cbStore(1,2,16),"invalid inline vector descriptor"){→ □}
+ // The quotient and remainder functions in the abstraction are distinct.
+ div←certLabelFor(checkGlobal(t,"quotientRound"))
+ start←cbTarget(ops,div)
+ stop←cbTarget(ops,div+1)
+ site← -1
+ ტ j,x ε ops ¶ -1<=site&&site<j{
+  △ start<j&&j<stop&&x.op==19{site←j}
+ }
+ △ start<0||stop<0||site<0{→ □}
+ swap←ops[site]
+ swap.op←20
+ △ ¬packReject(ex,site,swap,wrong){→ □}
+ alloc←cbTarget(ops,7)
+ △ alloc<0||¬packReject(ex,alloc+4,cbConst(7,-16),"invalid fixed-size allocator ABI"){→ □}
+ packReject(ex,alloc+20,cbStore(6,8,8),"invalid fixed-size allocator ABI")
+}
+
+vectorChecks(arch ß,traced β)β
+ § ¬●||asmTarget(arch)
+{
+ △ ¬asmTarget(arch){→ □}
+ t←bootLoad("tests/backend-vectors.en").tree
+ △ ¬t.ok{★(t.error);→ □}
+ c←bootCheck(t)
+ △ ¬c.ok{★(c.error);→ □}
+ n←certCoverage(t,c)
+ △ n.total!=6||n.eligible!=n.total{→ □}
+ w←bootProduct(arch,t,c,traced?"private.trace":"")
+ ex←PackCase(arch,t,c,w,traced)
+ proof←packAdmit(ex,w)
+ △ ¬proof.ok||φ(proof.data,"(assert vector_bad)")<0{★(proof.error);→ □}
+ △ φ(proof.data,"(define-fun heap_storage_bad () Bool (or (or ")<0{→ □}
+ ops←w.ops
+ put←cbTarget(ops,39)
+ replace←cbTarget(ops,47)
+ window←cbTarget(ops,49)
+ view←cbTarget(ops,57)
+ △ put<0||replace<0||window<0||view<0{→ □}
+ △ ¬packAttempt(ex,put+14,cbALU(27,4,2,4),"invalid filter append",■){→ □}
+ △ ¬packAttempt(ex,put+17,cbALU(29,4,2,4),"invalid filter append",■){→ □}
+ △ ¬packAttempt(ex,replace+6,cbALU(29,6,1,0),"invalid vector replacement",■){→ □}
+ △ ¬packAttempt(ex,replace+18,cbConst(7,2),"invalid vector replacement",■){→ □}
+ △ ¬packAttempt(ex,replace+22,cbStore(2,0,8),"invalid vector replacement",■){→ □}
+ △ ¬packAttempt(ex,window+5,cbALU(33,4,1,2),"invalid vector slice",■){→ □}
+ △ ¬packAttempt(ex,window+9,cbConst(7,1),"invalid vector slice",■){→ □}
+ △ ¬packAttempt(ex,view+8,cbStore(3,0,8),"invalid vector slice",■){→ □}
+ fn←certLabelFor(checkGlobal(t,"replace"))
+ lo←cbTarget(ops,fn)
+ hi←cbTarget(ops,fn+1)
+ ტ j,x ε ops{
+  △ lo<j&&j<hi&&j>=3&&x.op==37&&x.imm==47{
+   △ ¬packReject(ex,j,ctRuntimeCall(49),"wrong vector update target"){→ □}
+   △ ops[j-2].op!=8||ops[j-1].op!=8{→ □}
+   → packReject(ex,j-1,cbLoad(2,9,ops[j-2].imm),"counterexample to machine equivalence")
+  }
+ }
+ □
+}
+
+Ж storageClosure{
+ t←bootParse("☆ seed(x)[]ი{Ψ║(ი)x}☆ later(xs []ი,x)[]ი{Ψxs x}"+
+  "☆ nextValue(x){x+1}☆ blocked(xs []ი,x)[]ი{Ψxs nextValue(x)}☆ indirect(xs []ი,x)[]ი{blocked(xs,x)}")
+ c←bootCheck(t)
+ ✔ t.ok&&c.ok
+ ✔ certIncluded(certCallScope(t,c),checkGlobal(t,"blocked"))
+ // Damage only the resolved callee annotation. Eligibility must also
+ // disappear for callers, even through constructed values and callbacks.
+ ტ j,node ε t.nodes{
+  △ node.kind=="call"&&node.text=="nextValue"{c.bindings←Δ(c.bindings,j,-1)}
+ }
+ scope←certCallScope(t,c)
+ ✔ certIncluded(scope,checkGlobal(t,"seed"))&&certIncluded(scope,checkGlobal(t,"later"))
+ ✔ ¬certIncluded(scope,checkGlobal(t,"blocked"))&&¬certIncluded(scope,checkGlobal(t,"indirect"))
+ ✔ certReason(t,c,scope,checkGlobal(t,"blocked"))=="non-direct call nextValue"
+}
+
+iterationChecks(arch ß,traced β)β
+ § ¬●||asmTarget(arch)
+{
+ △ ¬asmTarget(arch){→ □}
+ t←bootLoad("tests/backend-iteration.en").tree
+ △ ¬t.ok{★(t.error);→ □}
+ c←bootCheck(t)
+ △ ¬c.ok{★(c.error);→ □}
+ n←certCoverage(t,c)
+ △ n.eligible!=9||n.total!=9{→ □}
+ w←bootProduct(arch,t,c,traced?"private.trace":"")
+ ex←PackCase(arch,t,c,w,traced)
+ original←packAdmit(ex,w)
+ △ ¬original.ok{★(original.error);→ □}
+ code←w.ops
+ f←checkNode(t,checkGlobal(t,"recycle"))
+ block←checkChild(t,f,3)
+ loop← -1
+ ტ child ε block.args{△ checkNode(t,child).kind=="each"{loop←child}}
+ △ loop<0{→ □}
+ label←certLabelFor(loop)
+ first←cbTarget(code,label)
+ done←cbTarget(code,label+1)
+ △ first<2||done<first+12||done>=λ(code){→ □}
+ latch←done-1
+ // Locate the raw back edge, slot restore, increment and original guard
+ // without relying on a fixed number of coverage probe instructions.
+ △ ¬cbMatch(code,latch,cbJumpTo(34,0,label))||¬cbMatch(code,latch-3,cbConst(7,1)){→ □}
+ mark←code[first-1].imm
+ △ ¬cmPair(code,latch-6,mark){→ □}
+ △ ¬packReject(ex,latch-6,cbLoad(6,9,mark+8),"invalid loop arena checkpoint"){→ □}
+ △ ¬packReject(ex,latch,cbJumpTo(34,0,label+1),"wrong loop target"){→ □}
+ wrong←"counterexample to machine equivalence"
+ △ ¬packReject(ex,latch-3,cbConst(7,2),wrong){→ □}
+ guard← -1
+ width← -1
+ ტ j,x ε code ¶ -1<=guard&&guard<j&& -1<=width&&width<j{
+  △ first<j&&j<done{
+   △ x.op==36&&x.imm==label+1{guard←j}
+   △ j>0&&cbOp(x,8,0,0,0,0)&&cbOp(code[j-1],16,0,0,1,0){width←j}
+  }
+ }
+ △ guard<0||width<0{→ □}
+ △ ¬packReject(ex,guard,cbJumpTo(35,3,label+1),wrong){→ □}
+ packReject(ex,width,ctByte(0,0),"element width disagrees")
+}
+
+// Every admitted generator has an initial entry and one distinct
+// continuation per yield. Never execute the deliberately damaged images.
+suspensionSite(ex PackCase,name ß)
+ § ●== -1||0<=●&&●<λ(ex.work.ops)
+{
+ first←certLabelFor(checkGlobal(ex.t,name))
+ low←cbTarget(ex.work.ops,first)
+ high←cbTarget(ex.work.ops,first+1)
+ ტ j,x ε ex.work.ops{
+  △ low<j&&j<high&&x.op==0&&cgoToken(ex.t,x.imm){→ j}
+ }
+ -1
+}
+
+suspensionChecks(ex PackCase)β
+ § ¬●||λ(ex.work.ops)>0
+{
+ ops←ex.work.ops
+ start←cbTarget(ops,certLabelFor(checkGlobal(ex.t,"countUp")))
+ site←suspensionSite(ex,"countUp")
+ another←suspensionSite(ex,"labels")
+ △ start<0||site<=start+8||site>=λ(ops)||another<0||another>=λ(ops){→ □}
+ bad←"invalid suspension table or generator frame"
+ △ ¬packReject(ex,start+2,cbStore(0,9,8),bad){→ □}
+ △ ¬packReject(ex,start+4,cbConst(7,ops[another].imm),bad){→ □}
+ △ ¬packReject(ex,start+6,cbJumpTo(36,2,ops[another].imm),bad){→ □}
+ △ ¬packReject(ex,start+7,cbJumpTo(35,1,3),bad){→ □}
+ △ ¬packReject(ex,site-5,cbStore(0,1,16),bad){→ □}
+ △ ¬packReject(ex,site-4,cbConst(2,0),bad){→ □}
+ △ ¬packReject(ex,site-3,cbStore(2,1,8),bad){→ □}
+ △ ¬packReject(ex,site-2,cbConst(0,0),bad){→ □}
+ wrong←"counterexample to machine equivalence"
+ // Yield the argument instead of the live cursor. The dispatch table
+ // and every suspension operation are unchanged in this candidate.
+ △ ¬cbMatch(ops,site-7,cbLoad(0,6,24)){→ □}
+ △ ¬packReject(ex,site-7,cbLoad(0,6,16),wrong){→ □}
+ stop←cbTarget(ops,certLabelFor(checkGlobal(ex.t,"countUp"))+1)
+ ტ j,x ε ops{
+  △ site<j&&j<stop&&cbOp(x,12,0,6,0,24){
+   → packReject(ex,j,cbStore(0,6,16),wrong)
+  }
+ }
+ □
+}
+
+activationChecks(ex PackCase)β
+ § ¬●||λ(ex.work.ops)>0
+{
+ ops←ex.work.ops
+ allocate←packSite(ex,"items")
+ △ allocate<1||allocate+4>=λ(ops){→ □}
+ bad←"invalid generator allocation or initial token"
+ △ ¬packReject(ex,allocate-1,cbConst(0,ops[allocate-1].imm+8),bad){→ □}
+ △ ¬packReject(ex,allocate+1,cbConst(1,1),bad){→ □}
+ △ ¬packReject(ex,allocate+4,cbStore(1,0,8),"wrong generator parameter store"){→ □}
+ ◎←certLabelFor(checkGlobal(ex.t,"pairs"))
+ other←certLabelFor(checkGlobal(ex.t,"countAgain"))
+ high←cbTarget(ops,certLabelFor(checkGlobal(ex.t,"items"))+1)
+ ტ j,x ε ops{
+  △ allocate<j&&j<high&&x.op==37&&x.imm==◎{
+   △ ¬packReject(ex,j,ctRuntimeCall(other),"wrong generator entry"){→ □}
+   △ ex.traced{→ ■}
+   △ j+3>=λ(ops)||ops[j+1].op!=35{→ □}
+   badBranch←cbJumpTo(36,0,ops[j+1].imm)
+   △ ¬packReject(ex,j+1,badBranch,"counterexample to machine equivalence"){→ □}
+   → packReject(ex,j+3,cbLoad(0,1,0),"invalid word projection")
+  }
+ }
+ □
+}
+
+// Correctly encoded waits can still use the wrong pending task. Change
+// both the persistent handle read and its native flag consistently after
+// a loop. Only the task identity in the event transcript distinguishes it.
+reverseJoinChecks(ex PackCase)β
+ § ¬●||λ(ex.work.ops)>0
+{
+ ops←ex.work.ops
+ label←certLabelFor(checkGlobal(ex.t,"lateResults"))
+ low←cbTarget(ops,label)
+ high←cbTarget(ops,label+1)
+ waits←║(ი)
+ ტ j,x ε ops ¶ λ(waits)<=j{
+  △ low<j&&j<high&&x.op==0&&cjMarker(x.imm,λ(ex.t.nodes))&&cjPhase(x.imm)==2{
+   waits←Ψ(waits,j)
+  }
+ }
+ △ λ(waits)!=2{→ □}
+ first←waits[0]
+ second←waits[1]
+ △ first<2||first>=second||second>=λ(ops)-1{→ □}
+ right←cjLocal(ops,first-1,□,■)
+ left←cjLocal(ops,second-1,□,■)
+ △ left<0||right<=left{→ □}
+ △ ¬packReject(ex,first-1,ops[second-1],"invalid task wait or release"){→ □}
+ changed←Δ(Δ(ops,first-1,ops[second-1]),first+1,ops[second+1])
+ △ ctrLinux(ex.arch)&&¬ex.traced{
+  // The thread join reuses the flag slot to save and reload the
+  // publication status across munmap. Check both references, then
+  // redirect all three consistently with the swapped handle.
+  △ second>=λ(ops)-43{→ □}
+  flag←ops[second+1].imm
+  △ ¬cxSame(ops,second+36,cxStore(2,9,flag))||¬cxSame(ops,second+43,cxLoad(1,9,flag)){→ □}
+  △ ¬packReject(ex,first+36,ops[second+36],"invalid task wait or release for Linux thread"){→ □}
+  △ ¬packReject(ex,first+43,ops[second+43],"invalid task wait or release for Linux thread"){→ □}
+  changed←Δ(Δ(changed,first+36,ops[second+36]),first+43,ops[second+43])
+ }
+ w←irProduct(ex.arch,IR(changed,""),ex.work.data)
+ △ ¬w.image.ok||w.image.data==ex.work.image.data{→ □}
+ decoded←certInspect(ex.arch,changed,w.layout,w.labels,w.text,w.data,w.image.data)
+ △ ¬decoded.ok{→ □}
+ answer←packAdmit(ex,w)
+ △ answer.ok||answer.error!="counterexample to machine equivalence"{★(answer.error);→ □}
+ ■
+}
+
+Ж refusedSuspensions{
+ head←"○ work(x)§●==x{x}Ξ stream()§●==2{a←◇ work(2);"
+ pending←bootParse(head+"yield 2;await a}")
+ repeated←bootParse(head+"x=await a;y=await a;yield y}")
+ ✔ pending.ok&&repeated.ok
+ ✔ φ(bootCheck(pending).error,"unjoined task")>=0
+ ✔ φ(bootCheck(repeated).error,"joined once")>=0
+}
+
+generatorChecks(arch ß,traced β)β
+ § ¬●||asmTarget(arch)
+{
+ △ ¬asmTarget(arch){→ □}
+ t←bootLoad("tests/backend-generators.en").tree
+ △ ¬t.ok{★(t.error);→ □}
+ c←bootCheck(t)
+ △ ¬c.ok{★(c.error);→ □}
+ n←certCoverage(t,c)
+ △ n.total!=17||n.eligible!=17{→ □}
+ w←bootProduct(arch,t,c,traced?"private.trace":"")
+ ex←PackCase(arch,t,c,w,traced)
+ proof←packAdmit(ex,w)
+ △ ¬proof.ok||φ(proof.data,"(assert job_bad)")<0||φ(proof.data,"(assert generator_bad)")<0{★(proof.error);→ □}
+ △ ¬reverseJoinChecks(ex){★("reverse joins");→ □}
+ △ ¬suspensionChecks(ex){★("suspension mutation");→ □}
+ activationChecks(ex)
+}
+
+Ж iterationScope{
+ t←bootParse("Ξ values()§●==0{↓ 0}"+
+  "ordinary(xs []ი)§●==0{ტ xε xs{x}0}"+
+  "suspended()§●==0{ტ xε values(){x}0}")
+ c←bootCheck(t)
+ ✔ t.ok&&c.ok
+ scope←certCallScope(t,c)
+ ✔ certIncluded(scope,checkGlobal(t,"ordinary"))
+ ✔ certIncluded(scope,checkGlobal(t,"suspended"))&&certIncluded(scope,checkGlobal(t,"values"))
+ ტ j,n ε t.nodes{△ n.kind=="call"&&n.text=="values"{c.bindings←Δ(c.bindings,j,-1)}}
+ ✔ ¬certIncluded(certCallScope(t,c),checkGlobal(t,"suspended"))
+}
+
+updateChecks(arch ß,traced β)β
+ § ¬●||asmTarget(arch)
+{
+ △ ¬asmTarget(arch){→ □}
+ t←bootLoad("tests/backend-updates.en").tree
+ △ ¬t.ok{★(t.error);→ □}
+ c←bootCheck(t)
+ △ ¬c.ok{★(c.error);→ □}
+ n←certCoverage(t,c)
+ △ n.total!=7||n.eligible!=n.total{→ □}
+ w←bootProduct(arch,t,c,traced?"private.trace":"")
+ ex←PackCase(arch,t,c,w,traced)
+ proof←packAdmit(ex,w)
+ △ ¬proof.ok{★(proof.error);→ □}
+ ops←w.ops
+ field←packSite(ex,"renamed")
+ △ field<2||field+5>=λ(ops){→ □}
+ bad←"invalid record copy extent"
+ △ ¬packReject(ex,field-1,cbConst(0,8),bad){→ □}
+ △ ¬packReject(ex,field+2,cbConst(2,8),bad){→ □}
+ △ ¬packReject(ex,field+5,cbStore(1,0,0),bad){→ □}
+ copy←cbTarget(ops,14)
+ △ copy<0||¬packAttempt(ex,copy+11,cbConst(7,1),"invalid record copy routine",■){→ □}
+ update←certLabelFor(checkGlobal(t,"assigned"))
+ ordered←certLabelFor(checkGlobal(t,"ordered"))
+ active←0
+ start← -1
+ array← -1
+ ტ j,x ε ops ¶ -1<=start&&start<j&& -1<=array&&array<j{
+  △ x.op==0{active←x.imm}
+  △ active==update&&x.op==37&&x.imm==47{array←j}
+  △ active==ordered&&start<0&&cbOp(x,8,0,9,0,8){start←j}
+ }
+ △ start<0||array<2{→ □}
+ wrong←"counterexample to machine equivalence"
+ △ ¬packReject(ex,array-2,cbLoad(1,9,16),wrong){→ □}
+ packReject(ex,start,cbLoad(0,9,16),wrong)
+}
+
+Ж updateScope{
+ t←bootParse("Cell{n} set(old Cell,x)Cell§●.n==x{p←old;p.n←x;p}"+
+  "Real{vф} change(old Real)Real§●.v==0.0{p←old;p.v←0.0;p}")
+ c←bootCheck(t)
+ ✔ c.ok
+ scope←certCallScope(t,c)
+ ✔ certIncluded(scope,checkGlobal(t,"set"))
+ ✔ certIncluded(scope,checkGlobal(t,"change"))
+}
+
+►() § ●==0||●==1{
+ ტ arch ε ["darwin-arm64","linux-arm64","linux-amd64"]{
+  △ ¬packChecks(arch,□)||¬packChecks(arch,■){★(arch);→ 1}
+  △ ¬vectorChecks(arch,□)||¬vectorChecks(arch,■){★("vectors");★(arch);→ 1}
+  △ ¬iterationChecks(arch,□)||¬iterationChecks(arch,■){★("iteration");★(arch);→ 1}
+  △ ¬updateChecks(arch,□)||¬updateChecks(arch,■){★("updates");★(arch);→ 1}
+  △ ¬generatorChecks(arch,□)||¬generatorChecks(arch,■){★("generator");★(arch);→ 1}
+  ★(arch)
+ }
+ 0
+}

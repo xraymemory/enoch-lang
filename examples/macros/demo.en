@@ -1,0 +1,13 @@
+მ"ops.en"
+double(x)§ ●==twice¬(x){x+x}
+►()§ ●==0 ♪42 ♪300{value←foldConstants¬(affine¬(3,4,30))
+✔ value==answer¬()&&value==double(21)
+★value
+★(duration¬(minutes(5)))
+}
+Ж expansion{✔ nodeTag¬(foldConstants¬(6×(4+3)))=="i"
+✔ nodeTag¬(6×(4+3))=="binary"
+✔ duration¬(hours(2))==7200
+✔ twice¬(duration¬(seconds(5)))==10
+✔ everyPositive¬([1,2,3])&&¬everyPositive¬([1,0,3])
+}

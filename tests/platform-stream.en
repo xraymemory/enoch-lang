@@ -1,0 +1,80 @@
+Ђ "std/platform/stream"
+
+// The server speaks first, keeps the same connection for a second command,
+// sends binary bytes across many reads, and accepts a new client afterwards.
+☆ peerLocal()ß{"127.0.0.1"}
+☆ peerHello()ß{"220 READY\r\n"}
+☆ peerPayload()ß{ჯ(ძ(327681,║(ი),║(ß),"a\x00b\xff"),"")}
+
+peerServe() § 0<=●&&●<=32{
+ bound←streamListen(peerLocal(),0)
+ △ ¬bound.ok{→ 1}
+ port←ყ(bound.data,0,8)
+ △ ¬netPort(port){→ 2}
+ // A timeout before accept must not close the listener.
+ idle←streamAccept(5)
+ △ idle.ok||idle.data!=""||idle.error!="exchange timeout"{→ 3}
+ ★(port)
+ ტ ი ε ↑(4){
+  accept←streamAccept(8000)
+  △ ¬accept.ok{★(accept.error);→ 4}
+  △ streamAccept(5).ok{→ 5}
+  △ ი==0{
+   △ ¬streamWrite(peerHello(),8000).ok{→ 6}
+   a←streamReadExact(5,8000)
+   b1←streamReadExact(4,8000)
+   △ ¬a.ok||a.data!="PING\n"||¬b1.ok||b1.data!="two\n"{→ 7}
+   △ ¬streamWrite("pong\n",8000).ok||¬streamWrite(peerPayload(),8000).ok{→ 8}
+   again←streamRead(1024,8000)
+   △ ¬again.ok||again.data!=""{→ 9}
+  }▽ △ ი==1{
+   △ ¬streamWrite("no",8000).ok{→ 10}
+  }▽ △ ი==2{
+   △ ¬streamWrite("Y",8000).ok{→ 11}
+   end←streamRead(8,8000)
+   △ ¬end.ok||end.data!=""{→ 12}
+  }▽{
+   △ ¬streamWrite("recovered",8000).ok{→ 13}
+  }
+  △ ¬streamClose().ok||¬streamClose().ok{→ 14}
+ }
+ △ ¬streamStop().ok||¬streamStop().ok{→ 15}
+ ★("ok listener survived timeout, sessions, short reads, EOF and reconnect")
+}
+
+peerClient(port) § 0<=●&&●<=32{
+ △ ¬netPort(port){→ 1}
+ △ streamRead(1,10).ok||streamWrite("",10).ok||streamAccept(10).ok{→ 2}
+ △ streamConnect("127.00.0.1",port,10).ok||streamConnect(peerLocal(),port,0).ok{→ 3}
+ △ ¬streamConnect(peerLocal(),port,8000).ok{→ 4}
+ △ streamConnect(peerLocal(),port,200).ok||streamListen(peerLocal(),0).ok{→ 5}
+ △ ▒(11,"",0,"",10).ok||▒(11,"",33554433,"",10).ok{→ 6}
+ △ ▒(10,"",0,"hello",0).ok{→ 7}
+ greeting←streamReadExact(λ(peerHello()),8000)
+ △ ¬greeting.ok||greeting.data!=peerHello(){★(greeting.error);→ 8}
+ △ ¬streamWrite("",8000).ok||¬streamWrite("PI",8000).ok||¬streamWrite("NG\ntwo\n",8000).ok{→ 9}
+ r←streamReadExact(5,8000)
+ △ ¬r.ok||r.data!="pong\n"{→ 10}
+ large←streamReadExact(1310724,8000)
+ △ ¬large.ok||large.data!=peerPayload(){★(large.error);→ 11}
+ △ ¬streamClose().ok||¬streamClose().ok{→ 12}
+ △ ¬streamConnect(peerLocal(),port,8000).ok{→ 13}
+ short←streamReadExact(3,8000)
+ △ short.ok||short.data!=""||short.error!="unexpected stream EOF"{→ 14}
+ △ ¬streamClose().ok{→ 15}
+ △ ¬streamConnect(peerLocal(),port,8000).ok{→ 16}
+ △ streamReadExact(1,8000).data!="Y"{→ 17}
+ timeout←streamRead(256,30)
+ △ timeout.ok||timeout.error!="exchange timeout"||timeout.data!=""{★(timeout.error);→ 18}
+ △ streamWrite("stale",50).ok{→ 19}
+ △ ¬streamConnect(peerLocal(),port,8000).ok{→ 20}
+ △ streamReadExact(9,8000).data!="recovered"{→ 21}
+ △ ¬streamClose().ok{→ 22}
+ ★("ok greeting, partial commands, 1310724 binary bytes, EOF, timeout and reconnect")
+}
+
+►() § 0<=●&&●<=32{
+ △ გ(1)=="serve"{→ peerServe()}
+ △ გ(1)=="client"{→ peerClient(№(გ(2),0))}
+ 32
+}

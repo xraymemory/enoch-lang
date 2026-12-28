@@ -1,0 +1,86 @@
+Ж tcCarriedStringReplay{
+ code←"○ convert(xs []ი)ß§λ●<=24{a←\"\";ტ xε xs¶λa<=24{a←ςx}a} "+
+  "○ repeat(n)ß† 0<=n&&n<=9§λ●<=24{x←\"\";j←0;"+
+  "ტ j<n¶ 0<=j&&j<=n&&λx<=24▼ n-j{x←ςj;j←j+1}x}"
+ t←bootParse(code)
+ c←bootCheck(t)
+ ✔ c.ok
+ scope←certCallScope(t,c)
+ ტ ი,name ε ["convert","repeat"]{
+  fn←checkGlobal(t,name)
+  f←t.nodes[fn]
+  src←certSource(t,c,f,║(ß))
+  ✔ certIncluded(scope,fn)&&src.error==""&&λsrc.cuts==1
+  arch←ი==0?"linux-amd64":"linux-arm64"
+  pool←irPool(arch,t,c.patterns)
+  codeIR←irFunction(t,c,fn,pool.offsets,frontOne(-2),IR(║(Instruction),""),arch)
+  ✔ codeIR.error==""
+  ops←codeIR.ops
+  labels←║(AsmSymbol)
+  ტ j,inst ε ops{△ inst.op==0{labels←Ψlabels AsmSymbol(inst.imm,j)}}
+  labels←asmSort(labels)
+  positions←║(ი)
+  ტ item ε labels{positions←Ψpositions cbTarget(ops,item.name)}
+  stop←cbTarget(ops,irLabel(fn)+1)
+  ✔ certRoutineFrame(ops,0,stop,ops[1].imm,■)
+  layout←certTurns(src.cuts,ops,labels,positions,4,stop)
+  ✔ layout.error==""&&λlayout.turns==1
+  width←32+ops[1].imm/8-2
+  found←cmCheck(t,ops,labels,positions,4,stop,width,layout.turns,src.cuts)
+  ✔ found.error==""&&λfound.items==1
+  m←found.items[0]
+  ✔ cmIteration(t,ops,m.head)==(ი==0)
+  ✔ cmCarried(t,ops,m.head,m.latch)
+  slot←cmSurvivor(t,ops,m)
+  ✔ slot==1&&cmStringBinding(src.cuts[0],slot)
+  at←m.latch-cmDistance(ი==0,■)
+  ✔ cmKeepAt(ops,at,8×(m.word-32),8×slot)
+  ✔ cmTransition(t,ops,found.items,m.head-2)==0&&cmTransition(t,ops,found.items,at)==0
+  ✔ cmTransition(t,ops,found.items,m.latch+2)==(ი==0?-1:0)
+  ✔ cgActiveRegions(t,c.bindings,c.types,found.items,layout.turns,src.cuts,ops)
+  ✔¬cgRegions(t,c.bindings,c.types,found.items,layout.turns,src.cuts)
+  machine←certMachinePool(t,f,ops,labels,positions,0,stop,src.lines,■,src.cuts,
+   certNoMap(),certLiteralIDs(t),c.types,c.bindings,src.events)
+  ✔ machine.error==""&&λmachine.events==λsrc.events
+  △ი==0{
+   // Preserve the complete retain packet, but substitute a plain word
+   // for the live string immediately before the packet consumes it.
+   altered←ΨΨops[0:at]cbConst(0,7)cbStore(0,9,8×slot)
+   ტ packet ε ops[at:λops]{altered←Ψaltered packet}
+   changed←║(ი)
+   ტ item ε labels{changed←Ψchanged cbTarget(altered,item.name)}
+   failed←certMachinePool(t,f,altered,labels,changed,0,stop+2,src.lines,■,src.cuts,
+    certNoMap(),certLiteralIDs(t),c.types,c.bindings,src.events)
+   ✔ failed.error=="invalid string carry state"
+  }
+  ტ off ε [-1,3,65544]{
+   bad←Δops at cbLoad(0,9,off)
+   ✔ cmSurvivor(t,bad,m)== -1
+   ✔ cmCheck(t,bad,labels,positions,4,stop,width,layout.turns,src.cuts).error!=""
+  }
+  ტ pos ε [at,at+1,at+2,at+3]{
+   broken←Δops pos cbSymbol(10)
+   ✔¬cmKeepAt(broken,at,8×(m.word-32),8×slot)
+   ✔ cmCheck(t,broken,labels,positions,4,stop,width,layout.turns,src.cuts).error!=""
+  }
+ }
+}
+
+Ж tcStringCheckpointBoundaries{
+ ops←ΨΨΨΨ║(Instruction)cbLoad(0,9,0)cbLoad(6,9,8)ctRuntimeCall(60)cbStore(0,9,0)
+ ✔ cmKeepAt(ops,0,8,0)&&¬cmKeepAt(ops,-1,8,0)&&¬cmKeepAt(ops,1,8,0)
+ ტ j,x ε [cbLoad(1,9,0),cbLoad(0,8,0),cbLoad(0,9,8)]{✔¬cmKeepAt(Δops 0 x,0,8,0)}
+ ✔¬cmKeepAt(Δops 2 ctRuntimeCall(59),0,8,0)
+ ტ x ε [cbStore(1,9,0),cbStore(0,8,0),cbStore(0,9,8)]{✔¬cmKeepAt(Δops 3 x,0,8,0)}
+ ✔ cmDistance(■,■)==8&&cmDistance(□,■)==4
+ ✔ cmDistance(■,□)==6&&cmDistance(□,□)==2
+ t←frontInvalid("bad")
+ ✔¬cmIteration(t,ops,-1)&&¬cmIteration(t,ops,λops)
+ ✔¬cmCarried(t,ops,0,-1)&&¬cmCarried(t,ops,0,λops)
+ ✔ cmSurvivor(t,ops,CertMark(0,1,32))== -1
+ values←ΨΨ║(ß)"x""$s:y"
+ cut←CertCut(42,frontTwo(1,2),values,values,values,"p","q")
+ ✔¬cmStringBinding(cut,-1)&&¬cmStringBinding(cut,1)&&cmStringBinding(cut,2)&&¬cmStringBinding(cut,3)
+ cut.slots←frontOne(1)
+ ✔¬cmStringBinding(cut,1)
+}

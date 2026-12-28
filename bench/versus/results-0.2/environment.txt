@@ -1,0 +1,14 @@
+Apple M1 Pro
+ProductName:		macOS
+ProductVersion:		14.2.1
+BuildVersion:		23C71
+hw.memsize: 34359738368
+hw.logicalcpu: 8
+dd305a3087e0e1530837b46de3141115418f1aff5d405beadf867459077e9398  build/research/rc-c/bin/enochc
+f1aa726efecbcb908e3dca1cdcf272d0e346f2335cce6d8616443d060cf8fb61  bench/versus/run.en
+7cf26de9b49d243fc17a2e0951ec9f6331669e76fa7404a8e2a2698295141710  bench/versus/actors.en
+ce6dcc6c450b0e8224d4fe6c87e2a11f1f0b60337e19d1c31ac3239aef8ec3a6  bench/versus/actors.rs
+76d9a99df7fcf872c08f7dc10a66df7e62229821305842cbcc30226a4f202ae6  bench/versus/mandelbrot.en
+44d64d19dc2d2baf7f36356a76d5c94905a3e0503a5cbbc44b32a87c2243c3c5  bench/versus/mandelbrot.rs
+9b86deff3e647d4e5f23dbe5d00eec82e31622b4a4d9415d6c12a358f019b519  bench/kernels/loop.en
+a658774538e262d5db79a8edbbcff70dbd6762410486a370322d584030411199  bench/kernels/loop.rs

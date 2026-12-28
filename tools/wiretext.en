@@ -1,0 +1,41 @@
+Ђ "../std/platform/digestwords.en"
+Ђ "../std/py/json.en"
+
+// JSON text for the two servers that talk to editors and agents.
+○ wireJoin(parts []ß)ß
+ § λ(●)<=134217728
+{
+ text←ჯ(parts,"")
+ λ(text)<=134217728?text:""
+}
+○ wireThree(a ß,x ß,z ß)ß
+ § λ(●)<=134217728
+{wireJoin(Ψ(Ψ(Ψ(║(ß),a),x),z))}
+
+// The library's quoting function takes a few kilobytes. Replies can be longer.
+○ wireText(x ß)ß
+ § λ●<=134217728
+{
+ △ λx>16777216{→ "\"output too large\""}
+ △ ¬utf8Valid(x){→ "\"output is not UTF-8\""}
+ parts←║(ß)
+ start←0
+ ტ k,c ε x ¶ 0<=start&&start<=k&&λparts<=k{
+  △ c<32||c==34||c==92{
+   mark←c==34?"\\\"":c==92?"\\\\":"\\u00"+digestHex(ბ(c))
+   parts←Ψ(parts,x[start:k]+mark)
+   start←k+1
+  }
+ }
+ text←ჯ(Ψ(parts,x[start:λx]),"")
+ λtext<=134217720?"\""+text+"\"":"\"output too large\""
+}
+
+wireField(raw ß,name ß)ß
+ § λ(●)<=16777216
+{
+ △ λ(raw)>16777216{→ ""}
+ v←jsonGet(raw,name)
+ text←v.ok&&λ(v.raw)<=16777216?jsonAsString(v,""):""
+ λ(text)<=16777216?text:""
+}

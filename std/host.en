@@ -1,0 +1,12 @@
+Ђ "std/hostschema"
+
+// No API accepts a caller-forged HostPlan. Rebuild it from the approved policy
+// and original arguments, then execute only the path from that policy.
+hostCall(sig HostSignature,q HostRequest)HostReply
+ § hostReplyOK(sig,●)
+ §¬●.ok||hostRequestOK(sig,q)
+{
+ plan←hostPrepare(sig,q)
+ △¬plan.ok{→ hostFailed(plan.error)}
+ hostDecode(sig,ћ(sig.path,plan.ჟ))
+}

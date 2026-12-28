@@ -1,0 +1,90 @@
+Ђ "std/platform/jsonrpcbatch"
+
+○ rpcReplyIndex(items []RPCResponse,id RPCID)
+ § -1<=●&&●<λ(items)
+ § ●<0||rpcSameID(items[●].id,id)
+ § ∀(k,0,●<0?λ(items):●,¬rpcSameID(items[k].id,id))
+{
+ ტ index,item ε items ¶ ∀(k,0,index,¬rpcSameID(items[k].id,id)){
+  △ rpcSameID(item.id,id){→ index}
+ }
+ -1
+}
+
+○ rpcParseReplies(raw ß,legacy β)RPCReplies
+ § rpcRepliesOK(●)
+ § ¬●.ok||1<=λ(raw)&&λ(raw)<=8192&&λ(●.items)>=1
+ § ¬●.ok||∀(ი,0,λ(●.items),●.items[ი].legacy==legacy)
+{
+ △ λ(raw)==0||λ(raw)>8192{→ rpcNoReplies("RPC reply length")}
+ parsed←jsonLoads(raw)
+ △ ¬parsed.ok{→ rpcNoReplies("invalid RPC reply JSON")}
+ △ parsed.kind=="object"{
+  reply←rpcReadResponseMode(parsed.raw,legacy)
+  △ ¬reply.ok{→ rpcNoReplies("invalid RPC reply")}
+  → RPCReplies(■,□,Ψ(║(RPCResponse),reply),"")
+ }
+ △ legacy||parsed.kind!="array"{→ rpcNoReplies("unexpected RPC reply shape")}
+ replies←║(RPCResponse)
+ ტ item ε jsonElements(parsed.raw)
+  ¶ λ(replies)<=64&&∀(ი,0,λ(replies),replies[ი].ok&&¬replies[ი].legacy){
+  reply←rpcReadResponse(item.raw)
+  △ ¬reply.ok||λ(replies)>=64{→ rpcNoReplies("invalid RPC batch reply")}
+  △ rpcReplyIndex(replies,reply.id)>=0{→ rpcNoReplies("duplicate response id")}
+  replies←Ψ(replies,reply)
+ }
+ △ λ(replies)==0{→ rpcNoReplies("empty RPC batch reply")}
+ RPCReplies(■,■,replies,"")
+}
+
+// A peer may reorder batch answers. Rebuild the typed response vector in
+// call order, omitting notifications. Reject missing and extraneous IDs.
+○ rpcCorrelate(frame RPCInput,raw ß)RPCReplies
+ § rpcRepliesOK(●)
+ § ¬●.ok||frame.ok&&●.batch==frame.batch&&λ(●.items)<=λ(frame.requests)
+ § ¬●.ok||¬rpcAllNotices(frame)||λ(●.items)==0&&raw==""
+{
+ △ ¬rpcInputOK(frame)||¬frame.ok{→ rpcNoReplies("invalid originating request")}
+ △ rpcAllNotices(frame){
+  △ raw!=""{→ rpcNoReplies("unexpected notification response")}
+  → RPCReplies(■,frame.batch,║(RPCResponse),"")
+ }
+ wire←rpcParseReplies(raw,frame.legacy)
+ △ ¬wire.ok{→ wire}
+ △ wire.batch!=frame.batch{→ rpcNoReplies("RPC reply envelope mismatch")}
+ ordered←║(RPCResponse)
+ ტ j,request ε frame.requests ¶ λ(ordered)<=j&&∀(ი,0,λ(ordered),ordered[ი].ok){
+  △ ¬request.ok||¬rpcRequestShape(request){→ rpcNoReplies("invalid originating call")}
+  △ rpcNeedsReply(request){
+   △ rpcIDSeen(frame.requests[0:j],request.id){→ rpcNoReplies("duplicate call id")}
+   index←rpcReplyIndex(wire.items,request.id)
+   △ index<0{→ rpcNoReplies("unmatched RPC id")}
+   ordered←Ψ(ordered,wire.items[index])
+  }
+ }
+ △ λ(ordered)!=λ(wire.items){→ rpcNoReplies("unexpected RPC response count")}
+ RPCReplies(■,frame.batch,ordered,"")
+}
+
+Ξ rpcCalls(frame RPCInput)RPCRequest
+ § ●.ok&&rpcRequestShape(●)&&●.legacy==frame.legacy
+{
+ △ frame.ok&&rpcInputOK(frame){
+  ტ call ε frame.requests{
+   △ call.ok&&rpcRequestShape(call){↓ call}
+  }
+ }
+}
+
+Ж rpcOutOfOrder{
+ plan←rpcParse("[{\"jsonrpc\":\"2.0\",\"method\":\"a\",\"id\":1},{\"jsonrpc\":\"2.0\",\"method\":\"b\",\"id\":\"1\"}]")
+ raw←"[{\"jsonrpc\":\"2.0\",\"id\":\"1\",\"result\":false},{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":true}]"
+ answers←rpcCorrelate(plan,raw)
+ ✔ answers.ok&&answers.batch&&λ(answers.items)==2&&answers.items[0].payload=="true"&&answers.items[1].payload=="false"
+}
+Ж rpcWrongReplies{
+ single←rpcParse("{\"jsonrpc\":\"2.0\",\"method\":\"a\",\"id\":1}")
+ ✔ ¬rpcCorrelate(single,"{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":1}").ok
+ ✔ ¬rpcCorrelate(single,"[{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":1}]").ok
+ ✔ ¬rpcParseReplies("[{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":1},{\"jsonrpc\":\"2.0\",\"id\":-0,\"result\":2}]",□).ok
+}

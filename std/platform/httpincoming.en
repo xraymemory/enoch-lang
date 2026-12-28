@@ -1,0 +1,157 @@
+Ђ "std/platform/httprequest"
+
+// A request for the one-exchange HTTP/1.1 application server. Parsing the
+// head first tells the stream reader the exact remaining body length.
+HTTPIncoming{ok β,error ß,method ß,◎ ß,path ß,query ß,ћ ß,fields []HTTPField,head,size,body ß}
+☆ httpIncomingBad(message ß)HTTPIncoming{
+ HTTPIncoming(□,message,"","","","","",║(HTTPField),0,0,"")
+}
+☆ httpAppMethod(method ß)β{
+ method=="GET"||method=="HEAD"||method=="POST"||method=="PUT"||method=="PATCH"||method=="DELETE"||method=="OPTIONS"
+}
+☆ httpBodyMethod(method ß)β{method=="POST"||method=="PUT"||method=="PATCH"}
+☆ httpIncomingOK(r HTTPIncoming)β{
+ r.ok?r.error==""&&httpAppMethod(r.method)&&1<=λ(r.◎)&&λ(r.◎)<=8192&&
+  1<=λ(r.path)&&r.path[0]==47&&λ(r.path)+λ(r.query)<=λ(r.◎)&&
+  1<=λ(r.ћ)&&λ(r.ћ)<=300&&1<=λ(r.fields)&&λ(r.fields)<=128&&
+  0<r.head&&r.head<=32768&&0<=r.size&&r.size<=1048576&&λ(r.body)<=r.size:
+ r.error!=""&&r.head==0&&r.size==0&&r.body==""&&λ(r.fields)==0
+}
+☆ httpIncomingComplete(r HTTPIncoming)β{httpIncomingOK(r)&&r.ok&&λ(r.body)==r.size}
+
+○ httpIncomingField(r HTTPIncoming,name ß)ß
+ § ●==""||Э(j,0,λ(r.fields),r.fields[j].name==ц(name)&&r.fields[j].value==●)
+{
+ ტ field ε r.fields{△ field.name==ц(name){→ field.value}}
+ ""
+}
+
+○ httpOriginAuthority(ћ ß)β
+ § ¬●||1<=λ(ћ)&&λ(ћ)<=300
+{
+ △ λ(ћ)==0||λ(ћ)>300{→ □}
+ origin←httpOrigin("http://"+ћ+"/")
+ origin.ok&&origin.authority==ћ
+}
+
+○ httpIncomingHead(raw ß)HTTPIncoming
+ § httpIncomingOK(●)&&●.body==""
+ § ¬●.ok||●.head<=λ(raw)&&●.head==φ(raw,"\r\n\r\n")+4
+ § ¬●.ok||httpBodyMethod(●.method)||●.method=="DELETE"||●.size==0
+{
+ stop←φ(raw,"\r\n\r\n")
+ △ stop<0||stop>32764{→ httpIncomingBad("incomplete or oversized request head")}
+ block←raw[0:stop+2]
+ end←φ(block,"\r\n")
+ △ end<12{→ httpIncomingBad("short request line")}
+ line←block[0:end]
+ space←φ(line," ")
+ △ space<1||space+1>=end-9||¬ჰ(line," HTTP/1.1"){→ httpIncomingBad("expected HTTP/1.1 origin request")}
+ method←line[0:space]
+ △ ¬httpAppMethod(method){→ httpIncomingBad("unsupported method")}
+ ◎←line[space+1:end-9]
+ △ λ(◎)>8192||◎[0]!=47||¬httpTargetBytes(◎)||φ(◎,"\\")>=0{
+  → httpIncomingBad("invalid origin target")
+ }
+ q←φ(◎,"?")
+ path←q<0?◎:◎[0:q]
+ query←q<0?"":◎[q+1:λ(◎)]
+ △ λ(path)==0||path[0]!=47{→ httpIncomingBad("missing request path")}
+ ი←end+2
+ fields←║(HTTPField)
+ ћ←""
+ size← -1
+ media←□
+ ტ ი<λ(block)
+  ¶ 0<=ი&&ი<=λ(block)&&λ(fields)<=128&& -1<=size&&size<=1048576
+  ¶ λ(ћ)<=300&&(ћ==""||λ(fields)>0)
+  ▼ λ(block)-ი{
+  tail←block[ი:λ(block)]
+  eol←φ(tail,"\r\n")
+  △ eol<=0||λ(fields)==128{→ httpIncomingBad("invalid or excessive request headers")}
+  h←httpField(tail[0:eol])
+  △ ¬h.ok{→ httpIncomingBad("invalid request field")}
+  k←h.name
+  △ k=="host"{
+   △ ћ!=""||¬httpOriginAuthority(h.value){→ httpIncomingBad("missing, repeated or invalid authority")}
+   ћ←h.value
+  }▽ △ k=="content-length"{
+   △ size>=0{→ httpIncomingBad("repeated content length")}
+   size←httpDecimal(h.value)
+   △ size<0||size>1048576{→ httpIncomingBad("invalid body length")}
+  }▽ △ k=="content-type"{
+   △ media||h.value==""{→ httpIncomingBad("invalid or repeated media type")}
+   media←■
+  }▽ △ k=="transfer-encoding"||k=="te"||k=="expect"||k=="trailer"||k=="upgrade"||k=="proxy-connection"{
+   → httpIncomingBad("unsupported framing or protocol switch")
+  }▽ △ k=="connection"&&ц(h.value)!="close"&&ц(h.value)!="keep-alive"{
+   → httpIncomingBad("unsupported connection option")
+  }
+  fields←Ψ(fields,h)
+  ი←ი+eol+2
+ }
+ △ ћ==""{→ httpIncomingBad("missing Host header")}
+ △ httpBodyMethod(method)&&size<0{→ httpIncomingBad("missing content length")}
+ △ size<0{size←0}
+ △ size>0&&¬httpBodyMethod(method)&&method!="DELETE"{→ httpIncomingBad("unexpected request body")}
+ HTTPIncoming(■,"",method,◎,path,query,ћ,fields,stop+4,size,"")
+}
+
+○ httpAttachBody(head HTTPIncoming,body ß)HTTPIncoming
+ § httpIncomingOK(●)&&(¬●.ok||httpIncomingComplete(●)&&●.body==body&&●.head==head.head)
+{
+ △ ¬httpIncomingOK(head)||¬head.ok||λ(body)!=head.size{→ httpIncomingBad("request body length mismatch")}
+ HTTPIncoming(■,"",head.method,head.◎,head.path,head.query,head.ћ,head.fields,head.head,head.size,body)
+}
+
+○ httpIncoming(raw ß)HTTPIncoming
+ § httpIncomingOK(●)&&(¬●.ok||httpIncomingComplete(●)&&●.head+●.size==λ(raw))
+ § ¬●.ok||●.body==raw[●.head:λ(raw)]
+{
+ △ λ(raw)>1081344{→ httpIncomingBad("request limit")}
+ head←httpIncomingHead(raw)
+ △ ¬head.ok{→ head}
+ △ λ(raw)!=head.head+head.size{→ httpIncomingBad("truncated body or extra request bytes")}
+ httpAttachBody(head,raw[head.head:λ(raw)])
+}
+
+☆ httpStatusName(status)ß{
+ status==200?"OK":status==201?"Created":status==202?"Accepted":status==204?"No Content":
+ status==301?"Moved Permanently":status==302?"Found":status==303?"See Other":status==304?"Not Modified":
+ status==307?"Temporary Redirect":status==308?"Permanent Redirect":status==400?"Bad Request":
+ status==401?"Unauthorized":status==403?"Forbidden":status==404?"Not Found":status==405?"Method Not Allowed":
+ status==408?"Request Timeout":status==409?"Conflict":status==411?"Length Required":status==413?"Content Too Large":
+ status==415?"Unsupported Media Type":status==422?"Unprocessable Content":status==429?"Too Many Requests":
+ status==500?"Internal Server Error":status==503?"Service Unavailable":""
+}
+
+○ httpAppReply(status,fields []ß,body ß,headOnly β)Θ
+ § validOutcome(●)
+ § ¬●.ok||httpStatusName(status)!=""&&λ(body)<=1048576&&λ(fields)<=256&&λ(●.data)<=1081600
+ § ¬●.ok||status!=204&&status!=304||body==""
+{
+ name←httpStatusName(status)
+ △ λ(name)==0||λ(name)>64||λ(body)>1048576{→ failure("invalid HTTP response")}
+ empty←status==204||status==304
+ △ empty&&body!=""{→ failure("body forbidden for this HTTP status")}
+ headers←httpCustomFields(fields)
+ △ ¬headers.ok{→ headers}
+ length←empty?"":"Content-Length: "+ς(λ(body))+"\r\n"
+ head←"HTTP/1.1 "+ς(status)+" "+name+"\r\nConnection: close\r\n"+length+headers.data+"\r\n"
+ success(head+(headOnly?"":body))
+}
+
+Ж httpIncomingCases{
+ request←httpIncoming("POST /submit?q=1 HTTP/1.1\r\nHost: example.test\r\nContent-Length: 4\r\n\r\na\x00bc")
+ ✔ request.ok&&request.method=="POST"&&request.path=="/submit"&&request.query=="q=1"&&request.body=="a\x00bc"
+ ✔ httpIncomingField(request,"HOST")=="example.test"
+ ✔ ¬httpIncoming("GET / HTTP/1.1\r\n\r\n").ok
+ ✔ ¬httpIncoming("GET / HTTP/1.1\r\nHost: a\r\nHost: b\r\n\r\n").ok
+ ✔ ¬httpIncoming("POST / HTTP/1.1\r\nHost: test\r\nContent-Length: 3\r\n\r\n12").ok
+ ✔ ¬httpIncoming("POST / HTTP/1.1\r\nHost: test\r\nContent-Length: 0\r\nContent-Length: 0\r\n\r\n").ok
+ ✔ ¬httpIncoming("POST / HTTP/1.1\r\nHost: test\r\nContent-Length: 0\r\nTransfer-Encoding: chunked\r\n\r\n").ok
+ ✔ ¬httpIncoming("GET / HTTP/1.1\r\nHost: test\r\n\r\nx").ok
+ reply←httpAppReply(200,Ψ(Ψ(║(ß),"Content-Type"),"text/plain"),"ok",□)
+ ✔ reply.ok&&httpDecode(reply.data,□).body=="ok"
+ ✔ ¬httpAppReply(204,║(ß),"body",□).ok
+}

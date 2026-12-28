@@ -1,0 +1,222 @@
+Ђ "std/platform/mathelementary"
+
+// Positive-term expansion near zero and Laplace's continued fraction in
+// the tail. See DLMF 7.6.2 and 7.9.1. The complementary tail is evaluated
+// directly so small nonzero probabilities survive subtraction from one.
+○ mathErfSeries(x ф)ф
+ § x!=0.0||≈(●,x)
+{
+ △ x==0.0{→ x}
+ z←x×x
+ term←1.0
+ n←36
+ ტ n>=1 ¶ 0<=n&&n<=36 ▼ n{
+  term←1.0+rkRatio(2.0×z×term,ð(2×n+1))
+  n←n-1
+ }
+ 1.1283791670955126×x×(rkExp(-z)×term)
+}
+
+○ mathErfcDenominator(x ф)ф
+ § ¬(x<=0.0)||ø(●)
+{
+ △ x<=0.0{→ rkNaN()}
+ tail←0.0
+ n←112
+ ტ n>=1 ¶ 0<=n&&n<=112 ▼ n{
+  tail←rkRatio(ð(n)×0.5,x+tail)
+  n←n-1
+ }
+ x+tail
+}
+
+○ mathErfcPositive(x ф)ф
+ § x!=0.0||●==1.0
+ § ¬(x>28.0)||●==0.0
+{
+ △ x==0.0{→ 1.0}
+ △ x>28.0{→ 0.0}
+ △ x<1.5{→ 1.0-mathErfSeries(x)}
+ rkRatio(0.5641895835477563×rkExp(-x×x),mathErfcDenominator(x))
+}
+
+○ erf(x ф)ф
+ § ¬ø(x)||ø(●)
+ § x!=0.0||≈(●,x)
+ § ¬(x>6.0)||●==1.0
+ § ¬(x< -6.0)||●== -1.0
+{
+ △ ø(x)||x==0.0{→ x}
+ △ x>6.0{→ 1.0}
+ △ x< -6.0{→ -1.0}
+ a←rkAbs(x)
+ △ a<1.5{→ mathErfSeries(x)}
+ rkCopySign(1.0-mathErfcPositive(a),x)
+}
+
+○ erfc(x ф)ф
+ § ¬ø(x)||ø(●)
+ § x!=0.0||●==1.0
+ § ¬(x>28.0)||●==0.0
+ § ¬(x< -28.0)||●==2.0
+{
+ △ ø(x){→ x}
+ △ x==0.0{→ 1.0}
+ △ x>28.0{→ 0.0}
+ △ x< -28.0{→ 2.0}
+ x<0.0?2.0-mathErfcPositive(-x):mathErfcPositive(x)
+}
+
+// Halley iteration on the central interval. In the tail Newton iteration
+// uses log(erfc), whose derivative is -2 times the continued denominator.
+// This keeps the update well scaled even for subnormal probabilities.
+○ mathInverseError(◎ ф,complement β)ф
+ § ◎>0.0&&◎<1.0||ø(●)
+{
+ △ ¬(◎>0.0&&◎<1.0){→ rkNaN()}
+ △ ¬complement{
+  a←◎×0.886226925452758
+  △ ◎<1e-10{→ a}
+  ტ iteration ε ↑(5){
+   error←mathErfSeries(a)-◎
+   slope←1.1283791670955126×rkExp(-a×a)
+   next←a-rkRatio(error,slope+a×error)
+   △ next==a{→ a}
+   a←next
+  }
+  → a
+ }
+ goal←rkLog(◎)
+ x←rkSqrt(-goal)
+ ტ iteration ε ↑(8){
+  delta←0.0
+  △ x>=1.5{
+   d←mathErfcDenominator(x)
+   logValue← -x×x-0.5723649429247001-rkLog(d)
+   delta←rkRatio(logValue-goal,2.0×d)
+  }▽{
+   value←mathErfcPositive(x)
+   delta←rkRatio((rkLog(value)-goal)×value,1.1283791670955126×rkExp(-x×x))
+  }
+  next←x+delta
+  △ next==x{→ x}
+  x←next
+ }
+ x
+}
+
+○ erfinv(x ф)ф
+ § -1.0<=x&&x<=1.0||ø(●)
+ § x!=1.0||●==rkInfinity()
+ § x!= -1.0||●== -rkInfinity()
+ § x!=0.0||≈(●,x)
+{
+ △ ¬(x>= -1.0&&x<=1.0){→ rkNaN()}
+ △ x==1.0{→ rkInfinity()}
+ △ x== -1.0{→ -rkInfinity()}
+ △ x==0.0{→ x}
+ a←rkAbs(x)
+ rkCopySign(a<=0.5?mathInverseError(a,□):mathInverseError(1.0-a,■),x)
+}
+
+○ erfcinv(x ф)ф
+ § 0.0<=x&&x<=2.0||ø(●)
+ § x!=0.0||●==rkInfinity()
+ § x!=2.0||●== -rkInfinity()
+ § x!=1.0||●==0.0
+{
+ △ ¬(x>=0.0&&x<=2.0){→ rkNaN()}
+ △ x==0.0{→ rkInfinity()}
+ △ x==2.0{→ -rkInfinity()}
+ △ x==1.0{→ 0.0}
+ △ x<=0.5{→ mathInverseError(x,■)}
+ △ x>=1.5{→ -mathInverseError(2.0-x,■)}
+ erfinv(1.0-x)
+}
+
+// Stirling's logarithmic expansion (DLMF 5.11.1) after recurrence into
+// [12,infinity). The correction terms decrease rapidly in this interval.
+○ mathLogGammaPositive(x ф)ф
+ § x>0.0||ø(●)
+ § x!=rkInfinity()||●==x
+{
+ △ ¬(x>0.0){→ rkNaN()}
+ △ x==rkInfinity(){→ x}
+ y←x
+ restore←1.0
+ ი←0
+ ტ y<12.0&&ი<12 ¶ 0<=ი&&ი<=12 ▼ 12-ი{
+  restore←restore×y
+  y←y+1.0
+  ი←ი+1
+ }
+ invY←rkRatio(1.0,y)
+ z←invY×invY
+ t← -3617.0/122400.0
+ t←1.0/156.0+z×t
+ t← -691.0/360360.0+z×t
+ t←1.0/1188.0+z×t
+ t← -1.0/1680.0+z×t
+ t←1.0/1260.0+z×t
+ t← -1.0/360.0+z×t
+ t←1.0/12.0+z×t
+ ((y-0.5)×rkLog(y)-y)+(0.9189385332046727+invY×t)-rkLog(restore)
+}
+
+○ mathSinPi(x ф)ф
+ § Ф(x)||ø(●)
+{
+ △ ¬Ф(x){→ rkNaN()}
+ n←trunc(x)
+ r←x-n
+ △ r>0.5{r←1.0-r}
+ △ r< -0.5{r← -1.0-r}
+ y←rkSin(mathPi()×r)
+ rkWhole(n)%2==0?y:-y
+}
+
+○ gamma(x ф)ф
+ § ¬ø(x)||ø(●)
+ § x!=0.0||●==(rkNegative(x)?-rkInfinity():rkInfinity())
+ § ¬(x>=172.0)||●==rkInfinity()
+ § x!= -rkInfinity()||ø(●)
+{
+ △ ø(x)||x== -rkInfinity(){→ rkNaN()}
+ △ x==0.0{→ rkNegative(x)?-rkInfinity():rkInfinity()}
+ △ x>=172.0{→ rkInfinity()}
+ △ rkAbs(x)<1e-18{→ rkRatio(1.0,x)}
+ △ x==trunc(x){
+  △ x<0.0{→ rkNaN()}
+  p←1.0
+  n←rkWhole(x)
+  △ n<1||n>171{→ rkNaN()}
+  ტ n>1 ¶ 1<=n&&n<=171 ▼ n{
+   n←n-1
+   p←p×ð(n)
+  }
+  → p
+ }
+ △ x>=0.5{→ rkExp(mathLogGammaPositive(x))}
+ sine←mathSinPi(x)
+ magnitude←rkExp(1.1447298858494002-rkLog(rkAbs(sine))-mathLogGammaPositive(1.0-x))
+ rkCopySign(magnitude,sine)
+}
+
+Ж mathErrorFunctions{
+ ✔ ≈(erf(-0.0),-0.0)&&erfc(0.0)==1.0
+ ✔ abs(erf(1.0)-0.8427007929497149)<2e-15
+ ✔ abs(erfc(1.5)-0.03389485352468927)<2e-15
+ ✔ abs(erfc(4.0)-1.541725790028002e-8)<1e-21
+ ✔ erf(-rkInfinity())== -1.0&&erfc(rkInfinity())==0.0
+ ✔ erfinv(-1.0)== -rkInfinity()&&erfcinv(0.0)==rkInfinity()&&erfcinv(2.0)== -rkInfinity()
+ ✔ ø(erfinv(1.01))&&ø(erfcinv(-1.0))
+ ✔ abs(erfinv(0.5)-0.4769362762044699)<2e-15
+ ✔ abs(erfcinv(0.01)-1.8213863677184496)<2e-14
+}
+
+Ж mathGammaCases{
+ ✔ gamma(1.0)==1.0&&gamma(6.0)==120.0
+ ✔ abs(gamma(0.5)-1.772453850905516)<2e-14
+ ✔ abs(gamma(-0.5)+3.544907701811032)<4e-14
+ ✔ ø(gamma(-2.0))&&gamma(0.0)==rkInfinity()&&gamma(-0.0)== -rkInfinity()
+}

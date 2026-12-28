@@ -1,0 +1,37 @@
+√ Octet(x ი)←0<=x&&x<=255
+√ Positive(x ი)←x>0
+√ Samples(xs[]Positive)←λxs>0
+√ Nonzero(x ი)←x!=0
+√ Divisors(values[]Nonzero)←∀(k,0,λvalues,100/values[k]>=0)
+○ gridAt(rows,cols,grid[][]Positive[rows][cols],r,c)Positive
+†0<=r&&r<rows&&0<=c&&c<cols
+§ ●==grid[r][c]
+{grid[r][c]}
+○ firstSample(values Samples)Positive § ●==values[0]{values[0]}
+○ flipPair(a[2]Positive)[2]Positive
+§ ●[0]==a[1]&&●[1]==a[0]
+{[a[1],a[0]]}
+PayloadBlock{count,items[]ი}
+√ ValidBlock(p PayloadBlock)←λp.items==p.count&&∀j 0 p.count Octet(p.items[j])
+○ packetBytes(p ValidBlock)[]Octet[p.count]
+§∀(j,0,p.count,●[j]==p.items[j])
+{p.items}
+○ packBytes(n,input[]Octet[n])ValidBlock
+§ ●.count==n&&∀(j,0,n,●.items[j]==input[j])
+{PayloadBlock(n,input)}
+►()§ ●==0||●==1{a←ΨΨ║(ი)3 5
+β←ΨΨ║(ი)7 11
+matrix←ΨΨ║([]ი)aβ
+★gridAt(2,2,matrix,1,0)
+★firstSample(β)
+★flipPair([4,6])[0]
+packet←packBytes(2,a)
+data←packetBytes(packet)
+△ λdata!=2{→1}
+★data[1]
+}
+Ж refinedElements{✔ Divisors(Ψ║(ი)2)&&¬Divisors(Ψ║(ი)0)
+✔ Samples(Ψ║(ი)3)&&¬Samples(║(ი))&&¬Samples(Ψ║(ი)-1)
+✔ flipPair([2,3])[1]==2
+packet←packBytes(2,ΨΨ║(ი)255 0)
+✔ packetBytes(packet)[0]==255&&ValidBlock(packet);}

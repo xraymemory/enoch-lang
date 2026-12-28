@@ -1,0 +1,112 @@
+Ђ "std/platform/xml"
+
+☆ xmlFixture()ß{
+ "\xef\xbb\xbf<?xml version=\"1.0\" encoding='utf-8'?>\r\n"+
+ "<!--catalog--><?route /books?>"+
+ "<catalog xmlns='urn:books' xmlns:id='urn:identifiers' xml:lang='en'>"+
+ "<book id:key='A&amp;B' key='plain'><title>雪 &amp; 猫&#x1F408;</title>"+
+ "<body><![CDATA[<a>&b</a>]]></body><id:note xmlns:id='urn:local'/>"+
+ "<id:note>here</id:note><foreign xmlns=''><child/></foreign></book></catalog>"
+}
+
+// Drain every fragment before feeding the next one. Check both event
+// contents and absolute source ranges against the complete input parse.
+○ xmlCheckChunks(source ß,width,tree XmlTree)β
+ † 1<=width&&width<=65536
+ § ¬●||xmlTreeOK(tree)&&tree.ok&&λ(source)>0
+{
+ △ ¬xmlTreeOK(tree)||¬tree.ok||λ(source)==0{→ □}
+ reader←xmlReader()
+ start←0
+ id←0
+ ტ start<λ(source)
+  ¶ 0<=start&&start<=λ(source)&&xmlReaderBounded(reader)&&0<=id&&id<=λ(tree.events)
+  ▼ λ(source)-start{
+  end←start+width<λ(source)?start+width:λ(source)
+  reader←xmlFeed(reader,source[start:end],end==λ(source))
+  more←■
+  ტ more
+   ¶ xmlReaderBounded(reader)&&0<=id&&id<=λ(tree.events)
+   ▼ xmlRank(reader)+(more?1:0){
+   next←xmlNext(reader)
+   event←next.event
+   △ event.kind=="error"{→ □}
+   △ event.kind=="eof"{→ end==λ(source)&&id==λ(tree.events)}
+   △ event.kind=="need"{more←□}
+   ▽{
+    △ id>=λ(tree.events){→ □}
+    wanted←tree.events[id]
+    △ ¬xmlSameMarkup(wanted,event)||wanted.depth!=event.depth||wanted.at!=event.at||
+     wanted.end!=event.end||wanted.empty!=event.empty{→ □}
+    reader←next.reader
+    id←id+1
+   }
+  }
+  start←end
+ }
+ □
+}
+
+○ xmlTestFill(token ß,n)ß
+ † λ(token)<=32&&0<=n&&n<=1000000
+ § λ(●)==λ(token)×n
+ ▼ n
+{
+ △ n==0{→ ""}
+ △ n==1{→ token}
+ half←xmlTestFill(token,n/2)
+ n%2==0?half+half:half+half+token
+}
+
+►() § ●==0||●==1{
+ raw←xmlFixture()
+ doc←xmlParse(raw)
+ △ ¬doc.ok{★(doc.error);→ 1}
+ ტ k,unused ε ↑(λ(raw)){
+  △ k>=65536||¬xmlCheckChunks(raw,k+1,doc){★("stream fragmentation failed");→ 1}
+ }
+ book←xmlFindChild(doc,doc.root,"urn:books","book")
+ note←xmlFindChild(doc,book,"urn:identifiers","note")
+ local←xmlFindChild(doc,book,"urn:local","note")
+ △ note<=local||local<0||xmlFindChild(doc,book,"","foreign")<0{★("namespace scope mismatch");→ 1}
+ △ xmlAttributeValue(doc,book,"urn:identifiers","key").data!="A&B"||
+  xmlAttributeValue(doc,book,"","key").data!="plain"{★("attribute binding mismatch");→ 1}
+ rendered←xmlSerialize(doc)
+ again←xmlParse(rendered.data)
+ △ ¬rendered.ok||¬again.ok||xmlContent(again,again.root,■).data!="雪 & 猫🐈<a>&b</a>here"{
+  ★("tree round-trip failed");→ 1
+ }
+ ტ invalid ε ["<a/><!--bad--->","<a/>junk","<a><x:a/></a>","<x xmlns:p='a b'/>",
+  "<x xmlns:a='u' xmlns:b='u' a:c='1' b:c='2'/>","<x xmlns:xml='urn:fake'/>",
+  "<x xmlns='http://www.w3.org/2000/xmlns/'/>","<x xmlns:p='u'><p:x></x></x>",
+  "<x xmlns:p='u'><p:x xmlns:p=''/></x>","<x a='1' a='2'/>","<x a='<'/>","<x>&#xFFFF;</x>",
+  "<x>&#0;</x>","<x>no &amp</x>","<x>\xc0\x80</x>","<x>\xed\xa0\x80</x>","<x>]]></x>",
+  "<?xml version='1.0' standalone='yes' encoding='UTF-8'?><x/>",
+  "<!DOCTYPE x [<!ENTITY ext SYSTEM 'https://example.invalid/resource'>]><x>&ext;</x>"]{
+  △ xmlValid(invalid){★("accepted malformed XML");→ 1}
+ }
+ prefix←xmlTestFill("x",32764)
+ suffix←xmlTestFill("y",32767)
+ large←xmlParse("<a>"+prefix+"&amp;🐈\r\n"+suffix+"🐈</a>")
+ △ ¬large.ok||xmlContent(large,large.root,■).data!=prefix+"&🐈\n"+suffix+"🐈"{
+  ★("split reference, CRLF or rune boundary mismatch");→ 1
+ }
+ △ xmlValid("<a>"+xmlTestFill("]",32769)+"></a>"){★("split CDATA terminator accepted");→ 1}
+ △ xmlValid(xmlTestFill("<x>",129)+xmlTestFill("</x>",129)){★("depth limit bypass");→ 1}
+ △ xmlValid("<x a='"+xmlTestFill("v",65536)+"'/>"){★("markup limit bypass");→ 1}
+ ტ j,unused ε ↑(8){
+  head←xmlTestFill("a",32761+j)
+  text←"<p>"+head+"🚀\r\n&amp;"+suffix+"</p>"
+  parsed←xmlParse(text)
+  △ ¬parsed.ok||xmlContent(parsed,parsed.root,■).data!=head+"🚀\n&"+suffix{
+   ★("scalar or normalized line end split across text events");→ 1
+  }
+ }
+ ★("ok: "+ς(λ(raw))+" fragment widths, namespaced mixed content, 19 malformed documents and size boundaries")
+}
+
+Ж xmlSmallFragments{
+ raw←"<a xmlns:q='u'>猫<q:b k=\"x&amp;y\"/></a>"
+ ✔ xmlCheckChunks(raw,1,xmlParse(raw))
+ ✔ xmlCheckChunks(raw,7,xmlParse(raw))
+}

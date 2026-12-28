@@ -1,0 +1,93 @@
+Ђ "coverage_map.en"
+
+// This is a diagnostic partition, never a change to the coverage denominator.
+// Label 1 means transitive I/O or another external effect, 2 the entry point.
+CovScope{error ß,flags []ი}
+☆ covScopeError(message ß)CovScope{CovScope(message,║(ი))}
+☆ covPermission(flags []ი,id){id>=0&&id<λ(flags)?flags[id]:-1}
+
+// The dependency survey needs the call edges and effect flags only.
+// Discard local scopes and expression annotations after each declaration.
+CovRoutine{error ß,calls []CheckEdge,effect β,prints β}
+covRoutine(t Syntax,id)CovRoutine
+ § ●.error==""?coverageRoutine(checkNode(t,id).kind):λ(●.calls)==0&&¬●.effect&&¬●.prints
+{
+ △ ¬coverageRoutine(checkNode(t,id).kind){→ CovRoutine("expected coverage routine",║(CheckEdge),□,□)}
+ info←checkDeclaration(t,id,║(CheckNote))
+ △ info.error!=""{→ CovRoutine(info.error,║(CheckEdge),□,□)}
+ CovRoutine("",info.calls,info.effect,info.prints)
+}
+
+covScope(t Syntax)CovScope
+ § λ(●.error)>0||λ(●.flags)==λ(t.nodes)
+{
+ ids←║(ი)
+ sites←║(ი)
+ routines←║(CheckRoutine)
+ root←checkNode(t,t.root)
+ ტ j,id ε root.args
+  ¶ λ(ids)<=j&&λ(sites)==λ(ids)&&λ(routines)==λ(ids){
+  decl←checkNode(t,id)
+  △ coverageRoutine(decl.kind){
+   summary←¤(covRoutine(t,id))
+   △ λ(summary.error)>0{→ covScopeError(summary.error)}
+   clauses←checkChild(t,decl,2)
+   required←decl.kind!="fn"||checkHasClause(t,clauses,"pure")
+   tracing←checkHasClause(t,clauses,"emits")
+   routines←Ψ(routines,CheckRoutine(id,summary.calls,summary.effect,required,summary.prints,tracing))
+   sites←Ψ(sites,λ(ids))
+   ids←Ψ(ids,id)
+  }
+ }
+ n←λ(ids)
+ index←წ(λ(t.nodes),ids,sites,-1)
+ pending←n
+ effects←წ(n,║(ი),║(ი),-1)
+ ტ pending>0
+  ¶ 0<=pending&&pending<=n&&λ(effects)==n
+  ▼ pending{
+  more←0
+  next←║(ი)
+  ტ j,fn ε routines ¶ λ(next)==j&&0<=more&&more<=j{
+   value←effects[j]
+   △ value<0{
+    value←checkSummary(fn,index,effects)
+    △ value< -1{→ covScopeError("invalid effect summary")}
+    △ value<0{more←more+1}
+   }
+   next←Ψ(next,value)
+  }
+  △ more>=pending{→ covScopeError("unresolved effect graph")}
+  effects←next
+  pending←more
+ }
+ labels←║(ი)
+ ტ ი,id ε ids ¶ λ(labels)==ი{
+  code←checkNode(t,id).text=="main"?2:effects[ი]>0?1:0
+  labels←Ψ(labels,code)
+ }
+ CovScope("",წ(λ(t.nodes),ids,labels,-1))
+}
+
+// Declaration order matches coverageVisit, so the nearest preceding
+// function-entry site owns all subsequent branches up to the next function.
+covOwners(sites []CoverageSite,n)[]ი
+ † 0<=n&&n<=1000000&&λ(sites)<=1000000
+ § λ(●)==3×n
+{
+ keys←║(ი)
+ values←║(ი)
+ owner← -1
+ ტ j,site ε sites ¶ λ(keys)==λ(values)&&λ(keys)<=2×j{
+  offset←3×site.id
+  △ site.kind=="function"{
+   owner←site.id
+   keys←Ψ(keys,offset)
+   values←Ψ(values,owner)
+  }▽{
+   keys←Ψ(Ψ(keys,offset+1),offset+2)
+   values←Ψ(Ψ(values,owner),owner)
+  }
+ }
+ წ(n×3,keys,values,-1)
+}

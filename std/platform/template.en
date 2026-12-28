@@ -1,0 +1,208 @@
+Ђ "std/platform/templatehtml"
+Ђ "std/platform/templateoutput"
+
+TplRendered{ok β,data ß,error ß,left}
+
+☆ tplRendered(r TplRendered,budget,capacity)β{
+ r.ok?r.error==""&&λr.data<=capacity&&0<=r.left&&r.left<=budget:
+ r.data==""&&0<λr.error&&λr.error<=4096&&r.left==0
+}
+☆ tplStopRender(at,why ß)TplRendered{
+ TplRendered(□,"",(λwhy>512||why==""?"template error":why)+" at byte "+ςat,0)
+}
+
+// Consume a step for dispatch and additional units for large scalar reads.
+// The counter is shared by all nested loops, even when their bodies are empty.
+○ tplCharge(a TplSelection,β TplSelection)
+ § 1<=●&&●<=33554432
+{1+(λa.node.text+λβ.node.text)/128}
+
+○ tplRun(p TemplateProgram,data TemplateValue,c TplContext,lo,hi,budget,capacity,depth)TplRendered
+ † 0<=lo&&lo<=hi&&hi<=λp.ops&&0<=budget&&budget<=65536
+ † 0<=capacity&&capacity<=1048576&&0<=depth&&depth<=33
+ § tplRendered(●,budget,capacity)
+ §¬●.ok||lo==hi||●.left<budget
+ ▼ depth
+{
+ △ depth==0{→ tplStopRender(0,"template nesting limit")}
+ parts←║(ß)
+ size←0
+ left←budget
+ pc←lo
+ ტ pc<hi
+  ¶ lo<=pc&&pc<=hi&&0<=left&&left<=budget&&(lo==pc||left<budget)
+  ¶λparts<=size&&size<=capacity
+  ▼ hi-pc{
+  op←p.ops[pc]
+  pc←pc+1
+  △ left==0{→ tplStopRender(op.at,"template step limit")}
+  left←left-1
+  △ op.kind=="text"||op.kind=="print"{
+   piece←op.text
+   △ op.kind=="print"{
+    field←tplLookup(data,c,op.expr.source)
+    cost←tplCharge(field,tplMissing())-1
+    △ cost>left{→ tplStopRender(op.at,"template data-read limit")}
+    left←left-cost
+    rendered←¤tplOutput(data,c,op.expr,p.mode)
+    △¬rendered.ok{→ tplStopRender(op.at,rendered.error)}
+    piece←rendered.data
+   }
+   △ size+λpiece>capacity{→ tplStopRender(op.at,"template output limit")}
+   △λpiece>0{parts←Ψparts piece;size←size+λpiece}
+  }▽△ tplBlock(op.kind){
+   △ op.middle<pc||op.middle>op.end||op.end>=hi{→ tplStopRender(op.at,"invalid template jump")}
+   selected←tplLookup(data,c,op.expr.source)
+   other←tplComparison(op.expr.op)?tplLookup(data,c,op.expr.◎):tplMissing()
+   charge←tplCharge(selected,other)-1
+   △ charge>left{→ tplStopRender(op.at,"template data-read limit")}
+   left←left-charge
+   node←selected.node
+   △ op.kind=="range"&&selected.found&&node.kind!="null"&&¬tplCollection(node){
+    → tplStopRender(op.at,"range requires a collection")
+   }
+   △ op.kind=="range"&&selected.found&&λnode.children>0{
+    object←node.kind=="object"
+    △ object&&λnode.keys!=λnode.children{→ tplStopRender(op.at,"invalid object keys")}
+    ტ j,id ε node.children
+     ¶ 0<=left&&left<budget&&λparts<=size&&size<=capacity{
+     △ left==0{→ tplStopRender(op.at,"template iteration limit")}
+     nested←TplContext(id,c.current,j,λnode.children,object?node.keys[j]:"",object)
+     iteration←¤tplRun(p,data,nested,pc,op.middle,left-1,capacity-size,depth-1)
+     △¬iteration.ok{→ iteration}
+     left←iteration.left
+     △λiteration.data>0{
+      parts←Ψparts iteration.data
+      size←size+λiteration.data
+     }
+    }
+   }▽{
+    condition←tplCondition(selected,op.expr.op,other)
+    △¬condition.ok{→ tplStopRender(op.at,"invalid comparison")}
+    context←c
+    △ op.kind=="with"&&condition.pass{
+     △ selected.index<0{→ tplStopRender(op.at,"with requires a data node")}
+     context.parent←c.current
+     context.current←selected.index
+    }
+    △ condition.pass||op.middle<op.end{
+     start←condition.pass?pc:op.middle+1
+     end←condition.pass?op.middle:op.end
+     branch←¤tplRun(p,data,context,start,end,left,capacity-size,depth-1)
+     △¬branch.ok{→ branch}
+     left←branch.left
+     △λbranch.data>0{
+      parts←Ψparts branch.data
+      size←size+λbranch.data
+     }
+    }
+   }
+   pc←op.end+1
+  }▽△ op.kind!="comment"{→ tplStopRender(op.at,"unexpected template instruction")}
+ }
+ text←ჯparts""
+ △λtext!=size{→ tplStopRender(0,"template assembly failed")}
+ TplRendered(■,text,"",left)
+}
+
+○ templateExecuteBounded(p TemplateProgram,data TemplateValue,steps,bytes)Θ
+ § templateOutput(●)
+ §¬●.ok||p.ok&&data.ok&&0<=steps&&steps<=65536&&λ●.data<=bytes&&bytes<=1048576
+{
+ △ steps<0||steps>65536||bytes<0||bytes>1048576{→ failure("invalid template execution bounds")}
+ △¬p.ok{→ failure(λp.error<=4096?p.error:"invalid template program")}
+ △¬data.ok{→ failure(λdata.error<=4096?data.error:"invalid template data")}
+ △¬templateValid(data){→ failure("malformed template data")}
+ △¬tplCheckProgram(p){→ failure("malformed template program")}
+ △ p.mode=="html"&&¬tplHTMLContext(p){→ failure("unsupported HTML template context")}
+ out←tplRun(p,data,tplCursor(data.root),0,λp.ops,steps,bytes,33)
+ △¬out.ok{→ failure(out.error)}
+ △ p.mode=="html"&&¬tplHTMLFragment(out.data,□){→ failure("rendered HTML is malformed")}
+ success(out.data)
+}
+
+○ templateExecute(p TemplateProgram,data TemplateValue)Θ
+ § templateOutput(●)&&(¬●.ok||p.ok&&data.ok)
+{templateExecuteBounded(p,data,65536,1048576)}
+
+○ templateText(source ß,data TemplateValue)Θ
+ § templateOutput(●)&&(¬●.ok||λsource<=65536&&data.ok)
+{templateExecute(templateCompile(source),data)}
+
+○ templateHTML(source ß,data TemplateValue)Θ
+ § templateOutput(●)&&(¬●.ok||λsource<=65536&&data.ok)
+{templateExecute(templateCompileHTML(source),data)}
+
+○ templateFormat(source ß,data TemplateValue)Θ
+ § templateOutput(●)&&(¬●.ok||λsource<=65536&&data.ok)
+{templateExecute(templateCompileFormat(source),data)}
+
+○ templateTextJSON(source ß,raw ß)Θ
+ § templateOutput(●)&&(¬●.ok||λsource<=65536&&1<=λraw&&λraw<=8192)
+{templateText(source,templateJSON(raw))}
+
+○ templateHTMLJSON(source ß,raw ß)Θ
+ § templateOutput(●)&&(¬●.ok||λsource<=65536&&1<=λraw&&λraw<=8192)
+{templateHTML(source,templateJSON(raw))}
+
+○ templateFormatJSON(source ß,raw ß)Θ
+ § templateOutput(●)&&(¬●.ok||λsource<=65536&&1<=λraw&&λraw<=8192)
+{templateFormat(source,templateJSON(raw))}
+
+// Combine positional values and keyword fields into a single data scope.
+// Numeric keyword collisions and duplicate names fail during construction.
+○ templateArguments(args []TemplateValue,names []ß,values []TemplateValue)TemplateValue
+ § templateHeader(●)
+ §¬●.ok||λnames==λvalues&&λtemplateRoot(●).children==λargs+λvalues&&λargs+λnames<=1024
+{
+ △λargs+λnames>1024||λnames!=λvalues{→ templateInvalid("invalid template arguments")}
+ keys←║(ß)
+ ტ j,arg ε args ¶λkeys==j{keys←Ψkeysςj}
+ items←args
+ ტ j,name ε names ¶λkeys==λargs+j&&λitems==λargs+j{
+  keys←Ψkeys name
+  items←Ψitems values[j]
+ }
+ templateObject(keys,items)
+}
+
+○ templateFormatArgs(source ß,args []TemplateValue,names []ß,values []TemplateValue)Θ
+ § templateOutput(●)
+ §¬●.ok||λsource<=65536&&λnames==λvalues&&λnames+λargs<=1024
+{templateFormat(source,templateArguments(args,names,values))}
+
+Ж templateBlocks{
+ data←templateJSON("{\"title\":\"tea\",\"items\":[{\"id\":1,\"active\":true},{\"id\":2,\"active\":false}]}")
+ src←"{{range .items}}{{if .active}}{{$.title | upper}}:{{printf \"%03d\" .id}}{{else}}off{{end}}{{if not @last}},{{end}}{{else}}empty{{end}}"
+ output←templateText(src,data)
+ ✔ output.ok&&output.data=="TEA:001,off"
+ ✔ templateText("{{with .items[0]}}{{.id}} {{@parent.title}}{{end}}",data).data=="1 tea"
+ ✔ templateText("{{if eq .title \"tea\"}}yes{{end}}",data).data=="yes"
+ ✔ templateText("{{range .none}}oops{{else}}empty{{end}}",data).data=="empty"
+ ✔¬templateText("{{.missing}}",data).ok&&¬templateText("{{range .title}}{{.}}{{end}}",data).ok
+ ✔ templateText("left  {{- /* comment */ -}}  right",data).data=="leftright"
+}
+
+Ж templateDataOnly{
+ data←templateJSON("{\"message\":\"{{read \\\"a\\\"}} <a> & 'x'\"}")
+ ✔ templateText("{{.message}}",data).data=="{{read \"a\"}} <a> & 'x'"
+ html←templateHTML("<p title='{{.message}}'>{{.message}}</p>",data)
+ ✔ html.ok&&φhtml.data"&lt;a&gt; &amp; &#39;x&#39;">=0&&φhtml.data"<a>"<0
+ ✔¬templateHTML("<a href='{{.message}}'>x</a>",data).ok
+ ✔¬templateHTML("{{if .missing}}<p>{{else}}</p>{{end}}",data).ok
+}
+
+Ж templateLimits{
+ data←templateJSON("[1,2,3]")
+ p←templateCompile("{{range .}}{{.}}{{end}}")
+ ✔ templateExecute(p,data).data=="123"
+ ✔¬templateExecuteBounded(p,data,1,32).ok&&¬templateExecuteBounded(p,data,100,2).ok
+ ✔ templateFormatJSON("{{{0:#06x}}} {1:*^5.1s}","[255,\"猫xyz\"]").data=="{0x00ff} **猫**"
+ ✔ templateFormatJSON("{}:{}","[true,null]").data=="True:None"
+ ✔ templateFormatJSON("{name!s} {n:08,d}","{\"name\":\"v\",\"n\":123}").data=="v 0,000,123"
+ args←Ψ║(TemplateValue)templateInt(255)
+ fields←Ψ║(TemplateValue)templateString("label")
+ ✔ templateFormatArgs("{name}: {0:#x}",args,Ψ║(ß)"name",fields).data=="label: 0xff"
+ ✔¬templateFormatArgs("{0}",args,Ψ║(ß)"0",fields).ok
+ ✔¬templateFormatArgs("{}",args,║(ß),fields).ok
+}

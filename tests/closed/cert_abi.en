@@ -1,0 +1,72 @@
+Ж tcABIDecoder{
+ text←"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_"
+ ტ ი,ch ε text{✔ waDigit(ch)==ი}
+ ტ ch ε [0,43,47,58,64,91,123,255]{✔ waDigit(ch)== -1}
+ ✔ waSigned("-", -1).end== -1&&waSigned("W",1).end== -1
+ ✔ waSigned("?",0).end== -1&&waSigned("W?",0).end== -1&&waSigned("WW0",0).end== -1
+ ✔ waSigned("V",0).value== -16&&waSigned("U",0).value==15
+ pos←waSigned("abcW1def",3)
+ ✔ pos.end==5&&pos.value==16
+ ტ ß ε ["000","!000","0!00","00!0","000!","0002"]{
+  ✔ waMatch(ß,0,cbSymbol(0))== -1
+ }
+ ✔ waMatch("0000",-1,cbSymbol(0))== -1
+ ტ x ε [Instruction(1,0,0,0,0),Instruction(0,1,0,0,0),Instruction(0,0,1,0,0),
+  Instruction(0,0,0,1,0),Instruction(0,0,0,0,1)]{
+  ✔ waMatch("0000",0,x)== -1
+ }
+ ✔ waLookup("",0)== -1&&waLookup("~0:",0)== -1&&waLookup("~0:0000",0)==3
+ ტ key ε [0,99,1023,900000,900001,904000,901000,901001,901002]{✔ waSplit(cbSymbol(key))}
+ ტ key ε [-1,1024,901003,904061]{✔¬waSplit(cbSymbol(key))}
+ ✔¬waSplit(cbConst(0,1))&&¬waEnd(cbConst(0,1),"linux-amd64")
+ ✔ waEnd(cbJumpTo(34,0,1),"linux-arm64")&&waEnd(ctFrame(3,0),"linux-amd64")
+ ტ j,arch ε ["darwin-arm64","linux-arm64","linux-amd64"]{
+  ✔ waEnd(Instruction(39,0,0,0,[1,93,60][j]),arch)
+  ✔¬waEnd(Instruction(39,0,0,0,0),arch)
+  ✔ waStrings(arch)==systemData(arch)
+ }
+}
+
+// A minimal valid executable prefix consists of the real entry and
+// literals routines, then the first user label. No host actions run.
+Ж tcReviewedABI{
+ arch←"linux-amd64"
+ ops←║(Instruction)
+ ტ part ε [sysEntry(arch),sysLiterals(arch).init]{
+  start←0
+  ტ k,x ε part{
+   △ x==59{
+    op←sysInstruction(arch,part[start:k],sysLocalBase())
+    ✔ asmKernel(arch,op)
+    ops←Ψops op
+    start←k+1
+   }
+  }
+ }
+ literal←cbTarget(ops,2)
+ end←λops
+ ops←Ψops cbSymbol(1)
+ labels←ΨΨ║(AsmSymbol)AsmSymbol(1,end)AsmSymbol(2,literal)
+ index←frontTwo(end,literal)
+ ✔ waProgram(arch,ops,labels,index)
+ ✔ waProgram(arch,Ψops ctFrame(1,0),labels,index)
+ ✔¬waProgram("bad",ops,labels,index)&&¬waProgram(arch,ops,labels,║(ი))
+ ✔¬waProgram(arch,ops,labels,frontTwo(λops,literal))
+ ✔¬waProgram(arch,ops,labels,frontTwo(end,end))
+ ✔¬waProgram(arch,ops,labels,frontTwo(end,-1))
+ ✔¬waProgram(arch,Ψops cbSymbol(40),labels,index)
+ ტ pos ε [0,1,literal,literal+2,end-1]{
+  ✔¬waProgram(arch,Δops pos cbConst(2,999),labels,index)
+ }
+ ტ pos ε [0,1,literal,literal+1]{
+  ✔¬waProgram(arch,Δops pos cbSymbol(3),labels,index)
+ }
+ ✔¬waProgram(arch,Δops literal cbSymbol(1023),labels,index)
+ ✔¬waProgram(arch,Δops literal cbSymbol(4),labels,index)
+ // Jump targets in the user program cannot satisfy a runtime dependency.
+ ✔¬waProgram(arch,Δops 2 cxCall(900000),labels,index)
+ ტ size ε [128,176]{
+  wire←ΨΨΨops[0:end]cbSymbol(901000)ctFrame(1,size)cbSymbol(1)
+  ✔¬waProgram(arch,wire,labels,frontTwo(end+2,literal))
+ }
+}

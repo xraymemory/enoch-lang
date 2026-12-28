@@ -1,0 +1,102 @@
+Ђ "lowerbase.en"
+
+// Only named runtime routines are candidates for removal. The executable
+// prefix, every user declaration and optional assembly extension remain roots.
+// A referenced address counts even without a direct call. Local branches are
+// resolved independently by the normal assembler and byte checker.
+RuntimeEdge{owner,◎}
+☆ runtimeName(n)β{0<=n&&n<sysLocalBase()}
+☆ runtimeLive(table []ი,n)β{runtimeName(n)&&n<λ(table)&&table[n]==n}
+☆ runtimeDecl(x Instruction)β{x.op==0&&runtimeName(x.imm)}
+☆ runtimeTransfer(x Instruction)β{asmRef(x.op)&&x.op!=6&&runtimeName(x.imm)}
+☆ runtimeStops(x Instruction,exit)β{x.op==3||x.op==34||x.op==39&&x.imm==exit}
+☆ runtimeClosed(mask []ი,edges []RuntimeEdge)β{
+ λ(mask)==sysLocalBase()&&runtimeLive(mask,0)&&
+ ∀(k,0,λ(edges),¬runtimeLive(mask,edges[k].owner)||runtimeLive(mask,edges[k].◎))
+}
+
+runtimeEdges(ops []Instruction,limit,exit)[]RuntimeEdge
+ † 0<=limit&&limit<=λ(ops)
+ § λ(●)<=λ(ops)
+{
+ owner←0
+ edges←║(RuntimeEdge)
+ ტ ი,x ε ops ¶ λ(edges)<=ი&&runtimeName(owner){
+  △ ი>=limit{owner←0}
+  △ ი<limit&&runtimeDecl(x){
+   △ ი>0&&¬runtimeStops(ops[ი-1],exit){edges←Ψ(edges,RuntimeEdge(owner,x.imm))}
+   owner←x.imm
+  }▽ △ runtimeTransfer(x){
+   edges←Ψ(edges,RuntimeEdge(owner,x.imm))
+  }
+ }
+ edges
+}
+
+// The direct final check makes it safe to abandon a failed or incomplete
+// propagation without making any change to the original instruction list.
+runtimeReach(edges []RuntimeEdge)[]ი
+ § λ(●)==0||runtimeClosed(●,edges)
+{
+ mask←წ(sysLocalBase(),frontOne(0),frontOne(0),-1)
+ remaining←sysLocalBase()
+ ტ remaining>0
+  ¶ λ(mask)==sysLocalBase()&&0<=remaining&&remaining<=sysLocalBase()
+  ▼ remaining{
+  changed←□
+  ტ e ε edges ¶ λ(mask)==sysLocalBase(){
+   △ runtimeLive(mask,e.owner)&&¬runtimeLive(mask,e.◎){
+    △ ¬runtimeName(e.◎){→ ║(ი)}
+    mask←Δ(mask,e.◎,e.◎)
+    changed←■
+   }
+  }
+  △ ¬changed{→ runtimeClosed(mask,edges)?mask:║(ი)}
+  remaining←remaining-1
+ }
+ ║(ი)
+}
+
+runtimeStrip(arch ß,code IR,limit)IR
+ § ●.error==code.error&&λ(●.ops)<=λ(code.ops)
+ § limit<0||λ(●.ops)>=λ(code.ops)-limit
+{
+ n←λ(code.ops)
+ △ code.error!=""||¬asmTarget(arch)||limit<=0||limit>n{→ code}
+ exit←sysKernel(arch,"exit")
+ edges←runtimeEdges(code.ops,limit,exit)
+ reach←runtimeReach(edges)
+ △ λ(reach)==0{→ code}
+ out←║(Instruction)
+ owner←0
+ ტ ი,x ε code.ops ¶ λ(out)<=ი&&λ(out)>=ი-limit{
+  △ ი<limit&&runtimeDecl(x){owner←x.imm}
+  △ ი>=limit||runtimeLive(reach,owner){out←Ψ(out,x)}
+ }
+ IR(out,"")
+}
+
+Ж runtimeClosure{
+ edges←Ψ(Ψ(Ψ(║(RuntimeEdge),RuntimeEdge(5,7)),RuntimeEdge(7,5)),RuntimeEdge(0,5))
+ table←runtimeReach(edges)
+ ✔ runtimeClosed(table,edges)&&runtimeLive(table,7)&&¬runtimeLive(table,4)
+ ✔ ¬runtimeLive(table,-1)&&¬runtimeLive(table,sysLocalBase())
+ ✔ λ(runtimeReach(Ψ(edges,RuntimeEdge(5,sysLocalBase()))))==0
+}
+Ж runtimeSmallLink{
+ // The reference to B is through its address. B reaches C. The adjacent
+ // routine A returns without falling through and can be discarded.
+ raw←irJump(IR(║(Instruction),""),34,0,1)
+ ტ id ε [5,6,7]{
+  raw←irHere(raw,id)
+  △ id==6{raw←irCall(raw,7)}
+  raw←ir(raw,3,0,0,0,0)
+ }
+ n←λ(raw.ops)
+ program←ir(irHere(raw,1),7,0,0,0,6)
+ small←runtimeStrip("linux-arm64",program,n)
+ ✔ λ(small.ops)==λ(program.ops)-2
+ ✔ ¬Э(j,0,λ(small.ops),small.ops[j].op==0&&small.ops[j].imm==5)
+ ✔ Э(j,0,λ(small.ops),small.ops[j].op==0&&small.ops[j].imm==7)
+ ✔ λ(runtimeStrip("bad",program,n).ops)==λ(program.ops)
+}

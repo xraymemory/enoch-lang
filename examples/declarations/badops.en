@@ -1,0 +1,41 @@
+Ђ"std/syntax"
+○ overwrite(x Syntax)Syntax § syntaxBuilt(●){quote{»x←0}
+}
+○ changeField(x Syntax)Syntax § syntaxBuilt(●){quote{»(x).value←0}
+}
+☆ ambient()Syntax{syntaxName("victim")}
+☆ punctuation()Syntax{syntaxName("x;★99")}
+○ hidden(x Syntax)Syntax § syntaxBuilt(●){syntaxForm("get","__enSum_key",0,Ψ║(Syntax)x)
+}
+○ escape()Syntax § syntaxBuilt(●){quote{△ ■{x←7}
+✔ x==7}
+}
+○ recursiveBlock()Syntax § syntaxBuilt(●){syntaxBlock(Ψ║(Syntax)syntaxAtom("inject","recursiveBlock",0))
+}
+○ noRank()Syntax § syntaxBuilt(●){quote{ტ ■{✔ ■}}
+}
+○ stalled()Syntax § syntaxBuilt(●){quote{n←1
+ტ n>0 ¶ n>=0 ▼ n{n←n}}
+}
+○ badProof()Syntax § syntaxBuilt(●){quote{n←0
+✔42/n==0}
+}
+○ writeTwo()Syntax § syntaxBuilt(●){quote{★2}
+}
+○ badTrial()Syntax § syntaxBuilt(●){syntaxTest("contradiction",syntaxBool(□))
+}
+○ badFunction()Syntax § syntaxBuilt(●){cs←Ψ║(Syntax)syntaxContract("post",«(●==42))
+syntaxFunction("wrong",║(Syntax),"i",cs,syntaxInt(7))
+}
+○ missingPost()Syntax § syntaxBuilt(●){syntaxFunction("wrong",║(Syntax),"i",║(Syntax),syntaxInt(7))
+}
+○ fakeLemma()Syntax § syntaxBuilt(●){cs←Ψ║(Syntax)syntaxAtom("pure","lemma",0)
+cs←Ψcs syntaxContract("post",«●)
+syntaxFunction("fake",║(Syntax),"b",cs,syntaxBool(■))
+}
+○ useOrdinary()Syntax § syntaxBuilt(●){syntaxBlock(Ψ║(Syntax)syntaxApply("ordinary",║(Syntax)))
+}
+○ duplicate()Syntax § syntaxBuilt(●){syntaxSpec("existing",║(Syntax),"i",syntaxInt(0))
+}
+○ malformed()Syntax § syntaxBuilt(●){syntaxRecord("Injected",Ψ║(Syntax)syntaxField("x;★9","i"))
+}

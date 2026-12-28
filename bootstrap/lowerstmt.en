@@ -1,0 +1,308 @@
+Ђ "lowerexpr.en"
+Ђ "opt.en"
+Ђ "localarena.en"
+
+IRPath{root,steps []ი}
+
+irPath(tree Syntax,id)IRPath
+ § ●.root== -1||0<=●.root&&●.root<λ(tree.nodes)
+{
+ cur←id
+ steps←║(ი)
+ ტ 0<=cur&&cur<λ(tree.nodes)
+  ¶ λ(steps)<=λ(tree.nodes)
+  ▼ cur{
+  node←checkNode(tree,cur)
+  △ node.kind=="id"{→ IRPath(cur,steps)}
+  △ node.kind!="get"&&node.kind!="index"{→ IRPath(-1,steps)}
+  next←checkArg(node,0)
+  △ next<0||next>=cur||λ(steps)>=λ(tree.nodes){→ IRPath(-1,steps)}
+  steps←Ψ(steps,cur)
+  cur←next
+ }
+ IRPath(-1,steps)
+}
+
+irAssignment(k Lower,lhs,rhs,area,input IR)IR
+ § irStep(input,●)
+{
+ path←irPath(k.tree,lhs)
+ △ path.root<0{→ irBad(input,"missing mutable root")}
+ root←irSlot(k,path.root)
+ △ root<0{→ irBad(input,"unknown target slot")}
+ n←λ(path.steps)
+ work←area+16×n
+ a←input
+ value←checkNode(k.tree,rhs)
+ △ value.kind=="unary"&&value.text=="async"{
+  △ n!=0{→ irBad(a,"task needs a fresh binding")}
+  // Evaluate arguments once, in the parent and in source order. The child
+  // inherits this immutable argument block even if the parent reuses it.
+  call←checkArg(value,0)
+  args←checkNode(k.tree,call).args
+  ტ j,argId ε args ¶ irStep(input,a){
+   a←irExpression(k,argId,area+8×λ(args),a,512)
+   a←irPut(a,0,area+8×j)
+  }
+  boundary←irTaskMark(rhs)
+  a←irLaunch(k,rhs,call,root,area,irHere(a,boundary))
+  → irWrite(k,irHere(a,boundary+1),0,root)
+ }
+ △ n>0{a←irRead(k,a,0,root)}
+ j←n
+ ტ j>0 ¶ 0<=j&&j<=n ¶ irStep(input,a) ▼ j{
+  j←j-1
+  id←path.steps[j]
+  node←checkNode(k.tree,id)
+  ▬←area+16×j
+  a←irPut(a,0,▬)
+  △ node.kind=="index"{
+   a←irExpression(k,checkArg(node,1),work,a,512)
+   a←irPut(a,0,▬+8)
+   a←irM(a,1,0)
+   a←irGet(a,0,▬)
+   a←irIndex(a,□)
+  }▽{
+   a←ir(a,8,0,0,0,irSlot(k,id))
+  }
+ }
+ a←irExpression(k,rhs,work,a,512)
+ ტ idx,▷ ε path.steps ¶ irStep(input,a){
+  node←checkNode(k.tree,▷)
+  ▬←area+16×idx
+  △ node.kind=="index"{
+   a←irM(a,2,0)
+   a←irGet(a,1,▬+8)
+   a←irGet(a,0,▬)
+   a←irRuntime(a,"setAt")
+  }▽{
+   typ←irType(k,checkArg(node,0))
+   record←checkNode(k.tree,checkGlobal(k.tree,typ))
+   size←typ=="Frame"||typ=="Outcome"?24:8×λ(record.args)
+   △ size<8||irSlot(k,▷)<0||irSlot(k,▷)>=size{→ irBad(a,"invalid field offset")}
+   a←irPut(a,0,work)
+   a←irRuntime(irI(a,0,size),"alloc")
+   a←irGet(a,1,▬)
+   a←irI(a,2,size)
+   a←irRuntime(a,"copy")
+   a←irGet(a,1,work)
+   a←ir(a,12,1,0,0,irSlot(k,▷))
+  }
+ }
+ irWrite(k,a,0,root)
+}
+
+irStatement(k Lower,id,area,tail β,input IR,depth)IR
+ † 0<=depth&&depth<=512
+ § irStep(input,●)
+ ▼ depth
+{
+ △ input.error!=""{→ input}
+ △ depth==0{→ irBad(input,"statement nesting limit")}
+ node←checkNode(k.tree,id)
+ kind←node.kind
+ a←input
+ x←checkArg(node,0)
+ y←checkArg(node,1)
+ z←checkArg(node,2)
+ label←irLabel(id)
+ △ kind=="block"{
+  ტ j,child ε node.args ¶ irStep(input,a){
+   a←irStatement(k,child,area,tail&&j+1==λ(node.args),a,depth-1)
+  }
+  → a
+ }
+ △ kind=="assign"{→ irAssignment(k,x,y,area,a)}
+ △ kind=="if"{
+  a←irExpression(k,x,area,a,512)
+  a←irObserve(k,a,id,0,□)
+  a←irJump(a,35,0,label)
+  a←irStatement(k,y,area,□,a,depth-1)
+  a←irJump(a,34,0,label+1)
+  a←irHere(a,label)
+  a←irStatement(k,z,area,□,a,depth-1)
+  → irHere(a,label+1)
+ }
+ △ kind=="for"{
+  recycle←regionLoop(k,id,□)
+  carry←recycle? -1:regionCarry(k,id,□)
+  work←recycle||carry>=0?area+8:area
+  △ recycle||carry>=0{a←regionEnter(a,area)}
+  a←irHere(a,label)
+  a←irExpression(k,x,work,a,512)
+  a←irObserve(k,a,id,0,□)
+  a←irJump(a,35,0,label+1)
+  a←irStatement(k,z,work,□,a,depth-1)
+  △ recycle{a←regionRewind(a,area)}
+  △ carry>=0{a←regionKeep(a,area,carry)}
+  a←irHere(irJump(a,34,0,label),label+1)
+  △ carry>=0{→ regionKeep(a,area,carry)}
+  → recycle?regionRewind(a,area):a
+ }
+ △ kind=="each"{
+  source←checkNode(k.tree,x)
+  decl←irNth(k.checked.bindings,x)
+  producer←source.kind=="call"&&irKind(k,decl)=="gen"
+  cursor←checkArg(node,3)
+  // Only the native stack has task flags; the persistent generator layout
+  // still starts its loop spill pairs immediately after the locals.
+  spill←k.stateSize>0?area-k.taskBase:area
+  pos←cursor<0?spill+8:irSlot(k,cursor)
+  △ pos<0||irSlot(k,id)<0||producer&&cursor>=0{→ irBad(a,"invalid iteration slots")}
+  a←irExpression(k,x,area,a,512)
+  a←irWrite(k,a,0,spill)
+  △ ¬producer{a←irWrite(k,irI(a,0,0),0,pos)}
+  recycle←regionLoop(k,id,producer)
+  carry←recycle? -1:regionCarry(k,id,producer)
+  △ recycle||carry>=0{a←regionEnter(a,area+16)}
+  a←irHere(a,label)
+  a←irRead(k,a,0,spill)
+  △ producer{
+   a←irCall(a,irLabel(decl))
+   a←irObserve(k,a,id,0,□)
+   a←irJump(a,35,0,label+1)
+   a←irRead(k,a,1,spill)
+   a←ir(a,8,0,1,0,8)
+  }▽{
+   a←irRead(k,a,1,pos)
+   a←ir(a,8,2,0,0,0)
+   a←irOp(a,32,3,1,2)
+   a←irObserve(k,a,id,3,■)
+   a←irJump(a,36,3,label+1)
+   a←irIndex(a,irType(k,x)=="s")
+  }
+  a←irWrite(k,a,0,irSlot(k,id))
+  a←irStatement(k,z,area+(recycle||carry>=0?24:16),□,a,depth-1)
+  △ recycle{a←regionRewind(a,area+16)}
+  △ carry>=0{a←regionKeep(a,area+16,carry)}
+  △ ¬producer{
+   a←irRead(k,a,0,pos)
+   a←irConst(a,16,0,0,1)
+   a←irWrite(k,a,0,pos)
+  }
+  a←irJump(a,34,0,label)
+  → irHere(a,label+1)
+ }
+ △ kind=="return"&&k.stateSize>0{
+  △ x>=0{→ irBad(a,"generator cannot return a value")}
+  → irJump(irI(a,0,0),34,0,k.exit)
+ }
+ △ kind=="expr"||kind=="return"||kind=="assert"||kind=="yield"{
+  △ x<0{→ irBad(a,"missing statement value")}
+  a←irExpression(k,x,area,a,512)
+  △ kind=="yield"{→ irSuspend(k,a,label)}
+  △ kind=="assert"{→ irJump(a,35,0,3)}
+  △ kind=="return"||tail{→ irJump(a,34,0,k.exit)}
+  → a
+ }
+ irBad(a,"unsupported statement")
+}
+
+// Count the actual stack words a procedure touches, not all AST nodes in
+// its body and contracts. Recursion then costs only locals plus peak live
+// temporaries. Each outgoing argument is stored here before the call.
+☆ irStackWord(x Instruction)β{x.β==9&&8<=x.op&&x.op<=15}
+☆ irFitsFrame(x Instruction,size)β{
+ ¬irStackWord(x)||0<=x.imm&&x.imm%8==0&&x.imm+8<=size
+}
+irFrame(body []Instruction)
+ § ●== -1||0<=●&&●<=2147483632&&●%16==0
+ § ●== -1||∀(k,0,λ(body),irFitsFrame(body[k],●))
+{
+ size←0
+ ტ ი,x ε body
+  ¶ 0<=size&&size<=2147483632&&size%16==0
+  ¶ ∀(k,0,ი,irFitsFrame(body[k],size)){
+  △ irStackWord(x){
+   △ x.imm<0||x.imm>2147483624||x.imm%8!=0{→ -1}
+   △ x.imm>=size{size←(x.imm/16+1)×16}
+  }
+ }
+ size
+}
+
+irAppend(input IR,body []Instruction)IR
+ § irStep(input,●)
+ § ●.error!=""||λ(●.ops)==λ(input.ops)+λ(body)
+{
+ △ input.error!=""{→ input}
+ △ λ(input.ops)+λ(body)>2147483647{→ irBad(input,"native instruction limit")}
+ ops←input.ops
+ ტ ი,x ε body ¶ λ(ops)==λ(input.ops)+ი{ops←Ψ(ops,x)}
+ IR(ops,"")
+}
+
+irFunction(t Syntax,c Checked,id,offsets []ი,batches []ი,input IR,platform ß)IR
+ § irStep(input,●)
+{
+ △ input.error!=""{→ input}
+ decl←checkNode(t,id)
+ params←checkArg(decl,0)
+ args←checkNode(t,params)
+ n←irNth(c.slots,id)
+ △ n<λ(args.args)||n>100000||params<0||id<=params||id>=λ(t.nodes)||id-params>100000{
+  → irBad(input,"invalid function frame")
+ }
+ label←irLabel(id)
+ generator←decl.kind=="gen"
+ stateSize←generator?irGeneratorSize(t,c,id):0
+ △ stateSize<0{→ irBad(input,"invalid generator frame")}
+ // Only routines containing a launch reserve task flags above the locals.
+ // Pending tasks cannot cross yield, so their flags never need suspension.
+ tasks←Э(j,params,id,t.nodes[j].kind=="unary"&&t.nodes[j].text=="async")
+ taskBase←tasks?n×8:0
+ k←Lower(t,c,offsets,batches,label+1,stateSize,platform,taskBase)
+ body←IR(║(Instruction),"")
+ area←n×8+taskBase
+ △ generator{
+  // SP+0 holds the instance, even in a parameterless producer with no locals.
+  △ area==0{area←8}
+  body←irResume(t,params,id,body)
+ }▽{
+  ტ j,param ε args.args{
+   body←ir(body,8,1,0,0,8×j)
+   body←irPut(body,1,8×j)
+  }
+ }
+ // A resume branches directly to its yield continuation, past this entry.
+ body←irObserve(k,body,id,-1,□)
+ body←irStatement(k,checkArg(decl,3),area,¬generator,body,512)
+ △ body.error!=""{→ irBad(input,body.error)}
+ // Preserve exact recovery packets. A caller may be optimized normally,
+ // including all functions that only call an isolating helper.
+ △ ¬generator&&¬irTracing(k)&&¬Э(q,0,λ(body.ops),body.ops[q].op==0&&body.ops[q].imm>=isoTag(0)){
+  fast←optLeaf(body.ops,k.exit,platform!="linux-amd64")
+  △ λ(fast)>0{body←IR(fast,"")}
+ }
+ frame←irFrame(body.ops)
+ △ frame<0{→ irBad(input,"invalid stack access")}
+ // A scalar result contains no pointer into this invocation's region.
+ // Bytes can be compacted into a caller-owned region at return. Other
+ // records, vectors and suspended generators may retain nested references.
+ resultType←checkReturn(t,decl)
+ scalar←resultType=="i"||resultType=="b"||resultType=="f64"
+ scoped←(scalar||resultType=="s")&&¬generator&&Э(q,0,λ(body.ops),body.ops[q].op==37||body.ops[q].op==38)
+ △ scoped&&frame>2147483616{→ irBad(input,"oversized scalar frame")}
+ bytes←scoped?frame+16:frame
+ a←irHere(input,label)
+ a←ir(a,1,0,0,0,bytes)
+ △ scoped{a←irPut(ir(a,8,6,8,0,0),6,frame)}
+ a←irAppend(a,body.ops)
+ a←irI(a,0,0)
+ a←irHere(a,label+1)
+ △ scoped{
+  a←irGet(a,6,frame)
+  a←resultType=="s"?irRuntime(a,"retain"):ir(a,12,6,8,0,0)
+ }
+ a←ir(a,2,0,0,0,bytes)
+ ir(a,3,0,0,0,0)
+}
+
+Ж procedureFrame{
+ body←Ψ(║(Instruction),Instruction(8,0,9,0,8))
+ ✔ irFrame(body)==16
+ ✔ irFrame(Ψ(body,Instruction(12,1,9,0,32)))==48
+ ✔ irFrame(Ψ(body,Instruction(8,1,0,0,8192)))==16
+ ✔ irFrame(Ψ(body,Instruction(8,1,9,0,-8)))== -1
+ ✔ irFrame(Ψ(body,Instruction(12,1,9,0,9)))== -1
+}

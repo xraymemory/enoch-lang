@@ -1,0 +1,138 @@
+// Proof requests are pure data. Test polarity, scope and diagnostics without
+// treating a generated request (or a simulated reply) as a verified program.
+Ж tcProofTranscript{
+ goals←ΨΨ║(VCGoal)VCGoal(■,"f",2,"domain")VCGoal(□,"f",19,"claim")
+ expected←vcAnswers(goals)
+ ✔ vcExpected(goals,expected)&&ჯexpected""=="sat\nunsat\n"
+ ✔¬vcExpected(goals,║(ß))&&¬vcExpected(goals,Δexpected 1"sat\n")
+ ✔ vcReview(goals,expected,"sat\nunsat\n").ok
+ ✔ vcReview(goals,expected,"unsat\nunsat\n").error=="f: failed consistency check: domain at byte 2"
+ ✔ vcReview(goals,expected,"sat\nunknown\n").error=="f: unknown or timed out: claim at byte 19"
+ ✔ vcReview(goals,expected,"sat\nunsat").error=="f: unproved claim at byte 19"
+ ✔ vcReview(goals,expected,"sat\nunsat\n\x00").error=="empty or extra solver output"
+ long←ჯძ257║(ი)║(ß)"x"""
+ ტ goal ε [VCGoal(■,long,0,"domain"),VCGoal(□,"f",2,long)]{
+  batch←Ψ║(VCGoal)goal
+  ✔ vcReview(batch,vcAnswers(batch),"").error=="invalid proof response"
+ }
+ ✔ vcRejected("").error=="proof generation failed"
+ ✔¬vcPlanned(VCPlan("","",goals,1,1))&&¬vcPlanned(VCPlan("err","partial",goals,1,1))
+}
+
+Ж tcProofNamesAndNumbers{
+ long←ჯძ129║(ი)║(ß)"x"""
+ ✔ vcLabel("name_42",3)=="name_42"&&vcLabel("",3)=="3"&&vcLabel(long,4)=="4"
+ ✔ vcLabel("ok\n(check-sat)",12)=="12"&&vcLabel("\xff",23)=="23"
+ ✔ vcDecimal("")==""&&vcDecimal("0x")==""&&vcDecimal(long)==""&&vcDecimal("1A")==""
+ ✔ vcDecimal("0xFf")=="255"&&vcDecimal("0x7FFFFFFFFFFFFFFF")=="9223372036854775807"
+ ✔ vcDecimal("0x8000000000000000")==""&&vcDecimal("0xg")==""&&vcDecimal("001")=="1"
+ ✔ vcSigned(-9223372036854775808)=="minI"&&vcSigned(-2)=="(- 2)"&&vcSigned(0)=="0"
+ ✔ vcQuote("")=="\"\""&&vcQuote("\x00\xff\n")=="\"\\u{00}\\u{ff}\\u{0a}\""
+ ✔ vcSerialize(║(ß),"header",║(VCProduct))==""&&vcSerialize(Ψ║(ß)"","",║(VCProduct))==""
+ lines←ΨΨΨ║(ß)"(quot a b)""(reset)""(quot (bits a) b)"
+ ✔ vcSerialize(lines,"header",║(VCProduct))=="(set-option :smt.phase_selection 0)\nheader\n; no user records\n(quot a b)\n(reset)\n(set-option :smt.phase_selection 3)\nheader\n; no user records\n(quot (bits a) b)"
+}
+
+Ж tcProofTypeAndSize{
+ t←bootParse("Leaf{x}Box{pair [2]Leaf,items []ი}")
+ ✔ vcSort(t,"[]i")=="(Vec Int)"&&vcSort(t,"[2][]b")=="(Array Int (Vec Bool))"
+ ✔ vcSort(t,"Leaf")==vcRecord(checkGlobal(t,"Leaf"))&&vcSort(t,"s")=="Bytes"
+ ✔ vcSort(t,"f64")==vcFloatType()&&vcSort(t,"Frame")=="R2147483648"&&vcSort(t,"Outcome")=="R2147483647"
+ ✔ vcSort(t,"[]Unknown")==""&&vcTypeSort(t,"[]i",1)==""&&vcCoreSort("Leaf")==""
+ z←vcStart(║(ß))
+ records←vcRecordSorts(t)
+ ✔ records.error==""&&λrecords.items==2&&φrecords.items[1].definition"(Array Int R">=0
+ ✔φvcRecordSorts(bootParse("Bad{x Unknown}")).error"unsupported record field">=0
+ ✔φvcRecordSorts(bootParse("Bad{}")).error"invalid record declaration">=0
+ ✔ vcSize("s","a")=="(size a)"&&vcSize("[]s","a")=="(vlen a)"
+ ✔ vcCount(z,"[65536]b","x")==65536&&vcSize("[2]b","x")=="2"
+ ტ typ ε ["[0]i","[-3]i","[65537]i","[broken]s","xx]i","i"]{
+  ✔ vcSize(typ,"x")==""&&vcCount(z,typ,"x")== -1
+ }
+ ✔ vcCount(z,"s","x")== -1&&vcCount(z,"[]s","x")== -1
+}
+
+Ж tcProofObligationOrder{
+ z←vcStart(║(ß))
+ ✔¬vcWritten(z)&&¬vcValued(z)
+ z.name←"norm"
+ z.path←"guard"
+ z.bound←Ψ║(ß)"(q Int)"
+ ✔ vcDef(z,"Int","(+ q 1)").value=="(+ q 1)"&&λvcDef(z,"Int","q").lines==0
+ goal←vcAssert(z,"(< 0 q)",7,"positive",□)
+ ✔ goal.error==""&&λgoal.goals==1&&¬goal.goals[0].sat&&goal.goals[0].fn=="norm"
+ ✔ჯgoal.lines"\n"=="(push 1)\n(assert (not (forall ((q Int)) (=> guard (< 0 q)))))\n; expect unsat: positive at byte 7\n(check-sat)\n(pop 1)\n(assert (forall ((q Int)) (=> guard (< 0 q))))"
+ imported←vcAssert(z,"(< 0 q)",7,"positive",■)
+ ✔λimported.goals==0&&λimported.lines==1&&imported.lines[0]==goal.lines[5]
+ ✔ vcAnd("true","p")=="p"&&vcAnd("p","true")=="p"&&vcAnd("p","p")=="p"
+ ✔ vcNot("true")=="false"&&vcNot("false")=="true"&&vcNot("p")=="(not p)"
+ ✔ vcAnd("p","q")=="(and p q)"&&vcImplies("true","x")=="x"
+ t←bootParse("")
+ ✔φvcFresh(t,z,"i",7).error"unsupported symbolic input">=0
+ z.bound←║(ß)
+ ✔φvcFresh(t,z,"Missing",7).error"unsupported symbolic input">=0
+ declared←vcFresh(t,z,"i",7)
+ ✔ declared.value=="z0"&&ჯdeclared.lines"\n"=="(declare-const z0 Int)\n(assert (=> guard (inI z0)))"
+ z.path←"false"
+ ✔ vcBranch(z,"p").path=="false"&&λvcBranch(z,"p").lines==0
+}
+
+Ж tcProofFaultPropagation{
+ z←vcStart(║(ß))
+ z.name←"caller"
+ first←vcFault(z,9,"first")
+ ✔ first.error=="caller: first at byte 9"
+ ✔ vcFault(first,10,"second").error==first.error&&λvcLine(first,"(exit)").lines==0
+ ✔ vcDef(first,"Int","3").error==first.error&&vcAssert(first,"true",2,"ignored",□).error==first.error
+ ✔ vcBranch(first,"true").error==first.error&&vcRemember(first,║(VCSlot),0).error==first.error
+ ✔φvcLine(z,"").error"output limit">=0&&φvcValue(z,"").error"symbolic value">=0
+ ✔φvcDef(z,"","x").error"unsupported sort">=0&&φvcDef(z,"Int","").error"empty term">=0
+ ✔φvcAssume(z,"").error"missing assumption">=0&&φvcAssert(z,"",1,"",■).error"missing obligation">=0
+ ✔φvcBranch(z,"").error"invalid branch">=0
+ z.path←""
+ ✔λvcAssume(z,"p").error>0&&λvcAssert(z,"p",1,"",□).error>0&&λvcBranch(z,"p").error>0
+ z.name←ჯძ257║(ი)║(ß)"x"""
+ ✔ vcFault(z,2,z.name).error=="proof generation failed at byte 2"
+ ✔ vcSlotAt(z.vars,-1).typ==""&&vcVariable(z,0).value==""&&vcVariable(z,-1).value==""
+ z.vars←Ψ║(VCSlot)vcEmpty()
+ ✔λvcPut(z,-1,"i","1",0).error>0&&λvcPut(z,1,"i","1",0).error>0
+ ✔λvcPut(z,0,"","1",0).error>0&&λvcPut(z,0,"i","",0).error>0
+ ✔ vcVariable(vcPut(z,0,"i","1",0),0).value=="1"
+}
+
+Ж tcProofLiteralInterning{
+ z←vcStart(║(ß))
+ z.laws←■
+ ✔ vcLiteral(z,"").value=="emptyB"&&vcGround(z,"emptyB").ok
+ one←vcLiteral(z,"A\xff")
+ ✔ one.error==""&&one.value=="(lit 0)"&&λone.lines==4
+ ✔ one.lines[2]=="(assert (= (getByte (lit 0) 0) 65))"&&one.lines[3]=="(assert (= (getByte (lit 0) 1) 255))"
+ two←vcLiteral(one,"AB")
+ again←vcLiteral(two,"A\xff")
+ ✔ again.value==one.value&&λagain.literals==2&&λagain.lines==λtwo.lines
+ ✔ vcGround(again,two.value).data=="AB"&&vcCount(again,"s",one.value)==2
+ ტ text ε ["(lit 2)","(lit 01)","(lit -1)","(lit 0!","bl0","unknown"]{✔¬vcGround(again,text).ok}
+ many←vcLiteral(two,ჯძ65║(ი)║(ß)"a""")
+ ✔λmany.lines==λtwo.lines+2
+ z.exact←■
+ encoded←vcLiteral(z,"X")
+ ✔ encoded.value=="bl0"&&encoded.lines[0]=="(define-fun bl0 () Bytes \"\\u{58}\")"
+ ✔ vcGround(encoded,"bl0").data=="X"&&¬vcGround(encoded,"bl00").ok&&¬vcGround(encoded,"(lit 0)").ok
+ ✔¬vcGround(encoded,"bl").ok&&¬vcGround(encoded,"term").ok
+ ✔ vcByteLaw(encoded,"0").value==encoded.value&&λvcByteLaw(encoded,"0").lines==1
+}
+
+Ж tcProofConstructorFacts{
+ z←vcStart(║(ß))
+ ✔φvcRemember(z,║(VCSlot),3).error"missing constructor">=0
+ ✔φvcConstruct(z,1,║(VCSlot),4).error"invalid record construction">=0
+ ✔φvcVector(z,"").error"bad vector sort">=0
+ ✔φvcArray(z,Node("array","",2,║(ი)),"Int",║(VCSlot)).error"empty array">=0
+ a←vcVector(z,"(Vec Int)")
+ ✔ vcCount(a,"[]i",a.value)==0
+ β←vcRemember(vcValue(a,"long"),║(VCSlot),2147483648)
+ ✔ vcCount(β,"[]i","long")== -1&&vcCount(β,"[]i",a.value)==0
+ β.bound←Ψ║(ß)"(q Int)"
+ hidden←vcRemember(vcValue(β,"q"),║(VCSlot),4)
+ ✔ vcKnown(hidden,"q").count== -1&&λhidden.known==2
+}

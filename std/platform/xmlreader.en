@@ -1,0 +1,215 @@
+Ђ "std/platform/xmlscope"
+
+XmlReader{scope XmlScope,buffer ß,offset,final β,prolog β,error ß}
+XmlRead{reader XmlReader,event XmlEvent}
+
+☆ xmlReader()XmlReader{XmlReader(xmlInitialScope(),"",0,□,■,"")}
+☆ xmlReaderBounded(r XmlReader)β{
+ xmlScopeBounded(r.scope)&&λr.buffer<=131072&&0<=r.offset&&r.offset<=2147483647&&
+ r.offset+λr.buffer<=2147483647&&λr.error<=4096
+}
+☆ xmlRank(r XmlReader){2×λr.buffer+λr.scope.stack}
+☆ xmlReadOK(before XmlReader,▷ XmlRead)β{
+ xmlReaderBounded(▷.reader)&&xmlEventBounded(▷.event)&&
+ (▷.event.kind=="error"?λ▷.reader.error>0:
+  ▷.event.kind=="need"?¬before.final:
+  ▷.event.kind=="eof"?before.final&&λbefore.buffer==0&&before.scope.seen&&λbefore.scope.stack==0:
+  xmlRank(▷.reader)<xmlRank(before))
+}
+
+○ xmlFeed(r XmlReader,input ß,final β)XmlReader
+ † xmlReaderBounded(r)
+ § xmlReaderBounded(●)
+ §●.error!=""||●.offset==r.offset&&●.final==final&&
+  λ●.buffer==λr.buffer+λinput&&λ●.scope.stack==λr.scope.stack
+{
+ △λr.error>0{→ r}
+ out←r
+ △ r.final{out.error←"XML input was already finalized";→ out}
+ △λinput>65536||λr.buffer+λinput>131072{
+  out.error←"drain XML reader before feeding up to 65536 bytes"
+  → out
+ }
+ △ r.offset+λr.buffer+λinput>2147483647{out.error←"XML stream offset limit";→ out}
+ out.final←final
+ out.buffer←λr.buffer==0?input:r.buffer+input
+ out
+}
+
+○ xmlInstruction(c XmlScope,raw ß,at,prolog β)XmlChange
+ † xmlScopeBounded(c)&&0<=at&&at<=2147483647&&at+λraw<=2147483647
+ § xmlChanged(●,λc.stack)
+{
+ n←λraw
+ end←at+n
+ △ n<5||¬აraw"<?"||¬ჰraw"?>"{→ xmlProblem(c,at,"invalid XML processing instruction")}
+ body←raw[2:n-2]
+ k←xmlNameEnd(body,0)
+ ◎←body[0:k]
+ △¬xmlNCName(◎)||k<λbody&&¬xmlSpace(body[k])||φbody"?>">=0{
+  → xmlProblem(c,at,"invalid processing instruction target")
+ }
+ △ц◎=="xml"{
+  △¬prolog||◎!="xml"||¬xmlDeclaration(body){→ xmlProblem(c,at,"invalid or misplaced XML declaration")}
+  → XmlChange(c,xmlSimple("declaration",body,λc.stack,at,end))
+ }
+ ი←xmlSkip(body,k)
+ data←xmlTranslate(body[ი:λbody],2)
+ △¬data.ok{→ xmlProblem(c,at,data.error)}
+ XmlChange(c,XmlEvent("instruction",xmlLocal(◎),║(XmlAttribute),data.data,λc.stack,at,end,□))
+}
+
+○ xmlInterpret(c XmlScope,kind ß,raw ß,at,prolog β)XmlChange
+ † xmlScopeBounded(c)&&0<=at&&at<=2147483647&&at+λraw<=2147483647
+ § xmlChanged(●,λc.stack)
+{
+ n←λraw
+ end←at+n
+ depth←λc.stack
+ △ kind=="bom"{
+  △ at!=0||¬prolog||raw!="\xef\xbb\xbf"{→ xmlProblem(c,at,"unexpected byte order mark")}
+  → XmlChange(c,xmlSimple("bom","",depth,at,end))
+ }
+ △ kind=="start"{
+  tag←xmlStartTag(raw)
+  △ tag.error!=""{→ xmlProblem(c,at+tag.at,tag.error)}
+  → xmlOpenScope(c,tag,at,end)
+ }
+ △ kind=="end"{→ xmlCloseScope(c,xmlEndTag(raw),□,at,end)}
+ △ kind=="instruction"{→ xmlInstruction(c,raw,at,prolog)}
+ body←raw
+ mode←2
+ △ kind=="comment"{
+  △ n<7||¬აraw"<!--"||¬ჰraw"-->"{→ xmlProblem(c,at,"invalid XML comment")}
+  body←raw[4:n-3]
+  △φbody"--">=0||ჰbody"-"{→ xmlProblem(c,at,"invalid hyphen in XML comment")}
+ }▽△ kind=="cdata"{
+  △ n<12||depth==0||¬აraw"<![CDATA["||¬ჰraw"]]>"{
+   → xmlProblem(c,at,"invalid or misplaced CDATA")
+  }
+  body←raw[9:n-3]
+  △φbody"]]>">=0{→ xmlProblem(c,at,"embedded CDATA terminator")}
+ }▽△ kind=="text"{
+  △ depth==0&&¬xmlSpaces(raw){→ xmlProblem(c,at,"character data outside XML root")}
+  mode←0
+ }▽{→ xmlProblem(c,at,"unknown XML token")}
+ data←xmlTranslate(body,mode)
+ △¬data.ok{→ xmlProblem(c,at,data.error)}
+ XmlChange(c,xmlSimple(kind,data.data,depth,at,end))
+}
+
+○ xmlStop(r XmlReader,at,why ß)XmlRead
+ † xmlReaderBounded(r)&&0<=at&&at<=2147483647
+ § xmlReadOK(r,●)&&●.event.kind=="error"
+{
+ fault←xmlProblem(r.scope,at,why)
+ next←XmlReader(r.scope,"",at,■,□,fault.event.text)
+ XmlRead(next,fault.event)
+}
+
+// One pull consumes one event or reports need, eof or error. The rank
+// also accounts for the synthetic closing event of an empty element.
+○ xmlNext(r XmlReader)XmlRead
+ † xmlReaderBounded(r)
+ § xmlReadOK(r,●)
+{
+ at←r.offset
+ c←r.scope
+ △ r.error!=""{→ xmlStop(r,at,r.error)}
+ △ xmlPending(c){
+  pop←xmlCloseScope(c,xmlNone(),■,at,at)
+  △ pop.event.kind=="error"{→ xmlStop(r,at,pop.event.text)}
+  next←r
+  next.scope←pop.scope
+  → XmlRead(next,pop.event)
+ }
+ token←xmlToken(r.buffer,r.final,at==0)
+ △ token.kind=="error"{→ xmlStop(r,at,token.error)}
+ △ token.kind=="need"{→ XmlRead(r,xmlSimple("need","",λc.stack,at,at))}
+ △ token.kind=="eof"{
+  △¬r.final||λr.buffer>0{→ xmlStop(r,at,"invalid EOF state")}
+  △λc.stack>0{→ xmlStop(r,at,"unclosed XML element")}
+  △¬c.seen{→ xmlStop(r,at,"missing XML root")}
+  → XmlRead(r,xmlSimple("eof","",0,at,at))
+ }
+ count←token.count
+ raw←r.buffer[0:count]
+ ▷←xmlInterpret(c,token.kind,raw,at,r.prolog)
+ △▷.event.kind=="error"{→ xmlStop(r,▷.event.at,▷.event.text)}
+ △▷.event.kind=="need"||▷.event.kind=="eof"{→ xmlStop(r,at,"invalid XML event")}
+ next←XmlReader(▷.scope,r.buffer[count:λr.buffer],at+count,r.final,token.kind=="bom","")
+ XmlRead(next,▷.event)
+}
+
+// Feed bounded slices of an existing byte string. A final error is an
+// event, so a consumer can distinguish a truncated document from success.
+Ξ xmlEvents(text ß)XmlEvent
+ § xmlEventBounded(●)&&●.kind!="need"&&●.kind!="eof"
+{
+ reader←xmlReader()
+ pos←0
+ ტ pos<=λtext
+  ¶ 0<=pos&&pos<=λtext&&xmlReaderBounded(reader)
+  ▼λtext+1-pos{
+  end←pos+32768>λtext?λtext:pos+32768
+  reader←xmlFeed(reader,text[pos:end],end==λtext)
+  waiting←□
+  ტ ¬waiting
+   ¶ xmlReaderBounded(reader)
+   ▼ xmlRank(reader)+(waiting?0:1){
+   ▷←xmlNext(reader)
+   event←▷.event
+   △ event.kind=="need"{waiting←■}
+   ▽△ event.kind=="eof"{→}
+   ▽{
+    ↓ event
+    △ event.kind=="error"{→}
+    reader←▷.reader
+   }
+  }
+  △ end==λtext{↓ xmlSimple("error","incomplete XML input",0,end,end);→}
+  pos←end
+ }
+}
+
+○ xmlValid(text ß)β
+ §¬●||λtext>0
+{
+ △λtext==0{→□}
+ seen←□
+ ტ event ε xmlEvents(text){
+  △ event.kind=="error"{→□}
+  △ event.kind=="start"{seen←■}
+ }
+ seen
+}
+
+Ж xmlReaderCases{
+ source←"\xef\xbb\xbf<?xml version='1.0'?><!--note--><a xml:lang='en'>x&amp;<![CDATA[<raw>]]><?go p?><b/></a>\n"
+ order←["bom","declaration","comment","start","text","cdata","instruction","start","end","end","text"]
+ ი←0
+ ტ e ε xmlEvents(source){
+  ✔ი<λorder&&e.kind==order[ი]
+  △ი==3{✔λe.attributes==1&&e.attributes[0].name.uri==xmlBuiltinURI()}
+  △ი==4{✔ e.text=="x&"}
+  △ი==5{✔ e.text=="<raw>"}
+  △ი==6{✔ e.name.local=="go"&&e.text=="p"}
+  △ი==8{✔ e.empty&&e.name.local=="b"&&e.depth==1}
+  ი←ი+1
+ }
+ ✔ი==λorder
+ a←xmlNext(xmlFeed(xmlReader(),"<x a='",□))
+ ✔ a.event.kind=="need"
+ β←xmlNext(xmlFeed(a.reader,"v'/>",■))
+ ✔β.event.kind=="start"&&β.event.empty
+ c←xmlNext(β.reader)
+ ✔ c.event.kind=="end"&&xmlNext(c.reader).event.kind=="eof"
+ ✔ xmlFeed(c.reader,"extra",□).error!=""
+ ✔ xmlValid("<r/>")&&xmlValid("<name>🚀</name>")
+ ტ bad ε [""," ","<!--comment-->","<x>","<x/></x>","<x/><y/>","text<r/>","<r/>&#32;",
+  "<a><b></a></b>","<a>]]></a>","<a>&unknown;</a>","<a>bad\x01</a>","<a><!--a--b--></a>",
+  "<r/><?xml version='1.0'?>","<?XML version='1.0'?><x/>","<?xml version='1.0' encoding='latin1'?><x/>",
+  "<!DOCTYPE a SYSTEM 'file:///tmp/data'><a/>","<![CDATA[before]]><r/>","<r xmlns:a='u'><a:x/></r><a:x/>"]{
+  ✔¬xmlValid(bad)
+ }
+}

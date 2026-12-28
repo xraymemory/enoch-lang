@@ -1,0 +1,184 @@
+Ђ "check.en"
+
+// Selection runs only after the full source closure has been discharged,
+// including all tests, plugins, macro products and unreachable functions.
+// Preserve the original node IDs. A removed node is an empty tombstone,
+// never a replacement expression or a new declaration.
+LinkRow{id,targets []ი}
+☆ linkDecl(k ß)β{k=="record"||checkFunction(k)||k=="use"}
+☆ linkRoutine(k ß)β{k=="fn"||k=="gen"||k=="spec"}
+☆ linkBinding(c Checked,ი){ი>=0&&ი<λ(c.bindings)?c.bindings[ი]: -1}
+☆ linkLive(v []ი,id)β{0<=id&&id<λ(v)&&v[id]==id}
+☆ linkCallback(n Node){
+ n.kind!="call"? -1:n.text=="serve"?checkArg(n,3):n.text=="actors"?checkArg(n,5):
+ checkCallback(n.text)?checkArg(n,0): -1
+}
+☆ linkExtra(c Checked,n Node){linkBinding(c,linkCallback(n))}
+☆ linkSlot(index []ი,k){k<0||k>=λ(index)? -1:index[k]}
+
+// Postorder is a fast way to propose sections. It is not trusted by the
+// acceptance pass below. A shared or reordered subtree can defeat this
+// heuristic without authorizing the deletion of an edge.
+linkRows(t Syntax,c Checked)[]LinkRow
+ § λ(●)<=λ(t.nodes)
+ § ∀(j,0,λ(●),0<=●[j].id&&●[j].id<λ(t.nodes))
+{
+ refs←║(ი)
+ groups←║(LinkRow)
+ ტ ი,node ε t.nodes
+  ¶ λ(groups)<=ი&&λ(refs)<=2×ი
+  ¶ ∀(j,0,λ(groups),0<=groups[j].id&&groups[j].id<ი){
+  △ node.kind=="call"{
+   △ λ(refs)>2147483645{→ ║(LinkRow)}
+   ◎←linkBinding(c,ი)
+   △ ◎>=0{refs←Ψ(refs,◎)}
+   callback←linkExtra(c,node)
+   △ callback>=0{refs←Ψ(refs,callback)}
+  }▽ △ linkDecl(node.kind){
+   groups←Ψ(groups,LinkRow(ი,refs))
+   refs←║(ი)
+  }
+ }
+ groups
+}
+
+// Propagate reachability over a dense index of declarations. The count
+// of marks must grow on each new pass. A budget miss keeps the old tree.
+linkMask(t Syntax,rows []LinkRow,entry)[]ი
+ § λ(●)==0||λ(●)==λ(t.nodes)&&linkLive(●,entry)
+{
+ n←λ(rows)
+ △ n==0||n>1000000{→ ║(ი)}
+ ids←║(ი)
+ order←║(ი)
+ roots←║(ი)
+ ტ j,r ε rows ¶ λ(ids)==j&&λ(order)==j&&λ(roots)<=j{
+  △ r.id<0||r.id>=λ(t.nodes){→ ║(ი)}
+  ids←Ψ(ids,r.id)
+  order←Ψ(order,j)
+  △ r.id==entry||t.nodes[r.id].kind=="record"{roots←Ψ(roots,j)}
+ }
+ index←წ(λ(t.nodes),ids,order,-1)
+ flags←წ(n,roots,roots,-1)
+ fuel←n<512?n:512
+ ტ fuel>0 ¶ 0<=fuel&&fuel<=512&&λ(flags)==n ▼ fuel{
+  more←║(ი)
+  ტ j,row ε rows{
+   △ linkLive(flags,j){
+    ტ id ε row.targets{
+     k←linkSlot(index,id)
+     △ k<0||k>=n||λ(more)==2147483647{→ ║(ი)}
+     △ ¬linkLive(flags,k){more←Ψ(more,k)}
+    }
+   }
+  }
+  △ λ(more)==0{
+   live←║(ი)
+   ტ j,row ε rows ¶ λ(live)<=j{
+    △ linkLive(flags,j){live←Ψ(live,row.id)}
+   }
+   mask←წ(λ(t.nodes),live,live,-1)
+   → linkLive(mask,entry)?mask:║(ი)
+  }
+  fresh←წ(n,more,more,-1)
+  merged←║(ი)
+  ტ j,old ε flags ¶ λ(merged)==j{merged←Ψ(merged,old==j?j:fresh[j])}
+  flags←merged
+  fuel←fuel-1
+ }
+ ║(ი)
+}
+
+☆ linkExists(u Syntax,k)β{0<=k&&k<λ(u.nodes)&&u.nodes[k].kind!=""}
+☆ linkIdentical(a Node,β Node)β{
+ a.kind==β.kind&&a.text==β.text&&a.at==β.at&&λ(a.args)==λ(β.args)&&
+ ∀(j,0,λ(a.args),a.args[j]==β.args[j])
+}
+☆ linkTargetOK(u Syntax,◎)β{
+ ◎<0||linkExists(u,◎)&&(linkRoutine(u.nodes[◎].kind)||u.nodes[◎].kind=="record")
+}
+☆ linkEdgeOK(a Node,u Syntax,c Checked,k)β{
+ ∀(j,0,λ(a.args),linkExists(u,a.args[j]))&&
+ (a.kind!="call"||linkTargetOK(u,linkBinding(c,k))&&linkTargetOK(u,linkExtra(c,a)))
+}
+☆ linkRetained(t Syntax,c Checked,u Syntax,k)β{
+ 0<=k&&k<λ(t.nodes)&&k<λ(u.nodes)&&
+ (k==t.root||u.nodes[k].kind==""&&t.nodes[k].kind!="record"||
+  linkIdentical(t.nodes[k],u.nodes[k])&&linkEdgeOK(t.nodes[k],u,c,k))
+}
+
+// Audit every surviving field, literal, argument and call (including
+// callbacks in actors, serve, map, filter, fold, zipWith and scan).
+linkClosure(t Syntax,c Checked,u Syntax)β
+ § ¬●||t.root==u.root&&λ(t.nodes)==λ(u.nodes)&&frontHasRoot(u)&&
+  ∀(k,0,λ(t.nodes),linkRetained(t,c,u,k))
+{
+ △ ¬frontHasRoot(t)||¬frontHasRoot(u)||t.root!=u.root||λ(t.nodes)!=λ(u.nodes)||λ(c.bindings)!=λ(t.nodes){→ □}
+ ∀(k,0,λ(t.nodes),linkRetained(t,c,u,k))
+}
+
+// The linked root contains the original declarations in their original
+// order, with only deleted sections skipped. No new entry point is allowed.
+linkRoot(t Syntax,u Syntax,entry)β
+ § ¬●||linkExists(u,entry)&&frontHasRoot(u)&&frontHasRoot(t)
+{
+ △ ¬frontHasRoot(u)||¬frontHasRoot(t)||¬linkExists(u,entry){→ □}
+ △ checkGlobal(t,"main")!=entry||checkGlobal(u,"main")!=entry{→ □}
+ source←t.nodes[t.root].args
+ kept←u.nodes[u.root].args
+ at←0
+ ტ id ε source ¶ 0<=at&&at<=λ(kept){
+  △ linkExists(u,id){
+   △ at>=λ(kept)||kept[at]!=id{→ □}
+   at←at+1
+  }
+ }
+ at==λ(kept)
+}
+
+linkProject(t Syntax,c Checked)Syntax
+ § ●.ok?frontHasRoot(●)&&●.root==t.root&&λ(●.nodes)==λ(t.nodes):●.error!=""
+ § ¬●.ok||∀(k,0,λ(t.nodes),linkRetained(t,c,●,k))
+{
+ △ ¬frontHasRoot(t)||¬c.ok||λ(t.nodes)>1000000{→ frontInvalid("unsupported source projection")}
+ entry←checkGlobal(t,"main")
+ △ entry<0{→ frontInvalid("no entry point")}
+ rows←linkRows(t,c)
+ mask←linkMask(t,rows,entry)
+ △ λ(mask)==0{→ frontInvalid("incomplete reachability")}
+ roots←║(ი)
+ ტ j,id ε t.nodes[t.root].args ¶ λ(roots)<=j{
+  △ linkLive(mask,id){roots←Ψ(roots,id)}
+ }
+ out←║(Node)
+ row←0
+ hole←Node("","",0,║(ი))
+ ტ ი,node ε t.nodes ¶ λ(out)==ი&&0<=row&&row<=λ(rows){
+  △ ი==t.root{out←Ψ(out,Node("module",node.text,node.at,roots))}
+  ▽{
+   include←row<λ(rows)&&linkLive(mask,rows[row].id)&&node.kind!="module"
+   out←Ψ(out,include?node:hole)
+  }
+  △ row<λ(rows)&&ი==rows[row].id{row←row+1}
+ }
+ proposal←Syntax(■,"",out,t.root)
+ △ ¬frontHasRoot(proposal)||¬linkRoot(t,proposal,entry)||¬linkClosure(t,c,proposal){→ frontInvalid("unclosed source projection")}
+ proposal
+}
+
+Ж linkSelection{
+ t←bootParse("Box{a}☆ unused(x){x+9}☆ sq(x){x×x}☆ total(){※☴sq↑3}►()§●==0{★total();0}Ж sample{✔ unused(3)==12}")
+ c←bootCheck(t)
+ p←linkProject(t,c)
+ ✔ c.ok&&p.ok&&p.root==t.root&&λ(p.nodes)==λ(t.nodes)
+ ✔ checkGlobal(p,"main")==checkGlobal(t,"main")&&checkGlobal(p,"sq")==checkGlobal(t,"sq")
+ ✔ checkGlobal(p,"Box")>=0&&checkGlobal(p,"total")>=0&&checkGlobal(p,"unused")== -1&&checkGlobal(p,"sample")== -1
+ ✔ linkRoot(t,p,checkGlobal(t,"main"))&&linkClosure(t,c,p)
+ damaged←p
+ damaged.nodes←Δ(p.nodes,checkGlobal(p,"sq"),Node("","",0,║(ი)))
+ ✔ ¬linkClosure(t,c,damaged)
+ damaged.nodes←Δ(p.nodes,checkGlobal(p,"total"),Node("spec","total",0,║(ი)))
+ ✔ ¬linkClosure(t,c,damaged)
+ ✔ ¬linkProject(bootParse("☆ x(){0}"),c).ok
+ ✔ ¬linkProject(t,checkRejected("bad")).ok
+}

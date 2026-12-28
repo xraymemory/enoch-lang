@@ -1,0 +1,106 @@
+Ђ "certloop.en"
+
+// Verify reduced reservations against the actual linked packets. Start
+// at the call target decoded in the child. Reject indirect calls, unknown
+// frame changes, jumps outside the matching leave/return, or any path
+// that consumes more than its remaining allowance. The work limit bounds
+// verification itself. Exhaustion never licenses a smaller reservation.
+CTRStack{ok β,left}
+☆ ctrUnknown()CTRStack{CTRStack(□,0)}
+☆ ctrStackLink(op)β{op==34||op==35||op==36||op==56}
+
+ctrCheckedDepth(ops []Instruction,labels []AsmSymbol,index []ი,◎,remaining,work,depth)CTRStack
+ † 0<=depth&&depth<=128&&0<=work&&work<=512&&0<=remaining&&remaining<=8388608
+ §¬●.ok||0<=●.left&&●.left<work
+ ▼ depth
+{
+ △ depth==0||work==0{→ ctrUnknown()}
+ start←certPosition(labels,index,◎)
+ △ start<0||start+3>=λops||ops[start].op!=0||ops[start].imm!=◎||ops[start+1].op!=1{
+  → ctrUnknown()
+ }
+ frame←ops[start+1].imm
+ △ frame<0||frame>65536||frame%16!=0||frame+32>remaining{→ ctrUnknown()}
+ limit←remaining-frame-32
+ far←start
+ pc←start+2
+ left←work-1
+ ტ pc<λops
+  ¶ start+2<=pc&&pc<=λops&&0<=left&&left<work
+  ▼λops-pc{
+  x←ops[pc]
+  △ x.op==2{
+   △ x.imm!=frame||pc+1>=λops||ops[pc+1].op!=3||far>=pc{→ ctrUnknown()}
+   → CTRStack(■,left)
+  }
+  △ x.op==1||x.op==3||x.op==38{→ ctrUnknown()}
+  △ ctrStackLink(x.op)&&x.imm!=3&&x.imm!=4{
+   branch←certPosition(labels,index,x.imm)
+   △ branch<start+2||branch>=λops||ops[branch].op!=0||ops[branch].imm!=x.imm{→ ctrUnknown()}
+   △ branch>far{far←branch}
+  }
+  △ x.op==37{
+   child←ctrCheckedDepth(ops,labels,index,x.imm,limit,left,depth-1)
+   △¬child.ok{→ ctrUnknown()}
+   left←child.left
+  }
+  pc←pc+1
+ }
+ ctrUnknown()
+}
+
+☆ ctrMapping(n)β{393216<=n&&n<=8650752&&n%65536==0}
+ctrStackFits(ops []Instruction,labels []AsmSymbol,index []ი,◎,total)β
+ §¬●||ctrMapping(total)
+{
+ △¬ctrMapping(total){→□}
+ // The standard 8 MiB stack makes no static depth claim. Recursive and
+ // indirect targets still require sufficient resources at execution.
+ △ total==8650752{→■}
+ budget←total-262144-65536
+ △¬ctrCheckedDepth(ops,labels,index,7,budget,512,128).ok{→□}
+ ctrCheckedDepth(ops,labels,index,◎,budget,512,128).ok
+}
+
+// AArch64 spends 16 linkage bytes. On x86-64 the call, realignment and
+// two saved words together cost 32. Every accepted callee starts aligned.
+○ ctrCharge(room,locals,arm β)
+ † 32<=room&&room<=8388608&&0<=locals&&locals<=65536&&locals%16==0&&locals+32<=room
+ § 0<=●&&●<=room&&●%16==0
+ §●==locals+(arm?16:32)&&room-●>=room-locals-32
+{
+ △ arm{→ locals+16}
+ returnPC←8
+ alignment←8
+ saved←16
+ locals+returnPC+alignment+saved
+}
+
+Ж ctrBudget{
+ ✔ ctrCharge(65568,65536,■)==65552&&ctrCharge(65568,65536,□)==65568
+ ✔ ctrMapping(393216)&&ctrMapping(8650752)&&¬ctrMapping(393215)&&¬ctrMapping(8650768)
+ ✔¬ctrStackFits(║(Instruction),║(AsmSymbol),║(ი),1,393216)
+}
+
+// A two-frame chain requires 131,136 bytes before the safety margin.
+// A forged smaller reservation, a cycle and an escaped edge are rejected.
+Ж ctrFrameChain{
+ ops←║(Instruction)
+ ტ x ε [
+  Instruction(0,0,0,0,7),Instruction(1,0,0,0,0),Instruction(2,0,0,0,0),Instruction(3,0,0,0,0),
+  Instruction(0,0,0,0,1000000),Instruction(1,0,0,0,65536),Instruction(37,0,0,0,1000032),
+  Instruction(2,0,0,0,65536),Instruction(3,0,0,0,0),
+  Instruction(0,0,0,0,1000032),Instruction(1,0,0,0,65536),Instruction(2,0,0,0,65536),Instruction(3,0,0,0,0)
+ ]{ops←Ψops x}
+ labels←ΨΨΨ║(AsmSymbol)AsmSymbol(7,0)AsmSymbol(1000000,4)AsmSymbol(1000032,9)
+ positions←ΨΨΨ║(ი)0 4 9
+ ✔¬ctrStackFits(ops,labels,positions,1000000,458752)
+ ✔ ctrStackFits(ops,labels,positions,1000000,524288)
+ indirect←Δops 6 Instruction(38,1,0,0,0)
+ ✔¬ctrStackFits(indirect,labels,positions,1000000,524288)
+ escape←Δops 6 Instruction(34,0,0,0,1000032)
+ ✔¬ctrStackFits(escape,labels,positions,1000000,524288)
+ recursive←Δops 6 Instruction(37,0,0,0,1000000)
+ ✔¬ctrStackFits(recursive,labels,positions,1000000,524288)
+ ✔ ctrStackFits(recursive,labels,positions,1000000,8650752)
+}

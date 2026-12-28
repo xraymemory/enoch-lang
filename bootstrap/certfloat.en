@@ -1,0 +1,137 @@
+Ђ "certcall.en"
+Ђ "decimal.en"
+
+// Raw machine words retain signed zero and all NaN payloads. The SMT
+// FloatingPoint sort has a single NaN. Recover a potentially different raw
+// representation for each operation and operand pair. A deterministic
+// choice covering every concrete NaN is sufficient for every execution.
+☆ cfpHeader()ß{"(set-logic ALL)\n(set-option :timeout 10000)\n"}
+☆ cfpTimeout()ß{"(set-logic ALL)\n(set-option :timeout 45000)\n"}
+☆ cfpPrelude()ß{
+ "; IEEE binary64. Default non-trapping mode and gradual underflow.\n"+
+ "(define-sort Binary64 () (_ FloatingPoint 11 53))\n"+
+ "(define-fun fp_value ((x W)) Binary64 ((_ to_fp 11 53) x))\n"+
+ "(declare-fun fp_payload (W W W) W)\n(declare-fun fp_binary (W W W) W)\n"+
+ "(define-fun fp_store ((op W) (x W) (y W) (v Binary64)) W\n"+
+ " (let ((raw (fp_payload op x y)))\n"+
+ "  (ite (fp.isNaN v) (ite (fp.isNaN (fp_value raw)) raw #x7ff8000000000000) (fp.to_ieee_bv v))))\n"
+}
+☆ cfpValue(x ß)ß{vcOne("fp_value",x)}
+☆ cfpInRange(x ß)ß{
+ vcAnd(vcTwo("fp.geq",cfpValue(x),"(fp_value #xc3e0000000000000)"),
+       vcTwo("fp.lt",cfpValue(x),"(fp_value #x43e0000000000000)"))
+}
+☆ cfpRound(x ß)ß{vcOne("fp.to_ieee_bv",vcTwo("(_ to_fp 11 53)","RNE",x))}
+☆ cfpTruncate(x ß)ß{vcTwo("(_ fp.to_sbv 64)","RTZ",cfpValue(x))}
+☆ cfpResult(op,x ß,y ß,operator ß)ß{
+ // Prove the containing routine for every deterministic interpretation
+ // of the ordered operands of each opcode. cfpArithmeticProof checks
+ // that the IEEE payload model is one such interpretation.
+ op==40&&operator=="fp.add"||op==41&&operator=="fp.sub"||
+ op==42&&operator=="fp.mul"||op==43&&operator=="fp.div"?
+ vcThree("fp_binary",certBV(op),x,y):""
+}
+
+cfpLiteral(st CertState,text ß)CertState
+ § certExprState(●)
+{
+ bits←bootFloat(text)
+ △¬bits.ok||bits.bits<0||bits.bits>=0x7ff0000000000000{→ certFault(st,"invalid binary64 literal")}
+ certWith(st,certBV(bits.bits))
+}
+
+cfpSource(st CertState,op ß,x ß,y ß)CertState
+ § certExprState(●)
+{
+ △ st.error!=""{→ st}
+ △ x==""{→ certFault(st,"missing binary64 operand")}
+ a←cfpValue(x)
+ △ op=="real"{→ certDef(st,cfpRound(x),□)}
+ △ op=="integer"{→ certDef(certPath(st,vcAnd(st.path,cfpInRange(x))),cfpTruncate(x),□)}
+ △ op=="isNan"{→ certDef(st,certBit(vcOne("fp.isNaN",a)),□)}
+ △ op=="finite"{
+  // The separate representation obligation proves this exact mask
+  // equals the IEEE finite predicate, including subnormals and NaNs.
+  mask←certBV(0x7ff0000000000000)
+  → certDef(st,certBit(vcTwo("distinct",vcTwo("bvand",x,mask),mask)),□)
+ }
+ △ y==""{→ certFault(st,"missing second binary64 operand")}
+ β←cfpValue(y)
+ △ op=="sameReal"{→ certDef(st,certBit(vcEqual(a,β)),□)}
+ △ op=="=="||op=="!="{
+  same←vcTwo("fp.eq",a,β)
+  → certDef(st,certBit(op=="=="?same:vcNot(same)),□)
+ }
+ cmp←op=="<"?"fp.lt":op=="<="?"fp.leq":op==">"?"fp.gt":op==">="?"fp.geq":""
+ △ cmp!=""{→ certDef(st,certBit(vcTwo(cmp,a,β)),□)}
+ △ op=="+"{→ certDef(st,cfpResult(40,x,y,"fp.add"),□)}
+ △ op=="-"{→ certDef(st,cfpResult(41,x,y,"fp.sub"),□)}
+ △ op=="*"{→ certDef(st,cfpResult(42,x,y,"fp.mul"),□)}
+ △ op!="/"{→ certFault(st,"unknown binary64 operator")}
+ good←vcNot(vcOne("fp.isZero",β))
+ certDef(certPath(st,vcAnd(st.path,good)),cfpResult(43,x,y,"fp.div"),□)
+}
+
+// Conversion outside the signed range and division by either zero must
+// have taken the preceding guard. An erroneous path is a counterexample
+// even when the invalid value would subsequently be discarded.
+cfpMachine(st CertState,op,x ß,y ß)CertState
+ § certExprState(●)
+{
+ △ st.error!=""{→ st}
+ △ op<40||op>48||x==""||op<47&&y==""{→ certFault(st,"invalid binary64 instruction")}
+ state←st
+ △ op==43||op==48{
+  bad←op==48?vcNot(cfpInRange(x)):vcOne("fp.isZero",cfpValue(y))
+  state←certDef(st,certUnion(st.returned,vcAnd(st.path,bad)),■)
+  △ state.error!=""{→ state}
+  state.returned←state.value
+ }
+ △ op==47{→ certDef(state,cfpRound(x),□)}
+ △ op==48{→ certDef(state,cfpTruncate(x),□)}
+ △ op>=44{
+  cmp←op==44?"fp.eq":op==45?"fp.lt":"fp.leq"
+  → certDef(state,certBit(vcTwo(cmp,cfpValue(x),cfpValue(y))),□)
+ }
+ operator←op==40?"fp.add":op==41?"fp.sub":op==42?"fp.mul":"fp.div"
+ certDef(state,cfpResult(op,x,y,operator),□)
+}
+
+☆ cfpArithmeticProof()ß{
+ "; binary64 operations use deterministic word results after local proof\n"+
+ "(declare-const ieee_a W)\n"+
+ "(declare-const ieee_b W)\n"+
+ "(declare-const ieee_c W)\n"+
+ "(declare-const ieee_d W)\n"+
+ "(declare-const ieee_f Binary64)\n"+
+ "(declare-const ieee_k W)\n"+
+ "(define-fun ieee_value_ok () Bool\n"+
+ " (= (fp_value (fp_store ieee_k ieee_a ieee_b ieee_f)) ieee_f))\n"+
+ "(define-fun ieee_limit () Bool\n"+
+ " (= (not (or (fp.isNaN (fp_value ieee_a)) (fp.isInfinite (fp_value ieee_a))))\n"+
+ "    (distinct (bvand ieee_a #x7ff0000000000000) #x7ff0000000000000)))\n"+
+ "(define-fun ieee_bad () Bool\n"+
+ " (or (not ieee_value_ok) (not ieee_limit)\n"+
+ "  (and (= ieee_a ieee_c) (= ieee_b ieee_d)\n"+
+ "   (or\n"+
+ "    (distinct (fp_store (_ bv40 64) ieee_a ieee_b (fp.add RNE (fp_value ieee_a) (fp_value ieee_b)))\n"+
+ "              (fp_store (_ bv40 64) ieee_c ieee_d (fp.add RNE (fp_value ieee_c) (fp_value ieee_d))))\n"+
+ "    (distinct (fp_store (_ bv41 64) ieee_a ieee_b (fp.sub RNE (fp_value ieee_a) (fp_value ieee_b)))\n"+
+ "              (fp_store (_ bv41 64) ieee_c ieee_d (fp.sub RNE (fp_value ieee_c) (fp_value ieee_d))))\n"+
+ "    (distinct (fp_store (_ bv42 64) ieee_a ieee_b (fp.mul RNE (fp_value ieee_a) (fp_value ieee_b)))\n"+
+ "              (fp_store (_ bv42 64) ieee_c ieee_d (fp.mul RNE (fp_value ieee_c) (fp_value ieee_d))))\n"+
+ "    (distinct (fp_store (_ bv43 64) ieee_a ieee_b (fp.div RNE (fp_value ieee_a) (fp_value ieee_b)))\n"+
+ "              (fp_store (_ bv43 64) ieee_c ieee_d (fp.div RNE (fp_value ieee_c) (fp_value ieee_d))))))))"
+}
+
+Ж cfpTypes{
+ ✔ cfpResult(41,"x","y","fp.add")==""&&φcfpArithmeticProof()"(fp.div RNE">=0
+ start←certStart(║(ß))
+ ✔ cfpLiteral(start,"1.0").value==certBV(0x3ff0000000000000)
+ ✔ cfpLiteral(start,"1e999999").error!=""
+ ✔ cfpMachine(start,40,"x","").error!=""&&cfpMachine(start,49,"x","y").error!=""
+ ✔ cfpSource(start,"*","x","y").error==""
+ ✔ cfpMachine(start,48,"x","").returned!="false"
+ ✔ cfpMachine(start,43,"x","y").returned!="false"
+ ✔ cfpMachine(start,47,"x","").returned=="false"
+}

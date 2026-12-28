@@ -1,0 +1,77 @@
+// Prefix allocation must preserve postorder IDs and prevent references
+// from a newly parsed declaration into the previous module's private nodes.
+Ж tcModuleAttachment{
+ prefix←bootParse("A{n}☆ addOne(x){x+1}")
+ ✔ prefix.ok
+ src←"Ђ \"other.en\"\nB{box A}☆ next(p B){addOne(p.box.n)}"
+ tokens←bootLex(src)
+ part←frontWithPrefix(tokens.tokens,prefix.nodes)
+ ▬←λ(prefix.nodes)
+ ✔ part.ok&&moduleLocal(part.nodes,▬)
+ linked←moduleAttach(prefix,part)
+ ✔ linked.ok&&frontEdges(linked.nodes)&&bootCheck(linked).ok
+ ✔ linked.root==λ(part.nodes)&&linked.nodes[linked.root].kind=="module"
+ old←bootMerge(prefix,bootParse(src))
+ ✔ old.ok&&λ(old.nodes)==λ(linked.nodes)&&old.root==linked.root
+ ტ j,n ε old.nodes{
+  item←linked.nodes[j]
+  ✔ n.kind==item.kind&&n.text==item.text&&n.at==item.at&&λ(n.args)==λ(item.args)
+  ტ k,x ε n.args{✔ item.args[k]==x}
+ }
+ ტ edge ε [-1,0,▬-1,part.root,λ(part.nodes)]{
+  bad←part
+  bad.nodes←Δ(part.nodes,part.root,Node("module","",0,frontOne(edge)))
+  ✔ ¬moduleLocal(bad.nodes,▬)&&moduleAttach(prefix,bad).error=="invalid module edge"
+ }
+ ✔ moduleAttach(prefix,frontInvalid("input")).error=="invalid module edge"
+ ✔ moduleAttach(frontInvalid("prefix"),part).error=="invalid module edge"
+ ✔ ¬frontWithPrefix(bootLex("R{v").tokens,prefix.nodes).ok
+ ✔ ¬frontWithPrefix(bootLex("Ђ 12").tokens,prefix.nodes).ok
+}
+
+Ж tcCheckedSections{
+ source←Ψ(║(ß),"☆ outer(x){inner(x)}")
+ ტ j ε ↑(23){source←Ψ(source,"☆ local"+ς(j)+"(){"+ς(j)+"}")}
+ source←Ψ(source,"☆ inner(x){x+1}")
+ t←bootParse(ჯ(source,"\n"))
+ ✔ t.ok
+ ids←t.nodes[t.root].args
+ ✔ λ(ids)==25
+ a←checkSection(t,ids[0:24])
+ β←checkSection(t,ids[24:25])
+ ✔ a.error==""&&β.error==""&&λ(a.routines)==24&&λ(β.routines)==1
+ ✔ a.routines[0].calls[0].◎==β.routines[0].id&&β.routines[0].id==checkGlobal(t,"inner")
+ ✔ checkEffects(t,Ψ(a.routines,β.routines[0]))==""
+ notes←a.notes
+ ტ note ε β.notes{notes←Ψ(notes,note)}
+ complete←checkAnnotations(t,notes)
+ checked←bootCheck(t)
+ ✔ checked.ok&&complete.ok&&λ(checked.types)==λ(complete.types)
+ ტ k,x ε complete.types{
+  ✔ checked.types[k]==x&&checked.bindings[k]==complete.bindings[k]
+  ✔ checked.slots[k]==complete.slots[k]&&checked.patterns[k]==complete.patterns[k]
+ }
+ missing←checkSection(t,frontTwo(ids[0],-1))
+ ✔ missing.error!=""&&λ(missing.notes)==0&&λ(missing.routines)==0
+ blank←checkSection(t,║(ი))
+ ✔ blank.error==""&&λ(blank.notes)==0&&λ(blank.routines)==0
+}
+
+Ж tcSectionDependencies{
+ rows←║(ß)
+ ტ j ε ↑(23){rows←Ψ(rows,"☆ local"+ς(j)+"(){"+ς(j)+"}")}
+ middle←ჯ(rows,"\n")
+ ტ k,tail ε ["☆ inner(x){outer(x)}","inner(x)§●==x{★x;x}",
+  "☆ inner(x){x+missing}","☆ outer(x){x}"]{
+  head←k==1?"○ outer(x)§●==x{inner(x)}":"☆ outer(x){inner(x)}"
+  t←bootParse(head+"\n"+middle+"\n"+tail)
+  ✔ t.ok&&¬bootCheck(t).ok
+  △ k<2{
+   ids←t.nodes[t.root].args
+   left←checkSection(t,ids[0:24])
+   right←checkSection(t,ids[24:25])
+   ✔ left.error==""&&right.error==""
+   ✔ checkEffects(t,Ψ(left.routines,right.routines[0]))!=""
+  }
+ }
+}

@@ -1,0 +1,141 @@
+Ђ "std/platform/compressbzblock"
+Ђ "std/platform/digest32"
+
+// BZip2 CRC uses the IEEE polynomial in forward bit order. Reflect each
+// input byte and then the final word to reuse the numeric checksum table.
+☆ bzReflect(x){
+ ყ(ლ((codecReverse8(x)<<24)|(codecReverse8(x>>8)<<16)|
+  (codecReverse8(x>>16)<<8)|codecReverse8(x>>24),4),0,4)
+}
+○ bzChecksum(data ß)
+ § word32(●)
+ § λ(data)!=0||●==0
+{
+ △ λ(data)==0{→ 0}
+ poly←crcIEEEPolynomial()
+ table←λ(data)<256?║(ი):crc32Table(poly)
+ w←4294967295
+ ტ c ε data{
+  k←(w^codecReverse8(c))&255
+  remainder←λ(table)==256?table[k]:crc32Remainder(k,poly)
+  w←((w>>8)^remainder)&4294967295
+ }
+ bzReflect(w^4294967295)
+}
+
+☆ bzCombined(previous,block){
+ (((previous<<1)|(previous>>31))^block)&4294967295
+}
+
+// Decode one non-randomized BZip2 block and verify its CRC before making
+// any of the bytes available to the next layer. The block size applies to
+// the BWT column. The caller's ceiling applies after the final run expansion.
+○ bzDecodeBlock(data ß,bit,capacity,limit)ß
+ † 0<=bit&&bit<=λ(data)×8&&1<=capacity&&capacity<=900000&&0<=limit&&limit<=codecLimit()
+ § ●==""||13<=λ(●)&&λ(●)<=12+limit
+{
+ checksum←bzBits(data,bit,32)
+ △ checksum<0||bzBits(data,bit+32,1)!=0{→ ""}
+ original←bzBits(data,bit+33,24)
+ △ original<0||original>=capacity{→ ""}
+ tables←bzTables(data,bit+57)
+ △ ¬tables.ok{→ ""}
+ block←bzColumn(data,tables,capacity)
+ △ λ(block)<9{→ ""}
+ next←ყ(block,0,8)
+ △ next<=bit||next>λ(data)×8{→ ""}
+ decoded←bzInvert(block[8:λ(block)],original,limit)
+ △ λ(decoded)==0||bzChecksum(decoded)!=checksum{→ ""}
+ ლ(next,8)+ლ(checksum,4)+decoded
+}
+
+○ bzMember(data ß,offset,limit)ß
+ † 0<=offset&&offset<λ(data)&&0<=limit&&limit<=codecLimit()
+ § ●==""||8<=λ(●)&&λ(●)<=limit+8
+{
+ △ offset>λ(data)-14||data[offset:offset+3]!="BZh"{→ ""}
+ level←data[offset+3]-48
+ △ level<1||level>9{→ ""}
+ pos←8×(offset+4)
+ combined←0
+ total←0
+ parts←║(ß)
+ ტ pos<8×λ(data)
+  ¶ 0<=pos&&pos<=8×λ(data)&&0<=total&&total<=limit&&λ(parts)<=total
+  ▼ 8×λ(data)-pos{
+  marker←bzBits(data,pos,48)
+  △ marker==0x177245385090{
+   check←bzBits(data,pos+48,32)
+   △ check<0||check!=combined{→ ""}
+   end←pos+80
+   padding←(8-end%8)%8
+   △ bzBits(data,end,padding)!=0{→ ""}
+   body←ჯ(parts,"")
+   △ λ(body)!=total{→ ""}
+   → ლ((end+7)/8,8)+body
+  }
+  △ marker!=0x314159265359{→ ""}
+  block←bzDecodeBlock(data,pos+48,level×100000,limit-total)
+  △ λ(block)<13{→ ""}
+  next←ყ(block,0,8)
+  △ next<=pos||next>8×λ(data){→ ""}
+  combined←bzCombined(combined,ყ(block,8,4))
+  total←total+λ(block)-12
+  parts←Ψ(parts,block[12:λ(block)])
+  pos←next
+ }
+ ""
+}
+
+○ bzip2UnpackLimit(data ß,limit)Θ
+ § validOutcome(●)&&(¬●.ok||λ(●.data)<=limit&&λ(data)>0)
+{
+ △ λ(data)==0||limit<0||limit>codecLimit(){→ codecFailure("invalid BZip2 input or limit")}
+ offset←0
+ total←0
+ parts←║(ß)
+ ტ offset<λ(data)
+  ¶ 0<=offset&&offset<=λ(data)&&0<=total&&total<=limit&&λ(parts)<=total
+  ▼ λ(data)-offset{
+  valid←bzMember(data,offset,limit-total)
+  △ λ(valid)<8{→ codecFailure("invalid BZip2 stream, unsupported randomized block or output limit")}
+  next←ყ(valid,0,8)
+  △ next<=offset||next>λ(data){→ codecFailure("invalid BZip2 boundary")}
+  △ λ(valid)>8{
+   parts←Ψ(parts,valid[8:λ(valid)])
+   total←total+λ(valid)-8
+  }
+  offset←next
+ }
+ output←ჯ(parts,"")
+ △ λ(output)!=total{→ codecFailure("invalid BZip2 output")}
+ codecSuccess(output)
+}
+○ bzip2Unpack(data ß)Θ § validOutcome(●){bzip2UnpackLimit(data,codecLimit())}
+
+// Independent BZh1 and BZh9 members produced with the system bzip2 tool.
+Ж bzIndependentMembers{
+ empty←"BZh9\x17\x72\x45\x38\x50\x90"+ლ(0,4)
+ hello←"BZh91AY&SY\x19\x31\x65\x3d\x00\x00"+
+  "\x00\x81\x00\x02\x44\xa0\x00\x21\x9a\x68\x33\x4d\x07\x33\x8b\xb9"+
+  "\x22\x9c\x28\x48\x0c\x98\xb2\x9e\x80"
+ ✔ bzChecksum("hello")==0x1931653d
+ ✔ bzip2Unpack(empty).ok
+ ✔ bzip2Unpack(hello).data=="hello"
+ ✔ bzip2Unpack(empty+hello).data=="hello"
+ ✔ ¬bzip2UnpackLimit(hello,4).ok
+ ✔ ¬bzip2Unpack(hello[0:10]+ლ(0,4)+hello[14:λ(hello)]).ok
+ ✔ ¬bzip2Unpack(hello[0:λ(hello)-2]).ok
+}
+
+Ж bzRunsAndText{
+ text←"BZh11AY&SY\xdc\x25\xc8\x12\x00\x00"+
+  "\x06\xd1\x00\x00\x10\x60\x00\x30\x01\x20\x00\x21\x14\x32\x0c\x03"+
+  "\x79\xa3\x59\x48\x3e\x2e\xe4\x8a\x70\xa1\x21\xb8\x4b\x90\x24"
+ repeated←"BZh91AY&SY\x93\x18\xed\x6c\x00\x00"+
+  "\x02\x05\x00\x00\x80\x20\x00\x20\x00\x21\x00\x82\x0b\x17\x72\x45"+
+  "\x38\x50\x90\x93\x18\xed\x6c"
+ ✔ bzip2Unpack(text).data=="banana banana banana!\n"
+ ✔ bzip2Unpack(repeated).data==ჯ(ძ(75,║(ი),║(ß),"a"),"")
+ ტ bad ε ["","BZh0","BZh9","BZh9bad data...."]{✔ ¬bzip2Unpack(bad).ok}
+}

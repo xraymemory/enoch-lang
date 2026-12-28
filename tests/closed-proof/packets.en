@@ -1,0 +1,100 @@
+Ж tcLeafFrameChecks{
+ id←42
+ label←wpLabel(id)
+ ops←║(Instruction)
+ ტ x ε [Instruction(0,0,0,0,label),Instruction(1,0,0,0,16),Instruction(8,0,0,0,0),
+   Instruction(34,0,0,0,label+1),Instruction(4,0,0,0,0),Instruction(0,0,0,0,label+1),
+   Instruction(2,0,0,0,16),Instruction(3,0,0,0,0)]{
+  ops←Ψops x
+ }
+ ✔ wpEnvelope(ops,id,0,5)
+ ტ k ε [0,1,3,4,5,6,7]{
+  ✔¬wpEnvelope(Δops k Instruction(4,1,0,0,1),id,0,5)
+ }
+ ტ n ε [-16,1,2056]{✔¬wpEnvelope(Δops 1 Instruction(1,0,0,0,n),id,0,5)}
+ ✔¬wpEnvelope(ops,-1,0,5)&&¬wpEnvelope(ops,1000001,0,5)
+ ✔¬wpEnvelope(ops,id,-1,5)&&¬wpEnvelope(ops,id,8,5)
+ ✔¬wpEnvelope(ops,id,0,4)&&¬wpEnvelope(ops,id,0,6)
+ ✔¬wpTagged(Instruction(1,0,1,0,16),1,16)&&¬wpTagged(Instruction(1,0,0,1,16),1,16)
+ ✔¬wpTagged(Instruction(1,0,0,0,8),1,16)
+ labels←ΨΨ║(AsmSymbol)AsmSymbol(label,0)AsmSymbol(label+1,13)
+ ✔ wpPlace(labels,frontTwo(0,5),label+1)==5
+ ✔ wpPlace(labels,frontTwo(0,5),label-1)== -1&&wpPlace(labels,║(ი),label)== -1
+ ტ value ε [-1,2581100]{✔ wpPlace(labels,frontOne(value),label)== -1}
+ leaf←WPLeaf("",ops[2:3],256,296,34)
+ ✔ wpLeafOK(leaf)&&¬wpLeafOK(wpNoLeaf("missing"))
+ ტ ი ε ↑6{
+  invalid←leaf
+  △ი==0{invalid.body←║(Instruction)}
+  △ი==1{invalid.start← -1}
+  △ი==2{invalid.end←256}
+  △ი==3{invalid.end←33554433}
+  △ი==4{invalid.words←31}
+  △ი==5{invalid.words←289}
+  ✔¬wpLeafOK(invalid)
+ }
+}
+
+Ж tcPacketTraceWiring{
+ raw←proofReadGoal("var x\nint edge 4095\ny = x + edge\ngoal y = y\n")
+ g←raw.goal
+ body←ΨΨ║(Instruction)Instruction(8,1,0,0,0)Instruction(51,0,1,0,4095)
+ st←wpGenerate(g,1,32,body)
+ ✔ st.ok&&λst.events==3&&λst.marks==4
+ ref←WordTrace(1,st.events,st.marks)
+ ✔ wpBound(body,ref,32)&&wordAccepted(g,ref)
+ ✔ wordMark(st.marks[1],1)==0&&wordMark(st.marks[2],31)==1&&wordMark(st.marks[3],0)==2
+ ✔¬wpGenerate(g,1,32,║(Instruction)).ok
+ ✔¬wpGenerate(g,1,32,Я[Instruction(4,1,0,0,1);2049]).ok
+ ✔¬wpGenerate(g,1,31,body).ok&&¬wpGenerate(g,1,289,body).ok
+ ✔¬wpGenerate(g,2,32,body).ok&&¬wpGenerate(g,-1,32,body).ok
+ ✔¬wpGenerate(g,1,32,Ψ║(Instruction)Instruction(37,0,0,0,1)).ok
+ ✔¬wpGenerate(g,1,32,Ψ║(Instruction)Instruction(16,0,1,2,0)).ok
+ ✔¬wpGenerate(g,1,32,Ψ║(Instruction)Instruction(49,0,1,2,3)).ok
+ ✔¬wpGenerate(g,1,32,Ψ║(Instruction)Instruction(5,0,1,0,0)).ok
+ ✔¬wpBound(body,ref,33)&&¬wpBound(║(Instruction),ref,32)
+ ✔¬wpBound(Я[Instruction(4,1,0,0,1);2049],ref,32)
+ ✔¬wpBound(body,WordTrace(1,st.events,║([]ი)),32)
+ ✔¬wpBound(Δbody 1 Instruction(4,9,0,0,1),ref,32)
+ ✔¬wpBound(Δbody 1 Instruction(51,0,1,0,2),ref,32)
+ ტ ი ε ↑3{
+  ✔¬wpBound(body,WordTrace(1,st.events[0:ი],st.marks),32)
+  altered←ref
+  altered.ops←Δst.events იWordEvent("int",0,0,0,0)
+  ✔¬wpBound(body,altered,32)
+ }
+ full←st
+ full.events←Ψst.events st.events[0]
+ ✔¬wpLimits(full)&&¬wpBound(body,WordTrace(1,full.events,st.marks),32)
+ none←wpFail()
+ ✔ wpLimits(none)&&¬wpAppend(none,1,st.events[0]).ok
+ ✔¬wpAppend(st,1,WordEvent("mov",32,1,0,0)).ok
+ ✔¬wpAppend(st,1,WordEvent("arg",1,3,0,0)).ok
+ ✔¬wpAppend(st,1,WordEvent("bogus",1,1,1,0)).ok
+ ✔¬wpAppend(st,1,WordEvent("arg",1,0,0,0)).ok
+ init←st.marks[0]
+ big←WPState(■,Я[ProofTerm("var",0,0);32],║(WordEvent),Ψ║([]ი)init)
+ ✔¬wpGenerate(ProofGoal(big.terms,║(ProofEq),ProofEq(0,0)),32,32,body).ok
+ ✔¬wpAppend(big,32,WordEvent("int",2,6,0,0)).ok
+ ✔¬wpLimits(WPState(■,Ψbig.terms ProofTerm("var",0,0),║(WordEvent),big.marks))
+}
+
+Ж tcDecoderBindingLimits{
+ t←bootParse("○ f(x)§●==x{x}")
+ id←checkGlobal(t,"f")
+ digest←evStamp(t)
+ file←ჯძ141║(ი)║(ß)"x"""
+ h←EVHeader(■,"linux-amd64",□,□,1,1,0,0,digest,sha256Bytes(""))
+ ✔ evWithin(h,λfile)
+ ტ k ε [-1,t.root,1000001]{✔ wpDecode(t,k,file,h,"").error=="expected a named function"}
+ ✔ wpDecode(frontInvalid("invalid"),id,file,h,"").error=="expected a named function"
+ ✔ wpDecode(t,id,file+"x",h,"").error=="word proofs require a witness without loop maps"
+ maps←h
+ maps.maps←1
+ ✔ wpDecode(t,id,file+"123456",maps,"").error=="word proofs require a witness without loop maps"
+ wrong←h
+ wrong.source←ჯძ32║(ი)║(ß)"!"""
+ ✔ wpDecode(t,id,file,wrong,"").error=="different syntax or executable"
+ ✔ wpDecode(t,id,file,h,"x").error=="different syntax or executable"
+ ✔ wpDecode(t,id,file,h,"").error=="invalid image extent"
+}

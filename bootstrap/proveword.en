@@ -1,0 +1,92 @@
+Ђ "provebase.en"
+
+// Equal signed words have identical 64 bits and conversely. On the total
+// integer operations below, taking the low 64 bits commutes with performing
+// the operation. This optional encoding leaves all definedness checks and
+// all evaluations in their ordinary left-to-right order. A failed match
+// keeps the general integer comparison.
+VCBits{term ß,work}
+☆ vcNoBits()VCBits{VCBits("",0)}
+☆ vcBitShape(v VCBits)β{
+ v.term==""?v.work==0:λv.term<=8192&&0<=v.work&&v.work<=128
+}
+☆ vcBitOp(op ß)ß{
+ op=="+"?"bvadd":op=="-"?"bvsub":op=="*"?"bvmul":
+ op=="&"?"bvand":op=="|"?"bvor":op=="^"?"bvxor":
+ op=="<<"?"bvshl":op==">>"?"bvashr":""
+}
+☆ vcBitShift(op ß)β{op=="<<"||op==">>"}
+☆ vcBitsMask()ß{"(_ bv63 64)"}
+
+vcWordTerm(ctx VCContext,z VCState,id,depth)VCBits
+ † 0<=depth&&depth<=32
+ § vcBitShape(●)
+ §●.term==""||depth>0&&0<=id&&id<λctx.tree.nodes&&vcType(ctx,id)=="i"
+ ▼ depth
+{
+ △ depth==0||id<0||id>=λctx.tree.nodes||vcType(ctx,id)!="i"{→ vcNoBits()}
+ n←ctx.tree.nodes[id]
+ △ n.kind=="id"{
+  slot←vcBinding(ctx,id)
+  v←vcVariable(z,slot)
+  △ slot<0||v.typ!="i"||λv.value>128||¬Щ"z[0-9]+"v.value{→ vcNoBits()}
+  → VCBits("(bits "+v.value+")",0)
+ }
+ △ n.kind=="i"{
+  numberText←vcDecimal(n.text)
+  △ numberText==""{→ vcNoBits()}
+  → VCBits("(_ bv"+numberText+" 64)",0)
+ }
+ △ n.kind=="unary"&&λn.args==1&&(n.text=="-"||n.text=="~"){
+  a←vcWordTerm(ctx,z,n.args[0],depth-1)
+  △ a.term==""||λa.term>8160||a.work>=128{→ vcNoBits()}
+  → VCBits((n.text=="-"?"(bvneg ":"(bvnot ")+a.term+")",a.work+(n.text=="~"?1:0))
+ }
+ △ n.kind!="binary"||λn.args!=2{→ vcNoBits()}
+ op←vcBitOp(n.text)
+ △ op==""{→ vcNoBits()}
+ a←vcWordTerm(ctx,z,n.args[0],depth-1)
+ △ a.term==""{→ vcNoBits()}
+ β←vcWordTerm(ctx,z,n.args[1],depth-1)
+ △β.term==""||λa.term+λβ.term>8100||a.work+β.work>=128{→ vcNoBits()}
+ right←vcBitShift(n.text)?"(bvand "+β.term+" "+vcBitsMask()+")":β.term
+ product←n.text=="*"&&checkChild(ctx.tree,n,0).kind!="i"&&checkChild(ctx.tree,n,1).kind!="i"
+ wide←product||n.text=="&"||n.text=="|"||n.text=="^"||vcBitShift(n.text)
+ VCBits("("+op+" "+a.term+" "+right+")",a.work+β.work+(wide?1:0))
+}
+
+vcWordComparison(ctx VCContext,z VCState,n Node)ß
+ §λ●<=16416
+ §●==""||λz.bound==0&&n.kind=="binary"&&(n.text=="=="||n.text=="!=")&&λn.args==2
+{
+ △ n.kind!="binary"||λn.args!=2||λz.bound!=0||n.text!="=="&&n.text!="!="{→ ""}
+ left←vcWordTerm(ctx,z,n.args[0],32)
+ △ left.term==""{→ ""}
+ right←vcWordTerm(ctx,z,n.args[1],32)
+ △ right.term==""||left.work+right.work<2{→ ""}
+ (n.text=="=="?"(= ":"(distinct ")+left.term+" "+right.term+")"
+}
+
+// For a direct result equation the just-evaluated return expression can
+// stand in for result. Only the selector with the checker's dedicated
+// result binding may be replaced. General calls, indexing, output events
+// and statements with side effects cannot enter vcWordTerm.
+vcWordResult(ctx VCContext,z VCState,body,claim)ß
+ §λ●<=16416
+ §●==""||vcType(ctx,body)=="i"&&0<=body&&body<λctx.tree.nodes
+{
+ △ body<0||body>=λctx.tree.nodes||vcType(ctx,body)!="i"{→ ""}
+ eq←checkNode(ctx.tree,claim)
+ △ eq.kind!="binary"||eq.text!="=="||λeq.args!=2{→ ""}
+ resultID←eq.args[0]
+ △ vcBinding(ctx,resultID)!= -2||checkNode(ctx.tree,resultID).kind!="id"{→ ""}
+ vcWordComparison(ctx,z,Node("binary","==",eq.at,frontTwo(body,eq.args[1])))
+}
+
+Ж wordVocabulary{
+ ✔ vcBitOp("+")=="bvadd"&&vcBitOp("-")=="bvsub"&&vcBitOp("*")=="bvmul"
+ ✔ vcBitOp("&")=="bvand"&&vcBitOp("|")=="bvor"&&vcBitOp("^")=="bvxor"
+ ✔ vcBitOp(">>")=="bvashr"&&vcBitOp("<<")=="bvshl"
+ ✔ vcBitOp("/")==""&&vcBitOp("%")==""&&vcBitOp("&&")==""
+ ✔ vcBitShape(vcNoBits())&&¬vcBitShape(VCBits("",2))
+}

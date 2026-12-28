@@ -1,0 +1,128 @@
+// This shard only builds and inspects typed IR. No child is started and
+// no packet is transmitted by a closed test.
+Ж tcExtendedPrimitiveSignatures{
+ run←Ψ(Ψ(Ψ(Ψ(Ψ(║(ß),"s"),"[]s"),"s"),"i"),"b")
+ net←Ψ(Ψ(Ψ(Ψ(Ψ(Ψ(║(ß),"s"),"i"),"s"),"i"),"i"),"b")
+ ტ name ε ["capture","host","exchange"]{
+  kinds←name=="exchange"?net:run
+  ✔ checkBuiltin(name,kinds)=="Outcome"
+  ტ ი ε ↑(λ(kinds)){
+   ✔ checkBuiltin(name,Δ(kinds,ი,"f64"))==""
+  }
+  call←Node("call",name,0,↑(λ(kinds)))
+  ✔ metaCall(frontInvalid(""),call)
+  ✔ irUsesBoundedProcess(call)==(name!="exchange")
+  ✔ ¬metaCall(frontInvalid(""),Node("call",name,0,↑(7)))
+  text←name=="exchange"?"ხ(\"127.0.0.1\",80,\"body\",90,512,□)":
+   notationTranslate(name+"(","spell").data+"\"/unused\",║(ß),\"stdin\",50,□)"
+  t←bootParse("►()§●==0{r←"+text+";0}")
+  c←bootCheck(t)
+  ✔ t.ok&&c.ok
+  count←0
+  ტ id,n ε t.nodes{
+   △ n.kind=="call"&&n.text==name{
+    ✔ c.types[id]=="Outcome"&&c.bindings[id]== -1
+    env←Lower(t,c,║(ი),║(ი),0,0,"linux-arm64",0)
+    a←irInvoke(env,id,0,IR(║(Instruction),""))
+    ✔ a.error==""&&λ(a.ops)==λ(kinds)+1
+    ✔ cbOp(a.ops[λ(kinds)],37,0,0,0,name=="exchange"?901000:904061)
+    count←count+1
+   }
+  }
+  ✔ count==1
+ }
+}
+
+Ж tcTransportLayoutAndSelection{
+ empty←IR(║(Instruction),"")
+ ტ ი,t ε ["darwin-arm64","linux-amd64","linux-arm64"]{
+  ✔ wireKernel(t,"recvfrom")==[29,45,207][ი]&&wireKernel(t,"sendto")==[133,44,206][ი]
+  client←wireSelect(t,empty,■,■,□,□)
+  ✔ client.error==""&&client.ops[1].imm==176
+  ✔ wireEntry(client,0,901000)&&wireSafe(client.ops[1],176)
+  ✔ Э(k,0,λ(client.ops),cbOp(client.ops[k],12,4,9,0,168))
+  ✔ Э(k,0,λ(client.ops),cbOp(client.ops[k],4,4,0,0,t=="darwin-arm64"?7708:10))
+  ✔ ¬wireSafe(cbStore(1,9,168),128)&&wireSafe(cbStore(1,9,168),176)
+ }
+}
+
+Ж tcTransportServerAndDelay{
+ empty←IR(║(Instruction),"")
+ ტ ი,t ε ["darwin-arm64","linux-amd64","linux-arm64"]{
+  delay←wireSelect(t,empty,□,□,■,□)
+  ✔ delay.error==""&&wireEntry(delay,0,901001)
+  server←wireSelect(t,empty,□,□,□,■)
+  ✔ server.error==""&&wireEntry(server,0,901002)
+  ✔ Э(k,0,λ(server.ops),server.ops[k].op==39&&server.ops[k].imm==[29,45,207][ი])
+  ✔ Э(k,0,λ(server.ops),server.ops[k].op==39&&server.ops[k].imm==[133,44,206][ი])
+ }
+}
+
+Ж tcTransportAllEndpoints{
+ empty←IR(║(Instruction),"")
+ out←wireSelect("linux-arm64",empty,■,■,■,■)
+ ✔ out.error==""
+ ტ label ε [901000,901001,901002]{✔ Э(k,0,λ(out.ops),wireEntry(out,k,label))}
+}
+
+Ж tcOptionalStderrFrame{
+ resultCode←processInputRuntime("linux-arm64",IR(║(Instruction),""))
+ ✔ resultCode.error==""
+ ops←resultCode.ops
+ ✔ Э(k,0,λ(ops),processEntry(resultCode,k,904061))
+ ✔ Э(k,0,λ(ops),processEntry(resultCode,k,904065))
+ ✔ Э(k,0,λ(ops),cbOp(ops[k],12,4,9,0,152))
+ ✔ Э(k,0,λ(ops),cbOp(ops[k],12,5,9,0,160))
+ ✔ Э(k,0,λ(ops),cbOp(ops[k],12,1,9,0,168))
+ ✔ processInputSafe(cbSymbol(904061))&&processInputSafe(cbSymbol(904065))
+ ✔ processInputSafe(cbStore(4,9,160))&&¬processInputSafe(cbStore(4,9,176))
+}
+
+Ж tcExplicitWaitReport{
+ kinds←Ψ(Ψ(Ψ(Ψ(Ψ(Ψ(║(ß),"s"),"[]s"),"s"),"i"),"b"),"b")
+ ტ name ε ["capture","host"]{
+  ✔ checkBuiltin(name,kinds)=="Outcome"
+  ტ k ε ↑(6){✔ checkBuiltin(name,Δ(kinds,k,"f64"))==""}
+  ✔ checkBuiltin(name,Ψ(kinds,"b"))==""
+  sig←Node("call",name,0,↑(6))
+  ✔ metaCall(frontInvalid(""),sig)&&irUsesBoundedProcess(sig)&&irUsesProcesses(sig)
+  ✔ ¬metaCall(frontInvalid(""),Node("call",name,0,↑(7)))
+  call←notationTranslate(name+"(","spell").data+"\"/unused\",║(ß),\"stdin\",50,□,■)"
+  t←bootParse("►()§●==0{request←"+call+";0}")
+  c←bootCheck(t)
+  ✔ c.ok
+  count←0
+  ტ id,n ε t.nodes{
+   △ n.kind=="call"&&n.text==name{
+    ✔ c.types[id]=="Outcome"&&c.bindings[id]== -1
+    env←Lower(t,c,║(ი),║(ი),0,0,"linux-arm64",0)
+    a←irInvoke(env,id,64,IR(║(Instruction),""))
+    ✔ a.error==""&&λ(a.ops)==7
+    ტ j ε ↑(6){✔ cbOp(a.ops[j],8,j,9,0,64+8×j)}
+    ✔ cbOp(a.ops[6],37,0,0,0,904065)
+    count←count+1
+   }
+  }
+  ✔ count==1&&¬bootCheck(bootParse("Ж refused{"+call+"}")).ok
+ }
+}
+
+Ж tcWaitWordAndOutput{
+ bad←900033
+ done←900034
+ code←processInputReply(IR(║(Instruction),""),bad,done)
+ ops←code.ops
+ ✔ code.error==""&&λ(ops)==20
+ ✔ cxSame(ops,0,cbLoad(0,9,88))&&cxSame(ops,1,cbLoad(1,9,160))
+ ✔ cxSame(ops,2,cbJumpTo(35,1,done))&&cxSame(ops,4,cbJumpTo(35,1,done))
+ ✔ cxSame(ops,6,cbStore(1,9,168))&&cxSame(ops,8,cbConst(7,33554429))
+ ✔ cxSame(ops,10,cbJumpTo(35,2,bad))&&cbOp(ops[11],9,0,9,0,80)
+ ✔ cxSame(ops,12,cbConst(1,4))&&cxSame(ops,13,ctRuntimeCall(systemCallLabel("little")))
+ ✔ cxSame(ops,14,cbLoad(1,9,168))&&cxSame(ops,15,ctRuntimeCall(systemCallLabel("cat")))
+ ✔ cxSame(ops,16,cbLoad(1,9,88))&&cxSame(ops,17,cbStore(0,1,8))
+ ✔ cxSame(ops,18,cbALU(5,0,1,0))&&cxSame(ops,19,cbJumpTo(34,0,done))
+ ტ status ε [0,1,9,15,256,65280]{
+  data←ლ(status,4)+"bytes\x00"
+  ✔ ყ(data,0,4)==status&&data[4:λ(data)]=="bytes\x00"
+ }
+}

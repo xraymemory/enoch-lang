@@ -1,0 +1,41 @@
+// Full inventory includes real, ignored, conditional and nested requests.
+// Side effects in functions that main never calls are checked statically.
+worldRead(path ß) § ●==0||●==1{რ(path).ok?1:0}
+worldWrite(path ß,payload ß,mode) § ●==0||●==1{ს(path,payload,mode).ok?1:0}
+worldSolver(source ß) § ●==0||●==1{ზ(source).ok?1:0}
+worldIgnored(a ß,b1 ß) § ●==42{
+ first←რ(a)
+ second←რ(b1)
+ 42
+}
+worldConditional(flag β,path ß) § 0<=●&&●<=1{
+ flag&&რ(path).ok?1:0
+}
+worldNested(path ß) § ●>=0{λ(რ(რ(path).data).data)}
+worldPid() § ●>=0{λ(█("os.pid","","",0).data)}
+worldLine() § ●>=0{λ(█("io.line","","",0).data)}
+worldSync(path ß) § ●==0||●==1{█("fs.sync",path,"",0).ok?1:0}
+worldAppend(path ß,payload ß) § ●==0||●==1{█("fs.append",path,payload,384).ok?1:0}
+worldCapture(exe ß,args []ß) § ●>=0{λ(ც(exe,args).data)}
+worldBounded(exe ß,args []ß,payload ß,limit) § ●>=0{λ(ћ(exe,args,payload,limit).data)}
+worldQuiet(exe ß,args []ß,payload ß,limit,quiet β) § ●>=0{λ(ც(exe,args,payload,limit,quiet).data)}
+worldReport(exe ß,args []ß,payload ß,limit,merge β,report β) § ●>=0{λ(ც(exe,args,payload,limit,merge,report).data)}
+worldGet(server ß,port,message ß) § ●>=0{λ(ხ(server,port,message,50).data)}
+worldPost(server ß,port,message ß) § ●>=0{λ(ხ(server,port,message,50,1024,■).data)}
+worldWait(t) § ●==0||●==1{…(t)==0?0:1}
+worldServe(server ß,port,message ß) § ●>=0{λ(▒(0,server,port,message,50).data)}
+worldClock() § ●==0||●==1{µ()>=0?1:0}
+worldTimes() § 0<=●&&●<=2{
+ a←worldClock()
+ b1←worldClock()
+ a+b1
+}
+☆ webFirst(data ß)▓{▓(λ(data),"ok",■)}
+☆ webNext(data ß)▓{▓(λ(data),"changed",■)}
+worldWeb(port,pool) § ●==0||●==1{შ(port,pool,4096,webFirst)}
+►() § ●==0{
+ ★(worldPid()>0)
+ ★(worldTimes()==2)
+ ★(worldConditional(□,"unused"))
+ 0
+}

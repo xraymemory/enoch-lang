@@ -1,0 +1,58 @@
+Ђ "std/platform/databind"
+Ђ "std/platform/jsonrpcbase"
+
+// The strict JSON reader checks duplicate decoded keys and surrogate
+// pairs throughout the document before selecting any field.
+○ dataJSONAt(v JSONValue,depth)Syntax
+ † 0<=depth&&depth<=32
+ § syntaxBuilt(●)
+ §¬●.ok||v.ok&&1<=λv.raw&&λv.raw<=8192&&syntaxKind(●)==v.kind
+ ▼ depth
+{
+ raw←v.raw
+ △¬v.ok||λraw==0||λraw>8192{→ syntaxError("expected one JSON value")}
+ △ v.kind=="null"{→ syntaxError("null has no scalar representation")}
+ △ v.kind=="string"{→ dataNode("string",jsonAsString(v,""))}
+ △ v.kind=="number"||v.kind=="boolean"{→ dataNode(v.kind,raw)}
+ △ depth==0{→ syntaxError("JSON literal nesting exceeds 32")}
+ items←║(Syntax)
+ △ v.kind=="array"{
+  ტ item ε jsonElements(raw) ¶λitems<=256{
+   △λitems==256{→ syntaxError("too many JSON elements")}
+   child←dataJSONAt(item,depth-1)
+   △¬child.ok{→ child}
+   items←Ψitems child
+  }
+ }▽△ v.kind=="object"{
+  ტ field ε jsonMembers(raw) ¶λitems<=128{
+   △λitems==128{→ syntaxError("too many JSON members")}
+   child←dataJSONAt(field.value,depth-1)
+   △¬child.ok{→ child}
+   items←Ψitems dataProperty(field.key,child)
+  }
+ }▽{→ syntaxError("unsupported JSON kind")}
+ syntaxForm(v.kind,"",0,items)
+}
+
+○ dataJSON(layout Syntax,text Syntax)Syntax
+ § syntaxBuilt(●)
+ §¬●.ok||syntaxValid(layout)&&syntaxKind(text)=="s"&&λsyntaxText(text)<=8192
+ §¬●.ok||¬dataRecordLayout(layout)||syntaxKind(●)=="call"&&syntaxText(●)==syntaxText(layout)
+{
+ raw←syntaxText(text)
+ △ syntaxKind(text)!="s"||λraw>8192{→ syntaxError("expected a JSON literal up to 8 KiB")}
+ value←rpcValue(raw)
+ △¬value.ok{→ syntaxError("invalid, duplicate or oversized JSON")}
+ dataBind(layout,dataJSONAt(value,32))
+}
+
+Ж compileJSON{
+ layout←«Point(name(ß),value(fixed(2,ი)),alive(β))
+ good←dataJSON(layout,syntaxString("{\"value\":[1,-3],\"name\":\"\\u732b\",\"alive\":true}"))
+ ✔ good.ok&&syntaxOperand(good,0).text=="猫"&&syntaxOperand(good,1).kind=="array"
+ ✔¬dataJSON(«X(x(ß)),syntaxString("{\"x\":\"a\",\"\\u0078\":\"b\"}")).ok
+ ✔¬dataJSON(«X(x(ß)),syntaxString("{\"x\":\"\\ud800\"}")).ok
+ ✔¬dataJSON(«many(ი),syntaxString("[1,null]")).ok
+ ✔¬dataJSON(«β,syntaxString("\"false\"")).ok
+ ✔ dataJSON(«many(ß),syntaxString("[]")).ok
+}

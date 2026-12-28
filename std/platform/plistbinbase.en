@@ -1,0 +1,181 @@
+Ђ "std/platform/plistbase"
+Ђ "std/platform/dbfloat"
+Ђ "std/platform/mathbasic"
+Ђ "std/py/textcodec"
+
+PlistLength{ok β,count,start}
+PlistTable{ok β,root,nodes []PlistNode}
+☆ plistBadTable()PlistTable{PlistTable(□,-1,║(PlistNode))}
+☆ plistNoLength()PlistLength{PlistLength(□,0,0)}
+☆ plistWidth(bits){bits<0||bits>4294967295?8:bits>65535?4:bits>255?2:1}
+☆ plistLog(width){width==1?0:width==2?1:width==4?2:3}
+☆ plistWidthAt(code){code==0?1:code==1?2:code==2?4:code==3?8:0}
+☆ plistDateBase(){978307200000000}
+
+○ plistReadCount(raw ß)PlistLength
+ † 1<=λ(raw)&&λ(raw)<=4194304
+ § ¬●.ok||1<=●.start&&●.start<=λ(raw)&&0<=●.count&&●.count<=1048576
+ § raw[0]%16==15||●.ok&&●.start==1&&●.count==raw[0]%16
+{
+ count←raw[0]%16
+ △ count<15{→ PlistLength(■,count,1)}
+ △ λ(raw)<3||raw[1]<16||raw[1]>19{→ plistNoLength()}
+ width←plistWidthAt(raw[1]-16)
+ △ ¬textWordWidth(width)||2+width>λ(raw){→ plistNoLength()}
+ x←textUnpackInteger(raw,2,width,□,□)
+ △ x<0||x>1048576{→ plistNoLength()}
+ PlistLength(■,x,2+width)
+}
+
+○ plistFloat32(bits)ф
+ † 0<=bits&&bits<=4294967295
+ § bits!=0||≈(●,0.0)
+ § bits!=2147483648||≈(●,-0.0)
+{
+ △ bits==0{→ 0.0}
+ △ bits==2147483648{→ -0.0}
+ exp←bits/8388608%256
+ △ exp==255{→ rkNaN()}
+ mantissa←bits%8388608+(exp==0?0:8388608)
+ x←rkScale(ð(mantissa),exp==0?-149:exp-150)
+ bits>=2147483648?-x:x
+}
+
+// Binary dates are seconds since 2001-01-01 UTC. Convert the fractional
+// part separately to preserve microseconds on either side of the epoch.
+○ plistBinaryDate(x ф)PlistNode
+ § ●.kind==""||●.kind=="date"&&dateEpochOK(●.word)&&Ф(x)
+{
+ △ ¬Ф(x)||x< -63113904000.0||x>252424080000.0{→ plistNone()}
+ whole←Ц(x)
+ fraction←mathRound((x-ð(whole))×1000000.0,■)
+ △ ¬(fraction>= -1000000.0&&fraction<=1000000.0){→ plistNone()}
+ us←plistDateBase()+whole×1000000+Ц(fraction)
+ dateEpochOK(us)?plistValue("date",us,0.0,""):plistNone()
+}
+
+○ plistBinNumber(raw ß)PlistNode
+ † λ(raw)>0
+ § ●.kind==""||●.kind=="integer"||●.kind=="uint"||●.kind=="uid"||
+  ●.kind=="real"&&Ф(●.realValue)||●.kind=="date"&&dateEpochOK(●.word)
+{
+ tag←raw[0]
+ △ tag>=16&&tag<=19{
+  width←plistWidthAt(tag-16)
+  △ ¬textWordWidth(width)||λ(raw)!=width+1{→ plistNone()}
+  → plistValue("integer",textUnpackInteger(raw,1,width,□,width==8),0.0,"")
+ }
+ △ tag==20&&λ(raw)==17{
+  upper←textWord64(raw,1,□)
+  lower←textWord64(raw,9,□)
+  △ upper==0{→ plistValue(lower<0?"uint":"integer",ц,0.0,"")}
+  △ upper== -1&&lower<0{→ plistValue("integer",ц,0.0,"")}
+  → plistNone()
+ }
+ △ tag>=128&&tag<=135&&λ(raw)==tag-126{
+  bits←0
+  ტ c ε raw[1:λ(raw)]{bits←bits×256+c}
+  → plistValue("uid",bits,0.0,"")
+ }
+ △ tag==51&&λ(raw)==9{→ plistBinaryDate(dbRealFromBits(textWord64(raw,1,□)))}
+ value←rkNaN()
+ △ tag==35&&λ(raw)==9{value←dbRealFromBits(textWord64(raw,1,□))}
+ △ tag==34&&λ(raw)==5{
+  bits←textUnpackInteger(raw,1,4,□,□)
+  △ bits<0||bits>4294967295{→ plistNone()}
+  value←plistFloat32(bits)
+ }
+ Ф(value)?plistValue("real",0,value,""):plistNone()
+}
+
+○ plistBinaryObject(raw ß,referenceWidth,objectCount)PlistNode
+ † 1<=λ(raw)&&λ(raw)<=4194304&&textWordWidth(referenceWidth)&&1<=objectCount&&objectCount<=8192
+ § ●.kind==""||λ(●.children)<=2048&&λ(●.text)<=1048576
+ § ∀(ი,0,λ(●.children),0<=●.children[ი]&&●.children[ი]<objectCount)
+{
+ tag←raw[0]
+ △ tag==0&&λ(raw)==1{→ plistValue("null",0,0.0,"")}
+ △ (tag==8||tag==9)&&λ(raw)==1{→ plistValue("bool",tag-8,0.0,"")}
+ family←tag/16
+ △ family==1||family==2||family==3||family==8{
+  value←plistBinNumber(raw)
+  △ λ(value.children)!=0||λ(value.text)!=0{→ plistNone()}
+  → value
+ }
+ size←plistReadCount(raw)
+ △ ¬size.ok{→ plistNone()}
+ n←size.count
+ start←size.start
+ bytes←raw[start:λ(raw)]
+ △ family==4&&λ(bytes)==n{→ plistValue("data",0,0.0,bytes)}
+ △ family==5&&λ(bytes)==n&&∀(j,0,n,bytes[j]<128){→ plistValue("string",0,0.0,bytes)}
+ △ family==6&&λ(bytes)==2×n{
+  decoded←textDecode(bytes,"utf-16-be")
+  △ ¬decoded.ok||λ(decoded.value)>1048576{→ plistNone()}
+  → plistValue("string",0,0.0,decoded.value)
+ }
+ △ n>1024||family!=10&&family!=13{→ plistNone()}
+ references←family==13?n×2:n
+ △ λ(bytes)!=references×referenceWidth{→ plistNone()}
+ ids←║(ი)
+ ტ j,unused ε ↑(references)
+  ¶ λ(ids)==j&&∀(k,0,j,0<=ids[k]&&ids[k]<objectCount){
+  pos←j×referenceWidth
+  △ pos<0||pos>λ(bytes)-referenceWidth{→ plistNone()}
+  id←textUnpackInteger(bytes,pos,referenceWidth,□,□)
+  △ id<0||id>=objectCount{→ plistNone()}
+  ids←Ψ(ids,id)
+ }
+ PlistNode(family==13?"dict":"array",0,0.0,"",║(ß),ids)
+}
+
+○ plistReadTable(raw ß)PlistTable
+ § ¬●.ok||1<=λ(●.nodes)&&λ(●.nodes)<=8192&&0<=●.root&&●.root<λ(●.nodes)
+ § ¬●.ok||41<=λ(raw)&&λ(raw)<=4194304
+{
+ n←λ(raw)
+ fail←plistBadTable()
+ △ n<41||n>4194304||raw[0:8]!="bplist00"{→ fail}
+ trailer←n-32
+ △ ¬∀(j,trailer,trailer+6,raw[j]==0){→ fail}
+ width←raw[trailer+6]
+ refs←raw[trailer+7]
+ △ ¬textWordWidth(width)||¬textWordWidth(refs){→ fail}
+ count←textWord64(raw,trailer+8,□)
+ root←textWord64(raw,trailer+16,□)
+ table←textWord64(raw,trailer+24,□)
+ △ count<1||count>8192||root<0||root>=count||table<9||table>=trailer||table+width×count!=trailer{→ fail}
+ nodes←║(PlistNode)
+ start←8
+ edges←0
+ ტ j,unused ε ↑(count)
+  ¶ λ(nodes)==j&&8<=start&&start<=table&&0<=edges&&edges<=8192{
+  here←table+j×width
+  △ here<0||here>trailer-width{→ fail}
+  pos←textUnpackInteger(raw,here,width,□,□)
+  △ pos!=start{→ fail}
+  end←table
+  △ j+1<count{
+   △ here>trailer-2×width{→ fail}
+   end←textUnpackInteger(raw,here+width,width,□,□)
+  }
+  △ end<=start||end>table{→ fail}
+  node←plistBinaryObject(raw[start:end],refs,count)
+  △ node.kind==""||edges+λ(node.children)>8192{→ fail}
+  edges←edges+λ(node.children)
+  nodes←Ψ(nodes,node)
+  start←end
+ }
+ PlistTable(■,root,nodes)
+}
+
+Ж plistBinaryScalars{
+ ✔ plistBinNumber("\x10\xff").word==255&&plistBinNumber("\x11\xff\xff").word==65535
+ ✔ plistBinNumber("\x13\xff\xff\xff\xff\xff\xff\xff\xff").word== -1
+ ✔ plistBinNumber("\x82\x01\x02\x03").word==66051
+ ✔ plistBinNumber("\x22\x3f\xc0\x00\x00").realValue==1.5
+ ✔ plistBinNumber("\x33"+ლ(0,8)).word==978307200000000
+ ✔ plistBinaryObject("\x62\xd8\x3d\xde\x00",1,1).text=="😀"
+ ✔ plistBinaryObject("\x61\xd8\x00",1,1).kind==""
+ ✔ plistBinaryObject("\xa1\x01",1,1).kind==""
+}

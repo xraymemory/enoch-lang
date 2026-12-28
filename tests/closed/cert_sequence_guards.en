@@ -1,0 +1,132 @@
+Ж tcSequenceShapeErrors{
+ empty←║(ი)
+ input←frontInvalid("empty")
+ ტ id ε [-1,0,1]{
+  sumCall←Node("call","sum",0,frontOne(id))
+  ✔ csFoldPlan(input,sumCall).source== -1
+  outer←Node("call","filter",0,frontTwo(0,id))
+  ✔ cqPlan(input,outer).mode==0
+ }
+ ✔ csFoldPlan(input,Node("id","x",0,empty)).source== -1
+ ტ child ε [-1,0,2]{
+  span←Ψ(║(Node),Node("call","indices",0,frontOne(child)))
+  sumCall←Node("call","sum",0,frontOne(0))
+  t←Syntax(■,"",Ψ(span,sumCall),1)
+  ✔ csFoldPlan(t,sumCall).source== -1
+  ✔ csCheck(t,║(ß),Ψ(║(Instruction),cbSymbol(1)),0,1,1)== -1
+  fold←Node("call","fold",0,frontThree(0,0,0))
+  △ child!=0{✔ cqPlan(t,fold).mode==0}
+  bad←t
+  bad.nodes←Δ(t.nodes,0,Node("call","map",0,frontTwo(0,child)))
+  ✔ csFoldPlan(bad,sumCall).source== -1&&cqPlan(bad,fold).mode==0
+ }
+ t←bootParse("☆ plus(a,β){a+β}☆ run(xs []ი){Ωplus 0 xs}")
+ c←bootCheck(t)
+ f←t.nodes[checkGlobal(t,"run")]
+ id←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+ call←t.nodes[id]
+ ✔ cqCheckedCall(t,║(ი),call)== -1
+ ✔ cqCheckedCall(t,c.bindings,Node("call","fold",0,empty))== -1
+ ref←call.args[0]
+ ტ ◎ ε [-1,t.root,λ(t.nodes),checkGlobal(t,"run")]{
+  ✔ cqCheckedCall(t,Δ(c.bindings,ref,◎),call)== -1
+ }
+ ✔ cqCheckedCall(t,c.bindings,call)==checkGlobal(t,"plus")
+}
+
+Ж tcFusedPowers{
+ source←"☆ words(xs []ი){Π☴³☴²xs}"+
+  "☆ indexed(n){※☴²☴³↑n}"
+ t←bootParse(source)
+ c←bootCheck(t)
+ ✔ c.ok
+ ტ j,name ε ["words","indexed"]{
+  fn←checkGlobal(t,name)
+  f←t.nodes[fn]
+  id←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+  fold←csFoldPlan(t,t.nodes[id])
+  ✔ fold.range==(j==1)&&fold.source>=0&&λ(fold.powers)==2
+  ✔ fold.powers[0]==3+j&&fold.powers[1]==4-j
+  code←irReductionBody(IR(║(Instruction),""),id,j==0,□,fold.range,fold.powers)
+  ✔ code.error==""
+  ops←code.ops
+  n←λ(ops)
+  ✔ csCheck(t,c.types,ops,0,n,id)==n
+  ტ k ε ↑(n){
+   ✔ csCheck(t,c.types,Δ(ops,k,cbConst(1,77)),0,n,id)== -1
+   ✔ csCheck(t,c.types,ops,0,k,id)== -1
+  }
+  state←certStart(║(ß))
+  state.annotations←c.types
+  state.words←ძ(32,frontOne(0),Ψ(║(ß),j==0?"$[]i:words":"n"),"")
+  ✔ csRun(t,state,ops,0,n).state.error==""
+ }
+}
+
+Ж tcPipelineBoundaryArguments{
+ t←bootParse("☆ keep(x)β{x>0}☆ selected(xs []ი)[]ი{♀keep xs}")
+ c←bootCheck(t)
+ f←t.nodes[checkGlobal(t,"selected")]
+ id←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+ p←cqPlan(t,t.nodes[id])
+ ✔ p.mode==2
+ state←certStart(║(ß))
+ state.annotations←c.types
+ state.sourceSlots←c.bindings
+ state.words←ძ(96,║(ი),║(ß),"")
+ ✔ ¬cqFits("",CertWord("","x"))&&cqFits("f64",CertWord("","x"))
+ old←certFault(state,"sticky")
+ ✔ cqObserve(t,old,id,p,"x","y",□).error=="sticky"
+ ტ code ε [0,8]{
+  malformed←p
+  malformed.mode←code
+  ✔ certFailed(cqObserve(t,state,id,malformed,"$[]i:v","",■))
+ }
+ ტ k ε [-1,λ(t.nodes)]{✔ certFailed(cqObserve(t,state,k,p,"x","y",□))}
+ info←state
+ info.annotations←Δ(c.types,id,"")
+ ✔ certFailed(cqObserve(t,info,id,p,"$[]i:v","",□))
+ fake←p
+ fake.mode←5
+ fake.second←0
+ info.annotations←Δ(c.types,0,"i")
+ ✔ cqObserve(t,info,id,fake,"$[]i:v","x",□).error=="invalid zip operand"
+ failed←state
+ failed.lines←ძ(1000000,║(ი),║(ß),"")
+ ✔ certFailed(cqObserve(t,failed,id,p,"$[]i:v","",■))
+ ranged←p
+ ranged.range←■
+ failed.annotations←Δ(c.types,p.source,"i")
+ ✔ certFailed(cqObserve(t,failed,id,ranged,"n","",■))
+ env←Lower(t,c,║(ი),║(ი),0,0,"linux-amd64",0)
+ ops←irExpression(env,id,32,IR(║(Instruction),""),64).ops
+ n←λ(ops)
+ head←certLabelFor(id)
+ pc←cbTarget(ops,head+31)
+ ✔ cqRun(t,state,ops,pc,n).state.error=="invalid callback source"
+ ტ bad ε [-1,n-1,n]{
+  ✔ certFailed(cqRun(t,state,ops,bad,n).state)
+  ✔ cqIndex(ops,bad,■)== -1&&cqInvoke(t,c.bindings,ops,bad,id,0)== -1
+  ✔ cqTransform(t,c.bindings,ops,bad,id,0,0)== -1&&cqStart(ops,bad,0,head,p,□)== -1
+  ✔ cqCombine(t,state,ops,bad,0,id,p)== -1&&cqFinish(ops,bad,0,head,p.mode)== -1
+ }
+ ✔ cqCombine(t,state,ops,pc,0,id,cqNone())== -1
+ ✔ cqCombine(t,state,ops,n-1,0,id,CQStream(6,0,-1,□,║(ი)))== -1
+ ✔ cqTransform(t,c.bindings,ops,pc,t.root,0,0)== -1
+ ✔ certFailed(cqRun(t,state,ops,pc,n+1).state)
+ ✔ certFailed(cqRun(t,state,Δ(ops,pc,cbSymbol(certLabelFor(t.root)+31)),pc,n).state)
+ ტ area ε [-1,3,65536,65537]{
+  wrong←Δ(ops,pc+1,cbLoad(0,9,area))
+  ✔ cqRun(t,state,wrong,pc,n).state.error=="pipeline frame overflow"
+ }
+ labels←Ψ(Ψ(║(AsmSymbol),AsmSymbol(head+2,0)),AsmSymbol(head+31,0))
+ done←cbTarget(ops,head+2)
+ positions←frontTwo(done,pc)
+ ✔ cqClosed(t,ops,labels,positions)
+ ტ place ε [0,pc,pc+1,done,n-1]{
+  ტ op ε [7,37]{
+   wrong←Δ(ops,place,Instruction(op,0,0,0,head+1))
+   ✔ ¬cqClosed(t,wrong,labels,positions)
+  }
+ }
+}

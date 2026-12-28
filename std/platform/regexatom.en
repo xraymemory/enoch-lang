@@ -1,0 +1,229 @@
+Ђ "std/platform/unicode"
+
+// A class is a union of literal intervals, ASCII character classes and
+// named Unicode properties. Each term can independently be complemented.
+ReTerm{kind ß,lo,hi,invert β}
+ReUnit{ok β,next,term ReTerm}
+ReClass{ok β,next,invert β,terms []ReTerm}
+ReNumber{ok β,next,value}
+
+☆ reByte(text ß,ი){0<=ი&&ი<λ(text)?text[ი]:-1}
+☆ reLetter(c)β{65<=c&&c<=90||97<=c&&c<=122}
+☆ reDigit(c)β{48<=c&&c<=57}
+☆ reWord(c)β{c==95||reLetter(c)||reDigit(c)}
+☆ reHex(c){reDigit(c)?c-48:65<=c&&c<=70?c-55:97<=c&&c<=102?c-87:-1}
+☆ reNamed(name ß)β{
+ name=="alnum"||name=="alpha"||name=="ascii"||name=="blank"||name=="cntrl"||
+ name=="digit"||name=="graph"||name=="lower"||name=="print"||name=="punct"||
+ name=="space"||name=="upper"||name=="word"||name=="xdigit"
+}
+☆ reASCII(name ß,c)β{
+ c>=0&&c<=127&&(
+ name=="alnum"?reLetter(c)||reDigit(c):name=="alpha"?reLetter(c):name=="ascii"?■:
+ name=="blank"?c==9||c==32:name=="cntrl"?c<=31||c==127:name=="digit"?reDigit(c):
+ name=="graph"?33<=c&&c<=126:name=="lower"?97<=c&&c<=122:name=="print"?32<=c&&c<=126:
+ name=="punct"?33<=c&&c<=126&&¬reLetter(c)&&¬reDigit(c):
+ name=="space"?9<=c&&c<=13||c==32:name=="perlspace"?9<=c&&c<=13&&c!=11||c==32:
+ name=="upper"?65<=c&&c<=90:name=="word"?reWord(c):name=="xdigit"&&reHex(c)>=0)
+}
+
+☆ reNoUnit()ReUnit{ReUnit(□,0,ReTerm("",0,0,□))}
+☆ reNoClass()ReClass{ReClass(□,0,□,║(ReTerm))}
+☆ reLiteral(code,end)ReUnit{ReUnit(■,end,ReTerm("",code,code,□))}
+☆ reEscape(c){c==97?7:c==102?12:c==110?10:c==114?13:c==116?9:c==118?11:-1}
+
+○ reUnicodeKnown(name ß)β
+ § ¬●||unicodeTableName(name)
+{
+ △ ¬unicodeTableName(name){→ □}
+ key←unicodeCanonical(name)
+ △ key=="Any"||key=="ASCII"||key=="LC"||key=="Unknown"{→ ■}
+ △ λ(key)==1&&φ("LMNPSZC",key)>=0{→ ■}
+ △ λ(key)==2{
+  index←φ(ucdCategoryNames(),key)
+  △ index>=0&&index%2==0{→ ■}
+ }
+ φ(ucdPropertyKeys(),"\xff\xff\xff\xff"+key+"\xff")>=0
+}
+
+○ rePropertyUnit(pattern ß,at,negate β)ReUnit
+ † 0<=at&&at<λ(pattern)
+ § ¬●.ok||at<●.next&&●.next<=λ(pattern)
+{
+ n←λ(pattern)
+ ი←at
+ end←at+1
+ next←end
+ invert←negate
+ △ pattern[ი]==123{
+  ი←ი+1
+  △ ი<n&&pattern[ი]==94{invert←¬invert;ი←ი+1}
+  close←φ(pattern[ი:n],"}")
+  △ close<=0{→ reNoUnit()}
+  end←ი+close
+  next←end+1
+ }
+ name←pattern[ი:end]
+ △ ¬reUnicodeKnown(name){→ reNoUnit()}
+ ReUnit(■,next,ReTerm(name,-1,-1,invert))
+}
+
+○ rePosixUnit(pattern ß,at)ReUnit
+ † 0<=at&&at+2<=λ(pattern)&&at<λ(pattern)
+ § ¬●.ok||at<●.next&&●.next<=λ(pattern)
+{
+ ი←at+2
+ neg←reByte(pattern,ი)==94
+ △ neg{
+  △ ი>=λ(pattern){→ reNoUnit()}
+  ი←ი+1
+ }
+ end←φ(pattern[ი:λ(pattern)],":]")
+ △ end<=0{→ reNoUnit()}
+ name←pattern[ი:ი+end]
+ △ ¬reNamed(name){→ reNoUnit()}
+ ReUnit(■,ი+end+2,ReTerm(name,0,0,neg))
+}
+
+○ reHexScalar(pattern ß,at,width)ReUnit
+ † 0<=at&&at<=λ(pattern)&&1<=width&&width<=8
+ § ¬●.ok||at<●.next&&●.next<=λ(pattern)&&utf8Scalar(●.term.lo)
+{
+ △ at+width>λ(pattern){→ reNoUnit()}
+ v←0
+ j←at
+ ტ j<at+width ¶ at<=j&&j<=at+width&&0<=v&&v<=1114111 ▼ at+width-j{
+  digit←reHex(pattern[j])
+  △ digit<0||v>69631{→ reNoUnit()}
+  v←v×16+digit
+  j←j+1
+ }
+ △ ¬utf8Scalar(v){→ reNoUnit()}
+ reLiteral(v,j)
+}
+
+○ reUnit(pattern ß,at,inClass β)ReUnit
+ † 0<=at&&at<λ(pattern)
+ § ¬●.ok||at<●.next&&●.next<=λ(pattern)
+{
+ n←λ(pattern)
+ c←pattern[at]
+ △ inClass&&c==91&&at+1<n&&pattern[at+1]==58{→ rePosixUnit(pattern,at)}
+ △ c!=92{
+  r←utf8At(pattern,at)
+  △ ¬r.ok{→ reNoUnit()}
+  → reLiteral(r.code,at+r.width)
+ }
+ △ at+1==n{→ reNoUnit()}
+ e←pattern[at+1]
+ ი←at+2
+ △ e==112||e==80{
+  △ ი==n{→ reNoUnit()}
+  → rePropertyUnit(pattern,ი,e==80)
+ }
+ △ e==119||e==87||e==100||e==68||e==115||e==83{
+  cls←e==119||e==87?"word":e==100||e==68?"digit":"perlspace"
+  → ReUnit(■,ი,ReTerm(cls,0,0,e<97))
+ }
+ △ e==120||e==117||e==85{
+  △ e==120&&ი<n&&pattern[ი]==123{
+   size←φ(pattern[ი+1:n],"}")
+   △ size<1||size>8{→ reNoUnit()}
+   value←reHexScalar(pattern,ი+1,size)
+   △ ¬value.ok{→ value}
+   → reLiteral(value.term.lo,ი+2+size)
+  }
+  → reHexScalar(pattern,ი,e==120?2:e==117?4:8)
+ }
+ △ 48<=e&&e<=55{
+  code←e-48
+  ტ ი<n&&ი<at+4&&48<=pattern[ი]&&pattern[ი]<=55
+   ¶ at+2<=ი&&ი<=at+4&&ი<=n&&0<=code&&code<=511
+   ▼ n-ი{
+   code←code×8+pattern[ი]-48
+   △ code>511{→ reNoUnit()}
+   ი←ი+1
+  }
+  △ e!=48&&ი==at+2{→ reNoUnit()}
+  → reLiteral(code,ი)
+ }
+ △ inClass&&e==98{→ reLiteral(8,ი)}
+ control←reEscape(e)
+ △ control>=0{→ reLiteral(control,ი)}
+ △ e>=128||reLetter(e)||reDigit(e){→ reNoUnit()}
+ reLiteral(e,ი)
+}
+
+○ reClass(pattern ß,at)ReClass
+ † 0<=at&&at<λ(pattern)&&pattern[at]==91
+ § ¬●.ok||at<●.next&&●.next<=λ(pattern)&&1<=λ(●.terms)&&λ(●.terms)<=256
+{
+ n←λ(pattern)
+ ი←at+1
+ invert←ი<n&&pattern[ი]==94
+ △ invert{ი←ი+1}
+ terms←║(ReTerm)
+ ტ ი<n
+  ¶ at<ი&&ი<=n&&λ(terms)<=256
+  ▼ n-ი{
+  △ pattern[ი]==93&&λ(terms)>0{→ ReClass(■,ი+1,invert,terms)}
+  △ λ(terms)>=256{→ reNoClass()}
+  first←reUnit(pattern,ი,■)
+  △ ¬first.ok{→ reNoClass()}
+  item←first.term
+  ი←first.next
+  △ ი+1<n&&pattern[ი]==45&&pattern[ი+1]!=93{
+   last←reUnit(pattern,ი+1,■)
+   △ ¬last.ok||item.kind!=""||last.term.kind!=""||item.lo>last.term.lo{→ reNoClass()}
+   item.hi←last.term.lo
+   ი←last.next
+  }
+  terms←Ψ(terms,item)
+ }
+ reNoClass()
+}
+
+○ reSingle(term ReTerm,code)β
+ § term.kind!=""||●==(term.lo<=code&&code<=term.hi)
+ § term.kind!="Any"||term.lo!= -1||●==utf8Scalar(code)
+{
+ △ term.kind==""{→ term.lo<=code&&code<=term.hi}
+ △ term.lo== -1{
+  △ term.kind=="Any"{→ utf8Scalar(code)}
+  △ term.kind=="ASCII"{→ 0<=code&&code<=127}
+  → unicodeIn(code,term.kind)
+ }
+ reASCII(term.kind,code)
+}
+
+○ reTermAccepts(term ReTerm,code,fold β)β
+ † utf8Scalar(code)
+ § fold||term.kind!=""||●==(term.invert!=(term.lo<=code&&code<=term.hi))
+{
+ △ reSingle(term,code){→ ¬term.invert}
+ △ fold{
+  next←runeFold(code)
+  steps←0
+  ტ next!=code&&steps<8
+   ¶ utf8Scalar(next)&&0<=steps&&steps<=8
+   ▼ 8-steps{
+   △ reSingle(term,next){→ ¬term.invert}
+   next←runeFold(next)
+   steps←steps+1
+  }
+ }
+ term.invert
+}
+
+Ж regexClassCases{
+ set←reClass("[[:alpha:]0-9_]",0)
+ ✔ set.ok&&λ(set.terms)==3&&reSingle(set.terms[0],65)
+ ✔ ¬reSingle(set.terms[0],0x3a3)&&reSingle(set.terms[1],53)
+ ✔ reTermAccepts(ReTerm("",75,75,□),8490,■)
+ ✔ ¬reTermAccepts(ReTerm("",75,75,■),8490,■)
+ ✔ reUnit("\\x{1f408}",0,□).term.lo==0x1f408
+ ✔ reUnit("\\377",0,□).term.lo==255&&¬reUnit("\\9",0,□).ok
+ ✔ reUnit("\\p{Greek}",0,□).ok&&reUnit("\\P{Lu}",0,□).term.invert
+ ✔ ¬reUnit("\\p{Bogus}",0,□).ok
+ ტ bad ε ["[]","[x","[9-0]","[[:oops:]]","[a-\\d]","[\\uD800]"]{✔ ¬reClass(bad,0).ok}
+}

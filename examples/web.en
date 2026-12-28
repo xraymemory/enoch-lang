@@ -1,0 +1,23 @@
+Ђ"std/web"
+☆ echoPath(pathß)β{path!="/"&&path!="/health"&&აpath"/echo/"&&λpath<=4096}
+○ route(pathß)Page
+§ pageOK(●)
+§ path!="/"||●.status=="200 OK"&&●.kind=="text/plain"&&●.body=="Hello, Enoch!\n"
+§ path!="/health"||●.status=="200 OK"&&●.kind=="application/json"&&●.body=="{\"ok\":true}\n"
+§¬echoPath(path)||●.status=="200 OK"&&●.kind=="text/plain"&&●.body==path[6:λpath]
+§ path=="/"||path=="/health"||echoPath(path)||●.status=="404 Not Found"&&●.body=="not found\n"
+{△ path=="/"{→ Page("200 OK","text/plain","Hello, Enoch!\n")}
+△ path=="/health"{→ Page("200 OK","application/json","{\"ok\":true}\n")}
+△ აpath"/echo/"&&λpath<=4096{→ Page("200 OK","text/plain",path[6:λpath])
+}
+Page("404 Not Found","text/plain","not found\n")
+}
+►()§ ●==0||●==1{http(№გ1 8080,№გ2 4)}
+Ж requests{get←"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n"
+✔ handle("GET / HTTP/1.1\r\n").used==0
+✔ handle(get+get).used==λget
+✔ ჰhandle(get).out"Hello, Enoch!\n"
+✔ ჰhandle("HEAD / HTTP/1.1\r\nHost: x\r\n\r\n").out"\r\n\r\n"
+✔ parse("GET / HTTP/1.1\r\n\r\n").error==400
+✔ parse("POST / HTTP/1.1\r\nHost: x\r\n\r\n").error==405
+✔ parse("GET / HTTP/1.1\r\nHost: x\r\nContent-Length: 1\r\n\r\nz").error==400;}

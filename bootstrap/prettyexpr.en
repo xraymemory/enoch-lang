@@ -1,0 +1,108 @@
+Ђ "checkbase.en"
+
+// Append tokens, not growing prefixes. A failed writer cannot be revived by
+// appending more source. Check the byte count again after the final join.
+Pretty{parts []ß,size,error ß}
+☆ prettyBad(why ß)Pretty{Pretty(║(ß),0,why)}
+☆ prettyBounded(w Pretty)β{λw.error>0||0<=w.size&&w.size<=8388608}
+
+prettyPut(w Pretty,text ß)Pretty
+ § prettyBounded(●)
+ §λ●.error>0||●.size==w.size+λtext&&λ●.parts==λw.parts+1
+{
+ △λw.error>0{→ w}
+ △ w.size<0||w.size>8388608||λtext>8388608-w.size||λw.parts>=2000000{
+  → prettyBad("expanded source exceeds formatting limit")
+ }
+ Pretty(Ψw.parts text,w.size+λtext,"")
+}
+
+prettyPair(w Pretty,a ß,β ß)Pretty
+ § prettyBounded(●)
+{
+ prettyPut(prettyPut(w,a),β)
+}
+
+☆ prettyDigit(n){n<10?48+n:87+n}
+prettyEscape(c)ß
+ † 0<=c&&c<=255
+ § 2<=λ●&&λ●<=4
+{
+ △ c==34{→ "\\\""}
+ △ c==92{→ "\\\\"}
+ △ c==10{→ "\\n"}
+ △ c==13{→ "\\r"}
+ △ c==9{→ "\\t"}
+ "\\x"+ბprettyDigit(c/16)+ბprettyDigit(c%16)
+}
+
+// A string is bytes, not Unicode. Use printable ASCII runs and fixed-width
+// escapes even for invalid UTF-8. Never expose a payload as source syntax.
+prettyString(w Pretty,raw ß)Pretty
+ § prettyBounded(●)
+{
+ out←prettyPut(w,"\"")
+ start←0
+ ტ ი,c ε raw ¶ 0<=start&&start<=ი{
+  △ c<32||c>=127||c==34||c==92{
+   △ start<ი{out←prettyPut(out,raw[start:ი])}
+   out←prettyPut(out,prettyEscape(c))
+   △λout.error>0{→ out}
+   start←ი+1
+  }
+ }
+ prettyPair(out,raw[start:λraw],"\"")
+}
+
+// Group every operator, including postfix access. Keep atoms bare: the
+// signed-minimum token must immediately follow its minus, and a repetition
+// count, callback, vector type or quantifier binder is not a general term.
+prettyExpr(t Syntax,id,w Pretty,depth)Pretty
+ † 0<=depth&&depth<=256
+ § prettyBounded(●)
+ ▼ depth
+{
+ △λw.error>0{→ w}
+ △ depth==0{→ prettyBad("expression formatting depth exceeded")}
+ n←checkNode(t,id)
+ k←n.kind
+ count←λn.args
+ △ k=="s"&&count==0{→ prettyString(w,n.text)}
+ △ (k=="id"||k=="type"||k=="i"||k=="f64"||k=="b")&&count==0&&λn.text>0{→ prettyPut(w,n.text)}
+ out←w
+ end←")"
+ △ k=="call"{out←prettyPair(out,n.text,"(")}
+ ▽△ k=="array"&&count>0||k=="repeat"&&count==2{
+  out←prettyPut(out,"[")
+  end←"]"
+ }▽△ k=="unary"&&count==1{
+  out←prettyPut(prettyPair(out,"(",n.text)," ")
+ }▽△ k=="get"&&count==1||k=="binary"&&count==2||k=="?:"&&count==3{
+  out←prettyPut(out,"(")
+ }▽△ k=="index"&&count==2||k=="slice"&&count==3{
+  out←prettyPut(out,"(")
+  end←"])"
+ }▽{→ prettyBad("invalid or unexpanded expression")}
+ ტ ი,child ε n.args{
+  △ი>0{
+   △ k=="binary"{out←prettyPut(prettyPair(out," ",n.text)," ")}
+   ▽△ k=="?:"{out←prettyPut(out,ი==1?" ? ":" : ")}
+   ▽△ k=="index"||k=="slice"{out←prettyPut(out,ი==1?"[":":")}
+   ▽{out←prettyPut(out,k=="repeat"?"; ":", ")}
+  }
+  out←prettyExpr(t,child,out,depth-1)
+  △λout.error>0{→ out}
+ }
+ △ k=="get"{out←prettyPair(out,".",n.text)}
+ prettyPut(out,end)
+}
+
+Ж prettyLiteral{
+ raw←"a\x00\xff\"\\\n\t\r\x7f猫0"
+ out←prettyString(Pretty(║(ß),0,""),raw)
+ source←ჯout.parts""
+ tokens←bootLex(source)
+ ✔λout.error==0&&λsource==out.size&&tokens.ok
+ ✔λtokens.tokens==1&&tokens.tokens[0].kind=="string"&&tokens.tokens[0].text==raw
+ ✔λprettyPut(Pretty(║(ß),8388608,""),"x").error>0
+}

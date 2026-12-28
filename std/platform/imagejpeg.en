@@ -1,0 +1,176 @@
+Ђ "std/platform/imagejpegscan"
+Ђ "std/platform/imagejpegencode"
+
+JpegTile{across,down,data ß}
+JpegState{bit,y,cb,cr}
+☆ jpegStateOK(state JpegState,n)β{
+ 0<=state.bit&&state.bit<=8×n&&jpegEntropyDC(state.y)&&jpegEntropyDC(state.cb)&&jpegEntropyDC(state.cr)
+}
+☆ jpegStateBytes(state JpegState)ß{
+ ლstate.bit 4+ლstate.y 8+ლstate.cb 8+ლstate.cr 8
+}
+☆ jpegPacketState(data ß)JpegState{
+ JpegState(ყdata 0 4,ყdata 4 8,ყdata 12 8,ყdata 20 8)
+}
+☆ jpegTileOK(t JpegTile)β{
+ 1<=t.across&&t.across<=4&&1<=t.down&&t.down<=4&&λt.data==64×(t.across×t.down)
+}
+
+// Samples of each component are stored in 8x8 blocks in MCU order.
+// Upsample lower-resolution components by nearest sample replication.
+○ jpegTileValue(t JpegTile,x,y,across,down)
+ † jpegTileOK(t)&&0<=x&&x<32&&0<=y&&y<32&&1<=across&&across<=4&&1<=down&&down<=4
+ § imageOctet(●)
+{
+ ი←x×t.across/across
+ j←y×t.down/down
+ block←(j/8)×t.across+ი/8
+ imageByteAt(t.data,64×block+8×(j%8)+ი%8)
+}
+
+○ jpegPaint(first JpegTile,second JpegTile,third JpegTile,frame JpegFrame,direct β)ß
+ † jpegFrameOK(frame)
+ §λ●==0||λ●==256×(frame.across×frame.down)
+{
+ single←λframe.components==1
+ △¬jpegTileOK(first)||¬single&&(¬jpegTileOK(second)||¬jpegTileOK(third)){→ ""}
+ width←frame.across×8
+ height←frame.down×8
+ parts←║(ß)
+ count←width×height
+ △ count<1||count>1024{→ ""}
+ ტ k,unused ε ↑count ¶λparts==k{
+  x←k%width
+  y←k/width
+  △ x<0||x>=32||y<0||y>=32{→ ""}
+  a←jpegTileValue(first,x,y,frame.across,frame.down)
+  color←rgb(a,a,a)
+  △¬single{
+   β←jpegTileValue(second,x,y,frame.across,frame.down)
+   c←jpegTileValue(third,x,y,frame.across,frame.down)
+   color←direct?rgb(a,β,c):jpegRGB(a,β,c)
+  }
+  parts←Ψparts rgbaBytes(color)
+ }
+ data←ჯparts""
+ λdata==256×(frame.across×frame.down)?data:""
+}
+
+○ jpegReadMCU(layout JpegLayout,raw ß,initial JpegState)ß
+ †λraw<=33554432&&layout.ok&&jpegLayoutOK(layout,λraw)&&jpegStateOK(initial,λraw)
+ §λ●==0||28<λ●&&λ●<=4124
+{
+ frame←layout.frame
+ state←initial
+ first←JpegTile(0,0,"")
+ second←first
+ third←first
+ ტ plane ε frame.components ¶ jpegStateOK(state,λraw){
+  △¬jpegPlaneOK(plane){→ ""}
+  previous←plane.slot==0?state.y:plane.slot==1?state.cb:state.cr
+  packet←jpegReadPlane(raw,state.bit,previous,plane,layout.tables)
+  △λpacket<12{→ ""}
+  next←ყpacket 0 4
+  value←ყpacket 4 8
+  △ next<=state.bit||next>λraw×8||¬jpegEntropyDC(value){→ ""}
+  state.bit←next
+  tile←JpegTile(plane.across,plane.down,packet[12:λpacket])
+  △ plane.slot==0{state.y←value;first←tile}
+  ▽△ plane.slot==1{state.cb←value;second←tile}
+  ▽{state.cr←value;third←tile}
+ }
+ pixels←jpegPaint(first,second,third,frame,layout.rgb)
+ △λpixels==0||λpixels>4096{→ ""}
+ jpegStateBytes(state)+pixels
+}
+
+○ jpegBandRow(tiles []ß,width,rowWidth,y)ß
+ † imageDimension(width)&&8<=rowWidth&&rowWidth<=32&&0<=y&&y<32
+ §λ●==0||λ●==4×width
+{
+ parts←║(ß)
+ left←width
+ at←4×rowWidth×y
+ ტ j,tile ε tiles ¶λparts==j&&0<=left&&left<=width{
+  take←left<rowWidth?left:rowWidth
+  △ take==0||at+4×take>λtile{→ ""}
+  parts←Ψparts tile[at:at+4×take]
+  left←left-take
+ }
+ data←ჯparts""
+ left==0&&λdata==4×width?data:""
+}
+
+// A band holds only one MCU row of decoded tiles. Restart intervals count
+// complete MCUs and reset every DC predictor after validating the marker.
+○ jpegReadBand(layout JpegLayout,raw ß,initial JpegState,band)ß
+ †λraw<=33554432&&layout.ok&&jpegLayoutOK(layout,λraw)&&jpegStateOK(initial,λraw)
+ † 0<=band&&band<1024
+ §λ●==0||28<λ●&&λ●<=1048604
+{
+ frame←layout.frame
+ w←8×frame.across
+ h←8×frame.down
+ columns←(frame.width+w-1)/w
+ △ columns<1||columns>1024{→ ""}
+ state←initial
+ tiles←║(ß)
+ ტ ი,unused ε ↑columns ¶λtiles==ი&&jpegStateOK(state,λraw){
+  index←band×columns+ი
+  △ layout.restart>0&&index>0&&index%layout.restart==0{
+   marker←208+(index/layout.restart-1)%8
+   bit←jpegFinishMarker(raw,state.bit,marker)
+   △ bit<0{→ ""}
+   state←JpegState(bit,0,0,0)
+  }
+  packet←jpegReadMCU(layout,raw,state)
+  △λpacket<=28{→ ""}
+  updated←jpegPacketState(packet)
+  △¬jpegStateOK(updated,λraw)||updated.bit<=state.bit{→ ""}
+  state←updated
+  tiles←Ψtiles packet[28:λpacket]
+ }
+ remaining←frame.height-band×h
+ count←remaining<h?remaining:h
+ △ count<1||count>32{→ ""}
+ rows←║(ß)
+ ტ y,unused ε ↑count ¶λrows==y{
+  row←jpegBandRow(tiles,frame.width,w,y)
+  △λrow!=4×frame.width{→ ""}
+  rows←Ψrows row
+ }
+ data←ჯrows""
+ △λdata==0||λdata>1048576||λdata!=4×frame.width×count{→ ""}
+ jpegStateBytes(state)+data
+}
+
+○ jpegDecode(raw ß)Image
+ § imageResult(●)
+ §¬●.ok||4<=λraw&&λraw<=33554432
+{
+ layout←jpegLayout(raw)
+ △¬layout.ok{→ imageError(layout.error)}
+ frame←layout.frame
+ h←frame.down×8
+ bands←(frame.height+h-1)/h
+ △ bands<1||bands>1024{→ imageError("invalid JPEG band count")}
+ state←JpegState(layout.offset×8,0,0,0)
+ parts←║(ß)
+ ტ j,unused ε ↑bands ¶λparts==j&&jpegStateOK(state,λraw){
+  band←jpegReadBand(layout,raw,state,j)
+  △λband<=28{→ imageError("invalid JPEG entropy stream or restart marker")}
+  next←jpegPacketState(band)
+  △¬jpegStateOK(next,λraw)||next.bit<=state.bit{→ imageError("invalid JPEG bit offset")}
+  state←next
+  parts←Ψparts band[28:λband]
+ }
+ △ jpegFinishMarker(raw,state.bit,217)!=8×λraw{→ imageError("invalid JPEG end marker or padding")}
+ imageFromRGBA(frame.width,frame.height,ჯparts"")
+}
+
+Ж jpegDecodeGuards{
+ ✔¬jpegDecode("").ok&&¬jpegDecode("\xff\xd8\xff\xd9").ok
+ tile←JpegTile(1,1,imageRepeat("\x87",64))
+ ✔ jpegTileValue(tile,7,7,1,1)==135
+ ✔ jpegTileValue(tile,15,15,2,2)==135
+}

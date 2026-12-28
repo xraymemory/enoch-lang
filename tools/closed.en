@@ -1,0 +1,78 @@
+Ђ "closedexec.en"
+Ђ "../bootstrap/evidencecheck.en"
+
+// Verify one deterministic entry, without executing the supplied file
+// or asking an external solver to discharge the result. The full audit
+// is a separate check for arbitrary calls to every routine.
+clDigest(text ß)ß
+ § λ(●)==64
+{
+ hex←"0123456789abcdef"
+ digest←sha256Bytes(text)
+ out←""
+ ტ ი,β ε digest ¶ λ(out)==2×ი{
+  out←out+ბ(hex[β/16])+ბ(hex[β%16])
+ }
+ out
+}
+
+☆ clMatched(source ClosedEntry,out ClRun)β{
+ out.ok&&out.word.kind==1&&out.word.value==source.status&&
+ out.seen==λ(source.output)&&0<=out.left&&out.left<250000
+}
+
+clReport(src ClosedEntry,arch ß,out ClRun,text ß)Θ
+ † clEntryOK(src)&&certTarget(arch)
+ § ●.ok==clMatched(src,out)&&certStatus(●)
+ § ¬●.ok||0<λ(●.data)&&λ(●.data)<=256
+{
+ △ ¬out.ok{→ certErr("invalid or unsupported closed machine trace")}
+ △ out.word.kind!=1||out.word.value!=src.status{→ certErr("machine exit differs from source")}
+ △ out.seen!=λ(src.output)||out.left<0||out.left>=250000{→ certErr("incomplete output trace")}
+ summary←"checked closed entry "+arch+"\nexit "+ς(src.status)+", "+ς(out.seen)+
+  " print events, "+ς(λ(text))+" bytes, "+ς(250000-out.left)+" trace steps\nstdout sha256 "+clDigest(text)
+ Θ(■,summary,"")
+}
+
+clCheck(src ClosedEntry,file ß,h EVHeader,image ß,expected Θ)Θ
+ † clEntryOK(src)&&evWithin(h,λ(file))
+ § certStatus(●)
+{
+ opened←¤(evOpen(src.t,src.c,src.stamp,file,h,image))
+ △ ¬evOpened(opened,h){→ certErr(opened.error==""?"invalid executable description":opened.error)}
+ wanted←clOutput(src)
+ △ ¬wanted.ok{→ wanted}
+ △ expected.ok&&wanted.data!=expected.data{→ certErr("expected stdout differs from source")}
+ literals←ctContents(src.t,src.c,certLiteralIDs(src.t))
+ p←ClProgram(opened.plan.code,opened.plan.labels,opened.index,literals)
+ r←ClRuntime(p,src.t,src.output)
+ proof←clRun(r,src.entry,║(ClWord),0,250000,64)
+ clReport(src,h.arch,proof,wanted.data)
+}
+
+clFail(why ß) § ●==1{★(why);1}
+
+►() § ●==0||●==1{
+ △ ღ()!=3&&(ღ()!=5||გ(4)!="--expect"){
+  → clFail("usage: enoch-closed SOURCE IMAGE WITNESS.ewt [--expect STDOUT.bin]")
+ }
+ witness←რ(გ(3))
+ △ ¬witness.ok{→ clFail("cannot read witness")}
+ h←evHeader(witness.data)
+ △ ¬h.ok{→ clFail("invalid witness")}
+ loaded←¤(bootLoad(გ(1)))
+ △ ¬loaded.tree.ok{→ clFail(loaded.tree.error)}
+ src←¤(clSource(loaded.tree,h.keep))
+ △ ¬clEntryOK(src){→ clFail(src.error)}
+ binary←რ(გ(2))
+ △ ¬binary.ok{→ clFail("cannot read executable")}
+ expected←Θ(□,"","not requested")
+ △ ღ()==5{
+  expected←რ(გ(5))
+  △ ¬expected.ok{→ clFail("cannot read expected output")}
+ }
+ claim←clCheck(src,witness.data,h,binary.data,expected)
+ △ ¬claim.ok{→ clFail(claim.error)}
+ ★(claim.data)
+ 0
+}

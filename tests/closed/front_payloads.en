@@ -1,0 +1,42 @@
+// The two notation limits are independent. A source may already exceed
+// the limit, or the replacement of a short token may push it over.
+Ж tcNotationSourceSize{
+ block←ჯძ1024║(ი)║(ß)"a"""
+ text←ჯძ8193║(ი)║(ß)block""
+ ✔λtext>8388608
+ ✔ notationTranslate(text,"spell").error=="notation input exceeds 8 MiB"
+ token←BootToken("name",text,0,λtext,0)
+ out←notationRender(text,Ψ║(BootToken)token,║(NotationRow),"plain",□)
+ ✔¬out.ok&&out.error=="translated source exceeds 8 MiB"
+ // The imported directive is short. The oversized body must not be
+ // printed partially by the macro display path.
+ failed←pluginDisplay(Ψ║(ß)"plugin.en",text)
+ ✔¬failed.ok&&failed.data==""&&failed.error=="expanded source exceeds formatting limit"
+}
+
+Ж tcNotationLongTail{
+ unit←ჯძ1024║(ი)║(ß)" """
+ tail←ჯძ8193║(ი)║(ß)unit""
+ report←notationRender(tail,║(BootToken),║(NotationRow),"plain",□)
+ ✔¬report.ok&&report.data==""&&report.error=="translated source length mismatch"
+}
+
+Ж tcPluginInvalidResultTag{
+ records←"Node{kindß,textß,at,args []ი} Syntax{okβ,errorß,nodes []Node,root} "
+ policy←bootParse(records+"○ inspect(t Syntax,a []ß,β []ი)ß§●==\"\"{\"\"}")
+ checked←bootCheck(policy)
+ ✔ checked.ok
+ app←bootParse("☆ identity(x){x}")
+ c←bootCheck(app)
+ ✔ c.ok&&pluginInspect(app,c,metaLibrary(policy,checked))==""
+ // Corrupt both the promised value and the return expression after
+ // checking. The syntax still advertises a string return; its evaluator
+ // returns a non-string and the plugin bridge must reject it.
+ bad←policy
+ ტ ი,n ε policy.nodes{
+  △ n.kind=="s"{bad.nodes←Δbad.nodes იNode("i","0",n.at,║(ი))}
+ }
+ gate←metaLibrary(bad,checked)
+ ✔ pluginEntry(gate)>=0
+ ✔ pluginInspect(app,c,gate)=="invalid plugin response"
+}

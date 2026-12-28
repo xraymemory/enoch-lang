@@ -1,0 +1,74 @@
+Ж tcReplEditBoundaries{
+ large←ჯძ8192║(ი)║(ß)"n"""
+ ✔λlarge==8192
+ ტ input ε ["",";","// ignored","\"bad","x=","x.y=2","☆►(){0}","☆ enochSessionBody(){0}",
+  "f!(x)","ჩმ¬()","Ђ \"tool.en\"","→ 0","Ж check{};y","x\ny","x\x00y",large+"x"]{
+  ✔ replParse(input).kind==""
+ }
+ ✔ replInvalid("").text=="invalid session input"
+ ✔ replReject("").error=="invalid edit"&&replMissing("").tree.error=="invalid session"
+ ✔¬replRole("return")&&¬replDefinition(Node("gen","foo",0,║(ი)))
+ ✔ replRole("expr")&&replRole("assign")&&replRole("assert")&&replRole("definition")
+ ✔ replLineOK(ReplLine("assign","x","x←1"))
+ ✔¬replLineOK(ReplLine("assign","x","x=1\x00"))&&¬replLineOK(ReplLine("assign","x","x←1\n"))
+ ✔¬replLineOK(ReplLine("bad","","x"))&&¬replLineOK(ReplLine("expr","",""))
+ ✔¬replLineOK(ReplLine("expr","",large+"x"))
+ old←"x←2\ny←x×x\n✔ y>=x\n"
+ edited←replEdit(old,"x←6")
+ ✔ edited.error==""&&edited.show==0&&edited.update
+ ✔ replBytes(edited.lines)=="x←6\ny←x×x\n✔ y>=x\n"
+ compiled←replCompile(edited)
+ ✔ compiled.tree.ok&&compiled.display>=0&&compiled.owner==checkGlobal(compiled.tree,replOwner())
+ ✔ bootCheck(compiled.tree).ok
+ ask←replEdit(old,"y")
+ ✔ ask.show==3&&¬ask.update&&replBytes(ask.lines)==""
+ ტ state ε ["\n","bad","not a name\n","1+1\n","x←1\nx←2\n"]{
+  ✔ replEdit(state,"x←3").error!=""
+ }
+ padded←ჯძ9║(ი)║(ß)large""
+ ✔ replEdit(padded,"42").error=="oversized session"
+ rows←║(ReplLine)
+ ტ j ε ↑9{rows←Ψrows ReplLine("assign","x",large)}
+ ✔ replBytes(rows)==""
+ ✔ replBytes(Ψ║(ReplLine)replInvalid("bad"))==""
+ ✔ replEdit(old,"x?").error!=""
+}
+
+Ж tcReplLimit{
+ state←ჯძ128║(ი)║(ß)"✔■\n"""
+ ✔ replEdit(state,"x←9").error=="session limit of 128 cells"
+ ✔ replEdit(state+"✔■\n","42").error=="invalid stored session"
+ query←replEdit(state,"42")
+ ✔ query.error==""&&¬query.update&&query.show==128&&λquery.lines==129
+ ✔ replBytes(query.lines)==""
+ tooMany←Ψquery.lines ReplLine("expr","","7")
+ ✔¬replCompile(ReplEdit("",tooMany,0,■)).tree.ok
+ ✔¬replCompile(replReject("missing")).tree.ok
+ ✔¬replCompile(ReplEdit("",query.lines,-1,□)).tree.ok
+ ✔¬replCompile(ReplEdit("",query.lines,129,□)).tree.ok
+}
+
+Ж tcReplMalformedEdits{
+ ტ text ε ["\"",";","☆ bad(","☆ f(){1}☆ g(){2}","Ђ \"x.en\"","f()§●==0{0}","☆ different(){0}"]{
+  row←ReplLine("definition","f",text)
+  edit←ReplEdit("",Ψ║(ReplLine)row,0,■)
+  ✔¬replCompile(edit).tree.ok
+ }
+ ტ name ε ["main",replOwner()]{
+  row←ReplLine("definition",name,"spec "+name+"(){42}")
+  ✔¬replCompile(ReplEdit("",Ψ║(ReplLine)row,0,■)).tree.ok
+ }
+ ტ text ε ["\"",";","1+","x←2","1;2",""]{
+  row←ReplLine("expr","",text)
+  ✔¬replCompile(ReplEdit("",Ψ║(ReplLine)row,0,□)).tree.ok
+ }
+ ✔ replValueOK(replFailure(""))&&replValueOK(replFailure("bad"))
+ ✔ replFailure("").error!=""
+ ✔¬replValueOK(ReplValue(□,reduceEmpty(),"",""))
+ ✔¬replValueOK(ReplValue(■,reduceEmpty(),"","bad"))
+ ✔¬replValueOK(ReplValue(■,reduceGroup(-1,║(ი)),"",""))
+ ✔¬replValueOK(ReplValue(■,reduceGroup(8,║(ი)),"",""))
+ ✔ replValueOK(ReplValue(■,reduceInt(7),"i",""))
+ snap←replSnapshot("v=2\n")
+ ✔¬snap.stop&&¬snap.rejected&&snap.saved=="v=2\n"&&replLimit()==2×replMax()+1
+}

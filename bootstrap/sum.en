@@ -1,0 +1,164 @@
+Ђ "summatch.en"
+
+SumModule{error ß,decls []SumDecl}
+☆ sumDeclLimit(){256}
+
+sumOwner(decls []SumDecl,variant ß)
+ § -1<=●&&●<λdecls
+{
+ ტ j,d ε decls{△ sumIndex(d.cases,variant)>=0{→ j}}
+ -1
+}
+
+sumBad(at,message ß)SumModule §λ●.error>0{SumModule(frontLexError(at,message).error,║(SumDecl))}
+
+// Gather first, so definitions may follow their uses. No new keyword is
+// reserved; enum(), enum{...}, match(), fields, strings etc. retain 0.1 syntax.
+sumCollect(t []BootToken)SumModule
+ §λ●.error>0||λ●.decls<=sumDeclLimit()&&(λ●.decls==0||λt<=262144)
+{
+ decls←║(SumDecl)
+ depth←0
+ ტ k,token ε t ¶ 0<=depth&&depth<=k&&λdecls<=sumDeclLimit()&&(λdecls==0||λt<=262144){
+  △ token.kind=="name"&&token.text=="enum"&&sumHead(t,k,"enum"){
+   △ depth>0{→ sumBad(token.at,"enum must be a top-level declaration")}
+   △λt>262144||λdecls==sumDeclLimit(){→ sumBad(token.at,"enum module limit")}
+   d←sumRead(t,k)
+   △ d.error!=""{→ sumBad(frontAt(t,d.next),d.error)}
+   ტ prev ε decls{△ prev.name==d.name{→ sumBad(token.at,"duplicate enum type")}}
+   ტ c ε d.cases{△ sumOwner(decls,c.name)>=0{→ sumBad(c.at,"duplicate enum variant")}}
+   decls←Ψdecls d
+  }
+  △ token.kind=="{"{depth←depth+1}
+  △ token.kind=="}"&&depth>0{depth←depth-1}
+ }
+ SumModule("",decls)
+}
+
+sumProtect(t []BootToken,decls []SumDecl)ß
+ §λ●==0||λt>0
+{
+ ტ j,x ε t{
+  △ x.kind=="name"{
+   △აx.text"__enSum_"{→ frontLexError(x.at,"reserved enum implementation name").error}
+   △ frontKind(t,j+1)=="("{
+    ტ d ε decls{△ x.text==d.name{→ frontLexError(x.at,"use a variant, not the raw enum constructor").error}}
+   }
+  }
+ }
+ ""
+}
+
+// Reduce innermost matches before parsing an outer arm expression. References
+// to the outer arm's binders remain ordinary identifier reads for sumSlots.
+sumDepth(t []BootToken)
+ § -1<=●&&●<=λt
+{
+ level←0
+ deepest← -1
+ seen←0
+ ტ ი,x ε t ¶ 0<=level&&level<=ი&& -1<=deepest&&deepest<=ი{
+  △ x.kind=="name"&&x.text=="match"&&sumHead(t,ი,"match"){
+   seen←seen+1
+   △ seen>1024{→λt}
+   △ level>deepest{deepest←level}
+  }
+  △ x.kind=="{"{level←level+1}
+  △ x.kind=="}"&&level>0{level←level-1}
+ }
+ deepest
+}
+
+sumMatchPass(t []BootToken,decls []SumDecl,deepest)BootLex
+ †λt<=262144
+ §●.ok?●.error==""&&λ●.tokens<1048576:λ●.error>0
+{
+ view←sumView(t)
+ out←║(BootToken)
+ level←0
+ k←0
+ ტ k<λt ¶ 0<=k&&k<=λt&&0<=level&&level<=k&&λout<1048576 ▼λt-k{
+  token←t[k]
+  △ level==deepest&&sumHead(t,k,"match"){
+   △ k+3>λt{→ frontLexError(token.at,"incomplete match")}
+   subject←t[k+1]
+   △ frontKeyword(subject.text)&&subject.text!="result"{→ frontLexError(subject.at,"match expects a variable")}
+   first←frontSkip(t,k+3)
+   owner←sumOwner(decls,frontWord(t,first))
+   △ owner<0{→ frontLexError(frontAt(t,first),"match needs a declared variant")}
+   parsed←sumArms(view,first,decls[owner].cases)
+   △ parsed.error!=""{→ frontLexError(frontAt(t,parsed.next),parsed.error)}
+   lowered←sumMatch(out,t,subject,parsed.arms)
+   △¬lowered.ok{→ lowered}
+   out←lowered.tokens
+   k←parsed.next
+  }▽{
+   △ token.kind=="{"{level←level+1}
+   △ token.kind=="}"&&level>0{level←level-1}
+   out←sumPush(out,token)
+   k←k+1
+  }
+  △λout>=1048576{→ frontLexError(token.at,"enum expansion limit")}
+ }
+ BootLex(■,"",out)
+}
+
+sumExpand(t []BootToken)BootLex
+ §●.ok?●.error=="":λ●.error>0
+{
+ module←sumCollect(t)
+ △ module.error!=""{→ BootLex(□,module.error,║(BootToken))}
+ decls←module.decls
+ △λdecls==0{→ BootLex(■,"",t)}
+ danger←sumProtect(t,decls)
+ △ danger!=""{→ BootLex(□,danger,║(BootToken))}
+ defaults←sumDefaults(t,decls)
+ △¬defaults.ok{→ frontLexError(defaults.at,"recursive, unknown or oversized enum payload")}
+ out←║(BootToken)
+ j←0
+ k←0
+ ტ k<λt ¶ 0<=k&&k<=λt&&0<=j&&j<=λdecls ▼λt-k{
+  token←t[k]
+  △ j<λdecls&&decls[j].start==k{
+   d←decls[j]
+   △ d.next<=k||d.next>λt{→ frontLexError(token.at,"invalid enum span")}
+   out←sumRecord(out,d,defaults.values)
+   k←d.next
+   j←j+1
+  }▽{
+   out←sumPush(out,token)
+   k←k+1
+  }
+  △λout>=1048576{→ frontLexError(token.at,"enum expansion limit")}
+ }
+ △ j!=λdecls{→ frontLexError(0,"misplaced enum declaration")}
+ remaining←32
+ deepest←sumDepth(out)
+ ტ deepest>=0&&remaining>0 ¶ 0<=remaining&&remaining<=32 ▼ remaining{
+  △ deepest>=λout||λout>262144{→ frontLexError(0,"match expansion limit")}
+  pass←sumMatchPass(out,decls,deepest)
+  △¬pass.ok{→ pass}
+  out←pass.tokens
+  remaining←remaining-1
+  deepest←sumDepth(out)
+ }
+ △ deepest>=0{→ frontLexError(0,"match nesting limit")}
+ BootLex(■,"",out)
+}
+
+Ж sumExpansionCases{
+ src←"ე Value{Empty;Pair(ი,ß)}☆ size(x Value){╗ x{Pair(n,text)←>n+λtext;Empty←>0}}"
+ lexed←bootLex(src)
+ resultTokens←sumExpand(lexed.tokens)
+ ✔ resultTokens.ok&&λresultTokens.tokens>λlexed.tokens
+ ✔¬sumExpand(bootLex("ე A{X;Y}╗ a{X←>0}").tokens).ok
+ ✔¬sumExpand(bootLex("ე A{X;Y}╗ a{X←>0;X←>1}").tokens).ok
+ ✔¬sumExpand(bootLex("ე A{X;Y}ე B{P;Q}╗ a{X←>0;P←>1}").tokens).ok
+ ✔¬sumExpand(bootLex("ე A{X;Y(ი)}╗ a{X←>0;Y←>1}").tokens).ok
+ ✔¬sumExpand(bootLex("ე A{X;Y(ი,ß)}╗ a{X←>0;Y(n,n)←>1}").tokens).ok
+ ✔¬sumExpand(bootLex("ე A{X;Y} f(){A(77)}").tokens).ok
+ ✔¬sumExpand(bootLex("ე A{X;Y} f(x A){x.__enSum_key}").tokens).ok
+ ordinary←bootLex("ე{╗ი}☆╗(xე){x.╗}Ж t{✔ \"enum\"!=\"match\"}")
+ preserved←sumExpand(ordinary.tokens)
+ ✔ preserved.ok&&λpreserved.tokens==λordinary.tokens
+}

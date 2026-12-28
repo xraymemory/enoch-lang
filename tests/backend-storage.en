@@ -1,0 +1,47 @@
+Point{x,y}
+Sample{id,ok β,label ß,p Point}
+History{id,entries []Sample,latest Point}
+☆ point(x,y)Point{Point(x,y)}
+☆ tag(x,p Point)Sample{Sample(x,■,"ok",p)}
+☆ packed(x,y)History{History(x,Ψ(║(Sample),tag(x,point(x,y))),point(x+1,y))}
+☆ fixed(x,y)[3]ი{[x,y,x+y]}
+☆ vector(x,y)[]ი{Ψ(Ψ(Ψ(║(ი),x),y),x-y)}
+☆ blank()[]Sample{║(Sample)}
+☆ pending(id)History{History(id,║(Sample),point(id,0))}
+☆ chooseEntries(id,samples []Sample,none β)[]Sample{none?║(Sample):samples}
+☆ task(v β)▓{▓(v?1:0,"work",v)}
+☆ status(v β)Θ{Θ(v,v?"yes":"no","")}
+☆ projected(x,y){packed(x,y).entries[0].p.y}
+○ loopValue(n)
+ † 0<=n&&n<=32
+ § ●==n
+{
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n ▼ n-ი{
+  next←Point(ი,ი+1)
+  ი←next.y
+ }
+ ი
+}
+○ quotientRound(x,y)
+ † y!=0
+ § ●==x/y+x%y
+{x/y+x%y}
+
+►() § ●==0{
+ ★(projected(11,13))
+ ★(fixed(4,5)[2])
+ ★(vector(10,7)[2])
+ ★(status(■).data)
+ ★(loopValue(17))
+ ★(λ(pending(100).entries))
+ ★(λ(chooseEntries(0,blank(),□)))
+ ★(task(□).out)
+ 0
+}
+Ж freshValues{
+ ✔ quotientRound(-7,3)== -3&&quotientRound(7,-3)== -1
+ ✔ projected(11,13)==13&&fixed(4,5)[2]==9
+ ✔ λ(blank())==0&&λ(pending(7).entries)==0
+ ✔ vector(10,7)[2]==3&&status(■).data=="yes"&&loopValue(17)==17
+}

@@ -1,0 +1,12 @@
+Ђ"readings.en"
+☆ importedReading(x Reading)ß{╗ x{Label(label,enabled)←>enabled?label:"off"
+Count(n)←>ςn
+Voltage(v)←>Фv?"ok":"invalid"
+Missing←>"missing";}
+}
+Ж importedCases{✔ importedReading(Label("red",■))=="red"
+✔ importedReading(Count(42))=="42"
+✔ importedReading(Voltage(0.25))=="ok"
+✔ importedReading(Missing())=="missing"
+✔ classified(Missing())&&classified(Voltage(13.0))
+}

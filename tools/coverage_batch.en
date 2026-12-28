@@ -1,0 +1,27 @@
+Ђ "../bootstrap/imagehash.en"
+
+// Only parsing and the base coverage domain are shared. Input hashes
+// connect each request to the runner's own immutable read of that file.
+☆ covBatchCount(){16}
+☆ covBatchWidth(){4}
+☆ covBatchBudget(x)β{50000000<=x&&x<=300000000}
+☆ covBatchShape(n)β{4<=n&&n<=64&&n%4==0}
+
+covInputID(text ß)ß
+ §λ●==64
+{
+ alphabet←"0123456789abcdef"
+ digest←sha256Bytes(text)
+ name←""
+ ტ j,β ε digest ¶λname==2×j{
+  name←name+ბalphabet[β/16]+ბalphabet[β%16]
+ }
+ name
+}
+
+Ж covBatchID{
+ ✔ covInputID("abc")=="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+ ✔ covInputID("a\x00b")!=covInputID("ab")
+ ✔ covBatchShape(4)&&covBatchShape(64)&&¬covBatchShape(0)&&¬covBatchShape(65)&&¬covBatchShape(5)
+ ✔ covBatchBudget(50000000)&&covBatchBudget(300000000)&&¬covBatchBudget(49999999)&&¬covBatchBudget(300000001)
+}

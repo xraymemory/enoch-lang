@@ -1,0 +1,26 @@
+Ђ "certshape.en"
+
+// Runtime labels for byte-producing operations. str(s) is a verified
+// identity conversion and has no observable call in the emitted program.
+☆ cfreshNative(op)β{op==11||op==12||op==13||op==25||op==26||op==48||op==52||op==55}
+☆ cfreshEvent(id){-18000000000-id}
+☆ cfreshNode(event){-18000000000-event}
+☆ cfreshEffect(event)β{-20147483647<=event&&event<= -18000000000}
+☆ cfreshArity(op){op==48?3:op==13||op==25?2:1}
+
+cfreshKind(t Syntax,types []ß,id)
+ §●==0||●==1||cfreshNative(●)
+{
+ △ checkData(types,id)!="s"{→ 0}
+ n←checkNode(t,id)
+ △ n.kind=="binary"&&n.text=="+"&&λn.args==2{→ 13}
+ △ n.kind=="slice"&&λn.args==3{→ 48}
+ △ n.kind!="call"{→ 0}
+ △ n.text=="little"&&λn.args==2{→ 25}
+ △λn.args!=1{→ 0}
+ △ n.text=="str"{
+  typ←checkData(types,n.args[0])
+  → typ=="s"?1:typ=="b"?11:typ=="i"?52:0
+ }
+ n.text=="byte"?12:n.text=="lower"?26:n.text=="trim"?55:0
+}

@@ -1,0 +1,88 @@
+Ђ "std/equal"
+Ђ "std/option"
+Ђ "std/pairs"
+
+// Only keys need an equivalence adapter. Values may be arbitrary records,
+// arrays, enums or vectors. The vectors are immutable and position-aligned.
+Γ[K,V] Map{keys []K,values []V}
+Γ[K,V] ☆ mapNew()Map::[K,V]{Map::[K,V](║(K),║(V))}
+Γ[K:Equatable,V] ☆ mapValid(m Map::[K,V])β{
+ λ(m.keys)==λ(m.values)&&seqUnique::[K](m.keys)
+}
+Γ[K:Equatable,V] ☆ mapHas(m Map::[K,V],key K)β{seqHas::[K](m.keys,key)}
+
+Γ[K:Equatable,V] ○ mapGet(m Map::[K,V],key K)Option::[V]
+ † mapValid::[K,V](m)
+ § Option::[V]::isSome(●)==mapHas::[K,V](m,key)
+{
+ index←seqIndex::[K](m.keys,key)
+ optionAt::[V](m.values,index)
+}
+
+// An equality adapter on the value type makes the payload itself available
+// in a postcondition, in addition to the presence guarantee of mapGet.
+Γ[K:Equatable,V:Equatable] ○ mapValueOr(m Map::[K,V],key K,fallback V)V
+ † mapValid::[K,V](m)
+ § mapHas::[K,V](m,key)||V::same(●,fallback)
+ § ∀(j,0,λ(m.keys),¬K::same(m.keys[j],key)||V::same(●,m.values[j]))
+{
+ ი←seqIndex::[K](m.keys,key)
+ ი<0?fallback:m.values[ი]
+}
+
+Γ[K:Equatable,V] ○ mapPut(m Map::[K,V],key K,value V)Map::[K,V]
+ † mapValid::[K,V](m)&&λ(m.keys)<2147483647
+ § mapValid::[K,V](●)&&mapHas::[K,V](●,key)
+ § λ(●.keys)==λ(m.keys)+(mapHas::[K,V](m,key)?0:1)
+ § ∀(ი,0,λ(m.keys),K::same(●.keys[ი],m.keys[ი]))
+{
+ id←seqIndex::[K](m.keys,key)
+ △ id<0{→ Map::[K,V](Ψ(m.keys,key),Ψ(m.values,value))}
+ Map::[K,V](m.keys,Δ(m.values,id,value))
+}
+
+Γ[K:Equatable,V] ○ mapDelete(m Map::[K,V],key K)Map::[K,V]
+ † mapValid::[K,V](m)
+ § mapValid::[K,V](●)&&¬mapHas::[K,V](●,key)
+ § λ(●.keys)==λ(m.keys)-(mapHas::[K,V](m,key)?1:0)
+{
+ index←seqIndex::[K](m.keys,key)
+ Map::[K,V](seqSwapErase::[K](m.keys,index),seqSwapErase::[V](m.values,index))
+}
+
+Γ[K:Equatable,V] ○ mapFromPairs(entries []Pair::[K,V])Map::[K,V]
+ § mapValid::[K,V](●)&&λ(●.keys)<=λ(entries)
+ § ∀(j,0,λ(entries),mapHas::[K,V](●,entries[j].first))
+{
+ m←mapNew::[K,V]()
+ ტ ი,pair ε entries
+  ¶ mapValid::[K,V](m)&&λ(m.keys)<=ი
+  ¶ ∀(j,0,ი,mapHas::[K,V](m,entries[j].first)){
+  m←mapPut::[K,V](m,pair.first,pair.second)
+ }
+ m
+}
+
+Γ[K,V] ○ mapPairs(m Map::[K,V])[]Pair::[K,V]
+ † λ(m.keys)==λ(m.values)
+ § λ(●)==λ(m.keys)
+{zipPairs::[K,V](m.keys,m.values)}
+
+Ж typedMap{
+ empty←mapNew::[ß,ი]()
+ a←mapPut::[ß,ი](empty,"a",1)
+ β←mapPut::[ß,ი](a,"b",2)
+ replacement←mapPut::[ß,ი](β,"a",3)
+ ✔ λ(replacement.keys)==2&&replacement.keys[0]=="a"
+ ✔ optionOr::[ი](mapGet::[ß,ი](a,"a"),0)==1
+ ✔ optionOr::[ი](mapGet::[ß,ი](replacement,"a"),0)==3
+ ✔ Option::[ი]::isNone(mapGet::[ß,ი](a,"missing"))
+ ✔ mapValueOr::[ß,ი](a,"missing",42)==42&&mapValueOr::[ß,ი](a,"a",42)==1
+ gone←mapDelete::[ß,ი](replacement,"a")
+ ✔ λ(gone.keys)==1&&gone.keys[0]=="b"&&gone.values[0]==2
+ ✔ λ(mapDelete::[ß,ი](gone,"z").keys)==1
+ entries←Ψ(mapPairs::[ß,ი](replacement),Pair::[ß,ი]("b",4))
+ joined←mapFromPairs::[ß,ი](entries)
+ ✔ mapValid::[ß,ი](joined)&&λ(joined.keys)==2&&joined.values[1]==4
+ ✔ ¬mapValid::[ß,ი](Map::[ß,ი](Ψ(║(ß),"x"),║(ი)))
+}

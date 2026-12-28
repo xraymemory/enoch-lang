@@ -1,0 +1,126 @@
+Ж tcCertActorTails{
+ args←"(me,state,m Mail,n)Turn"
+ ტ sig ε ["()Turn","(me,state,m Mail,n)","(meß,state,m Mail,n)Turn","(me,stateβ,m Mail,n)Turn",
+  "(me,state,m,n)Turn","(me,state,m Mail,nß)Turn"]{
+  t←bootParse("☆▷"+sig+"{0}")
+  ref←checkGlobal(t,"step")
+  ✔ t.ok&&ref>=0
+  ✔ cbTail(t,t.nodes[ref]).prefix== -1
+  ✔¬flatPlan(FlatEnv(t,checkRejected("bad"),-1,4,5000,║(ი)),ref).valid
+ }
+ ტ body ε ["","0","✔■","→ 3","Other(1,0,║(Mail))","Turn(1,0)",
+  "Turn(1,me,║(Mail))","Turn(1,1,║(Mail))","Turn(1,0,me)","Turn(1,0,║(Mail))",
+  "Turn(1,0,Ψ())","Turn(1,0,Ψme m)","Turn(1,0,Ψcopy(Mail)m)",
+  "Turn(1,0,Ψ║()m)","Turn(1,0,Ψ║(ი)m)","Turn(1,0,Ψ║(Mail)m)",
+  "Turn(1,0,Ψ║(Mail)0)","Turn(1,0,Ψ║(Mail)X(1))",
+  "Turn(1,0,Ψ║(Mail)Mail(0))","x←1;Turn(1,0,Ψ║(Mail)m)",
+  "m.tag←1;Turn(1,0,Ψ║(Mail)m)"]{
+  t←bootParse("▷"+args+"§●.action==0{"+body+"}")
+  ref←checkGlobal(t,"step")
+  ✔ t.ok&&ref>=0
+  ✔ cbTail(t,t.nodes[ref]).prefix== -1
+  ✔¬flatPlan(FlatEnv(t,checkRejected("bad"),-1,4,5000,║(ი)),ref).valid
+ }
+ ✔ cbTail(frontInvalid("bad"),Node("record","",0,║(ი))).prefix== -1
+}
+
+Ж tcCertActorInlineExpressions{
+ t←bootParse("☆ positive()β{■}☆ negative()β{¬□}☆ invert(){~123}☆ sign(){-3}"+
+  "☆ low(){-9223372036854775808}☆ literal(){0x7f}☆ conditional(){■?42:9}"+
+  "☆ div(){1/2}☆ mod(){1%2}☆ and()β{■&&□}☆ or()β{□||■}"+
+  "☆ plus(a,β){a+β}☆პ(){plus(2,3)}☆ sequence(){[1,2][0]}"+
+  "☆ intrinsic(){²2}☆ badtext()ß{\"text\"}")
+ c←bootCheck(t)
+ ✔ c.ok
+ ▬←certStart(║(ß))
+ hints←BatchCutHints("",║(ი),║(ი),-1,║(ი))
+ f←BatchEnv(t,c,hints,0,-1)
+ ტ name ε ["positive","negative","invert","sign","low","literal","conditional","apply"]{
+  decl←t.nodes[checkGlobal(t,name)]
+  body←checkArg(decl,3)
+  z←cbEval(f,▬,body,0,1,64)
+  ✔ z.error==""&&λz.value>0&&cbHealthy(z)
+  ✔ certFailed(cbEval(f,▬,body,0,1,0))
+  ✔ certFailed(cbEval(f,▬,body,0,1,2))
+ }
+ ტ name ε ["div","mod","and","or","sequence","intrinsic","badtext"]{
+  body←checkArg(t.nodes[checkGlobal(t,name)],3)
+  ✔ certFailed(cbEval(f,▬,body,0,1,64))
+ }
+ ტ k ε [-1,λt.nodes]{✔ certFailed(cbEval(f,▬,k,1,1,32))}
+ ✔ certFailed(cbEval(f,▬,0,-1,1,32))&&certFailed(cbEval(f,▬,0,15,1,32))
+ bad←certFault(▬,"existing")
+ ✔ cbEval(f,bad,0,0,2,32).error=="existing"
+ ✔ cbTrim(bad,0).error=="existing"&&cbBind(bad,"x","v","i",0).error=="existing"
+ many←checkArg(t.nodes[checkGlobal(t,"apply")],3)
+ ✔ certFailed(cbEval(f,▬,many,11,1,64))
+ ✔ certFailed(cbEval(f,▬,many,0,1,3))
+ conditional←checkArg(t.nodes[checkGlobal(t,"conditional")],3)
+ ✔ certFailed(cbEval(f,▬,conditional,14,1,64))
+ odd←▬
+ odd.path←""
+ ✔ certFailed(cbEval(f,odd,0,0,2,12))
+}
+
+Ж tcCertActorMachineEdges{
+ t←bootParse("☆ f(){1}")
+ h←BatchCutHints("",║(ი),║(ი),-1,║(ი))
+ z←certStart(║(ß))
+ copy←BatchCopy(0,3,3,4,27,27,0,frontFour(0,1,2,3))
+ labels←Ψ║(AsmSymbol)AsmSymbol(7,1)
+ index←frontOne(2)
+ ops←ΨΨΨΨ║(Instruction)cbJumpTo(34,0,7)cbConst(1,2)cbSymbol(7)cbStore(0,28,8)
+ ✔¬certFailed(cbMachine(t,ops,labels,index,copy,h,z))
+ ტ pos ε [-1,0,3,1]{
+  ✔ cbMachine(t,ops,labels,frontOne(pos),copy,h,z).error=="unproved batch transfer"
+ }
+ bad←Δops 0 cbJumpTo(35,1,7)
+ ✔ cbMachine(t,bad,labels,index,copy,h,z).error=="unproved batch transfer"
+ ტ x ε [cbLoad(1,24,8),cbStore(1,20,8),cbLoad(1,20,99),Instruction(63,1,20,2,99)]{
+  ✔ certFailed(cbMachine(t,Δops 0 x,labels,index,copy,h,z))
+ }
+ load←Instruction(63,1,20,2,8)
+ pick←flatPick(3,29,1,2,2,1)
+ values←ΔΔops 0 load 1 pick
+ resultState←cbMachine(t,values,labels,index,copy,h,z)
+ ✔ resultState.error==""&&resultState.words[1]=="batch_from"&&resultState.words[2]=="batch_tag"
+ ✔ resultState.words[3]!=""
+ ✔ cbMachine(t,Δops 0 cbLoad(2,20,16),labels,index,copy,h,z).words[2]=="batch_tag"
+ ✔ certFailed(cbMachine(t,ops,labels,index,copy,BatchCutHints("",║(ი),║(ი),-1,frontThree(1,2,3)),z))
+ short←copy
+ short.first←4
+ ✔ certFailed(cbMachine(t,ops,labels,index,short,h,z))
+ short.stop←4
+ ✔ certFailed(cbMachine(t,ops,labels,index,short,h,z))
+ z.cuts←Ψz.cuts CertCut(7,║(ი),║(ß),║(ß),║(ß),"p","q")
+ ✔ cbMachine(t,ops,labels,index,copy,h,z).error=="missing loop boundaries"
+ copy.stop←0
+ ✔ cbMachine(t,ops,labels,index,copy,h,z).error=="empty batch with live loops"
+}
+
+Ж tcCertActorCutpointErrors{
+ h←BatchCutHints("",frontOne(53),frontOne(1),-1,║(ი))
+ st←cbBind(certStart(║(ß)),"x","v","i",0)
+ bad←certFault(st,"failed")
+ ✔ cbCutStart(bad,h).error=="failed"
+ ✔ cbCutFinish(bad,st,h,0).error=="failed"
+ ✔ cbCutFinish(st,bad,h,0).error=="failed"
+ ✔ certFailed(cbCutFinish(st,st,h,-1))&&certFailed(cbCutFinish(st,st,h,0))
+ ✔ certFailed(cbCutStart(st,BatchCutHints("",frontOne(1),║(ი),-1,║(ი))))
+ cut←cbCutStart(st,h)
+ ✔ cut.error==""&&λcut.cuts==1
+ ✔ certFailed(cbCutFinish(st,cut,h,0))
+ condition←certWith(cut,"p")
+ trimmed←cbTrim(cut,0)
+ ✔ cbCutFinish(condition,trimmed,h,0).error=="lost batch variables"
+ ტ ი ε ↑4{
+  malformed←cut
+  △ი==0{malformed.names←║(ß)}
+  △ი==1{malformed.types←║(ß)}
+  △ი==2{malformed.slots←║(ი)}
+  △ი==3{malformed.path←""}
+  ✔¬cbHealthy(malformed)
+  ✔ certFailed(cbTrim(malformed,0))&&certFailed(cbBind(malformed,"x","v","i",1))
+  ✔ certFailed(cbCutStart(malformed,h))&&certFailed(cbCutFinish(condition,malformed,h,0))
+ }
+}

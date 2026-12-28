@@ -1,0 +1,80 @@
+Ђ "certmark.en"
+
+// A bounded predicate is a local induction inside an ordinary expression.
+// Every entry must pass its preheader. Its single guard may jump to the
+// exit, and only the latch may return to the head. A failing check may trap.
+cqnClosed(ops []Instruction,turn CertTurn,labels []AsmSymbol,index []ი,start,stop)β
+ § ¬●||0<=start&&start<=turn.head&&turn.head<turn.latch&&turn.latch<stop&&stop<λ(ops)
+{
+ △ start<0||turn.head<start||turn.head>=turn.latch||turn.latch>=stop||stop>=λ(ops){→ □}
+ h←turn.head-(turn.rotated?1:0)
+ d←turn.latch+1
+ △ h<start||d>=stop{→ □}
+ pc←start
+ exit←□
+ ტ pc<stop ¶ start<=pc&&pc<=stop ▼ stop-pc{
+  x←ops[pc]
+  △ cmTransfer(x.op)&&x.imm!=3{
+   dest←certPosition(labels,index,x.imm)
+   inside←h<=pc&&pc<d
+   enters←h<=dest&&dest<=d
+   △ inside!=enters{→ □}
+   △ dest==d{
+    △ exit||x.op==34{→ □}
+    exit←■
+   }
+  }
+  pc←pc+1
+ }
+ exit
+}
+
+// Enclosing operands may be live in private stack words or in promoted
+// spill registers. Keep only words whose storage the entire decoded loop
+// leaves untouched. The ordinary call ABI preserves the caller's frame.
+// Any call makes volatile register preservation inadmissible.
+cqnStable(ops []Instruction,h,d,reg)β
+ § ¬●||0<=h&&h<d&&d<=λ(ops)&&reg>=0
+{
+ △ h<0||h>=d||d>λ(ops)||reg<0{→ □}
+ k←h
+ ტ k<d ¶ h<=k&&k<=d ▼ d-k{
+  x←ops[k]
+  △ reg>=32{
+   △ 12<=x.op&&x.op<=15&&x.β==9&&x.imm/8==reg-32{→ □}
+  }▽{
+   △ x.op==37||x.op==38||x.op==39{→ □}
+   △ x.op!=0&&¬cmTransfer(x.op)&&¬(12<=x.op&&x.op<=15)&&x.a==reg{→ □}
+  }
+  k←k+1
+ }
+ ■
+}
+
+☆ cqnLocal(t Syntax,label)β{
+ label>=1000000&&(label-1000000)%32==0&&cqnBinder(checkNode(t,(label-1000000)/32))
+}
+
+cqnEnter(before CertState,linked CertState,ops []Instruction,turn CertTurn,m CertLocations,
+ cut CertCut,labels []AsmSymbol,index []ი,start,stop)CertState
+ § certLive(●)
+ § certFailed(●)||λ(●.words)==λ(before.words)&&●.path==before.path
+{
+ △ linked.error!=""{→ linked}
+ n←λ(cut.fresh)
+ △ n<3||n!=λ(cut.slots)||λ(linked.words)!=λ(before.words)||before.path==""||
+  ¬cqnClosed(ops,turn,labels,index,start,stop){
+  → certFault(linked,"invalid predicate boundary")
+ }
+ words←║(ß)
+ ტ reg,value ε linked.words ¶ λ(words)==reg{
+  old←before.words[reg]
+  save←(¬before.generator||reg<32+before.nativeWords)&&old!=""&&old!="@"&&certBound(m,cut,cut.fresh,reg)==""&&
+   cqnStable(ops,turn.head,turn.latch+1,reg)
+  words←Ψ(words,save?old:value)
+ }
+ state←linked
+ state.words←words
+ state.path←before.path
+ state
+}

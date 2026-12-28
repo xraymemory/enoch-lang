@@ -1,0 +1,114 @@
+Ђ "std/platform/dnswire"
+
+// Configuration lines are byte strings. Bound the input and the number of
+// retained tokens so a malformed local file cannot allocate without limit.
+○ dnsFields(row ß)[]ß
+ § λ(●)<=128
+{
+ fields←║(ß)
+ △ λ(row)>8192{→ fields}
+ start←0
+ ტ j,c ε row ¶ 0<=start&&start<=j&&λ(fields)<=128{
+  △ c==35||c==59||c==9||c==13||c==32{
+   △ start<j{
+    △ λ(fields)>=128{→ ║(ß)}
+    fields←Ψ(fields,row[start:j])
+   }
+   △ c==35||c==59{→ fields}
+   start←j+1
+  }
+ }
+ △ start<λ(row){
+  △ λ(fields)>=128{→ ║(ß)}
+  fields←Ψ(fields,row[start:λ(row)])
+ }
+ fields
+}
+
+○ dnsUnique(values []ß,value ß)[]ß
+ † λ(values)<=256
+ § λ(values)<=λ(●)&&λ(●)<=λ(values)+1&&λ(●)<=256
+ § λ(●)==λ(values)||●[λ(values)]==value
+{
+ △ value==""||λ(values)==256||Э(j,0,λ(values),values[j]==value){→ values}
+ Ψ(values,value)
+}
+
+// mode 0 reads nameserver lines, 1 matches host aliases, and 2 reverses an
+// IP lookup. Only fully parsed numeric literals can become resolver peers.
+○ dnsConfig(raw ß,key ß,mode)[]ß
+ § λ(●)<=256
+ § λ(●)==0||0<=mode&&mode<=2&&λ(raw)<=1048576
+{
+ out←║(ß)
+ n←λ(raw)
+ △ mode<0||mode>2||n>1048576||mode!=0&&key==""{→ out}
+ from←0
+ ტ from<n ¶ 0<=from&&from<=n+1&&λ(out)<=256 ▼ n-from{
+  part←raw[from:n]
+  end←φ(part,"\n")
+  stop←end<0?n:from+end
+  words←dnsFields(raw[from:stop])
+  △ λ(words)>1{
+   △ mode==0{
+    △ words[0]=="nameserver"{
+     ћ←canonicalIP(words[1])
+     △ ћ.ok&&φ(ћ.data,"%")<0{out←dnsUnique(out,ћ.data)}
+     △ λ(out)>=3{→ out}
+    }
+   }▽{
+    address←canonicalIP(words[0])
+    △ address.ok{
+     ტ ი,name ε words ¶ λ(out)<=256{
+      △ ი>0{
+       norm←dnsNormalize(name)
+       △ mode==1&&key==norm{out←dnsUnique(out,address.data)}
+       △ mode==2&&key==address.data{out←dnsUnique(out,norm)}
+      }
+     }
+    }
+   }
+  }
+  △ λ(out)==256{→ out}
+  from←stop+1
+ }
+ out
+}
+
+○ dnsPTR(address ß)ß
+ § λ(●)<=72
+{
+ a←ip4Parse(address)
+ △ a.ok{→ ip4ReversePointer(a.address)}
+ β←ip6Parse(address)
+ △ β.ok&&β.zone==""{→ ip6ReversePointer(β.words)}
+ ""
+}
+
+○ dnsText(r DNSResult)Θ
+ § validOutcome(●)
+ § ¬●.ok||r.ok&&λ(r.values)>0&&λ(r.values)<=256&&λ(●.data)>=4
+{
+ △ ¬r.ok||¬dnsResultValid(r){→ failure(λ(r.error)>4096?"resolver failure":r.error)}
+ values←║(ß)
+ ტ ი,item ε r.values ¶ λ(values)==ი{
+  △ λ(item)>253||λ(item)==0||¬Щ("[A-Za-z0-9_.:%-]+",item){→ failure("invalid resolver text")}
+  values←Ψ(values,"\""+item+"\"")
+ }
+ body←ჯ(values,",")
+ △ λ(body)<2||λ(body)>65535{→ failure("invalid resolver length")}
+ success("["+body+"]")
+}
+
+Ж dnsConfiguration{
+ rows←" # ignore\n127.0.0.1  host  Localhost\tMAIN # text\n::1 main\n127.0.0.1 main\ninvalid main"
+ addresses←dnsConfig(rows,"main",1)
+ ✔ λ(addresses)==2&&addresses[0]=="127.0.0.1"&&addresses[1]=="::1"
+ ✔ dnsText(DNSResult(■,□,addresses,"")).data=="[\"127.0.0.1\",\"::1\"]"
+ ✔ dnsConfig(rows,"localhost",1)[0]=="127.0.0.1"&&λ(dnsConfig(rows,"text",1))==0
+ ✔ λ(dnsConfig(rows,"127.0.0.1",2))==3&&dnsConfig(rows,"::1",2)[0]=="main"
+ servers←dnsConfig("search invalid\nnameserver bad\nnameserver 192.0.2.1 ;comment\nnameserver ::1\nnameserver 192.0.2.1","",0)
+ ✔ λ(servers)==2&&servers[0]=="192.0.2.1"&&servers[1]=="::1"
+ ✔ dnsPTR("1.2.3.4")=="4.3.2.1.in-addr.arpa"&&λ(dnsPTR("::1"))==72&&dnsPTR("not ip")==""
+ ✔ ¬dnsText(DNSResult(■,□,Ψ(║(ß),"x\"]"),"")).ok
+}

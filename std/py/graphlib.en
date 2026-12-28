@@ -1,0 +1,140 @@
+// Vertices are numbered 0..n-1. Each directed edge requires from before to.
+GraphEdge{from,to}
+GraphStep{order []ი,rank []ი}
+GraphOrder{acyclic β,order []ი,rank []ი}
+
+☆ graphVertex(n,v)β{0<=v&&v<n}
+☆ graphValid(n,edges []GraphEdge)β{
+ 0<=n&&n<=2147483647&&∀(j,0,λ(edges),
+  graphVertex(n,edges[j].from)&&graphVertex(n,edges[j].to))
+}
+
+☆ graphReady(edges []GraphEdge,rank []ი,v)β{
+ graphVertex(λ(rank),v)&&rank[v]==-1&&
+ ∀(j,0,λ(edges),edges[j].to!=v||
+  graphVertex(λ(rank),edges[j].from)&&rank[edges[j].from]>=0)
+}
+
+☆ graphStepOK(edges []GraphEdge,order []ი,rank []ი)β{
+ graphValid(λ(rank),edges)&&λ(order)<=λ(rank)&&
+ ∀(j,0,λ(order),graphVertex(λ(rank),order[j])&&rank[order[j]]==j)&&
+ ∀(k,0,λ(rank),rank[k]==-1||graphVertex(λ(order),rank[k])&&order[rank[k]]==k)&&
+ ∀(ი,0,λ(edges),rank[edges[ი].to]==-1||
+  rank[edges[ი].from]>=0&&rank[edges[ი].from]<rank[edges[ი].to])
+}
+
+graphInit(n)[]ი
+ † 0<=n&&n<=2147483647
+ § λ(●)==n&&∀(j,0,n,●[j]==-1)
+{
+ rank←║(ი)
+ ტ λ(rank)<n
+  ¶ λ(rank)<=n&&∀(j,0,λ(rank),rank[j]==-1)
+  ▼ n-λ(rank){
+  rank←Ψ(rank,-1)
+ }
+ rank
+}
+
+graphNext(edges []GraphEdge,rank []ი)
+ † graphValid(λ(rank),edges)
+ § ●==-1?∀(j,0,λ(rank),¬graphReady(edges,rank,j)):
+  graphReady(edges,rank,●)&&∀(j,0,●,¬graphReady(edges,rank,j))
+{
+ ტ ი,x ε rank ¶ ∀(j,0,ი,¬graphReady(edges,rank,j)){
+  △ graphReady(edges,rank,ი){→ ი}
+ }
+ -1
+}
+
+graphTopo(n,edges []GraphEdge)GraphOrder
+ † graphValid(n,edges)
+ § λ(●.rank)==n&&graphStepOK(edges,●.order,●.rank)
+ § ●.acyclic==(λ(●.order)==n)
+ § ●.acyclic||∀(j,0,n,¬graphReady(edges,●.rank,j))
+{
+ order←║(ი)
+ rank←graphInit(n)
+ ტ λ(order)<n
+  ¶ λ(rank)==n&&graphStepOK(edges,order,rank)
+  ▼ n-λ(order){
+  v←graphNext(edges,rank)
+  △ v<0{→ GraphOrder(□,order,rank)}
+  rank←Δ(rank,v,λ(order))
+  order←Ψ(order,v)
+ }
+ GraphOrder(■,order,rank)
+}
+
+
+graphMask(edges []GraphEdge,rank []ი)[]β
+ † graphValid(λ(rank),edges)
+ § λ(●)==λ(rank)&&∀(k,0,λ(rank),●[k]==graphReady(edges,rank,k))
+{
+ mask←║(β)
+ ტ k,x ε rank
+  ¶ λ(mask)==k&&∀(j,0,k,mask[j]==graphReady(edges,rank,j)){
+  mask←Ψ(mask,graphReady(edges,rank,k))
+ }
+ mask
+}
+
+graphSelected(mask []β)[]ი
+ § λ(●)<=λ(mask)
+ § ∀(j,0,λ(●),0<=●[j]&&●[j]<λ(mask)&&mask[●[j]])
+ § ∀(j,1,λ(●),●[j-1]<●[j])
+ § ∀(k,0,λ(mask),¬mask[k]||Э(j,0,λ(●),●[j]==k))
+{
+ out←║(ი)
+ slots←║(ი)
+ ტ k,x ε mask
+  ¶ λ(out)<=k
+  ¶ ∀(j,0,λ(out),0<=out[j]&&out[j]<k&&mask[out[j]])
+  ¶ ∀(j,1,λ(out),out[j-1]<out[j])
+  ¶ λ(slots)==k&&∀(h,0,k,¬mask[h]||0<=slots[h]&&slots[h]<λ(out)&&out[slots[h]]==h){
+  slots←Ψ(slots,λ(out))
+  △ x{out←Ψ(out,k)}
+ }
+ out
+}
+
+// All currently ready vertices, in deterministic vertex order.
+graphFrontier(edges []GraphEdge,rank []ი)[]ი
+ † graphValid(λ(rank),edges)
+ § λ(●)<=λ(rank)
+ § ∀(j,0,λ(●),graphReady(edges,rank,●[j]))
+ § ∀(j,1,λ(●),●[j-1]<●[j])
+ § ∀(k,0,λ(rank),¬graphReady(edges,rank,k)||Э(j,0,λ(●),●[j]==k))
+{graphSelected(graphMask(edges,rank))}
+
+// A request to finish a blocked or unknown vertex leaves the state unchanged.
+☆ graphAllowed(edges []GraphEdge,order []ი,rank []ი,v)β{
+ λ(order)<λ(rank)&&graphReady(edges,rank,v)
+}
+graphDone(edges []GraphEdge,order []ი,rank []ი,v)GraphStep
+ † graphStepOK(edges,order,rank)
+ § graphStepOK(edges,●.order,●.rank)
+ § λ(●.rank)==λ(rank)&&λ(●.order)==λ(order)+(graphAllowed(edges,order,rank,v)?1:0)
+ § ¬graphAllowed(edges,order,rank,v)||●.order[λ(order)]==v
+ § ∀(j,0,λ(order),●.order[j]==order[j])
+ § ∀(j,0,λ(rank),●.rank[j]==(j==v&&graphAllowed(edges,order,rank,v)?λ(order):rank[j]))
+{
+ △ ¬graphAllowed(edges,order,rank,v){→ GraphStep(order,rank)}
+ GraphStep(Ψ(order,v),Δ(rank,v,λ(order)))
+}
+
+Ж graphOrdering{
+ e←Ψ(Ψ(Ψ(║(GraphEdge),GraphEdge(0,2)),GraphEdge(1,2)),GraphEdge(2,3))
+ t←graphTopo(4,e)
+ ✔ t.acyclic&&λ(t.order)==4&&t.order[0]==0&&t.order[1]==1&&t.order[3]==3
+ r←graphInit(4)
+ ready←graphFrontier(e,r)
+ ✔ λ(ready)==2&&ready[0]==0&&ready[1]==1
+ ▷←graphDone(e,║(ი),r,1)
+ blocked←graphDone(e,▷.order,▷.rank,2)
+ ✔ λ(blocked.order)==1&&blocked.rank[1]==0&&blocked.rank[2]==-1
+ cycle←graphTopo(4,Ψ(e,GraphEdge(3,2)))
+ ✔ ¬cycle.acyclic&&λ(cycle.order)==2&&cycle.rank[3]==-1
+ ✔ ¬graphTopo(1,Ψ(║(GraphEdge),GraphEdge(0,0))).acyclic
+ ✔ graphTopo(0,║(GraphEdge)).acyclic
+}

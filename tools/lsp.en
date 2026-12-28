@@ -1,0 +1,451 @@
+Ђ "lsptext.en"
+Ђ "../std/platform/process.en"
+Ђ "../std/platform/io.en"
+
+// enoch-lsp serves editors over the Language Server Protocol on standard
+// input and output. While you type it checks the text in the editor. On open
+// and save it also proves the file on disk with enoch-quest, which sits next to
+// this program. It never edits a file by itself.
+LspDoc{uri ß,text ß}
+LspState{docs []LspDoc,stopped β}
+
+○ lspFindDoc(state LspState,uri ß)
+ § -1<=●&&●<λstate.docs
+{
+ ტ k,d ε state.docs{△ d.uri==uri{→ k}}
+ -1
+}
+○ lspStore(state LspState,uri ß,text ß)LspState
+ § ●.stopped==state.stopped
+{
+ at←lspFindDoc(state,uri)
+ △ at>=0{→ LspState(Δ(state.docs,at,LspDoc(uri,text)),state.stopped)}
+ λstate.docs>=10000?state:LspState(Ψ(state.docs,LspDoc(uri,text)),state.stopped)
+}
+○ lspDrop(state LspState,uri ß)LspState
+ § ●.stopped==state.stopped
+{
+ out←║(LspDoc)
+ ტ k,d ε state.docs ¶ λout<=k{△ d.uri!=uri{out←Ψout d}}
+ LspState(out,state.stopped)
+}
+○ lspTextOf(state LspState,uri ß)ß
+ § ●==""||λstate.docs>0
+{
+ at←lspFindDoc(state,uri)
+ at<0?"":state.docs[at].text
+}
+
+// The raw JSON of a nested field, or an empty object.
+lspInner(raw ß,name ß)ß
+ § λ●<=16777216
+{
+ △ λraw>16777216{→ "{}"}
+ v←jsonGet(raw,name)
+ v.ok&&λv.raw<=16777216?v.raw:"{}"
+}
+lspNumber(raw ß,name ß)
+ § 0<=●&&●<=1000000000
+{
+ △ λraw>16777216{→ 0}
+ v←jsonGet(raw,name)
+ n←v.ok&&v.kind=="number"&&λv.raw<=20?№(v.raw,0):0
+ 0<=n&&n<=1000000000?n:0
+}
+
+○ lspNotice(method ß,params ß)ß
+ § λ●<=134217728
+{wireThree("{\"jsonrpc\":\"2.0\",\"method\":",wireText(method),wireThree(",\"params\":",params,"}"))}
+○ lspResult(id ß,value ß)ß
+ § λ●<=134217728
+{wireThree("{\"jsonrpc\":\"2.0\",\"id\":",id,wireThree(",\"result\":",value,"}"))}
+
+// Severities: 1 error, 2 warning, 3 information.
+○ lspMark(text ß,a,z,level,message ß)ß
+ § λ●<=134217728
+{
+ wireThree(wireThree("{\"range\":",lspRange(text,a,z),",\"severity\":"),ςlevel,wireThree(",\"source\":\"enoch\",\"message\":",wireText(message),"}"))
+}
+
+// "... at byte N" at the end of a compiler message.
+○ lspByte(message ß)
+ § ●>= -1
+{
+ cut←φ(message," at byte ")
+ △ cut<0||cut+9>=λmessage{→ -1}
+ rest←message[cut+9:λmessage]
+ stop←φ(rest," ")
+ n←№(stop>0&&stop<=λrest?rest[0:stop]:rest,-1)
+ n<0?-1:n
+}
+
+// Marks that need no proof: words written in letters, open quests and todos.
+○ lspWords(f LspFile)[]LspPoint
+ § λ●<=λf.tokens
+{
+ out←║(LspPoint)
+ ტ k,x ε f.tokens ¶ λout<=k{
+  △ frontPlain(f.text,f.tokens,k)!=""{out←Ψout LspPoint(x.at,x.end)}
+ }
+ out
+}
+lspQuick(text ß)[]ß
+ § λ●<=2000000
+{
+ out←║(ß)
+ f←lspFile(text)
+ △ ¬f.ok{
+  why←frontScan(text).error
+  at←lspByte(why)
+  → Ψout lspMark(text,at<0?0:at,at<0||at>1000000000?1:at+1,1,why)
+ }
+ ტ k,p ε lspWords(f) ¶ λout<=k&&λout<=1000{
+  △ λout<1000&&0<=p.line&&p.line<=p.unit&&p.unit<=λtext&&p.unit-p.line<=32{
+   word←text[p.line:p.unit]
+   out←Ψout lspMark(text,p.line,p.unit,1,"write "+frontGlyphFor(word)+" instead of "+word)
+  }
+ }
+ ტ d ε f.decls ¶ λout<=2000000{
+  △ d.open&&d.body>=0&&d.body<λf.tokens&&λout<2000000{
+   x←f.tokens[d.body]
+   name←λd.name<=200?d.name:"declaration"
+   out←Ψout lspMark(text,x.at,x.end,d.later?3:2,d.later?"todo: "+name+" runs as a placeholder":"open quest: "+name+" has no body yet")
+  }
+ }
+ out
+}
+
+lspTool(args []ß)ProcessReport
+ § processReportOK(●)
+{
+ self←█"os.executable" "" "" 0
+ path←self.data
+ △ ¬self.ok||λpath==0||λpath>4095||λargs>100{→ processUnavailable("cannot find enoch-quest")}
+ cut←0
+ ტ k,c ε path ¶ 0<=cut&&cut<=k{△ c==47{cut←k+1}}
+ △ cut>λpath{→ processUnavailable("cannot find enoch-quest")}
+ cmd←Ψ║(ß)(path[0:cut]+"enoch-quest")
+ ტ k,x ε args ¶ λcmd==k+1{cmd←Ψcmd x}
+ runReported(cmd,"",120000,■)
+}
+
+// Prove the file and place each failure where it belongs. A failure in an
+// imported file is reported on the first line, with that file's name.
+lspProofs(path ß,text ß)[]ß
+ § λ●<=2000000
+{
+ out←║(ß)
+ △ λpath==0||λpath>4000{→ out}
+ r←lspTool(ΨΨ║(ß)"check" path)
+ raw←questStrip(r.output)
+ △ ¬r.completed||λraw==0||λraw>16777216{→ Ψout lspMark(text,0,1,2,"enoch-quest did not finish")}
+ △ ა(raw,"{\"ok\":true"){→ out}
+ failures←jsonGet(raw,"failures")
+ list←failures.ok&&λfailures.raw<=16777216?failures.raw:"[]"
+ more←■
+ ტ k ε ↑200 ¶ λout<=200{
+  item←more?jsonAt(list,k):JSONValue(□,"missing","",0,0)
+  △ ¬item.ok||λitem.raw>16777216{more←□}▽{
+   file←wireField(item.raw,"file")
+   here←file==""||file==path
+   at←here?lspNumber(item.raw,"at"):0
+   when←jsonGet(item.raw,"when")
+   why←wireThree(wireField(item.raw,"function"),": not proved: ",wireField(item.raw,"needs"))
+   △ wireField(item.raw,"kind")=="unresolved"{why←wireThree(why,". The solver ran out of time","")}
+   △ when.ok&&λwhen.raw<=100000{why←wireThree(why,"\nfails when ",when.raw)}
+   △ ¬here{why←wireThree(file,": ",why)}
+   end←at<=λtext?lspWordEnd(text,at):λtext
+   △ λout<200{out←Ψout lspMark(text,at,end>at?end:at+1,1,why)}
+  }
+ }
+ △ λout==0{
+  why←wireField(raw,"error")
+  at←lspByte(why)
+  △ at<0||at>λtext{at←0}
+  end←lspWordEnd(text,at)
+  out←Ψout lspMark(text,at,end>at?end:at+1,1,why)
+ }
+ out
+}
+
+lspPublish(uri ß,text ß,prove β)ß
+ § λ●<=134217728
+{
+ marks←lspQuick(text)
+ // A proof request for text that does not scan would only repeat the message.
+ blocked←□
+ f←lspFile(text)
+ △ ¬f.ok||λlspWords(f)>0{blocked←■}
+ △ prove&&¬blocked{
+  ტ x ε lspProofs(lspPath(uri),text) ¶ λmarks<=2000000{△ λmarks<2000000{marks←Ψmarks x}}
+ }
+ lspNotice("textDocument/publishDiagnostics",wireThree(wireThree("{\"uri\":",wireText(uri),",\"diagnostics\":["),ჯmarks ",","]}"))
+}
+
+○ lspMarkup(text ß)ß
+ § λ●<=134217728
+{wireThree("{\"kind\":\"markdown\",\"value\":",wireText(text),"}")}
+○ lspFence(code ß)ß
+ § λ●<=134217728
+{wireThree("```enoch\n",code,"\n```")}
+
+LspHit{uri ß,file LspFile,decl}
+☆ lspMiss()LspHit{LspHit("",LspFile(□,"",║(BootToken),║(QuestDecl)),-1)}
+// Look in the open text first, then through the files that it imports.
+lspLocate(uri ß,f LspFile,name ß)LspHit
+ § ●.decl>= -1
+{
+ k←lspFind(f,name)
+ △ k>=0{→ LspHit(uri,f,k)}
+ path←lspPath(uri)
+ △ path==""{→ lspMiss()}
+ plan←questLoad(path)
+ △ ¬plan.ok{→ lspMiss()}
+ at←questFind(plan,name)
+ △ at<0{→ lspMiss()}
+ unit←plan.decls[at].unit
+ △ unit<0||unit>=λplan.files{→ lspMiss()}
+ real←ა(plan.files[unit],"std/")?installFile(plan.files[unit]):plan.files[unit]
+ △ real==""||real[0]!=47{
+  here←█"fs.cwd" "" "" 0
+  △ ¬here.ok||real==""||λhere.data>4096||λreal>4096{→ lspMiss()}
+  real←here.data+"/"+real
+ }
+ held←რreal
+ △ ¬held.ok{→ lspMiss()}
+ other←lspFile(held.data)
+ LspHit(lspUri(real),other,lspFind(other,name))
+}
+
+○ lspTokenAt(f LspFile,at)
+ § -1<=●&&●<λf.tokens
+{
+ ტ k,x ε f.tokens{
+  // Expanded prefix calls add punctuation at the glyph's own position.
+  △ x.at<=at&&at<x.end&&x.kind!="("&&x.kind!=")"&&x.kind!=","{→ k}
+ }
+ -1
+}
+
+lspHover(uri ß,text ß,at)ß
+ § λ●<=134217728
+{
+ f←lspFile(text)
+ k←lspTokenAt(f,at)
+ △ k<0{→ "null"}
+ x←f.tokens[k]
+ △ x.at<0||x.end<=x.at||x.end>λtext||λx.text>1000{→ "null"}
+ range←wireThree(",\"range\":",lspRange(text,x.at,x.end),"}")
+ △ text[x.at]>=128||x.kind=="="||x.kind=="*"||x.kind=="!"{
+  note←lspNote(x.text)
+  △ note!=""||frontGlyphFor(λx.text<=32?x.text:"")!=""{
+   title←wireThree("**",text[x.at:x.end],wireThree("** `",x.text,"`"))
+   → wireThree("{\"contents\":",lspMarkup(wireThree(title,note==""?"":"\n\n",note)),range)
+  }
+ }
+ △ x.kind!="name"{→ "null"}
+ hit←lspLocate(uri,f,x.text)
+ △ hit.decl<0{→ "null"}
+ wireThree("{\"contents\":",lspMarkup(lspFence(lspHeader(hit.file,hit.decl))),range)
+}
+
+lspDefine(uri ß,text ß,at)ß
+ § λ●<=134217728
+{
+ f←lspFile(text)
+ k←lspTokenAt(f,at)
+ △ k<0{→ "null"}
+ hit←lspLocate(uri,f,f.tokens[k].text)
+ △ hit.decl<0||hit.decl>=λhit.file.decls{→ "null"}
+ d←hit.file.decls[hit.decl]
+ p←lspSpan(hit.file,d.lo,d.hi)
+ wireThree(wireThree("{\"uri\":",wireText(hit.uri),",\"range\":"),lspRange(hit.file.text,p.line,p.unit),"}")
+}
+
+lspSymbols(text ß)ß
+ § λ●<=134217728
+{
+ f←lspFile(text)
+ rows←║(ß)
+ ტ k,d ε f.decls ¶ λrows<=k{
+  △ d.word!="use"&&d.name!=""{
+   p←lspSpan(f,d.lo,d.hi)
+   range←lspRange(text,p.line,p.unit)
+   record←d.lo+1==d.body
+   kind←d.word=="test"?24:d.word=="enum"?10:d.word=="trait"?11:record?23:12
+   detail←d.open?(d.later?"todo":"quest"):d.word=="test"?"test":""
+   rows←Ψrows wireThree(wireThree("{\"name\":",wireText(d.name),wireThree(",\"detail\":",wireText(detail),",\"kind\":"+ςkind)),wireThree(",\"range\":",range,",\"selectionRange\":"),wireThree(range,"}",""))
+  }
+ }
+ wireThree("[",ჯrows ",","]")
+}
+
+// Type a glyph's name and accept the glyph. This is an input method, so the
+// name is offered as a completion and never accepted as source.
+lspComplete(text ß,at)ß
+ § λ●<=134217728
+{
+ △ at<0||at>λtext{→ "[]"}
+ start←lspWordStart(text,at)
+ △ start>=at{→ "[]"}
+ word←text[start:at]
+ △ λword>32{→ "[]"}
+ range←lspRange(text,start,at)
+ rows←║(ß)
+ ტ row ε notationRows() ¶ λrows<=1000000{
+  △ ა(row.english,word)&&row.spell!=row.english&&λrows<1000000{
+   edit←wireThree(wireThree(",\"textEdit\":{\"range\":",range,",\"newText\":"),wireText(row.spell),"}")
+   rows←Ψrows wireThree(wireThree("{\"label\":",wireText(wireThree(row.spell," ",row.english)),wireThree(",\"filterText\":",wireText(row.english),wireThree(",\"sortText\":",wireText("0"+(λrow.english<=32?row.english:"")),",\"kind\":14"))),wireThree(",\"detail\":",wireText(lspNote(row.english)),edit),"}")
+  }
+ }
+ f←lspFile(text)
+ ტ k,d ε f.decls ¶ λrows<=1000000{
+  △ d.name!=word&&ა(d.name,word)&&d.word!="use"&&d.word!="test"&&λrows<1000000{
+   rows←Ψrows wireThree(wireThree("{\"label\":",wireText(d.name),",\"kind\":3,\"detail\":"),wireText(lspHeader(f,k)),"}")
+  }
+ }
+ wireThree("[",ჯrows ",","]")
+}
+
+// Offer the glyph for each word in the selected lines, and for all at once.
+lspActions(uri ß,text ß,a,z)ß
+ § λ●<=134217728
+{
+ f←lspFile(text)
+ rows←║(ß)
+ every←║(ß)
+ ტ k,p ε lspWords(f) ¶ λrows<=k&&λevery<=k{
+  △ 0<=p.line&&p.line<=p.unit&&p.unit<=λtext&&p.unit-p.line<=32{
+   word←text[p.line:p.unit]
+   glyph←frontGlyphFor(word)
+   edit←wireThree(wireThree("{\"range\":",lspRange(text,p.line,p.unit),",\"newText\":"),wireText(glyph),"}")
+   every←Ψevery edit
+   △ p.line<=z&&a<=p.unit{
+    head←wireThree("{\"title\":",wireText("Write "+glyph),",\"kind\":\"quickfix\",\"isPreferred\":true,\"edit\":{\"changes\":{")
+    rows←Ψrows wireThree(head,wireThree(wireText(uri),":[",edit),"]}}}")
+   }
+  }
+ }
+ △ λevery>1&&λrows<1000000{
+  head←wireThree("{\"title\":\"Write every glyph in this file\",\"kind\":\"quickfix\",\"edit\":{\"changes\":{",wireText(uri),":[")
+  rows←Ψrows wireThree(head,ჯevery ",","]}}}")
+ }
+ wireThree("[",ჯrows ",","]")
+}
+
+LspTurn{state LspState,out []ß}
+☆ lspQuiet(state LspState)LspTurn{LspTurn(state,║(ß))}
+☆ lspSay(state LspState,text ß)LspTurn{LspTurn(state,Ψ║(ß)text)}
+
+lspStep(state LspState,raw ß)LspTurn
+ § λ●.out<=1
+{
+ △ λraw>16777216{→ lspQuiet(state)}
+ whole←jsonLoads(raw)
+ △ ¬whole.ok||whole.kind!="object"{→ lspSay(state,"{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}")}
+ id←jsonGet(raw,"id")
+ method←wireField(raw,"method")
+ params←lspInner(raw,"params")
+ doc←lspInner(params,"textDocument")
+ uri←wireField(doc,"uri")
+ △ ¬id.ok{
+  △ method=="textDocument/didOpen"{
+   text←wireField(doc,"text")
+   → lspSay(lspStore(state,uri,text),lspPublish(uri,text,■))
+  }
+  △ method=="textDocument/didChange"{
+   changes←lspInner(params,"contentChanges")
+   last←jsonAt(changes,0)
+   ტ k ε ↑1000{
+    more←jsonAt(changes,k)
+    △ more.ok{last←more}
+   }
+   △ ¬last.ok||λlast.raw>16777216{→ lspQuiet(state)}
+   text←wireField(last.raw,"text")
+   → lspSay(lspStore(state,uri,text),lspPublish(uri,text,□))
+  }
+  △ method=="textDocument/didSave"{→ lspSay(state,lspPublish(uri,lspTextOf(state,uri),■))}
+  △ method=="textDocument/didClose"{
+   → lspSay(lspDrop(state,uri),lspNotice("textDocument/publishDiagnostics",wireThree("{\"uri\":",wireText(uri),",\"diagnostics\":[]}")))
+  }
+  → lspQuiet(state)
+ }
+ △ method=="initialize"{
+  → lspSay(state,lspResult(id.raw,"{\"capabilities\":{\"textDocumentSync\":{\"openClose\":true,\"change\":1,\"save\":true},\"completionProvider\":{},\"hoverProvider\":true,\"definitionProvider\":true,\"documentSymbolProvider\":true,\"codeActionProvider\":{\"codeActionKinds\":[\"quickfix\"]}},\"serverInfo\":{\"name\":\"enoch-lsp\",\"version\":\"0.6.0\"}}"))
+ }
+ △ method=="shutdown"{→ lspSay(LspState(state.docs,■),lspResult(id.raw,"null"))}
+ text←lspTextOf(state,uri)
+ place←lspInner(params,"position")
+ at←lspOffset(text,lspNumber(place,"line"),lspNumber(place,"character"))
+ △ method=="textDocument/hover"{→ lspSay(state,lspResult(id.raw,lspHover(uri,text,at)))}
+ △ method=="textDocument/definition"{→ lspSay(state,lspResult(id.raw,lspDefine(uri,text,at)))}
+ △ method=="textDocument/completion"{→ lspSay(state,lspResult(id.raw,lspComplete(text,at)))}
+ △ method=="textDocument/documentSymbol"{→ lspSay(state,lspResult(id.raw,lspSymbols(text)))}
+ △ method=="textDocument/codeAction"{
+  range←lspInner(params,"range")
+  first←lspInner(range,"start")
+  final←lspInner(range,"end")
+  a←lspOffset(text,lspNumber(first,"line"),lspNumber(first,"character"))
+  z←lspOffset(text,lspNumber(final,"line"),lspNumber(final,"character"))
+  → lspSay(state,lspResult(id.raw,lspActions(uri,text,a,z)))
+ }
+ lspSay(state,wireThree("{\"jsonrpc\":\"2.0\",\"id\":",id.raw,",\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}"))
+}
+
+// Content-Length: N, a blank line, then exactly N bytes.
+LspFrame{ok β,data ß}
+lspReceive()LspFrame
+ § ●.ok||●.data==""
+{
+ size← -1
+ ტ k ε ↑100{
+  r←readLine()
+  △ ¬r.ok||r.data==""{→ LspFrame(□,"")}
+  line←questStrip(r.data)
+  △ line==""{
+   △ size<0||size>16777216{→ LspFrame(□,"")}
+   △ size==0{→ LspFrame(■,"")}
+   body←readBytes(size)
+   → body.ok&&λbody.data==size?LspFrame(■,body.data):LspFrame(□,"")
+  }
+  △ ა(ц(line),"content-length:"){size←№(questStrip(line[15:λline]),-1)}
+ }
+ LspFrame(□,"")
+}
+// Written raw. Printing would add a line break that no length accounts for.
+lspSend(text ß)β
+ § ¬●||λtext>0
+{
+ △ λtext==0||λtext>134217728{→ □}
+ ★("Content-Length: "+ς(λtext+1)+"\r\n\r\n"+text)
+ ■
+}
+
+►() § ●==0||●==1{
+ △ ღ()>0&&გ1!="--stdio"{
+  ★"enoch-lsp speaks the Language Server Protocol on standard input and output."
+  ★"Set it as the language server for .en and .ens files in your editor."
+  → გ1=="--help"?0:1
+ }
+ state←LspState(║(LspDoc),□)
+ left←9223372036854775807
+ ტ left>0 ¶ left>=0 ▼ left{
+  frame←lspReceive()
+  △ ¬frame.ok{→ state.stopped?0:1}
+  △ λframe.data<=16777216&&wireField(frame.data,"method")=="exit"{→ state.stopped?0:1}
+  turn←¤(lspStep(state,frame.data))
+  state←turn.state
+  ტ text ε turn.out{lspSend(text)}
+  left←left-1
+ }
+ 0
+}
+
+Ж lspMessages{
+ ✔ lspByte("a.en: write § instead of post at byte 12")==12&&lspByte("f: bad at byte 4 of the body")==4&&lspByte("no place")== -1
+ marks←lspQuick("main()post ●==0{0}")
+ ✔ λmarks==2&&φ(marks[0],"write ► instead of main")>=0&&φ(marks[1],"\"character\":6")>=0
+ ✔ φ(lspComplete("f(x) pos",8),"\"newText\":\"§\"")>=0
+ ✔ φ(lspActions("file:///a.en","post",0,4),"Write §")>=0
+ ✔ φ(lspSymbols("P{x}\nЖ t{✔ ■}"),"\"kind\":23")>=0
+}

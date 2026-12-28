@@ -1,0 +1,82 @@
+Ж tcScatterProjection{
+ keys←Ψ(Ψ(frontFour(-1,0,1,1),8),2)
+ values←Ψ(Ψ(frontFour(1,2,3,4),5),6)
+ ტ bound ε [1,2,3,7]{
+  ტ n ε ↑(7){
+   indicesUsed←keys[0:n]
+   dataUsed←values[0:6-n]
+   actual←წ(bound,indicesUsed,dataUsed,-7)
+   ✔ cscPairs(n,6-n)==(n<3?n:6-n)&&cscLength(bound)==λ(actual)
+   ტ watch ε ↑(bound){
+    check←cscObserve(bound,indicesUsed,dataUsed,-7,watch)
+    ✔ actual[watch]==check.value
+    △ check.last>=0{✔ values[check.last]==check.value&&keys[check.last]==watch}
+   }
+  }
+ }
+ strings←Ψ(Ψ(Ψ(║(ß),"a"),"b"),"c")
+ duplicate←ძ(4,frontThree(2,1,2),strings,"?")
+ ✔ duplicate[2]=="c"&&duplicate[1]=="b"&&duplicate[3]=="?"
+ ✔ ¬ciScatter(42)&&ciScatter(43)&&ciScatter(44)&&¬ciScatter(45)
+ ✔ φ(cscReplay(),"scatter_good")>=0
+}
+
+Ж tcScatterEvents{
+ src←"☆ places(n,keys []ი,items []ი)[]ი{წn keys items-1}"+
+  "☆ labels(n,keys []ი,items []ß,ßß)[]ß{ძn keys itemsß}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ ტ j,name ε ["places","labels"]{
+  fn←checkGlobal(t,name)
+  ✔ certEligible(t,c,fn)
+  body←certSource(t,c,t.nodes[fn],║(ß))
+  ✔ body.error==""&&λ(body.events)==1
+  op←43+j
+  args←body.events[0].args
+  ✔ ciArity(op)==4&&λ(args)==4&&body.events[0].◎== -op
+  ✔ ciType(op,0)=="i"&&ciType(op,1)=="[]i"
+  ✔ ciType(op,2)==(j==0?"[]i":"[]s")&&ciType(op,3)==(j==0?"i":"s")
+  z←certStart(║(ß))
+  z.words←ძ(36,frontFour(0,1,2,3),args,"keep")
+  observed←ciRun(z,op)
+  ✔ observed.error==""&&certWord(observed.value).layout==ciType(op,2)
+  ✔ observed.words[32]=="keep"&&observed.words[3]==""
+  ტ ი ε ↑(4){
+   ✔ certFailed(ciEvent(z,op,Δ(args,ი,"$P:value"),□))
+  }
+ }
+}
+
+Ж tcScatterMachine{
+ common←sysCommon("linux-arm64")
+ ტ j,name ε ["scatterI","scatterS"]{
+  start←φ(common,"label "+name+";")
+  ✔ start>=0
+  stop←start+φ(common[start:λ(common)],"ret;")+4
+  ✔ stop>start+4
+  raw←common[start:stop]
+  ops←║(Instruction)
+  pos←0
+  ტ k,x ε raw{
+   △ x==59{
+    instruction←sysInstruction("linux-arm64",raw[pos:k],sysLocalBase())
+    ✔ asmKernel("linux-arm64",instruction)
+    ops←Ψ(ops,instruction)
+    pos←k+1
+   }
+  }
+  op←43+j
+  labels←Ψ(║(AsmSymbol),AsmSymbol(op,0))
+  mask←1<<op
+  ✔ cscCode(ops,0,op)
+  ✔ ciRuntime(ops,labels,frontOne(0),mask)==""
+  ✔ ¬cscCode(ops,-1,op)&&¬cscCode(ops,λ(ops),op)
+  ✔ ¬cscCode(ops,0,42)&&¬cscCode(ops,0,87-op)
+  ✔ ¬cscCode(Δ(ops,9,cbSymbol(1)),0,op)
+  ტ ი ε ↑(λ(ops)){
+   ✔ ¬cscCode(Δ(ops,ი,cbConst(3,1234)),0,op)
+  }
+  ✔ ciRuntime(ops,labels,frontOne(1),mask)!=""
+ }
+}

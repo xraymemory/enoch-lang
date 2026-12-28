@@ -1,0 +1,219 @@
+Ђ "std/platform/timeformatbase"
+
+// Intermediate slots are year, month, day, 24-hour, minute, second,
+// microseconds, AM/PM, 12-hour, weekday, ordinal, ISO year, ISO week,
+// biased numeric offset and the abbreviation marker. -1 means absent.
+TimeToken{ok β,slot,value,next}
+ParsedTime{ok β,wall PyDateTime,explicit β,offset,name ß}
+☆ timeNoToken()TimeToken{TimeToken(□,-1,-1,0)}
+☆ timeNoDate()PyDateRead{PyDateRead(□,PyDate(0,0,0))}
+☆ timeNoParse()ParsedTime{ParsedTime(□,PyDateTime(PyDate(0,0,0),PyTime(0,0,0,0)),□,0,"")}
+☆ timeTokenAt(x TimeToken,start,n)β{
+ x.ok&&0<=x.slot&&x.slot<=14&&0<=x.value&&x.value<=999999&&start<x.next&&x.next<=n
+}
+☆ parsedTimeOK(x ParsedTime)β{
+ x.ok&&datetimeOK(x.wall)&&zoneOffsetValid(x.offset)&&λx.name<=64
+}
+☆ timeNumberSlot(code ß){
+ code=="Y"||code=="y"?0:code=="m"?1:code=="d"||code=="e"?2:code=="H"?3:
+ code=="M"?4:code=="S"?5:code=="f"||code=="L"?6:code=="I"?8:
+ code=="u"||code=="w"?9:code=="j"?10:code=="G"?11:code=="V"?12:-1
+}
+
+○ timeTakeNumber(raw ß,pos,code ß)TimeToken
+ † 0<=pos&&pos<λraw
+ §¬●.ok||timeTokenAt(●,pos,λraw)&&●.slot==timeNumberSlot(code)
+{
+ slot←timeNumberSlot(code)
+ △ slot<0{→ timeNoToken()}
+ start←pos
+ width←code=="Y"||code=="G"?4:code=="u"||code=="w"?1:code=="j"||code=="L"?3:2
+ △ code=="f"{
+  width←0
+  ტ width<6&&start+width<λraw&&dateDigit(raw[start+width])
+   ¶ 0<=width&&width<=6 ▼ 6-width{width←width+1}
+ }
+ △ code=="e"&&raw[start]==32{start←start+1;width←1}
+ △ width==0||start+width>λraw{→ timeNoToken()}
+ x←dateDecimal(raw,start,width)
+ △ x<0{→ timeNoToken()}
+ △ code=="y"{x←x<=68?x+2000:x+1900}
+ △ code=="u"{
+  △ x<1||x>7{→ timeNoToken()}
+  x←x-1
+ }
+ △ code=="w"{
+  △ x>6{→ timeNoToken()}
+  x←(x+6)%7
+ }
+ △ slot==6{x←x×datePow(6-width)}
+ △ x<0||x>999999{→ timeNoToken()}
+ TimeToken(■,slot,x,start+width)
+}
+
+○ timeTakeLabel(raw ß,pos,code ß,locale DateLocale)TimeToken
+ † 0<=pos&&pos<λraw&&dateLocaleOK(locale)
+ §¬●.ok||timeTokenAt(●,pos,λraw)&&(●.slot==1||●.slot==7||●.slot==9)
+{
+ slot←code=="p"?7:code=="a"||code=="A"?9:1
+ count←slot==7?2:slot==9?7:12
+ chosen← -1
+ length←0
+ ტ ი,unused ε ↑count
+  ¶ -1<=chosen&&chosen<=12&&0<=length&&length<=24&&pos+length<=λraw&&(chosen<0||length>0){
+  label←slot==7?(ი==0?locale.am:locale.pm):slot==9?localeWeekday(locale,ი,code=="a"):localeMonth(locale,ი+1,code=="b")
+  △λlabel>length&&pos+λlabel<=λraw&&raw[pos:pos+λlabel]==label{
+   chosen←slot==1?ი+1:ი
+   length←λlabel
+  }
+ }
+ chosen<0?timeNoToken():TimeToken(■,slot,chosen,pos+length)
+}
+
+○ timeTakeOffset(raw ß,pos,code ß)TimeToken
+ † 0<=pos&&pos<λraw
+ §¬●.ok||timeTokenAt(●,pos,λraw)&&●.slot==13&&zoneOffsetValid(●.value-90000)
+{
+ zulu←code=="Q"||code=="q"
+ colon←code=="Q"||code=="o"
+ △ zulu&&raw[pos]==90{→ TimeToken(■,13,90000,pos+1)}
+ n←λraw
+ △¬tzSign(raw[pos])||pos+5>n{→ timeNoToken()}
+ hour←dateDecimal(raw,pos+1,2)
+ j←pos+3
+ △ colon{
+  △ raw[j]!=58||j+3>n{→ timeNoToken()}
+  j←j+1
+ }
+ minute←dateDecimal(raw,j,2)
+ △ hour<0||hour>25||zulu&&hour>23||minute<0||minute>59{→ timeNoToken()}
+ j←j+2
+ second←0
+ △¬zulu&&j<n&&(colon?raw[j]==58:dateDigit(raw[j])){
+  △ colon{j←j+1}
+  △ j+2>n{→ timeNoToken()}
+  second←dateDecimal(raw,j,2)
+  △ second<0||second>59{→ timeNoToken()}
+  j←j+2
+ }
+ magnitude←hour×3600+minute×60+second
+ offset←raw[pos]==45?-magnitude:magnitude
+ △¬zoneOffsetValid(offset){→ timeNoToken()}
+ TimeToken(■,13,offset+90000,j)
+}
+
+○ timeTake(raw ß,pos,code ß,locale DateLocale)TimeToken
+ † 0<=pos&&pos<λraw&&dateLocaleOK(locale)
+ §¬●.ok||timeTokenAt(●,pos,λraw)
+{
+ △ code=="p"||code=="a"||code=="A"||code=="b"||code=="B"{→ timeTakeLabel(raw,pos,code,locale)}
+ △ code=="o"||code=="z"||code=="q"||code=="Q"{→ timeTakeOffset(raw,pos,code)}
+ △ code=="Z"{
+  j←pos
+  ტ j<λraw&&tzAbbrByte(raw[j])
+   ¶ pos<=j&&j<=λraw
+   ▼λraw-j{j←j+1}
+  △ j==pos||j-pos>64{→ timeNoToken()}
+  → TimeToken(■,14,0,j)
+ }
+ timeTakeNumber(raw,pos,code)
+}
+
+○ timeBuildDate(v [15]ი)PyDateRead
+ §●.ok==dateOK(●.value)
+{
+ bad←timeNoDate()
+ △ v[11]>=0||v[12]>=0{
+  △ v[0]>=0||v[1]>=0||v[2]>=0||v[10]>=0||v[9]<0||v[9]>6{→ bad}
+  y←v[11]
+  week←v[12]
+  weekday←v[9]+1
+  △ y<1||y>9999||week<1||week>53{→ bad}
+  ordinal←dateISOOrdinal(y,week,weekday)
+  △ ordinal<1||ordinal>3652059||ordinal>=dateISOStart(y+1){→ bad}
+  → PyDateRead(■,dateFromISOCalendar(y,week,weekday))
+ }
+ year←v[0]<0?1900:v[0]
+ △ year<1||year>9999{→ bad}
+ month←v[1]<0?1:v[1]
+ day←v[2]<0?1:v[2]
+ date←PyDate(year,month,day)
+ △ v[10]>=0{
+  △ v[1]>=0||v[2]>=0||v[10]<1||v[10]>dateYearDays(year){→ bad}
+  ordinal←calYearStart(year)+v[10]
+  △ ordinal<1||ordinal>3652059{→ bad}
+  date←dateFromOrdinal(ordinal)
+ }
+ △¬dateOK(date)||v[9]>=0&&dateWeekday(date)!=v[9]{→ bad}
+ PyDateRead(■,date)
+}
+
+○ timeBuild(v [15]ი,name ß)ParsedTime
+ §¬●.ok||parsedTimeOK(●)&&●.name==name
+{
+ date←timeBuildDate(v)
+ △¬date.ok||λname>64{→ timeNoParse()}
+ hour←v[3]<0?0:v[3]
+ △ v[7]>=0||v[8]>=0{
+  △ v[3]>=0||v[7]<0||v[7]>1||v[8]<1||v[8]>12{→ timeNoParse()}
+  hour←v[8]%12+v[7]×12
+ }
+ clock←PyTime(hour,v[4]<0?0:v[4],v[5]<0?0:v[5],v[6]<0?0:v[6])
+ offset←v[13]<0?0:v[13]-90000
+ △¬timeOK(clock)||¬zoneOffsetValid(offset){→ timeNoParse()}
+ ParsedTime(■,PyDateTime(date.value,clock),v[13]>=0,offset,name)
+}
+
+○ timeParseFields(text ß,layout ß,language ß)ParsedTime
+ §¬●.ok||parsedTimeOK(●)&&1<=λtext&&λtext<=8192
+{
+ n←λtext
+ locale←dateLocale(language)
+ △ n==0||n>8192||¬dateLocaleOK(locale){→ timeNoParse()}
+ pattern←timePattern(layout,locale)
+ △¬pattern.ok{→ timeNoParse()}
+ fields←[-1;15]
+ name←""
+ value←pattern.data
+ ი←0
+ pos←0
+ ტ ი<λvalue
+  ¶ 0<=ი&&ი<=λvalue&&0<=pos&&pos<=n
+  ▼λvalue-ი{
+  △ pos>=n{→ timeNoParse()}
+  △ value[ი]!=37{
+   △ text[pos]!=value[ი]{→ timeNoParse()}
+   pos←pos+1
+   ი←ი+1
+  }▽{
+   △ი+1==λvalue{→ timeNoParse()}
+   code←ბvalue[ი+1]
+   △ code=="%"{
+    △ text[pos]!=37{→ timeNoParse()}
+    pos←pos+1
+   }▽{
+    part←timeTake(text,pos,code,locale)
+    △¬part.ok||fields[part.slot]>=0{→ timeNoParse()}
+    fields[part.slot]←part.value
+    △ part.slot==14{name←text[pos:part.next]}
+    pos←part.next
+   }
+   ი←ი+2
+  }
+ }
+ △ pos!=n{→ timeNoParse()}
+ timeBuild(fields,name)
+}
+
+Ж timeReadFields{
+ french←timeParseFields("jeudi 29 février 2024","%A %d %B %Y","fr")
+ ✔ french.ok&&french.wall.date.month==2&&french.wall.date.day==29
+ ✔¬timeParseFields("mercredi 29 février 2024","%A %d %B %Y","fr").ok
+ leap←timeParseFields("2024-060 12:01 AM","%Y-%j %I:%M %p","en")
+ ✔ leap.ok&&leap.wall.date.day==29&&leap.wall.time.hour==0
+ ✔¬timeParseFields("2023-366","%Y-%j","en").ok
+ ✔¬timeParseFields("2023-W53-2","%G-W%V-%u","en").ok
+ ✔ timeParseFields("2024-W09-4","%G-W%V-%u","en").wall.date.day==29
+ ✔ timeParseFields("2024-01-02T00:00:00.12+05:45","%FT%T.%f%:z","en").offset==20700
+ ✔¬timeParseFields("2024-02-30","%F","en").ok&&¬timeParseFields("2024/2024","%Y/%Y","en").ok
+}

@@ -1,0 +1,235 @@
+Ђ "std/py/bytespad"
+Ђ "std/py/textjoin"
+
+// In-memory POSIX ustar records. No paths are ever opened or extracted.
+// Kinds 0, 1, 2, 5 denote a file, hard link, symbolic link, directory.
+TextTarEntry{name ß,data ß,kind,link ß,mode,uid,gid,mtime}
+TextTarPath{ok β,prefix ß,leaf ß}
+TextTarRead{ok β,done β,next,entry TextTarEntry}
+TextTarEntries{ok β,entries []TextTarEntry}
+
+☆ textTarFile(name ß,data ß)TextTarEntry{TextTarEntry(name,data,0,"",420,0,0,0)}
+☆ textTarDirectory(name ß)TextTarEntry{TextTarEntry(name,"",5,"",493,0,0,0)}
+☆ textTarKind(kind)β{kind==0||kind==1||kind==2||kind==5}
+☆ textTarAligned(n){n<0||n>2147483647?0:((n+511)/512)×512}
+☆ textTarValue(v)β{0<=v&&v<=2097151}
+☆ textTarDigitsFit(v,digits)β{
+ 0<=v&&(digits==6&&v<=262143||digits==7&&v<=2097151||digits==11&&v<=8589934591)
+}
+
+textTarName(name ß)TextTarPath
+ § ¬●.ok||λ(●.prefix)<=155&&1<=λ(●.leaf)&&λ(●.leaf)<=100
+ § ¬●.ok||λ(●.prefix)+λ(●.leaf)+(λ(●.prefix)==0?0:1)==λ(name)
+ § ¬●.ok||φ(name,"\x00")<0
+{
+ fail←TextTarPath(□,"","")
+ n←λ(name)
+ △ n==0||n>256||φ(name,"\x00")>=0{→ fail}
+ △ n<=100{→ TextTarPath(■,"",name)}
+ k←n-101
+ △ k<1{k←1}
+ ტ k<=155&&k<n-1 ¶ 1<=k&&k>=n-101&&k<n ▼ 156-k{
+  △ name[k]==47{→ TextTarPath(■,name[0:k],name[k+1:n])}
+  k←k+1
+ }
+ fail
+}
+
+textTarField(data ß,width)ß
+ † λ(data)<=width&&width<=512
+ § λ(●)==width
+ § ∀(j,0,λ(data),●[j]==data[j])
+ § ∀(j,λ(data),width,●[j]==0)
+{data+textPadding(ბ(0),width-λ(data))}
+
+textTarReadField(data ß)ß
+ § λ(●)<=λ(data)
+ § ●==(φ(data,"\x00")<0?data:data[0:φ(data,"\x00")])
+{
+ end←φ(data,"\x00")
+ end<0?data:data[0:end]
+}
+
+textTarDigits(value,digits)ß
+ † textTarDigitsFit(value,digits)
+ § λ(●)==digits&&∀(j,0,digits,48<=●[j]&&●[j]<=55)
+ § ●[digits-1]==48+value%8
+{
+ out←ბ(48+value%8)
+ rest←value/8
+ ტ λ(out)<digits
+  ¶ 1<=λ(out)&&λ(out)<=digits&&rest>=0
+  ¶ ∀(j,0,λ(out),48<=out[j]&&out[j]<=55)
+  ¶ out[λ(out)-1]==48+value%8
+  ▼ digits-λ(out){
+  out←ბ(48+rest%8)+out
+  rest←rest/8
+ }
+ out
+}
+
+textTarNumber(field ß)
+ † λ(field)<=12
+ § -1<=●&&●<=68719476735
+ § λ(field)!=0||●==0
+{
+ value←0
+ started←□
+ ended←□
+ ტ ი,c ε field ¶ 0<=value&&value<=68719476735 ¶ ი!=0||value==0{
+  △ c==0||c==32{
+   △ started||c==0{ended←■}
+  }▽{
+   △ ended||c<48||c>55||value>8589934591{→ -1}
+   started←■
+   value←value×8+c-48
+  }
+ }
+ value
+}
+
+// All eight checksum bytes contribute the value of an ASCII space.
+textTarChecksum(header ß)
+ † λ(header)==512
+ § 256<=●&&●<=130816
+{
+ total←256
+ ტ ი,c ε header ¶ 256<=total&&total<=256+255×ი{
+  △ ი<148||ი>=156{total←total+c}
+ }
+ total
+}
+
+textTarHeader(entry TextTarEntry)TextResult
+ § ●.ok?λ(●.value)==512:●.value==""
+ § ¬●.ok||textTarKind(entry.kind)&&λ(entry.link)<=100
+ § ¬●.ok||entry.kind==0||λ(entry.data)==0
+{
+ fail←TextResult(□,"")
+ path←textTarName(entry.name)
+ △ ¬path.ok||¬textTarKind(entry.kind)||λ(entry.link)>100||φ(entry.link,"\x00")>=0{→ fail}
+ △ entry.kind!=0&&λ(entry.data)>0{→ fail}
+ △ ¬textTarValue(entry.mode)||¬textTarValue(entry.uid)||¬textTarValue(entry.gid){→ fail}
+ △ ¬textTarDigitsFit(entry.mtime,11){→ fail}
+ name←textTarField(path.leaf,100)
+ rights←textTarDigits(entry.mode,7)+"\x00"+textTarDigits(entry.uid,7)+"\x00"+textTarDigits(entry.gid,7)+"\x00"
+ size←textTarDigits(λ(entry.data),11)+"\x00"
+ time←textTarDigits(entry.mtime,11)+"\x00"
+ left←name+rights+size+time
+ link←ბ(48+entry.kind)+textTarField(entry.link,100)
+ right←link+"ustar\x0000"+textTarField("",80)+textTarField(path.prefix,155)+textTarField("",12)
+ check←textTarChecksum(left+"        "+right)
+ TextResult(■,left+textTarDigits(check,6)+"\x00 "+right)
+}
+
+textTarPack(entries []TextTarEntry)TextResult
+ § ●.ok?λ(●.value)>=1024&&λ(●.value)%512==0:●.value==""
+ § λ(entries)!=0||¬●.ok||λ(●.value)==1024
+{
+ fail←TextResult(□,"")
+ pieces←║(ß)
+ ტ ი,e ε entries ¶ λ(pieces)==ი{
+  head←textTarHeader(e)
+  △ ¬head.ok{→ fail}
+  n←λ(e.data)
+  padded←textTarAligned(n)
+  △ padded+512>2147483647{→ fail}
+  padding←textTarField("",padded-n)
+  pieces←Ψ(pieces,head.value+e.data+padding)
+ }
+ joined←textJoin(pieces,"")
+ △ ¬joined.ok||λ(joined.value)>2147482623||λ(joined.value)%512!=0{→ fail}
+ flat←textTarField("",512)
+ TextResult(■,joined.value+flat+flat)
+}
+
+textTarNext(data ß,at)TextTarRead
+ † 0<=at&&at<=λ(data)
+ § ¬●.ok?●.next==at:
+  at+512<=●.next&&●.next<=λ(data)&&(●.next-at)%512==0
+ § ¬●.ok||¬●.done||●.next==at+1024
+ § ¬●.ok||●.done||textTarKind(●.entry.kind)&&λ(●.entry.name)>0
+ § ¬●.ok||●.done||●.next==at+512+textTarAligned(λ(●.entry.data))
+{
+ empty←textTarFile("","")
+ fail←TextTarRead(□,□,at,empty)
+ n←λ(data)
+ △ n-at<512{→ fail}
+ start←at+512
+ block←data[at:start]
+ △ ∀(j,0,512,block[j]==0){
+  △ n-start<512||¬∀(j,start,start+512,data[j]==0){→ fail}
+  → TextTarRead(■,■,start+512,empty)
+ }
+ △ block[257:265]!="ustar\x0000"{→ fail}
+ △ textTarNumber(block[148:156])!=textTarChecksum(block){→ fail}
+ kind←block[156]==0?0:block[156]-48
+ △ ¬textTarKind(kind){→ fail}
+ size←textTarNumber(block[124:136])
+ △ size<0||size>n-start||kind!=0&&size!=0{→ fail}
+ end←start+textTarAligned(size)
+ △ end>n{→ fail}
+ mode←textTarNumber(block[100:108])
+ uid←textTarNumber(block[108:116])
+ gid←textTarNumber(block[116:124])
+ mtime←textTarNumber(block[136:148])
+ △ mode<0||uid<0||gid<0||mtime<0{→ fail}
+ leaf←textTarReadField(block[0:100])
+ prefix←textTarReadField(block[345:500])
+ link←textTarReadField(block[157:257])
+ △ λ(leaf)==0{→ fail}
+ name←λ(prefix)==0?leaf:prefix+"/"+leaf
+ entry←TextTarEntry(name,data[start:start+size],kind,link,mode,uid,gid,mtime)
+ TextTarRead(■,□,end,entry)
+}
+
+// Stop at the first pair of zero records. Return no partial list on failure.
+textTarUnpack(data ß)TextTarEntries
+ § ¬●.ok?λ(●.entries)==0:512×λ(●.entries)+1024<=λ(data)
+ § ∀(j,0,λ(●.entries),textTarKind(●.entries[j].kind)&&λ(●.entries[j].name)>0)
+{
+ entries←║(TextTarEntry)
+ fail←TextTarEntries(□,entries)
+ ი←0
+ ტ ი<λ(data)
+  ¶ 512×λ(entries)<=ი&&ი<=λ(data)
+  ¶ ∀(j,0,λ(entries),textTarKind(entries[j].kind)&&λ(entries[j].name)>0)
+  ▼ λ(data)-ი{
+  next←textTarNext(data,ი)
+  △ ¬next.ok{→ fail}
+  △ next.done{→ TextTarEntries(■,entries)}
+  entries←Ψ(entries,next.entry)
+  ი←next.next
+ }
+ fail
+}
+
+textTarFind(entries []TextTarEntry,name ß)
+ § -1<=●&&●<λ(entries)
+ § ●==-1||entries[●].name==name
+ § ∀(j,●+1,λ(entries),entries[j].name!=name)
+{
+ ი←λ(entries)
+ ტ ი>0
+  ¶ 0<=ი&&ი<=λ(entries)
+  ¶ ∀(j,ი,λ(entries),entries[j].name!=name)
+  ▼ ი{
+  ი←ი-1
+  △ entries[ი].name==name{→ ი}
+ }
+ -1
+}
+
+Ж textTarExamples{
+ entries←Ψ(║(TextTarEntry),textTarDirectory("src/"))
+ file←textTarFile("src/test.txt","hello\n")
+ packed←textTarPack(Ψ(entries,file))
+ ✔ packed.ok&&λ(packed.value)==2560
+ decoded←textTarUnpack(packed.value)
+ ✔ decoded.ok&&λ(decoded.entries)==2
+ ✔ decoded.entries[1].name=="src/test.txt"&&decoded.entries[1].data=="hello\n"
+ ✔ textTarFind(decoded.entries,"src/test.txt")==1
+ ✔ ¬textTarUnpack("!\x00"+packed.value[2:λ(packed.value)]).ok
+ ✔ ¬textTarUnpack(packed.value[0:1536]).ok
+ ✔ λ(textTarPack(║(TextTarEntry)).value)==1024
+}

@@ -1,0 +1,99 @@
+// The executable reader checks loader fields independently of the writer.
+// Change one field at a time and require a rejected container. These byte
+// strings are only data in the closed evaluator.
+Ж tcCertELFFields{
+ code←imageZeros(16128)
+ data←"\x01\x00"
+ original←imageELF(183,code,data)
+ ✔ certImage("linux-arm64",original,code,data)
+ ✔ λ(original)==16386&&certQ(original,24)==0x400100
+ ✔ certQ(original,128)==16384&&certQ(original,168)==16384
+ ტ p ε [0,16,18,20,24,32,40,52,54,56,58,64,68,72,80,88,96,104,112,120,176,232]{
+  changed←original[0:p]+ბ(original[p]^1)+original[p+1:λ(original)]
+  ✔ ¬certELF(changed,λ(code),λ(data),■)
+ }
+ ✔ ¬certImage("linux-arm64",original,code,"AC")
+ ✔ ¬certELFSegment(original,176,0x6474e551,6,0,0,0,0)
+ ✔ ¬certSliceEquals(original,-1,code)&&¬certSliceEquals(original,λ(original),data)
+ ✔ ¬certELF(original,3,0,■)
+}
+
+Ж tcCertMachLayoutFields{
+ code←imageZeros(16384)
+ data←imageZeros(16384)
+ end←32768
+ signAt←49152
+ span←512
+ head←imageMachHeader(λ(code),λ(data),end,signAt,span,"0123456789abcdef")
+ body←head+code+data
+ ✔ λ(body)==signAt
+ // Both shapes omit the final directory. The reader must reject them
+ // even though the segment and command tables are otherwise coherent.
+ ✔ ¬certMach(body,λ(code),λ(data))
+ minimal←imageMachHeader(λ(code),0,end,end,384,"0123456789abcdef")+code
+ ✔ ¬certMach(minimal,λ(code),0)
+ ტ p ε [0,4,8,12,16,20,24,28,32,36,40,56,64,72,80,88,92,96,100,
+           104,176,192,208,216,224,228,232,240,244,256,328,408,480]{
+  changed←body[0:p]+ბ(body[p]^1)+body[p+1:λ(body)]
+  ✔ ¬certMach(changed,λ(code),λ(data))
+ }
+}
+
+Ж tcCertImagePadding{
+ code←imageZeros(16380)
+ data←imageZeros(16380)
+ head←imageMachHeader(λ(code),λ(data),32768,49152,512,"0123456789abcdef")
+ ✔ ¬certMach(head+code+"oops"+data+imageZeros(4),λ(code),λ(data))
+ ✔ ¬certMach(head+code+imageZeros(4)+data+"oops",λ(code),λ(data))
+ ტ machine ε [62,183]{
+  size←machine==62?3836:16124
+  elf←imageELFHeader(machine,size,λ(data))
+  ✔ ¬certELF(elf+imageZeros(size)+"oops"+data,size,λ(data),machine==183)
+ }
+}
+
+Ж tcCertConstantBoundaries{
+ ტ arch ε ["linux-arm64","linux-amd64","darwin-arm64"]{
+  entry←arch=="darwin-arm64"?16384:256
+  page←arch=="linux-amd64"?4096:16384
+  edge←arch=="darwin-arm64"?page:page-entry
+  ✔ imageEntry(arch)==entry&&imageDisplacement(arch,edge)==edge
+  ✔ imageDisplacement(arch,edge-1)==edge&&imageDisplacement(arch,edge+1)==edge+page
+  ✔ imageConstantFile(arch,edge)==entry+edge
+  ✔ imageConstantFile(arch,edge+1)==entry+edge+page
+  △ arch!="darwin-arm64"{
+   raw←imageELF(arch=="linux-arm64"?183:62,imageZeros(edge),"data")
+   ✔ certImage(arch,raw,imageZeros(edge),"data")
+   ✔ raw[page:page+4]=="data"&&certQ(raw,24)==0x400100
+  }
+ }
+}
+
+Ж tcCertMachCommandFields{
+ head←imageMachHeader(4,2,32768,49152,512,"0123456789abcdef")
+ ტ offset ε [0,4,8,12,16,20,24,32,72,80,88,96,104,176,184,188,204,208,
+                232,240,248,256,264,268,272]{
+  k←480+offset
+  changed←head[0:k]+ბ(head[k]^1)+head[k+1:λ(head)]
+  ✔ ¬certMachCommands(changed,480,49152,512)
+ }
+}
+
+Ж tcCertMachDirectoryFields{
+ p←16384
+ span←256
+ v←imageZeros(p)+imageSignature(p,p,span)+imageZeros(128)
+ ✔ λ(v)==p+span
+ ტ start ε [-1,0,16383,16385,2100100001]{
+  ✔ ¬certMachSeal(v,start,span,p,0,0,0)
+ }
+ ✔ ¬certMachSeal(v,p,span-1,p,0,0,0)
+ ✔ ¬certMachSeal(v,p,span,p,0,0,-1)
+ ✔ ¬certMachSeal(v,p,span,p,0,0,λ(v)-15)
+ ✔ ¬certMachSeal(v[0:λ(v)-1],p,span,p,0,0,0)
+ ტ offset ε [0,4,8,12,16,20,24,28,32,36,40,44,48,52,56,60,96,100,104,108,124]{
+  k←p+offset
+  changed←v[0:k]+ბ(v[k]^1)+v[k+1:λ(v)]
+  ✔ ¬certMachSeal(changed,p,span,p,0,0,0)
+ }
+}

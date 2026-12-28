@@ -1,0 +1,107 @@
+Ж tcFloatFormatEvents{
+ src←"☆ text(xф)ß{ςx}emit(xф)§●==0{★x}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ scope←certCallScope(t,c)
+ ✔¬cfmEffect(-49999999999)&&¬cfmEffect(-52147483648)&&cfmLabel("other")==0
+ ✔ cfmDigit(0)&&cfmDigit(9)&&¬cfmDigit(-1)&&¬cfmDigit(10)
+ ტ j,name ε ["text","emit"]{
+  fn←checkGlobal(t,name)
+  f←t.nodes[fn]
+  id←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+  n←t.nodes[id]
+  op←cfmLabel(n.text)
+  ✔ cfpFormat(t,n,c.types)&&op==(j==0?96:36)
+  ✔ certIncluded(scope,fn)&&certUse(t,c,scope,id,□,8)==4
+  ✔ certOutside(t,c,scope,id,8)==""
+  z←certSource(t,c,f,║(ß))
+  ✔ z.error==""&&λz.events==1
+  ✔ z.events[0].◎==cfmEvent(id)&&z.events[0].args[0]==certArg(0)
+  ✔ cfmEffect(z.events[0].◎)&&cfmSite(z.events[0].◎)==id
+  st←certStart(║(ß))
+  st.annotations←c.types
+  st.words←ძ33 frontOne(0)Ψ║(ß)certArg(0)"prior"
+  run←cfmRun(t,st,z.events,op)
+  ✔ run.error==""&&run.value==(j==0?certTag("s",certCallValue(0)):certBV(0))
+  ✔ run.words[0]==run.value&&run.words[1]==""&&run.words[32]=="prior"
+  ✔ cfmRecord(t,certFault(st,"prior"),id,"x").error=="prior"
+  ტ k ε [-1,fn,λt.nodes]{✔ cfmRecord(t,st,k,"x").error=="invalid binary64 format event"}
+  ტ bad ε ["","@","$s:v"]{
+   corrupt←st
+   corrupt.words←Δst.words 0 bad
+   ✔ cfmRun(t,corrupt,z.events,op).error=="invalid binary64 format event"
+  }
+  ✔ cfmRun(t,st,z.events,1).error=="wrong binary64 format target"
+  ✔ cfmRun(t,st,║(CertEvent),op).error=="unmatched format call"
+  ✔ cfmRun(t,certStart(║(ß)),z.events,op).error=="unmatched format call"
+  ✔ cfmRun(t,st,Ψ║(CertEvent)CertEvent(0,"true",║(ß)),op).error=="unmatched format call"
+  code←irFunction(t,c,fn,║(ი),frontOne(-2),IR(║(Instruction),""),"linux-arm64")
+  ✔ code.error==""
+  ops←code.ops
+  labels←║(AsmSymbol)
+  ტ k,x ε ops{△ x.op==0{labels←Ψlabels AsmSymbol(x.imm,k)}}
+  labels←asmSort(labels)
+  index←║(ი)
+  ტ item ε labels{index←Ψindex cbTarget(ops,item.name)}
+  stop←cbTarget(ops,irLabel(fn)+1)
+  m←certMachinePool(t,f,ops,labels,index,0,stop,z.lines,■,z.cuts,certNoMap(),certLiteralIDs(t),c.types,c.bindings,z.events)
+  ✔ m.error==""&&λm.events==1&&m.events[0].◎==cfmEvent(id)
+ }
+}
+
+Ж tcFloatFormatLimits{
+ ტ j,exponent ε [-324,-100,-99,-5,-4,-1,0,1,15,16,17,99,100,308,309]{
+  positive←cfmOutputLength(1,exponent,□)
+  ✔ positive==[6,6,5,5,6,3,1,2,16,17,5,5,6,6,6][j]
+  ✔ cfmOutputLength(1,exponent,■)==positive+1
+ }
+ ✔ cfmOutputLength(17,0,□)==18&&cfmOutputLength(17,16,□)==17
+ ✔ cfmScale(1075,0).count==0&&cfmScale(1074,1).scale==1
+ ✔ cfmRound(7,4,■,0).mantissa==7&&cfmRound(8,6,□,0).mantissa==9
+ ✔ cfmPower(2,0)=="1"&&cfmPower(7,1)=="7"
+ ✔φcfmPower(5,1074)"(* p p">0&&φcfmFacts()"fm_ties">=0
+}
+
+// Decode the reviewed, architecture-specific ABI table independently
+// of the normal assembly reader. The formatter checker compares every
+// decoded register, operation, label and immediate with its specification.
+Ж tcFloatFormatRuntime{
+ arch←"linux-amd64"
+ table←waTable(arch)
+ ops←║(Instruction)
+ labels←║(AsmSymbol)
+ index←║(ი)
+ ტ key ε [14,36,45,52,57,96]{
+  pos←waLookup(table,key)
+  ✔ pos>0
+  labels←Ψlabels AsmSymbol(key,λops)
+  index←Ψindexλops
+  ტ pos<λtable&&table[pos]!=126 ¶ 0<=pos&&pos<=λtable ▼λtable-pos{
+   h←waDigit(table[pos])×4096+waDigit(table[pos+1])×64+waDigit(table[pos+2])
+   number←waSigned(table,pos+3)
+   x←Instruction(h/4096,(h/256)%16,(h/16)%16,h%16,number.value)
+   ✔ number.end>pos&&waMatch(table,pos,x)==number.end&&asmKernel(arch,x)
+   ops←Ψops x
+   pos←number.end
+  }
+ }
+ k←index[5]
+ β←ops[k+321].imm
+ ✔λops==k+324&&cfmRuntime(ops,labels,index,■)==""
+ ✔ cfmRuntime(ops,labels,index,□)==""
+ ✔ cfmRuntime(ops[0:k+323],labels,index,■)=="missing binary64 formatter"
+ ✔ cfmRuntime(ops,║(AsmSymbol),║(ი),□)=="missing binary64 formatter"
+ ტ ი,pos ε [k,k+53,k+111,k+175,k+254,k+321,index[0],index[1],index[2],index[3],index[4]]{
+  bad←Δops pos cbConst(3,2)
+  storage←"invalid format storage or digit output"
+  want←["invalid binary64 classification","invalid decimal scaling loop","invalid decimal rounding",
+   "invalid decimal output","invalid exponent or result copy","invalid binary64 classification",
+   storage,"invalid printF runtime",storage,storage,storage]
+  ✔ cfmRuntime(bad,labels,index,■)==want[ი]
+ }
+ ტ pos ε [-1,λops-1,λops]{
+  ✔¬cfmClassCode(ops,pos,β)&&¬cfmScaleCode(ops,pos,β)&&¬cfmRoundCode(ops,pos,β)
+  ✔¬cfmWriteCode(ops,pos,β)&&¬cfmEndCode(ops,pos,β)&&¬cfmPrintCode(ops,pos)
+ }
+}

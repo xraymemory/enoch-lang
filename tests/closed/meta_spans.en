@@ -1,0 +1,94 @@
+Ж tcExpansionBudgetRanges{
+ no←║(ი)
+ large←ჯძ1024 no║(ß)"x"""
+ text←ჯძ64 no║(ß)large""
+ ✔λtext==65536
+ ტ reason ε ["",large]{
+  ✔ metaFault(7,reason).tree.error=="macro: expansion failed at byte 7"
+ }
+ ტ n ε [Node("01234567890123456","",0,no),Node("id","x",-1,no),Node("id","x",2147483648,no),
+  Node("s",text+"!",0,no),Node("id","x",0,frontOne(-1))]{
+  tree←Syntax(■,"",Ψ║(Node)n,0)
+  ✔¬metaTree(tree)
+ }
+ nodes←║(Node)
+ ტ ი ε ↑17{nodes←Ψnodes Node("s",text,0,no)}
+ ✔¬metaTree(Syntax(■,"",nodes,16))
+ single←Ψ║(Node)Node("i","1",0,no)
+ good←Syntax(■,"",single,0)
+ ტ bad ε [frontInvalid("no"),Syntax(■,"",single,-1),Syntax(■,"",single,1)]{
+  ✔¬metaInsert(║(Node),MetaBuild(bad,10),0).tree.ok
+ }
+ ✔¬metaInsert(║(Node),MetaBuild(good,-1),0).tree.ok
+ ტ fuel ε [0,256,276,304,316]{
+  ✔ metaEncode(reduceInitial(fuel),good,0).error!=""
+ }
+ ✔ metaEncode(reduceInitial(364),good,0).error==""
+}
+
+Ж tcPrivatePrefixBoundaries{
+ t←bootParse("")
+ refs←Ψ║(MetaName)MetaName("prefix_x",17)
+ ✔ declPrefix(t,refs,"prefix")=="prefix__"
+ long←ჯძ128║(ი)║(ß)"p"""
+ ✔λlong==128&&declAvoid(long,long)==""
+ ✔¬declFresh(t,refs,"","p")&&¬declFresh(t,refs,"p","")
+ ✔¬declFresh(t,refs,"p",long+"p")
+ ✔ declPrefix(t,Ψrefs MetaName(long,3),long)==""
+ ✔ declValid(bootParse("P{x}"),MetaNames(■,refs,║(ß)))
+ wide←Node("params","",0,წ257║(ი)║(ი)0)
+ ✔¬declFields(t,wide)
+ ✔¬declValid(Syntax(■,"",Ψ║(Node)Node("module","wrong",0,frontOne(1)),0),metaEmptyNames())
+ oversize←ჯძ32║(ი)║(ß)long""
+ ✔¬declRenamed(Node("bind",oversize,0,║(ი)),Node("field","x",0,║(ი)),"p")
+ ✔¬declRenamed(Node("id","x",0,║(ი)),Node("s","x",0,║(ი)),"p")
+ fn←bootParse("f()§●==1{1}")
+ d←checkNode(fn,checkGlobal(fn,"f"))
+ d.kind←"spec"
+ ✔¬declInspect(fn,d,metaEmptyNames()).valid
+}
+
+Ж tcGeneratedBinderScopes{
+ none←║(ი)
+ terms←Ψ║(Node)Node("i","1",0,none)
+ terms←Ψterms Node("contracts","",0,none)
+ terms←Ψterms Node("block","",0,none)
+ terms←Ψterms Node("bound","idx",0,none)
+ terms←Ψterms Node("each","item",0,frontFour(0,1,2,3))
+ terms←Ψterms Node("block","",0,frontOne(4))
+ raw←Syntax(■,"",terms,5)
+ checked←declAlpha(raw,"safe_")
+ ✔ checked.ok&&checked.nodes[4].kind=="each"&&checked.nodes[4].text=="safe_item"
+ ✔ checked.nodes[3].kind=="id"&&checked.nodes[3].text=="safe_idx"
+ ✔ declBlock(checked,checked.nodes[5],║(ß),metaEmptyNames(),"fn",12).valid
+ ✔¬declAlpha(checked,"next_").ok
+ ტ binder ε [Node("bound","idx",0,none),Node("id","idx",0,frontOne(0)),Node("id","return",0,none)]{
+  bad←raw
+  bad.nodes←Δraw.nodes 3 binder
+  ✔¬declBlock(bad,bad.nodes[5],║(ß),metaEmptyNames(),"fn",12).valid
+ }
+ invalid←checked
+ invalid.nodes←Δchecked.nodes 4 Node("each","return",0,frontFour(0,1,2,3))
+ ✔¬declBlock(invalid,invalid.nodes[5],║(ß),metaEmptyNames(),"fn",12).valid
+ physical←Node("id","__enSum_key",7,none)
+ origin←Syntax(■,"",Ψ║(Node)physical,0)
+ arg←Syntax(■,"",Ψ║(Node)Node("type",physical.text,physical.at,none),0)
+ ✔¬metaOrigins(origin,Ψ║(Syntax)arg,1)
+}
+
+Ж tcDirectiveRefusals{
+ ტ code ε ["other","Д","Д x","Д x¬("]{
+  tokens←bootLex(code).tokens
+  ✔¬declInvocation(tokens,0,║(Node)).ok
+ }
+ ტ code ε ["ҩ","ҩ file"]{
+  tokens←bootLex(code).tokens
+  ✔¬frontDeclaration(tokens,0,║(Node)).ok
+ }
+ ✔¬evalUnit("\"unterminated").tree.ok
+ blank←bootParse("►()§●==0{△■{}0}")
+ ✔ blank.ok&&bootFormat(blank).ok
+ clauses←Node("contracts","",0,frontOne(0))
+ malformed←Syntax(■,"",Ψ║(Node)Node("†","",0,frontOne(-1)),0)
+ ✔ prettyClauses(malformed,clauses,Pretty(║(ß),0,""),"",□).error!=""
+}

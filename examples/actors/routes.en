@@ -1,0 +1,36 @@
+Ђ"std/syntax"
+☆ routeRead(t Syntax)β{syntaxKind(t)=="id"||syntaxKind(t)=="get"&&syntaxOperand(t,0).kind=="id";}
+○ dispatch(tag Syntax,arms Syntax,fallback Syntax)Syntax
+† syntaxBuilt(fallback)&&fallback.ok
+§ syntaxBuilt(●)
+§¬●.ok||syntaxKind(●)=="?:"&&syntaxArity(●)==3
+{△¬routeRead(tag){→ syntaxError("dispatch requires an identifier or a field of one")}
+n←syntaxArity(arms)
+△ syntaxKind(arms)!="call"||syntaxText(arms)!="cases"||n==0||n>32{→ syntaxError("expected cases with 1..32 arms")
+}
+out←fallback
+seen←║(ი)
+k←n
+ტ k>0
+¶0<=k&&k<=n&&λseen==n-k
+¶ syntaxBuilt(out)&&out.ok
+¶ k==n||syntaxKind(out)=="?:"&&syntaxArity(out)==3
+▼ k{k←k-1
+arm←syntaxChild(arms,k)
+△ syntaxKind(arm)!="call"||syntaxText(arm)!="on"||syntaxArity(arm)!=2{→ syntaxError("expected on(tag, expression)")
+}
+key←syntaxChild(arm,0)
+value←№syntaxText(key)-1
+△ syntaxKind(key)!="i"||value<0{→ syntaxError("expected a nonnegative decimal tag")}
+△ Э(j,0,λseen,seen[j]==value){→ syntaxError("duplicate dispatch tag")}
+seen←Ψseen value
+body←syntaxChild(arm,1)
+out←«(»tag==»key?»body:»out)
+△¬out.ok{→ out}
+}
+out;}
+Ж dispatchTemplates{rules←«cases(on(1,credit()),on(2,restartActor()))
+tree←dispatch(«m.tag,rules,«stay(state))
+✔ tree.ok&&syntaxKind(tree)=="?:"&&syntaxOperand(tree,2).kind=="?:"
+✔¬dispatch(«readTag(),rules,«0).ok
+✔¬dispatch(«k,«cases(on(1,x),on(1,y)),«0).ok;}

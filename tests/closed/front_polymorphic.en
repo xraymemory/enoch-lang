@@ -1,0 +1,109 @@
+Ж tcPolyTraitBounds{
+ ტ bad ε ["Σ","Σ△(A){f(A)A}","Σ Eq x","Σ Eq(ი){f(ი)ი}","Σ Eq(X{f(X)X}",
+  "Σ Eq(X) f(X)X","Σ Eq(X){f X}","Σ Eq(X){f(3)X}","Σ Eq(X){f(X Y)X}",
+  "Σ Eq(X){f(X)X g(X)X}","Σ Eq(X){f(X)}","Σ Eq(X){f(X)X;","Σ Eq(X){f(X",
+  "Σ Eq(X){f(X,X,X,X,X,X,X,X,X)X}","Σ Eq(X){a(X)X;β(X)X;c(X)X;d(X)X;e(X)X;f(X)X;g(X)X;h(X)X;ი(X)X}",
+  "Σ Eq(X){f(X)X;უ bad(a,a){■}}","Σ Eq(X){f(X)X;უ a(){■}უβ(){■}უ c(){■}უ d(){■}უ e(){■}უ q(){■}უ r(){■}უß(){■}უ t(){■}}"]{
+  toks←bootLex(bad).tokens
+  ✔ λ(toks)>0&&polyReadTrait(toks,0).error!=""
+ }
+ ok←polyReadTrait(bootLex("Σ Eq(X){same(X,X)β;zero()X;უ reflexive(x){X::same(x,x);}}").tokens,0)
+ ✔ ok.error==""&&λ(ok.item.methods)==2&&λ(ok.item.laws)==1
+ ✔ ok.item.laws[0].name=="reflexive"
+ ტ bad ε ["Γ[] F{}","Γ[T:] R{a T}","Γ[T X] F{}","Γ[T]ე E()",
+  "Γ[T]○ R{x T}","Γ[T] bad;","Γ[T]☆ bad{x T}",
+  "Γ[A,B,C,D,E,F,G,H,I] TooMany{a A}"]{
+  tokens←bootLex(bad).tokens
+  ✔ polyReadGeneric(tokens,0).error!=""
+ }
+}
+
+Ж tcPolyResolution{
+ text←"Γ[T] Box{value T}Γ[T]ე Option{None;Some(T)}Σ Eq(T){same(T,T)β}"
+ defs←polyGather(bootLex(text).tokens).defs
+ ✔ λ(defs)==3
+ root←polyGlobal()
+ pending←║(PolyUse)
+ first←polyResolve(bootLex("Box::[[]ი]").tokens,0,defs,root,pending,32)
+ ✔ first.error==""&&λ(first.queue)==1
+ nested←polyResolve(bootLex("[][2]Box::[[]ი]").tokens,0,defs,root,first.queue,32)
+ ✔ nested.error==""&&nested.label=="[][2]"+first.label&&λ(nested.queue)==1
+ caseName←polyResolve(bootLex("Option::[ი]::Some").tokens,0,defs,root,pending,32)
+ short←polyResolve(bootLex("Some::[ი]").tokens,0,defs,root,pending,32)
+ ✔ short.error==""&&short.label==caseName.label
+ ✔ polyResolve(bootLex("isSome::[ი]").tokens,0,defs,root,pending,32).label=="is"+short.label
+ ტ invalid ε ["[","[]","[0]i","[2]Missing::[i]","else","Eq::[i]","Box::i","Box::[i","Box::[i s]",
+  "Box::[i,]","Box::[i,i,i,i,i,i,i,i,i]","Box::[i]::bad","Some::[i]::Some","Option::[i]::",
+  "Option::[i]::Other","Box::[Option::[i]::Absent]"]{
+  tokens←bootLex(invalid).tokens
+  ✔ polyResolve(tokens,0,defs,root,pending,32).error!=""
+ }
+ useBox←polyDefault(defs[0],║(ß),"z")
+ arg←bootLex("T").tokens
+ ✔ polyResolve(გ,0,defs,useBox,pending,32).error!=""
+ long←ჯ(ძ(1025,║(ი),║(ß),"x"),"")
+ useBox.args←Ψ(║(ß),long)
+ ✔ polyResolve(bootLex("[]T").tokens,0,defs,useBox,pending,32).error!=""
+ ✔ polyResolve(bootLex("Box::[T]").tokens,0,defs,useBox,pending,32).error!=""
+ ✔ polyInstanceLimit()==512
+ ტ id ε ↑(polyInstanceLimit()){pending←Ψ(pending,polyDefault(polyEmpty(),║(ß),ς(id)))}
+ ✔ polyResolve(bootLex("Box::[ი]").tokens,0,defs,root,pending,32).error!=""
+ ✔ polyResolve(გ,0,defs,root,Ψ(pending,root),32).error!=""
+ ✔ polyRewrite(გ,defs,root,Ψ(pending,root),║(BootToken)).error!=""
+}
+
+Ж tcPolySubstitutionSlots{
+ ტ phrase ε ["x T","x []T","x [2]T","x [2][]T","()T","║(T","║([2]T"]{
+  tokens←bootLex(phrase).tokens
+  ✔ polyTypeSlot(tokens,λ(tokens)-1,■)
+  ✔ polyTypeSlot(tokens,λ(tokens)-1,□)==ა(phrase,"║(")
+ }
+ ტ phrase ε ["T","[2]T","[bad]T","]T","obj.T","ordinary(T","[[x]T","[]T"]{
+  tokens←bootLex(phrase).tokens
+  ✔ ¬polyTypeSlot(tokens,λ(tokens)-1,■)
+ }
+ defs←polyGather(bootLex("Γ[T] Box{x T}").tokens).defs
+ box←defs[0]
+ useBox←polyDefault(box,Ψ(║(ß),"i"),"boxI")
+ ტ badArg ε ["[","[]"]{
+  useBox.args←Ψ(║(ß),badArg)
+  ✔ polyRewrite(box.body,defs,useBox,║(PolyUse),║(BootToken)).error!=""
+ }
+ ✔ ¬polyObligations(defs,polyDefault(box,║(ß),"a"),0,║(BootToken)).ok
+ ✔ ¬polyObligations(defs,polyDefault(box,Ψ(║(ß),"i"),ჯ(ძ(1025,║(ი),║(ß),"x"),"")),0,║(BootToken)).ok
+ quoted←bootLex("«(Box::[ß])").tokens
+ expanded←polyRewrite(quoted,defs,polyGlobal(),║(PolyUse),║(BootToken))
+ ✔ expanded.error==""&&λ(expanded.tokens)==λ(quoted)&&λ(expanded.queue)==0
+}
+
+Ж tcPolyRuleSpecializations{
+ tokens←bootLex("Σ Eq(A){eq(A,A)β}Γ[T:Eq] Cell{x T}").tokens
+ defs←polyGather(tokens).defs
+ traitDef←defs[0]
+ box←defs[1]
+ active←polyDefault(box,Ψ(║(ß),"i"),"cell")
+ ✔ polyDispatch(defs,active,0,"eq")!=""
+ ✔ polyDispatch(defs,active,1,"eq")==""&&polyDispatch(defs,active,-1,"eq")==""
+ ✔ ¬polyObligations(defs,polyDefault(box,Ψ(║(ß),"[]i"),"x"),0,║(BootToken)).ok
+ rule←polyReadLaw(bootLex("უ empty(x){λ║(A)==0}").tokens,0,"A").უ
+ converted←polyLawInstance(traitDef,active,0,"i",rule)
+ ✔ converted.ok&&Э(k,0,λ(converted.tokens),converted.tokens[k].text=="i")
+ ✔ ¬Э(k,0,λ(converted.tokens),converted.tokens[k].text=="A")
+ malformed←rule
+ malformed.types←║(ß)
+ ✔ ¬polyLawInstance(traitDef,active,0,"i",malformed).ok
+ malformed←rule
+ malformed.names←ძ(9,║(ი),║(ß),"bad")
+ ✔ ¬polyLawInstance(traitDef,active,0,"i",malformed).ok
+ malformed←rule
+ malformed.name←ჯ(ძ(97,║(ი),║(ß),"x"),"")
+ ✔ ¬polyLawInstance(traitDef,active,0,"i",malformed).ok
+ broken←traitDef
+ broken.params←║(PolyParam)
+ ✔ ¬polyObligations(Δ(defs,0,broken),active,0,║(BootToken)).ok
+ ტ name ε ["quote","splice","result"]{
+  malformed←rule
+  malformed.body←bootLex(name).tokens
+  ✔ ¬polyLawInstance(traitDef,active,0,"i",malformed).ok
+ }
+}

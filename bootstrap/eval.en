@@ -1,0 +1,142 @@
+Ђ "verify.en"
+
+// Infer the scalar type in an inert closed pure function. This first tree
+// is never evaluated. evalContract builds the actual verified computation.
+// Construct the enclosing tree directly. Text supplied by a caller never
+// becomes part of a declaration, contract, import, or test.
+EvalUnit{tree Syntax,id}
+EvalResult{ok β,value ReduceValue,error ß}
+
+☆ evalInvalid(why ß)EvalUnit{EvalUnit(frontInvalid(why),-1)}
+☆ evalFailure(why ß)EvalResult{EvalResult(□,reduceEmpty(),λwhy==0?"expression rejected":why)}
+☆ evalShape(r EvalResult)β{
+ r.ok?r.error==""&&(1<=r.value.tag&&r.value.tag<=3||r.value.tag==7):λr.error>0
+}
+
+evalUnit(source ß)EvalUnit
+ §●.tree.ok?frontHasRoot(●.tree)&&0<=●.id&&●.id<●.tree.root:
+  ●.id== -1&&λ●.tree.error>0
+{
+ △λsource==0||λsource>65536||φsource"\x00">=0{→ evalInvalid("expected 1..65536 expression bytes without NUL")}
+ lex←bootLex(source)
+ △¬lex.ok{→ evalInvalid(lex.error)}
+ p←frontExpr(lex.tokens,0,║(Node),0,128)
+ △¬p.ok{→ evalInvalid(p.error)}
+ △ frontSkip(lex.tokens,p.next)!=λlex.tokens{→ evalInvalid("expected exactly one expression")}
+ nodes←p.nodes
+ n←λnodes
+ △ n>65536||p.id<0||p.id>=n{→ evalInvalid("invalid expression tree")}
+ ტ node ε nodes{
+  △ node.kind=="expand"||node.kind=="derive"||node.kind=="inject"||node.kind=="macro"||node.kind=="quote"||node.kind=="splice"{
+   → evalInvalid("eval accepts only a closed expression")
+  }
+ }
+ nodes←Ψnodes Node("params","",0,║(ი))
+ nodes←Ψnodes Node("type","i",0,║(ი))
+ nodes←Ψnodes Node("pure","",0,║(ი))
+ nodes←Ψnodes Node("id","result",0,║(ი))
+ nodes←Ψnodes Node("i","0",0,║(ი))
+ nodes←Ψnodes Node("binary","==",0,frontTwo(n+3,n+4))
+ nodes←Ψnodes Node("post","",0,frontOne(n+5))
+ nodes←Ψnodes Node("contracts","",0,frontTwo(n+2,n+6))
+ nodes←Ψnodes Node("expr","",0,frontOne(p.id))
+ nodes←Ψnodes Node("i","0",0,║(ი))
+ nodes←Ψnodes Node("expr","",0,frontOne(n+9))
+ nodes←Ψnodes Node("block","",0,frontTwo(n+8,n+10))
+ nodes←Ψnodes Node("fn","evaluateClosedTerm",0,frontFour(n,n+1,n+7,n+11))
+ nodes←Ψnodes Node("module","",0,frontOne(n+12))
+ EvalUnit(Syntax(■,"",nodes,n+13),p.id)
+}
+
+// The value itself is the return of a pure function specified by the input
+// expression. Duplicate the input tree with disjoint node IDs so quantifier
+// binders cannot share checker slots with the postcondition's copy.
+evalContract(u EvalUnit,typ ß)Syntax
+ §●.ok?frontHasRoot(●):λ●.error>0
+{
+ n←λu.tree.nodes-14
+ △¬frontHasRoot(u.tree)||¬checkCore(typ)||n<1||n>65536||u.id<0||u.id>=n{
+  → frontInvalid("invalid closed expression")
+ }
+ expr←u.tree.nodes[0:n]
+ nodes←Ψexpr Node("params","",0,║(ი))
+ nodes←Ψnodes Node("type",typ,0,║(ი))
+ nodes←Ψnodes Node("pure","",0,║(ი))
+ nodes←Ψnodes Node("id","result",0,║(ი))
+ pair←frontTwo(n+3,u.id)
+ equality←typ=="f64"?Node("call","sameReal",0,pair):Node("binary","==",0,pair)
+ nodes←Ψnodes equality
+ nodes←Ψnodes Node("post","",0,frontOne(n+4))
+ nodes←Ψnodes Node("contracts","",0,frontTwo(n+2,n+5))
+ ტ j,node ε expr ¶λnodes==n+7+j{
+  shifted←frontShift(node.args,n+7)
+  nodes←Ψnodes Node(node.kind,node.text,node.at,shifted)
+ }
+ k←λnodes
+ nodes←Ψnodes Node("expr","",0,frontOne(n+7+u.id))
+ nodes←Ψnodes Node("block","",0,frontOne(k))
+ nodes←Ψnodes Node("fn","evaluateClosedTerm",0,frontFour(n,n+1,n+6,k+1))
+ nodes←Ψnodes Node("module","",0,frontOne(k+2))
+ Syntax(■,"",nodes,k+3)
+}
+
+evalChecked(source ß)EvalResult
+ § evalShape(●)
+{
+ u←evalUnit(source)
+ t←u.tree
+ △¬t.ok{→ evalFailure(t.error)}
+ c←bootCheck(t)
+ △¬c.ok{→ evalFailure(c.error)}
+ △¬checkCore(checkData(c.types,u.id)){→ evalFailure("expected an integer, boolean, string or binary64 result")}
+ t←evalContract(u,checkData(c.types,u.id))
+ △¬t.ok{→ evalFailure(t.error)}
+ c←bootCheck(t)
+ △¬c.ok{→ evalFailure(c.error)}
+ request←bootVerify(t,c,□)
+ △ request.error!=""{→ evalFailure(request.error)}
+ owner←checkGlobal(t,"evaluateClosedTerm")
+ ctx←ReduceContext(t,c,-1,-1,reduceEmpty())
+ value←reduceEval(ctx,reduceInitial(50000000),owner,□,1024)
+ △ value.error!=""{→ evalFailure(value.error)}
+ out←EvalResult(■,value.value,"")
+ △¬evalShape(out){→ evalFailure("invalid scalar reduction")}
+ out
+}
+
+evalCommand(source ß) §●==0||●==1{
+ r←evalChecked(source)
+ △¬r.ok{★r.error;→ 1}
+ x←r.value
+ △ x.tag==1{→★x.word}
+ △ x.tag==2{→★reduceTrue(x)}
+ △ x.tag==3{→★x.data}
+ ★x.fp
+}
+
+Ж typedEvalBoundary{
+ ტ source ε ["1+2","∀(k,0,5,k<5)","1.5×2.0","\"x\"+\"y\"","※☴²↑6"]{
+  u←evalUnit(source)
+  c←bootCheck(u.tree)
+  ✔ c.ok
+  t←evalContract(u,checkData(c.types,u.id))
+  d←bootCheck(t)
+  ✔ t.ok&&frontEdges(t.nodes)&&d.ok
+  f←checkNode(t,checkGlobal(t,"evaluateClosedTerm"))
+  ✔ checkReturn(t,f)==checkData(c.types,u.id)
+  ✔ vcPlan(t,d,□).error==""
+ }
+ ✔¬evalContract(evalUnit("1"),"[]i").ok
+}
+
+Ж evalBoundary{
+ ✔¬evalUnit("").tree.ok
+ ✔¬evalUnit("1;2").tree.ok
+ ✔¬evalUnit("1}\n►()§●==0{0").tree.ok
+ ✔¬evalUnit("Ђ \"std/http\"").tree.ok
+ ✔¬evalUnit("ჩ m¬()").tree.ok
+ ✔¬evalUnit("1\x00").tree.ok
+ ✔ bootCheck(evalUnit("※☴²↑6").tree).ok
+ ✔¬bootCheck(evalUnit("★7").tree).ok
+ ✔¬bootCheck(evalUnit("□&&რ(\"a\").ok").tree).ok
+}

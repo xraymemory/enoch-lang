@@ -1,0 +1,80 @@
+Ђ "certcall.en"
+
+// Fresh storage has a logical identity shared by the two evaluations at
+// the same event index. The physical allocation size, every written field
+// and the reachability guard must still agree. No equality about reads
+// from this identity is assumed by the routine's equivalence challenge.
+CertPack{kind,layout ß,count,words}
+☆ cgBadShape()CertPack{CertPack(0,"",0,0)}
+☆ cgGood(p CertPack)β{
+ (p.kind==1||p.kind==2)&&p.layout!=""&&1<=p.count&&p.count<=p.words&&p.words<=536870912
+}
+
+cgPlan(t Syntax,types []ß,id)CertPack
+ §●.kind==0||cgGood(●)
+{
+ n←checkNode(t,id)
+ typ←checkData(types,id)
+ △ typ==""{→ cgBadShape()}
+ △ cgRecord(t,types,id){
+  count←λn.args
+  words←count+4×cgEmbedded(t,n)
+  △ count==0||words>536870912{→ cgBadShape()}
+  → CertPack(1,typ,count,words)
+ }
+ △¬checkArray(typ)||¬certWordType(checkElement(typ)){→ cgBadShape()}
+ △¬cgArray(n)&&¬cgPush(n){→ cgBadShape()}
+ count←cgPush(n)?λcgItems(t,id):λn.args
+ △ count<1||count>536870909{→ cgBadShape()}
+ CertPack(2,typ,count,count+3)
+}
+
+cgSlotType(t Syntax,id,p CertPack,index)ß
+ §●==""||0<=index&&index<p.count
+{
+ △ index<0||index>=p.count{→ ""}
+ △ p.kind==2{→ checkElement(p.layout)}
+ △ p.kind!=1{→ ""}
+ typ←certProjectionType(t,p.layout,index)
+ △ cgSingle(t,checkArg(checkNode(t,id),index)){
+  → checkVec(typ)?checkElement(typ):""
+ }
+ typ
+}
+
+cgBuild(t Syntax,z CertState,id,args []ß)CertState
+ § certExprState(●)
+ § certFailed(●)||λ●.events==λz.events+1
+{
+ △ z.error!=""{→ z}
+ p←cgPlan(t,z.annotations,id)
+ k←λz.events
+ △¬cgGood(p)||λargs!=p.count||k>=8192||id<0||id>=λt.nodes{
+  → certFault(z,"invalid aggregate result shape")
+ }
+ ტ j,arg ε args{
+  typ←cgSlotType(t,id,p,j)
+  view←certWord(arg)
+  △¬certWordType(typ)||¬certArgument(view.term)||¬certAccepts(view,certLayoutOf(typ)){
+   → certFault(z,"wrong constructor field type")
+  }
+ }
+ out←certWith(z,certTag(p.layout,certCallValue(k)))
+ △ out.error!=""{→ out}
+ out.events←Ψz.events CertEvent(cgEventID(id),z.path,args)
+ out
+}
+
+Ж cgPhysicalExtent{
+ t←bootParse("Pair{x,y []ი}☆ p(a)Pair{Pair(a,Ψ(║(ი),a+1))}☆ q(a)[2]ი{[a,a+1]}")
+ c←bootCheck(t)
+ ✔ t.ok&&c.ok
+ ტ name ε ["p","q"]{
+  f←checkNode(t,checkGlobal(t,name))
+  id←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+  shape←cgPlan(t,c.types,id)
+  ✔ shape.count==2&&shape.words==(name=="p"?6:5)
+  ✔ shape.kind==(name=="p"?1:2)&&cgSlotType(t,id,shape,1)=="i"
+  ✔ cgSourceID(cgEventID(id))==id
+ }
+}

@@ -1,0 +1,99 @@
+Ђ "std/livestep"
+Ђ "std/livepage"
+
+☆ liveWebHeader()ß{"Ђ \"std/livepage\"\n"}
+☆ liveWebPackedHeader()ß{"Ђ\"std/livepage\"\n"}
+☆ liveWebHeaderSize(raw ß)ი{
+ აraw liveWebHeader()?λliveWebHeader():
+ აraw liveWebPackedHeader()?λliveWebPackedHeader():0
+}
+// A valid route is total on all supported requests. Merely promising a
+// bounded string is insufficient: it must succeed and preserve the schema.
+☆ liveWebAdapter()ß{
+ liveTypes()+"LivePage{okβ,state LiveState,bodyß}\n"+
+ "○ bridgeMigrate(x LiveState)LiveReply§●.ok?●.state.version>0:\n"+
+ "●.state.version==x.version&&●.state.value==x.value{\n"+
+ " r←migrate(x);△¬r.ok||r.state.version<=0{→ LiveReply(□,x)};r}\n"+
+ "○ bridgePage(x LiveState,pathß)LivePage\n"+
+ "† x.version>0&&λpath<=4096\n"+
+ "§●.ok&&●.state.version==x.version&&λ●.body<=8192\n"+
+ " {route(x,path)}\n"+
+ "►()§●==0||●==1{\n"+
+ " v←№გ2-1;n←№გ3 0;verb←გ1\n"+
+ "△ v<0||გ2!=ςv||გ3!=ςn{→ 1}\n"+
+ "△ verb==\"migrate\"&&ღ()==3{\n"+
+ "  move←bridgeMigrate(LiveState(v,n));△¬move.ok{→ 1}\n"+
+ "  → ★(ς(move.state.version)+\":\"+ς(move.state.value))}\n"+
+ " path←გ4;△ verb!=\"request\"||ღ()!=4||v==0||λpath>4096{→ 1}\n"+
+ " p←bridgePage(LiveState(v,n),path)\n"+
+ " ★(ς(p.state.version)+\":\"+ς(p.state.value)+\"\\n\"+p.body)}\n"
+}
+
+☆ liveWebSource(raw ß)β{
+ liveWebHeaderSize(raw)>0&&λraw>liveWebHeaderSize(raw)&&λraw<=65536&&φraw"\x00"<0
+}
+☆ liveWebSnapshot(raw ß)ß{
+ liveWebSource(raw)?liveWebAdapter()+raw[liveWebHeaderSize(raw):λraw]:""
+}
+☆ liveNoPage(x LiveState)LivePage{LivePage(□,x,"")}
+☆ livePageValid(p LivePage,x LiveState)β{
+ p.ok?p.state.version>0&&p.state.version==x.version&&λp.body<=8192:
+ liveSame(p.state,x)&&p.body==""
+}
+
+○ liveDecodePage(raw ß,x LiveState)LivePage
+ § livePageValid(●,x)
+ §¬●.ok||raw==liveFrame(●.state)+●.body+"\n"
+{
+ cut←φraw"\n"
+ n←λraw
+ △ n>8234||cut<0||cut>=n-1||raw[n-1]!=10||n-2-cut>8192{→ liveNoPage(x)}
+ header←liveDecode(raw[0:cut+1],x,□)
+ △¬header.ok{→ liveNoPage(x)}
+ body←raw[cut+1:n-1]
+ △ raw!=liveFrame(header.state)+body+"\n"{→ liveNoPage(x)}
+ LivePage(■,header.state,body)
+}
+
+livePageRun(p LiveProgram,x LiveState,path ß)LivePage
+ § livePageValid(●,x)
+{
+ △ x.version<=0||λpath>4096||φpath"\x00">=0||¬liveIntact(p){→ liveNoPage(x)}
+ args←ΨΨΨΨ║(ß)"request"ςx.versionςx.value path
+ r←ცp.path args
+ r.ok?liveDecodePage(r.data,x):liveNoPage(x)
+}
+
+LiveReload{session LiveSession,loaded β,error ß}
+☆ liveWebRefuse(old LiveSession,seen ß,why ß)LiveReload{
+ LiveReload(LiveSession(old.state,old.generation,old.program,seen),□,why)
+}
+liveWebReload(cc ß,work ß,input Θ,old LiveSession)LiveReload
+ † liveSessionValid(old)
+ § liveSessionValid(●.session)
+ §●.loaded?●.error==""&&●.session.generation==old.generation+1&&
+  input.ok&&●.session.seen==input.data:liveRetained(old,●.session)&&liveSame(old.state,●.session.state)
+{
+ raw←input.ok?input.data:""
+ △ raw==old.seen&&old.generation>0{→ LiveReload(old,□,"")}
+ △¬liveWebSource(raw){→ liveWebRefuse(old,raw,"expected a self-contained live web module")}
+ staged←liveStage(cc,work,liveWebSnapshot(raw),old)
+ △ staged.error!=""{→ liveWebRefuse(old,raw,staged.error)}
+ moved←liveRun(staged.program,old.state,■)
+ △¬moved.ok{→ liveWebRefuse(old,raw,"web migration refused")}
+ trial←livePageRun(staged.program,moved.state,"/")
+ △¬trial.ok{→ liveWebRefuse(old,raw,"candidate route failed preflight")}
+ LiveReload(LiveSession(moved.state,old.generation+1,staged.program,raw),■,"")
+}
+
+Ж pageFrame{
+ x←LiveState(2,-7)
+ raw←"2:9\nhello\x00\nworld\n\n"
+ r←liveDecodePage(raw,x)
+ ✔ r.ok&&r.state.value==9&&r.body=="hello\x00\nworld\n"
+ ✔ liveDecodePage("2:9\n\n",x).ok
+ ტ bad ε ["","0:1\nword\n","3:7\nword\n","2:1\n","2:-0\nx\n","2:7\nno-lf"]{
+  p←liveDecodePage(bad,x)
+  ✔¬p.ok&&liveSame(p.state,x)
+ }
+}

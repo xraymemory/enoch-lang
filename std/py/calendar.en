@@ -1,0 +1,175 @@
+// Proleptic Gregorian arithmetic. Weekdays use Monday = 0 through Sunday = 6.
+CalMonth{first,days}
+CalDay{day,weekday}
+
+☆ calLeap(y)β{y%4==0&&(y%100!=0||y%400==0)}
+☆ calFloor(n,d){d<=0?0:n<0?-1-(-(n+1))/d:n/d}
+☆ calLeapsBefore(y){calFloor(y-1,4)-calFloor(y-1,100)+calFloor(y-1,400)}
+// Ordinal calculations use positive years, where division truncates downward.
+☆ calYearStart(y){365×(y-1)+(y-1)/4-(y-1)/100+(y-1)/400}
+☆ calMonthBase(m){
+ m<=1?0:m==2?31:m==3?59:m==4?90:m==5?120:m==6?151:
+ m==7?181:m==8?212:m==9?243:m==10?273:m==11?304:m==12?334:365
+}
+☆ calMonthStart(y,m){calMonthBase(m)+(m>2&&calLeap(y)?1:0)}
+☆ calDays(y,m){calMonthStart(y,m+1)-calMonthStart(y,m)}
+☆ calMonthOK(y,m)β{1<=y&&y<=9999&&1<=m&&m<=12}
+☆ calDayOK(y,m,d)β{calMonthOK(y,m)&&1<=d&&d<=calDays(y,m)}
+☆ calOrdinal(y,m,d){calYearStart(y)+calMonthStart(y,m)+d}
+☆ calWeek(y,m,d){(calOrdinal(y,m,d)-1)%7}
+
+calendarIsLeap(year)β § ●==calLeap(year){calLeap(year)}
+
+calendarLeapdays(start,stop)
+ † -999999<=start&&start<=999999&&-999999<=stop&&stop<=999999
+ § ●==calLeapsBefore(stop)-calLeapsBefore(start)
+{calLeapsBefore(stop)-calLeapsBefore(start)}
+
+calendarWeekday(year,month,day)
+ † calDayOK(year,month,day)
+ § 0<=●&&●<7&&●==calWeek(year,month,day)
+{calWeek(year,month,day)}
+
+calendarMonthRange(year,month)CalMonth
+ † calMonthOK(year,month)
+ § 0<=●.first&&●.first<7&&28<=●.days&&●.days<=31
+ § ●.first==calWeek(year,month,1)&&●.days==calDays(year,month)
+{CalMonth(calWeek(year,month,1),calDays(year,month))}
+
+calendarFirstWeekday() § ●==0{0}
+
+Ξ calendarIterWeekdays(first)
+ † 0<=first&&first<7
+ § 0<=●&&●<7
+{
+ ი←0
+ ტ ი<7 ¶ 0<=ი&&ი<=7 ▼ 7-ი{
+  ↓ (first+ი)%7
+  ი←ი+1
+ }
+}
+
+☆ calCell(lead,days,k){k<lead||k>=lead+days?0:k-lead+1}
+☆ calWeeks(lead,days){(lead+days+6)/7}
+☆ calLead(year,month,first){(calWeek(year,month,1)-first+7)%7}
+
+calendarRow(lead,days,week)[7]ი
+ † 0<=lead&&lead<7&&28<=days&&days<=31&&0<=week&&week<6
+ § ∀(j,0,7,●[j]==calCell(lead,days,7×week+j))
+ § ∀(j,0,7,0<=●[j]&&●[j]<=days)
+{
+ row←[0;7]
+ ი←0
+ ტ ი<7
+ ¶ 0<=ი&&ი<=7
+ ¶ ∀(j,0,ი,row[j]==calCell(lead,days,7×week+j))
+ ¶ ∀(j,0,ი,0<=row[j]&&row[j]<=days)
+ ▼ 7-ი{
+  row[ი]←calCell(lead,days,7×week+ი)
+  ი←ი+1
+ }
+ row
+}
+
+calendarGrid(lead,days)[][7]ი
+ † 0<=lead&&lead<7&&28<=days&&days<=31
+ § 4<=λ(●)&&λ(●)<=6&&λ(●)==calWeeks(lead,days)
+ § ∀(ი,0,λ(●),∀(j,0,7,●[ი][j]==calCell(lead,days,7×ი+j)))
+{
+ out←║([7]ი)
+ week←0
+ n←calWeeks(lead,days)
+ ტ week<n
+ ¶ 0<=week&&week<=n&&λ(out)==week
+ ¶ ∀(ი,0,week,∀(j,0,7,out[ი][j]==calCell(lead,days,7×ი+j)))
+ ▼ n-week{
+  out←Ψ(out,calendarRow(lead,days,week))
+  week←week+1
+ }
+ out
+}
+
+calendarMonthCalendarFrom(year,month,first)[][7]ი
+ † calMonthOK(year,month)&&0<=first&&first<7
+ § 4<=λ(●)&&λ(●)<=6
+ § λ(●)==calWeeks(calLead(year,month,first),calDays(year,month))
+ § ∀(ი,0,λ(●),∀(j,0,7,●[ი][j]==calCell(calLead(year,month,first),calDays(year,month),7×ი+j)))
+{
+ info←calendarMonthRange(year,month)
+ calendarGrid((info.first-first+7)%7,info.days)
+}
+
+calendarMonthCalendar(year,month)[][7]ი
+ † calMonthOK(year,month)
+ § 4<=λ(●)&&λ(●)<=6
+ § λ(●)==calWeeks(calLead(year,month,0),calDays(year,month))
+ § ∀(ი,0,λ(●),∀(j,0,7,●[ი][j]==calCell(calLead(year,month,0),calDays(year,month),7×ი+j)))
+{calendarMonthCalendarFrom(year,month,0)}
+
+Ξ calendarIterMonthDays(year,month,first)
+ † calMonthOK(year,month)&&0<=first&&first<7
+ § 0<=●&&●<=calDays(year,month)
+{
+ info←calendarMonthRange(year,month)
+ lead←(info.first-first+7)%7
+ n←7×calWeeks(lead,info.days)
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n ▼ n-ი{
+  ↓ calCell(lead,info.days,ი)
+  ი←ი+1
+ }
+}
+
+Ξ calendarIterMonthDays2(year,month,first)CalDay
+ † calMonthOK(year,month)&&0<=first&&first<7
+ § 0<=●.day&&●.day<=calDays(year,month)&&0<=●.weekday&&●.weekday<7
+{
+ weekday←first
+ ტ d ε calendarIterMonthDays(year,month,first) ¶ 0<=weekday&&weekday<7{
+  ↓ CalDay(d,weekday)
+  weekday←(weekday+1)%7
+ }
+}
+
+☆ calMonthName(m)ß{
+ m<0||m>12?"":["","January","February","March","April","May","June",
+ "July","August","September","October","November","December"][m]
+}
+☆ calMonthAbbr(m)ß{
+ m<0||m>12?"":["","Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][m]
+}
+☆ calDayName(d)ß{
+ d<0||d>6?"":["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"][d]
+}
+☆ calDayAbbr(d)ß{
+ d<0||d>6?"":["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][d]
+}
+calendarMonthName(month)ß † 0<=month&&month<=12 § ●==calMonthName(month){calMonthName(month)}
+calendarMonthAbbr(month)ß † 0<=month&&month<=12 § ●==calMonthAbbr(month){calMonthAbbr(month)}
+calendarDayName(day)ß † 0<=day&&day<7 § ●==calDayName(day){calDayName(day)}
+calendarDayAbbr(day)ß † 0<=day&&day<7 § ●==calDayAbbr(day){calDayAbbr(day)}
+
+// UTC epoch arithmetic without a dependency on the process timezone.
+calendarTimegm(year,month,day,hour,minute,second)
+ † calDayOK(year,month,day)&&0<=hour&&hour<=23&&0<=minute&&minute<=59&&0<=second&&second<=60
+ § ●==(calOrdinal(year,month,day)-719163)×86400+hour×3600+minute×60+second
+ § -62135596800<=●&&●<=253402300800
+{(calOrdinal(year,month,day)-719163)×86400+hour×3600+minute×60+second}
+
+Ж calendarCases{
+ ✔ ¬calendarIsLeap(1900)&&calendarIsLeap(2000)&&calendarIsLeap(0)
+ ✔ calendarLeapdays(1900,2001)==25&&calendarLeapdays(2001,1900)== -25
+ ✔ calendarWeekday(1,1,1)==0&&calendarWeekday(1970,1,1)==3
+ ✔ calendarMonthRange(2024,2).days==29
+ ✔ calendarMonthRange(2100,2).days==28
+ grid←calendarMonthCalendar(2024,2)
+ ✔ λ(grid)==5&&grid[0][3]==1&&grid[4][3]==29&&grid[4][4]==0
+ ✔ λ(calendarMonthCalendar(2021,2))==4
+ ✔ calendarMonthCalendarFrom(2024,2,6)[0][4]==1
+ ✔ calendarDayName(3)=="Thursday"&&calendarMonthName(2)=="February"
+ ✔ calendarTimegm(1970,1,1,0,0,0)==0
+ ✔ calendarTimegm(1969,12,31,23,59,59)== -1
+ count←0
+ ტ cell ε calendarIterMonthDays2(2024,2,0){△ cell.day>0{count←count+1}}
+ ✔ count==29
+}

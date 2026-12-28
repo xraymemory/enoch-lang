@@ -1,0 +1,2 @@
+// SHA-2, CRC, Adler and FNV digests. Numeric and raw-byte forms are separate.
+Ђ "std/platform/digest512"

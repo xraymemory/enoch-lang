@@ -1,0 +1,139 @@
+Ђ "std/platform/compressbzfront"
+
+// Nodes 0..n-1 are leaves. The two queues hold sorted leaves and the
+// successive sums of the two least outstanding weights. Every parent
+// comes after both children. The root has no parent.
+○ bzeParents(weights []ი)[]ი
+ † 3<=λ(weights)&&λ(weights)<=258
+ § λ(●)==0||λ(●)==2×λ(weights)-1&&
+  ∀(j,0,λ(●)-1,j<●[j]&&●[j]<λ(●))
+{
+ n←λ(weights)
+ order←bzeStable(weights)
+ △ λ(order)!=n{→ ║(ი)}
+ left←0
+ right←n
+ totals←weights
+ child←║(ი)
+ parent←║(ი)
+ next←n
+ ტ next<2×n-1
+  ¶ n<=next&&next<=2×n-1&&λ(totals)==next&&0<=left&&left<=n&&n<=right&&right<=next
+  ¶ λ(child)==2×(next-n)&&λ(parent)==λ(child)
+  ▼ 2×n-1-next{
+  sum0←0
+  ტ j,x ε ↑(2)
+   ¶ 0<=left&&left<=n&&n<=right&&right<=next&&0<=sum0&&sum0<=100000
+   ¶ λ(child)==2×(next-n)+j&&λ(parent)==λ(child){
+   k←left<n?order[left]:-1
+   △ k>=n||k<0&&right==next{→ ║(ი)}
+   △ k>=0&&(right==next||totals[k]<=totals[right]){left←left+1}
+   ▽{k←right;right←right+1}
+   △ k<0||k>=next||totals[k]<1||totals[k]>100000-sum0{→ ║(ი)}
+   sum0←sum0+totals[k]
+   child←Ψ(child,k)
+   parent←Ψ(parent,next)
+  }
+  totals←Ψ(totals,sum0)
+  next←next+1
+ }
+ table←წ(next,child,parent,-1)
+ △ ¬∀(j,0,λ(table)-1,j<table[j]&&table[j]<λ(table)){→ ║(ი)}
+ table
+}
+
+○ bzeDepth(parent []ი,start)
+ † 0<=start&&start<λ(parent)
+ § 0<=●&&●<=20
+{
+ k←start
+ depth←0
+ ტ k+1<λ(parent)
+  ¶ start<=k&&k<λ(parent)&&0<=depth&&depth<=20
+  ▼ λ(parent)-k{
+  next←parent[k]
+  △ depth==20||next<=k||next>=λ(parent){→ 0}
+  k←next
+  depth←depth+1
+ }
+ depth
+}
+
+// Complete two-level fallback for a tree deeper than the format limit.
+// At height h, each shorter leaf occupies two slots in the bottom row.
+○ bzeBalanced(n)[]ი
+ † 3<=n&&n<=258
+ § λ(●)==n&&∀(k,0,n,1<=●[k]&&●[k]<=9)
+{
+ h←n<=4?2:n<=8?3:n<=16?4:n<=32?5:n<=64?6:n<=128?7:n<=256?8:9
+ short←(1<<h)-n
+ out←║(ი)
+ ტ k,x ε ↑(n)
+  ¶ λ(out)==k&&∀(j,0,k,1<=out[j]&&out[j]<=9){
+  out←Ψ(out,k<short?h-1:h)
+ }
+ out
+}
+
+○ bzeLengths(weights []ი)[]ი
+ † 3<=λ(weights)&&λ(weights)<=258
+ § λ(●)==λ(weights)&&∀(k,0,λ(●),1<=●[k]&&●[k]<=20)
+{
+ parents←bzeParents(weights)
+ △ λ(parents)<λ(weights){→ bzeBalanced(λ(weights))}
+ lengths←║(ი)
+ ტ j,w ε weights
+  ¶ λ(lengths)==j&&∀(k,0,j,1<=lengths[k]&&lengths[k]<=20){
+  depth←bzeDepth(parents,j)
+  △ depth<1{→ bzeBalanced(λ(weights))}
+  lengths←Ψ(lengths,depth)
+ }
+ lengths
+}
+
+BzeBook{lengths []ი,codes []ი}
+☆ bzeNoBook()BzeBook{BzeBook(║(ი),║(ი))}
+☆ bzeBookOK(β BzeBook,n)β{
+ n>=3&&n<=258&&λ(β.lengths)==n&&λ(β.codes)==n&&
+ ∀(k,0,n,1<=β.lengths[k]&&β.lengths[k]<=20&&
+  0<=β.codes[k]&&β.codes[k]<(1<<β.lengths[k]))
+}
+
+○ bzeCanonical(lengths []ი)BzeBook
+ † 3<=λ(lengths)&&λ(lengths)<=258
+ § λ(●.codes)==0||bzeBookOK(●,λ(lengths))
+{
+ indexes←║(ი)
+ values←║(ი)
+ code←0
+ ტ j,x ε ↑(20)
+  ¶ 0<=code&&code<=1048576&&λ(indexes)==λ(values)&&λ(indexes)<=258{
+  △ code>524288{→ bzeNoBook()}
+  code←code×2
+  ტ k,w ε lengths
+   ¶ 0<=code&&code<=1048576&&λ(indexes)==λ(values)&&λ(indexes)<=258{
+   △ w==j+1{
+    △ λ(indexes)>=258||code>=1048576||code>=1<<w{→ bzeNoBook()}
+    indexes←Ψ(indexes,k)
+    values←Ψ(values,code)
+    code←code+1
+   }
+  }
+ }
+ △ code!=1048576||λ(indexes)!=λ(lengths){→ bzeNoBook()}
+ book←BzeBook(lengths,წ(λ(lengths),indexes,values,-1))
+ bzeBookOK(book,λ(lengths))?book:bzeNoBook()
+}
+
+Ж bzeCanonicalCodes{
+ small←Ψ(Ψ(Ψ(║(ი),15),2),5)
+ lengths←bzeLengths(small)
+ ✔ lengths[0]==1&&lengths[1]==2&&lengths[2]==2
+ known←bzeCanonical(lengths)
+ ✔ bzeBookOK(known,3)&&known.codes[0]==0&&known.codes[1]==2&&known.codes[2]==3
+ wide←bzeBalanced(258)
+ ✔ wide[0]==8&&wide[253]==8&&wide[254]==9&&wide[257]==9
+ ✔ λ(bzeCanonical(წ(4,║(ი),║(ი),1)).codes)==0
+ ✔ λ(bzeCanonical(წ(4,║(ი),║(ი),3)).codes)==0
+ ✔ λ(bzeParents(წ(4,║(ი),║(ი),0)))==0
+}

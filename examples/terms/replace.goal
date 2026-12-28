@@ -1,0 +1,9 @@
+var x
+var y
+var factor
+int one 1
+scaledX = x * factor
+scaledY = y * factor
+output = scaledY * one
+given same : x = y
+goal output = scaledX

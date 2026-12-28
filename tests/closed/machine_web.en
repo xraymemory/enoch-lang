@@ -1,0 +1,95 @@
+// Exercise the framing and compaction laws at every supported capacity.
+// Slot zero belongs to the listener and cannot be removed.
+Ж tcWebMemoryPlans{
+ ტ cap ε [16,32,64,128,256,512,1024,2048,4096]{
+  ✔ cwbCap(cap)
+  ტ live ε [1,cap/4,cap/4+1,cap-1,cap]{
+   next←cwbResize(cap,live,1048576)
+   expect←live==cap&&cap<4096?cap×2:cap>16&&live<=cap/4?cap/2:cap
+   ✔ next==expect&&cwbCap(next)&&next>=live
+   ✔ cwbSize(next,1048576)<=1359872
+  }
+  ✔ cwbSlot(cap,0,0)==8×cap&&cwbSlot(cap,cap-1,16)+64==72×cap
+ }
+ ✔ ¬cwbCap(0)&&¬cwbCap(17)&&¬cwbCap(8192)
+ ✔ cwbInput(1)&&cwbInput(1048576)&&¬cwbInput(0)&&¬cwbInput(1048577)
+ ტ prior ε [3,4,16,4096]{
+  ტ removed ε [1,prior-2,prior-1]{
+   ტ j ε [1,prior-2]{
+    owner←cwbMove(j,prior-2,removed,prior)
+    ✔ owner==(j==removed?prior-1:j)&&owner!=removed
+   }
+  }
+ }
+ ტ input ε [0,1,15,16,17,1048576]{
+  ტ output ε [0,1,16,16384,1064959]{
+   ტ sent ε [0,output/2,output]{
+    kept←cwbSave(input,output,sent)
+    ✔ kept==input+output-sent
+    △ input>0{✔ cwbSavedByte(input,output,sent,input-1)==input-1}
+    △ sent<output{
+     ✔ cwbSavedByte(input,output,sent,input)==sent
+     ✔ cwbSavedByte(input,output,sent,kept-1)==output-1
+    }
+   }
+  }
+ }
+ ტ size ε [0,1,16383,16384,16385,1048576]{
+  ✔ cwbFrame(1048576,1048576,1,1048575,0,size)==size
+  ✔ cwbFrame(8192,70,22,0,16383,size)==16383+size
+ }
+ ✔ φ(cwbReplay(),"web_bad")>=0&&φ(cwbReplay(),"wb_move_bad")>0
+}
+
+// Parse the actual Linux assembly and compare its operations with the
+// independent runtime inventory, including every I/O and cleanup path.
+Ж tcWebRuntimePackets{
+ arch←"linux-arm64"
+ table←waTable(arch)
+ ✔ systemCallLabel("netClient")==27&&systemCallLabel("netLoop")==28
+ ტ j,raw ε [sysWebClient(□),sysWebLoop(□,□)]{
+  start←0
+  pos←waLookup(table,27+j)
+  ▬←sysLocalBase()
+  fixed←□
+  count←0
+  ტ k,ch ε raw{
+   △ ch==59{
+    statement←raw[start:k]
+    op←sysInstruction(arch,statement,▬)
+    ✔ asmKernel(arch,op)
+    △ ¬fixed&&(op.op==0||certRef(op.op))&&op.imm>=▬{
+     relative←op.imm-▬
+     ▬←waSigned(table,pos+3).value-relative
+     ✔ ▬>=sysLocalBase()
+     op←sysInstruction(arch,statement,▬)
+     fixed←■
+    }
+    ✔ waMatch(table,pos,op)>pos
+    pos←waMatch(table,pos,op)
+    start←k+1
+    count←count+1
+   }
+  }
+  ✔ fixed&&count>100&&table[pos]==126
+ }
+}
+
+Ж tcWebPlatformVariants{
+ ტ arch ε ["darwin-arm64","linux-arm64","linux-amd64"]{
+  mac←arch=="darwin-arm64"
+  x86←arch=="linux-amd64"
+  client←sysWebClient(mac)
+  loop←sysWebLoop(mac,x86)
+  ✔ ა(client,"label netClient; enter 160;")&&ჰ(client,"leave 160; ret;")
+  ✔ ა(loop,"label netLoop; enter 192;")&&ჰ(loop,"leave 192; ret;")
+  ✔ φ(loop,"call netClient;")>0&&φ(loop,"syscall accept;")>0&&φ(loop,"syscall close;")>0
+  ✔ φ(client,"callreg r1;")>0&&φ(client,"syscall read;")>0&&φ(client,"syscall munmap;")>0
+  ✔ φ(client,mac?"imm r7 -35;":"imm r7 -11;")>=0
+  ✔ φ(loop,mac||x86?"imm r2 250;":"imm r2 250000000;")>=0
+  ✔ φ(client,mac?"imm r3 4098;":"imm r3 34;")>=0
+  ✔ φ(loop,mac?"imm r2 4;":"imm r2 2048;")>=0
+  core←sysCommon(arch)
+  ✔ φ(core,client)>0&&φ(core,loop)>0
+ }
+}

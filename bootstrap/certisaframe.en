@@ -1,0 +1,105 @@
+Ђ "certisaservice.en"
+
+☆ isaSize(n)β{0<=n&&n<=2147483647&&n%16==0}
+☆ isaSavePair(w,enter β)β{
+ isaU32(w)&&w/4194304==(enter?678:675)&&
+ (w/32768)%128==(enter?126:2)&&(w/1024)%32==30&&isaSN(w)==31&&w%32==19
+}
+☆ isaExtendedSP(w,enter β)β{
+ isaU32(w)&&w/2097152==(enter?1625:1113)&&isaSC(w)==9&&
+ (w/1024)%64==24&&w%1024==1023
+}
+
+☆ isaImmediateSP(w){((w/1024)%4096)×((w/4194304)%2==0?1:4096)}
+☆ isaStartSP(enter β){enter?4:0}
+☆ isaStopSP(n,enter β){enter?n-4:n-8}
+☆ isaAmountSP(v ß,enter β){
+ λv<8?0:
+ isaExtendedSP(isaWordAt(v,isaStopSP(λv,enter)),enter)?
+  isaArmImmediate(v[isaStartSP(enter):isaStopSP(λv,enter)],λv-8):
+  isaImmediateSP(isaWordAt(v,isaStartSP(enter)))+
+   (λv==12?isaImmediateSP(isaWordAt(v,isaStopSP(λv,enter))):0)
+}
+
+// Decode ADD/SUB SP,SP,#imm12 with optional shift by twelve. Every
+// accepted intermediate adjustment preserves the 16-byte alignment.
+○ isaSPPart(w,enter β)
+ §●== -1||isaSize(●)&&●<=16773120
+ §●<0||●==((w/1024)%4096)×((w/4194304)%2==0?1:4096)
+ §●<0||w/8388608==(enter?418:290)&&w%1024==1023
+{
+ △¬isaU32(w)||w/8388608!=(enter?418:290)||w%1024!=1023{→ -1}
+ scale←(w/4194304)%2
+ delta←(w/1024)%4096
+ amount←scale==0?delta:delta×4096
+ amount%16==0?amount:-1
+}
+
+○ isaArmFrame(v ß,size,enter β)β
+ §¬●||isaSize(size)&&4<=λv&&λv<=24&&λv%4==0
+ §¬●||isaSavePair(isaWordAt(v,enter?0:λv-4),enter)
+ §¬●||λv!=4||size==0
+ §¬●||isaAmountSP(v,enter)==size
+{
+ n←λv
+ △¬isaSize(size)||n<4||n>24||n%4!=0{→□}
+ △¬isaSavePair(isaWordAt(v,enter?0:n-4),enter){→□}
+ △ n==4{→ size==0}
+ start←isaStartSP(enter)
+ stop←isaStopSP(n,enter)
+ last←isaWordAt(v,stop)
+ △ isaExtendedSP(last,enter){
+  △ stop<=start||stop>n{→□}
+  part←v[start:stop]
+  → isaArmWide(part,λpart,9,size)
+ }
+ △ n>12{→□}
+ a←isaSPPart(isaWordAt(v,start),enter)
+ △ a<0{→□}
+ △ n==8{→ a==size}
+ β←isaSPPart(last,enter)
+ β>=0&&a+β==size
+}
+
+// Push or pop a high register with the B extension set. The final
+// POP RSP has no prefix and overwrites the incremented stack pointer.
+☆ isaHighStack(v ß,j,r,pushReg β)β{
+ isaByteAt(v,j)==65&&isaByteAt(v,j+1)==(pushReg?80:88)+(r-8)
+}
+○ isaXStackBase(v ß,enter β)β
+ §¬●||3<=λv&&λv<=18
+ §¬●||¬enter||λv>=11&&isaByteAt(v,0)==73&&isaByteAt(v,2)==227&&
+  isaByteAt(v,3)==72&&isaByteAt(v,5)==228&&isaByteAt(v,6)==240&&
+  isaHighStack(v,7,11,■)&&isaHighStack(v,9,15,■)
+ §¬●||enter||isaHighStack(v,λv-3,15,□)&&isaByteAt(v,λv-1)==92
+{
+ n←λv
+ △ n<3||n>18{→□}
+ △¬enter{→ isaHighStack(v,n-3,15,□)&&isaByteAt(v,n-1)==92}
+ △ n<11||isaByteAt(v,1)!=137||¬isaXPair(isaByteAt(v,0),isaByteAt(v,2),11,4){→□}
+ △ isaByteAt(v,4)!=131||¬isaXPair(isaByteAt(v,3),isaByteAt(v,5),4,4){→□}
+ isaByteAt(v,6)==240&&isaHighStack(v,7,11,■)&&isaHighStack(v,9,15,■)
+}
+
+○ isaXFrame(v ß,size,enter β)β
+ §¬●||isaSize(size)&&λv==(enter?11:3)+(size==0?0:7)
+ §¬●||size==0||isaSign32(isaWordAt(v,enter?14:3))==size
+{
+ △¬isaSize(size)||λv!=(enter?11:3)+(size==0?0:7)||¬isaXStackBase(v,enter){→□}
+ △ size==0{→■}
+ at←enter?11:0
+ △ isaByteAt(v,at+1)!=129||¬isaXPair(isaByteAt(v,at),isaByteAt(v,at+2),4,enter?5:0){→□}
+ immediate←isaWordAt(v,at+3)
+ isaU32(immediate)&&isaSign32(immediate)==size
+}
+
+Ж isaFrameBytes{
+ save←ლ0xa9bf7bf3 4
+ restore←ლ0xa8c17bf3 4
+ ✔ isaArmFrame(ს,0,■)&&isaArmFrame(restore,0,□)
+ ✔ isaArmFrame(save+ლ0xd14007ff 4+ლ0xd10043ff 4,4112,■)
+ ✔¬isaArmFrame(save+ლ0xd10007ff 4+ლ0xd1003fff 4,16,■)
+ ✔ isaArmFrame(save+ლ0xd2800209 4+ლ0xcb2963ff 4,16,■)
+ ✔ isaXFrame("\x49\x89\xe3\x48\x83\xe4\xf0\x41\x53\x41\x57",0,■)
+ ✔ isaXFrame("\x48\x81\xc4"+ლ4096 4+"\x41\x5f\x5c",4096,□)
+}

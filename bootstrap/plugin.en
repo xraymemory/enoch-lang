@@ -1,0 +1,131 @@
+Ђ "expand.en"
+Ђ "prettyexpr.en"
+
+// Root-only project checks, in source order. A plugin sees a snapshot of
+// the expanded, typed program. Its only result is an optional diagnostic.
+// It cannot replace the program, add a fact or change a proof obligation.
+PluginSet{tree Syntax,files []ß,imports []ß}
+☆ pluginReject(reason ß)PluginSet{PluginSet(frontInvalid(reason),║(ß),║(ß))}
+☆ pluginSetOK(p PluginSet)β{
+ λ(p.files)==λ(p.imports)&&λ(p.files)<=32&&
+ (p.tree.ok?frontHasRoot(p.tree):λ(p.tree.error)>0)
+}
+
+pluginCollect(t Syntax,rootPath ß)PluginSet
+ § pluginSetOK(●)
+{
+ △ ¬frontHasRoot(t){→ pluginReject("missing plugin root")}
+ files←║(ß)
+ imports←║(ß)
+ root←t.nodes[t.root]
+ △ ¬Э(k,0,λ(root.args),checkNode(t,root.args[k]).kind=="plugin"){→ PluginSet(t,files,imports)}
+ keep←║(ი)
+ ტ ი,id ε root.args ¶ λ(keep)<=ი&&λ(files)==λ(imports)&&λ(files)<=32{
+  d←checkNode(t,id)
+  △ d.kind=="plugin"{
+   △ λ(files)>=32{→ pluginReject("too many plugin modules")}
+   file←modulePath(rootPath,d.text,□)
+   △ file==""||ა(d.text,"std/")||file==rootPath||λ(d.args)!=0{
+    → pluginReject("expected a relative plugin .en path")
+   }
+   △ moduleSeen(files,file){→ pluginReject("duplicate project plugin")}
+   files←Ψ(files,file)
+   imports←Ψ(imports,d.text)
+  }▽{keep←Ψ(keep,id)}
+ }
+ updated←Node("module","",root.at,keep)
+ nodes←Δ(t.nodes,t.root,updated)
+ PluginSet(Syntax(■,"",nodes,t.root),files,imports)
+}
+
+pluginEntry(lib MetaLibrary)
+ § ●== -1||lib.enabled&&0<=●&&●<λ(lib.tree.nodes)
+{
+ △ ¬lib.enabled{→ -1}
+ t←lib.tree
+ id←checkGlobal(t,"inspect")
+ △ id<0{→ -1}
+ f←checkNode(t,id)
+ p←checkParams(t,f)
+ clauses←checkChild(t,f,2)
+ △ f.kind!="fn"||¬checkHasClause(t,clauses,"pure")||checkHasClause(t,clauses,"pre")||
+  checkReturn(t,f)!="s"||λ(p.args)!=3||checkParameterType(t,p,0)!="Syntax"||
+  checkParameterType(t,p,1)!="[]s"||checkParameterType(t,p,2)!="[]i"{→ -1}
+ id
+}
+
+pluginInspect(t Syntax,c Checked,lib MetaLibrary)ß
+ § λ(●)<=4096
+{
+ id←pluginEntry(lib)
+ △ id<0{→ "ҩ requires ○ inspect(tree Syntax,types []ß,bindings []ი)ß without preconditions"}
+ △ ¬frontHasRoot(t)||¬vcChecked(t,c)||λ(t.nodes)>262144{→ "plugin program size or annotation error"}
+ st←metaEncode(reduceInitial(200000000),t,0)
+ △ st.error!=""{→ "plugin syntax encoding failed"}
+ view←st.value
+ types←║(ReduceValue)
+ slots←║(ReduceValue)
+ ტ ი,x ε c.types ¶ λ(types)==ი{types←Ψ(types,reduceString(x))}
+ ტ ი,k ε c.bindings ¶ λ(slots)==ი{slots←Ψ(slots,reduceInt(k))}
+ st←reducePack(st,4,types,0)
+ △ st.error!=""{→ "plugin type encoding failed"}
+ sortMap←st.value
+ st←reducePack(st,4,slots,0)
+ △ st.error!=""{→ "plugin binding encoding failed"}
+ args←Ψ(Ψ(Ψ(║(ReduceValue),view),sortMap),st.value)
+ ctx←ReduceContext(lib.tree,lib.checked,-1,-1,reduceEmpty())
+ checked←reduceEval(ctx,reduceCallee(st,args),id,□,1024)
+ △ checked.error!=""{→ "plugin evaluation failed"}
+ △ checked.value.tag!=3||λ(checked.value.data)>4000||φ(checked.value.data,"\x00")>=0{→ "invalid plugin response"}
+ checked.value.data==""?"":"project plugin rejected program: "+checked.value.data
+}
+
+pluginInvoke(t Syntax,c Checked,file ß,request ExtensionRequest)Θ
+ § ●.ok?●.error==""&&request.export==(λ(●.data)>0):λ(●.error)>0
+{
+ library←¤(bootLoadInto(file,request.dest)).tree
+ △ ¬library.ok{→ Θ(□,"",library.error)}
+ △ metaPending(library){→ Θ(□,"","plugin extensions cannot load macro transformers")}
+ checked←¤(bootCheck(library))
+ △ ¬checked.ok{→ Θ(□,"",checked.error)}
+ proof←extensionProof(library,checked,request)
+ △ proof.error!=""{→ Θ(□,"",proof.error)}
+ message←pluginInspect(t,c,metaLibrary(library,checked))
+ △ message!=""{→ Θ(□,"",message)}
+ Θ(■,proof.script,"")
+}
+
+pluginChecks(t Syntax,c Checked,files []ß,▬ ß,request ExtensionRequest)Θ
+ § ●.ok?●.error=="":λ(●.error)>0
+ § λ(files)!=0||●.ok&&●.data==▬
+{
+ replay←▬
+ ტ ი,file ε files ¶ ი!=0||replay==▬{
+  pluginResult←¤(pluginInvoke(t,c,file,request))
+  △ ¬pluginResult.ok{→ pluginResult}
+  △ request.export{
+   merged←driverReplay(replay,pluginResult.data)
+   △ ¬merged.ok{→ merged}
+   replay←merged.data
+  }
+ }
+ Θ(■,replay,"")
+}
+
+// Retain project checks when a developer requests a readable expansion.
+// Relative paths still name plugins next to the original root module.
+pluginDisplay(imports []ß,body ß)Θ
+ § ●.ok?●.error=="":λ(●.error)>0
+{
+ △ λ(imports)==0{→ Θ(■,body,"")}
+ w←Pretty(║(ß),0,"")
+ ტ path ε imports{
+  w←prettyPut(prettyString(prettyPut(w,"ҩ "),path),"\n")
+  △ w.error!=""{→ Θ(□,"",w.error)}
+ }
+ w←prettyPut(w,body)
+ △ w.error!=""{→ Θ(□,"",w.error)}
+ text←ჯ(w.parts,"")
+ △ λ(text)!=w.size{→ Θ(□,"","incomplete plugin display")}
+ Θ(■,text,"")
+}

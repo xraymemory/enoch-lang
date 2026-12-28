@@ -1,0 +1,22 @@
+○ addUndo(x)§ ●==x{(x+7)-7}
+○ rawNeg(x)§ ●==0-x{-x}
+○ sameProduct(a,β,k)† a==β § ●==a×k{(β×k)×1}
+○ swapProduct(a,β)§ ●==a×β{β×a}
+○ mulAdd(x,y,z)§ ●==x×y+z{x×y+z}
+○ endWord()§ ●==-9223372036854775808{9223372036854775807+1}
+○ wider(a,β,c,d,e,f,g,h,j,k)§ ●==a+β+c+d+e+f+g+h+j+k{p←a+β+c+d+e;p←p+f+g+h+j;p+k;}
+○ halve(x)§ ●==x/2{x/2}
+►()§ ●==0{★addUndo(42)
+★rawNeg(-42)
+★sameProduct(6,6,7)
+★swapProduct(7,6)
+★mulAdd(8,5,2)
+★endWord()
+★wider(4,4,4,4,4,4,4,4,4,6)
+★halve(84)
+}
+Ж leaves{✔ addUndo(9223372036854775807)==9223372036854775807
+✔ rawNeg(-9223372036854775808)==-9223372036854775808
+✔ sameProduct(6,6,7)==42&&swapProduct(7,6)==42
+✔ mulAdd(8,5,2)==42&&endWord()==-9223372036854775808
+✔ wider(4,4,4,4,4,4,4,4,4,6)==42&&halve(84)==42;}

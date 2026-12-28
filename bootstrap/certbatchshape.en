@@ -1,0 +1,149 @@
+Ђ "certcore.en"
+
+// The worker passes seven words in a private descriptor. The body may
+// read its immutable incoming mail and scalar registers only.
+BatchCopy{first,stop,store,after,guardTo,guardFrom,state,mail []ი}
+BatchShell{error ß,full BatchCopy,lane BatchCopy,pool []ი}
+☆ cbNullCopy()BatchCopy{BatchCopy(-1,-1,-1,-1,-1,-1,-1,║(ი))}
+☆ cbShellError(ß ß)BatchShell{BatchShell(ß,cbNullCopy(),cbNullCopy(),║(ი))}
+☆ cbCopyOK(x BatchCopy,size)β{
+ 0<=x.first&&x.first<=x.stop&&x.stop<=x.store&&x.store<=x.stop+2&&x.store<x.after&&x.after<=size&&λ(x.mail)==4
+}
+☆ cbShape(ß BatchShell,n)β{
+ ß.error!=""||cbCopyOK(ß.full,n)&&cbCopyOK(ß.lane,n)&&ß.full.stop-ß.full.first==ß.lane.stop-ß.lane.first&&λ(ß.pool)<=2
+}
+☆ cbAt(code []Instruction,k)Instruction{
+ k<0||k>=λ(code)?Instruction(-1,0,0,0,0):code[k]
+}
+☆ cbOp(x Instruction,op,a,β,c,n)β{
+ x.op==op&&x.a==a&&x.β==β&&x.c==c&&x.imm==n
+}
+☆ cbLabel(x Instruction,n)β{x.op==0&&x.imm==n}
+☆ cbRead(r)β{0<=r&&r<=7||10<=r&&r<=15||r==24||r==27}
+☆ cbChoiceReg(r)β{r==31||cbRead(r)}
+☆ cbWrite(r)β{0<=r&&r<=7||10<=r&&r<=13}
+☆ cbLocal(op)β{op==0||34<=op&&op<=36||op==56}
+☆ cbBinary(op)β{
+ 16<=op&&op<=18||21<=op&&op<=33||op==49||op==50||op==55||op==57||op==58
+}
+
+☆ cbPermitted(x Instruction,first)β{
+ cbLocal(x.op)?
+  first<=x.imm&&x.imm<first+3072&&
+   (x.op==0||x.op==34||cbRead(x.a)&&(x.op!=56||27<=x.β&&x.β<=32&&cbChoiceReg(x.c))):
+ cbWrite(x.a)&&(
+  x.op==62&&0<=x.imm&&x.imm<=65535&&cbChoiceReg(x.β)&&cbChoiceReg(x.c)&&cbChoiceReg((x.imm/64)%32)&&
+   cbChoiceReg(x.imm/2048)&&27<=x.imm%64&&x.imm%64<=34||
+  x.op==63&&x.β==20&&cbWrite(x.c)&&x.a!=x.c&&0<=x.imm&&x.imm<=16&&x.imm%8==0||
+  x.op==4||x.op==8&&x.β==20&&x.imm>=0&&x.imm<=24&&x.imm%8==0||
+  cbRead(x.β)&&(x.op==5||51<=x.op&&x.op<=54||
+   cbBinary(x.op)&&cbRead(x.c)&&(x.op!=49&&x.op!=55||cbRead(x.imm))))
+}
+
+cbCopy(ops []Instruction,start,▬,full β)BatchCopy
+ § ●.first== -1||cbCopyOK(●,λ(ops))
+{
+ bad←cbNullCopy()
+ △ start<0||start>=λ(ops){→ bad}
+ label←▬+(full?10:20)
+ △ ¬cbLabel(cbAt(ops,start),label)||¬cbOp(cbAt(ops,start+1),8,27,20,0,0)||
+  ¬cbOp(cbAt(ops,start+2),56,27,34,24,▬+1){→ bad}
+ △ ¬full&&(¬cbOp(cbAt(ops,start+3),56,27,29,25,label+1)||
+  ¬cbOp(cbAt(ops,start+4),56,27,32,26,label+1)){→ bad}
+ pos←start+(full?3:5)
+ △ ¬cbOp(cbAt(ops,pos),59,28,23,27,5)||¬cbOp(cbAt(ops,pos+1),8,0,28,0,8){→ bad}
+ first←pos+2
+ p←first
+ ტ p<λ(ops)&&cbPermitted(cbAt(ops,p),▬+(full?1024:5120))
+  ¶ first<=p&&p<=2147483655 ▼ λ(ops)-p{
+  p←p+1
+ }
+ △ p-first>1025{→ bad}
+ // Omitting a check incurs a proof that the proposed field already
+ // equals the validated recipient. No omitted guard is assumed true.
+ store←p
+ ◎←27
+ sender←27
+ to←cbAt(ops,store)
+ △ cbRead(to.a)&&cbOp(to,56,to.a,34,24,▬+1){◎←to.a;store←store+1}
+ from←cbAt(ops,store)
+ △ cbRead(from.a)&&cbOp(from,56,from.a,28,27,▬+1){sender←from.a;store←store+1}
+ state←cbAt(ops,store)
+ △ ¬cbRead(state.a)||¬cbOp(state,12,state.a,28,0,8){→ bad}
+ cursor←store+1
+ △ ¬full{
+  △ ¬cbOp(cbAt(ops,cursor),16,0,20,22,0){→ bad}
+  cursor←cursor+1
+ }
+ regs←║(ი)
+ j←0
+ ტ j<4 ¶ 0<=j&&j<=4&&λ(regs)==j ¶ store+1<=cursor&&cursor<=store+6 ▼ 4-j{
+  x←cbAt(ops,cursor)
+  △ j<3&&cbRead(x.a)&&cbRead(x.c)&&cbOp(x,64,x.a,full?20:0,x.c,8×j){
+   △ ¬full&&(x.a==0||x.c==0){→ bad}
+   regs←Ψ(Ψ(regs,x.a),x.c)
+   △ cursor>=store+6{→ bad}
+   cursor←cursor+1
+   j←j+1
+  }▽ △ cbRead(x.a)&&cbOp(x,12,x.a,full?20:0,0,8×j){
+   △ ¬full&&x.a==0{→ bad}
+   regs←Ψ(regs,x.a)
+   △ cursor>=store+6{→ bad}
+   cursor←cursor+1
+  }▽{
+   △ ¬full{→ bad}
+   regs←Ψ(regs,-1)
+  }
+  j←j+1
+ }
+ △ cursor+5>λ(ops)||¬cbLabel(cbAt(ops,cursor),label+1)||
+  ¬cbOp(cbAt(ops,cursor+1),51,20,20,0,32)||
+  ¬cbOp(cbAt(ops,cursor+2),56,20,28,21,label)||
+  ¬cbOp(cbAt(ops,cursor+3),4,0,0,0,0)||cbAt(ops,cursor+4).op!=3{→ bad}
+ BatchCopy(first,p,store,cursor+5,◎,sender,state.a,regs)
+}
+
+cbShell(ops []Instruction,start,ref)BatchShell
+ § cbShape(●,λ(ops))
+{
+ bad←cbShellError("unrecognized batch descriptor or dispatch")
+ △ ref<0||ref>2147483647||start<0||start>=λ(ops)||
+  ¬cbLabel(cbAt(ops,start),1000000+32×ref+24){→ bad}
+ ▬←1000000000000+16384×ref
+ k←0
+ p←start+1
+ ტ k<7 ¶ 0<=k&&k<=7&&start+1<=p&&p<=start+1+k ▼ 7-k{
+  x←cbAt(ops,p)
+  △ k<6&&cbOp(x,63,20+k,0,21+k,8×k){k←k+1}
+  ▽ △ ¬cbOp(x,8,20+k,0,0,8×k){→ bad}
+  k←k+1
+  p←p+1
+ }
+ pool←║(ი)
+ ტ λ(pool)<2&&cbAt(ops,p).op==4
+  ¶ 0<=λ(pool)&&λ(pool)<=2&&start+1<=p&&p<=start+8+λ(pool)
+  ▼ 2-λ(pool){
+  x←cbAt(ops,p)
+  △ x.a!=14+λ(pool){→ bad}
+  pool←Ψ(pool,x.imm)
+  p←p+1
+ }
+ △ ¬cbOp(cbAt(ops,p),36,22,0,0,▬)||¬cbOp(cbAt(ops,p+1),36,25,0,0,▬)||
+  ¬cbOp(cbAt(ops,p+2),56,26,28,24,▬){→ bad}
+ one←cbCopy(ops,p+3,▬,■)
+ △ one.first<0||¬cbLabel(cbAt(ops,one.after),▬){→ cbShellError("invalid in-place batch")}
+ many←cbCopy(ops,one.after+1,▬,□)
+ △ many.first<0||one.stop-one.first!=many.stop-many.first{→ cbShellError("invalid lane batch")}
+ △ ¬cbLabel(cbAt(ops,many.after),▬+1)||¬cbOp(cbAt(ops,many.after+1),4,0,0,0,4)||
+  cbAt(ops,many.after+2).op!=3{→ cbShellError("invalid batch rejection path")}
+ // Both copies must have identical scalar dataflow. Branch offsets are
+ // private to their copy and the second symbol range is translated by 4096.
+ ტ ი ε ↑(one.stop-one.first){
+  x←cbAt(ops,one.first+ი)
+  y←cbAt(ops,many.first+ი)
+  △ ¬cbOp(y,x.op,x.a,x.β,x.c,x.imm+(cbLocal(x.op)?4096:0)){
+   → cbShellError("batch copies disagree")
+  }
+ }
+ BatchShell("",one,many,pool)
+}

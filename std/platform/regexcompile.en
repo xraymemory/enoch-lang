@@ -1,0 +1,344 @@
+Ђ "std/platform/regexatom"
+
+// A position is an instruction index. Relative jumps make a fragment
+// relocatable. A split orders its two successors for greedy or lazy matching.
+ReOp{kind ß,value,flags,invert β,terms []ReTerm}
+ReToken{ok β,next,op ReOp}
+ReRepeat{ok β,next,lo,hi,lazy β}
+RePrefix{ok β,next,flags,capture β,name ß,only β}
+ReOps{ok β,items []ReOp}
+RegexProgram{ok β,error ß,next,ops []ReOp,names []ß}
+
+☆ reOp(kind ß,value,flags,invert β)ReOp{ReOp(kind,value,flags,invert,║(ReTerm))}
+☆ reChar(code,flags)ReOp{reOp("char",code,flags,□)}
+☆ reNoToken()ReToken{ReToken(□,0,reOp("",0,0,□))}
+☆ reNoOps()ReOps{ReOps(□,║(ReOp))}
+☆ reNoPrefix()RePrefix{RePrefix(□,0,0,□,"",□)}
+☆ reNoRepeat()ReRepeat{ReRepeat(□,0,0,0,□)}
+☆ reProgramOK(p RegexProgram)β{
+ p.ok?p.error==""&&0<=p.next&&λp.ops<=2048&&1<=λp.names&&λp.names<=33:
+  λp.error>0&&λp.error<=4096&&λp.ops==0&&λp.names==0
+}
+
+○ reFail(at,reason ß)RegexProgram
+ §¬●.ok&&reProgramOK(●)
+{
+ why←λreason>256?"invalid pattern":reason
+ RegexProgram(□,why+" at byte "+ςat,0,║(ReOp),║(ß))
+}
+
+○ reToken(pattern ß,ი,flags)ReToken
+ † 0<=ი&&ი<λpattern
+ §¬●.ok||ი<●.next&&●.next<=λpattern
+{
+ c←pattern[ი]
+ next←reByte(pattern,ი+1)
+ △ c==42||c==43||c==63||c==123&&reDigit(next){→ reNoToken()}
+ △ c==46{→ ReToken(■,ი+1,reOp("dot",0,flags,□))}
+ △ c==94||c==36{→ ReToken(■,ი+1,reOp(c==94?"begin":"end",0,flags,□))}
+ △ c==92&&ი+1<λpattern{
+  △ next==65||next==122{→ ReToken(■,ი+2,reOp(next==65?"begin":"end",0,0,□))}
+  △ next==98||next==66{→ ReToken(■,ი+2,reOp("word",0,0,next==66))}
+ }
+ △ c==91{
+  cls←reClass(pattern,ი)
+  △¬cls.ok{→ reNoToken()}
+  → ReToken(■,cls.next,ReOp("class",0,flags,cls.invert,cls.terms))
+ }
+ item←reUnit(pattern,ი,□)
+ △¬item.ok{→ reNoToken()}
+ △ item.term.kind==""{→ ReToken(■,item.next,reChar(item.term.lo,flags))}
+ ReToken(■,item.next,ReOp("class",0,flags,□,Ψ║(ReTerm)item.term))
+}
+
+○ reNumber(pattern ß,start)ReNumber
+ † 0<=start&&start<=λpattern
+ §¬●.ok||start<●.next&&●.next<=λpattern&&0<=●.value&&●.value<=1000
+{
+ n←0
+ j←start
+ ტ j<λpattern&&reDigit(pattern[j])
+  ¶ start<=j&&j<=λpattern&&0<=n&&n<=1000
+  ▼λpattern-j{
+  n←10×n+pattern[j]-48
+  △ n>1000{→ ReNumber(□,0,0)}
+  j←j+1
+ }
+ ReNumber(j>start,j,n)
+}
+
+○ reRepeat(pattern ß,at,defaultLazy β)ReRepeat
+ † 0<=at&&at<=λpattern
+ §¬●.ok||at<=●.next&&●.next<=λpattern&&0<=●.lo&&●.lo<=1000&&
+  (●.hi== -1||●.lo<=●.hi&&●.hi<=1000)
+{
+ △ at==λpattern{→ ReRepeat(■,at,1,1,□)}
+ c←pattern[at]
+ lo←0
+ hi← -1
+ next←at+1
+ △ c==43{lo←1}
+ ▽△ c==63{hi←1}
+ ▽△ c==123&&reDigit(reByte(pattern,next)){
+  a←reNumber(pattern,next)
+  △¬a.ok{→ reNoRepeat()}
+  lo←a.value
+  hi←lo
+  next←a.next
+  △ next<λpattern&&pattern[next]==44{
+   next←next+1
+   hi← -1
+   △ next<λpattern&&reDigit(pattern[next]){
+    β←reNumber(pattern,next)
+    △¬β.ok||β.value<lo{→ reNoRepeat()}
+    hi←β.value
+    next←β.next
+   }
+  }
+  △ next>=λpattern||pattern[next]!=125{→ reNoRepeat()}
+  next←next+1
+ }▽△ c!=42{→ ReRepeat(■,at,1,1,□)}
+ lazy←defaultLazy
+ △ next<λpattern&&pattern[next]==63{
+  lazy←¬lazy
+  next←next+1
+ }
+ ReRepeat(■,next,lo,hi,lazy)
+}
+
+☆ reFlag(c){c==105?1:c==109?2:c==115?4:c==85?8:0}
+
+○ rePrefix(pattern ß,at,flags)RePrefix
+ † 0<=at&&at<λpattern
+ §¬●.ok||at<●.next&&●.next<=λpattern&&λ●.name<=64
+{
+ n←λpattern
+ ი←at+1
+ △ი>=n||pattern[ი]!=63{→ RePrefix(■,ი,flags,■,"",□)}
+ ი←ი+1
+ △ი+1<n&&pattern[ი]==80&&pattern[ი+1]==60{ი←ი+1}
+ △ი<n&&pattern[ი]==60{
+  start←ი+1
+  j←start
+  ტ j<n&&reWord(pattern[j]) ¶ start<=j&&j<=n ▼ n-j{j←j+1}
+  △ j==start||j-start>64||j>=n||pattern[j]!=62{→ reNoPrefix()}
+  → RePrefix(■,j+1,flags,■,pattern[start:j],□)
+ }
+ △ი<n&&pattern[ი]==58{→ RePrefix(■,ი+1,flags,□,"",□)}
+ mode←flags
+ clear←□
+ updated←□
+ ტ ი<n&&pattern[ი]!=58&&pattern[ი]!=41 ¶ at<ი&&ი<=n ▼ n-ი{
+  c←pattern[ი]
+  △ c==45&&¬clear{clear←■;updated←□}
+  ▽{
+   flag←reFlag(c)
+   △ flag==0{→ reNoPrefix()}
+   mode←clear?mode&~flag:mode|flag
+   updated←■
+  }
+  ი←ი+1
+ }
+ △¬updated||ი==n{→ reNoPrefix()}
+ RePrefix(■,ი+1,mode,□,"",pattern[ი]==41)
+}
+
+○ reAppend(a []ReOp,β []ReOp)[]ReOp
+ †λa+λβ<=2048
+ §λ●==λa+λβ
+{
+ out←a
+ ტ j,item ε β ¶λout==λa+j{out←Ψout item}
+ out
+}
+
+○ reEither(left []ReOp,right []ReOp)ReOps
+ §●.ok?λ●.items==λleft+λright+2&&λ●.items<=2048:λ●.items==0
+{
+ △λleft+λright+2>2048{→ reNoOps()}
+ out←Ψ║(ReOp)reOp("split",λleft+2,0,□)
+ out←reAppend(out,left)
+ out←Ψout reOp("jump",λright+1,0,□)
+ ReOps(■,reAppend(out,right))
+}
+
+○ reCapture(body []ReOp,id)ReOps
+ † 1<=id&&id<=32
+ §●.ok?λ●.items==λbody+2&&λ●.items<=2048:λ●.items==0
+{
+ △λbody>2046{→ reNoOps()}
+ out←Ψ║(ReOp)reOp("save",2×id,0,□)
+ out←reAppend(out,body)
+ ReOps(■,Ψout reOp("save",2×id+1,0,□))
+}
+
+// For open upper bounds, a final split goes back to the last mandatory
+// copy. Star uses a forward split and a back jump, allowing zero copies.
+○ reCopies(body []ReOp,qty ReRepeat)ReOps
+ † 0<=qty.lo&&qty.lo<=1000&&(qty.hi== -1||qty.lo<=qty.hi&&qty.hi<=1000)
+ §λ●.items<=2048
+{
+ n←λbody
+ △ n>2048{→ reNoOps()}
+ △ n==0{→ ReOps(■,body)}
+ △ qty.lo==0&&qty.hi<0{
+  △ n>2046{→ reNoOps()}
+  star←Ψ║(ReOp)reOp("split",n+2,0,qty.lazy)
+  star←reAppend(star,body)
+  → ReOps(■,Ψstar reOp("jump",-(n+1),0,□))
+ }
+ out←║(ReOp)
+ ი←0
+ ტ ი<qty.lo ¶ 0<=ი&&ი<=qty.lo&&λout<=2048 ▼ qty.lo-ი{
+  △λout+n>2048{→ reNoOps()}
+  out←reAppend(out,body)
+  ი←ი+1
+ }
+ △ qty.hi<0{
+  △λout==2048{→ reNoOps()}
+  → ReOps(■,Ψout reOp("split",-n,0,¬qty.lazy))
+ }
+ ტ ი<qty.hi ¶ qty.lo<=ი&&ი<=qty.hi&&λout<=2048 ▼ qty.hi-ი{
+  △λout+n+1>2048{→ reNoOps()}
+  out←Ψout reOp("split",n+1,0,qty.lazy)
+  out←reAppend(out,body)
+  ი←ი+1
+ }
+ ReOps(■,out)
+}
+
+○ reParse(pattern ß,start,mode,initial []ß,group β,depth)RegexProgram
+ † 0<=start&&start<=λpattern&&0<=depth&&depth<=64
+ † 1<=λinitial&&λinitial<=33
+ § reProgramOK(●)
+ §¬●.ok||start<=●.next&&●.next<=λpattern&&λinitial<=λ●.names
+ ▼ depth
+{
+ △ depth==0{→ reFail(start,"regular expression nesting limit")}
+ n←λpattern
+ ი←start
+ names←initial
+ flags←mode
+ previous←║(ReOp)
+ alternatives←□
+ seq←║(ReOp)
+ quoted←□
+ ტ ი<n&&(quoted||pattern[ი]!=41)
+  ¶ start<=ი&&ი<=n&&λinitial<=λnames&&λnames<=33
+  ¶λprevious<=2048&&λseq<=2048
+  ▼ n-ი{
+  c←pattern[ი]
+  atom←║(ReOp)
+  made←□
+  △ quoted{
+   △ c==92&&reByte(pattern,ი+1)==69&&ი+1<n{
+    quoted←□
+    ი←ი+2
+   }▽{
+    r←utf8At(pattern,ი)
+    △¬r.ok{→ reFail(ი,"invalid UTF-8 in pattern")}
+    atom←Ψatom reChar(r.code,flags)
+    ი←ი+r.width
+    △ი+1<n&&pattern[ი]==92&&pattern[ი+1]==69{ი←ი+2;quoted←□}
+    made←■
+   }
+  }▽△ c==92&&ი+1<n&&pattern[ი+1]==81{
+   ი←ი+2
+   quoted←■
+  }▽△ c==124{
+   △ alternatives{
+    both←reEither(previous,seq)
+    △¬both.ok{→ reFail(ი,"too many alternatives")}
+    previous←both.items
+   }▽{previous←seq}
+   alternatives←■
+   seq←║(ReOp)
+   ი←ი+1
+  }▽△ c==40{
+   prefix←rePrefix(pattern,ი,flags)
+   △¬prefix.ok{→ reFail(ი,"invalid group prefix")}
+   △ prefix.only{
+    flags←prefix.flags
+    ი←prefix.next
+   }▽{
+    id←λnames
+    △ prefix.capture{
+     △ id>=33{→ reFail(ი,"too many captures")}
+     names←Ψnames prefix.name
+    }
+    nested←reParse(pattern,prefix.next,prefix.flags,names,■,depth-1)
+    △¬nested.ok{→ nested}
+    names←nested.names
+    atom←nested.ops
+    △ prefix.capture{
+     cap←reCapture(atom,id)
+     △¬cap.ok{→ reFail(ი,"capture program limit")}
+     atom←cap.items
+    }
+    ი←nested.next
+    made←■
+   }
+  }▽{
+   token←reToken(pattern,ი,flags)
+   △¬token.ok{→ reFail(ი,"invalid atom or character class")}
+   atom←Ψatom token.op
+   ი←token.next
+   made←■
+  }
+  △ made{
+   △¬quoted{
+    qty←reRepeat(pattern,ი,(flags&8)!=0)
+    △¬qty.ok{→ reFail(ი,"invalid repetition")}
+    △ qty.next!=ი{
+     copies←reCopies(atom,qty)
+     △¬copies.ok{→ reFail(ი,"repetition program limit")}
+     atom←copies.items
+     ი←qty.next
+    }
+   }
+   △λseq+λatom>2048{→ reFail(ი,"regular expression program limit")}
+   ტ j,op ε atom ¶λseq<=2048{
+    △λseq>=2048{→ reFail(ი,"regular expression program limit")}
+    seq←Ψseq op
+   }
+  }
+ }
+ △ group{
+  △ი==n{→ reFail(ი,"unterminated group")}
+  ი←ი+1
+ }▽△ი!=n{→ reFail(ი,"unexpected closing parenthesis")}
+ △ alternatives{
+  both←reEither(previous,seq)
+  △¬both.ok{→ reFail(ი,"alternative program limit")}
+  seq←both.items
+ }
+ RegexProgram(■,"",ი,seq,names)
+}
+
+○ regexCompile(pattern ß)RegexProgram
+ § reProgramOK(●)
+ §¬●.ok||λpattern<=4096&&●.next==λpattern
+ §λpattern>0||●.ok
+{
+ △λpattern>4096{→ reFail(4096,"pattern exceeds 4096 bytes")}
+ names←Ψ║(ß)""
+ △λpattern==0{→ RegexProgram(■,"",0,║(ReOp),names)}
+ parsed←reParse(pattern,0,0,names,□,64)
+ △ parsed.ok&&parsed.next!=λpattern{→ reFail(parsed.next,"unconsumed pattern suffix")}
+ parsed
+}
+
+○ regexValid(pattern ß)β
+ §¬●||λpattern<=4096
+ §λpattern>0||●
+{regexCompile(pattern).ok}
+
+Ж regexGrammar{
+ p←regexCompile("(?i)^(?P<key>[a-z]+)=(?<number>\\d{2,5})$")
+ ✔ p.ok&&λp.names==3&&p.names[1]=="key"&&p.names[2]=="number"
+ ✔ regexValid("")&&regexValid("a|b|(?:c(?:d)?)+?")&&regexValid("(x?)*")
+ ✔ regexValid("\\Q[unbalanced(\\E")&&regexValid("a{0,}")&&regexValid("(?im-s:hello$)")
+ ტ pattern ε ["*","(","a)","[a-\\d]","(?=x)","(?P<>abc)","(?P<x>a)\\1","a{2,1}","a{1001}","a{3","a**","\\"]{
+  ✔¬regexValid(pattern)
+ }
+}

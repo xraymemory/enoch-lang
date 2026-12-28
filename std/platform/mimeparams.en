@@ -1,0 +1,234 @@
+Ђ "std/platform/mailheaders"
+Ђ "std/py/textmime"
+
+// RFC 2231 parameter keys. Position -2 is an ordinary value, -1 is a
+// single extended value, and nonnegative positions denote continuations.
+MimeKey{ok β,name ß,position,encoded β}
+MimeExtended{ok β,charset ß,data ß}
+
+☆ mimeBadKey()MimeKey{MimeKey(□,"",-2,□)}
+☆ mimeBadMedia()TextMediaType{TextMediaType(□,"",║(TextHeader))}
+☆ mimeAttrByte(c)β{
+ textAlphaByte(c)||textDigitByte(c)||c==33||c==35||c==36||c==38||c==43||c==45||
+ c==46||c==94||c==95||c==96||c==124||c==126
+}
+☆ mimeEscapeByte(c)ß{
+ c<0||c>255?"":mimeAttrByte(c)?ბ(c):"%"+ბ(textHexDigit(c/16,■))+ბ(textHexDigit(c%16,■))
+}
+
+○ mimeParameterKey(raw ß)MimeKey
+ § ¬●.ok||1<=λ(●.name)&&λ(●.name)<=63&& -2<=●.position&&●.position<32
+{
+ fail←mimeBadKey()
+ n←λ(raw)
+ △ n==0||n>67||¬textMimeAtom(raw){→ fail}
+ mark←φ(raw,"*")
+ △ mark<0{→ n<=63?MimeKey(■,ц(raw),-2,□):fail}
+ △ mark==0||mark>63{→ fail}
+ ▬←ц(raw[0:mark])
+ △ mark+1==n{→ MimeKey(■,▬,-1,■)}
+ encoded←raw[n-1]==42
+ end←encoded?n-1:n
+ △ mark+1>=end||end-mark>3{→ fail}
+ digits←raw[mark+1:end]
+ △ λ(digits)>1&&digits[0]==48||¬∀(j,0,λ(digits),textDigitByte(digits[j])){→ fail}
+ index←№(digits,-1)
+ 0<=index&&index<32?MimeKey(■,▬,index,encoded):fail
+}
+
+○ mimePercent(text ß)Θ
+ § validOutcome(●)&&λ(●.data)<=λ(text)
+{
+ △ λ(text)>65536{→ failure("MIME parameter too long")}
+ parts←║(ß)
+ ი←0
+ n←λ(text)
+ ტ ი<n ¶ λ(parts)<=ი&&ი<=n ▼ n-ი{
+  c←text[ი]
+  △ c==37{
+   △ ი+2>=n{→ failure("incomplete MIME escape")}
+   a←textHexValue(text[ი+1])
+   β←textHexValue(text[ი+2])
+   △ a<0||β<0{→ failure("invalid MIME escape")}
+   parts←Ψ(parts,ბ(16×a+β))
+   ი←ი+3
+  }▽{
+   △ ¬mimeAttrByte(c){→ failure("unexpected byte in extended MIME parameter")}
+   parts←Ψ(parts,ბ(c))
+   ი←ი+1
+  }
+ }
+ data←ჯ(parts,"")
+ λ(data)==λ(parts)?success(data):failure("MIME escape assembly failed")
+}
+
+○ mimeExtendedFirst(raw ß)MimeExtended
+ § ¬●.ok||1<=λ(●.charset)&&λ(●.charset)<=64&&λ(●.data)<=65536
+{
+ fail←MimeExtended(□,"","")
+ k←φ(raw,"'")
+ △ k<=0||k>64{→ fail}
+ name←raw[0:k]
+ tail←raw[k+1:λ(raw)]
+ j←φ(tail,"'")
+ △ j<0||j>63||¬∀(ი,0,j,textWordByte(tail[ი])||tail[ი]==45){→ fail}
+ body←mimePercent(tail[j+1:λ(tail)])
+ △ ¬body.ok||λ(body.data)>65536||textCodec(name)==0{→ fail}
+ MimeExtended(■,name,body.data)
+}
+
+○ mimeParameter(fields []TextHeader,key ß)Θ
+ † λ(fields)<=64
+ § validOutcome(●)
+ § ¬●.ok||λ(●.data)<=65536&&textHeaderContent(●.data)
+{
+ plain← -1
+ single← -1
+ positions←║(ი)
+ ids←║(ი)
+ maximum← -1
+ ტ j,item ε fields
+  ¶ -1<=plain&&plain<j&& -1<=single&&single<j&& -1<=maximum&&maximum<32
+  ¶ λ(positions)==λ(ids)&&λ(ids)<=j{
+  part←mimeParameterKey(item.name)
+  △ ¬part.ok||λ(item.value)>65536{→ failure("invalid MIME parameter")}
+  △ part.name==key{
+   △ part.position== -2{
+    △ plain>=0{→ failure("duplicate MIME parameter")}
+    plain←j
+   }▽ △ part.position== -1{
+    △ single>=0{→ failure("duplicate extended MIME value")}
+    single←j
+   }▽{
+    △ Э(k,0,λ(positions),positions[k]==part.position){→ failure("duplicate MIME continuation")}
+    positions←Ψ(positions,part.position)
+    ids←Ψ(ids,j)
+    △ maximum<part.position{maximum←part.position}
+   }
+  }
+ }
+ △ maximum>=0&&single>=0{→ failure("ambiguous MIME parameter")}
+ data←""
+ charset←"utf-8"
+ △ single>=0{
+  ext←mimeExtendedFirst(fields[single].value)
+  △ ¬ext.ok{→ failure("invalid extended MIME value")}
+  data←ext.data
+  charset←ext.charset
+ }▽ △ maximum>=0{
+  index←წ(maximum+1,positions,ids,-1)
+  △ λ(index)!=maximum+1{→ failure("invalid MIME sequence")}
+  extended←□
+  ტ ი,id ε index ¶ λ(data)<=65536{
+   △ id<0||id>=λ(fields){→ failure("missing MIME continuation")}
+   item←fields[id]
+   part←mimeParameterKey(item.name)
+   fragment←item.value
+   △ ი==0&&part.encoded{
+    ext←mimeExtendedFirst(fragment)
+    △ ¬ext.ok{→ failure("invalid MIME continuation prefix")}
+    extended←■
+    charset←ext.charset
+    fragment←ext.data
+   }▽ △ part.encoded{
+    △ ¬extended{→ failure("MIME sequence has no charset")}
+    next←mimePercent(fragment)
+    △ ¬next.ok{→ failure(next.error)}
+    fragment←next.data
+   }
+   △ λ(data)+λ(fragment)>65536{→ failure("MIME parameter too long")}
+   data←data+fragment
+  }
+ }▽{
+  △ plain<0{→ failure("missing MIME value")}
+  data←fields[plain].value
+ }
+ △ λ(data)>65536{→ failure("MIME value too long")}
+ decoded←textDecode(data,charset)
+ △ ¬decoded.ok||λ(decoded.value)>65536||¬textHeaderContent(decoded.value){
+  → failure("invalid parameter charset or control character")
+ }
+ success(decoded.value)
+}
+
+○ mimeParseMediaType(text ß)TextMediaType
+ § ●.ok?λ(●.name)>0&&λ(●.params)<=64:●.name==""&&λ(●.params)==0
+{
+ △ λ(text)>65536{→ mimeBadMedia()}
+ raw←textMediaParse(text)
+ △ ¬raw.ok||λ(raw.params)>64{→ mimeBadMedia()}
+ fields←║(TextHeader)
+ ტ ი,p ε raw.params ¶ λ(fields)<=ი{
+  key←mimeParameterKey(p.name)
+  △ ¬key.ok{→ mimeBadMedia()}
+  △ textHeaderFind(fields,key.name)<0{
+   value←mimeParameter(raw.params,key.name)
+   △ ¬value.ok{→ mimeBadMedia()}
+   fields←Ψ(fields,TextHeader(key.name,value.data))
+  }
+ }
+ TextMediaType(■,raw.name,fields)
+}
+
+// Long and non-ASCII fields are split between complete percent escapes.
+// Decode concatenates their octets before applying the declared charset.
+○ mimeParameterParts(name ß,value ß)[]TextHeader
+ † 1<=λ(name)&&λ(name)<=63&&λ(value)<=1024
+ § λ(●)<=32
+{
+ fields←║(TextHeader)
+ △ λ(value)<=72&&∀(ი,0,λ(value),value[ი]<128){
+  → Ψ(fields,TextHeader(name,value))
+ }
+ segments←║(ß)
+ current←""
+ ტ c ε value ¶ λ(current)<=120&&λ(segments)<=31{
+  unit←mimeEscapeByte(c)
+  △ λ(current)+λ(unit)>120{
+   △ λ(segments)>=31{→ ║(TextHeader)}
+   segments←Ψ(segments,current)
+   current←""
+  }
+  current←current+unit
+ }
+ segments←Ψ(segments,current)
+ ტ j,part ε segments ¶ λ(fields)==j{
+  △ λ(part)>120{→ ║(TextHeader)}
+  suffix←λ(segments)==1?"*":"*"+ς(j)+"*"
+  fields←Ψ(fields,TextHeader(name+suffix,(j==0?"utf-8''":"")+part))
+ }
+ fields
+}
+
+○ mimeFormatMediaType(name ß,params []TextHeader)Θ
+ § validOutcome(●)&&λ(●.data)<=65536
+ § ¬●.ok||λ(params)<=64
+{
+ △ λ(name)>127||¬textMediaName(name)||λ(params)>64{→ failure("invalid media type or parameter count")}
+ fields←║(TextHeader)
+ ტ ი,p ε params ¶ λ(fields)<=64{
+  △ λ(p.name)==0||λ(p.name)>63||φ(p.name,"*")>=0||¬textMimeAtom(p.name)||
+     textHeaderFind(params,p.name)!=ი||λ(p.value)>1024||¬textHeaderContent(p.value)||¬utf8Valid(p.value){
+   → failure("invalid MIME parameter name or value")
+  }
+  pieces←mimeParameterParts(p.name,p.value)
+  △ λ(pieces)==0||λ(fields)+λ(pieces)>64{→ failure("too many MIME parameter segments")}
+  ▬←λ(fields)
+  ტ j,item ε pieces ¶ λ(fields)==▬+j{fields←Ψ(fields,item)}
+ }
+ formatted←textMediaFormat(name,fields)
+ △ ¬formatted.ok||λ(formatted.value)>65536{→ failure("MIME formatting failed")}
+ success(formatted.value)
+}
+
+Ж mimeParameterCases{
+ raw←"attachment; filename=fallback; filename*1*=%AB.txt; filename*0*=UTF-8'en'%E7%8C"
+ p←mimeParseMediaType(raw)
+ ✔ p.ok&&p.name=="attachment"&&λ(p.params)==1&&p.params[0].value=="猫.txt"
+ ტ bad ε ["x; n*1=bad","x; n*0=a; n*0*=utf-8''b","x; n*=utf-8''%GG","x; n*=utf-8''%0D%0Avalue",
+             "x; n*=unknown''x","x; n*00=v","x; n*=utf-8''a; n*0=x"]{
+  ✔ ¬mimeParseMediaType(bad).ok
+ }
+ p2←mimeFormatMediaType("attachment",Ψ(║(TextHeader),TextHeader("filename","東京 report.txt")))
+ ✔ p2.ok&&mimeParseMediaType(p2.data).params[0].value=="東京 report.txt"
+}

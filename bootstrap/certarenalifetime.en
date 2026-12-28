@@ -1,0 +1,128 @@
+Ђ "certarenalaw.en"
+
+// All contributing extents are even. The half-volume is representable
+// for the entire vector domain, even if the raw unsigned sum's sign bit
+// is set. This allows a signed Enoch induction and a logical right shift
+// in the decoded runtime to express the same quantity.
+☆ hrVolumeBound(n){n×2147491840}
+○ hrChargeStep(current,ი,area HRRange)
+ † 0<=ი&&ი<2147483647&&0<=current&&current<=hrVolumeBound(ი)&&hrValid(area)
+ § current+512<=●&&●<=hrVolumeBound(ი+1)
+ §●==current+hrSize(area)/2
+ § 2×●==2×current+hrSize(area)
+{
+ extent←hrSize(area)
+ ✔ extent%2==0
+ current+extent/2
+}
+
+HRVolume{visited,raw,half}
+○ hrVolume(chain []HRNode,home)HRVolume
+ † hrChain(chain)&&0<=home&&home<λchain
+ §●.visited==λchain-home-1&&●.raw==2×●.half
+ § 512×●.visited<=●.half&&●.half<=hrVolumeBound(●.visited)
+ § (●.half==0)==(λchain==home+1)
+{
+ at←λchain-1
+ count←0
+ half←0
+ raw←0
+ ტ at>home
+  ¶ home<=at&&at<λchain&&count==λchain-1-at
+  ¶ 512×count<=half&&half<=hrVolumeBound(count)
+  ¶ raw==2×half
+  ▼ at-home{
+  ✔ at>0&&hrSame(chain[at].previous,chain[at-1].area)
+  next←hrChargeStep(half,count,chain[at].area)
+  raw←raw+hrSize(chain[at].area)
+  half←next
+  count←count+1
+  at←at-1
+ }
+ HRVolume(count,raw,half)
+}
+
+○ hrCopyDecision(reserved β,half)β
+ † 0<=half&&half<=hrVolumeBound(2147483647)
+ §●==(half>=16384||reserved&&half>0)
+ §¬●||half>0
+{
+ raw←2×half
+ force←reserved&&raw!=0?1:0
+ small←raw>=0&&raw<32768?1:0
+ force>=small
+}
+
+// On the skipped-copy branch a reserved parent tail must have been
+// unused. With no reservation, subtracting the gap changes nothing.
+○ hrSkipped(entered,upper,current,half)
+ † 0<=entered&&entered<=upper&&0<=current
+ † 0<=half&&half<=hrVolumeBound(2147483647)
+ † entered!=upper&&half==0?current==upper:■
+ † half<16384&&¬(entered!=upper&&half>0)
+ §●==(entered==upper?current:entered)
+ §●>=0&&●<=current
+{current-(upper-entered)}
+
+// If the marked tail cannot hold a fresh byte result and the current
+// slab also fails, reserve cannot silently reuse that same partial slab.
+○ hrNeedsGrowth(home HRRange,mark,current HRRange,cursor,requested)β
+ † hrValid(home)&&hrValid(current)&&hrContains(home,mark)&&hrContains(current,cursor)
+ † 24<=requested&&requested<=2147483672&&requested%8==0
+ † hrSame(home,current)?mark<=cursor:hrDisjoint(home,current)
+ §●==(home.past-mark<requested&&(hrSame(current,home)||current.past-current.first<requested))
+ §¬●||current.past-cursor<requested
+{
+ △ home.past-mark>=requested{→□}
+ △¬hrSame(current,home)&&current.past-current.first>=requested{→□}
+ ✔ current.past-cursor<requested
+ ✔¬hrFast(current,cursor,requested)
+ ■
+}
+
+Ж hrQuotaEndpoints{
+ zero←HRRange(0,0)
+ root←HRRange(32,1024)
+ child←HRRange(4128,8192)
+ chain←ΨΨ║(HRNode)HRNode(root,zero,zero)HRNode(child,root,zero)
+ ✔ hrVolume(chain,0).half==2048&&hrVolume(chain,1).half==0
+ ✔¬hrCopyDecision(□,16383)&&hrCopyDecision(□,16384)
+ ✔ hrCopyDecision(■,1)&&¬hrCopyDecision(■,0)
+ ✔ hrCopyDecision(□,hrVolumeBound(2147483647))
+ ✔ hrSkipped(100,200,200,0)==100&&hrSkipped(200,200,1234,64)==1234
+ ✔ hrNeedsGrowth(root,1000,root,1024,32)
+ ✔¬hrNeedsGrowth(root,1024,child,8192,4064)
+ ✔ hrNeedsGrowth(root,1024,child,8192,4072)
+}
+
+// The accounting API reports the allocator's selected mapping extent.
+// Include the header exactly once. Linux's 4 KiB allocation unit divides
+// every Darwin extent as well, even when kernel pages are larger.
+○ hrMapped(▬,previous,request,page)HRRange
+ † 0<▬&&▬<=9223372036854775807-4294983680&&▬%8==0
+ † 1024<=previous&&previous<=4294983680&&0<=request&&request<=4294967296
+ † page==4096||page==16384
+ § hrValid(●)&&●.first==▬+32
+ § hrSize(●)%4096==0&&hrSize(●)%page==0
+ §●.past-●.first>=request&&●.past==▬+hrSize(●)
+{
+ size←hrGrowSize(previous,request,page)
+ HRRange(▬+32,▬+size)
+}
+
+○ hrTrimBytes(cache HRRange,success β)
+ † hrSpare(cache)&&(cache.first==0||hrSize(cache)%4096==0)
+ §●==(success&&cache.first!=0?hrSize(cache):0)
+ § 0<=●&&●<=65536&&●%4096==0
+{
+ △¬success||cache.first==0{→ 0}
+ cache.past-(cache.first-32)
+}
+
+Ж hrMappingAndTrim{
+ top←hrMapped(16384,1024,16384,16384)
+ ✔ hrTrimBytes(top,■)==32768&&hrTrimBytes(top,□)==0
+ largest←hrMapped(4096,65536,4294967296,4096)
+ ✔ hrSize(largest)==4294971392&&¬hrSmall(largest)
+ ✔ hrTrimBytes(HRRange(0,333),■)==0
+}

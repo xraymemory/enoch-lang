@@ -1,0 +1,126 @@
+Ж tcCertByteSpecifications{
+ data←"abc\x00defghi\xffjklmnop"
+ ტ ი,x ε data{
+  changed←data[0:ი]+ბ(x^255)+data[ი+1:λ(data)]
+  ✔ ¬ctEqual(data,0,changed)&&¬ctSame(data,0,changed)
+  ✔ ¬ctTrial(data,0,changed)&&¬ctView(data,changed,17)
+ }
+ ✔ ctSame(data,3,"\x00def")&&ctView(data,"",16)&&ctView(data,"",51)
+ ✔ ¬ctFits(data,-1,"")&&¬ctFits(data,λ(data)+1,"")&&¬ctFits(data,λ(data),"x")
+ ტ text ε ["",data,"\x00defghi","\xff","o","p","pp","xyz","abc\x00"]{
+  ✔ ctSearch(data,text)==φ(data,text)
+  ✔ ctView(data,text,16)==ჰ(data,text)
+  ✔ ctView(data,text,51)==ა(data,text)
+  ✔ ctView(data,text,17)==(data==text)
+ }
+ ტ n ε [-9223372036854775808,-10000,-11,-10,-1,0,7,10,11111,9223372036854775807]{
+  ✔ ctDecimalCount(n)==λ(ς(n))
+  ✔ ctDecimalDigit(ctMagnitude(n))==ς(n)[λ(ς(n))-1]
+ }
+ ტ k ε ↑(21){
+  ✔ ctDecimalRoom(k,0)==(1<=k&&k<=19)
+  ✔ ¬ctDecimalRoom(k,1)
+ }
+ ✔ ¬ctDecimalRoom(18,-10)&&ctDecimalRoom(18,-9)
+ ✔ ctWriteProgress(13,3,5)==8
+}
+
+Ж tcCertByteEvents{
+ z←certStart(║(ß))
+ x←CertWord("s","a")
+ y←CertWord("s","b")
+ ✔ ctOpcode("starts","s")==51&&ctOpcode("ends","s")==16&&ctOpcode("find","s")==19
+ ✔ ctOpcode("unlittle","s")==56&&ctOpcode("unknown","s")==0
+ ✔ ctOpcode("print","i")==37&&ctOpcode("print","b")==35&&ctOpcode("print","s")==38&&ctOpcode("print","f64")==0
+ ✔ ctArity(99)==0&&¬ctNative(99)&&ctKind(35,0)==""&&ctKind(56,0)=="s"&&ctKind(56,1)==""
+ ტ machine ε [□,■]{
+  ტ op ε [16,17,19,51]{
+   term←ctCompare(op,x,y,machine)
+   ✔ φ(term,op==19?"byte_search":"byte_match")>=0
+   args←Ψ(Ψ(║(ß),"$s:a"),"$s:b")
+   event←ctEvent(z,op,args,machine)
+   ✔ event.error==""&&λ(event.events)==1&&event.events[0].◎== -op
+   △ op==19{✔ φ(event.lines[0],term)>=0}
+   ▽{
+    ✔ φ(ctReplay(),"text_compare")>=0
+    ✔ φ(event.lines[0],certCallValue(0))>=0
+   }
+  }
+  ტ n ε [1,2,4,8]{
+   text←ctLittleWord("a","k",n,machine)
+   ✔ φ(text,"memory_element")>=0&&φ(text,"bvshl")>=0
+  }
+  ✔ φ(ctLittle(x,"k","w",machine),"bvule")>=0
+  bytes←Ψ(Ψ(Ψ(║(ß),"$s:a"),"k"),"w")
+  ✔ ¬certFailed(ctEvent(z,56,bytes,machine))
+  ტ op ε [35,37,38]{
+   arg←op==38?"$s:s":"v"
+   ✔ ¬certFailed(ctEvent(z,op,Ψ(║(ß),arg),machine))
+  }
+ }
+ ტ bad ε [CertWord("[]i","v"),CertWord("s","")]{
+  ✔ ctCompare(17,bad,x,□)==""&&ctCompare(17,x,bad,□)==""
+  ✔ ctLittle(bad,"0","1",■)==""
+ }
+ ✔ ctCompare(0,x,y,□)==""&&ctLittle(x,"","w",□)==""&&ctLittle(x,"k","",□)==""
+ ✔ certFailed(ctEvent(z,17,║(ß),□))&&certFailed(ctEvent(z,0,║(ß),□))
+ ✔ certFailed(ctEvent(z,38,Ψ(║(ß),"i"),■))&&certFailed(ctEvent(z,35,Ψ(║(ß),"@"),■))
+ ✔ certFailed(ctEvent(certFault(z,"failed"),35,Ψ(║(ß),"v"),■))
+ ✔ certFailed(ctDispatch(z,35))
+ z.words←ძ(32,frontTwo(0,1),Ψ(Ψ(║(ß),"$s:a"),"$s:b"),"v")
+ out←ctDispatch(z,17)
+ ✔ out.error==""&&out.words[0]==out.value&&out.words[31]==""
+ ✔ certFailed(ctDispatch(z,35))&&certFailed(ctDispatch(z,0))
+ z.path←""
+ ✔ certFailed(ctEvent(z,35,Ψ(║(ß),"v"),■))
+ ✔ φ(ctTextHeader(),"byte_search")>=0&&λ(ctReplay())>0
+}
+
+Ж tcCertByteLiterals{
+ t←bootParse("☆ items(){λ\"a\"+λ\"b\"}")
+ ids←certLiteralIDs(t)
+ ✔ λ(ids)==2
+ z←certStart(║(ß))
+ z.literals←ids
+ z.words←ძ(32,frontTwo(1,2),Ψ(Ψ(║(ß),certTableWord()),certBV(24)),"")
+ params←checkParams(t,t.nodes[checkGlobal(t,"items")])
+ ტ x ε [Instruction(16,0,1,2,0),Instruction(16,0,2,1,0),Instruction(51,0,1,0,24)]{
+  observed←certMachineStep(t,params,z,x)
+  ✔ observed.error==""&&observed.words[0]==certLiteralRef(ids[1])
+ }
+ ტ bad ε [-24,-1,1,23,25,48]{✔ certFailed(certLiteralAt(z,0,bad))}
+ ✔ certFailed(certLiteralAt(certFault(z,"failed"),0,0))
+ z.literals←frontOne(-1)
+ ✔ certFailed(certLiteralAt(z,0,0))
+ ტ ß ε ["(_ bv 64)","(_ bv-1 64)","(_ bv51539607529 64)","(_ bv0000000000000000 64)","(_ bv1 8)"]{
+  ✔ certLiteralOffset(ß)== -1
+ }
+ records←Ψ(Ψ(║(ß),"a"),"b")
+ data←ლ(1,8)+"a"+ლ(1,8)+"b"
+ good←ctWalk(records,data,0)
+ ✔ good.past==18&&good.offsets[0]==0&&good.offsets[1]==9
+ ✔ ctWalk(records,data,-1).past== -1&&ctWalk(records,data,19).past== -1
+ ✔ ctWalk(records,data[0:17],0).past== -1
+ ✔ ctWalk(records,data[0:17]+"z",0).past== -1
+ ✔ ctWalk(║(ß),data,3).past==3
+ ✔ ctContents(t,bootCheck(t),ids)[0]=="a"
+}
+
+Ж tcCertPrimitiveSource{
+ src←"☆ eq(aß,βß)β{a==β}☆ neq(aß,βß)β{a!=β}"+
+  "☆ has(aß,βß)β{აaβ&&ჰaβ}☆ index(aß,βß){φaβ}"+
+  "☆ word(aß,k,n){ყa k n}☆ count(){λ\"a\\x00b\"}"+
+  "show()§●==0{★42;★■;★\"text\";0}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ ტ j,name ε ["eq","neq","has","index","word","count","show"]{
+  id←checkGlobal(t,name)
+  ✔ certEligible(t,c,id)
+  source←certSource(t,c,t.nodes[id],║(ß))
+  ✔ source.error==""&&λ(source.events)==[1,1,2,1,1,0,3][j]
+  △ name=="show"{
+   ✔ source.events[0].◎== -37&&source.events[1].◎== -35&&source.events[2].◎== -38
+  }
+ }
+}

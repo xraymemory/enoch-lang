@@ -1,0 +1,130 @@
+Ж tcWordStateTransitions{
+ d←proofReadGoal("var x\nint seven 7\np = x + seven\ngoal p = p")
+ g←d.goal
+ terms←g.terms
+ v←wordInstance(g,frontOne(9))
+ m←frontFour(-2,0,1,-1)
+ r←frontFour(512,9,7,23)
+ ✔ wordLinks(m,r,v,512)&&¬wordLinks(m,frontOne(512),v,512)
+ ✔¬wordInitial(║(ი))&&¬wordInitial(frontOne(0))&&¬wordInitial(frontTwo(-2,0))
+ ✔ wordKnown(terms,-2)&&¬wordKnown(terms,-3)&&wordMark(m,-1)== -3
+ ტ op ε [WordEvent("mov",3,0,0,-2),WordEvent("mov",3,2,0,1),WordEvent("int",3,7,0,1),
+  WordEvent("arg",3,0,0,0),WordEvent("+",3,1,2,2)]{
+  ✔ wordAction(terms,1,op,m)
+  ✔ wordValueSound(terms,1,op,m,r,v,512)
+  after←Δr op.dst wordValue(op,r,v)
+  updated←Δm op.dst op.term
+  ✔ wordTransition(terms,1,op,m,r,updated,after,v,512)
+  ✔ wordEdgeSound(terms,1,op,m,r,updated,after,v,512)
+  ✔¬wordTransition(terms,1,op,m,r,updated,r,v,512)
+  ✔¬wordTransition(terms,1,op,m,r,m,after,v,512)
+  ✔¬wordTransition(terms,1,op,m,frontOne(512),updated,after,v,512)
+  ✔¬wordTransition(terms,1,op,m,r,updated,after,║(ი),512)
+  ✔¬wordTransition(terms,1,op,m,r,updated,after,frontThree(9,7,17),512)
+  ✔ wordEdgeSound(terms,1,op,m,r,m,r,v,512)
+ }
+ ✔¬wordUpdated(r,║(ი),0,512)&&¬wordUpdated(r,r,4,0)
+ ტ bad ε [WordEvent("mov",4,0,0,-2),WordEvent("mov",1,-1,0,0),WordEvent("mov",1,2,0,-1),
+  WordEvent("mov",1,2,0,0),WordEvent("int",1,8,0,1),WordEvent("int",1,8,0,4),
+  WordEvent("arg",1,4,0,0),WordEvent("arg",1,1,0,0),WordEvent("arg",1,0,1,0),
+  WordEvent("arg",1,0,0,1),WordEvent("+",1,-1,1,2),WordEvent("+",1,1,4,2),
+  WordEvent("+",1,3,1,2),WordEvent("+",1,1,3,2),WordEvent("+",1,2,1,2)]{
+  ✔¬wordAction(terms,1,bad,m)
+  ✔¬wordTransition(terms,1,bad,m,r,m,r,v,512)
+ }
+ ✔¬wordForm(Ψterms ProofTerm("bad",0,0),1)
+ ✔¬wordLoad(WordEvent("arg",1,4,0,0),r,1,512)
+ ✔¬wordLoad(WordEvent("arg",1,1,0,0),r,1,512)
+ ✔¬wordLoad(WordEvent("arg",1,0,1,0),r,1,512)
+}
+
+Ж tcWordReceiptRejections{
+ t←Ψ║(ProofTerm)ProofTerm("var",0,0)
+ g←ProofGoal(t,║(ProofEq),ProofEq(0,0))
+ missing←WordTrace(1,║(WordEvent),║([]ი))
+ ✔¬wordCheckedEdges(g,missing)&&¬wordAccepted(g,missing)
+ ✔¬wordAccepted(proofBadGoal(1,"input").goal,missing)
+ ტ n ε [-1,0,2]{✔¬wordAccepted(g,WordTrace(n,║(WordEvent),║([]ი)))}
+ marks←Ψ║([]ი)frontOne(-2)
+ start←frontOne(11)
+ states←Ψ║([]ი)start
+ args←frontOne(5)
+ ✔¬wordExecution(missing,║([]ი),args,11)&&¬wordExecution(missing,states,args,11)
+ blank←WordTrace(1,║(WordEvent),marks)
+ ✔ wordCheckedEdges(g,blank)&&wordExecution(blank,states,args,11)
+ ✔¬wordExecution(blank,Ψ║([]ი)frontTwo(11,0),args,11)
+ ✔¬wordExecution(WordTrace(1,║(WordEvent),Ψ║([]ი)║(ი)),Ψ║([]ი)║(ი),args,11)
+ ✔¬wordAccepted(g,blank)
+ empty←║(ProofStep)
+ ✔¬wordClaims(g,0,empty,empty)
+ ✔ wordSound(g,0,blank,empty,empty,states,args,11)
+ ✔¬wordCompute(g,0,blank,empty,empty,args,start).verified
+}
+
+Ж tcProofRuleFailures{
+ v←ProofTerm("var",0,0)
+ eq←ProofEq(0,1)
+ same←ProofEq(0,0)
+ left←ProofTerm("+",0,0)
+ right←ProofTerm("+",1,1)
+ ✔¬proofCombine("trans",eq,left,right,eq,eq)
+ ✔¬proofCombine("trans",eq,left,right,same,same)
+ ✔¬proofCombine("unknown",eq,left,right,eq,eq)
+ ✔¬proofCombine("cong",eq,v,right,eq,eq)
+ ✔¬proofCombine("cong",eq,left,ProofTerm("-",1,1),eq,eq)
+ ✔¬proofForm(ProofTerm("unknown",1,1),2)
+ ✔¬proofDenotes(v,2,frontOne(0))&&¬proofDenotes(ProofTerm("invalid",1,1),0,frontOne(0))
+ g←ProofGoal(Ψ║(ProofTerm)v,║(ProofEq),eq)
+ steps←Ψ║(ProofStep)ProofStep(eq,"refl",-1,-1)
+ ✔¬proofRule(g,steps,0,steps[0])&&¬proofAccept(g,steps)
+ malformed←proofBadGoal(1,"bad")
+ ✔¬proofReplay(malformed,proofBadScript(1,"bad"))
+ trueGoal←proofReadGoal("var x\nvar y\nvar z\ngiven a : x = y\ngiven b : y = z\ngoal x = z")
+ script←proofDerive(trueGoal)
+ ✔φscript"by trans">=0&&proofReplay(trueGoal,proofReadScript(trueGoal,script))
+ changed←trueGoal
+ changed.names←ΨΨΨ║(ß)"x""x""x"
+ ✔ proofDerive(changed)==""
+ huge←ჯძ257║(ი)║(ß)"x"""
+ ✔ proofHeader("f",huge)==""
+ ✔ proofHeader("f",ჯძ8193║(ი)║(ß)"x""")==""
+ ტ k ε ↑4{
+  invalid←trueGoal
+  ▷←ProofStep(eq,"hyp",0,-1)
+  △ k==0{invalid.names←Δinvalid.names 0 huge}
+  △ k==1{invalid.names←Δinvalid.names 1 huge}
+  △ k==2{invalid.hypotheses←Δinvalid.hypotheses 0 huge}
+  △ k==3{▷.rule←huge}
+  ✔ proofPrintStep(invalid,0,▷)==""
+ }
+}
+
+Ж tcExpressionRejections{
+ t←bootParse("○ f(x)§●==x{-x+1}")
+ c←bootCheck(t)
+ id←checkGlobal(t,"f")
+ f←t.nodes[id]
+ root←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+ inverse←t.nodes[root].args[0]
+ argument←t.nodes[inverse].args[0]
+ terms←Ψ║(ProofTerm)ProofTerm("var",0,0)
+ full←Я[ProofTerm("var",0,0);32]
+ ✔¬proofTreeOK(ProofTree(Ψfull ProofTerm("int",0,0),1))
+ ✔ proofBinding(c,-1)== -1&&proofBinding(c,λt.nodes)== -1
+ ✔ proofExpression(t,c,argument,terms,frontOne(0),0).last== -1
+ ✔ proofExpression(t,c,argument,terms,║(ი),4).last== -1
+ ✔ proofExpression(t,c,argument,terms,frontOne(1),4).last== -1
+ ✔ proofExpression(t,c,argument,Ψfull ProofTerm("int",1,0),frontOne(0),4).last== -1
+ ✔ proofExpression(t,c,-1,terms,frontOne(0),4).last== -1
+ ✔ proofExpression(t,c,inverse,full,frontOne(0),4).last== -1
+ ✔ proofExpression(t,c,root,terms,║(ი),4).last== -1
+ malformed←t
+ malformed.nodes←Δt.nodes argument Node("i","01",0,║(ი))
+ ✔ proofExpression(malformed,c,inverse,terms,frontOne(0),4).last== -1
+ doubled←bootParse("○ f(x)§●==x{³x}")
+ ck←bootCheck(doubled)
+ body←checkChild(doubled,doubled.nodes[checkGlobal(doubled,"f")],3)
+ expand←checkArg(checkChild(doubled,body,0),0)
+ ✔ proofExpression(doubled,ck,expand,full,frontOne(0),8).last== -1
+ ✔ proofExpression(doubled,ck,expand,terms,║(ი),8).last== -1
+}

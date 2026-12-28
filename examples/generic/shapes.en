@@ -1,0 +1,17 @@
+Ђ"shared/shapes.en"
+Γ[N:ი]○ exactLength(xs[]ი[N])[]ი[N]
+§∀(k,0,N,●[k]==xs[k])
+{xs}
+►()§ ●==0||●==1{m←Matrix::[ი,0x2,3]([[2,7,4],[8,9,42]])
+transposed←transpose::[1+1,3](m)
+★(matrixAt::[3,2](transposed,2,1))
+numbers←appendFixed::[2]([4,5],6)
+frame←FixedPacket::[ი,3]::Payload(numbers)
+★(packetHead::[3](frame))
+★λ(exactLength::[0](║(ი)))
+}
+Ж canonicalShapes{empty←exactLength::[0](║(ი))
+✔ λempty==0
+xs←ΨΨ║(ი)1 2
+✔ exactLength::[1+1](xs)[0]==1
+✔ zerosTogether::[3,2]()[4]==0;}

@@ -1,0 +1,27 @@
+Ђ "../bootstrap/provering.en"
+
+// The two expressions are the exact strings used by the source verifier.
+☆ wrapRequest(body ß)ß{
+ "(set-logic QF_LIA)\n"+
+ "(define-fun minI () Int (- 9223372036854775808))\n"+
+ "(define-fun maxI () Int 9223372036854775807)\n"+
+ "(define-fun inI ((n Int)) Bool (<= minI n maxI))\n"+
+ "(declare-const x Int)\n"+
+ "(define-fun a () Int "+vcWrapBody(□)+")\n"+
+ "(define-fun b () Int "+(λ(body)<128?body:"0")+")\n"+
+ "; expect sat\n(check-sat)\n(assert (or (not (inI b)) (distinct a b)))\n"+
+ "; expect unsat\n(check-sat)\n(exit)\n"
+}
+
+►() § ●==0||●==1{
+ actual←wrapRequest(vcWrapBody(■))
+ proof←ზ(actual)
+ △ ¬proof.ok||proof.data!="sat\nunsat\n"{→ 1}
+ ტ variant ε ["(+ minI (mod (- x minI) 18446744073709551615))",
+  "(+ minI (mod (- x minI) 18446744073709551617))","(- x 1)","x"]{
+  attempt←ზ(wrapRequest(variant))
+  △ ¬attempt.ok||attempt.data!="sat\nsat\n"{→ 1}
+ }
+ △ ღ()>0&&¬ს(გ(1),actual,420).ok{→ 1}
+ ★("ok signed residues for arbitrary integers and four rejected alternatives")
+}

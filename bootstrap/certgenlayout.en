@@ -1,0 +1,140 @@
+Ђ "certpackmachine.en"
+Ђ "certgenevent.en"
+Ђ "certloop.en"
+
+// Validate a suspension site as a single transition. It publishes the
+// yielded word before the resume token. Its only return is through the
+// current declaration's own epilogue. The label after that return is the
+// precise instruction at which the next invocation must continue.
+☆ cgoPacket(ops []Instruction,k,label,exit)β{
+ cgMatch(ops,k,8,1,9,0,0)&&cgWrite(ops,k+1,0,1,8)&&cgLiteral(ops,k+2,2,label)&&
+ cgWrite(ops,k+3,2,1,0)&&cgLiteral(ops,k+4,0,1)&&cgMatch(ops,k+5,34,0,0,0,exit)&&
+ cgMatch(ops,k+6,0,0,0,0,label)
+}
+☆ cgoToken(t Syntax,label)β{
+ label>=1000000&&(label-1000000)%32==0&&checkNode(t,(label-1000000)/32).kind=="yield"
+}
+☆ cgoParentWord(x Instruction)β{x.op==8&&x.β==9&&x.imm==0}
+☆ cgoStorage(x Instruction,size)β{
+ (x.op==8||x.op==12)&&x.β==6&&0<=x.a&&x.a<=7&&x.a!=6&&
+ x.imm>=16&&x.imm<size&&x.imm%8==0
+}
+
+// SP+0 holds the hidden instance, never an argument or expression spill.
+// Account for the entire caller frame even on paths that are unreachable
+// under the source guard. Slot pairs cannot be addressed by a branch.
+cgoFrame(t Syntax,ops []Instruction,pc,stop,size,bytes)β
+ §¬●||0<=pc&&pc<stop&&stop<λops&&bytes>=8&&size>=16
+{
+ △ pc<0||pc>=stop||stop>=λops||bytes<8||size<16{→□}
+ k←pc
+ ტ k<stop ¶ pc<=k&&k<=stop ▼ stop-k{
+  x←ops[k]
+  △ 8<=x.op&&x.op<=15&&x.β==9{
+   △ x.imm==0{
+    △¬cgoParentWord(x){→□}
+    △ x.a==6{
+     △ k+1>=stop||¬cgoStorage(ops[k+1],size){→□}
+    }▽△ x.a!=1||k+6>=stop||¬cgoToken(t,ops[k+6].imm)||
+     ¬cgoPacket(ops,k,ops[k+6].imm,ops[stop].imm){→□}
+   }▽△ x.imm<8||x.imm>=bytes||x.imm%8!=0{→□}
+  }
+  △ k+3<stop&&certCallPacket(x,ops[k+1],ops[k+2],ops[k+3]){
+   ◎←(ops[k+3].imm-1000000)/32
+   count←λcheckParams(t,checkNode(t,◎)).args
+   off←ops[k+1].imm
+   △ count>0&&(off<8||off+8×count>bytes){→□}
+  }
+  △ certRef(x.op)&&cgoToken(t,x.imm){→□}
+  k←k+1
+ }
+ ■
+}
+
+// Independently count the lexical suspension sites and inspect every
+// equality test, branch destination and continuation packet. A token that
+// matches no suspension may fall through only when it is exactly zero.
+cgoEntry(t Syntax,id,ops []Instruction,labels []AsmSymbol,index []ი,start,stop)
+ §●== -1||0<=start&&start+5<=●&&●<stop&&stop<λops
+{
+ f←checkNode(t,id)
+ first←checkArg(f,0)
+ △ id<0||id>=λt.nodes||f.kind!="gen"||first<0||first>=id||start<0||
+  start>=stop||stop>=λops||start+5>=stop{→ -1}
+ △¬cgWrite(ops,start+2,0,9,0)||¬cgMatch(ops,start+3,8,1,0,0,0){→ -1}
+ pc←start+4
+ j←first
+ ტ j<id ¶ first<=j&&j<=id&&start+4<=pc&&pc<stop ▼ id-j{
+  △ t.nodes[j].kind=="yield"{
+   tag←certLabelFor(j)
+   resume←certPosition(labels,index,tag)
+   △ pc+3>=stop||resume<pc+9||resume>=stop||
+    ¬cgLiteral(ops,pc,7,tag)||¬cgMatch(ops,pc+1,27,2,1,7,0)||
+    ¬cgMatch(ops,pc+2,36,2,0,0,tag)||¬cgoPacket(ops,resume-6,tag,ops[stop].imm){→ -1}
+   pc←pc+3
+  }
+  j←j+1
+ }
+ △ pc+1>=stop||¬cgMatch(ops,pc,36,1,0,0,3){→ -1}
+ pc+1
+}
+
+// No foreign or indirect reference to a continuation can bypass its
+// instance check. Build the permitted instruction map from declarations.
+cgoTargets(t Syntax,ops []Instruction,labels []AsmSymbol,index []ი)β
+ §¬●||λt.nodes>0
+{
+ △λt.nodes==0{→□}
+ sites←║(ი)
+ pcs←║(ი)
+ ტ id ε checkNode(t,t.root).args ¶λsites==λpcs{
+  f←checkNode(t,id)
+  △ f.kind=="gen"{
+   first←checkArg(f,0)
+   k←certPosition(labels,index,certLabelFor(id))
+   △ k<0||first<0||first>=id||id>=λt.nodes{→□}
+   j←first
+   at←k+6
+   ტ j<id ¶ first<=j&&j<=id&&λsites==λpcs ▼ id-j{
+    △ t.nodes[j].kind=="yield"{
+     △λsites>=λt.nodes{→□}
+     sites←Ψsites j
+     pcs←Ψpcs at
+     at←at+3
+    }
+    j←j+1
+   }
+  }
+ }
+ allowed←წλt.nodes sites pcs-1
+ ტ k,x ε ops{
+  △ certRef(x.op)&&cgoToken(t,x.imm){
+   △ x.op!=36||x.a!=2||certIndex(allowed,(x.imm-1000000)/32)!=k{→□}
+  }
+ }
+ ■
+}
+
+// Each persistent word has a unique aligned address after the header.
+// A consumer sees the explicit zero/one status and may not observe the
+// payload on the zero branch.
+☆ cgoReplay()ß{
+ "; generator frame separation, resume dispatch and exhaustion\n"+
+ "(declare-const gen_i W)\n"+
+ "(declare-const gen_j W)\n"+
+ "(declare-const gen_n W)\n"+
+ "(declare-const gen_token W)\n"+
+ "(declare-const gen_yielded Bool)\n"+
+ "(define-fun gen_offset ((v W)) W (bvadd (_ bv16 64) (bvshl v (_ bv3 64))))\n"+
+ "(define-fun gen_label ((v W)) W (bvadd (_ bv1000000 64) (bvshl v (_ bv5 64))))\n"+
+ "(define-fun gen_range () Bool (and (bvult gen_i gen_n) (bvult gen_j gen_n) (bvule gen_n (_ bv300000 64))))\n"+
+ "(define-fun gen_space () Bool (and (bvuge (gen_offset gen_i) (_ bv16 64))\n"+
+ " (bvule (bvadd (gen_offset gen_i) (_ bv8 64)) (gen_offset gen_n))\n"+
+ " (= (= gen_i gen_j) (= (gen_offset gen_i) (gen_offset gen_j)))))\n"+
+ "(define-fun gen_decl () Bool (and (bvult gen_i (_ bv2147483648 64)) (bvult gen_j (_ bv2147483648 64))))\n"+
+ "(define-fun gen_dispatch () Bool (and (distinct (gen_label gen_i) (_ bv0 64))\n"+
+ " (=> (and (= gen_token (gen_label gen_i)) (= gen_token (gen_label gen_j))) (= gen_i gen_j))))\n"+
+ "(define-fun gen_status () W (ite gen_yielded (_ bv1 64) (_ bv0 64)))\n"+
+ "(define-fun generator_bad () Bool (or (and gen_range (not gen_space))\n"+
+ " (and gen_decl (not gen_dispatch)) (xor gen_yielded (distinct gen_status (_ bv0 64)))))"
+}

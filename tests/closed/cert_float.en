@@ -1,0 +1,91 @@
+// The source and packet evaluators separately describe binary64 raw
+// results, including signed zero, NaN handling and guarded conversions.
+Ж tcBinary64Expressions{
+ z←certStart(║(ß))
+ fault←certFault(z,"prior")
+ ✔ cfpSource(fault,"+","x","y").error=="prior"&&cfpMachine(fault,40,"x","y").error=="prior"
+ ✔ cfpSource(z,"+","","y").error=="missing binary64 operand"
+ ✔ cfpSource(z,"+","x","").error=="missing second binary64 operand"
+ ✔ cfpSource(z,"unknown","x","y").error=="unknown binary64 operator"
+ ✔ cfpMachine(z,39,"x","y").error!=""&&cfpMachine(z,47,"","").error!=""
+ ✔ cfpMachine(z,47,"x","").error==""
+ bad←z
+ bad.path←""
+ ✔ cfpMachine(bad,43,"x","y").error=="missing symbolic path"
+ ტ j,name ε ["+","-","*","/","==","<","<=","real","integer"]{
+  a←cfpSource(z,name,"x","y")
+  β←cfpMachine(z,40+j,"x","y")
+  ✔ a.error==""&&β.error==""
+  ✔ a.lines[λa.lines-1]==β.lines[λβ.lines-1]
+  ✔ (a.path!=z.path)==(j==3||j==8)&&(β.returned!="false")== (j==3||j==8)
+ }
+ ტ j,name ε ["isNan","finite","sameReal","!=",">",">="]{
+  ops←["fp.isNaN","(distinct (bvand x "+certBV(0x7ff0000000000000),"(= (fp_value x) (fp_value y))","fp.eq","fp.gt","fp.geq"]
+  resultState←cfpSource(z,name,"x","y")
+  ✔ resultState.error==""&&φresultState.lines[0]ops[j]>=0
+ }
+ ტ name ε ["real","integer","sameReal","finite","isNan"]{✔ cfpBuiltin(name)}
+ ✔¬cfpBuiltin("isInfinite")
+ ✔ cfpLiteral(z,"5e-324").value==certBV(1)&&cfpLiteral(z,"0.0").value==certBV(0)
+ ✔φcfpPrelude()"fp_payload">0&&φcfpPrelude()"fp.to_ieee_bv">0
+ ✔φcfpArithmeticProof()"fp.isInfinite">0&&φcfpArithmeticProof()"ieee_limit">0
+ ✔ cfpResult(40,"x","y","fp.sub")==""&&cfpResult(42,"x","y","fp.add")==""
+ ✔ cfpResult(43,"x","y","fp.mul")==""&&cfpResult(44,"x","y","fp.div")==""
+}
+
+Ж tcBinary64SourceAndReplay{
+ code←"☆ arithmetic(aф,βф)ф{-(a×β+β)/β-a}"+
+  "☆ compareReal(aф,βф)β{≈aβ||a==β||a!=β||a<β||a<=β||a>β||a>=β}"+
+  "☆ special(xф)β{øx||¬Фx}"+
+  "☆ roundTrip(n){Цðn}☆ tenth()ф{0.1}"
+ t←bootParse(code)
+ c←bootCheck(t)
+ ✔ t.ok&&c.ok
+ ✔ cfpReported(t,c,certCallScope(t,c))&&¬cfpReported(t,c,║(ი))
+ ტ j,name ε ["arithmetic","compareReal","special","roundTrip","tenth"]{
+  id←checkGlobal(t,name)
+  f←t.nodes[id]
+  ✔ certEligible(t,c,id)&&cfpExpressionUsed(t,c.types,checkArg(f,3),64)
+  src←certSource(t,c,f,║(ß))
+  ✔ src.error==""
+  arch←j%2==0?"linux-amd64":"linux-arm64"
+  lowered←irFunction(t,c,id,║(ი),frontOne(-2),IR(║(Instruction),""),arch)
+  ✔ lowered.error==""
+  ops←lowered.ops
+  labels←║(AsmSymbol)
+  ტ k,x ε ops{△ x.op==0{labels←Ψlabels AsmSymbol(x.imm,k)}}
+  labels←asmSort(labels)
+  index←║(ი)
+  ტ x ε labels{index←Ψindex cbTarget(ops,x.name)}
+  stop←cbTarget(ops,irLabel(id)+1)
+  m←certMachinePool(t,f,ops,labels,index,0,stop,src.lines,■,src.cuts,certNoMap(),
+   certLiteralIDs(t),c.types,c.bindings,src.events)
+  ✔ m.error==""&&λm.events==0
+ }
+ ტ bad ε [-1,λt.nodes]{✔¬cfpExpressionUsed(t,c.types,bad,64)}
+ ✔¬cfpExpressionUsed(t,c.types,t.root,0)
+}
+
+Ж tcBinary64Reporting{
+ ტ j,src ε ["☆ unused(aф){1}","☆ finiteReal(x)β{Фðx}","☆ value()ф{0.5}",
+  "count(a []ი)§●==0{ტ xε a{x}0}","loop(n)§●==0{k←0;ტ k<n¶ k>=0▼ n-k{k←k+1}0}"]{
+  tree←bootParse(src)
+  info←bootCheck(tree)
+  ✔ info.ok
+  scope←certCallScope(tree,info)
+  ✔ cfpReported(tree,info,scope)==(j<3)
+ }
+ t←bootParse("☆ twice(xф)ф{x+x}")
+ c←bootCheck(t)
+ id←checkGlobal(t,"twice")
+ arch←"linux-amd64"
+ ops←irFunction(t,c,id,║(ი),║(ი),IR(║(Instruction),""),arch).ops
+ labels←asmSort(asmLayout(arch,ops).labels)
+ index←║(ი)
+ ტ label ε labels{index←Ψindex cbTarget(ops,label.name)}
+ query←certScript(arch,t,c,ops,labels,index)
+ ✔ query.ok&&აquery.data cfpHeader()&&φquery.data"(fp.add RNE">=0
+ ✔φquery.data"(fp_binary (_ bv40 64)">=0&&φquery.data"ieee_bad">0
+ ✔φquery.data"(declare-fun fp_payload ">0&&ჰquery.data"(exit)\n"
+ ✔აcertRetry(query.data)cfpTimeout()
+}

@@ -1,0 +1,158 @@
+Ђ "std/meshwire"
+
+// live and spare are execution sites (0 means local). retries limits one
+// delivery. credit is a shared lifetime budget for restarting descendants.
+MeshPolicy{live,spare,retries,credit}
+MeshCell{parent,state,version,stopped β,policy MeshPolicy}
+MeshRecovery{actors []MeshCell,sponsor}
+MeshWrite{actors []MeshCell,ok β}
+MeshStats{posted,sent,committed,dropped,restarts,failures,remote}
+Mesh{node,epoch,actors []MeshCell,inbox []MeshMail,stats MeshStats}
+MeshBirth{ok β,pid PID,world Mesh}
+
+☆ meshLocal(credit)MeshPolicy{MeshPolicy(0,0,0,credit)}
+☆ meshPolicyOK(p MeshPolicy)β{
+ p.live>=0&&p.spare>=0&&0<=p.retries&&p.retries<=8&&0<=p.credit&&p.credit<=1000000
+}
+☆ meshRoot(m Mesh)PID{PID(m.node,-1)}
+☆ meshBooks(epoch,pending,r MeshStats)β{
+ 0<=epoch&&epoch<=1000000&&0<=pending&&pending<=4096&&
+ 0<=r.committed&&r.committed<=epoch×4096&&0<=r.dropped&&r.dropped<=epoch×4096-r.committed&&
+ 0<=r.posted&&r.posted<=(epoch+1)×4096&&0<=r.sent&&r.sent<=r.committed&&
+ 0<=r.remote&&r.remote<=r.committed&&0<=r.restarts&&r.restarts<=8×(r.committed+r.dropped)&&
+ r.restarts<=r.failures&&r.failures<=r.restarts+r.dropped&&
+ r.posted+r.sent==r.committed+r.dropped+pending
+}
+☆ meshReady(m Mesh)β{
+ m.node>0&&λ(m.actors)<=4096&&meshBooks(m.epoch,λ(m.inbox),m.stats)
+}
+○ meshOpen(node)Mesh
+ † node>0
+ § meshReady(●)&&●.node==node&&●.epoch==0&&λ(●.actors)==0&&λ(●.inbox)==0
+{Mesh(node,0,║(MeshCell),║(MeshMail),MeshStats(0,0,0,0,0,0,0))}
+
+// Links always point at an older slot. Stopping an ancestor shuts down its
+// whole subtree, checked lazily instead of mutating siblings on each stop.
+○ meshActive(actors []MeshCell,id)β
+ § ¬●||0<=id&&id<λ(actors)&&¬actors[id].stopped
+{
+ △ id<0||id>=λ(actors)||actors[id].stopped{→ □}
+ at←id
+ ტ at>0 ¶ 0<=at&&at<=id ▼ at{
+  up←actors[at].parent
+  △ up== -1{→ ■}
+  △ up<0||up>=at||actors[up].stopped{→ □}
+  at←up
+ }
+ actors[0].parent== -1
+}
+
+○ meshSpawn(m Mesh,parent PID,state,p MeshPolicy)MeshBirth
+ † meshReady(m)
+ § meshReady(●.world)&&●.world.node==m.node&&●.world.epoch==m.epoch
+ § λ(●.world.actors)==λ(m.actors)+(●.ok?1:0)&&λ(●.world.inbox)==λ(m.inbox)
+ § ●.pid.node==m.node&&●.pid.slot==(●.ok?λ(m.actors):-1)
+ § ¬●.ok||●.world.actors[●.pid.slot].state==state&&●.world.actors[●.pid.slot].version==0&&●.world.actors[●.pid.slot].parent==parent.slot
+ § ∀(k,0,λ(m.actors),●.world.actors[k].state==m.actors[k].state&&●.world.actors[k].version==m.actors[k].version)
+{
+ n←λ(m.actors)
+ △ n>=4096||parent.node!=m.node||¬meshPolicyOK(p)||parent.slot!= -1&&¬meshActive(m.ქ,parent.slot){
+  → MeshBirth(□,meshRoot(m),m)
+ }
+ next←m
+ next.actors←Ψ(m.ქ,MeshCell(parent.slot,state,0,□,p))
+ MeshBirth(■,PID(m.node,n),next)
+}
+
+☆ meshValidMail(node,n,m MeshMail)β{
+ m.to.node==node&&0<=m.to.slot&&m.to.slot<n&& -1<=m.from&&m.from<n&&meshKnown(node,n,m.op)
+}
+☆ meshCanSend(m Mesh,to PID,op MeshOp)β{
+ m.epoch<1000000&&λ(m.inbox)<4096&&meshValidMail(m.node,λ(m.actors),MeshMail(to,-1,op))
+}
+
+// Invalid PIDs and a full queue are rejected before admission. Mail to a
+// stopped actor is admitted, then accounted as dropped at delivery time.
+○ meshSend(m Mesh,to PID,op MeshOp)Mesh
+ † meshReady(m)
+ § meshReady(●)&&●.node==m.node&&●.epoch==m.epoch&&λ(●.actors)==λ(m.actors)
+ § λ(●.inbox)==λ(m.inbox)+(meshCanSend(m,to,op)?1:0)
+ § ●.stats.posted==m.stats.posted+λ(●.inbox)-λ(m.inbox)
+{
+ △ ¬meshCanSend(m,to,op){→ m}
+ next←m
+ next.inbox←Ψ(m.inbox,MeshMail(to,-1,op))
+ next.stats.posted←m.stats.posted+1
+ next
+}
+
+// The only normal write to actor state. A stale response never advances a
+// version, even if its proposed state happens to equal the correct answer.
+○ meshCommit(a []MeshCell,id,version,state,stop β)MeshWrite
+ † 0<=id&&id<λ(a)
+ § λ(●.actors)==λ(a)
+ § ●.ok==(¬a[id].stopped&&a[id].version==version&&version<9223372036854775807)
+ § ∀(k,0,λ(a),●.actors[k].state==(k==id&&●.ok?state:a[k].state))
+ § ∀(k,0,λ(a),●.actors[k].version==(k==id&&●.ok?version+1:a[k].version))
+ § ∀(k,0,λ(a),●.actors[k].stopped==(a[k].stopped||k==id&&●.ok&&stop))
+{
+ cell←a[id]
+ △ cell.stopped||cell.version!=version||version==9223372036854775807{→ MeshWrite(a,□)}
+ cell.state←state
+ cell.version←version+1
+ cell.stopped←stop
+ MeshWrite(Δ(a,id,cell),■)
+}
+
+○ meshReplayLaw(a []MeshCell,id,state,duplicate)β
+ † 0<=id&&id<λ(a)&&¬a[id].stopped&&a[id].version<9223372036854775807
+ § ●
+{
+ v←a[id].version
+ once←meshCommit(a,id,v,state,□)
+ twice←meshCommit(once.ქ,id,v,duplicate,■)
+ ✔ once.ok
+ ✔ ¬twice.ok
+ ✔ twice.actors[id].version==v+1
+ ✔ twice.actors[id].state==state
+ ¬twice.actors[id].stopped
+}
+
+// First ancestor with credit, or -1. Only an older slot may supervise.
+○ meshSponsor(a []MeshCell,id)
+ † 0<=id&&id<λ(a)
+ § -1<=●&&●<id
+ § ●<0||¬a[●].stopped&&a[●].policy.credit>0
+{
+ at←id
+ ტ at>0 ¶ 0<=at&&at<=id ▼ at{
+  up←a[at].parent
+  △ up<0||up>=at||a[up].stopped{→ -1}
+  △ a[up].policy.credit>0{→ up}
+  at←up
+ }
+ -1
+}
+
+○ meshRecover(a []MeshCell,id,retries)MeshRecovery
+ † 0<=id&&id<λ(a)&&¬a[id].stopped&&0<=retries
+ § λ(●.actors)==λ(a)&& -1<=●.sponsor&&●.sponsor<id
+ § ●.sponsor<0||retries<a[id].policy.retries&&retries<8&&a[●.sponsor].policy.credit>0
+ § ●.actors[id].stopped==(●.sponsor<0)
+ § ●.sponsor<0||●.actors[id].policy.live==a[id].policy.spare&&●.actors[id].policy.spare==a[id].policy.live
+ § ∀(k,0,λ(a),●.actors[k].state==a[k].state&&●.actors[k].version==a[k].version)
+ § ∀(k,0,λ(a),●.actors[k].policy.credit==a[k].policy.credit-(k==●.sponsor?1:0))
+ § ∀(k,0,λ(a),●.actors[k].stopped==(a[k].stopped||k==id&&●.sponsor<0))
+{
+ cell←a[id]
+ sponsor←meshSponsor(a,id)
+ △ sponsor<0||retries>=cell.policy.retries||retries>=8{
+  cell.stopped←■
+  → MeshRecovery(Δ(a,id,cell),-1)
+ }
+ owner←a[sponsor]
+ owner.policy.credit←owner.policy.credit-1
+ cell.policy.live←a[id].policy.spare
+ cell.policy.spare←a[id].policy.live
+ MeshRecovery(Δ(Δ(a,sponsor,owner),id,cell),sponsor)
+}

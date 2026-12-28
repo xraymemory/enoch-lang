@@ -1,0 +1,160 @@
+Ђ "std/platform/netaddr"
+
+// DNS labels, questions and record decoding. Accept the ASCII hostname
+// subset and service labels. A final dot is folded into the wire root.
+DNSName{ok β,text ß,next}
+DNSRecord{ok β,owner ß,kind,value ß,next}
+DNSResult{ok β,truncated β,values []ß,error ß}
+☆ dnsBadName()DNSName{DNSName(□,"",0)}
+☆ dnsBadRecord()DNSRecord{DNSRecord(□,"",0,"",0)}
+☆ dnsFailed(why ß)DNSResult{DNSResult(□,□,║(ß),why==""?"DNS error":why)}
+☆ dnsResultValid(r DNSResult)β{
+ r.ok?λ(r.values)>0&&λ(r.values)<=256&&¬r.truncated&&r.error=="":λ(r.values)==0&&r.error!=""
+}
+☆ dnsSupported(kind)β{kind==1||kind==28||kind==12}
+☆ dnsU16(msg ß,pos){pos<0||pos>λ(msg)-2? -1:msg[pos]×256+msg[pos+1]}
+
+○ dnsPair(x)ß
+ † 0<=x&&x<=65535
+ § λ(●)==2
+ § ∀(ი,0,2,●[ი]==(ი==0?x/256:x%256))
+ § ●[0]×256+●[1]==x
+{ბ(x/256)+ბ(x%256)}
+
+○ dnsNormalize(text ß)ß
+ § λ(●)<=253
+ § ●==""||λ(●)>0&&λ(●)<=λ(text)
+{
+ n←λ(text)
+ △ n<1||n>254{→ ""}
+ end←text[n-1]==46?n-1:n
+ △ end<1||end>253||text[end-1]==46{→ ""}
+ raw←text[0:end]
+ △ ¬Щ("[a-zA-Z0-9_.-]+",raw){→ ""}
+ width←0
+ ტ c ε raw ¶ 0<=width&&width<=63{
+  △ c==46{
+   △ width==0{→ ""}
+   width←0
+  }▽{
+   △ width>=63{→ ""}
+   width←width+1
+  }
+ }
+ △ width==0{→ ""}
+ ц(raw)
+}
+
+○ dnsLabels(text ß)ß
+ § λ(●)==0||3<=λ(●)&&λ(●)<=255
+{
+ name←dnsNormalize(text)
+ n←λ(name)
+ △ n==0{→ ""}
+ start←0
+ out←""
+ ტ ი,c ε name ¶ 0<=start&&start<=ი&&λ(out)==start{
+  △ c==46{
+   width←ი-start
+   △ width<1||width>63{→ ""}
+   out←out+ბ(width)+name[start:ი]
+   start←ი+1
+  }
+ }
+ width←n-start
+ △ width<1||width>63{→ ""}
+ out+ბ(width)+name[start:n]+"\x00"
+}
+
+○ dnsQuestion(name ß,kind,id)ß
+ § ●==""||19<=λ(●)&&λ(●)<=271&&dnsSupported(kind)&&0<=id&&id<=65535
+{
+ △ ¬dnsSupported(kind)||id<0||id>65535{→ ""}
+ labels←dnsLabels(name)
+ △ λ(labels)==0{→ ""}
+ dnsPair(id)+"\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00"+labels+dnsPair(kind)+"\x00\x01"
+}
+
+// The first pointer terminates this occurrence. Every jump reduces the
+// prior offset ceiling. A step budget also bounds long chains of labels.
+○ dnsReadName(msg ß,start)DNSName
+ § ¬●.ok||0<=start&&start<●.next&&●.next<=λ(msg)&&λ(●.text)<=253
+{
+ n←λ(msg)
+ △ start<0||start>=n||n>65535{→ dnsBadName()}
+ at←start
+ limit←n
+ resume←0
+ name←""
+ ტ ▷ ε ↑(160)
+  ¶ 0<=at&&at<=limit&&limit<=n&&λ(name)<=253
+  ¶ resume==0?at>=start&&limit==n:resume>start&&resume<=n{
+  △ at>=limit{→ dnsBadName()}
+  head←msg[at]
+  △ head==0{→ DNSName(■,name,resume==0?at+1:resume)}
+  △ head>=192{
+   △ at+1>=limit{→ dnsBadName()}
+   offset←(head-192)×256+msg[at+1]
+   △ offset<12||offset>=at{→ dnsBadName()}
+   △ resume==0{resume←at+2}
+   limit←at
+   at←offset
+  }▽{
+   stop←at+1+head
+   △ head>63||stop>limit{→ dnsBadName()}
+   label←msg[at+1:stop]
+   △ ¬Щ("[a-zA-Z0-9_-]+",label){→ dnsBadName()}
+   next←name+(name==""?"":".")+ц(label)
+   △ λ(next)>253{→ dnsBadName()}
+   name←next
+   at←stop
+  }
+ }
+ dnsBadName()
+}
+
+○ dnsReadRecord(msg ß,start)DNSRecord
+ § ¬●.ok||0<=start&&start<●.next&&●.next<=λ(msg)&&
+  0<=●.kind&&●.kind<=65535&&λ(●.owner)<=253&&λ(●.value)<=253
+{
+ owner←dnsReadName(msg,start)
+ p←owner.next
+ △ ¬owner.ok||p+10>λ(msg){→ dnsBadRecord()}
+ kind←dnsU16(msg,p)
+ class←dnsU16(msg,p+2)
+ width←dnsU16(msg,p+8)
+ begin←p+10
+ stop←begin+width
+ △ width<0||kind<0||kind>65535||stop>λ(msg){→ dnsBadRecord()}
+ △ class!=1{→ DNSRecord(■,owner.text,0,"",stop)}
+ raw←msg[begin:stop]
+ △ kind==1{
+  △ λ(raw)!=4{→ dnsBadRecord()}
+  → DNSRecord(■,owner.text,kind,ip4String(ip4FromPacked(raw)),stop)
+ }
+ △ kind==28{
+  △ λ(raw)!=16{→ dnsBadRecord()}
+  → DNSRecord(■,owner.text,kind,goNetip6String(ip6FromPacked(raw)),stop)
+ }
+ △ kind==5||kind==12{
+  alias←dnsReadName(msg,begin)
+  △ ¬alias.ok||alias.next!=stop||λ(alias.text)==0{→ dnsBadRecord()}
+  → DNSRecord(■,owner.text,kind,alias.text,stop)
+ }
+ DNSRecord(■,owner.text,kind,"",stop)
+}
+
+Ж dnsWireExamples{
+ q←dnsQuestion("www.Example.com.",1,4097)
+ ✔ λ(q)==33&&dnsU16(q,0)==4097&&dnsU16(q,2)==256&&dnsU16(q,4)==1
+ ✔ dnsReadName(q,12).text=="www.example.com"&&dnsReadName(q,12).next==29
+ ✔ dnsReadName(q+"\x03api\xc0\x10",33).text=="api.example.com"
+ ✔ dnsReadName(q+"\xc0\x0c",33).next==35
+ ტ suffix ε ["\xc0\x21","\xc0\x22","\xc0\x00","\xc0","\x40\x01","\x01a\xc0\x21","\x01."]{
+  ✔ ¬dnsReadName(q+suffix,33).ok
+ }
+ ✔ dnsQuestion("bad..name",1,0)==""&&dnsQuestion(".a",1,0)==""
+ ✔ dnsQuestion("x",2,0)==""&&dnsQuestion("x",12,-1)==""
+ ✔ dnsNormalize(ჯ(ძ(63,║(ი),║(ß),"x"),""))!=""
+ ✔ dnsNormalize(ჯ(ძ(64,║(ი),║(ß),"x"),""))==""
+}

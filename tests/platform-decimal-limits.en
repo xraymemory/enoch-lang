@@ -1,0 +1,44 @@
+Ђ "std/platform/decimal"
+
+// Repeated blocks let the closed test and the native executable exercise
+// large working coefficients without storing input fixtures in the tree.
+○ decimalNines(n)ß
+ † 0<=n&&n<=4096
+ § λ(●)==n&&∀(ი,0,n,●[ი]==57)
+ ▼ n
+{
+ △ n==0{→ ""}
+ △ n==1{→ ბ(57)}
+ half←decimalNines(n/2)
+ n%2==0?half+half:half+half+ბ(57)
+}
+
+►() § ●==0||●==1{
+ c←decimalContext(4096,"ROUND_HALF_EVEN")
+ fraction←¤(decimalDiv("1","7",c))
+ digits←fraction.value.digits
+ △ ¬fraction.ok||λ(digits)!=4096||fraction.flags!=96||fraction.value.exponent!= -4096{→ 1}
+ ტ k,unused ε ↑(4095){
+  △ digits[k]!="142857"[k%6]{→ 1}
+ }
+ △ digits[4095]!=57{→ 1}
+ squareInput←"."+decimalNines(4095)
+ squared←¤(decimalMul(squareInput,squareInput,c))
+ △ ¬squared.ok||squared.value.digits!=decimalNines(4094)+"80"||squared.value.exponent!= -4096{→ 1}
+ root←¤(decimalSqrt("2",decimalContext(512,"ROUND_HALF_EVEN")))
+ △ ¬root.ok||λ(root.value.digits)!=512||root.flags!=96{→ 1}
+ △ root.value.digits[0:20]!="14142135623730950488"{→ 1}
+ power←¤(decimalPowInt("2",4096,c))
+ △ ¬power.ok||λ(power.value.digits)!=1234||power.flags!=0{→ 1}
+ terms←║(ß)
+ ტ j,unused ε ↑(1024) ¶ λ(terms)==j{terms←Ψ(terms,"1.00")}
+ △ decimalString(decimalSum(terms,c)).data!="1024.00"{→ 1}
+ △ decimalSum(Ψ(terms,"1.00"),c).ok{→ 1}
+ △ decimalAdd("1e4096","."+decimalZeros(999)+"1e-4096",c).ok{→ 1}
+ △ decimalPowInt("123",4096,c).ok||decimalCreate(decimalNines(4096)+"0",c).ok{→ 1}
+ ★("ok: 4096-digit division, 8190-digit product, 512-digit square root, 2^4096 and 1024 exact terms")
+}
+
+Ж decimalStressDigits{
+ ✔ decimalNines(0)==""&&decimalNines(7)=="9999999"
+}

@@ -1,0 +1,84 @@
+// Extract the exact windows inspected by cbSchedule from the real ARM
+// runtime. Parse each instruction and preserve local control transfers.
+// These windows are data for the checker, never a linked executable.
+Ж tcCertArmSchedule{
+ arch←"linux-arm64"
+ text←sysActorArm(arch)
+ laneEnd←φ(text,"label L1;")+λ("label L1;")
+ tail←φ(text,"label L0; leave 128;")
+ entry←φ(text,"label actors;")
+ stage←φ(text,"jnz r2 L11;")+λ("jnz r2 L11;")
+ middle←φ(text,"label L11; load r0 sp 64;")
+ ready←φ(text,"label L24;")+λ("label L24;")
+ begin←φ(text,"label L31;")
+ done←φ(text,"jnz r0 L33;")+λ("jnz r0 L33;")
+ ✔ 0<laneEnd&&laneEnd<tail&&tail<entry&&entry<stage&&stage<middle
+ ✔ middle<ready&&ready<begin&&begin<done&&done<=λ(text)
+ ops←║(Instruction)
+ sections←[text[0:laneEnd]+text[tail:entry],text[entry:stage],text[middle:ready],text[begin:done]]
+ ტ j,part ε sections{
+  offset←0
+  ტ k,ch ε part{
+   △ ch==59{
+    x←sysInstruction(arch,part[offset:k],j==0?100:200)
+    ✔ asmKernel(arch,x)
+    ops←Ψ(ops,x)
+    offset←k+1
+   }
+  }
+ }
+ lane←cbTarget(ops,5)
+ gate←cbTarget(ops,6)
+ ✔ lane==0&&gate==29
+ ▬←ops[gate+33].imm-3
+ labels←║(AsmSymbol)
+ index←║(ი)
+ ტ name ε [5,6,▬+11,▬+31]{
+  pos←cbTarget(ops,name)
+  ✔ pos>=0
+  labels←Ψ(labels,AsmSymbol(name,pos))
+  index←Ψ(index,pos)
+ }
+ ✔ cbCarrier(ops,lane)
+ ✔ cbSchedule(ops,labels,index,□)
+ ✔ ¬cbSchedule(ops,labels,index,■)
+ ✔ ¬cbSchedule(ops,labels,Δ(index,0,gate),□)
+ ✔ ¬cbSchedule(ops,labels,Δ(index,0,-1),□)
+ ✔ ¬cbSchedule(ops,labels,Δ(index,1,λ(ops)),□)
+ ✔ ¬cbSchedule(ops,labels,Δ(index,2,gate),□)
+ ✔ ¬cbSchedule(ops,labels,Δ(index,3,index[2]),□)
+ bad←cbConst(0,-77)
+ ტ k ε [gate-3,lane+24,gate-2,gate-1,gate+78]{
+  ✔ ¬cbSchedule(Δ(ops,k,bad),labels,index,□)
+ }
+ ტ k ε [0,28,52]{✔ ¬cbEntry(Δ(ops,gate+k,bad),gate,▬,□)}
+ ტ k ε [59,78,106]{✔ ¬cbMapping(Δ(ops,gate+k,bad),gate,▬,□)}
+ ტ k ε [0,27,28,35]{✔ ¬cbSelect(Δ(ops,index[2]+k,bad),index[2],▬,□)}
+ ✔ ¬cbRound(Δ(ops,index[3]+18,bad),index[3],▬)
+ ✔ ¬cbEntry(ops,gate,59,□)&&¬cbEntry(ops,gate,1000000,□)
+ abi←"Mail{to,from,tag,value}Turn{state,action,out []Mail}ActorReport{status,workers,rounds,delivered,sent,dropped,restarts,pending,states []ი}"
+ src←abi+"☆ carry(me,state,m Mail,n)Turn{Turn(me,0,Ψ║(Mail)Mail(me,me,n,me))}"+
+  "►()§●==0{ქ║(ი)║(Mail)2 4 1 carry;0}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ ref←checkGlobal(t,"carry")
+ kernel←flatKernel(t,c,ref)
+ ✔ λ(kernel)>0
+ label←certLabelFor(ref)
+ ops←Ψ(ops,Instruction(7,5,0,0,label))
+ ops←Ψ(ops,Instruction(7,6,0,0,label+24))
+ ops←Ψ(ops,Instruction(37,0,0,0,6))
+ ops←Ψ(ops,Instruction(3,0,0,0,0))
+ next←λ(ops)
+ ტ x ε kernel{ops←Ψ(ops,x)}
+ labels←Ψ(labels,AsmSymbol(label+24,next))
+ index←Ψ(index,next)
+ finish←1000000000000+16384×ref+1
+ last←cbTarget(ops,finish)
+ labels←Ψ(labels,AsmSymbol(finish,last))
+ index←Ψ(index,last)
+ replay←cbProve(arch,t,c,ops,labels,index,□,║(ß),║(ß))
+ ✔ replay.error==""&&λ(replay.flags)==2&&replay.flags[0]=="q_bad"
+ ✔ φ(ჯ(replay.lines,"\n"),"; checked ARM batch")>=0
+}

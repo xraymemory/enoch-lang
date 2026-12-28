@@ -1,0 +1,137 @@
+Ђ "distributed_wire.en"
+Ђ "std/supervision"
+
+Ж distSupervisorBounds{
+ options←DistOptions(1,2,0)
+ ✔ distOptionsOK(options)
+ ✔¬distOptionsOK(DistOptions(-1,1,0))&&¬distOptionsOK(DistOptions(65536,1,0))
+ ✔¬distOptionsOK(DistOptions(1,-1,0))&&¬distOptionsOK(DistOptions(1,1000001,0))
+ ✔¬distOptionsOK(DistOptions(1,2,-1))&&¬distOptionsOK(DistOptions(1,2,3))
+ bits←distChild(1,2,0)
+ info←distSettings(bits)
+ ✔ info.kind==1&&info.credit==2&&info.policy==0
+ c←distCell(-1,99,options)
+ ✔ distActorOK(c,0,0)&&distSameActor(c,c)
+ changed←c
+ changed.parent← -2
+ ✔¬distActorOK(changed,0,0)&&¬distSameActor(c,changed)
+ changed.parent←0
+ ✔¬distActorOK(changed,0,0)
+ changed←c
+ changed.kind← -1
+ ✔¬distActorOK(changed,0,0)&&¬distSameActor(c,changed)
+ changed←c
+ changed.initial←1
+ ✔¬distSameActor(c,changed)
+ changed←c
+ changed.state←0
+ ✔¬distSameActor(c,changed)
+ changed←c
+ changed.version←2
+ ✔¬distActorOK(changed,0,1)&&¬distSameActor(c,changed)
+ changed←c
+ changed.starts← -1
+ ✔¬distActorOK(changed,0,0)&&¬distSameActor(c,changed)
+ changed.starts←1
+ ✔¬distActorOK(changed,0,0)
+ changed←c
+ changed.credit←1
+ ✔¬distSameActor(c,changed)
+ changed←c
+ changed.policy←2
+ ✔¬distSameActor(c,changed)
+ changed←c
+ changed.stopped←■
+ ✔¬distSameActor(c,changed)
+ cells←Ψ║(DistActor)c
+ ✔ distTable(cells,0)&&¬distTable(cells,-1)&&¬distTable(cells,1000001)
+ cells←Я[c;1025]
+ ✔¬distTable(cells,0)
+}
+
+Ж distAncestry{
+ a←distCell(-1,0,DistOptions(0,2,1))
+ β←distCell(0,1,DistOptions(0,0,0))
+ child←distCell(1,2,DistOptions(0,0,0))
+ detached←distCell(-1,3,DistOptions(0,1,1))
+ list←ΨΨΨΨ║(DistActor)a βchild detached
+ ✔ distLive(list,0)&&distLive(list,2)&&distLive(list,3)
+ ✔¬distLive(list,-1)&&¬distLive(list,4)
+ ✔¬distDescendant(list,2,-1)&&¬distDescendant(list,1,1)&&¬distDescendant(list,4,0)
+ ✔ distDescendant(list,2,0)&&¬distDescendant(list,3,1)
+ ✔ distSponsor(list,2)==0&&distSponsor(list,3)== -1
+ ✔ distAffected(list,2,0,2)&&¬distAffected(list,2,0,0)&&distAffected(list,2,0,1)
+ ✔¬distAffected(list,2,0,3)
+ β.stopped←■
+ blocked←Δlist 1 β
+ ✔¬distLive(blocked,1)&&¬distLive(blocked,2)&&distSponsor(blocked,2)== -1
+ ✔¬distAffected(blocked,2,0,1)&&¬distAffected(blocked,1,0,2)
+ β.stopped←□
+ β.parent←1
+ cyclic←Δlist 1 β
+ ✔¬distLive(cyclic,1)&&¬distDescendant(cyclic,1,0)&&distSponsor(cyclic,1)== -1
+ β.parent← -2
+ malformed←Δlist 1 β
+ ✔¬distLive(malformed,1)&&¬distDescendant(malformed,1,0)&&distSponsor(malformed,1)== -1
+}
+
+Ж distStrategies{
+ ტ policy ε [0,1,2]{
+  root←distCell(-1,0,DistOptions(0,1,policy))
+  first←distCell(0,11,DistOptions(0,0,0))
+  second←distCell(0,22,DistOptions(0,0,0))
+  third←distCell(0,33,DistOptions(0,0,0))
+  first.state←101
+  second.state←102
+  third.state←103
+  a←ΨΨΨΨ║(DistActor)root first second third
+  fix←distRepair(a,2,0)
+  ✔ fix.sponsor==0&&fix.actors[0].credit==0
+  ✔ fix.actors[2].state==22&&fix.actors[2].starts==1&&fix.actors[2].version==1
+  ✔ fix.restarted==(policy==0?1:policy==1?3:2)
+  ✔ fix.actors[1].state==(policy==1?11:101)
+  ✔ fix.actors[3].state==(policy==0?103:33)
+  ტ ი,old ε a{✔ distRecovered(old,fix.actors[ი],ი,2,0)}
+  exhausted←distRepair(fix.ქ,2,1)
+  ✔ exhausted.sponsor== -1&&exhausted.restarted==0&&exhausted.actors[2].stopped
+  ✔ distRecovered(fix.actors[2],exhausted.actors[2],2,2,-1)
+  ✔ distLive(exhausted.ქ,3)
+ }
+}
+
+Ж distRecoveryPredicate{
+ c←distCell(-1,9,DistOptions(1,3,0))
+ x←c
+ x.parent←0
+ ✔¬distRecovered(c,x,0,2,1)
+ x←c
+ x.initial←7
+ ✔¬distRecovered(c,x,0,2,1)
+ x←c
+ x.kind←3
+ ✔¬distRecovered(c,x,0,2,1)
+ x←c
+ x.policy←1
+ ✔¬distRecovered(c,x,0,2,1)
+ x←c
+ x.credit←2
+ ✔¬distRecovered(c,x,0,2,1)
+ x←c
+ x.stopped←■
+ ✔¬distRecovered(c,x,0,2,1)
+ x←c
+ x.starts←1
+ ✔¬distRecovered(c,x,0,2,-1)&&¬distRecovered(c,x,1,2,1)
+ x.starts←2
+ ✔¬distRecovered(c,x,2,2,1)
+ x←c
+ x.state←4
+ ✔¬distRecovered(c,x,0,2,1)
+ x←c
+ x.version←1
+ ✔¬distRecovered(c,x,0,2,1)
+ c.stopped←■
+ x←c
+ x.starts←1
+ ✔¬distRecovered(c,x,2,2,1)
+}

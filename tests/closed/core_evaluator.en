@@ -1,0 +1,87 @@
+Ж tcEvaluatorDefensiveShapes{
+ n←Ψ║(Node)Node("id","index",0,║(ი))
+ n←Ψn Node("i","0",0,║(ი))
+ n←Ψn Node("i","2",0,║(ი))
+ n←Ψn Node("b","true",0,║(ი))
+ n←Ψn Node("call","all",8,frontFour(0,1,2,3))
+ n←Ψn Node("call","any",9,frontFour(0,1,2,1))
+ n←Ψn Node("return","",10,║(ი))
+ t←Syntax(■,"",n,6)
+ c←checkRejected("unchecked")
+ c.bindings←frontOne(0)
+ ctx←ReduceContext(t,c,-1,-1,reduceEmpty())
+ slots←Ψ║(ReduceValue)reduceEmpty()
+ // Exactly enough to decode the interval and no predicate body.
+ exhausted←reduceEval(ctx,reduceCallee(reduceInitial(98),slots),4,□,32)
+ ✔ exhausted.fuel==0&&exhausted.error=="test fuel exhausted at byte 8"
+ invalid←reduceEval(ctx,reduceCallee(reduceInitial(2000),slots),5,□,32)
+ ✔ invalid.error=="invalid range predicate at byte 9"
+ ✔ reduceEval(ctx,reduceInitial(100),6,□,32).error=="missing return value at byte 10"
+ generator←bootParse("Ξ one()§●==1{↓ 1}")
+ check←bootCheck(generator)
+ fn←checkGlobal(generator,"one")
+ yieldID←checkArg(checkChild(generator,generator.nodes[fn],3),0)
+ generatorContext←ReduceContext(generator,check,fn,-1,reduceEmpty())
+ missing←reduceEval(generatorContext,reduceInitial(5000),yieldID,□,64)
+ ✔აmissing.error"missing generator consumer"
+ loop←bootParse("Ж wrong{ი←0;ტი==0▼ 1{ი←1}}")
+ valid←bootCheck(loop)
+ ✔ valid.ok&&φbootTests(loop,valid).error"loop did not decrease">=0
+}
+
+Ж tcDeepAssignmentBounds{
+ nodes←Ψ║(Node)Node("id","v",0,║(ი))
+ ტ ი ε ↑257{nodes←Ψnodes Node("get","field",ი,frontOne(ი))}
+ ctx←VCContext(Syntax(■,"",nodes,257),checkRejected("invalid"),0)
+ state←vcStart(║(ß))
+ ✔φvcAssign(ctx,state,257,0,0).error"invalid update path">=0
+ index←ΨΨ║(Node)nodes[0]Node("i","0",0,║(ი))
+ index←Ψindex Node("index","",0,frontTwo(0,1))
+ typ←checkRejected("invalid")
+ typ.bindings←frontOne(0)
+ typ.types←ΨΨ║(ß)"[invalid]i""i"
+ state.vars←Ψ║(VCSlot)VCSlot("[invalid]i","x")
+ malformed←VCContext(Syntax(■,"",index,2),typ,0)
+ ✔φvcAssign(malformed,state,2,1,0).error"missing array bound">=0
+}
+
+Ж tcRecordDiagnosticFallthrough{
+ tree←bootParse("P{x}☆ make(x)P{P(x)}☆ output()Θ{Θ(■,\"ok\",\"\")}")
+ check←bootCheck(tree)
+ ✔ check.ok
+ scope←certCallScope(tree,check)
+ count←0
+ ტ ი,x ε tree.nodes{
+  △ x.kind=="call"&&(x.text=="Outcome"||x.text=="P"){
+   changed←check
+   changed.types←Δcheck.types ი"Unknown"
+   ✔ certOutside(tree,changed,scope,ი,20)=="record construction "+x.text
+   count←count+1
+  }
+ }
+ ✔ count==2
+}
+
+Ж tcEmptyRangesAndTasks{
+ code←"☆ vacuous()β{∀ი7 7□}☆ absent()β{Эი42 3■}"+
+  "☆ lo(n)β{∀იn 3■}☆ hi(n)β{Эი1 n□}"+
+  "○ f(x)§●==x{x} child()§●==0{t←◇ f(0);v←◆ t;v}"+
+  "☆ keep(x)β{x>0}☆ filtered(xs []ი){Π♀keep xs}"
+ t←bootParse(code)
+ c←bootCheck(t)
+ ✔ c.ok
+ env←Lower(t,c,║(ი),║(ი),0,0,"linux-amd64",32)
+ empty←IR(║(Instruction),"")
+ ტ k,name ε ["vacuous","absent","lo","hi"]{
+  f←t.nodes[checkGlobal(t,name)]
+  id←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+  ir←irExpression(env,id,16,empty,32)
+  ✔ ir.error==""
+  △ k<2{✔λir.ops==1&&cbOp(ir.ops[0],4,0,0,0,1-k)}
+  ▽{✔λir.ops>1}
+ }
+ ტ name ε ["child","filtered"]{
+  compiled←irFunction(t,c,checkGlobal(t,name),║(ი),║(ი),empty,"linux-amd64")
+  ✔ compiled.error==""&&λcompiled.ops>5
+ }
+}

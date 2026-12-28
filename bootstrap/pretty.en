@@ -1,0 +1,196 @@
+Ђ "notation.en"
+Ђ "prettyexpr.en"
+
+// A clause list finishes the header, including the space or line break
+// before its opening brace. The pure marker belongs before the function.
+prettyClauses(t Syntax,clauses Node,w Pretty,indent ß,loop β)Pretty
+ § prettyBounded(●)
+{
+ △ clauses.kind!="contracts"{→ prettyBad("missing contract list")}
+ out←w
+ multiline←□
+ ტ id ε clauses.args{
+  clause←checkNode(t,id)
+  △ clause.kind!="pure"||loop{
+   △¬frontClauseName(clause.kind,loop)||λclause.args!=1{→ prettyBad("invalid contract")}
+   out←prettyPair(out,"\n",indent)
+   out←prettyPut(prettyPair(out,"  ",clause.kind)," ")
+   out←prettyExpr(t,checkArg(clause,0),out,256)
+   △λout.error>0{→ out}
+   multiline←■
+  }
+ }
+ △ multiline{→ prettyPair(out,"\n",indent)}
+ prettyPut(out," ")
+}
+
+prettySimple(t Syntax,n Node,w Pretty)Pretty
+ § prettyBounded(●)
+{
+ k←n.kind
+ count←λn.args
+ △ k=="assign"&&count==2{
+  lhs←prettyExpr(t,checkArg(n,0),w,256)
+  → prettyExpr(t,checkArg(n,1),prettyPut(lhs," = "),256)
+ }
+ △ k=="return"&&count==0{→ prettyPut(w,"return")}
+ △ count!=1{→ prettyBad("invalid statement arity")}
+ △ k=="expr"{→ prettyExpr(t,checkArg(n,0),w,256)}
+ △ k=="assert"||k=="return"||k=="yield"{
+  → prettyExpr(t,checkArg(n,0),prettyPair(w,k," "),256)
+ }
+ prettyBad("invalid statement")
+}
+
+prettyLoop(t Syntax,n Node,w Pretty,indent ß)Pretty
+ § prettyBounded(●)
+{
+ out←prettyPut(w,"for ")
+ △ n.kind=="each"{
+  △λn.args==4{out←prettyPair(out,checkChild(t,n,3).text,", ")}
+  out←prettyPair(out,n.text," in ")
+ }
+ out←prettyExpr(t,checkArg(n,0),out,256)
+ prettyClauses(t,checkChild(t,n,1),out,indent,■)
+}
+
+prettyBlock(t Syntax,id,w Pretty,indent ß,depth)Pretty
+ † 0<=depth&&depth<=128
+ § prettyBounded(●)
+ ▼ depth
+{
+ △λw.error>0{→ w}
+ △ depth==0||λindent>256{→ prettyBad("block formatting depth exceeded")}
+ block←checkNode(t,id)
+ △ block.kind!="block"{→ prettyBad("expected block")}
+ inside←indent+"  "
+ out←prettyPut(w,"{")
+ ტ child ε block.args{
+  n←checkNode(t,child)
+  out←prettyPair(out,"\n",inside)
+  △ n.kind=="if"{
+   out←prettyExpr(t,checkArg(n,0),prettyPut(out,"if "),256)
+   out←prettyBlock(t,checkArg(n,1),prettyPut(out," "),inside,depth-1)
+   △λcheckChild(t,n,2).args>0{
+    out←prettyBlock(t,checkArg(n,2),prettyPut(out," else "),inside,depth-1)
+   }
+  }▽△ n.kind=="for"||n.kind=="each"{
+   out←prettyLoop(t,n,out,inside)
+   out←prettyBlock(t,checkArg(n,2),out,inside,depth-1)
+  }▽{out←prettySimple(t,n,out)}
+  △λout.error>0{→ out}
+ }
+ △λblock.args>0{out←prettyPair(out,"\n",indent)}
+ prettyPut(out,"}")
+}
+
+prettyFields(t Syntax,fields Node,w Pretty)Pretty
+ § prettyBounded(●)
+{
+ record←fields.kind=="record"
+ △¬record&&fields.kind!="params"{→ prettyBad("invalid field list")}
+ out←prettyPut(w,record?" { ":"(")
+ ტ ი,id ε fields.args{
+  field←checkNode(t,id)
+  typ←checkChild(t,field,0)
+  △ field.kind!="field"||typ.kind!="type"{→ prettyBad("invalid field or parameter")}
+  △ი>0{out←prettyPut(out,", ")}
+  out←prettyPut(prettyPair(out,field.text," "),typ.text)
+  △λout.error>0{→ out}
+ }
+ prettyPut(out,record?" }":") ")
+}
+
+prettyDecl(t Syntax,n Node,w Pretty)Pretty
+ § prettyBounded(●)
+{
+ △ n.kind=="record"{→ prettyFields(t,n,prettyPut(w,n.text))}
+ △¬checkFunction(n.kind)||λn.args!=4{→ prettyBad("invalid declaration")}
+ clauses←checkChild(t,n,2)
+ out←w
+ △ checkHasClause(t,clauses,"pure"){out←prettyPut(out,"pure ")}
+ △ n.kind!="fn"{out←prettyPair(out,n.kind," ")}
+ out←prettyPut(out,n.text)
+ △ n.kind!="test"{
+  out←prettyFields(t,checkChild(t,n,0),out)
+  out←prettyPut(out,checkChild(t,n,1).text)
+ }
+ out←prettyClauses(t,clauses,out,"",□)
+ prettyBlock(t,checkArg(n,3),out,"",128)
+}
+
+// Reparse before exposing source. Compare edges, not arena numbers or byte
+// positions: merged modules have old roots, and macro splices are renumbered.
+// This also catches accidental token fusion, injected names and lost clauses.
+prettySame(a Syntax,x,β Syntax,y,vecArg β,depth)β
+ † 0<=depth&&depth<=512
+ §¬●||0<=x&&x<λa.nodes&&0<=y&&y<λβ.nodes
+ ▼ depth
+{
+ △ depth==0||x<0||x>=λa.nodes||y<0||y>=λβ.nodes{→□}
+ left←a.nodes[x]
+ right←β.nodes[y]
+ // vec(i) parses its named type as an id. An AST constructor may use type.
+ △ left.kind!=right.kind&&¬(vecArg&&left.kind=="type"&&right.kind=="id"){→□}
+ // The theorem/application checks have run on the original tree. After
+ // elaboration they are ordinary proved pure functions and assertions.
+ // Keep every child, including every premise, conclusion and proof step.
+ dropped←right.text==""&&(left.kind=="pure"&&left.text=="lemma"||left.kind=="assert"&&left.text=="apply")
+ △ left.text!=right.text&&¬dropped&&¬(left.kind=="i"&&frontMinMagnitude(left.text)&&frontMinMagnitude(right.text)){→□}
+ △λleft.args!=λright.args{→□}
+ ტ ი,child ε left.args{
+  elem←left.kind=="call"&&left.text=="vec"&&ი==0
+  △¬prettySame(a,child,β,checkArg(right,ი),elem,depth-1){→□}
+ }
+ ■
+}
+
+// The caller checks and proves the expanded tree first. Emit only its reachable
+// declarations in dependency order, without the imports that introduced them.
+○ bootFormat(tree Syntax)Θ
+ §●.ok?frontHasRoot(tree)&&●.error==""&&λ●.data<=8388608:●.data==""&&λ●.error>0
+{
+ △¬frontHasRoot(tree)||tree.error!=""||tree.root+1!=λtree.nodes||¬frontEdges(tree.nodes){
+  →Θ(□,"","invalid module for expansion display")
+ }
+ root←checkNode(tree,tree.root)
+ out←Pretty(║(ß),0,"")
+ ids←║(ი)
+ ტ ი,id ε root.args ¶λids<=ი{
+  n←checkNode(tree,id)
+  △ n.kind=="use"||n.kind=="macro"{
+   △λn.args!=0||λn.text==0{→Θ(□,"","invalid import")}
+  }▽{
+   △λids>0{out←prettyPut(out,"\n\n")}
+   out←prettyDecl(tree,n,out)
+   △λout.error>0{→Θ(□,"",out.error)}
+   ids←Ψids id
+  }
+ }
+ canonical←ჯout.parts""
+ △λcanonical!=out.size||λcanonical>8388608{→Θ(□,"","expanded source length mismatch")}
+ spelled←notationTranslate(canonical,"spell")
+ △¬spelled.ok{→Θ(□,"","expanded source could not be spelled")}
+ source←spelled.data
+ replay←bootParse(source)
+ △¬frontHasRoot(replay){→Θ(□,"","expanded source could not be parsed")}
+ decls←checkNode(replay,replay.root)
+ △λids!=λdecls.args{→Θ(□,"","expanded declaration count changed")}
+ ტ ი,id ε ids{
+  △¬prettySame(tree,id,replay,checkArg(decls,ი),□,512){
+   →Θ(□,"","expanded source changed the syntax tree")
+  }
+ }
+ Θ(■,source,"")
+}
+
+Ж prettyRoundTrip{
+ t←bootParse("Ђ \"base.en\"\nPair{a,βß}\n○ f(x)§●==x+1{x+1}\nЖ pair{✔ f(1)==2}")
+ out←bootFormat(t)
+ ✔ out.ok&&აout.data"Pair { a ი,βß }"&&φout.data"○ f(x ი)ი">=0
+ ✔φout.data"Ж pair {">=0&&φout.data"(● == (x + 1))">=0
+ ✔¬bootFormat(bootParse("☆ later(){pending¬()}")).ok
+ lemmas←bootFormat(bootParse("თ eq(x)კ x==x{}Ж useEq{პ eq(42)}"))
+ ✔ lemmas.ok&&φlemmas.data"○ eq(x ი)β">=0&&φlemmas.data"✔ eq(42)">=0
+ ✔ bootParse(lemmas.data).ok
+}

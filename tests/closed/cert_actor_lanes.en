@@ -1,0 +1,100 @@
+Ж tcBatchCopyGuardOrder{
+ ▬←1000000000000
+ out←ΨfrontFour(0,1,2,3)4
+ code←FlatCode(║(Instruction),out,0)
+ empty←IR(║(Instruction),"")
+ ტ full ε [□,■]{
+  emitted←flatLoop(empty,code,1,0,▬,full)
+  ops←emitted.ops
+  copy←cbCopy(ops,0,▬,full)
+  ✔ emitted.error==""&&cbCopyOK(copy,λops)
+  ✔ copy.guardTo==1&&copy.guardFrom==2&&copy.state==0&&copy.mail[3]==4
+  ✔ copy.store==copy.stop+2
+  ✔ cbCopy(ops[0:copy.after-1],0,▬,full).first== -1
+  ტ at ε [copy.stop,copy.stop+1,copy.store]{
+   wrong←Δops at cbConst(29,0)
+   ✔ cbCopy(wrong,0,▬,full).first== -1
+  }
+  △¬full{
+   first←copy.store+2
+   ტ bad ε [Instruction(64,0,0,2,0),Instruction(64,1,0,0,0),cbStore(0,0,0),
+      cbStore(8,0,0),cbStore(1,0,0)]{
+    ✔ cbCopy(Δops first bad,0,▬,□).first== -1
+   }
+  }
+ }
+ full←flatLoop(empty,code,1,0,▬,■).ops
+ front←cbCopy(full,0,▬,■)
+ tooLong←full[0:front.first]
+ ტ j ε ↑1026{tooLong←ΨtooLong cbConst(1,j)}
+ ✔ cbCopy(tooLong,0,▬,■).first== -1
+ ✔ cbShape(cbShellError("unavailable"),0)
+ ტ invalid ε [BatchShell("",front,cbNullCopy(),║(ი)),BatchShell("",cbNullCopy(),front,║(ი))]{
+  ✔¬cbShape(invalid,λfull)
+ }
+ moved←front
+ moved.first←moved.first-1
+ ✔¬cbShape(BatchShell("",front,moved,║(ი)),λfull)
+ ✔¬cbShape(BatchShell("",front,front,frontThree(1,2,3)),λfull)
+}
+
+Ж tcBatchCopyCorrespondence{
+ abi←"Mail{to,from,tag,value}Turn{state,action,out []Mail}ActorReport{status,workers,rounds,delivered,sent,dropped,restarts,pending,states []ი}"
+ src←abi+"☆▷(me,state,m Mail,n)Turn{Turn(state+7001,0,Ψ║(Mail)Mail(me,me,m.tag,m.value+7002))}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ id←checkGlobal(t,"step")
+ kernel←flatKernel(t,c,id)
+ shell←cbShell(kernel,0,id)
+ ✔ shell.error==""&&λshell.pool==2
+ ✔ shell.full.first<shell.full.stop&&shell.lane.first<shell.lane.stop
+ changed←Δkernel shell.lane.first cbConst(1,61)
+ ✔ cbShell(changed,0,id).error=="batch copies disagree"
+ ✔ certFailed(cbInstance(t,c,changed,║(AsmSymbol),║(ი),id,0,║(ß)))
+ invalid←shell
+ invalid.full.stop←λkernel+1
+ ✔ cbHints(kernel,invalid).error!=""
+ invalid←shell
+ invalid.full.first←invalid.full.stop+1
+ ✔ cbHints(kernel,invalid).error!=""
+ bad←Δkernel shell.full.first cbJumpTo(34,0,-7)
+ ✔ cbHints(bad,shell).error!=""
+}
+
+Ж tcBatchPlanTopology{
+ abi←"Mail{to,from,tag,value}Turn{state,action,out []Mail}ActorReport{status,workers,rounds,delivered,sent,dropped,restarts,pending,states []ი}"
+ src←abi+"▷(me,state,m Mail,n)Turn§●.action==0{v←Mail(me,me,m.tag,m.value);→ Turn(state,0,Ψ║(Mail)v)}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ fn←checkGlobal(t,"step")
+ f←FlatEnv(t,c,-1,c.slots[fn],3000,║(ი))
+ ✔ c.ok&&flatPlan(f,fn).valid&&¬flatPlan(f,t.root).valid
+ block←checkArg(t.nodes[fn],3)
+ assignment←t.nodes[block].args[0]
+ lhs←t.nodes[assignment].args[0]
+ rhs←t.nodes[assignment].args[1]
+ call←checkArg(checkChild(t,t.nodes[block],1),0)
+ turn←t.nodes[call]
+ reply←turn.args[2]
+ ტ j,change ε [Node("expr","",0,frontOne(rhs)),Node("assign","",0,frontTwo(rhs,rhs)),
+   Node("assign","",0,frontTwo(lhs,-1))]{
+  altered←f
+  altered.tree.nodes←Δt.nodes assignment change
+  ✔¬flatPlan(altered,fn).valid
+ }
+ ტ slot ε [2,5]{
+  altered←f
+  altered.checked.bindings←Δc.bindings lhs slot
+  ✔¬flatPlan(altered,fn).valid
+ }
+ ტ bad ε [Node("i","1",0,║(ი)),Node("call","Other",0,t.nodes[rhs].args),Node("call","Mail",0,║(ი))]{
+  altered←f
+  altered.tree.nodes←Δt.nodes rhs bad
+  ✔¬flatPlan(altered,fn).valid
+ }
+ altered←f
+ altered.tree.nodes←Δt.nodes call Node("call","Turn",0,frontThree(-1,turn.args[1],reply))
+ ✔¬flatPlan(altered,fn).valid
+ altered.tree.nodes←Δt.nodes block Node("other","",0,t.nodes[block].args)
+ ✔¬flatPlan(altered,fn).valid
+}

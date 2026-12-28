@@ -1,0 +1,135 @@
+Ж tcGeneratorObservations{
+ code←"Ξ offer(x)§●==x{↓ x}consume(x)§●==0{ტ yε offer(x){y}0}"
+ t←bootParse(code)
+ c←bootCheck(t)
+ ✔ c.ok
+ id←checkGlobal(t,"offer")
+ consumer←checkGlobal(t,"consume")
+ loop←checkArg(checkChild(t,t.nodes[consumer],3),0)
+ site←checkArg(t.nodes[loop],0)
+ point←checkArg(checkChild(t,t.nodes[id],3),0)
+ ✔ t.nodes[point].kind=="yield"&&cgoRoutine(t,c.bindings,site)==id
+ ✔ cgoRoutine(t,c.bindings,-1)== -1&&cgoRoutine(t,c.bindings,λ(t.nodes))== -1
+ ✔ cgoRoutine(t,c.bindings,id)== -1&&cgoRoutine(t,Δ(c.bindings,site,consumer),site)== -1
+ ✔ cgoActivation(t,c.bindings,t.nodes[id])== -1
+ z←certStart(║(ß))
+ z.sourceSlots←c.bindings
+ z.annotations←c.types
+ z.slotCounts←c.slots
+ z.nativeWords←3
+ z.words←ძ(35,║(ი),║(ß),"prior")
+ args←Ψ(║(ß),"x")
+ instance←cgoBegin(t,z,site,args)
+ ✔ instance.error==""&&instance.events[0].◎==cgoCreate(site)
+ handle←instance.value
+ ✔ certWord(handle).layout==cgoType(id)&&cgoCallID(instance.events[0].◎)==site
+ ✔ cgoPending(instance.events,0)&&¬cgoPending(instance.events,-1)&&¬cgoPending(instance.events,1)
+ more←cgoResume(t,instance,loop,handle)
+ ✔ more.error==""&&λ(more.events)==2&&more.events[1].◎==cgoNext(loop)
+ ✔ ¬cgoPending(more.events,1)&&φ(more.value,"generator_more")>0
+ ✔ cgoConsumer(t,cxCall(certLabelFor(id)))&&¬cgoConsumer(t,cxCall(certLabelFor(id)+1))
+ ✔ ¬cgoConsumer(t,cxCall(certLabelFor(consumer)))&&¬cgoConsumer(t,cxCall(42))
+ active←cgoReturned(instance)
+ ✔ active.words[0]==handle&&active.words[1]==""&&active.words[32]=="prior"
+ call←cxCall(certLabelFor(id))
+ m←cgoPullMachine(t,active,call,more.events)
+ ✔ m.error==""&&m.words[0]==m.value&&m.events[1].args[1]==handle
+ ✔ cgoPullMachine(t,active,call,instance.events).error=="unmatched generator pull"
+ ✔ cgoPullMachine(t,active,cxCall(1),more.events).error=="unmatched generator pull"
+ ✔ cgoPullMachine(t,z,call,instance.events).error=="unmatched generator pull"
+ wrong←Δ(more.events,1,CertEvent(cgoNext(id),"true",║(ß)))
+ ✔ cgoPullMachine(t,active,call,wrong).error=="wrong generator entry"
+ ✔ ¬cgoReadPayload(m,cbLoad(0,1,8))
+ m.words←Δ(m.words,1,handle)
+ ✔ cgoReadPayload(m,cbLoad(0,1,8))
+ ტ x ε [cbStore(0,1,8),cbLoad(2,1,8),cbLoad(0,2,8),cbLoad(0,1,0)]{✔ ¬cgoReadPayload(m,x)}
+ value←cgoPayload(t,m)
+ ✔ value.error==""&&value.challenge!="false"&&value.words[0]==certTypedWord("i",certCallValue(1))
+ oversized←m
+ oversized.lines←ძ(1000000,║(ი),║(ß),"")
+ ✔ cgoPayload(t,oversized).error=="backend proof term limit"
+ ✔ cgoPayload(t,z).error=="unmatched yield read"&&cgoPayload(t,active).error=="unmatched yield read"
+ ტ k ε ↑(6){
+  state←m
+  item←more.events[1]
+  △ k==0{item.args←║(ß)}
+  △ k==1{item.◎←cgoNext(id)}
+  △ k==2{item.args←Δ(item.args,1,"$s:wrong")}
+  △ k==3{state.words←Δ(m.words,1,"$P:wrong")}
+  △ k==4{item.args←Δ(item.args,1,certTag(cgoType(id),""))}
+  △ k==5{state.words←Δ(m.words,1,certTag(cgoType(id),""))}
+  state.events←Δ(m.events,1,item)
+  ✔ cgoPayload(t,state).error!=""
+ }
+ prior←certFault(z,"prior")
+ ✔ cgoReturned(prior).error=="prior"&&cgoBegin(t,prior,site,args).error=="prior"
+ ✔ cgoResume(t,prior,loop,handle).error=="prior"&&cgoSend(t,prior,point,"x").error=="prior"
+ ✔ cgoBegin(t,z,-1,args).error=="invalid generator arguments"
+ ✔ cgoBegin(t,z,site,║(ß)).error=="invalid generator arguments"
+ ტ arg ε ["@","$s:tag"]{✔ cgoBegin(t,z,site,Ψ(║(ß),arg)).error=="wrong generator parameter layout"}
+ ტ fake ε ["x",certTag(cgoType(id),"@")]{✔ cgoResume(t,z,loop,fake).error=="invalid generator instance"}
+ ტ bad ε [-1,id,λ(t.nodes)]{✔ cgoResume(t,z,bad,handle).error=="invalid generator instance"}
+ ✔ cgoSend(t,z,point,"x").error=="invalid suspended payload"
+ z.generator←■
+ sent←cgoSend(t,z,point,"x")
+ ✔ sent.error==""&&sent.events[0].◎==cgoYield(point)&&sent.value=="x"
+ ტ arg ε ["@","$s:x"]{✔ cgoSend(t,z,point,arg).error=="invalid suspended payload"}
+ ✔ cgoSend(t,z,id,"x").error=="invalid suspended payload"
+ noType←z
+ noType.annotations←║(ß)
+ ✔ cgoSend(t,noType,point,"x").error=="invalid suspended payload"
+ full←z
+ full.events←Я([CertEvent(0,"p",║(ß));8192])
+ ✔ cgoBegin(t,full,site,args).error!=""&&cgoResume(t,full,loop,handle).error!=""&&cgoSend(t,full,point,"x").error!=""
+}
+
+Ж tcGeneratorAllocation{
+ t←bootParse("Ξ send(x)§●==x{↓ x}f(n)§●==0{ტ vε send(n){v}0}")
+ c←bootCheck(t)
+ ✔ c.ok
+ genID←checkGlobal(t,"send")
+ id←checkGlobal(t,"f")
+ f←t.nodes[id]
+ size←cgoSize(t,c.slots,genID)
+ z←certStart(║(ß))
+ z.sourceSlots←c.bindings
+ z.annotations←c.types
+ z.slotCounts←c.slots
+ z.nativeWords←8
+ entry←certSource(t,c,f,║(ß))
+ ✔ entry.error==""&&cgoPending(entry.events,0)
+ code←irFunction(t,c,id,║(ი),frontOne(-2),IR(║(Instruction),""),"linux-arm64")
+ pc← -1
+ ops←code.ops
+ ტ k,x ε ops{△ x.op==37&&x.imm==7{pc←k}}
+ ✔ pc>0
+ end←pc+5
+ off←ops[pc+3].imm
+ z.words←ძ(40,frontTwo(0,32+off/8),Ψ(Ψ(║(ß),certBV(size)),"n"),"")
+ ok←cgoAllocate(t,z,entry.events,ops,pc,end)
+ ✔ ok.state.error==""&&ok.next==end&&ok.state.events[0].args[2]=="n"
+ ✔ certWord(ok.state.value).layout==cgoType(genID)
+ ტ k ε ↑(6){
+  bad←Δ(ops,pc-1+k,cbConst(5,777))
+  ✔ cgoAllocate(t,z,entry.events,bad,pc,end).state.error!=""
+ }
+ ტ pos ε [-8,5,64]{
+  bad←Δ(ops,pc+3,cbLoad(1,9,pos))
+  ✔ cgoAllocate(t,z,entry.events,bad,pc,end).state.error=="wrong generator parameter store"
+ }
+ ✔ cgoAllocate(t,z,entry.events,ops,pc,end-1).state.error=="invalid generator allocation or initial token"
+ ✔ cgoAllocate(t,z,entry.events,ops,0,end).state.error=="missing generator start"
+ ✔ cgoAllocate(t,z,entry.events,ops,end,end).state.error=="missing generator start"
+ ✔ cgoAllocate(t,z,entry.events,ops,pc,λ(ops)+1).state.error=="missing generator start"
+ ✔ cgoAllocate(t,z,║(CertEvent),ops,pc,end).state.error=="missing generator start"
+ z.generator←■
+ ✔ cgoAllocate(t,z,entry.events,Δ(ops,pc+3,cbLoad(1,9,0)),pc,end).state.error=="wrong generator parameter store"
+ z.words←║(ß)
+ ✔ cgoAllocate(t,z,entry.events,ops,pc,end).state.error=="invalid generator allocation or initial token"
+ z.value←"word"
+ ✔ cgoReturned(z).error=="missing generator call result"
+ z.value←""
+ ✔ cgoReturned(z).error=="missing generator call result"
+ z.path←""
+ ✔ cgoReturned(z).error=="missing generator call result"
+}

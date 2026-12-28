@@ -1,0 +1,215 @@
+Ђ "frontmerge.en"
+
+// Semantic annotations are parallel arrays indexed by AST ID.
+Checked{ok β,error ß,types []ß,bindings []ი,slots []ი,patterns []ß}
+CheckContext{tree Syntax,decl,output ß,kind ß,level}
+CheckLocal{name ß,typ ß,slot,locked β,level,task β,pending β}
+CheckNote{node,typ ß,binding,count}
+CheckEdge{◎,needPure β,inLoop β}
+CheckState{error ß,notes []CheckNote,locals []CheckLocal,slots,typ ß,bind,stops β,mentions β,effect β,recursive β,calls []CheckEdge,prints β,inLoop β}
+CheckRoutine{id,calls []CheckEdge,effect β,needPure β,prints β,tracing β}
+CheckType{ok β,▬ß}
+CheckField{typ ß,index}
+
+☆ checkEmpty(notes []CheckNote)CheckState{
+ CheckState("",notes,║(CheckLocal),0,"",-1,□,□,□,□,║(CheckEdge),□,□)
+}
+☆ checkRejected(message ß)Checked{
+ Checked(□,message,║(ß),║(ი),║(ი),║(ß))
+}
+☆ checkNode(tree Syntax,id)Node{
+ id<0||id>=λtree.nodes?Node("","",0,║(ი)):tree.nodes[id]
+}
+☆ checkArg(node Node,k){
+ k<0||k>=λnode.args?-1:node.args[k]
+}
+☆ checkChild(tree Syntax,node Node,k)Node{checkNode(tree,checkArg(node,k))}
+☆ checkData(xs []ß,k)ß{k<0||k>=λxs?"":xs[k]}
+☆ checkCore(typ ß)β{typ=="i"||typ=="b"||typ=="s"||typ=="f64"}
+☆ checkVec(typ ß)β{აtyp"[]"}
+☆ checkArray(typ ß)β{აtyp"["}
+☆ checkFunction(kind ß)β{kind=="fn"||kind=="spec"||kind=="gen"||kind=="test"}
+☆ checkStamped(st CheckState,id)β{
+ λst.error>0||λst.notes>0&&st.notes[λst.notes-1].node==id&&
+ st.notes[λst.notes-1].typ==st.typ&&st.notes[λst.notes-1].binding==st.bind
+}
+☆ checkPrimitiveRecord(typ ß)β{typ=="Frame"||typ=="Outcome"}
+
+checkError(st CheckState,at,message ß)CheckState
+ §λ●.error>0
+{
+ out←st
+ reason←λmessage>180?"invalid program":message
+ out.error←reason+" at byte "+ςat
+ out
+}
+
+// Offsets are local to each input module. Include the declaration name
+// when reporting a semantic error in a merged tree.
+checkProblem(tree Syntax,id,message ß)ß
+ § 0<λ●&&λ●<=512
+{
+ name←checkNode(tree,id).text
+ reason←λmessage==0||λmessage>256?"invalid program":message
+ λname==0||λname>128?reason:name+": "+reason
+}
+
+checkStamp(st CheckState,id,typ ß,binding,count)CheckState
+ § checkStamped(●,id)
+ §λ●.error>0||●.typ==typ&&●.bind==binding&&λ●.notes==λst.notes+1&&●.slots==st.slots
+{
+ △λst.notes==2147483647{→ checkError(st,0,"too many annotations")}
+ out←st
+ out.notes←Ψst.notes CheckNote(id,typ,binding,count)
+ out.typ←typ
+ out.bind←binding
+ out.stops←□
+ out
+}
+
+checkGlobal(tree Syntax,name ß)
+ §●== -1||0<=●&&●<λtree.nodes
+{
+ root←checkNode(tree,tree.root)
+ ტ id ε root.args{
+  △ id>=0&&id<λtree.nodes{
+   node←tree.nodes[id]
+   △ (node.kind=="record"||checkFunction(node.kind))&&node.text==name{→ id}
+  }
+ }
+ -1
+}
+
+checkLocal(locals []CheckLocal,name ß)
+ § -1<=●&&●<λlocals
+ §●<0||locals[●].name==name
+{
+ ი←λlocals
+ ტ ი>0 ¶ 0<=ი&&ი<=λlocals ▼ი{
+  ი←ი-1
+  △ locals[ი].name==name{→ი}
+ }
+ -1
+}
+
+// Locals are never reused, including locals of disjoint lexical blocks.
+checkIntroduce(st CheckState,name ß,typ ß,id,at,level,locked β,task β)CheckState
+ § checkStamped(●,id)
+ §λ●.error>0||●.bind==st.slots&&●.slots==st.slots+1
+{
+ △ name==""||frontKeyword(name)||checkLocal(st.locals,name)>=0{→ checkError(st,at,"duplicate or reserved binding")}
+ △λst.locals>=2147483647||st.slots<0||st.slots>=2147483647{→ checkError(st,at,"too many locals")}
+ out←st
+ out.locals←Ψst.locals CheckLocal(name,typ,st.slots,locked,level,task,task)
+ out.slots←st.slots+1
+ checkStamp(out,id,typ,st.slots,0)
+}
+
+checkEdge(st CheckState,owner,◎,at,needPure β)CheckState
+ §λ●.error>0||λ●.calls==λst.calls+1
+{
+ △λst.calls==2147483647{→ checkError(st,at,"too many calls")}
+ out←st
+ out.calls←Ψst.calls CheckEdge(◎,needPure,st.inLoop)
+ △◎==owner{out.recursive←■}
+ out
+}
+
+checkHasClause(tree Syntax,clauses Node,kind ß)β
+ §¬●||λclauses.args>0
+{
+ ტ id ε clauses.args{△ checkNode(tree,id).kind==kind{→■}}
+ □
+}
+
+checkPending(locals []CheckLocal,from)β
+ §¬●||from<λlocals
+{
+ ტ ი,local ε locals{△ი>=from&&local.pending{→■}}
+ □
+}
+
+checkElement(typ ß)ß
+ §λ●<=λtyp
+{
+ △ typ=="s"{→ "i"}
+ △¬checkArray(typ){→ ""}
+ end←φtyp"]"
+ end<0?"":typ[end+1:λtyp]
+}
+
+checkVectorName(elem ß)ß
+ §●==""||λ●==λelem+2
+{
+ △λelem==0||λelem>2147483645{→ ""}
+ "[]"+elem
+}
+
+checkType(tree Syntax,typ ß)CheckType
+ §¬●.ok||λ●.▬>0
+{
+ ი←0
+ n←λtyp
+ bad←CheckType(□,"")
+ ტ ი<n&&typ[ი]==91 ¶ 0<=ი&&ი<=n ▼ n-ი{
+  tail←typ[ი:n]
+  k←φtail"]"
+  △ k<=0{→ bad}
+  △ k>1{
+   △ frontCount(tail[1:k])==0{→ bad}
+  }
+  ი←ი+k+1
+ }
+ △ი==n{→ bad}
+ name←typ[ი:n]
+ △ checkCore(name)||checkPrimitiveRecord(name){→ CheckType(■,name)}
+ decl←checkGlobal(tree,name)
+ △ decl<0||checkNode(tree,decl).kind!="record"{→ bad}
+ CheckType(■,name)
+}
+
+checkField(tree Syntax,typ ß,name ß)CheckField
+ §●.index>= -1
+ §●.index<0||λ●.typ>0
+{
+ missing←CheckField("",-1)
+ △ typ=="Frame"{
+  △ name=="used"{→ CheckField("i",0)}
+  △ name=="out"{→ CheckField("s",1)}
+  △ name=="close"{→ CheckField("b",2)}
+  → missing
+ }
+ △ typ=="Outcome"{
+  △ name=="ok"{→ CheckField("b",0)}
+  △ name=="data"{→ CheckField("s",1)}
+  △ name=="error"{→ CheckField("s",2)}
+  → missing
+ }
+ id←checkGlobal(tree,typ)
+ record←checkNode(tree,id)
+ △ record.kind!="record"{→ missing}
+ ტ ი,fid ε record.args{
+  field←checkNode(tree,fid)
+  value←checkChild(tree,field,0).text
+  △ field.text==name&&λvalue>0{→ CheckField(value,ი)}
+ }
+ missing
+}
+
+☆ checkParameterType(tree Syntax,params Node,ი)ß{
+ checkChild(tree,checkChild(tree,params,ი),0).text
+}
+☆ checkParams(tree Syntax,decl Node)Node{
+ decl.kind=="record"?decl:checkChild(tree,decl,0)
+}
+☆ checkReturn(tree Syntax,decl Node)ß{
+ decl.kind=="record"?decl.text:checkChild(tree,decl,1).text
+}
+
+Ж checkTypeCases{
+ tree←bootParse("Pair{a,βß}")
+ ✔ tree.ok&&checkType(tree,"[3][]Pair").ok&&¬checkType(tree,"[]Missing").ok
+ ✔ checkField(tree,"Pair","b").index==1
+ ✔ checkField(tree,"Pair","b").typ=="s"
+ ✔ checkElement("[32][]i")=="[]i"&&checkElement("s")=="i"
+}

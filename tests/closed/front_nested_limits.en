@@ -1,0 +1,30 @@
+Ж tcNonDefinitionTokens{
+ plain←bootLex("☆ demo(){«Γ[T]}")
+ ✔ plain.ok&&polyActive(plain.tokens)
+ ✔λpolyGather(plain.tokens).defs==0
+ kept←polyExpand(plain.tokens)
+ ✔ kept.ok&&λkept.tokens==λplain.tokens
+ ტ j,x ε kept.tokens{✔ x.kind==plain.tokens[j].kind&&x.text==plain.tokens[j].text}
+ user←bootLex("ე Flag{Ready;Done}")
+ decls←sumCollect(user.tokens)
+ ✔ decls.error==""
+ missing←sumMatchPass(bootLex("╗ x{Absent←>1;Done←>0}").tokens,decls.decls,0)
+ ✔¬missing.ok&&აmissing.error"match needs a declared variant"
+ bad←checkEmpty(║(CheckNote))
+ bad.error←"prior failure"
+ t←bootParse("○ value(x)§●==x{x}")
+ id←checkGlobal(t,"value")
+ ctx←CheckContext(t,id,"i","fn",0)
+ ✔ checkClauses(ctx,bad,t.nodes[id].args[2],□).error=="prior failure"
+ ✔¬nativeAllowed(CertCoverage(0,-1),■,□)&&¬nativeAllowed(CertCoverage(-1,0),□,□)
+}
+
+Ж tcNestedMatchDepth{
+ opens←ჯძ33║(ი)║(ß)"╗ value{A←>"""
+ ends←ჯძ33║(ი)║(ß)";B←>0}"""
+ t←bootLex("ე Key{A;B}☆ nested(value Key){"+opens+"1"+ends+"}")
+ ✔ t.ok&&sumDepth(t.tokens)==33
+ small←bootLex("ე Key{A;B}☆ nested(value Key){╗ value{A←>╗ value{A←>1;B←>2};B←>3}}")
+ expanded←sumExpand(small.tokens)
+ ✔ expanded.ok&&sumDepth(expanded.tokens)== -1
+}

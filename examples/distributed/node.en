@@ -1,0 +1,26 @@
+Ђ"std/distributed"
+►()§0<=●&&●<=8{id←№გ1 0
+port←№გ2 0
+limit←№გ3 128
+path←გ4
+resume←გ5=="resume"
+drop←გ6=="drop"
+address←გ7
+△ id<=0||port<0||port>65535||limit<1||limit>1000000{★"usage: node ID PORT REQUESTS [CHECKPOINT|- [resume|new [drop|normal [BIND [ID IP PORT]...]]]]"
+→1;}
+△ path=="-"{path←""}
+△ address==""{address←"127.0.0.1"}
+sites←║(DistSite)
+k←8
+total←ღ()
+ტ k<=total ¶8<=k&&k<=2147483652&&λsites<k ▼ total-k+1{other←№გk 0
+ћ←გ(k+1)
+service←№გ(k+2)0
+△ k+2>total||other<=0||other==id||service<=0||service>65535||λћ==0||λsites>=1024{→1}
+sites←Ψsites DistSite(other,ћ,service)
+k←k+3;}
+net←DistNet(sites,500,3,30)
+server←DistServer(address,port,limit,5000,path,resume,drop)
+r←distServe(distOpen(71,id,1),net,server)
+★("status="+ςr.status+" handled="+ςr.handled+" replays="+ςr.replays+" failures="+ςr.timeouts+" revision="+ςr.revision+" sent="+ςr.sent+" settled="+ςr.settled+" dead="+ςr.dead+" pending="+ςr.pending)
+r.status;}

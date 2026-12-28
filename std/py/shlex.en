@@ -1,0 +1,182 @@
+Ђ "std/py/stringbase"
+Ђ "std/py/textjoin"
+
+// Pure POSIX-style lexical operations. This module never runs the tokens.
+☆ shlexSpace(c)β{c==32||c==9||c==10||c==13}
+☆ shlexPlainChar(c)β{
+ textWordByte(c)||c==64||c==37||c==43||c==61||c==58||c==44||c==46||c==47||c==45
+}
+☆ shlexPlain(x ß)β{λx>0&&∀j 0λx shlexPlainChar(x[j])}
+☆ shlexPunctuation(c,chars ß)β{0<=c&&c<=255&&φcharsბc>=0}
+☆ shlexOperators()ß{"();<>|&"}
+
+// Escape each apostrophe by closing, emitting a double-quoted apostrophe,
+// then re-opening. Balanced concatenation bounds intermediate copying.
+shlexInside(x ß,lo,hi)ß
+ † 0<=lo&&lo<=hi&&hi<=λx&&hi-lo<=429496729
+ § hi-lo<=λ●&&λ●<=5×(hi-lo)
+ § hi!=lo+1||●==(x[lo]==39?"'\"'\"'":ბx[lo])
+ ▼ hi-lo
+{
+ △ lo==hi{→ ""}
+ △ lo+1==hi{→ x[lo]==39?"'\"'\"'":ბx[lo]}
+ mid←lo+(hi-lo)/2
+ shlexInside(x,lo,mid)+shlexInside(x,mid,hi)
+}
+shlexQuote(x ß)ß
+ †λx<=429496729
+ §λx==0?●=="''":shlexPlain(x)?●==x:
+  λ●>=λx+2&&λ●<=5×λx+2&&●[0]==39&&●[λ●-1]==39
+{
+ △λx==0{→ "''"}
+ △ shlexPlain(x){→ x}
+ ბ39+shlexInside(x,0,λx)+ბ39
+}
+
+shlexJoin(words []ß)TextResult
+ §●.ok||●.value==""
+ §λwords!=0||●.ok&&●.value==""
+{
+ △λwords==0{→ TextResult(■,"")}
+ quoted←║(ß)
+ ტ ი,word ε words ¶λquoted==ი{
+  △λword>429496729{→ TextResult(□,"")}
+  quoted←Ψquoted shlexQuote(word)
+ }
+ textJoin(quoted," ")
+}
+
+ShellToken{ok β,done β,next,word ß}
+ShellWords{ok β,offset,words []ß}
+
+// Skip whitespace and optionally comments. A comment in an unquoted token
+// first terminates that token, so this scanner sees its '#' on the next call.
+shlexSkip(x ß,start,comments β)
+ † 0<=start&&start<=λx
+ § start<=●&&●<=λx
+ §●==λx||¬shlexSpace(x[●])&&(¬comments||x[●]!=35)
+{
+ ი←start
+ n←λx
+ ტ ი<n&&(shlexSpace(x[ი])||comments&&x[ი]==35)
+  ¶ start<=ი&&ი<=n
+  ▼ n-ი{
+  △ x[ი]==35{
+   lf←φx[ი:n]"\n"
+   ი←lf<0?n:ი+lf+1
+  }▽{ი←ი+1}
+ }
+ ი
+}
+
+shlexEnd(x ß,parts []ß,anchor,stop)ShellToken
+ †λparts<=anchor&&anchor<=stop&&stop<=λx
+ §●.next==stop&&¬●.done&&(¬●.ok?●.word=="":λ●.word<=stop)
+{
+ △λparts==0{→ ShellToken(■,□,stop,x[anchor:stop])}
+ out←anchor==stop?parts:Ψparts x[anchor:stop]
+ text←textJoin(out,"")
+ text.ok&&λtext.value<=stop?ShellToken(■,□,stop,text.value):ShellToken(□,□,stop,"")
+}
+
+// next always advances except at exhaustion. Empty quoted tokens are real
+// tokens, distinguishable from end of input through done.
+shlexNext(x ß,start,comments β,punctuation ß)ShellToken
+ † 0<=start&&start<=λx
+ § start<=●.next&&●.next<=λx
+ §●.done?●.ok&&●.next==λx&&●.word=="":●.next>start
+ §λ●.word<=●.next
+{
+ n←λx
+ first←shlexSkip(x,start,comments)
+ △ first==n{→ ShellToken(■,■,n,"")}
+ △ shlexPunctuation(x[first],punctuation){
+  end←first+1
+  ტ end<n&&shlexPunctuation(x[end],punctuation)
+   ¶ first<end&&end<=n ▼ n-end{end←end+1}
+  → ShellToken(■,□,end,x[first:end])
+ }
+ quote←0
+ parts←║(ß)
+ anchor←first
+ ი←first
+ ტ ი<n
+  ¶ first<=anchor&&anchor<=ი&&ი<=n&&λparts<=anchor
+  ¶ quote==0||quote==34||quote==39
+  ▼ n-ი{
+  c←x[ი]
+  △ი>first&&quote==0&&(shlexSpace(c)||comments&&c==35||shlexPunctuation(c,punctuation)){
+   → shlexEnd(x,parts,anchor,ი)
+  }
+  △ c==92&&quote!=39{
+   △ი+1==n{→ ShellToken(□,□,n,"")}
+   next←x[ი+1]
+   △ quote==34&&next!=34&&next!=92{
+    ი←ი+2
+   }▽{
+    △ anchor<ი{parts←Ψparts x[anchor:ი]}
+    anchor←ი+1
+    ი←ი+2
+   }
+  }▽△ quote==0&&(c==34||c==39)||quote!=0&&c==quote{
+   △ anchor<ი{parts←Ψparts x[anchor:ი]}
+   quote←quote==0?c:0
+   ი←ი+1
+   anchor←ი
+  }▽{ი←ი+1}
+ }
+ △ quote!=0{→ ShellToken(□,□,n,"")}
+ shlexEnd(x,parts,anchor,n)
+}
+
+shlexTokens(x ß,comments β,punctuation ß)ShellWords
+ § 0<=●.offset&&●.offset<=λx&&λ●.words<=λx
+ §●.ok?●.offset==λx:λ●.words==0
+{
+ words←║(ß)
+ ი←0
+ ტ ი<λx ¶λwords<=ი&&ი<=λx ▼λx-ი{
+  token←shlexNext(x,ი,comments,punctuation)
+  △¬token.ok{→ ShellWords(□,token.next,║(ß))}
+  △ token.done{→ ShellWords(■,λx,words)}
+  words←Ψwords token.word
+  ი←token.next
+ }
+ ShellWords(■,ი,words)
+}
+
+shlexSplit(x ß,comments β)ShellWords
+ § 0<=●.offset&&●.offset<=λx&&λ●.words<=λx
+ §●.ok?●.offset==λx:λ●.words==0
+{shlexTokens(x,comments,"")}
+
+Ξ shlexSeq(x ß,comments β,punctuation ß)ShellToken
+ §¬●.done&&0<●.next&&●.next<=λx&&λ●.word<=●.next
+{
+ ი←0
+ ტ ი<λx ¶ 0<=ი&&ი<=λx ▼λx-ი{
+  token←shlexNext(x,ი,comments,punctuation)
+  △ token.done{→}
+  ↓ token
+  △¬token.ok{→}
+  ი←token.next
+ }
+}
+
+Ж shlexLexing{
+ ✔ shlexQuote("")=="''"
+ ✔ shlexQuote("plain/word.txt")=="plain/word.txt"
+ ✔ shlexQuote("Ada's note")=="'Ada'\"'\"'s note'"
+ q←shlexSplit("A '' \"B C\" de'f' escaped\\ space",□)
+ ✔ q.ok&&λq.words==5&&q.words[1]==""&&q.words[2]=="B C"&&q.words[3]=="def"
+ ✔ q.words[4]=="escaped space"
+ ✔ shlexSplit("name #ignore\n'next#one'",■).words[1]=="next#one"
+ ✔ shlexSplit("\"a\\$b\"",□).words[0]=="a\\$b"
+ ✔¬shlexSplit("'unterminated",□).ok&&¬shlexSplit("name\\",□).ok
+ p←shlexTokens("abc&&def; 'a;b'",□,shlexOperators())
+ ✔λp.words==5&&p.words[1]=="&&"&&p.words[4]=="a;b"
+ words←ΨΨΨ║(ß)"猫""O'Neil"""
+ joined←shlexJoin(words)
+ back←shlexSplit(joined.value,□)
+ ✔ joined.ok&&back.ok&&λback.words==3&&back.words[0]=="猫"&&back.words[1]=="O'Neil"&&back.words[2]==""
+}

@@ -1,0 +1,191 @@
+Ђ "certisaframe.en"
+
+// AArch64 enters with its link in X30. AMD64 enters with a return
+// address at RSP. A raw entry is also permitted without a preceding call.
+☆ isaSpace(arm β){arm?16:32}
+☆ isaEntry(arm β,sp,size)β{
+ isaSize(size)&&0<=sp&&sp%8==0&&(¬arm||sp%16==0)&&sp>=size+16+sp%16
+}
+☆ isaCaller(arm β,sp,size)β{
+ isaSize(size)&&sp%16==0&&sp>=size+isaSpace(arm)
+}
+☆ isaAfterCall(arm β,sp){arm?sp:sp-8}
+☆ isaBottom(arm β,sp,n){sp-isaSpace(arm)-n}
+☆ isaContext(arm β,sp){sp-isaSpace(arm)}
+
+// The immediate F0 is sign-extended. Clearing the lowest nibble keeps
+// the quotient by sixteen and zeroes its remainder.
+○ isaAlignNibble(upper,lower)
+ † 0<=upper&&upper<=576460752303423487&&(lower==0||lower==8)
+ § ●==16×upper
+ § ●==((16×upper+lower)& -16)
+{
+ △ lower==0{→ (upper<<4)& -16}
+ ((upper<<4)+8)& -16
+}
+
+○ isaXAlign(sp)
+ † 0<=sp&&sp%8==0
+ § ●==sp-sp%16&&●/16==sp/16&&●%16==0
+ § 0<=●&&●<=sp&&(sp-●==0||sp-●==8)
+{
+ upper←sp/16
+ lower←sp%16
+ ✔ lower==0||lower==8
+ ✔ sp==16×upper+lower
+ cleared←isaAlignNibble(upper,lower)
+ ✔ cleared==(sp& -16)
+ cleared
+}
+
+ISAFrame{▬,ctx,second,entry,padding}
+○ isaEnter(arm β,entry,size)ISAFrame
+ † isaEntry(arm,entry,size)
+ § ●.entry==entry&&●.padding==entry%16
+ § ●.▬==entry-●.padding-16-size&&●.▬>=0&&●.▬%16==0
+ § ●.ctx==●.▬+size&&●.second==●.ctx+8&&●.second+8<=entry
+ § (arm||entry%16==0)?●.padding==0:●.padding==8
+{
+ aligned←arm?entry:isaXAlign(entry)
+ second←aligned-8
+ ctx←second-8
+ ISAFrame(ctx-size,ctx,second,entry,entry-aligned)
+}
+
+○ isaCallFrame(arm β,caller,size)ISAFrame
+ † isaCaller(arm,caller,size)
+ § ●.entry==isaAfterCall(arm,caller)&&●.padding==(arm?0:8)
+ § ●.▬==isaBottom(arm,caller,size)&&●.▬>=0&&●.▬%16==0
+ § ●.ctx==●.▬+size&&●.ctx==isaContext(arm,caller)
+ § ●.second==●.ctx+8&&●.second+8<=●.entry
+{
+ entry←isaAfterCall(arm,caller)
+ ✔ isaEntry(arm,entry,size)
+ isaEnter(arm,entry,size)
+}
+
+// Any byte string inside the user frame lies wholly below both control
+// words. This includes zero-width operations and unaligned byte stores.
+○ isaLocalBytes(arm β,caller,size,offset,width)
+ † isaCaller(arm,caller,size)&&0<=offset&&offset<=size&&0<=width&&width<=size-offset
+ § ●==isaBottom(arm,caller,size)+offset&&●>=0
+ § ●+width<=isaContext(arm,caller)&&●+width<=caller-16
+{
+ frame←isaCallFrame(arm,caller,size)
+ frame.▬+offset
+}
+
+// Inspect any aligned eight-byte cell. The callee may change arbitrary
+// words beneath the saved context, including nested frames. Only the
+// specified hardware writes can affect the control area or caller cells.
+○ isaStackWord(arm β,caller,size,ctx,link,watch,old,body)
+ † isaCaller(arm,caller,size)&&0<=watch&&watch%8==0
+ § watch==isaContext(arm,caller)?●==ctx:■
+ § watch==isaContext(arm,caller)+8?●==(arm?link:caller-8):■
+ § ¬arm&&watch==caller-8?●==link:■
+ § watch>=caller?●==old:■
+ § watch<isaContext(arm,caller)?●==body:■
+{
+ frame←isaCallFrame(arm,caller,size)
+ value←old
+ △ ¬arm&&watch==frame.entry{value←link}
+ △ watch==frame.second{value←arm?link:frame.entry}
+ △ watch==frame.ctx{value←ctx}
+ △ watch<frame.ctx{value←body}
+ value
+}
+
+ISAReturn{sp,context,pc}
+○ isaReturnFrame(arm β,caller,size,ctx,link,old,body)ISAReturn
+ † isaCaller(arm,caller,size)
+ § ●.sp==caller&&●.context==ctx&&●.pc==link
+{
+ frame←isaCallFrame(arm,caller,size)
+ cursor←frame.▬+size
+ restored←isaStackWord(arm,caller,size,ctx,link,cursor,old,body)
+ cursor←cursor+8
+ second←isaStackWord(arm,caller,size,ctx,link,cursor,old,body)
+ △ arm{→ ISAReturn(cursor+8,restored,second)}
+ // The second POP has RSP as its destination. The loaded entry RSP
+ // replaces the incremented pointer before RET reads the return word.
+ cursor←second
+ ◎←isaStackWord(□,caller,size,ctx,link,cursor,old,body)
+ ISAReturn(cursor+8,restored,◎)
+}
+
+// At the next call the stack starts at the active frame base. Its entire
+// save area, including the x86 return address, precedes that base.
+○ isaNestedFrames(arm β,caller,outer,inner)ISAFrame
+ † isaCaller(arm,caller,outer)&&isaSize(inner)
+ † caller>=outer+inner+2×isaSpace(arm)
+ § ●.▬==caller-outer-inner-2×isaSpace(arm)&&●.▬>=0
+ § ●.ctx+16<=isaBottom(arm,caller,outer)&&●.entry<=isaBottom(arm,caller,outer)
+ § ¬arm?●.entry+8==isaBottom(arm,caller,outer):■
+{
+ parent←isaCallFrame(arm,caller,outer)
+ isaCallFrame(arm,parent.▬,inner)
+}
+
+Ж isaSaveWords{
+ ტ arm ε [□,■]{
+  ტ n ε [0,16,4096,16777216,2147483632]{
+   caller←n+isaSpace(arm)+48
+   frame←isaCallFrame(arm,caller,n)
+   ✔ frame.▬==48&&frame.ctx==48+n
+   ✔ isaLocalBytes(arm,caller,n,n,0)==frame.ctx
+   ✔ isaStackWord(arm,caller,n,123,400,caller,77,88)==77
+   returned←isaReturnFrame(arm,caller,n,123,400,77,88)
+   ✔ returned.sp==caller&&returned.pc==400&&returned.context==123
+   ✔ isaNestedFrames(arm,caller,n,16).▬==32-isaSpace(arm)
+  }
+ }
+ ✔ isaEnter(□,1024,0).▬==1008
+ ✔ isaEnter(□,1016,0).▬==992
+}
+
+// The thread checker charges each direct callee its local extent plus
+// 32 bytes. For any finite admitted chain, compare this accounting with
+// the physical SP from every entry, including the ARM margin per level.
+ISAPath{bases []ი,charged,actual}
+☆ isaPriorSP(bases []ი,caller,k){k<=0||k>λ(bases)?caller:bases[k-1]}
+☆ isaFramePath(arm β,caller,room,frames []ი,bases []ი)β{
+ λ(bases)<=λ(frames)&&∀(k,0,λ(bases),
+   caller-room<=bases[k]&&bases[k]%16==0&&
+   bases[k]==isaPriorSP(bases,caller,k)-frames[k]-isaSpace(arm))
+}
+
+○ isaThreadDepth(arm β,caller,room,frames []ი)ISAPath
+ † 0<=room&&room<=8388608&&caller>=room&&caller%16==0
+ † ∀(j,0,λ(frames),0<=frames[j]&&frames[j]<=65536&&frames[j]%16==0)
+ § isaFramePath(arm,caller,room,frames,●.bases)
+ § 0<=●.actual&&●.actual<=●.charged&&●.charged<=room
+ § ●.actual==caller-isaPriorSP(●.bases,caller,λ(●.bases))
+ § ●.charged-●.actual==(arm?16×λ(●.bases):0)
+ § λ(●.bases)==λ(frames)||frames[λ(●.bases)]+32>room-●.charged
+{
+ bases←║(ი)
+ charged←0
+ sp←caller
+ ტ ი,n ε frames
+  ¶ λ(bases)==ი&&isaFramePath(arm,caller,room,frames,bases)
+  ¶ sp==isaPriorSP(bases,caller,ი)&&sp%16==0&&caller-room<=sp&&sp<=caller
+  ¶ 0<=charged&&charged<=room&&charged-(caller-sp)==(arm?16×ი:0)
+  ¶ caller-sp<=charged{
+  △ n+32>room-charged{→ ISAPath(bases,charged,caller-sp)}
+  frame←isaCallFrame(arm,sp,n)
+  charged←charged+n+32
+  bases←Ψ(bases,frame.▬)
+  sp←frame.▬
+ }
+ ISAPath(bases,charged,caller-sp)
+}
+
+Ж isaPathBoundary{
+ frames←Ψ(Ψ(Ψ(║(ი),16),0),128)
+ arm←isaThreadDepth(■,4096,240,frames)
+ intel←isaThreadDepth(□,4096,240,frames)
+ ✔ λ(arm.bases)==3&&λ(intel.bases)==3
+ ✔ arm.charged==240&&intel.charged==240&&arm.actual==192&&intel.actual==240
+ ✔ λ(isaThreadDepth(■,4096,239,frames).bases)==2
+ ✔ λ(isaThreadDepth(□,4096,31,frames).bases)==0
+}

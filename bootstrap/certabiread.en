@@ -1,0 +1,73 @@
+Ђ "certcore.en"
+
+// Each reviewed instruction has a three-digit header with the opcode
+// and all three registers, then a signed immediate. The first payload
+// digit stores the sign. Five-bit continuation groups follow it.
+☆ waDigit(c){
+ 48<=c&&c<=57?c-48:65<=c&&c<=90?c-55:97<=c&&c<=122?c-61:c==45?62:c==95?63: -1
+}
+☆ waBits(o,a,β,c){o×4096+a×256+β×16+c}
+○ waUnique(o,a,β,c)
+ † 0<=o&&o<64&&0<=a&&a<16&&0<=β&&β<16&&0<=c&&c<16
+ §●==waBits(o,a,β,c)&&0<=●&&●<262144
+ §●/4096==o&&(●/256)%16==a&&(●/16)%16==β&&●%16==c
+{waBits(o,a,β,c)}
+
+WAValue{end,value}
+waSigned(text ß,pos)WAValue
+ §●.end== -1||0<=pos&&pos<●.end&&●.end<=λtext&&●.end<=pos+13
+{
+ △ pos<0||pos>=λtext{→ WAValue(-1,0)}
+ first←waDigit(text[pos])
+ △ first<0{→ WAValue(-1,0)}
+ n←(first>>1)&15
+ negative←(first&1)!=0
+ △ first<32{→ WAValue(pos+1,negative?~n:n)}
+ shift←4
+ j←pos+1
+ ტ j<λtext&&j<pos+13
+  ¶ pos+1<=j&&j<=λtext&&j<=pos+13&&shift==4+5×(j-pos-1)
+  ▼λtext-j{
+  next←waDigit(text[j])
+  △ next<0||shift==59&&next>=16{→ WAValue(-1,0)}
+  n←n|((next&31)<<shift)
+  j←j+1
+  △ next<32{
+   △ next==0{→ WAValue(-1,0)}
+   → WAValue(j,negative?~n:n)
+  }
+  shift←shift+5
+ }
+ WAValue(-1,0)
+}
+
+waMatch(text ß,pos,x Instruction)
+ §●== -1||0<=pos&&pos+4<=●&&●<=λtext&&●<=pos+16
+{
+ △ pos<0||pos>λtext-4{→ -1}
+ high←waDigit(text[pos])
+ mid←waDigit(text[pos+1])
+ low←waDigit(text[pos+2])
+ △ high<0||mid<0||low<0{→ -1}
+ △ high>=64||mid>=64||low>=64{→ -1}
+ h←4096×high+64×mid+low
+ △ x.op!=h/4096||x.a!=(h/256)%16||x.β!=(h/16)%16||x.c!=h%16{→ -1}
+ imm←waSigned(text,pos+3)
+ imm.value==x.imm&&pos+4<=imm.end&&imm.end<=λtext&&imm.end<=pos+16?imm.end: -1
+}
+
+☆ waSplit(x Instruction)β{
+ x.op==0&&(0<=x.imm&&x.imm<1024||x.imm==900000||x.imm==900001||x.imm==904000||
+  x.imm==901000||x.imm==901001||x.imm==901002)
+}
+Ж waReading{
+ ✔ waDigit(48)==0&&waDigit(95)==63&&waDigit(45)==62&&waDigit(32)== -1
+ ✔ waSigned("1",0).value== -1&&waSigned("W1",0).value==16&&waSigned("X1",0).value== -17
+ ✔ waSigned("W",0).end== -1&&waSigned("W0",0).end== -1
+ ✔ waSigned("____________F",0).value== -9223372036854775808
+ ✔ waSigned("-___________F",0).value==9223372036854775807
+ ✔ waSigned("____________G",0).end== -1
+ ✔ waUnique(63,15,15,15)==262143
+ ✔ waMatch("3000",0,Instruction(3,0,0,0,0))==4
+ ✔ waMatch("3000",0,Instruction(3,0,1,0,0))== -1
+}

@@ -1,0 +1,83 @@
+Ж tcImmutableUpdateErrors{
+ t←bootParse("replace(input [2]ი)[2]ი§●[0]==42{v←input;v[0]←42;v}")
+ c←bootCheck(t)
+ ✔ c.ok
+ f←t.nodes[checkGlobal(t,"replace")]
+ assignment←checkChild(t,checkChild(t,f,3),1)
+ unknown←checkArg(checkChild(t,checkChild(t,f,3),0),1)
+ lhs←assignment.args[0]
+ rhs←assignment.args[1]
+ ▬←t.nodes[lhs].args[0]
+ st←certStart(║(ß))
+ st.annotations←c.types
+ st.names←Ψ║(ß)"v"
+ st.words←Ψ║(ß)"$[2]i:base"
+ ✔ cfAssignSource(t,st,lhs,rhs).error==""
+ ✔ cfAssignSource(t,st,lhs,unknown).error=="undefined symbolic word"
+ ტ value ε ["","u","$P:r"]{
+  bad←st
+  bad.words←Ψ║(ß)value
+  ✔ cfAssignSource(t,bad,lhs,rhs).error!=""
+ }
+ bad←t
+ bad.nodes←Δt.nodes lhs Node("index","",0,frontTwo(▬,unknown))
+ ✔ cfAssignSource(bad,st,lhs,rhs).error!=""
+ empty←st
+ empty.annotations←║(ß)
+ ✔ cfAssignSource(t,empty,lhs,rhs).error=="invalid immutable update layout"
+ value←certBV(42)
+ part←CFPart(lhs,"$[2]i:base",certBV(0))
+ direct←cfReplace(t,st,part,value,□)
+ ✔ direct.error==""&&λdirect.events==1
+ full←st
+ full.events←Я[CertEvent(3,"guard",║(ß));8192]
+ ✔ cfReplace(t,full,part,value,■).error=="invalid immutable update layout"
+ limited←st
+ limited.lines←ძ1000000║(ი)║(ß)""
+ ✔ cfReplace(t,limited,part,value,□).error=="backend proof term limit"
+ ტ typ ε ["[]i","[2]b"]{
+  mismatch←st
+  mismatch.annotations←Δc.types▬typ
+  request←CFPart(lhs,certTag(typ,"base"),certBV(0))
+  ✔ cfReplace(t,mismatch,request,value,■).error=="unsupported immutable update"
+ }
+ altered←t
+ altered.nodes←Δt.nodes lhs Node("id","notanindex",0,frontOne(▬))
+ ✔ cfReplace(altered,st,part,value,■).error=="unsupported immutable update"
+}
+
+Ж tcTruncatedCallbackPackets{
+ t←bootParse("☆ incr(x){x+1}☆ one(x []ი)[]ი{☴²x}☆ two(x []ი)[]ი{☴³x}"+
+  "☆ three(x []ი)[]ი{☴incr x}")
+ c←bootCheck(t)
+ ✔ c.ok
+ ტ j,key ε ["one","two","three"]{
+  f←t.nodes[checkGlobal(t,key)]
+  id←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+  op←t.nodes[id]
+  prefix←Ψ║(Instruction)cbLoad(0,9,8)
+  ✔ cqInvoke(t,c.bindings,prefix,0,id,8)== -1
+  △ j<2{
+   full←Ψprefix cbALU(18,j,0,0)
+   △ j==1{full←Ψfull cbALU(18,0,0,1)}
+   ✔ cqInvoke(t,c.bindings,full,0,id,8)==λfull
+   malformed←t
+   malformed.nodes←Δt.nodes id Node("call","filter",0,op.args)
+   ✔ cqInvoke(malformed,c.bindings,full,0,id,8)== -1
+  }
+ }
+}
+
+Ж tcMissingProofDimensions{
+ t←bootParse("☆ plain(x){x}")
+ c←bootCheck(t)
+ id←checkGlobal(t,"plain")
+ fn←t.nodes[id]
+ params←checkArg(fn,0)
+ big←t
+ big.nodes←Δt.nodes params Node("params","",0,წ100001║(ი)║(ი)-1)
+ rows←certRowsFrom("linux-arm64",big,c,║(Instruction),║(AsmSymbol),║(ი),□,║(ი),║(CertMapHint),frontOne(id),1)
+ ✔ rows.error=="scalar parameter limit"
+ invalid←certRowsFrom("linux-arm64",t,c,║(Instruction),║(AsmSymbol),║(ი),□,║(ი),║(CertMapHint),frontOne(id),1)
+ ✔φinvalid.error"missing scalar routine">=0
+}

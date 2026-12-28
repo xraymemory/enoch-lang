@@ -1,0 +1,70 @@
+Ђ "std/actors"
+
+// Noncommutative state updates expose FIFO violations. Replies collide at
+// actor zero and at each sender's mirror. Stopping and restarting can send.
+○ receive(me,state,m Mail,n)Turn
+ † 1<=n&&n<=1048576&&0<=me&&me<n
+ § turnOK(me,n,●)
+{
+ // A sustained single-send stream for testing the maximum number of rounds.
+ △ m.tag== -2{→ Turn(state+1,0,Ψ(║(Mail),Mail(me,me,-2,m.value)))}
+ x←state×31+m.value+m.from×104+m.tag×17
+ action←(m.value&15)==0?1:(m.value&15)==1?2:0
+ t←Turn(x,action,║(Mail))
+ nout←m.tag<=0?0:(m.value&7)+1
+ ✔ 0<=nout&&nout<=8
+ j←0
+ ტ j<nout
+  ¶ 0<=j&&j<=nout&&turnOK(me,n,t)&&λ(t.out)==j
+  ▼ nout-j{
+  dest←(j&3)==0?me:(j&3)==1?n-1-me:(j&3)==2?0:me+1==n?0:me+1
+  t←sendMail(t,me,n,dest,m.tag-1,x×7+j+me)
+  j←j+1
+ }
+ t
+}
+
+►() § ●==0{
+ n←№(გ(1),7)
+ m←№(გ(2),9)
+ workers←№(გ(3),3)
+ cap←№(გ(4),256)
+ rounds←№(გ(5),8)
+ tag←№(გ(6),2)
+ seed←№(გ(7),11)
+ sender←№(გ(8),-1)
+ dest←№(გ(9),-2)
+ times←№(გ(10),1)
+ lastWorkers←№(გ(11),workers)
+ △ n<0||n>1048577||m<0||m>1048577||times<1||times>1000{→ 0}
+ states←↑(n)
+ q←║(Mail)
+ ტ λ(q)<m ¶ λ(q)<=m ▼ m-λ(q){
+  j←λ(q)
+  to←dest== -2?(n==0?0:(j×5+3)%n):dest
+  q←Ψ(q,Mail(to,sender,tag,seed+131×j))
+ }
+ // Retain earlier reports, reuse the same immutable inputs, and vary the
+ // round limit. No result may point into a later invocation's workspace.
+ reports←║(ActorReport)
+ ტ λ(reports)<times ¶ λ(reports)<=times ▼ times-λ(reports){
+  lanes←λ(reports)+1==times?lastWorkers:workers
+  r←ქ(states,q,lanes,cap,rounds+λ(reports),receive)
+  reports←Ψ(reports,r)
+ }
+ ტ r ε reports{
+  ★(r.status)
+  ★(r.workers)
+  ★(r.rounds)
+  ★(r.delivered)
+  ★(r.sent)
+  ★(r.dropped)
+  ★(r.restarts)
+  ★(r.pending)
+  ★(λ(r.states))
+  △ λ(r.states)<=128{ტ x ε r.states{★(x)}}▽{★(※(r.states))}
+ }
+ △ n<=128{ტ x ε states{★(x)}}▽{★(※(states))}
+ ტ x ε q{★(x.to);★(x.from);★(x.tag);★(x.value)}
+ 0
+}

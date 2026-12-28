@@ -1,0 +1,32 @@
+Ђ "std/syntax"
+Ђ "std/platform/unicodecase"
+
+// Raw tagged bytes are data. Return one typed AST node, never source text.
+○ shout(text Syntax)Syntax
+ § syntaxBuilt(●)
+ § ¬●.ok||syntaxKind(text)=="s"&&syntaxKind(●)=="s"
+{
+ △ syntaxKind(text)!="s"||λ(syntaxText(text))>8192{→ syntaxError("expected a short string")}
+ syntaxString(upperUnicode(syntaxText(text)))
+}
+
+○ cents(text Syntax)Syntax
+ § syntaxBuilt(●)
+ § ¬●.ok||syntaxKind(●)=="i"&&
+  syntaxText(●)==ς(№(syntaxText(text),0)×100)
+{
+ raw←syntaxText(text)
+ △ syntaxKind(text)!="s"||λ(raw)==0||λ(raw)>8||¬∀(k,0,λ(raw),48<=raw[k]&&raw[k]<=57){
+  → syntaxError("expected integer dollars with 1..8 digits")
+ }
+ value←№(raw,0)
+ △ value<0||value>99999999{→ syntaxError("invalid amount")}
+ syntaxInt(value×100)
+}
+
+Ж conversions{
+ ✔ syntaxText(cents(syntaxString("7")))=="700"
+ ✔ ¬cents(syntaxString("1.5")).ok&&¬cents(syntaxString("100000000")).ok
+ ✔ ¬cents(syntaxName("x")).ok&&¬shout(syntaxInt(1)).ok
+ ✔ syntaxText(shout(syntaxString("Hi κόσμε")))=="HI ΚΌΣΜΕ"
+}

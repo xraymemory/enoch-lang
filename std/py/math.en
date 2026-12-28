@@ -1,0 +1,170 @@
+// Integer and exact-rational entry points. Module domains are explicit.
+Ђ "std/py/numbers"
+Ђ "std/py/mathgcd"
+Ђ "std/py/mathreduce"
+
+☆ mathMagnitude(n){n<0?-n:n}
+
+// Floor root over the entire nonnegative i64 domain. The upper sentinel
+// is the first integer whose square cannot be represented.
+mathIsqrt(n)
+ † n>=0
+ §●>=0&&●<=3037000499
+ §●×●<=n
+ §●==3037000499||(●+1)×(●+1)>n
+{
+ lo←0
+ hi←3037000500
+ ტ hi-lo>1
+  ¶ lo>=0&&lo<hi&&hi<=3037000500
+  ¶ lo×lo<=n&&(hi==3037000500||hi×hi>n)
+  ▼ hi-lo{
+  m←(lo+hi)/2
+  △ m×m<=n{lo←m}▽{hi←m}
+ }
+ lo
+}
+
+// A finite specification, indexed only in the domain of exact i64 values.
+☆ mathFactorialAt(n){
+ [1,1,2,6,24,120,720,5040,40320,362880,
+  3628800,39916800,479001600,6227020800,87178291200,1307674368000,20922789888000,
+  355687428096000,6402373705728000,121645100408832000,2432902008176640000][n>=0&&n<=20?n:0]
+}
+mathFactorial(n)
+ † 0<=n&&n<=20
+ §●==mathFactorialAt(n)&&●>0
+{
+ p←1
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n ¶ p==mathFactorialAt(ი) ▼ n-ი{
+  ი←ი+1
+  p←p×ი
+ }
+ p
+}
+
+mathPerm(n,k)
+ † 0<=n&&n<=20&&k>=0
+ §●==(k>n?0:mathFactorialAt(n)/mathFactorialAt(n-k))
+{
+ △ k>n{→ 0}
+ mathFactorial(n)/mathFactorial(n-k)
+}
+
+mathComb(n,k)
+ † 0<=n&&n<=20&&k>=0
+ §●==(k>n?0:mathFactorialAt(n)/mathFactorialAt(n-k)/mathFactorialAt(k))
+{
+ △ k>n{→ 0}
+ mathPerm(n,k)/mathFactorial(k)
+}
+
+// These three round the exact ratio a/b.
+mathFloor(a,β)
+ † numCanDivide(a,β)
+ §●==numFloorQ(a,β)
+{numFloorDiv(a,β)}
+
+mathCeil(a,β)
+ † numCanDivide(a,β)
+ §●==a/β+(a%β!=0&&((a<0)==(β<0))?1:0)
+{
+ q←a/β
+ a%β==0||(a<0)!=(β<0)?q:q+1
+}
+
+mathTrunc(a,β)
+ † numCanDivide(a,β)
+ §●==a/β
+{a/β}
+
+MathParts{fraction NumRatio,whole}
+mathModf(a,β)MathParts
+ †β>0
+ §●.whole==a/β&&●.fraction.numerator==a%β&&●.fraction.denominator==β
+{MathParts(NumRatio(a%β,β),a/β)}
+
+// Within this closed interval each integer is exactly representable in binary64.
+☆ mathWhole(x)β{-9007199254740992<=x&&x<=9007199254740992}
+
+mathFabs(x)
+ † mathWhole(x)
+ §●>=0&&●==mathMagnitude(x)
+{numAbs(x)}
+
+mathCopysign(x,y)
+ † mathWhole(x)&&mathWhole(y)
+ §●==(y<0?-mathMagnitude(x):mathMagnitude(x))
+{
+ m←mathFabs(x)
+ y<0?-m:m
+}
+
+mathFma(x,y,z)
+ † -67108864<=x&&x<=67108864&&-67108864<=y&&y<=67108864
+ † -4503599627370496<=z&&z<=4503599627370496
+ §●==x×y+z
+{x×y+z}
+
+mathFmod(x,y)
+ † mathWhole(x)&&mathWhole(y)&&y!=0
+ §●==x%y
+{x%y}
+
+// Compare the residual with half a period. On ties choose the even quotient.
+☆ mathNearest(x,d){
+ d<=0?0:
+ 2×mathMagnitude(x%d)<d||2×mathMagnitude(x%d)==d&&(x/d)%2==0?
+ x%d:x%d+(x<0?d:-d)
+}
+mathRemainder(x,y)
+ † mathWhole(x)&&mathWhole(y)&&y!=0
+ §●==mathNearest(x,mathMagnitude(y))
+{
+ d←mathMagnitude(y)
+ q←x/d
+ r←x%d
+ t←2×mathMagnitude(r)
+ △ t<d||t==d&&q%2==0{→ r}
+ x<0?r+d:r-d
+}
+
+// Absolute tolerance is integral. Relative tolerance is numerator/denominator.
+mathIsclose(a,β,numerator,denominator,absolute)β
+ † -1000000000<=a&&a<=1000000000&&-1000000000<=β&&β<=1000000000
+ † 0<=numerator&&numerator<=1000000000&&1<=denominator&&denominator<=1000000000&&absolute>=0
+ §●==(mathMagnitude(a-β)<=absolute||
+  mathMagnitude(a-β)×denominator<=numerator×mathMagnitude(a)||
+  mathMagnitude(a-β)×denominator<=numerator×mathMagnitude(β))
+{
+ gap←mathMagnitude(a-β)
+ △ gap<=absolute{→■}
+ x←mathMagnitude(a)
+ y←mathMagnitude(β)
+ gap×denominator<=numerator×(x>y?x:y)
+}
+
+Ж mathRoots{
+ ✔ mathIsqrt(0)==0&&mathIsqrt(1)==1
+ ✔ mathIsqrt(24)==4&&mathIsqrt(25)==5&&mathIsqrt(26)==5
+ ✔ mathIsqrt(9223372036854775807)==3037000499
+}
+Ж mathCounting{
+ ✔ mathFactorial(0)==1&&mathFactorial(20)==2432902008176640000
+ ✔ mathPerm(8,3)==336&&mathPerm(7,8)==0
+ ✔ mathComb(20,10)==184756&&mathComb(1,2)==0
+ ✔ mathComb(0,0)==1
+}
+Ж mathRounding{
+ ✔ mathFloor(-7,3)==-3&&mathCeil(-7,3)==-2&&mathTrunc(-7,3)==-2
+ ✔ mathFloor(7,-3)==-3&&mathCeil(7,-3)==-2
+ ✔ mathCeil(-7,-3)==3&&mathCeil(4,2)==2
+ ✔ mathModf(-7,3).fraction.numerator==-1
+ ✔ mathFmod(-7,4)==-3&&mathRemainder(-7,4)==1
+ ✔ mathRemainder(6,-4)==-2&&mathRemainder(10,4)==2
+ ✔ mathFabs(-42)==42&&mathCopysign(-7,1)==7
+ ✔ mathFma(12,8,-6)==90
+ ✔ mathIsclose(99,100,1,100,0)
+ ✔¬mathIsclose(-99,100,1,100,0)
+}

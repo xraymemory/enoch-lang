@@ -1,0 +1,35 @@
+// A short-circuit jump bypasses a bounded predicate. Both sides carry
+// the empty vector, but only one has its concrete element layout.
+Label{value ß}
+○ emptyJoin(raw ß)[]Label
+ § λ(●)<=1
+ § λ(raw)>4||¬∀(j,0,λ(raw),raw[j]<128)||λ(●)==1&&●[0].value==raw
+{
+ labels←║(Label)
+ △ λ(raw)<=4&&∀(j,0,λ(raw),raw[j]<128){
+  → Ψ(labels,Label(raw))
+ }
+ labels
+}
+
+○ mixedJoin(x,flag β)[]ი
+ § λ(●)==(flag?1:0)
+ § ¬flag||●[0]==x
+{
+ empty←║(ი)
+ flag?Ψ(empty,x):empty
+}
+
+►() § ●==0{
+ ★(λ(emptyJoin("a")))
+ ★(λ(emptyJoin("abcde")))
+ ★(λ(emptyJoin("\x80")))
+ ★(λ(mixedJoin(3,□)))
+ ★(λ(mixedJoin(7,■)))
+}
+
+Ж mergedEmpties{
+ ✔ λ(emptyJoin(""))==1&&λ(emptyJoin("a\x00b"))==1
+ ✔ λ(emptyJoin("abcdX"))==0&&λ(emptyJoin("\xff"))==0
+ ✔ λ(mixedJoin(0,□))==0&&mixedJoin(7,■)[0]==7
+}

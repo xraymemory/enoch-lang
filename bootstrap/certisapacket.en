@@ -1,0 +1,78 @@
+Ђ "certisaamdmem.en"
+Ђ "certisacall.en"
+
+// The main decoder checks masks and decoded operand identities. This
+// second reader checks the selected two-instruction ARM forms with
+// unsigned field arithmetic on the actual program bytes.
+☆ isaArmComplement(c){c%2==0?c+1:c-1}
+○ isaArmPair(v ß,op,d,l,r,imm,pc,dest)β
+ § ¬●||λ(v)==8&&isaU32(isaWordAt(v,0))&&isaU32(isaWordAt(v,4))
+ § ¬●||op<27||op>33||caPred(isaArmComplement(isaCC(isaWordAt(v,4))))==op
+ § ¬●||op==35||op==36||
+  isaWordAt(v,0)==0xeb00001f+32×(op==56?caReg(d):caReg(l))+65536×caReg(r)
+ § ¬●||op<27||op>33||isaWordAt(v,4)==0x9a9f07e0+4096×isaCC(isaWordAt(v,4))+caReg(d)
+ § ¬●||op!=56||caPred(isaWordAt(v,4)%16)==l
+ § ¬●||op!=62||caPred(isaCC(isaWordAt(v,4)))==imm%64
+{
+ △ λ(v)!=8||¬certWordReg(d,■){→ □}
+ a←isaWordAt(v,0)
+ β←isaWordAt(v,4)
+ △ ¬isaU32(a)||¬isaU32(β){→ □}
+ △ op==35||op==36{
+  → a==isaArmZero(op)+caReg(d)&&isaArmDirect(β,pc,dest)
+ }
+ △ op==56{
+  → certChoiceReg(r)&&(27<=l&&l<=32||l==34)&&isaArmCmp(a,caReg(d),caReg(r))&&
+   isaArmCondBranch(β,pc,dest,l)
+ }
+ condition←isaCC(β)
+ △ condition!=isaArmCond(β){→ □}
+ △ op==62{
+  △ imm<0||imm>=65536||¬certChoiceReg(l)||¬certChoiceReg(r){→ □}
+  yes←(imm/64)%32
+  no←(imm/2048)%32
+  → certChoiceReg(yes)&&certChoiceReg(no)&&isaArmCmp(a,caReg(l),caReg(r))&&
+   isaArmSelect(β,caReg(d),caReg(yes),caReg(no),□)&&caPred(condition)==imm%64
+ }
+ △ op<27||op>33||¬certWordReg(l,■)||¬certWordReg(r,■){→ □}
+ inverse←isaArmComplement(condition)
+ isaArmCmp(a,caReg(l),caReg(r))&&isaArmSelect(β,caReg(d),31,31,■)&&
+  caSetCond(β)==inverse&&caPred(inverse)==op
+}
+
+○ isaPacket(v ß,intel β,mac β,op,d,l,r,imm,pc,dest)β
+ § ¬●||isaRelevant(op)&&λ(v)>=1&&λ(v)<=24
+ § ¬●||¬intel||op!=39||ყ(v,λ(v)-5,2)==isaSyscall()
+ § ¬●||intel||op!=39||isaWordAt(v,λ(v)-isaTrapTail(mac,imm))==isaSvc(mac)
+{
+ △ ¬isaRelevant(op)||mac&&intel{→ □}
+ △ isaSingle(op){→ intel?isaXMemory(v,op,d,l,imm):isaArmMemory(v,op,d,l,imm)}
+ △ op==60||op==61{→ ¬intel&&isaArmAtomic(v,op,d,l,r,imm)}
+ △ op==63||op==64{→ ¬intel&&isaArmPairMemory(v,op,d,l,r,imm)}
+ △ op==1||op==2{→ intel?isaXFrame(v,imm,op==1):isaArmFrame(v,imm,op==1)}
+ △ isaTransferOp(op){→ intel?isaXLink(v,op,d,pc,dest):isaArmLink(v,op,d,pc,dest)}
+ △ op==39{→ intel?isaXService(v,imm):isaArmService(v,imm,mac)}
+ △ ¬intel{→ isaArmPair(v,op,d,l,r,imm,pc,dest)}
+ △ op==35||op==36{→ isaXBranch(v,op,d,pc,dest)}
+ △ op<27||op>33{→ □}
+ isaXCompareFields(v,op,d,l,r)
+}
+
+Ж isaPacketBytes{
+ cmp←ლ(0xeb02003f,4)
+ equal←cmp+ლ(0x9a9f17e0,4)
+ ✔ isaPacket(equal,□,■,27,0,1,2,0,0,0)
+ ✔ ¬isaPacket(equal,□,■,28,0,1,2,0,0,0)
+ ✔ ¬isaPacket(equal,□,□,27,0,2,1,0,0,0)
+ branch←cmp+ლ(0x54ffffe0,4)
+ ✔ isaPacket(branch,□,□,56,1,27,2,10,48,48)
+ ✔ ¬isaPacket(branch,□,□,56,1,27,2,10,48,52)
+ select←cmp+ლ(0x9a820020,4)
+ ✔ isaPacket(select,□,□,62,0,1,2,27+64+4096,0,0)
+ ✔ ¬isaPacket(select,□,□,62,0,1,2,27+128+2048,0,0)
+ skip←ლ(0xb5000041,4)+ლ(0x14000002,4)
+ ✔ isaPacket(skip,□,□,35,1,0,0,1,40,52)
+ x←"\x48\x85\xff\x0f\x84"+ლ(5,4)
+ ✔ isaPacket(x,■,□,35,0,0,0,1,40,54)
+ ✔ ¬isaPacket(x,■,□,36,0,0,0,1,40,54)
+}

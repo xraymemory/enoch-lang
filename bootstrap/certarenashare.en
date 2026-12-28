@@ -1,0 +1,198 @@
+Ђ "certarenalaw.en"
+Ђ "certvectorlaw.en"
+
+// Logical endpoints within one vector owner, measured in slots. The
+// frontier counts all published writes. 'visible' bounds the endpoints
+// reachable through any surviving descriptor or slice of this owner.
+// Rewinding a mark can lower visible while leaving frontier untouched.
+HVBook{visible,frontier,capacity,marks []ი}
+☆ hvBook(x HVBook)β{
+ 0<=x.visible&&x.visible<=x.frontier&&x.frontier<=x.capacity&&
+ x.frontier<=2147483647&&x.capacity<=4294967296&&
+ ∀(k,0,λ(x.marks),0<=x.marks[k]&&x.marks[k]<=x.visible&&
+ ∀(j,0,k,x.marks[j]<=x.marks[k]))
+}
+☆ hvLost(x HVBook,watch)β{x.visible<=watch&&watch<x.frontier}
+
+○ hvRaise(x HVBook)HVBook
+ † hvBook(x)&&λ(x.marks)<2147483647
+ § hvBook(●)&&●.visible==x.visible&&●.frontier==x.frontier&&●.capacity==x.capacity
+ § λ(●.marks)==λ(x.marks)+1&&●.marks[λ(x.marks)]==x.visible
+ § ∀(j,0,λ(x.marks),●.marks[j]==x.marks[j])
+{HVBook(x.visible,x.frontier,x.capacity,Ψ(x.marks,x.visible))}
+
+○ hvRewind(x HVBook)HVBook
+ † hvBook(x)&&λ(x.marks)>0
+ § hvBook(●)&&●.visible==x.marks[λ(x.marks)-1]&&●.visible<=x.visible
+ § ●.frontier==x.frontier&&●.capacity==x.capacity&&λ(●.marks)==λ(x.marks)-1
+ § ∀(j,0,λ(●.marks),●.marks[j]==x.marks[j])
+{
+ top←λ(x.marks)-1
+ bound←x.marks[top]
+ HVBook(bound,x.frontier,x.capacity,x.marks[0:top])
+}
+
+// A descriptor with no owner may be a slice. An owning descriptor starts
+// at zero. Borrowed task contexts forbid all in-place writes.
+HVAlias{first,size,owned β,protected β}
+☆ hvReadable(x HVBook,a HVAlias)β{
+ 0<=a.first&&a.first<=x.visible&&0<=a.size&&a.size<2147483647&&
+ a.size<=x.visible-a.first&&(¬a.owned||a.first==0)
+}
+
+HVWrite{book HVBook,copy β,readEnd,slot,length,capacity}
+○ hvWrite(x HVBook,a HVAlias)HVWrite
+ † hvBook(x)&&hvReadable(x,a)
+ § hvBook(●.book)&&●.book.capacity==x.capacity&&λ(●.book.marks)==λ(x.marks)
+ § ∀(j,0,λ(x.marks),●.book.marks[j]==x.marks[j])
+ § ●.copy==(¬a.owned||a.protected||a.size!=x.frontier||a.size>=x.capacity)
+ § ●.length==a.size+1&&●.length<=●.capacity&&●.capacity<=4294967296
+ § ●.slot==8×a.size&&●.slot+8<=8×●.capacity
+ § 0<=●.readEnd&&●.readEnd<=x.visible
+ § ●.copy?(●.readEnd==a.first+a.size&&●.capacity==a.size×2+4&&
+   ●.book.visible==x.visible&&●.book.frontier==x.frontier):
+  (●.readEnd==0&&●.capacity==x.capacity&&●.slot==8×x.visible&&
+   x.visible==x.frontier&&●.book.visible==x.visible+1&&●.book.frontier==x.frontier+1)
+{
+ ▷←cvChoose(a.size,x.frontier,x.capacity,a.owned,a.protected,x.visible)
+ △ ▷.copy{→ HVWrite(x,■,a.first+a.size,▷.slot,▷.newLength,▷.newCapacity)}
+ ✔ a.size==x.frontier&&x.visible==x.frontier
+ after←HVBook(▷.newLength,▷.newFrontier,x.capacity,x.marks)
+ HVWrite(after,□,0,▷.slot,▷.newLength,▷.newCapacity)
+}
+
+// kind 0 saves the reachable limit, 1 restores it, and 2 appends through
+// one descriptor. The copy branch creates a distinct owner. Only the
+// original owner's state is tracked, so traces project independently
+// onto each owner, including nested marks and task-protected appends.
+HVTurn{kind,alias HVAlias}
+☆ hvLegal(x HVBook,t HVTurn)β{
+ t.kind==0?λ(x.marks)<2147483647:t.kind==1?λ(x.marks)>0:
+  t.kind==2&&hvReadable(x,t.alias)
+}
+
+HVAudit{done,book HVBook,touched β,readLost β,revived β,lostEver β}
+○ hvHistory(start HVBook,turns []HVTurn,watch)HVAudit
+ † hvBook(start)&&λ(start.marks)==0&&0<=watch&&watch<=start.capacity
+ § 0<=●.done&&●.done<=λ(turns)&&hvBook(●.book)
+ § ●.done==λ(turns)||¬hvLegal(●.book,turns[●.done])
+ § start.visible<=●.book.visible&&start.frontier<=●.book.frontier
+ § ●.book.capacity==start.capacity&&λ(●.book.marks)<=●.done
+ § ¬●.readLost&&¬●.revived&&(¬●.touched||watch>=start.frontier)
+ § ●.lostEver==hvLost(●.book,watch)
+ § ¬hvLost(start,watch)||●.lostEver
+{
+ x←start
+ touched←□
+ readLost←□
+ revived←□
+ lostEver←hvLost(start,watch)
+ ტ j,turn ε turns
+  ¶ hvBook(x)&&x.capacity==start.capacity&&λ(x.marks)<=j
+  ¶ start.visible<=x.visible&&start.frontier<=x.frontier
+  ¶ ∀(k,0,λ(x.marks),start.visible<=x.marks[k])
+  ¶ ¬touched||watch>=start.frontier
+  ¶ ¬readLost&&¬revived&&(¬hvLost(start,watch)||lostEver)
+  ¶ lostEver==hvLost(x,watch){
+  △ ¬hvLegal(x,turn){→ HVAudit(j,x,touched,readLost,revived,lostEver)}
+  lost←hvLost(x,watch)
+  △ turn.kind==0{x←hvRaise(x)}
+  ▽ △ turn.kind==1{x←hvRewind(x)}
+  ▽{
+   change←hvWrite(x,turn.alias)
+   △ ¬change.copy&&change.slot==watch×8{touched←■}
+   △ lost&&change.copy&&turn.alias.first<=watch&&watch<change.readEnd{readLost←■}
+   x←change.book
+  }
+  △ lost&&watch<x.visible{revived←■}
+  lostEver←lostEver||hvLost(x,watch)
+ }
+ HVAudit(λ(turns),x,touched,readLost,revived,lostEver)
+}
+
+Ж hvSharingTrace{
+ nil←HVAlias(0,0,□,□)
+ saved←HVTurn(0,nil)
+ released←HVTurn(1,nil)
+ short←HVTurn(2,HVAlias(0,3,■,□))
+ long←HVTurn(2,HVAlias(0,4,■,□))
+ x←HVBook(3,3,7,║(ი))
+ path←Ψ(Ψ(Ψ(Ψ(║(HVTurn),saved),short),saved),long)
+ path←Ψ(Ψ(Ψ(path,released),long),released)
+ path←Ψ(Ψ(path,short),HVTurn(2,HVAlias(1,2,□,□)))
+ y←hvHistory(x,path,4)
+ ✔ y.done==λ(path)&&y.book.visible==3&&y.book.frontier==5
+ ✔ y.touched&&¬y.readLost&&¬y.revived&&y.lostEver
+ ✔ ¬hvHistory(x,path,1).touched
+ ✔ hvHistory(x,Ψ(path,released),0).done==λ(path)
+ ✔ hvWrite(x,HVAlias(0,3,■,■)).copy
+ ✔ hvWrite(x,HVAlias(0,3,□,□)).copy
+ ✔ hvWrite(y.book,short.alias).copy
+}
+
+// A successful reservation includes all capacity slots and both owner
+// fields. Alignment and the allocator limit are proved from the actual
+// enclosing slab, without assuming a particular growth policy.
+HVAddress{owner,data,limit}
+☆ hvBytes(capacity){40+8×capacity}
+○ hvLayout(area HRRange,▬,capacity)HVAddress
+ † hrValid(area)&&hrContains(area,▬)&&▬%8==0
+ † 0<=capacity&&capacity<=4294967296&&hvBytes(capacity)<=area.past-▬
+ § ●.owner==▬+24&&●.data==●.owner+16&&●.limit==▬+hvBytes(capacity)
+ § ▬<●.owner&&●.owner<●.data&&●.data<=●.limit&&●.limit<=area.past
+ § ●.limit-●.data==8×capacity&&●.owner%8==0&&●.data%8==0&&●.limit%8==0
+ § capacity<=536872951
+{HVAddress(▬+24,▬+40,▬+hvBytes(capacity))}
+
+// Place an arbitrary alias into an actual slab. A copy reads exactly
+// that alias. Reuse writes only at the first byte beyond every prior
+// observable endpoint. The private owner words always precede the data.
+HVAccess{owner,data,live,limit,readFirst,readEnd,write}
+○ hvPlacement(area HRRange,▬,x HVBook,a HVAlias)HVAccess
+ † hrValid(area)&&hrContains(area,▬)&&▬%8==0&&hvBytes(x.capacity)<=area.past-▬
+ † hvBook(x)&&hvReadable(x,a)
+ § ●.owner==▬+24&&●.data==▬+40&&●.live==●.data+8×x.visible
+ § ●.owner+16==●.data&&●.data<=●.live&&●.live<=●.limit&&●.limit<=area.past
+ § ●.write==0?(●.data<=●.readFirst&&●.readFirst<=●.readEnd&&
+   ●.readEnd<=●.live&&●.readEnd-●.readFirst==8×a.size):
+  (●.readFirst==0&&●.readEnd==0&&●.write==●.live&&●.write+8<=●.limit)
+ § ●.write==0||a.owned&&¬a.protected&&a.size==x.frontier&&x.frontier==x.visible
+{
+ layout←hvLayout(area,▬,x.capacity)
+ event←hvWrite(x,a)
+ alive←layout.data+8×x.visible
+ △ event.copy{
+  → HVAccess(layout.owner,layout.data,alive,layout.limit,
+   layout.data+8×a.first,layout.data+8×event.readEnd,0)
+ }
+ HVAccess(layout.owner,layout.data,alive,layout.limit,0,0,layout.data+event.slot)
+}
+
+Ж hvOwners{
+ slab←HRRange(32,1024)
+ old←HVBook(2,2,4,║(ი))
+ first←hvPlacement(slab,128,old,HVAlias(0,2,■,□))
+ ✔ first.write==184&&first.limit==200&&first.live==first.write
+ hidden←HVBook(2,4,4,║(ი))
+ second←hvPlacement(slab,128,hidden,HVAlias(0,2,■,□))
+ ✔ second.write==0&&second.readFirst==168&&second.readEnd==184
+ slice←hvPlacement(slab,128,old,HVAlias(1,1,□,□))
+ ✔ slice.write==0&&slice.readFirst==176&&slice.readEnd==184
+}
+
+// The same argument applies to ordinary reads and replacement copies.
+// Even a slice of a slice ends no later than the visible endpoint.
+○ hvReadWindow(x HVBook,first,size,lo,hi,index,watch)
+ † hvBook(x)&&0<=first&&first<=x.visible&&0<=size&&size<=x.visible-first
+ † 0<=lo&&lo<=hi&&hi<=size&&0<=index&&index<hi-lo&&hvLost(x,watch)
+ § ●==first+lo+index&&first<=●&&●<first+hi
+ § ●<watch&&8×●+8<=8×x.visible
+{
+ last←cvViewEnd(first,size,lo,hi,x.visible)
+ ✔ last<=watch
+ first+lo+index
+}
+Ж hvHiddenRead{
+ x←HVBook(8,12,15,║(ი))
+ ✔ hvReadWindow(x,2,6,2,6,3,8)==7
+}

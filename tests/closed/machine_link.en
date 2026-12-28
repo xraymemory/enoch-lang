@@ -1,0 +1,92 @@
+Ж tcMachineLinkSections{
+ t←"linux-amd64"
+ empty←IR(║(Instruction),"")
+ ref←ir(empty,6,0,0,0,3)
+ bytes←irLink(t,ir(ref,3,0,0,0,0),"abcX")
+ ✔ bytes.ok&&bytes.data[256:259]=="\x48\x8d\x3d"
+ ✔ ყ(bytes.data,259,4)+7==3843&&bytes.data[4099]==88
+ label←irHere(empty,7)
+ ✔ irLink("linux-arm64",irJump(label,34,0,7),"").ok
+ ✔ irLink(t,irBad(label,"allocation failed"),"").error=="allocation failed"
+ ✔ irLink("other",label,"").error=="unsupported target"
+ ✔ irLink(t,label,"").error=="invalid section layout"
+ ✔ irLink(t,irHere(label,7),"").error=="duplicate label"
+ ✔ irLink(t,irCall(empty,7),"").error=="undefined label"
+ ✔ irLink(t,irI(empty,10,7),"").error=="invalid machine instruction"
+ ✔ irLink(t,ir(empty,6,0,0,0,2147483647),"").error=="displacement out of range"
+}
+
+Ж tcMachineLowerEntryGuards{
+ t←"linux-arm64"
+ bad←checkRejected("test input")
+ tree←bootParse("►()§●==1{1}")
+ c←bootCheck(tree)
+ ✔ c.ok
+ ✔ bootLower("linux-mips",tree,c).error=="unsupported architecture"
+ ✔ bootLower(t,frontInvalid("test input"),c).error=="unchecked program"
+ ✔ bootLower(t,tree,bad).error=="unchecked program"
+ // Same-sized annotations from a library routine cannot bless a wrong main ABI.
+ ტ signature ε ["(){0}","(x)§●==x{x}","()β§●{■}"]{
+  prefix←signature=="(){0}"?"☆ ":""
+  other←bootParse(prefix+"►"+signature)
+  stale←bootCheck(bootParse(prefix+"library"+signature))
+  ✔ ¬bootCheck(other).ok&&stale.ok
+  ✔ bootLower(t,other,stale).error=="expected ►()ი"
+ }
+ library←bootParse("☆ successor(x){x+1}")
+ ✔ bootLower(t,library,bootCheck(library)).error=="no main"
+ ტ broken ε [Checked(■,"",║(ß),c.bindings,c.slots,c.patterns),
+  Checked(■,"",c.types,║(ი),c.slots,c.patterns),Checked(■,"",c.types,c.bindings,║(ი),c.patterns),
+  Checked(■,"",c.types,c.bindings,c.slots,║(ß))]{
+  ✔ bootLower(t,tree,broken).error=="lowering annotations do not match the tree"
+ }
+}
+
+Ж tcMachineLiteralPool{
+ t←"linux-amd64"
+ nodes←Ψ(║(Node),Node("s","a\x00b",0,║(ი)))
+ nodes←Ψ(nodes,Node("i","1",0,║(ი)))
+ nodes←Ψ(nodes,Node("s","a+",0,║(ი)))
+ tree←Syntax(■,"",nodes,2)
+ dfa←bootRegex("a+")
+ ✔ dfa.ok
+ patterns←Ψ(Ψ(Ψ(║(ß),""),""),dfa.data)
+ p←irPool(t,tree,patterns)
+ ✔ p.valid&&p.count==2&&p.start==λ(systemData(t))
+ ✔ p.offsets[0]==0&&p.offsets[1]== -1&&p.offsets[2]==24
+ ✔ ყ(p.data,p.start,8)==3&&p.data[p.start+8:p.start+11]=="a\x00b"
+ ✔ ყ(p.data,p.start+11,8)==λ(dfa.data)&&ჰ(p.data,dfa.data)
+ ✔ ¬irPool("unknown",tree,patterns).valid
+ empty←IR(║(Instruction),"")
+ start←irStartup(empty,11,p)
+ n←λ(start.ops)
+ ✔ start.error==""&&start.ops[0].op==0&&start.ops[0].imm==1
+ ✔ start.ops[n-2].op==36&&start.ops[n-2].imm==irLabel(11)+2
+ ✔ start.ops[n-1].op==34&&start.ops[n-1].imm==irLabel(11)
+ ✔ Э(j,0,n,start.ops[j].op==6&&start.ops[j].imm==p.start)
+ bare←irStartup(empty,11,Pool(■,"",║(ი),0,0))
+ ✔ λ(bare.ops)>=8&&bare.ops[λ(bare.ops)-1].op==34&&bare.ops[λ(bare.ops)-1].imm==irLabel(11)
+ ✔ Э(j,0,λ(bare.ops),bare.ops[j].op==12&&bare.ops[j].β==8&&bare.ops[j].imm==96)
+ ✔ Э(j,0,λ(bare.ops),bare.ops[j].op==12&&bare.ops[j].β==8&&bare.ops[j].imm==104)
+}
+
+Ж tcMachineStickyIRFailures{
+ empty←IR(║(Instruction),"")
+ first←irI(empty,2,0x2a)
+ bad←irBad(first,"first failure")
+ ✔ irStep(empty,first)&&¬irStep(first,empty)&&¬irStep(bad,first)
+ ✔ irStep(bad,irBad(bad,"second failure"))
+ ✔ irI(bad,0,5).error=="first failure"&&λ(irAppend(bad,first.ops).ops)==1
+ ✔ irRuntime(bad,"unknown").error=="first failure"
+ ✔ irRuntime(empty,"unknown").error=="no machine implementation for builtin"
+ ✔ irPlatform("riscv64").error=="missing or malformed native runtime"
+ ✔ irRuntime(empty,"capture").ops[0].imm==900000&&irRuntime(empty,"wallMicros").ops[0].imm==900001
+ ✔ irUsesProcesses(Node("call","capture",0,║(ი)))&&irUsesProcesses(Node("call","wallMicros",0,║(ი)))
+ ✔ ¬irUsesProcesses(Node("id","capture",0,║(ი)))&&¬irUsesProcesses(Node("call","other",0,║(ი)))
+ ✔ irLiteralNumber("0x2A")==42&&irLiteralNumber("0xff")==255&&irLiteralNumber("42")==42
+ ✔ irFitsFrame(first.ops[0],0)&&irFitsFrame(Instruction(12,0,9,0,8),16)
+ ✔ ¬irFitsFrame(Instruction(8,0,9,0,-8),16)&&¬irFitsFrame(Instruction(8,0,9,0,9),16)
+ ✔ ¬irFitsFrame(Instruction(12,0,9,0,16),16)
+ ✔ irFrame(Ψ(first.ops,Instruction(8,0,9,0,2147483624)))==2147483632
+ ✔ irFrame(Ψ(first.ops,Instruction(8,0,9,0,2147483632)))== -1
+}

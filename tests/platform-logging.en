@@ -1,0 +1,77 @@
+Ђ "std/platform/logsink"
+
+○ logTestContext(style ß)Logger
+ § loggerStatus(●)&&(¬●.ok||●.threshold==logInfo()&&●.style==style)
+{
+ root←logger("worker",logInfo(),style)
+ a←loggerWith(root,ΨΨ║(LogAttr)logInteger("worker",17)logString("token","hidden-before"))
+ β←loggerHide(a,"TOKEN")
+ service←loggerGroup(β,"http")
+ request←loggerWith(service,Ψ║(LogAttr)logString("method","POST"))
+ out←loggerGroup(request,"request")
+ △¬out.ok||out.threshold!=logInfo()||out.style!=style{→ loggerError("bad test logger")}
+ out
+}
+
+○ logTestLine(l Logger,index)Θ
+ § logRendered(●)&&(¬●.ok||(λ●.data>0)==loggerEnabled(l,logWarning()))
+{
+ record←LogRecord(logWarning(),"","request\r\nline","app.en",42,"handle","2026-01-01T00:00:00Z")
+ attrs←ΨΨΨ║(LogAttr)logInteger("id",index)logBoolean("ok",■)logString("token","hidden-after")
+ attrs←ΨΨΨattrs logFloat("rate",1.25)logNull("reason")logDuration("time",1250000)
+ loggerRender(l,record,attrs)
+}
+
+►() §●==0||●==1{
+ l←logTestContext("json")
+ △¬loggerChecked(l){→ 1}
+ one←logTestLine(l,42)
+ △¬one.ok||λone.data==0||φone.data"hidden-">=0||φone.data"[REDACTED]"<0{→ 1}
+ attrs←jsonGet(one.data,"attrs")
+ △¬attrs.ok||jsonAsInt(jsonGet(attrs.raw,"worker"),0)!=17{→ 1}
+ service←jsonGet(attrs.raw,"http")
+ △¬service.ok{→ 1}
+ request←jsonGet(service.raw,"request")
+ △¬request.ok||jsonAsInt(jsonGet(request.raw,"id"),0)!=42||jsonGet(request.raw,"reason").kind!="null"{→ 1}
+ △ jsonGet(request.raw,"rate").kind!="number"||jsonGet(request.raw,"ok").kind!="boolean"{→ 1}
+ text←logTestLine(logTestContext("text"),42)
+ △¬text.ok||φtext.data"http.request.id=42"<0||φtext.data"http.request.time=1.25ms"<0||
+  φtext.data"hidden-">=0||φtext.data"\n">=0{→ 1}
+ quiet←loggerLine(l,logDebug(),"skip",║(LogAttr))
+ △¬quiet.ok||quiet.data!=""||¬logToFile("",quiet).ok{→ 1}
+ △ logToFile("",success("bad\nline")).ok{→ 1}
+ ring←logRing(16,65536)
+ ტ j,unused ε ↑128
+  ¶ logRingHeader(ring)&&ring.ok&&λring.lines+ring.dropped==j{
+  line←¤logTestLine(l,j)
+  △¬line.ok||line.data==""{→ 1}
+  ring←logRingPush(ring,line)
+  △¬ring.ok{→ 1}
+ }
+ bytes←logRingBytes(ring)
+ △¬bytes.ok||λring.lines!=16||ring.dropped!=112||λbytes.data!=ring.size{→ 1}
+ △φring.lines[0]"\"id\":112"<0||φring.lines[15]"\"id\":127"<0{→ 1}
+ // Optional sink test owns only a newly created file. An existing path
+ // is never opened for append by this fixture.
+ path←გ1
+ △ path!=""{
+  △¬newFile(path,"").ok{→ 1}
+  a←logToFile(path,one)
+  β←logToFile(path,quiet)
+  c←logToFile(path,text)
+  saved←readFile(path)
+  deleted←removeFile(path)
+  △¬a.ok||¬β.ok||¬c.ok||¬saved.ok||¬deleted.ok||saved.data!=one.data+"\n"+text.data+"\n"{→ 1}
+  △¬logToStderr(text).ok{→ 1}
+ }
+ ★"ok: structured JSON and text, nested groups, redaction, thresholds, source metadata and 128 buffered events"
+}
+
+Ж logBadValues{
+ l←logger("app",logInfo(),"json")
+ ✔¬loggerWith(l,Ψ║(LogAttr)logString("bad key","x")).ok
+ ✔¬loggerWith(l,Ψ║(LogAttr)logString("field","\xff")).ok
+ ✔¬loggerGroup(l,"x.y").ok
+ ✔¬loggerLine(l,20,"\xff",║(LogAttr)).ok
+ ✔¬logRingPush(logRing(8,64),failure("x")).ok
+}

@@ -1,0 +1,58 @@
+Ђ "certvalue.en"
+
+// The symbolic reference is indexed by the source node, not its text.
+// There is no textual path from a user literal into SMT syntax. For every
+// concrete table, literal_ref maps the node ID to that descriptor address.
+☆ certLiteralRef(id)ß{certTag("s",vcOne("literal_ref",certBV(id)))}
+☆ certTableWord()ß{"$#literal:base"}
+
+certLiteralIDs(t Syntax)[]ი
+ § λ(●)<=λ(t.nodes)
+ § ∀(k,0,λ(●),0<=●[k]&&●[k]<λ(t.nodes)&&t.nodes[●[k]].kind=="s")
+ § ∀(k,1,λ(●),●[k-1]<●[k])
+{
+ ids←║(ი)
+ ტ ი,n ε t.nodes
+  ¶ λ(ids)<=ი
+  ¶ ∀(k,0,λ(ids),0<=ids[k]&&ids[k]<ი&&t.nodes[ids[k]].kind=="s")
+  ¶ ∀(k,1,λ(ids),ids[k-1]<ids[k]){
+  △ n.kind=="s"{ids←Ψ(ids,ი)}
+ }
+ ids
+}
+
+// The optimizer may fold a small offset or hoist a large one. Accept a
+// concrete unsigned byte offset either way, including the first descriptor.
+certLiteralOffset(term ß)
+ § ●== -1||0<=●&&●<=51539607528&&certBV(●)==term
+{
+ △ ¬ა(term,"(_ bv")||¬ჰ(term," 64)")||λ(term)<10||λ(term)>20{→ -1}
+ value←№(term[5:λ(term)-4],-1)
+ value>=0&&value<=51539607528&&term==certBV(value)?value:-1
+}
+
+certLiteralAt(z CertState,d,off)CertState
+ † certLive(z)
+ § certLive(●)
+{
+ △ z.error!=""{→ z}
+ △ off<0||off%24!=0||off/24>=λ(z.literals){→ certFault(z,"invalid literal table offset")}
+ id←z.literals[off/24]
+ △ id<0{→ certFault(z,"invalid literal node")}
+ certAssign(z,d,certLiteralRef(id))
+}
+
+Ж certLiteralIndex{
+ ✔ certLiteralOffset(certBV(0))==0&&certLiteralOffset(certBV(24))==24
+ ✔ certLiteralOffset(certBV(51539607528))==51539607528
+ ✔ certLiteralOffset(certBV(-1))== -1&&certLiteralOffset("(_ bv00 64)")== -1
+ ✔ certLiteralOffset("(_ bv0 32)")== -1&&certLiteralOffset("q")== -1
+ t←bootParse("☆ choose(vβ)ß{v?\"one\":\"two\"}")
+ ids←certLiteralIDs(t)
+ ✔ λ(ids)==2&&t.nodes[ids[0]].text=="one"&&t.nodes[ids[1]].text=="two"
+ st←certStart(║(ß))
+ st.literals←ids
+ st.words←Ψ(║(ß),"")
+ ✔ certLiteralAt(st,0,24).words[0]==certLiteralRef(ids[1])
+ ✔ certFailed(certLiteralAt(st,0,8))&&certFailed(certLiteralAt(st,0,48))
+}

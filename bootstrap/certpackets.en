@@ -1,0 +1,100 @@
+Ђ "certisapacket.en"
+Ђ "certarm.en"
+Ђ "certx86.en"
+Ђ "certimage.en"
+
+// opAt is the inverse mapping from the sorted symbol table to actual
+// definitions in the IR. Every entry is visited, including dead routines.
+CertMap{ok β,error ß,opAt []ი}
+☆ certMapError(message ß)CertMap{CertMap(□,message,║(ი))}
+☆ certMapShape(m CertMap,count)β{
+ m.ok?m.error==""&&λ(m.opAt)==count:λ(m.error)>0
+}
+
+certTable(labels []AsmSymbol,n,arm β)β
+ § ¬●||∀(j,0,λ(labels),0<=labels[j].pc&&labels[j].pc<=n)
+ § ¬●||∀(j,1,λ(labels),labels[j-1].name<labels[j].name)
+{
+ ტ j,l ε labels
+  ¶ ∀(k,0,j,0<=labels[k].pc&&labels[k].pc<=n)
+  ¶ ∀(k,1,j,labels[k-1].name<labels[k].name){
+  △ l.pc<0||l.pc>n||l.name<0||arm&&l.pc%4!=0{→ □}
+  △ j>0&&labels[j-1].name>=l.name{→ □}
+ }
+ ■
+}
+
+// A width vector is only a proposed partition. No assembler-supplied
+// instruction *content* is read. The actual executable supplies every byte.
+certPackets(arch ß,program []Instruction,hints []ß,labels []AsmSymbol,text ß,dataLen)CertMap
+ § certMapShape(●,λ(labels))
+ § ¬●.ok||λ(hints)==λ(program)&&certTarget(arch)
+ § ¬●.ok||∀(j,0,λ(labels),0<=●.opAt[j]&&●.opAt[j]<λ(program)&&
+  program[●.opAt[j]].op==0&&program[●.opAt[j]].imm==labels[j].name)
+{
+ △ ¬certTarget(arch)||dataLen<0||dataLen>2100000000||λ(hints)!=λ(program){
+  → certMapError("invalid instruction boundaries")
+ }
+ mac←arch=="darwin-arm64"
+ intel←arch=="linux-amd64"
+ n←λ(text)
+ △ ¬certTable(labels,n,¬intel){→ certMapError("invalid symbol table")}
+ ▬←certConstantStart(arch,n)-certTextStart(arch)
+ keys←║(ი)
+ defs←║(ი)
+ pc←0
+ ტ k,x ε program
+  ¶ 0<=pc&&pc<=n
+  ¶ λ(keys)==λ(defs)&&λ(keys)<=k{
+  width←λ(hints[k])
+  △ x.op==0{
+   label←certLocate(labels,x.imm)
+   △ width!=0||label<0||labels[label].pc!=pc{→ certMapError("label does not name current instruction boundary")}
+   keys←Ψ(keys,label)
+   defs←Ψ(defs,k)
+  }▽{
+   △ width<1||width>26||pc+width>n{→ certMapError("truncated instruction packet")}
+   dest←0
+   △ certRef(x.op){
+    targetPC←certPC(labels,x.imm)
+    △ targetPC<0||targetPC>=n{→ certMapError("invalid code target")}
+    dest←targetPC
+   }▽ △ x.op==6{
+    △ x.imm<0||x.imm>dataLen{→ certMapError("invalid constant address")}
+    dest←▬+x.imm
+   }
+   packet←text[pc:pc+width]
+   valid←intel?certX64(packet,x,pc,dest):certA64(packet,x,pc,dest,mac)
+   △ valid&&isaRelevant(x.op){
+    valid←isaPacket(packet,intel,mac,x.op,x.a,x.β,x.c,x.imm,pc,dest)
+   }
+   △ ¬valid{→ certMapError("machine mismatch at text+"+ς(pc)+" for operation "+ς(x.op))}
+   pc←pc+width
+  }
+ }
+ △ pc!=n||λ(keys)!=λ(labels){→ certMapError("unused code or symbol")}
+ // A duplicate definition would leave some index unpopulated. Check this
+ // direction as well, rather than assuming that lower_bound was an inverse.
+ index←წ(λ(labels),keys,defs,-1)
+ ტ j,row ε index
+  ¶ ∀(k,0,j,0<=index[k]&&index[k]<λ(program)&&
+   program[index[k]].op==0&&program[index[k]].imm==labels[k].name){
+  △ row<0||row>=λ(program)||program[row].op!=0||program[row].imm!=labels[j].name{
+   → certMapError("symbol table and code disagree")
+  }
+ }
+ CertMap(■,"",index)
+}
+
+certInspect(arch ß,program []Instruction,plan AsmPlan,labels []AsmSymbol,text ß,data ß,image ß)CertMap
+ § certMapShape(●,λ(labels))
+ § ¬●.ok||plan.ok&&plan.size==λ(text)&&certTarget(arch)
+{
+ △ ¬plan.ok||plan.size!=λ(text)||¬certImage(arch,image,text,data){
+  → certMapError("invalid native image, seal or payload")
+ }
+ entry←certTextStart(arch)
+ △ λ(image)<entry+λ(text){→ certMapError("truncated executable")}
+ actual←image[entry:entry+λ(text)]
+ certPackets(arch,program,plan.pieces,labels,actual,λ(data))
+}

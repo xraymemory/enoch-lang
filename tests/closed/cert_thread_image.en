@@ -1,0 +1,65 @@
+// Use the actual platform table for every retained section and the
+// ordinary lowering of a scalar task for the user body. No syscall runs.
+Ж tcLinkedThreadSupport{
+ arch←"linux-amd64"
+ t←bootParse("○ inc(x)§●==x+1{x+1}►()§●==0{a←◇ inc(4);v←◆ a;0}")
+ c←bootCheck(t)
+ ✔ c.ok&&ctrTaskSafe(t,c)
+ table←waTable(arch)
+ prefix←║(Instruction)
+ ტ key ε [0,4,3,7,59,14,2]{
+  pos←waLookup(table,key)
+  ✔ pos>0
+  ტ pos<λtable&&table[pos]!=126 ¶ 0<=pos&&pos<=λtable ▼λtable-pos{
+   h←waDigit(table[pos])×4096+waDigit(table[pos+1])×64+waDigit(table[pos+2])
+   imm←waSigned(table,pos+3)
+   x←Instruction(h/4096,(h/256)%16,(h/16)%16,h%16,imm.value)
+   ✔ imm.end>pos
+   prefix←Ψprefix x
+   pos←imm.end
+  }
+ }
+ pool←irPool(arch,t,c.patterns)
+ code←irStartupTrace(IR(║(Instruction),""),checkGlobal(t,"main"),pool,arch,"",λt.nodes)
+ ტ id ε t.nodes[t.root].args{code←irFunction(t,c,id,pool.offsets,║(ი),code,arch)}
+ ✔ code.error==""
+ ops←prefix
+ ტ x ε code.ops{ops←Ψops x}
+ labels←║(AsmSymbol)
+ ტ j,x ε ops{△ x.op==0{labels←Ψlabels AsmSymbol(x.imm,j)}}
+ labels←asmSort(labels)
+ index←║(ი)
+ ტ item ε labels{index←Ψindex item.pc}
+ accepted←certServices(arch,t,c,ops,labels,index,2,□,□,□,□,□,□,■,■,□,□,□,□)
+ ✔ accepted.error==""&&λaccepted.flags==2&&accepted.flags[0]=="job_bad"&&accepted.flags[1]=="thread_bad"
+ ✔φaccepted.lines[1]"thread_bad">0
+}
+
+Ж tcNoEscapingRewind{
+ src←"Ξ feed()§●==0{↓ 0} f()§●==0{ტ xε feed(){x}0}"+
+  "P{v} g(p P)P§●.v==3{q←p;q.v←3;q}"+
+  "○ copy(xs []ი)[]ი§λ●==λxs{tmp←xs;tmp←xs;tmp}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ loop←checkArg(checkChild(t,t.nodes[checkGlobal(t,"f")],3),0)
+ mark←CertMark(4,8,32)
+ turn←CertTurn(0,4,8,□)
+ cut←CertCut(certLabelFor(loop),║(ი),║(ß),║(ß),║(ß),"true","false")
+ turns←Ψ║(CertTurn)turn
+ cuts←Ψ║(CertCut)cut
+ ✔ cgoActivation(t,c.bindings,t.nodes[loop])>=0
+ ✔¬cgActiveRegions(t,c.bindings,c.types,Ψ║(CertMark)mark,turns,cuts,║(Instruction))
+ ✔ cgDiscard(certStart(║(ß)),mark,4,turns,cuts).error!=""
+ ✔ regionIndex(c.bindings,-1)== -1
+ ტ name ε ["g","copy"]{
+  f←t.nodes[checkGlobal(t,name)]
+  assignment←checkArg(checkChild(t,f,3),1)
+  ✔ regionStrings(t,c,assignment,5,64).slot== -2
+  △ name=="copy"{
+   bad←c
+   bad.bindings←Δc.bindings t.nodes[assignment].args[0]-1
+   ✔ regionStrings(t,bad,assignment,5,64).slot== -2
+  }
+ }
+}

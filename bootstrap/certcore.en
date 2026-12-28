@@ -1,0 +1,60 @@
+Ђ "certisacode.en"
+Ђ "asmcore.en"
+
+// The bytes and relocation table supplied to this checker are untrusted.
+// Only the names of virtual instructions and the standalone ABI are shared.
+☆ certErr(message ß)Θ{Θ(□,"",message)}
+☆ certStatus(r Θ)β{r.ok?r.error=="":r.data==""&&λr.error>0}
+☆ certSx(v,bits){(v<<(64-bits))>>(64-bits)}
+☆ certB(x ß,at){ყx at 1}
+☆ certW(x ß,at){ყx at 4}
+☆ certTarget(t ß)β{t=="darwin-arm64"||t=="linux-arm64"||t=="linux-amd64"}
+☆ certRef(op)β{op==7||34<=op&&op<=37||op==56}
+☆ certOperands(x Instruction,arm β)β{
+ x.op<0||x.op>(arm?64:48)?□:
+ x.op==62?certWordReg(x.a,■)&&certChoiceReg(x.β)&&certChoiceReg(x.c)&&
+   x.imm>=0&&x.imm<65536&&(x.imm&63)>=27&&(x.imm&63)<=34&&
+   certChoiceReg((x.imm>>6)&31)&&certChoiceReg((x.imm>>11)&31):
+ x.op==63||x.op==64?certWordReg(x.a,■)&&certWordReg(x.β,■)&&certWordReg(x.c,■)&&
+   (x.op==64||x.c!=x.a)&&x.imm>=0&&x.imm<512&&(x.imm&7)==0:
+ x.op==60||x.op==61?0<=x.a&&x.a<=7&&0<=x.β&&x.β<=7&&x.c==0&&x.imm==0:
+ x.op==0||x.op==34||x.op==37?x.imm>=0:
+ x.op==1||x.op==2?0<=x.imm&&x.imm<=2147483647&&x.imm%16==0:
+ x.op==3||x.op==39?■:
+ ¬certWordReg(x.a,arm)?□:
+ x.op==4||x.op==38?■:
+ x.op==6||x.op==7||x.op==35||x.op==36?x.imm>=0:
+ x.op==56?certChoiceReg(x.c)&&(27<=x.β&&x.β<=32||x.β==34)&&x.imm>=0:
+ x.op==5||8<=x.op&&x.op<=15?x.β==9||certWordReg(x.β,arm):
+ ¬certWordReg(x.β,arm)?□:
+ x.op==47||x.op==48?■:
+ x.op==51||x.op==52?0<=x.imm&&x.imm<=4095:
+ x.op==53?1<=x.imm&&x.imm<=63:
+ x.op==54?0<=x.imm&&x.imm<=63:
+ certWordReg(x.c,arm)&&
+ (x.op==49||x.op==55?certWordReg(x.imm,arm):
+  x.op==50||x.op>=57?0<=x.imm&&x.imm<=63:■)
+}
+
+// Lower bound over independently checked ascending, unique symbol IDs.
+// A negative result is always a failed lookup, never an address.
+certLocate(labels []AsmSymbol,id)
+ §●== -1||0<=●&&●<λlabels&&labels[●].name==id
+{
+ lo←0
+ hi←λlabels
+ ტ lo<hi ¶ 0<=lo&&lo<=hi&&hi<=λlabels ▼ hi-lo{
+  m←(lo+hi)/2
+  △ labels[m].name<id{lo←m+1}▽{hi←m}
+ }
+ lo<λlabels&&labels[lo].name==id?lo:-1
+}
+
+certPC(labels []AsmSymbol,id)
+ §●== -1||0<=●&&●<=2147483647
+{
+ k←certLocate(labels,id)
+ △ k<0{→ -1}
+ pc←labels[k].pc
+ 0<=pc&&pc<=2147483647?pc:-1
+}

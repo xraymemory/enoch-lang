@@ -1,0 +1,104 @@
+Ђ "coverage_external.en"
+Ђ "std/platform/process"
+
+// Compile two copies of the same compiler source. For each CLI request,
+// require the same exit code, bytes and emitted artifact. A negative case
+// also needs a fresh, structurally valid map containing the main entry.
+NativeTrial{args []ß,success β,prefix ß,product ß,input ß,status,exact β}
+NativeSession{plain ß,observed ß,work ß,domain CovDomain,mainKey}
+☆ nativeOne(a ß)[]ß{Ψ(║(ß),a)}
+☆ nativeTwo(a ß,β ß)[]ß{Ψ(nativeOne(a),β)}
+☆ nativeOptions(a ß,β ß,k ß,v ß)[]ß{Ψ(Ψ(nativeTwo(a,β),k),v)}
+☆ nativeBuildArgs(action ß,file ß,output ß)[]ß{nativeOptions(action,file,"-o",output)}
+☆ nativeSuccess(args []ß,want ß)NativeTrial{NativeTrial(args,■,want,"","",0,□)}
+☆ nativeRefusal(args []ß)NativeTrial{NativeTrial(args,□,"","","",1,□)}
+☆ nativeDiagnostic(args []ß,expect ß)NativeTrial{NativeTrial(args,□,expect,"","",1,□)}
+☆ nativeProduct(args []ß,ok β,product ß)NativeTrial{NativeTrial(args,ok,"",Π,"",ok?0:1,□)}
+☆ nativeOutput(args []ß,status,bytes ß)NativeTrial{NativeTrial(args,■,bytes,"","",status,■)}
+☆ nativeWorksheet(batch β,text ß,ok β,want ß)NativeTrial{
+ NativeTrial(batch?nativeTwo("repl","--batch"):nativeOne("repl"),ok,want,"",text,ok?0:1,□)
+}
+☆ nativeMarker()ß{"pending-native-trial\n"}
+// Ordinary acceptance and refusal use 0 and 1. A successful interpreted
+// program may choose another status and must match every output byte.
+// A signal, timeout or failed exec never counts as a rejection.
+☆ nativeExpected(r ProcessReport,run NativeTrial)β{
+ processReportOK(r)&&r.completed&&r.exited&&r.code==run.status&&
+ (run.exact?run.success&&r.output==run.prefix:run.status==(run.success?0:1)&&ა(r.output,run.prefix))
+}
+☆ nativeOK(r Θ,wanted ß)β{r.ok&&r.error==""&&r.data==wanted}
+
+nativeFile(path ß,text ß)β
+ § ¬●||covPrivate(path)
+{
+ covPrivate(path)&&ს(path,text,384).ok&&nativeOK(რ(path),text)
+}
+
+nativeError(message ß)
+ § ●==1
+{★(message);1}
+
+nativeTrial(session NativeSession,run NativeTrial)
+ † λ(session.observed)<=3990
+ § ●==0||●==1
+{
+ raw←session.observed+".hits"
+ product←run.product
+ △ ¬nativeFile(raw,nativeMarker()){→ nativeError("cannot reset native map")}
+ △ product!=""&&¬nativeFile(Π,nativeMarker()){→ nativeError("cannot reset reference product")}
+ deadline←λ(run.input)>0?30000:600000
+ normal←processDecode(ც(session.plain,run.args,run.input,deadline,□,■))
+ △ ¬nativeExpected(normal,run){
+  △ normal.completed{★(normal.output)}▽{★(normal.error)}
+  → nativeError("reference compiler disagrees with test")
+ }
+ △ ¬nativeOK(რ(raw),nativeMarker()){→ nativeError("trace written by ordinary compiler")}
+ expected←""
+ △ product!=""{
+  output←რ(product)
+  △ ¬output.ok||run.success&&(λ(output.data)==0||output.data==nativeMarker())||
+     ¬run.success&&output.data!=nativeMarker(){→ nativeError("unexpected reference artifact")}
+  expected←output.data
+  △ ¬nativeFile(Π,nativeMarker()){→ nativeError("cannot reset instrumented product")}
+ }
+ traced←processDecode(ც(session.observed,run.args,run.input,deadline,□,■))
+ △ ¬nativeExpected(traced,run)||normal.status!=traced.status||normal.output!=traced.output{
+  → nativeError("instrumented compiler changed the observable result")
+ }
+ △ product!=""&&¬nativeOK(რ(product),expected){→ nativeError("instrumented compiler changed the output file")}
+ mask←რ(raw)
+ △ ¬mask.ok||session.mainKey<0||session.mainKey>=λ(mask.data)||mask.data[session.mainKey]!=1{
+  → nativeError("missing main entry in fresh trace")
+ }
+ parsed←covKeys(session.domain.legal,mask.data)
+ △ parsed.error!=""{→ nativeError(parsed.error)}
+ △ ¬covPendingAdd(session.domain,session.work,parsed.keys){→ nativeError("cannot accumulate trace")}
+ 0
+}
+
+Ж nativeStatusGuard{
+ refused←nativeDiagnostic(║(ß),"bad")
+ raw←ლ(256,4)+"bad request\x00"
+ ✔ nativeExpected(processDecode(success(raw)),refused)
+ ✔ ¬nativeExpected(processDecode(success(raw)),nativeDiagnostic(║(ß),"wrong"))
+ ✔ nativeExpected(processDecode(success(ლ(0,4)+"ok")),nativeSuccess(║(ß),"ok"))
+ exact←nativeOutput(║(ß),7,"x\n")
+ ✔ nativeExpected(processDecode(success(ლ(1792,4)+"x\n")),exact)
+ ✔ ¬nativeExpected(processDecode(success(ლ(1792,4)+"x\n\n")),exact)
+ ✔ ¬nativeExpected(processDecode(success(ლ(256,4)+"x\n")),exact)
+ ტ status ε [0,1,9,127,255,512,32512,65536]{
+  ✔ ¬nativeExpected(processDecode(success(ლ(status,4)+"bad")),refused)
+ }
+ ✔ ¬nativeExpected(processDecode(success("bad")),refused)
+ ✔ ¬nativeExpected(processDecode(failure("deadline")),refused)
+}
+
+nativeCompile(cc ß,source ß,app ß,mode ß)β
+ § ¬●||covPrivate(app)
+{
+ △ ¬nativeFile(app,nativeMarker()){→ □}
+ built←ც(cc,nativeBuildArgs(mode,source,app))
+ △ ¬nativeOK(built,""){→ □}
+ product←რ(app)
+ product.ok&&λ(product.data)>0&&product.data!=nativeMarker()&&covPrivate(app)
+}

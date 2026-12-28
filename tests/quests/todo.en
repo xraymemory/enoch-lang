@@ -1,0 +1,15 @@
+Mail{ok β,note ß}
+sendEmail(to ß) §●==0||●==1ξ
+loadThemes()[]ß §λ●<=10ξ
+premium(user ß)β §¬●||λuser>0ξ
+receipt(id)Mail §●.ok||●.note!=""ξ Mail(□,"not built yet")
+retries() §●>=1ξ 3
+►() §●==0{
+ ★sendEmail("you")
+ ★λloadThemes()
+ ★premium("me")
+ ★receipt(1).note
+ ★retries()
+ 0
+}
+Ж receiptsξ

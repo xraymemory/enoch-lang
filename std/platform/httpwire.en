@@ -1,0 +1,193 @@
+Ђ "std/result"
+
+// HTTP/1.x request and reply syntax. This module has no network effects.
+☆ httpDigit(c)β{48<=c&&c<=57}
+☆ httpLetter(c)β{65<=c&&c<=90||97<=c&&c<=122}
+☆ httpTok(c)β{
+ httpDigit(c)||httpLetter(c)||c==33||c==35||c==36||c==37||c==38||c==39||c==42||c==43||
+ c==45||c==46||c==94||c==95||c==96||c==124||c==126
+}
+☆ httpToken(x ß)β{λ(x)>0&&∀(j,0,λ(x),httpTok(x[j]))}
+☆ httpOctets(x ß)β{∀(j,0,λ(x),x[j]==9||x[j]>=32&&x[j]!=127)}
+☆ httpTargetBytes(x ß)β{∀(j,0,λ(x),33<=x[j]&&x[j]<=126&&x[j]!=35)}
+☆ httpManaged(k ß)β{
+ k=="host"||k=="content-length"||k=="connection"||k=="transfer-encoding"||
+ k=="accept-encoding"||k=="te"||k=="expect"||k=="upgrade"||k=="trailer"||k=="proxy-connection"
+}
+☆ httpBadField()HTTPField{HTTPField(□,"","")}
+HTTPField{ok β,name ß,value ß}
+HTTPHead{ok β,status,next,fields []HTTPField,size,chunked β}
+HTTPResponse{ok β,status,fields []HTTPField,body ß,error ß}
+☆ httpHeadBad()HTTPHead{HTTPHead(□,0,0,║(HTTPField),-1,□)}
+☆ httpRejected(message ß)HTTPResponse{
+ HTTPResponse(□,0,║(HTTPField),"",message==""?"invalid HTTP response":message)
+}
+☆ httpResultOK(r HTTPResponse)β{
+ r.ok?r.error==""&&200<=r.status&&r.status<=599&&λ(r.fields)<=256&&λ(r.body)<=1048576:
+ r.status==0&&r.body==""&&λ(r.fields)==0&&r.error!=""
+}
+
+○ httpField(line ß)HTTPField
+ § ¬●.ok||λ(line)<=16384&&λ(●.name)>0&&λ(●.name)+λ(●.value)<λ(line)
+{
+ k←φ(line,":")
+ △ k<1||λ(line)>16384{→ httpBadField()}
+ name←line[0:k]
+ raw←line[k+1:λ(line)]
+ △ ¬httpToken(name)||¬httpOctets(raw){→ httpBadField()}
+ HTTPField(■,ц(name),ჭ(raw))
+}
+
+○ httpHeader(response HTTPResponse,key ß)ß
+ § ●==""||Э(j,0,λ(response.fields),response.fields[j].name==ц(key)&&response.fields[j].value==●)
+{
+ ტ field ε response.fields{△ field.name==ц(key){→ field.value}}
+ ""
+}
+
+○ httpDecimal(x ß)
+ § ●== -1||0<=●&&●<=2147483647&&1<=λ(x)&&λ(x)<=19
+ § ●<0||∀(k,0,λ(x),httpDigit(x[k]))
+{
+ △ λ(x)<1||λ(x)>19{→ -1}
+ size←0
+ ტ ი,c ε x ¶ 0<=size&&size<=2147483647 ¶ ∀(k,0,ი,httpDigit(x[k])){
+  △ ¬httpDigit(c){→ -1}
+  size←size×10+c-48
+  △ size>2147483647{→ -1}
+ }
+ size
+}
+
+○ httpReadHead(raw ß)HTTPHead
+ § ¬●.ok||100<=●.status&&●.status<=599&&
+  0<●.next&&●.next<=λ(raw)&&●.next<=65536&&λ(●.fields)<=256&&
+  -1<=●.size&&●.size<=2147483647&&(¬●.chunked||●.size== -1)
+{
+ cut←φ(raw,"\r\n\r\n")
+ △ cut<12||cut>65532{→ httpHeadBad()}
+ block←raw[0:cut+2]
+ line←φ(block,"\r\n")
+ △ line<12||¬ა(block,"HTTP/1.1 ")&&¬ა(block,"HTTP/1.0 "){→ httpHeadBad()}
+ △ line>12&&(raw[12]!=32||¬httpOctets(raw[13:line])){→ httpHeadBad()}
+ status←httpDecimal(raw[9:12])
+ △ status<100||status>599{→ httpHeadBad()}
+ fields←║(HTTPField)
+ length← -1
+ chunked←□
+ at←line+2
+ ტ at<λ(block)
+  ¶ 0<at&&at<=λ(block)&&λ(fields)<=256&& -1<=length&&length<=2147483647&&(¬chunked||length== -1)
+  ▼ λ(block)-at{
+  △ λ(fields)==256{→ httpHeadBad()}
+  rest←block[at:λ(block)]
+  end←φ(rest,"\r\n")
+  △ end<1{→ httpHeadBad()}
+  field←httpField(rest[0:end])
+  △ ¬field.ok{→ httpHeadBad()}
+  △ field.name=="content-length"{
+   △ length>=0||chunked{→ httpHeadBad()}
+   length←httpDecimal(field.value)
+   △ length<0{→ httpHeadBad()}
+  }▽ △ field.name=="transfer-encoding"{
+   △ length>=0||chunked||ц(field.value)!="chunked"||ა(raw,"HTTP/1.0 "){→ httpHeadBad()}
+   chunked←■
+  }
+  fields←Ψ(fields,field)
+  at←at+end+2
+ }
+ △ (status<200||status==204)&&(length>=0||chunked){→ httpHeadBad()}
+ HTTPHead(■,status,cut+4,fields,length,chunked)
+}
+
+☆ httpHex(c){httpDigit(c)?c-48:65<=c&&c<=70?c-55:97<=c&&c<=102?c-87:-1}
+○ httpChunkSize(line ß)
+ § ●== -1||0<=●&&●<=1048576&&1<=λ(line)&&λ(line)<=1024
+{
+ n←λ(line)
+ △ n<1||n>1024||¬httpOctets(line){→ -1}
+ end←φ(line,";")
+ stop←end<0?n:end
+ △ stop<1||stop+1==n{→ -1}
+ size←0
+ ტ c ε line[0:stop] ¶ 0<=size&&size<=1048576{
+  h←httpHex(c)
+  △ h<0{→ -1}
+  size←size×16+h
+  △ size>1048576{→ -1}
+ }
+ size
+}
+
+○ httpTrailers(raw ß)β
+ § ¬●||λ(raw)>=2&&λ(raw)<=16384
+{
+ △ λ(raw)<2||λ(raw)>16384{→ □}
+ pos←0
+ ტ pos<λ(raw) ¶ 0<=pos&&pos<=λ(raw) ▼ λ(raw)-pos{
+  rest←raw[pos:λ(raw)]
+  k←φ(rest,"\r\n")
+  △ k<0{→ □}
+  △ k==0{→ λ(rest)==2}
+  field←httpField(rest[0:k])
+  △ ¬field.ok||httpManaged(field.name){→ □}
+  pos←pos+k+2
+ }
+ □
+}
+
+○ httpUnchunk(data ß)Θ
+ § validOutcome(●)
+ § ¬●.ok||λ(●.data)<λ(data)&&λ(data)<=1048576
+{
+ n←λ(data)
+ △ n>1048576{→ failure("response too large")}
+ at←0
+ sumBytes←0
+ parts←║(ß)
+ ტ at<n ¶ 0<=sumBytes&&sumBytes<=at&&at<=n&&λ(parts)<=16384 ▼ n-at{
+  rest←data[at:n]
+  k←φ(rest,"\r\n")
+  △ k<1||k>1024{→ failure("invalid chunk line")}
+  size←httpChunkSize(rest[0:k])
+  begin←at+k+2
+  △ size<0||begin>n{→ failure("invalid chunk size")}
+  △ size==0{
+   △ ¬httpTrailers(data[begin:n]){→ failure("bad chunk trailers")}
+   out←ჯ(parts,"")
+   △ λ(out)!=sumBytes{→ failure("truncated chunks")}
+   → success(out)
+  }
+  stop←begin+size
+  △ stop+2>n||data[stop:stop+2]!="\r\n"{→ failure("truncated chunk")}
+  △ λ(parts)==16384{→ failure("too many chunks")}
+  parts←Ψ(parts,data[begin:stop])
+  sumBytes←sumBytes+size
+  at←stop+2
+ }
+ failure("missing terminal chunk")
+}
+
+○ httpDecode(raw ß,headOnly β)HTTPResponse
+ § httpResultOK(●)
+ § ¬●.ok||λ(raw)<=1048576&&λ(●.body)<λ(raw)&&(¬headOnly||λ(●.body)==0)
+{
+ △ λ(raw)>1048576{→ httpRejected("response too large")}
+ rest←raw
+ ტ turn ε ↑(9) ¶ λ(rest)<=λ(raw){
+  h←httpReadHead(rest)
+  △ ¬h.ok||h.status==101{→ httpRejected("invalid response header or upgrade")}
+  rest←rest[h.next:λ(rest)]
+  △ h.status>=200{
+   △ headOnly||h.status==204||h.status==304{
+    △ λ(rest)>0{→ httpRejected("unexpected body")}
+   }▽ △ h.chunked{
+    chunks←httpUnchunk(rest)
+    △ ¬chunks.ok{→ httpRejected(chunks.error)}
+    rest←chunks.data
+   }▽ △ h.size>=0&&h.size!=λ(rest){→ httpRejected("response length mismatch")}
+   → HTTPResponse(■,h.status,h.fields,rest,"")
+  }
+ }
+ httpRejected("too many interim replies")
+}

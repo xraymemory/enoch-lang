@@ -1,0 +1,146 @@
+// Cross the 64-turn reduction boundary. A continuation is internal
+// scheduling state. It cannot suppress a condition read, top-up the fuel
+// or add an extra coverage edge.
+Ж tcScalarBatchFuel{
+ t←bootParse("▷()§●==65{ი←65;ტი>0▼ი{ი←ი-1}65-ი}")
+ c←bootCheck(t)
+ owner←checkGlobal(t,"step")
+ ctx←ReduceContext(t,c,owner,-1,reduceEmpty())
+ body←checkChild(t,t.nodes[owner],3)
+ loop←body.args[1]
+ ✔ c.ok&&t.nodes[loop].kind=="for"
+ start←reduceInitial(2000000)
+ start.hits←frontOne(-1)
+ start←reduceEnter(ctx,start,owner)
+ start←reduceEval(ctx,start,body.args[0],□,128)
+ ✔ start.error==""&&λ(start.slots)==1&&start.slots[0].word==65
+ normal←reduceEval(ctx,start,loop,□,128)
+ ✔ normal.error==""&&normal.slots[0].word==0&&λ(normal.steps)==0
+ ✔ λ(normal.hits)==67&&normal.hits[66]==3×loop+2
+ ✔ ∀(j,1,66,normal.hits[j]==3×loop+1)
+ first←reduceMore(reduceSpend(start,32,0),loop,0,reduceEmpty())
+ ✔ reduceBatch(first,loop)&&first.fuel==start.fuel-32
+ ტ k ε [64]{
+  next←reduceEval(ctx,first,loop,□,128)
+  ✔ next.error==""&&reduceBatch(next,loop)&&next.fuel<first.fuel
+  ✔ next.slots[0].word==65-k&&λ(next.hits)==1+k
+  ✔ first.slots[0].word==65
+  first←next
+ }
+ last←reduceEval(ctx,first,loop,□,128)
+ ✔ last.error==""&&¬reduceBatch(last,loop)&&last.slots[0].word==0
+ ✔ last.fuel==normal.fuel&&λ(last.hits)==λ(normal.hits)
+ ✔ ∀(j,0,λ(normal.hits),normal.hits[j]==last.hits[j])
+ dry←start
+ dry.fuel←40
+ ✔ φ(reduceEval(ctx,dry,loop,□,128).error,"test fuel exhausted")>=0
+}
+
+Ж tcEachBatchSnapshot{
+ code←"▷(dataß)§●>=0{xs←data;n←0;ტ j,xε xs{n←n+x;xs←\"\"}n}"
+ t←bootParse(code)
+ c←bootCheck(t)
+ ✔ t.ok&&c.ok
+ owner←checkGlobal(t,"step")
+ ctx←ReduceContext(t,c,owner,-1,reduceEmpty())
+ body←checkChild(t,t.nodes[owner],3)
+ loop←body.args[2]
+ index←reduceBinding(ctx,checkArg(t.nodes[loop],3))
+ ✔ t.nodes[loop].kind=="each"&&index>=0
+ text←ჯ(ძ(65,║(ი),║(ß),"A"),"")
+ start←reduceInitial(2000000)
+ start.hits←frontOne(-1)
+ start.slots←Ψ(║(ReduceValue),reduceString(text))
+ start←reduceEnter(ctx,start,owner)
+ ტ stmt ε [body.args[0],body.args[1]]{start←reduceEval(ctx,start,stmt,□,128)}
+ ✔ start.error==""&&start.slots[1].data==text
+ normal←reduceEval(ctx,start,loop,□,128)
+ ✔ normal.error==""&&normal.slots[index].word==65&&normal.slots[2].word==65×65
+ ✔ normal.slots[1].data==""&&λ(normal.hits)==67&&normal.hits[66]==3×loop+2
+ snapshot←reduceEval(ctx,reduceSpend(start,32,0),t.nodes[loop].args[0],□,127)
+ ✔ snapshot.error==""&&snapshot.value.data==text
+ first←reduceMore(snapshot,loop,0,snapshot.value)
+ ტ k ε [64]{
+  first←reduceEval(ctx,first,loop,□,128)
+  ✔ first.error==""&&reduceBatch(first,loop)&&first.slots[index].word==k-1
+  ✔ first.steps[0].args[1].word==k&&first.steps[0].args[2].data==text
+  ✔ first.slots[1].data==""&&first.slots[2].word==k×65
+ }
+ last←reduceEval(ctx,first,loop,□,128)
+ ✔ ¬reduceBatch(last,loop)&&last.fuel==normal.fuel&&last.slots[2].word==normal.slots[2].word
+ ✔ λ(last.hits)==λ(normal.hits)&&∀(j,0,λ(normal.hits),normal.hits[j]==last.hits[j])
+}
+
+Ж tcBatchRefusals{
+ t←bootParse("▷()§●==0{ტ j,cε \"x\"{c}0}")
+ c←bootCheck(t)
+ owner←checkGlobal(t,"step")
+ ctx←ReduceContext(t,c,owner,-1,reduceEmpty())
+ loop←checkChild(t,t.nodes[owner],3).args[0]
+ ✔ c.ok&&t.nodes[loop].kind=="each"
+ start←reduceInitial(50000)
+ more←reduceMore(start,loop,1,reduceString("x"))
+ ✔ reduceBatch(more,loop)&&¬reduceBatch(more,owner)&&¬reduceBatch(start,loop)
+ ტ j ε ↑(5){
+  bad←more
+  ▷←more.steps[0]
+  △ j==0{▷.expr←loop}
+  △ j==1{▷.args←║(ReduceValue)}
+  △ j==2{▷.args←Δ(▷.args,0,reduceBool(■))}
+  △ j==3{▷.args←Δ(▷.args,1,reduceBool(□))}
+  bad.steps←Δ(more.steps,0,▷)
+  △ j==4{bad.steps←Ψ(bad.steps,▷)}
+  ✔ ¬reduceBatch(bad,loop)
+  ✔ φ(reduceEval(ctx,bad,loop,□,32).error,"invalid return continuation")>=0
+ }
+ ტ index ε [-1,2]{
+  wrong←reduceMore(start,loop,index,reduceString("x"))
+  ✔ φ(reduceEval(ctx,wrong,loop,□,32).error,"invalid loop snapshot")>=0
+ }
+ wrong←reduceMore(start,owner,0,reduceEmpty())
+ ✔ φ(reduceEval(ctx,wrong,owner,□,32).error,"invalid loop continuation")>=0
+ wrong←reduceMore(reduceInitial(0),loop,0,reduceString(""))
+ ✔ φ(reduceEval(ctx,wrong,loop,□,32).error,"invalid loop continuation")>=0
+ wrong←reduceMore(start,loop,0,reduceInt(0))
+ ✔ φ(reduceEval(ctx,wrong,loop,□,32).error,"invalid loop snapshot")>=0
+ ✔ φ(reduceEval(ctx,more,loop,□,32).error,"invalid local write")>=0
+ ready←reduceEnter(ctx,start,owner)
+ ready←reduceMore(ready,loop,0,reduceString("x"))
+ ready.slots←ready.slots[0:0]
+ ✔ φ(reduceEval(ctx,ready,loop,□,32).error,"invalid local write")>=0
+}
+
+Ж tcBatchExactRemainder{
+ t←bootParse("▷()§●==0{ტ xε \"a\"{x}0}")
+ c←bootCheck(t)
+ owner←checkGlobal(t,"step")
+ ctx←ReduceContext(t,c,owner,-1,reduceEmpty())
+ loop←checkChild(t,t.nodes[owner],3).args[0]
+ node←t.nodes[loop]
+ ✔ c.ok&&node.kind=="each"&&checkArg(node,3)== -1
+ // Price exactly one iteration by executing its component calls.
+ // Exhaustion occurs at the back edge, before testing for end of input.
+ start←reduceEnter(ctx,reduceInitial(50000),owner)
+ cur←reduceEval(ctx,start,node.args[1],□,31)
+ cur←reduceStore(cur,reduceBinding(ctx,loop),reduceInt(97),node.at)
+ cur←reduceEval(ctx,cur,node.args[2],□,31)
+ ✔ cur.error==""&&cur.fuel<start.fuel
+ ready←reduceMore(start,loop,0,reduceString("a"))
+ ready.fuel←start.fuel-cur.fuel
+ out←reduceEval(ctx,ready,loop,□,32)
+ ✔ out.error=="test fuel exhausted at byte "+ς(node.at)&&out.fuel==0
+}
+
+Ж tcBatchUnknownClause{
+ t←bootParse("▷()§●==0{0}")
+ c←bootCheck(t)
+ fn←checkGlobal(t,"step")
+ clauses←checkChild(t,t.nodes[fn],2)
+ id←clauses.args[0]
+ original←t.nodes[id]
+ altered←t
+ altered.nodes←Δ(t.nodes,id,Node("other","",original.at,original.args))
+ ctx←ReduceContext(altered,c,-1,-1,reduceEmpty())
+ rejected←reduceEval(ctx,reduceInitial(50000),fn,□,64)
+ ✔ ა(rejected.error,"unsupported test contract")
+}

@@ -1,0 +1,6 @@
+√ Nonzero(x ი)←x!=0
+√ Percent(x Nonzero)←x>0&&x<=100
+√Invertible(x Nonzero)←100/x>0
+Ж domainBoundaries{✔¬Nonzero(0)&&Nonzero(-1)
+✔ Percent(1)&&Percent(100)&&¬Percent(101)
+✔¬Invertible(0)&&Invertible(5);}

@@ -1,0 +1,120 @@
+Ђ "certeach.en"
+
+// A bounded predicate is strict. Its bounds run once, and a nonempty
+// interval evaluates every predicate, even after a decisive observation.
+// The outer environment and its active path are fixed for this local
+// induction. Only the cursor and the running truth value are arbitrary.
+cqnInitial(t Syntax,id,area,low CertState,high CertState)CertState
+ § certLive(●)
+ § certFailed(●)||λ(●.words)==λ(high.words)+3
+{
+ △ low.error!=""{→ low}
+ △ high.error!=""{→ high}
+ n←checkNode(t,id)
+ binder←checkArg(n,0)
+ △ ¬cqnBinder(n)||area<0||area>100000{→ certFault(high,"invalid bounded predicate")}
+ first←ceBind(high,checkNode(t,binder).text,low.value,"i",certIndex(high.sourceSlots,binder))
+ △ first.error!=""{→ first}
+ limit←ceBind(first,"#limit",high.value,"i",area)
+ △ limit.error!=""{→ limit}
+ ceBind(limit,"#truth",certBV(n.text=="all"?1:0),"b",area+1)
+}
+
+cqnHead(first CertState)CertState
+ § certLive(●)
+ § certFailed(●)||λ(●.words)==λ(first.words)&&λ(●.words)>=3
+ § certFailed(●)||●.path==first.path
+{
+ △ first.error!=""{→ first}
+ n←λ(first.words)
+ k←λ(first.lines)
+ △ n<3||k>999996||first.path==""{→ certFault(first,"missing bounded predicate state")}
+ index←"v"+ς(k)
+ truth←"v"+ς(k+1)
+ head←first
+ head.lines←Ψ(Ψ(first.lines,"; strict bounded predicate induction\n(declare-const "+index+" W)"),"(declare-const "+truth+" W)")
+ head.words←Δ(Δ(first.words,n-3,index),n-1,certTypedWord("b",truth))
+ head
+}
+
+cqnContinue(head CertState)ß
+ § λ(head.words)>=3||●==""
+{
+ n←λ(head.words)
+ △ n<3{→ ""}
+ vcTwo("bvslt",head.words[n-3],head.words[n-2])
+}
+
+cqnFinish(id,universal β,st CertState,first CertState,head CertState,body CertState)CertState
+ § certExprState(●)
+ § certFailed(●)||λ(●.words)==λ(st.words)
+{
+ △ body.error!=""{→ body}
+ n←λ(st.words)
+ △ λ(head.words)!=n+3||λ(body.words)!=n+3||λ(first.words)!=n+3||
+  λ(first.slots)!=n+3||λ(body.cuts)>=100000||head.error!=""||body.value==""{
+  → certFault(body,"invalid predicate transition")
+ }
+ k←head.words[n]
+ acc←head.words[n+2]
+ combine←vcTwo(universal?"and":"or",certBool(acc),certBool(body.value))
+ next←certDef(body,certBit(combine),□)
+ △ next.error!=""{→ next}
+ ▷←certDef(next,vcTwo("bvadd",k,certBV(1)),□)
+ △ ▷.error!=""{→ ▷}
+ updated←Δ(Δ(body.words,n,▷.value),n+2,next.value)
+ slots←first.slots
+ △ st.generator{
+  // A generator's quantifier binders are persistent locals, while the
+  // limit and truth spills are scoped to the native expression frame.
+  ტ j,name ε first.names ¶ λ(slots)==λ(first.slots){
+   △ j>=λ(slots){→ certFault(body,"missing generator quantifier spill")}
+   △ name=="#limit"||name=="#truth"{slots←Δ(slots,j,-1-slots[j])}
+  }
+ }
+ cut←CertCut(certLabelFor(id),slots,first.words,updated,head.words,first.path,body.path)
+ // The continuation is checked at every related exit state. The carried
+ // truth value is unconstrained here, so callers cannot assume the answer.
+ end←st
+ end.lines←▷.lines
+ end.cuts←Ψ(body.cuts,cut)
+ end.events←body.events
+ done←certPath(end,vcAnd(head.path,vcNot(cqnContinue(head))))
+ resultState←certWith(done,acc)
+ △ λ(resultState.words)!=n{→ certFault(resultState,"lost predicate environment")}
+ resultState
+}
+
+// Split the signed interval at zero. No signed step can wrap and a
+// nonnegative measure decreases while the cursor stays in either half.
+○ cqnStep(cursor,high)
+ † cursor<high
+ § cursor<●&&●<=high&&●==cursor+1
+ § cursor< -1? -1-●< -1-cursor&&0<= -1-●:
+  cursor== -1?●==0:0<=high-●&&high-●<high-cursor
+{cursor+1}
+
+Ж cqnBoundaries{
+ ✔ cqnStep(-9223372036854775808,9223372036854775807)== -9223372036854775807
+ ✔ cqnStep(-1,0)==0&&cqnStep(9223372036854775806,9223372036854775807)==9223372036854775807
+}
+
+// The range result is a strict boolean fold. This lemma connects the
+// machine's truth accumulator to the logical universal/existential value
+// for every prefix of any materializable sequence of predicate outcomes.
+○ cqnFold(values []β,universal β)β
+ § ●==(universal?∀(j,0,λ(values),values[j]):Э(j,0,λ(values),values[j]))
+{
+ truth←universal
+ ტ k,value ε values
+  ¶ truth==(universal?∀(j,0,k,values[j]):Э(j,0,k,values[j])){
+  truth←universal?truth&&value:truth||value
+ }
+ truth
+}
+
+Ж cqnFolds{
+ flags←Ψ(Ψ(║(β),□),■)
+ ✔ ¬cqnFold(flags,■)&&cqnFold(flags,□)
+ ✔ cqnFold(║(β),■)&&¬cqnFold(║(β),□)
+}

@@ -1,0 +1,107 @@
+Ж tcCertifiedInputRuntime{
+ arch←"linux-amd64"
+ common←sysCommon(arch)
+ labels←║(AsmSymbol)
+ index←║(ი)
+ ops←║(Instruction)
+ mask←0
+ ტ j,name ε ["arg","argv","copy","cstr","join","number","scratch","target","view","repeatBytes"]{
+  id←systemCallLabel(name)
+  ✔ id>0
+  labels←Ψ(labels,AsmSymbol(id,λ(ops)))
+  index←Ψ(index,λ(ops))
+  △ ciNative(id){mask←mask|(1<<id)}
+  start←φ(common,"label "+name+";")
+  ✔ start>=0
+  count←φ(common[start:λ(common)],"ret;")
+  ✔ count>0
+  raw←common[start:start+count+4]
+  at←0
+  ტ k,x ε raw{
+   △ x==59{
+    cell←sysInstruction(arch,raw[at:k],sysLocalBase()+j×64)
+    ✔ asmKernel(arch,cell)
+    ops←Ψ(ops,cell)
+    at←k+1
+   }
+  }
+ }
+ ✔ ciRuntime(ops,labels,index,mask)==""
+ ✔ ciRuntime(ops,labels,index,0)==""
+ ტ j,label ε labels{
+  damaged←Δ(ops,index[j],cbConst(1,7))
+  ✔ ciRuntime(damaged,labels,index,mask)!=""
+ }
+ n←λ(ops)
+ ტ invalid ε [-1,n]{
+  ✔ ¬ciArgumentCode(ops,invalid,index[3])&&¬ciArgumentCode(ops,index[0],invalid)
+  ✔ ¬ciVectorCode(ops,invalid)&&¬ciNumberCode(ops,invalid)&&¬ciTargetCode(ops,invalid)
+  ✔ ¬cjCode(ops,invalid)&&¬cjRepeatCode(ops,invalid)
+ }
+ ✔ ¬ciArgumentCode(Δ(ops,index[0]+13,cbSymbol(1)),index[0],index[3])
+ ✔ ¬ciArgumentCode(Δ(ops,index[3]+3,cbSymbol(1)),index[0],index[3])
+ ✔ ¬ciVectorCode(Δ(ops,index[1]+9,cbSymbol(1)),index[1])
+ ✔ ¬ciNumberCode(Δ(ops,index[5]+14,cbSymbol(1)),index[5])
+ ✔ ¬cjCode(Δ(ops,index[4]+24,cbSymbol(1)),index[4])
+ ✔ ¬cjRepeatCode(Δ(ops,index[9]+36,cbSymbol(1)),index[9])
+ ✔ ¬cjCode(Δ(ops,index[4]+48,cbConst(1,0)),index[4])
+ ✔ ¬cjRepeatCode(Δ(ops,index[9]+48,cbConst(1,0)),index[9])
+ ტ ი ε [5,6,7]{✔ ¬ciTargetCode(Δ(ops,index[7]+ი,cbConst(2,1)),index[7])}
+ ✔ φ(ciReplay(),"input_bad")>0
+}
+
+Ж tcMachineFailureLocations{
+ t←bootParse("☆ f(x){x+1}G{x}☆ h(y){f(y)}")
+ c←bootCheck(t)
+ status←certAnswers(2)
+ ✔ c.ok
+ ✔ certSubject(t,c,0)=="routine f"&&certSubject(t,c,1)=="routine h"
+ ✔ certSubject(t,c,2)=="shared obligation 1"
+ long←ჯ(ძ(130,║(ი),║(ß),"M"),"")
+ oversized←bootParse("☆ "+long+"(){42}")
+ ✔ ა(certSubject(oversized,bootCheck(oversized),0),"declaration ")
+ ok←Θ(■,"sat\nunsat\nunsat\n","")
+ ✔ ა(certFailure(t,c,"",ok,status,3,0),"unexpected machine proof transcript on unknown target")
+ ✔ ჰ(certFailure(t,c,long,ok,status,3,0),"unknown target")
+ ტ ▬ ε [-1,100001]{
+  ✔ ა(certFailure(t,c,"linux-arm64",ok,status,3,▬),"invalid machine diagnostic position")
+ }
+ bad←Θ(■,"unknown\nunsat\nunsat\n","")
+ ✔ ა(certFailure(t,c,"linux-amd64",bad,status,3,0),"unknown machine consistency")
+ bad.data←"unsat\nunsat\nunsat\n"
+ ✔ ა(certFailure(t,c,"linux-amd64",bad,status,3,0),"inconsistent machine proof context")
+ bad.data←"sat\nunknown\nsat\n"
+ ✔ ჰ(certFailure(t,c,"darwin-arm64",bad,status,2,0),"routine h")
+ bad.data←""
+ ✔ ა(certFailure(t,c,"linux-arm64",bad,║(ß),3,0),"wrong machine proof response count")
+}
+
+Ж tcGroupedRoutineRows{
+ arch←"linux-amd64"
+ t←bootParse("☆ f(x){x+1}☆ g(x,y){x/y+x%y}")
+ c←bootCheck(t)
+ ids←frontTwo(checkGlobal(t,"f"),checkGlobal(t,"g"))
+ code←IR(║(Instruction),"")
+ ტ id ε ids{code←irFunction(t,c,id,║(ი),║(ი),code,arch)}
+ labels←asmSort(asmLayout(arch,code.ops).labels)
+ index←║(ი)
+ ტ row ε labels{index←Ψ(index,cbTarget(code.ops,row.name))}
+ rows←certMakeRows(arch,t,c,code.ops,labels,index,□,║(ი),║(ი),ids,9)
+ ✔ rows.error==""&&rows.arity==2&&λ(rows.flags)==2&&certRowsValid(rows,2,9)
+ ✔ ¬certRowsValid(rows,3,9)&&¬certRowsValid(rows,2,1000000)
+ ✔ certRowError("").error=="invalid machine proof rows"
+ ✔ φ(ჯ(rows.lines,"\n"),"signed quotient")>=0
+ broken←certMakeRows(arch,t,c,code.ops,labels,║(ი),□,║(ი),║(ი),ids,9)
+ ✔ broken.error!=""&&certRowsValid(broken,2,9)
+ full←certMakeRows(arch,t,c,code.ops,labels,index,□,║(ი),║(ი),ids,999999)
+ ✔ full.error!=""
+ altered←rows
+ altered.arity←100001
+ ✔ ¬certRowsValid(altered,2,9)
+ altered←rows
+ altered.maximum←8193
+ ✔ ¬certRowsValid(altered,2,9)
+ altered←rows
+ altered.events←წ(16385,║(ი),║(ი),0)
+ ✔ ¬certRowsValid(altered,2,9)
+}

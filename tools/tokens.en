@@ -1,0 +1,155 @@
+Ђ "tokenpack.en"
+Ђ "std/platform/digest256"
+
+// The table file may be passed directly. A known encoding name searches
+// the ordinary tiktoken cache directory. File contents select the encoding
+// by the published SHA-256. There is no download or language runtime here.
+☆ tokenModernDigest()ß{"446a9538cb6c348e3516120d7c08b09f57c36495e2acfffe59a5bf8b0cfb1a2d"}
+☆ tokenClassicDigest()ß{"223921b76ee99bde995b7ff738513eef100fb51d18c93597a113bcffe865b2a7"}
+☆ tokenName(m TokenMeasure)ß{m.modern?"o200k_base":"cl100k_base"}
+☆ tokenUnsupported()TokenMeasure{TokenMeasure(□,□,rankInvalid())}
+☆ tokenFileName(modern β)ß{modern?"fb374d419588a4632f3f557e76b4b70aebbca790":"9b5ad71b2ce5302211f9c61530b329a4922fc6a4"}
+
+tokenCache()ß § λ(●)<=4000{
+ dir←█("os.env","TIKTOKEN_CACHE_DIR","",0)
+ △ ¬dir.ok{dir←█("os.env","DATA_GYM_CACHE_DIR","",0)}
+ △ dir.ok{→ λ(dir.data)>4000?"":dir.data}
+ temp←█("os.env","TMPDIR","",0)
+ path←temp.ok&&λ(temp.data)>0?temp.data:"/tmp"
+ △ λ(path)>3980{→ ""}
+ path+"/data-gym-cache"
+}
+
+tokenVocabulary(name ß)TokenMeasure
+ § ¬●.valid||rankOK(●.index)&&●.index.count==(●.modern?199998:100256)
+{
+ known←name=="o200k_base"||name=="cl100k_base"
+ path←name
+ △ known{
+  dir←tokenCache()
+  △ dir==""{→ tokenUnsupported()}
+  path←dir+"/"+tokenFileName(name=="o200k_base")
+ }
+ raw←რ(path)
+ △ ¬raw.ok||λ(raw.data)>8388608{→ tokenUnsupported()}
+ hash←digestHex(sha256(raw.data))
+ modern←hash==tokenModernDigest()
+ △ ¬modern&&hash!=tokenClassicDigest()||known&&(name=="o200k_base")!=modern{→ tokenUnsupported()}
+ index←rankBuild(raw.data)
+ △ ¬rankOK(index)||index.count!=(modern?199998:100256){→ tokenUnsupported()}
+ TokenMeasure(■,modern,index)
+}
+
+○ tokenSequence(m TokenMeasure,text ß)ß
+ † λ(text)<=8192
+ § λ(●)<=4×λ(text)
+{
+ parts←║(ß)
+ ი←0
+ ტ ი<λ(text) ¶ 0<=ი&&ი<=λ(text)&&λ(parts)<=ი ▼ λ(text)-ი{
+  end←pieceEnd(text,ი,m.modern)
+  codes←tokenPieces(m.index,text[ი:end])
+  △ codes==""{→ ""}
+  parts←Ψ(parts,codes)
+  ი←end
+ }
+ packed←ჯ(parts,"")
+ λ(packed)<=4×λ(text)?packed:""
+}
+
+○ tokenIDText(m TokenMeasure,text ß)ß
+ † λ(text)<=8192
+ § λ(●)<=180224
+{
+ codes←tokenSequence(m,text)
+ △ λ(codes)%4!=0{→ ""}
+ ids←║(ß)
+ pos←0
+ ტ pos<λ(codes)
+  ¶ 0<=pos&&pos<=λ(codes)&&pos%4==0&&λ(ids)==pos/4
+  ▼ λ(codes)-pos{
+  ids←Ψ(ids,ς(ყ(codes,pos,4)))
+  pos←pos+4
+ }
+ resultText←ჯ(ids," ")
+ △ λ(resultText)>180224{→ ""}
+ resultText
+}
+
+○ tokenKnownExamples(m TokenMeasure)β
+ § ¬●||m.valid
+{
+ △ ¬m.valid{→ □}
+ ტ ი ε ↑(256){△ rankFind(m.index,ბ(ი))<0{→ □}}
+ a←tokenIDText(m,"antidisestablishmentarianism")
+ β←tokenIDText(m,"2 + 2 = 4")
+ c←tokenIDText(m,"お誕生日おめでとう")
+ △ a!=(m.modern?"493 129901 376 160388 21203 2367":"519 85342 34500 479 8997 2191"){→ □}
+ △ β!=(m.modern?"17 659 220 17 314 220 19":"17 489 220 17 284 220 19"){→ □}
+ △ c!=(m.modern?"8930 9697 243 128225 8930 17693 4344 48669":"33334 45918 243 21990 9080 33334 62004 16556 78699"){→ □}
+ tokenPrice(m,"🜂🜟🜘🜣🜢6")==9&&tokenPrice(m,"🜂🜟🜘square 🜢6")==6&&
+ tokenPrice(m,"🜂🜟🜘🜣🜢6")== (m.modern?15:16)&&tokenPrice(m,"🜂🜟🜘square 🜢6")==(m.modern?13:14)
+}
+
+tokenReport(m TokenMeasure,mode ß,text ß)
+ § ●==0||●==1
+{
+ price←tokenPrice(m,text)
+ △ price<0||λ(mode)>16{★("unsupported input or oversized token piece");→ 1}
+ ★(tokenName(m)+"\t"+mode+"\t"+ς(λ(text))+"\t"+ς(price))
+}
+
+tokensUsage() § ●==1{
+ ★("usage: enoch-tokens count|ids|compare MODEL FILE")
+ ★("       enoch-tokens pack MODEL FILE -o NEW_FILE")
+ ★("       enoch-tokens check MODEL")
+ ★("MODEL is o200k_base, cl100k_base or an official .tiktoken ranks file")
+ 1
+}
+
+►() § ●==0||●==1{
+ op←გ(1)
+ n←ღ()
+ △ op=="check"?n!=2:op=="pack"?n!=5||გ(4)!="-o":(op!="count"&&op!="compare"&&op!="ids")||n!=3{→ tokensUsage()}
+ m←¤(tokenVocabulary(გ(2)))
+ △ ¬m.valid{★("missing or unrecognized vocabulary, pass an official ranks file");→ 1}
+ △ op=="check"{
+  △ ¬tokenKnownExamples(m){★("tokenizer fixture mismatch");→ 1}
+  ★("ok "+tokenName(m)+" ranks, scalar bytes, reference token IDs and spell counts")
+  → 0
+ }
+ src←რ(გ(3))
+ △ ¬src.ok||λ(src.data)>1048576||¬utf8Valid(src.data){★("expected at most 1 MiB of UTF-8 input");→ 1}
+ data←src.data
+ △ op=="count"{
+  cost←tokenPrice(m,data)
+  △ cost<0{★("token piece too large");→ 1}
+  ★(cost)
+  → 0
+ }
+ △ op=="ids"{
+  △ λ(data)>8192{★("ids limit is 8192 bytes");→ 1}
+  text←tokenIDText(m,data)
+  △ data!=""&&text==""{→ 1}
+  ★(text)
+  → 0
+ }
+ △ λ(data)==0||λ(data)>tokenSourceLimit(){★("expected 1..16384 source bytes");→ 1}
+ packed←tokenPack(m,data)
+ before←tokenPrice(m,data)
+ after←tokenPrice(m,packed)
+ original←bootLex(data)
+ △ ¬original.ok||packed==""||¬tokenAdmits(original.tokens,packed)||before<0||after<0{
+  ★("cannot produce an equivalent measured spelling")
+  → 1
+ }
+ △ op=="pack"{
+  written←█("fs.create",გ(5),packed,420)
+  △ ¬written.ok{★("cannot create new output file");→ 1}
+  ★(ς(before)+" -> "+ς(after)+" tokens")
+  → 0
+ }
+ ★("encoding\tnotation\tbytes\ttokens")
+ △ tokenReport(m,"original",data)!=0{→ 1}
+ tokenReport(m,"packed",packed)
+}

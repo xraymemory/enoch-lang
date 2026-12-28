@@ -1,0 +1,60 @@
+Ђ "std/platform/gob"
+Ђ "std/platform/recordwire"
+
+☆ pointBytes()ß{
+ "\x1f\xff\x81\x03\x01\x01\x05Point\x01\xff\x82\x00\x01\x02\x01\x01X\x01\x04\x00\x01\x01Y\x01\x04\x00\x00\x00\x07\xff\x82\x01\x2c\x01\x42\x00"
+}
+
+○ gobDemoPoint(x,y)GobValue
+ § gobValueStatus(●)&&(¬●.ok||●.typ.id==65&&λ●.items==2)
+{
+ t←gobStruct(65,"Point",ΨΨ║(ß)"X""Y",ΨΨ║(ი)2 2)
+ gobValue(t,ΨΨ║(WireValue)wireI(x)wireI(y))
+}
+
+►() §●==0||●==1{
+ published←gobDemoPoint(22,33)
+ △ gobEncode(published).data!=pointBytes(){→ 1}
+ decoded←gobDecode(pointBytes())
+ △¬decoded.ok||¬gobTypeEqual(decoded.typ,published.typ)||¬wireRowSame(decoded.items,published.items){→ 1}
+ ტ n,unused ε ↑λpointBytes(){
+  △ gobDecode(pointBytes()[0:n]).ok{★"accepted truncated Point";→ 1}
+ }
+ messages←║(GobValue)
+ ტ x ε [wireI(-9223372036854775808),wireI(9223372036854775807),wireU(-1),wireF(-0.0),
+  wireF(5e-324),wireF(1.25),wireB(□),wireB(■),wireS("π"),wireBytes("\x00\xff")]
+  ¶λmessages<=10{
+  △λmessages>=10{→ 1}
+  messages←Ψmessages gobScalar(x)
+ }
+ labels←ΨΨ║(WireValue)wireS("alpha")wireS("beta")
+ pairs←ΨΨΨΨ║(WireValue)wireS("a")wireI(9)wireS("b")wireI(1)
+ messages←Ψmessages gobValue(gobSlice(66,"Words",6),labels)
+ messages←Ψmessages gobValue(gobArray(67,"",6,2),labels)
+ messages←Ψmessages gobValue(gobMap(68,"",6,2),pairs)
+ ტ j,unused ε ↑128 ¶λmessages<=13+j{
+  messages←Ψmessages gobDemoPoint(j%3==0?0:j,j%5==0?0: -j)
+ }
+ raw←gobWrite(messages)
+ △¬raw.ok{★raw.error;→ 1}
+ stream←gobRead(raw.data)
+ △¬stream.ok||λstream.values!=λmessages{★stream.error;→ 1}
+ ტ j,x ε stream.values{
+  original←messages[j]
+  △¬gobTypeEqual(original.typ,x.typ)||¬wireRowSame(original.items,x.items){★"gob mismatch";★j;→ 1}
+ }
+ △ gobRead(pointBytes()+pointBytes()).ok{→ 1}
+ conflict←gobValue(gobSlice(65,"Words",6),labels)
+ △ gobWrite(ΨΨ║(GobValue)published conflict).ok{→ 1}
+ ტ invalid ε ["\xff\x03\x04\x00\x06","\x03\x02\x00\x02","\x03\x04\x01\x02","\x03\xff\x80\x00","\x00"]{
+  △ gobRead(invalid).ok{→ 1}
+ }
+ ★"ok: documented gob Point bytes, every shorter prefix, six scalar types, slices, arrays, maps and 128 repeated structs"
+}
+
+Ж gobInvalidDescriptors{
+ ✔ gobReadDefinition(65,"\x03\x01\x02\xff\x82\x00\x01\x00\x00\x00").id==0
+ ✔¬gobTypeValid(gobSlice(63,"",2))&&¬gobTypeValid(gobSlice(64,"",9))
+ ✔¬gobTypeValid(gobStruct(70,"bad",ΨΨ║(ß)"A""A",ΨΨ║(ი)2 2))
+ ✔¬gobScalar(wireS("\xff")).ok&&¬gobScalar(wireF(1e308×1e308)).ok
+}

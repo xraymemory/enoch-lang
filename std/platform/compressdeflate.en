@@ -1,0 +1,212 @@
+Ђ "std/platform/compressinflate"
+
+// Fixed Huffman encoder with a bounded, deterministic LZ77 search. Each
+// candidate block starts on a byte boundary and can independently fall back
+// to a stored block. Deflate readers see one RFC 1951 stream.
+☆ dzPacked(word)β{word>0&&1<=word%64&&word%64<=31&&word/64<=2147483647}
+○ dzPackedWord(payload,width)
+ § ●==0||dzPacked(●)&&●/64==payload&&●%64==width
+ § (0<=payload&&payload<=2147483647&&1<=width&&width<=31)==(●!=0)
+{
+ △ payload<0||payload>2147483647||width<1||width>31{→ 0}
+ payload×64+width
+}
+
+○ dzReverseWord(raw,width)
+ † 7<=width&&width<=9
+ § ●==0||dzPacked(●)&&●%64==width
+{
+ payload←codecReverse(raw,width)
+ dzPackedWord(payload,width)
+}
+
+○ dzFixedWord(symbol)
+ † 0<=symbol&&symbol<=285
+ § ●==0||dzPacked(●)&&7<=●%64&&●%64<=9
+{
+ width←symbol<144?8:symbol<256?9:symbol<280?7:8
+ raw←symbol<144?48+symbol:symbol<256?256+symbol:symbol<280?symbol-256:192+symbol-280
+ dzReverseWord(raw,width)
+}
+
+○ dzLengthCode(n)
+ † 3<=n&&n<=258
+ § 0<=●&&●<=28&&dzLenBase(●)<=n
+ § ●==28||n<dzLenBase(●+1)
+{
+ k←28
+ ტ k>0&&dzLenBase(k)>n ¶ 0<=k&&k<=28 ¶ k==28||n<dzLenBase(k+1) ▼ k{k←k-1}
+ k
+}
+○ dzDistanceCode(n)
+ † 1<=n&&n<=32768
+ § 0<=●&&●<=29&&dzDistBase(●)<=n
+ § ●==29||n<dzDistBase(●+1)
+{
+ k←29
+ ტ k>0&&dzDistBase(k)>n ¶ 0<=k&&k<=29 ¶ k==29||n<dzDistBase(k+1) ▼ k{k←k-1}
+ k
+}
+
+○ dzMatchWord(n,distance)
+ † 3<=n&&n<=258&&1<=distance&&distance<=32768
+ § ●==0||dzPacked(●)
+{
+ li←dzLengthCode(n)
+ di←dzDistanceCode(distance)
+ a←dzFixedWord(257+li)
+ △ a==0{→ 0}
+ first←a%64
+ lengthBits←dzLenExtra(li)
+ distanceBits←dzDistExtra(di)
+ count←n-dzLenBase(li)
+ offset←distance-dzDistBase(di)
+ △ count<0||offset<0||count>codecMask(lengthBits)||offset>codecMask(distanceBits){→ 0}
+ x←(a/64)|(count<<first)
+ y←codecReverse(di,5)|(offset<<5)
+ dzPackedWord(x|(y<<(first+lengthBits)),first+lengthBits+5+distanceBits)
+}
+
+// The reference always starts before this position. Comparing immutable
+// input instead of history also checks the overlapping part of a match.
+○ dzMatch(data ß,from,at)
+ † 0<=at&&at<=λ(data)
+ § 0<=●&&●<=258&&at+●<=λ(data)
+ § ●==0||0<=from&&from<at&&at-from<=32768&&∀(j,0,●,data[at+j]==data[from+j])
+{
+ △ from<0||from>=at||at-from>32768{→ 0}
+ size←λ(data)-at<258?λ(data)-at:258
+ k←0
+ ტ k<size&&data[from+k]==data[at+k]
+  ¶ 0<=k&&k<=size
+  ¶ ∀(j,0,k,data[at+j]==data[from+j])
+  ▼ size-k{k←k+1}
+ k
+}
+
+○ dzKey(data ß,at)
+ † 0<=at&&at+3<=λ(data)&&at<=λ(data)
+ § 0<=●&&●<64
+{(data[at]×251+data[at+1]×17+data[at+2])%64}
+
+// The low six bits of an encoded token hold its bit count. A short hash
+// table is local to a block. A collision changes only the match search.
+○ dzFixedBlock(data ß,final β)ß
+ † λ(data)<=8192
+ § λ(●)<=λ(data)+12
+{
+ previous←წ(64,║(ი),║(ი),-1)
+ out←║(ß)
+ pending←final?3:2
+ used←3
+ at←0
+ ტ at<=λ(data)
+  ¶ 0<=at&&at<=λ(data)+1&&λ(previous)==64&&0<=used&&used<=7
+  ¶ λ(out)<=λ(data)+5
+  ▼ λ(data)+1-at{
+  word←0
+  △ at==λ(data){
+   word←dzFixedWord(256)
+   at←at+1
+  }▽{
+   width←0
+   prior← -1
+   △ at+3<=λ(data){
+    key←dzKey(data,at)
+    prior←previous[key]
+    previous←Δ(previous,key,at)
+    width←dzMatch(data,prior,at)
+    △ width<3&&at>0&&data[at]==data[at-1]{
+     prior←at-1
+     width←dzMatch(data,prior,at)
+    }
+   }
+   △ width>=3&&width<=258&&at+width<=λ(data)&&0<=prior&&prior<at&&at-prior<=32768{
+    word←dzMatchWord(width,at-prior)
+    at←at+width
+   }▽{
+    word←dzFixedWord(data[at])
+    at←at+1
+   }
+  }
+  △ ¬dzPacked(word){→ ""}
+  pending←pending|((word/64)<<used)
+  used←used+word%64
+  ტ used>=8 ¶ 0<=used&&used<=38&&λ(out)<=λ(data)+5 ▼ used{
+   △ λ(out)>=λ(data)+5{→ ""}
+   out←Ψ(out,ბ(pending&255))
+   pending←pending>>8
+   used←used-8
+  }
+ }
+ // A non-final compressed block is followed by an empty, non-final
+ // stored block. Its zero header and padding align the next block.
+ △ ¬final{used←used+3}
+ △ used>0{out←Ψ(out,ბ(pending&255))}
+ △ used>8{out←Ψ(out,"\x00")}
+ body←ჯ(out,"")
+ △ λ(body)!=λ(out){→ ""}
+ final?body:body+"\x00\x00\xff\xff"
+}
+
+○ dzEncodeBlock(data ß,final β)ß
+ † λ(data)<=8192
+ § 2<=λ(●)&&λ(●)<=λ(data)+5
+{
+ fixed←dzFixedBlock(data,final)
+ n←λ(data)
+ △ 2<=λ(fixed)&&λ(fixed)<n+5{→ fixed}
+ ბ(final?1:0)+ლ(n,2)+ლ(65535-n,2)+data
+}
+
+○ deflatePack(data ß)Θ
+ § validOutcome(●)
+ § ¬●.ok||2<=λ(●.data)&&λ(●.data)<=λ(data)+5×((λ(data)+8191)/8192+1)
+ § λ(data)!=0||●.ok&&●.data=="\x03\x00"
+{
+ △ λ(data)>codecLimit(){→ codecFailure("DEFLATE input exceeds 32 MiB")}
+ △ λ(data)==0{→ codecSuccess("\x03\x00")}
+ pieces←║(ß)
+ pos←0
+ n←0
+ ტ pos<λ(data)
+  ¶ 0<=pos&&pos<=λ(data)&&λ(pieces)<=pos
+  ¶ 0<=n&&n<=codecLimit()&&n<=pos+5×λ(pieces)
+  ¶ pos==λ(data)||pos==8192×λ(pieces)
+  ▼ λ(data)-pos{
+  end←pos+8192>λ(data)?λ(data):pos+8192
+  piece←dzEncodeBlock(data[pos:end],end==λ(data))
+  △ n+λ(piece)>codecLimit(){→ codecFailure("DEFLATE output exceeds 32 MiB")}
+  pieces←Ψ(pieces,piece)
+  n←n+λ(piece)
+  pos←end
+ }
+ encoded←ჯ(pieces,"")
+ △ λ(encoded)!=n||n<2||n>λ(data)+5×((λ(data)+8191)/8192+1){
+  → codecFailure("invalid encoded size")
+ }
+ codecSuccess(encoded)
+}
+
+Ж dzEncoderExamples{
+ ტ n ε [3,4,5,10,11,12,19,26,35,67,99,130,131,200,227,257,258]{
+  index←dzLengthCode(n)
+  ✔ dzLenBase(index)<=n&&dzMatchWord(n,1)!=0
+ }
+ ტ d ε [1,2,3,4,5,6,7,8,9,24,256,4321,32768]{
+  index←dzDistanceCode(d)
+  ✔ dzDistBase(index)<=d&&dzMatchWord(4,d)!=0
+ }
+ ✔ dzMatch("abababab",0,2)==6
+ ✔ dzMatch("abc",-1,1)==0
+ ✔ deflatePack("hello").data=="\xcb\x48\xcd\xc9\xc9\x07\x00"
+ ტ text ε ["","x","xyz","hello","aaaaaaa","one two one two one two","\x00\xff\x80\x90\x00","日本語"]{
+  compressed←deflatePack(text)
+  ✔ compressed.ok
+  decoded←deflateUnpack(compressed.data)
+  ✔ decoded.ok&&decoded.data==text
+ }
+ many←ჯ(ძ(32,║(ი),║(ß),"Enoch "),"")
+ encoded←deflatePack(many)
+ ✔ encoded.ok&&λ(encoded.data)<λ(many)&&deflateUnpack(encoded.data).data==many
+}

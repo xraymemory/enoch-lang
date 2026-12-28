@@ -1,0 +1,198 @@
+Ђ "std/liveabi"
+
+// This process owns the state. A child can only propose a replacement.
+// Keep verified image bytes in memory; a path or digest alone is not authority.
+LiveProgram{path ß,bytes ß}
+LiveSession{state LiveState,generation,program LiveProgram,seen ß}
+LiveTick{session LiveSession,loaded β,advanced β,error ß}
+
+☆ liveStart(value)LiveSession{LiveSession(LiveState(0,value),0,LiveProgram("",""),"")}
+☆ liveSame(a LiveState,β LiveState)β{a.version==β.version&&a.value==β.value}
+☆ liveSessionValid(x LiveSession)β{
+ x.generation==0?x.state.version==0&&x.program.path==""&&x.program.bytes=="":
+ x.generation>0&&x.state.version>0&&λ(x.program.path)>0&&λ(x.program.bytes)>0
+}
+☆ liveRetained(a LiveSession,β LiveSession)β{
+ a.generation==β.generation&&a.program.path==β.program.path&&a.program.bytes==β.program.bytes&&
+ a.state.version==β.state.version
+}
+☆ liveTransition(old LiveSession,t LiveTick)β{
+ liveSessionValid(t.session)&&λ(t.error)<=4096&&
+ (t.loaded?t.advanced&&t.error==""&&t.session.generation==old.generation+1:
+  liveRetained(old,t.session))&&
+ (t.advanced?t.session.generation>0:liveSame(old.state,t.session.state))
+}
+
+☆ liveHeader()ß{"Ђ \"std/liveabi\"\n"}
+☆ livePackedHeader()ß{"Ђ\"std/liveabi\"\n"}
+// Accept the fixed import with or without a space. Zero means neither.
+☆ liveHeaderSize(source ß)ი{
+ ა(source,liveHeader())?λ(liveHeader()):
+ ა(source,livePackedHeader())?λ(livePackedHeader()):0
+}
+☆ liveTypes()ß{"LiveState{version,value}\nLiveReply{okβ,state LiveState}\n"}
+// Put the entire adapter first. The checker rejects a duplicate main and
+// follows both call graphs from the pure bridge, including unreachable arms.
+☆ liveAdapter()ß{
+ liveTypes()+
+ "○ liveBridge(x LiveState,loadingβ)LiveReply\n"+
+ "§●.ok?●.state.version>0&&(loading||●.state.version==x.version):\n"+
+ "●.state.version==x.version&&●.state.value==x.value{\n"+
+ " r←loading?migrate(x):▷(x)\n"+
+ "△¬r.ok||r.state.version<=0||(¬loading&&r.state.version!=x.version){→ LiveReply(□,x)}\n"+
+ " r\n}\n"+
+ "►()§●==0||●==1{\n"+
+ " v←№გ2-1;n←№გ3 0\n"+
+ "△ღ()!=3||v<0||გ2!=ςv||გ3!=ςn||(გ1!=\"migrate\"&&გ1!=\"step\"){→ 1}\n"+
+ " r←liveBridge(LiveState(v,n),გ1==\"migrate\")\n"+
+ "△¬r.ok{→ 1}\n"+
+ " ★(ς(r.state.version)+\":\"+ς(r.state.value))\n}\n"
+}
+
+// The compiler's snapshot command enforces the no-import rule on parsed
+// syntax. Quoted data in a module is legal. Only the fixed header is removed.
+☆ liveSelfContained(source ß)β{
+ liveHeaderSize(source)>0&&λ(source)>liveHeaderSize(source)&&λ(source)<=65536&&
+ φ(source,"\x00")<0
+}
+☆ liveSnapshot(source ß)ß{
+ liveSelfContained(source)?liveAdapter()+source[liveHeaderSize(source):λ(source)]:""
+}
+
+// A compact content key for filenames, not a security boundary. Generation
+// separates active and staging slots even if two keys happen to collide.
+○ liveKey(text ß)ß § 1<=λ(●)&&λ(●)<=20{
+ h←1469598103934665603
+ ტ c ε text{h←(h^c)×1099511628211}
+ ς(h)
+}
+☆ livePath(path ß)β{λ(path)>0&&λ(path)<=2048&&φ(path,"\x00")<0}
+☆ liveFrame(x LiveState)ß{ς(x.version)+":"+ς(x.value)+"\n"}
+☆ liveRejected(x LiveState)LiveReply{LiveReply(□,x)}
+☆ liveReplyValid(r LiveReply,x LiveState,loading β)β{
+ r.ok?r.state.version>0&&(loading||r.state.version==x.version):liveSame(r.state,x)
+}
+
+○ liveDecode(raw ß,x LiveState,loading β)LiveReply
+ § liveReplyValid(●,x,loading)
+ § ¬●.ok||raw==liveFrame(●.state)
+{
+ n←λ(raw)
+ cut←φ(raw,":")
+ △ n<4||n>41||cut<1||cut>=n-2{→ liveRejected(x)}
+ y←LiveState(№(raw[0:cut],0),№(raw[cut+1:n-1],0))
+ △ y.version<=0||¬loading&&y.version!=x.version||raw!=liveFrame(y){→ liveRejected(x)}
+ LiveReply(■,y)
+}
+
+// The image comparison has a scalar result. Its temporary file bytes can
+// be released before a tick starts the candidate process.
+liveIntact(p LiveProgram)β § ¬●||λ(p.bytes)>0{
+ △ λ(p.bytes)==0{→ □}
+ actual←რ(p.path)
+ actual.ok&&actual.data==p.bytes
+}
+
+liveRun(p LiveProgram,x LiveState,loading β)LiveReply
+ § liveReplyValid(●,x,loading)
+{
+ △ ¬liveIntact(p){→ liveRejected(x)}
+ args←Ψ(Ψ(Ψ(║(ß),loading?"migrate":"step"),ς(x.version)),ς(x.value))
+ run←ც(p.path,args)
+ run.ok?liveDecode(run.data,x,loading):liveRejected(x)
+}
+
+LiveStaging{program LiveProgram,error ß}
+☆ liveStagingFailure(why ß)LiveStaging{LiveStaging(LiveProgram("",""),why)}
+☆ liveStaged(p LiveStaging)β{
+ p.error==""?λ(p.program.path)>0&&λ(p.program.bytes)>0:λ(p.error)<=4096
+}
+
+// Pin one self-contained, fully verified native image. A fresh candidate
+// never writes through the active program's path.
+liveStage(cc ß,work ß,snapshot ß,old LiveSession)LiveStaging
+ § liveStaged(●)
+ § ●.error!=""||old.generation<9223372036854775807&&●.program.path!=old.program.path
+{
+ △ λ(snapshot)==0||λ(snapshot)>131072{→ liveStagingFailure("empty or oversized snapshot")}
+ △ ¬livePath(cc)||φ(cc,"/")<0||¬livePath(work)||ა(work,"-")||old.generation==9223372036854775807{
+  → liveStagingFailure("invalid compiler path, work directory or generation")
+ }
+ generation←old.generation+1
+ path←work+"/live-"+liveKey(snapshot)+"-"+ς(generation)+"-"+ς(µ())
+ file←path+".en"
+ △ path==old.program.path||¬ს(file,snapshot,384).ok{→ liveStagingFailure("cannot stage source")}
+ staged←რ(file)
+ △ ¬staged.ok||staged.data!=snapshot||¬ს(path,"",384).ok{→ liveStagingFailure("cannot prepare fresh build")}
+ built←ც(cc,Ψ(Ψ(Ψ(Ψ(║(ß),"snapshot"),file),"-o"),path))
+ △ ¬built.ok||built.data!=""{→ liveStagingFailure("build rejected: "+file)}
+ image←რ(path)
+ confirmed←რ(file)
+ △ ¬image.ok||λ(image.data)==0||¬confirmed.ok||confirmed.data!=snapshot{→ liveStagingFailure("snapshot changed or image missing")}
+ p←LiveProgram(path,image.data)
+ LiveStaging(p,"")
+}
+
+☆ liveFailed(x LiveSession,why ß)LiveTick{LiveTick(x,□,□,why)}
+// Build directly from this exact snapshot. A previous executable can never
+// stand in for a successful build, even after reverting to an earlier edit.
+liveTry(cc ß,work ß,source ß,old LiveSession)LiveTick
+ † liveSessionValid(old)
+ § liveTransition(old,●)
+ § ●.loaded||¬●.advanced&&λ(●.error)>0
+ § ¬●.loaded||●.session.seen==source
+{
+ △ ¬liveSelfContained(source){→ liveFailed(old,"expected live ABI and self-contained source")}
+ staged←liveStage(cc,work,liveSnapshot(source),old)
+ △ staged.error!=""{→ liveFailed(old,staged.error)}
+ generation←old.generation+1
+ p←staged.program
+ moved←liveRun(p,old.state,■)
+ △ ¬moved.ok{→ liveFailed(old,"migration failed")}
+ first←liveRun(p,moved.state,□)
+ △ ¬first.ok{→ liveFailed(old,"first step failed")}
+ LiveTick(LiveSession(first.state,generation,p,source),■,■,"")
+}
+
+// Exactly one committed step per successful tick. A rejected candidate's
+// migration and trial step are discarded; the old program sees the old state.
+liveAdvance(cc ß,work ß,source Θ,old LiveSession)LiveTick
+ † liveSessionValid(old)
+ § liveTransition(old,●)
+ § ¬●.loaded||source.ok&&●.session.seen==source.data
+{
+ seen←source.ok?source.data:""
+ why←""
+ △ ¬source.ok||λ(seen)==0{why←"cannot read nonempty source"}
+ ▽ △ seen!=old.seen{
+  trial←liveTry(cc,work,seen,old)
+  △ trial.loaded{→ trial}
+  why←trial.error
+ }
+ next←liveRun(old.program,old.state,□)
+ △ old.generation==0||¬next.ok{
+  △ why==""{why←old.generation==0?"no active version":"active step failed"}
+  → liveFailed(LiveSession(old.state,old.generation,old.program,seen),why)
+ }
+ LiveTick(LiveSession(next.state,old.generation,old.program,seen),□,■,why)
+}
+
+Ж liveProtocol{
+ x←LiveState(1,42)
+ ✔ liveSessionValid(liveStart(-1))
+ ✔ liveDecode("2:-9223372036854775808\n",x,■).state.value== -9223372036854775808
+ ✔ liveDecode("1:0\n",x,□).ok
+ ✔ ¬liveDecode("2:43\n",x,□).ok
+ ტ raw ε ["","0:1\n","1:-0\n","01:2\n","1:3", "1:9223372036854775808\n","1:0\n1:1\n","1:1\x00\n"]{
+  r←liveDecode(raw,x,■)
+  ✔ ¬r.ok&&liveSame(r.state,x)
+ }
+ ✔ liveSelfContained(liveHeader()+"☆ f(){1}")
+ ✔ liveSelfContained(liveHeader()+"☆ label()ß{\"demo\"}")
+ ✔ ¬liveSelfContained(liveHeader()+"\x00")
+ ✔ liveSelfContained(liveHeader()+"☆ f(){1}")
+ ✔ liveSnapshot(liveHeader()+"☆ f(){1}")==liveAdapter()+"☆ f(){1}"
+ ✔ ¬liveSelfContained(liveHeader())
+ ✔ liveSnapshot(livePackedHeader()+"☆ f(){1}")==liveAdapter()+"☆ f(){1}"
+ ✔ ¬liveSelfContained("Ђ \"std/actors\"\n☆ f(){1}")
+}

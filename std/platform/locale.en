@@ -1,0 +1,92 @@
+Ђ "std/py/calendar"
+
+// Immutable language profiles for calendar labels and fixed-place
+// number punctuation. Weekdays follow the calendar API, Monday = 0.
+DateLocale{ok β,language ß,first,pattern ß,am ß,pm ß,decimal ß,group ß}
+☆ dateLocaleOK(l DateLocale)β{
+ l.ok&&0<=l.first&&l.first<7&&1<=λl.pattern&&λl.pattern<=32&&
+ 1<=λl.am&&λl.am<=12&&1<=λl.pm&&λl.pm<=12&&λl.decimal==1&&λl.group==1&&
+ (l.language=="en"||l.language=="fr"||l.language=="de"||l.language=="es"||l.language=="ja"||l.language=="zh")
+}
+○ dateLocale(tag ß)DateLocale
+ §¬●.ok||dateLocaleOK(●)&&1<=λtag&&λtag<=16
+{
+ bad←DateLocale(□,"",0,"","","","","")
+ △λtag==0||λtag>16{→ bad}
+ name←цtag
+ △ name=="en"||name=="en-us"||name=="c"{→ DateLocale(■,"en",6,"%m/%d/%Y","AM","PM",".",",")}
+ △ name=="en-gb"{→ DateLocale(■,"en",0,"%d/%m/%Y","AM","PM",".",",")}
+ △ name=="fr"||name=="fr-fr"{→ DateLocale(■,"fr",0,"%d/%m/%Y","AM","PM",","," ")}
+ △ name=="de"||name=="de-de"{→ DateLocale(■,"de",0,"%d.%m.%Y","AM","PM",",",".")}
+ △ name=="es"||name=="es-es"{→ DateLocale(■,"es",0,"%d/%m/%Y","a. m.","p. m.",",",".")}
+ △ name=="ja"||name=="ja-jp"{→ DateLocale(■,"ja",6,"%Y/%m/%d","午前","午後",".",",")}
+ △ name=="zh"||name=="zh-cn"{→ DateLocale(■,"zh",0,"%Y年%m月%d日","上午","下午",".",",")}
+ bad
+}
+
+○ localeMonth(locale DateLocale,month,short β)ß
+ §λ●<=24
+ §λ●>0||¬locale.ok||month<1||month>12
+{
+ △¬locale.ok||month<1||month>12{→ ""}
+ ი←month-1
+ code←locale.language
+ △ code=="fr"{
+  △ short{→ ["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."][ი]}
+  → ["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"][ი]
+ }
+ △ code=="de"{
+  △ short{→ ["Jan","Feb","Mär","Apr","Mai","Jun","Jul","Aug","Sep","Okt","Nov","Dez"][ი]}
+  → ["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"][ი]
+ }
+ △ code=="es"{
+  △ short{→ ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"][ი]}
+  → ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"][ი]
+ }
+ △ code=="ja"{→ςmonth+"月"}
+ △ code=="zh"{
+  △ short{→ςmonth+"月"}
+  → ["一月","二月","三月","四月","五月","六月","七月","八月","九月","十月","十一月","十二月"][ი]
+ }
+ short?calMonthAbbr(month):calMonthName(month)
+}
+
+○ localeWeekday(locale DateLocale,weekday,short β)ß
+ §λ●<=24
+ §λ●>0||¬locale.ok||weekday<0||weekday>6
+{
+ △¬locale.ok||weekday<0||weekday>6{→ ""}
+ ი←weekday
+ code←locale.language
+ △ code=="fr"{
+  △ short{→ ["lun.","mar.","mer.","jeu.","ven.","sam.","dim."][ი]}
+  → ["lundi","mardi","mercredi","jeudi","vendredi","samedi","dimanche"][ი]
+ }
+ △ code=="de"{
+  △ short{→ ["Mo","Di","Mi","Do","Fr","Sa","So"][ი]}
+  → ["Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag","Sonntag"][ი]
+ }
+ △ code=="es"{
+  △ short{→ ["lun","mar","mié","jue","vie","sáb","dom"][ი]}
+  → ["lunes","martes","miércoles","jueves","viernes","sábado","domingo"][ი]
+ }
+ △ code=="ja"{
+  label←["月","火","水","木","金","土","日"][ი]
+  → short?label:label+"曜日"
+ }
+ △ code=="zh"{
+  label←["一","二","三","四","五","六","日"][ი]
+  → (short?"周":"星期")+label
+ }
+ short?calDayAbbr(ი):calDayName(ი)
+}
+
+Ж dateLocaleCases{
+ ✔ localeMonth(dateLocale("DE-de"),3,□)=="März"
+ ✔ localeMonth(dateLocale("fr"),2,■)=="févr."
+ ✔ localeMonth(dateLocale("ja"),11,■)=="11月"
+ ✔ localeWeekday(dateLocale("zh-CN"),6,□)=="星期日"
+ ✔ localeWeekday(dateLocale("es"),2,■)=="mié"
+ ✔ dateLocale("en-US").first==6&&dateLocale("en-GB").first==0
+ ✔¬dateLocale("unknown").ok
+}

@@ -1,0 +1,208 @@
+Ђ "questproof.en"
+Ђ "wiretext.en"
+
+// Editors count lines and UTF-16 units. Enoch counts bytes.
+LspPoint{line,unit}
+○ lspUnits(c) § ●==(c<128||c>=192&&c<240?1:c>=240?2:0){c<128||c>=192&&c<240?1:c>=240?2:0}
+
+○ lspPoint(text ß,at)LspPoint
+ § ●.line>=0&&●.unit>=0
+{
+ line←0
+ unit←0
+ ტ k,c ε text ¶ 0<=line&&line<=k&&0<=unit&&unit<=2×k{
+  △ k<at{△ c==10{line←line+1;unit←0}▽{unit←unit+lspUnits(c)}}
+ }
+ LspPoint(line,unit)
+}
+○ lspOffset(text ß,line,unit)
+ § 0<=●&&●<=λtext
+{
+ row←0
+ col←0
+ ტ k,c ε text ¶ 0<=row&&row<=k&&0<=col&&col<=2×k{
+  △ row==line&&col>=unit&&(c<128||c>=192){→ k}
+  △ row>line{→ k>0?k-1:0}
+  △ c==10{△ row==line{→ k};row←row+1;col←0}▽{col←col+lspUnits(c)}
+ }
+ λtext
+}
+○ lspRange(text ß,a,z)ß
+ § λ●<=200
+{
+ p←lspPoint(text,a)
+ q←lspPoint(text,z)
+ out←"{\"start\":{\"line\":"+ς(p.line)+",\"character\":"+ς(p.unit)+"},\"end\":{\"line\":"+ς(q.line)+",\"character\":"+ς(q.unit)+"}}"
+ λout<=200?out:""
+}
+
+☆ lspWordByte(c)β{48<=c&&c<=57||65<=c&&c<=90||97<=c&&c<=122||c==95}
+○ lspWordStart(text ß,at)
+ § 0<=●&&●<=λtext
+{
+ △ at<0||at>λtext{→ 0}
+ k←at
+ ტ k>0&&lspWordByte(text[k-1]) ¶ 0<=k&&k<=at ▼ k{k←k-1}
+ k
+}
+○ lspWordEnd(text ß,at)
+ § 0<=●&&●<=λtext
+{
+ △ at<0||at>λtext{→ λtext}
+ k←at
+ ტ k<λtext&&lspWordByte(text[k]) ¶ at<=k&&k<=λtext ▼ λtext-k{k←k+1}
+ k
+}
+
+// file:///path with percent escapes. Only local files are supported.
+○ lspPath(uri ß)ß
+ § λ●<=λuri
+{
+ △ ¬ა(uri,"file:///")||λuri>12000{→ ""}
+ out←║(ß)
+ k←7
+ ტ k<λuri ¶ 7<=k&&k<=λuri&&λout<=k ▼ λuri-k{
+  △ uri[k]==37&&k+2<λuri&&frontHex(uri[k+1])>=0&&frontHex(uri[k+2])>=0{
+   out←Ψ(out,ბ((frontHex(uri[k+1])×16+frontHex(uri[k+2]))&255))
+   k←k+3
+  }▽{
+   out←Ψ(out,uri[k:k+1])
+   k←k+1
+  }
+ }
+ text←ჯout ""
+ λtext<=λuri&&φ(text,"\x00")<0?text:""
+}
+○ lspUri(path ß)ß
+ § λ●<=4×λpath+16
+{
+ △ λpath>12000{→ ""}
+ out←Ψ║(ß)"file://"
+ ტ k,c ε path ¶ λout==k+1{
+  safe←lspWordByte(c)||c==45||c==46||c==47||c==126
+  out←Ψ(out,safe?ბ(c):"%"+digestHex(ბ(c)))
+ }
+ text←ჯout ""
+ λtext<=4×λpath+16?text:""
+}
+
+// One line on what each glyph is for. Names are canonical.
+☆ lspNotes()ß{
+ "\nmain:The program's entry point. Its result is the exit status."+
+ "\nspec:A definition that proofs can unfold. It has no contract."+
+ "\npure:A function without side effects."+
+ "\npost:What the result must satisfy. Every function needs one."+
+ "\npre:What a caller must establish first."+
+ "\nresult:The value being returned, inside a contract."+
+ "\nemits:A value that the program prints, in order."+
+ "\ninv:What a loop keeps true at the start of every iteration."+
+ "\ndec:A nonnegative measure that shrinks, so that a loop or recursion ends."+
+ "\nif:Condition."+"\nelse:The other branch."+
+ "\nfor:Loop over items, or while a condition holds."+"\nin:Separates loop names from what they range over."+
+ "\nreturn:Return a value."+"\nyield:Produce the next value of a generator."+
+ "\ngen:A generator, which yields a sequence of values."+
+ "\nasync:Start a pure function as a parallel task."+"\nawait:Wait for a task and take its result."+
+ "\nassert:A claim that must be proved here."+"\ntest:A closed test, run before any program is accepted."+
+ "\nuse:Import a module."+"\nquest:A body that someone still has to write. It blocks the build."+
+ "\ntodo:A placeholder that runs and does nothing. It must still meet its contract."+
+ "\ntrue:The boolean true."+"\nfalse:The boolean false."+
+ "\ni:A 64-bit integer. Arithmetic wraps."+"\nb:A boolean."+"\ns:A string of bytes."+"\nf64:A 64-bit floating-point number."+
+ "\nvec:An empty vector of a type."+"\npush:A vector with one more item."+"\nsetAt:A vector with one item replaced."+
+ "\nlen:The number of items or bytes."+"\nprint:Print a value and a line break."+"\nstr:A value as text."+
+ "\nbyte:A one-byte string."+"\nnumber:Text as an integer, with a fallback."+
+ "\nfind:The first position of a substring, or -1."+"\nstarts:Whether a string starts with another."+"\nends:Whether a string ends with another."+
+ "\ntrim:Text without spaces and tabs at either end."+"\nlower:Text in lower case."+"\njoin:Strings joined with a separator."+
+ "\nall:Whether a claim holds for every index in a range."+"\nany:Whether a claim holds for some index in a range."+
+ "\nmap:Apply a function to each item."+"\nfilter:Keep the items that pass a test."+"\nfold:Combine the items into one value."+
+ "\nscan:Every intermediate value of a fold."+"\nzipWith:Combine two vectors item by item."+
+ "\nsum:The sum of a vector."+"\nproduct:The product of a vector."+"\nreversed:A vector in reverse."+"\nindices:The integers from 0 up to a limit."+
+ "\nsquare:A number times itself."+"\ncube:The third power."+
+ "\narg:A command-line argument by position."+"\nargc:The number of command-line arguments."+"\nargv:All command-line arguments."+
+ "\nread:Read a file."+"\nsave:Write a file atomically."+"\nserve:Serve HTTP on a port."+"\nexchange:Send a network request and read the reply."+
+ "\ncapture:Run a program and read its output."+"\nosCall:A listed operating-system call."+"\nsolve:Ask the solver."+
+ "\nisolate:Keep a value and free the memory used to compute it."+"\nactors:Run message-passing actors."+
+ "\nwallMicros:The clock, in microseconds."+"\npauseMillis:Wait."+
+ "\ngeneric:Declare type parameters."+"\ntrait:Required operations and laws."+"\nlaw:A claim that every implementation must prove."+
+ "\nrefine:A type with a condition."+"\nwhere:A condition on a value."+"\nenum:A type with named cases."+"\nmatch:Choose by case."+
+ "\nlemma:A named proof."+"\napply:Use a lemma."+"\nensures:What a lemma proves."+"\ninduct:Prove by induction."+"\nbase:The base case."+"\nstep:The inductive step."+
+ "\nmacro:Import a macro library."+"\nderive:Generate declarations."+"\nquote:Syntax as data."+"\nsplice:Insert syntax."+"\ndo:Use a statement macro."+
+ "\nplugin:Import a project check."+"\nschema:The bytes of a file, at compile time."+
+ "\nFrame:An HTTP exchange."+"\nOutcome:A result with ok, data and error."+"\ntarget:The platform being built for."+
+ "\nmatches:Whether text matches a pattern."+"\nreal:An integer as a floating-point number."+"\ninteger:A floating-point number as an integer."+
+ "\nfinite:Whether a number is finite."+"\nisNan:Whether a number is not a number."+"\nsameReal:Bitwise equality of floating-point numbers."+
+ "\nlittle:An integer as little-endian bytes."+"\nunlittle:Little-endian bytes as an integer."+
+ "\n=:Assignment."+"\n*:Multiplication, wrapping at 64 bits."+"\n!:Not."+"\n"
+}
+○ lspNote(name ß)ß
+ § λ●<=λlspNotes()
+{
+ △ λname==0||λname>32{→ ""}
+ table←lspNotes()
+ at←φ(table,"\n"+name+":")
+ △ at<0||at+λname+2>λtable{→ ""}
+ rest←table[at+λname+2:λtable]
+ stop←φ(rest,"\n")
+ stop<0||stop>λrest?"":rest[0:stop]
+}
+
+// The declarations of one text, found without parsing all of it. An editor
+// spends most of its time on programs that are not yet valid.
+LspFile{ok β,text ß,tokens []BootToken,decls []QuestDecl}
+lspFile(text ß)LspFile
+ § ●.text==text
+{
+ lexed←frontScan(text)
+ △ ¬lexed.ok{→ LspFile(□,text,║(BootToken),║(QuestDecl))}
+ t←lexed.tokens
+ n←λt
+ decls←║(QuestDecl)
+ at←questSkip(t,0,n)
+ ტ at<n ¶ 0<=at&&at<=n&&λdecls<=at ▼ n-at{
+  d←questDecl(t,at,n,0)
+  decls←Ψdecls d
+  at←questSkip(t,d.hi,n)
+ }
+ LspFile(■,text,t,decls)
+}
+○ lspFind(f LspFile,name ß)
+ § -1<=●&&●<λf.decls
+{
+ ტ k,d ε f.decls{△ d.name==name&&d.word!="use"&&d.word!="test"{→ k}}
+ -1
+}
+○ lspSpan(f LspFile,lo,hi)LspPoint
+ § 0<=●.line&&●.line<=●.unit&&●.unit<=λf.text
+{
+ △ lo<0||hi<=lo||hi>λf.tokens{→ LspPoint(0,0)}
+ a←f.tokens[lo].at
+ last←hi-1
+ ტ last>lo&&f.tokens[last].kind==";" ¶ lo<=last&&last<hi ▼ last{last←last-1}
+ z←f.tokens[last].end
+ 0<=a&&a<=z&&z<=λf.text?LspPoint(a,z):LspPoint(0,0)
+}
+// What a reader needs to call it: the declaration up to its body.
+○ lspHeader(f LspFile,k)ß
+ § λ●<=λf.text
+{
+ △ k<0||k>=λf.decls{→ ""}
+ d←f.decls[k]
+ whole←d.word=="spec"||d.word=="enum"||d.word=="trait"||d.word=="refine"||d.body<=d.lo+1
+ p←lspSpan(f,d.lo,whole?d.hi:d.body)
+ questStrip(f.text[p.line:p.unit])
+}
+
+Ж lspPositions{
+ text←"ab\n§●x\n🜂y"
+ ✔ lspOffset(text,0,1)==1&&lspOffset(text,1,1)==5&&lspOffset(text,1,2)==8&&lspOffset(text,2,2)==14
+ ✔ lspPoint(text,5).line==1&&lspPoint(text,5).unit==1&&lspPoint(text,14).unit==2
+ ✔ lspOffset(text,1,99)==9&&lspOffset(text,9,0)==λtext
+ ✔ lspWordStart("x post",6)==2&&lspWordEnd("x post y",3)==6
+ ✔ lspPath("file:///a%20b/%C2%A7.en")=="/a b/§.en"&&lspPath("untitled:1")==""
+ ✔ lspUri("/a b/§.en")=="file:///a%20b/%c2%a7.en"
+ ✔ lspNote("post")!=""&&lspNote("nothing")==""
+}
+Ж lspFiles{
+ f←lspFile("☆ a(x){x}\n// note\nbest(v []ი) † λv>0 § ●>=0\n¿\n►() § ●==0{0}")
+ ✔ f.ok&&λf.decls==3&&lspFind(f,"best")==1&&f.decls[1].open
+ ✔ lspHeader(f,1)=="best(v []ი) † λv>0 § ●>=0"&&lspHeader(f,0)=="☆ a(x){x}"
+}

@@ -1,0 +1,206 @@
+Ђ "../bootstrap/asm.en"
+Ђ "../bootstrap/image.en"
+Ђ "../bootstrap/system.en"
+Ђ "../bootstrap/certpackets.en"
+
+// These are executable tests of the real decoder, kept outside its TCB.
+☆ packetExample(op)Instruction{
+ op==1||op==2?Instruction(op,0,0,0,1048608):
+ op==39?Instruction(op,0,0,0,2):
+ op==56?Instruction(op,23,29,14,91):
+ op==49||op==55?Instruction(op,12,1,2,7):
+ op==60||op==61?Instruction(op,3,7,0,0):
+ op==62?Instruction(62,3,1,31,29+(4<<6)+(5<<11)):
+ op==63||op==64?Instruction(op,7,20,12,24):
+ op>=50?Instruction(op,12,1,2,37):
+ op>=8&&op<=15?Instruction(op,7,9,0,1048579):
+ op==4?Instruction(4,2,0,0,0x123456789abcdef):
+ Instruction(op,6,7,2,19)
+}
+
+☆ packetBit(data ß,k,bitIndex)ß{
+ k<0||k>=λ(data)?"":data[0:k]+ლ(data[k]^(1<<bitIndex),1)+data[k+1:λ(data)]
+}
+
+packetFault(why ß,op,at)Θ
+ § ¬●.ok&&●.data==""&&λ(●.error)>0
+{
+ msg←λ(why)<160?why:"failure"
+ Θ(□,"",msg+" op "+ς(op)+" position "+ς(at))
+}
+
+packetCheck(t ß,x Instruction,p ß)Θ
+ § certStatus(●)
+{
+ intel←t=="linux-amd64"
+ mac←t=="darwin-arm64"
+ dest←intel?λ(p):x.op==35||x.op==36||x.op==56?4:0
+ valid←intel?certX64(p,x,0,dest):certA64(p,x,0,dest,mac)
+ △ ¬valid{→ packetFault("original refused",x.op,0)}
+ △ isaRelevant(x.op)&&¬isaPacket(p,intel,mac,x.op,x.a,x.β,x.c,x.imm,0,dest){
+  → packetFault("second reader refused original",x.op,0)
+ }
+ △ λ(p)==0||λ(p)>26{→ packetFault("invalid packet length",x.op,λ(p))}
+ j←0
+ ტ j<8×λ(p) ¶ 0<=j&&j<=8×λ(p) ▼ 8×λ(p)-j{
+  q←packetBit(p,j/8,j%8)
+  accept←intel?certX64(q,x,0,dest):certA64(q,x,0,dest,mac)
+  // At offset zero an ARM LDR/STR and LDUR/STUR differ only in
+  // bit 24. Require both readers to accept the equivalent address.
+  equivalent←¬intel&&8<=x.op&&x.op<=15&&x.imm==0&&λ(p)==4&&j==24
+  △ accept!=equivalent{→ packetFault(equivalent?"equivalent packet refused":"mutated packet accepted",x.op,j)}
+  △ isaRelevant(x.op)&&isaPacket(q,intel,mac,x.op,x.a,x.β,x.c,x.imm,0,dest)!=equivalent{
+   → packetFault(equivalent?"second reader refused equivalent":"second reader accepted change",x.op,j)
+  }
+  j←j+1
+ }
+ Θ(■,"","")
+}
+
+packetISA(t ß)Θ
+ § certStatus(●)
+{
+ n←t=="linux-amd64"?48:64
+ op←1
+ ტ op<=n ¶ 1<=op&&op<=n+1 ▼ n+1-op{
+  x←packetExample(op)
+  △ x.op!=op{→ packetFault("bad test opcode",op,0)}
+  p←t=="linux-amd64"?asmX86(x):asmArm(x,t=="darwin-arm64")
+  audit←packetCheck(t,x,p)
+  △ ¬audit.ok{→ audit}
+  op←op+1
+ }
+ Θ(■,"","")
+}
+
+// Exercise each relation, high registers, both destructive alias
+// directions, zero-register choices and the literal forms used for
+// supervisor calls. These byte strings are inspected only.
+packetVariant(t ß,x Instruction)Θ
+ † asmTarget(t)
+ § certStatus(●)
+{
+ △ x.op<1||x.op>(t=="linux-amd64"?48:64){→ certErr("invalid test operation")}
+ raw←t=="linux-amd64"?asmX86(x):asmArm(x,t=="darwin-arm64")
+ packetCheck(t,x,raw)
+}
+
+packetBridge(t ß)Θ
+ † asmTarget(t)
+ § certStatus(●)
+{
+ ტ size ε [0,16,4080,4096,4112,65520,16777200,16777216,2147483632]{
+  ტ kind ε [1,2]{
+   frame←packetVariant(t,Instruction(kind,0,0,0,size))
+   △ ¬frame.ok{→ frame}
+  }
+ }
+ ტ d ε [0,1,3,6,7,8]{
+  call←packetVariant(t,Instruction(38,d,0,0,0))
+  △ ¬call.ok{→ call}
+ }
+ ტ n ε [0,1,2,3,57,59,220,260,65535,65537,0x123456789abcdef,-1,-9223372036854775808]{
+  x←Instruction(39,0,0,0,n)
+  △ ¬asmKernel(t,x){→ certErr("invalid service test")}
+  r←packetVariant(t,x)
+  △ ¬r.ok{→ r}
+ }
+ ტ j ε ↑(8){
+  op←27+j
+  △ op>=27&&op<=33{
+   ტ d ε [0,3,7,8]{
+    ტ x ε [Instruction(op,d,d,7,0),Instruction(op,d,1,d,0)]{
+     △ ¬asmKernel(t,x){→ certErr("invalid comparison test")}
+     r←packetVariant(t,x)
+     △ ¬r.ok{→ r}
+    }
+   }
+  }
+  △ t!="linux-amd64"&&27<=op&&op<=34{
+   x←Instruction(62,12,31,24,op+(20<<6)+(31<<11))
+   △ ¬asmChoice(x){→ certErr("invalid selection test")}
+   r←packetVariant(t,x)
+   △ ¬r.ok{→ r}
+  }
+ }
+ Θ(■,"","")
+}
+
+// Cross both displacement boundaries, SIB, R13's mandatory displacement,
+// narrow extension, aliasing loads and large signed address materialization.
+packetMemory(t ß)Θ
+ † asmTarget(t)
+ § certStatus(●)
+{
+ ტ kind ε [8,9,10,11,12,13,14,15]{
+  ტ n ε [-9223372036854775808,-2147483649,-2147483648,-257,-256,-129,-128,-1,
+    0,1,127,128,255,256,4095,4096,32760,32767,2147483647,2147483648,
+    4294967295,4294967296,9223372036854775807]{
+   x←Instruction(kind,6,9,0,n)
+   r←packetVariant(t,x)
+   △ ¬r.ok{→ r}
+  }
+  ტ ▬ ε [0,3,6,7,8]{
+   same←packetVariant(t,Instruction(kind,▬,▬,0,0))
+   △ ¬same.ok{→ same}
+  }
+ }
+ △ t!="linux-amd64"{
+  ტ off ε [0,8,504]{
+   ტ x ε [Instruction(63,20,20,10,off),Instruction(63,1,3,3,off),Instruction(64,8,8,8,off)]{
+    paired←packetVariant(t,x)
+    △ ¬paired.ok{→ paired}
+   }
+  }
+  ტ kind ε [60,61]{
+   transfer←packetVariant(t,Instruction(kind,1,1,0,0))
+   △ ¬transfer.ok{→ transfer}
+  }
+ }
+ Θ(■,"","")
+}
+
+packetRuntime(t ß,extended β)Θ
+ † asmTarget(t)
+ § certStatus(●)
+{
+ code←systemSelected(t,extended)
+ △ λ(code)==0||λ(code)>200000{→ certErr("invalid runtime")}
+ code←Ψ(code,Instruction(0,0,0,0,1))
+ code←Ψ(code,Instruction(3,0,0,0,0))
+ data←systemData(t)
+ plan←asmLayout(t,code)
+ △ ¬plan.ok{→ certErr(plan.error)}
+ symbols←asmSort(plan.labels)
+ bytes←asmResolve(t,code,plan,symbols,imageDisplacement(t,plan.size))
+ △ ¬bytes.ok{→ certErr(bytes.error)}
+ exe←buildImage(t,bytes.data,data)
+ △ ¬exe.ok{→ certErr(exe.error)}
+ ok←certInspect(t,code,plan,symbols,bytes.data,data,exe.data)
+ △ ¬ok.ok{→ certErr(ok.error)}
+ bad←packetBit(bytes.data,0,0)
+ broken←buildImage(t,bad,data)
+ △ ¬broken.ok{→ certErr("could not construct mutation test")}
+ △ certInspect(t,code,plan,symbols,bad,data,broken.data).ok{→ certErr("mutated text accepted")}
+ △ certInspect(t,code,plan,symbols,bytes.data,data,packetBit(exe.data,24,0)).ok{→ certErr("wrong loader entry accepted")}
+ △ certInspect(t,code,plan,symbols,bytes.data,packetBit(data,0,0),exe.data).ok{→ certErr("wrong rodata accepted")}
+ △ certInspect(t,code,plan,║(AsmSymbol),bytes.data,data,exe.data).ok{→ certErr("missing symbol table accepted")}
+ Θ(■,"","")
+}
+
+►() § ●==0||●==1{
+ ტ t ε ["darwin-arm64","linux-arm64","linux-amd64"]{
+  isa←packetISA(t)
+  △ ¬isa.ok{★(t);★(isa.error);→ 1}
+  bridge←packetBridge(t)
+  △ ¬bridge.ok{★(t);★(bridge.error);→ 1}
+  memory←packetMemory(t)
+  △ ¬memory.ok{★(t);★(memory.error);→ 1}
+  ტ extended ε [□,■]{
+   runtime←packetRuntime(t,extended)
+   △ ¬runtime.ok{★(t);★(runtime.error);→ 1}
+  }
+  ★(t)
+ }
+ 0
+}

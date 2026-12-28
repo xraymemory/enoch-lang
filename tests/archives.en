@@ -1,0 +1,46 @@
+Ђ "std/platform/archive"
+
+// Small binary interchange driver. All file destinations are explicit
+// arguments. No member name can cause a write to an archive-supplied path.
+►() § ●==0||●==1{
+ △ ღ()==0{→ tarCompressedExample()}
+ mode←გ(1)
+ kind←გ(2)
+ △ ღ()!=5||kind!="zip"&&kind!="tar"&&kind!="tgz"||mode!="pack"&&mode!="read"&&mode!="list"{→ 1}
+ input←რ(გ(3))
+ △ ¬input.ok{→ 1}
+ name←გ(5)
+ values←Ψ(║(ß),input.data)
+ names←Ψ(║(ß),name)
+ raw←kind=="tgz"&&mode!="pack"?gzipUnpack(input.data):input
+ △ ¬raw.ok{★(raw.error);→ 1}
+ output←mode=="pack"?(kind=="zip"?zipPack(names,values):kind=="tgz"?tarGzipPack(names,values):tarPack(names,values)):
+  mode=="list"?(kind=="zip"?zipNames(raw.data):tarNames(raw.data)):
+  kind=="zip"?zipRead(raw.data,name):tarRead(raw.data,name)
+ △ ¬output.ok{★(output.error);→ 1}
+ △ გ(4)==გ(3)||¬ს(გ(4),output.data,384).ok{→ 1}
+ 0
+}
+
+// This test runs natively. Reducing a full 2 KiB TAR record plus all
+// quantified checksum invariants can exceed the closed-test fuel budget.
+○ tarCompressedExample() § ●==0||●==1{
+ gz←tarGzipPack(Ψ(║(ß),"file"),Ψ(║(ß),"xyz"))
+ △ ¬gz.ok||λ(gz.data)==0{→ 1}
+ entries←tarGzipUnpack(gz.data)
+ △ ¬entries.ok||λ(entries.entries)!=1||entries.entries[0].name!="file"||entries.entries[0].data!="xyz"{→ 1}
+ △ tarGzipUnpack(gz.data[0:λ(gz.data)-1]).ok{→ 1}
+ 0
+}
+
+Ж archiveParity{
+ names←Ψ(Ψ(║(ß),"folder/item"),"folder/item")
+ content←Ψ(Ψ(║(ß),"first"),"second")
+ zip←zipPack(names,content)
+ tar←tarPack(names,content)
+ ✔ zip.ok&&tar.ok
+ ✔ zipList(zip.data).names[0]==names[0]&&tarList(tar.data).names[1]==names[1]
+ ✔ zipRead(zip.data,names[0]).data=="first"&&tarRead(tar.data,names[0]).data=="first"
+ ✔ ¬zipRead(tar.data,names[0]).ok&&¬tarRead(zip.data,names[0]).ok
+ ✔ ¬tarGzipUnpack("invalid").ok
+}

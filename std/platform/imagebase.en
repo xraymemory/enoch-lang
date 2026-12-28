@@ -1,0 +1,187 @@
+Ђ "std/result"
+Ђ "std/py/image"
+
+// Top-left origin, row-major RGBA8 with straight alpha and no row padding.
+RGBA{r,g,β,a}
+Image{ok β,error ß,width,height,pixels ß}
+
+☆ imageDimension(x)β{1<=x&&x<=8192}
+☆ imageSized(w,h)β{imageDimension(w)&&imageDimension(h)&&w×h<=8294400}
+☆ imageReady(img Image)β{
+ img.ok&&img.error==""&&imageSized(img.width,img.height)&&λ(img.pixels)==4×(img.width×img.height)
+}
+☆ imageResult(img Image)β{
+ img.ok?imageReady(img):0<λ(img.error)&&λ(img.error)<=4096&&img.width==0&&img.height==0&&img.pixels==""
+}
+☆ imageError(message ß)Image{
+ Image(□,λ(message)==0||λ(message)>4096?"invalid image":message,0,0,"")
+}
+☆ imageBytesResult(out Θ)β{validOutcome(out)&&(¬out.ok||λ(out.data)>0)}
+☆ imageOctet(c)β{0<=c&&c<=255}
+☆ rgbaValid(c RGBA)β{imageOctet(c.r)&&imageOctet(c.g)&&imageOctet(c.β)&&imageOctet(c.a)}
+☆ rgbaComponent(c RGBA,k){k==0?c.r:k==1?c.g:k==2?c.β:c.a}
+☆ rgbaEqual(a RGBA,β RGBA)β{a.r==β.r&&a.g==β.g&&a.β==β.β&&a.a==β.a}
+☆ rgbaClamp(v){v<0?0:v>255?255:v}
+☆ rgb(r,g,β)RGBA{RGBA(r,g,β,255)}
+☆ rgbaTransparent()RGBA{RGBA(0,0,0,0)}
+☆ imageInside(img Image,x,y)β{imageReady(img)&&0<=x&&x<img.width&&0<=y&&y<img.height}
+☆ imageOffset(img Image,x,y){4×(y×img.width+x)}
+☆ imageByteAt(bytes ß,k){0<=k&&k<λ(bytes)?bytes[k]:0}
+☆ imageColorAt(bytes ß,k)RGBA{
+ 0<=k&&k<=λ(bytes)-4?RGBA(bytes[k],bytes[k+1],bytes[k+2],bytes[k+3]):rgbaTransparent()
+}
+
+○ rgbaBytes(c RGBA)ß
+ † rgbaValid(c)
+ § λ(●)==4&&∀(j,0,4,●[j]==rgbaComponent(c,j))
+ § rgbaEqual(imageColorAt(●,0),c)
+{ბ(c.r)+ბ(c.g)+ბ(c.β)+ბ(c.a)}
+
+○ imageFromRGBA(w,h,pixels ß)Image
+ § imageResult(●)&&●.ok==(imageSized(w,h)&&λ(pixels)==4×(w×h))
+ § ¬●.ok||●.width==w&&●.height==h&&●.pixels==pixels
+{
+ △ ¬imageSized(w,h){→ imageError("image dimensions exceed the supported range")}
+ △ λ(pixels)!=4×(w×h){→ imageError("wrong RGBA byte count")}
+ Image(■,"",w,h,pixels)
+}
+
+○ imageAt(img Image,x,y)RGBA
+ § rgbaValid(●)
+ § imageInside(img,x,y)?rgbaEqual(●,imageColorAt(img.pixels,imageOffset(img,x,y))):rgbaEqual(●,rgbaTransparent())
+{
+ imageInside(img,x,y)?imageColorAt(img.pixels,imageOffset(img,x,y)):rgbaTransparent()
+}
+
+○ imageSet(img Image,x,y,c RGBA)Image
+ § imageResult(●)
+ § ¬●.ok||imageInside(img,x,y)&&rgbaValid(c)&&●.width==img.width&&●.height==img.height
+{
+ △ ¬imageInside(img,x,y)||¬rgbaValid(c){→ imageError("invalid pixel coordinate or channel")}
+ k←imageOffset(img,x,y)
+ △ k<0||k>λ(img.pixels)-4{→ imageError("pixel outside raster")}
+ raw←img.pixels[0:k]+rgbaBytes(c)+img.pixels[k+4:λ(img.pixels)]
+ imageFromRGBA(img.width,img.height,raw)
+}
+
+○ imageRepeat(piece ß,n)ß
+ † 1<=λ(piece)&&λ(piece)<=4&&0<=n&&n<=33554432&&λ(piece)×n<=33554432
+ § λ(●)==λ(piece)×n
+ § n!=1||●==piece
+ ▼ n
+{
+ △ n==0{→ ""}
+ △ n==1{→ piece}
+ half←imageRepeat(piece,n/2)
+ half+half+(n%2==1?piece:"")
+}
+
+○ imageSolid(w,h,c RGBA)Image
+ § imageResult(●)
+ § ¬●.ok||●.width==w&&●.height==h&&rgbaValid(c)
+{
+ △ ¬imageSized(w,h)||¬rgbaValid(c){→ imageError("invalid raster dimensions or channel")}
+ n←w×h
+ △ n<1||n>8294400{→ imageError("invalid raster length")}
+ imageFromRGBA(w,h,imageRepeat(rgbaBytes(c),n))
+}
+
+// Convert RGB8 or luminance bytes to a single straight RGBA row.
+○ imageExpandRow(row ß,channels)ß
+ † channels==1||channels==3
+ † λ(row)<=24576&&λ(row)%channels==0
+ § λ(●)==0||λ(●)==4×(λ(row)/channels)
+{
+ pieces←║(ß)
+ ი←0
+ ტ ი<λ(row) ¶ 0<=ი&&ი<=λ(row)&&λ(pieces)<=ი ▼ λ(row)-ი{
+  △ ი+channels>λ(row){→ ""}
+  c←ბ(row[ი])
+  piece←channels==1?c+c+c+"\xff":row[ი:ი+3]+"\xff"
+  pieces←Ψ(pieces,piece)
+  ი←ი+channels
+ }
+ out←ჯ(pieces,"")
+ λ(out)==4×(λ(row)/channels)?out:""
+}
+
+○ imageExpand(w,h,pixels ß,channels)Image
+ † channels==1||channels==3
+ § imageResult(●)
+ § ¬●.ok||●.width==w&&●.height==h&&λ(pixels)==channels×(w×h)
+{
+ △ ¬imageSized(w,h)||λ(pixels)!=channels×(w×h){→ imageError("wrong input plane dimensions")}
+ rows←║(ß)
+ stride←w×channels
+ ი←0
+ ტ ი<h ¶ 0<=ი&&ი<=h&&λ(rows)==ი ▼ h-ი{
+  start←ი×stride
+  △ start<0||start>λ(pixels)-stride{→ imageError("invalid source stride")}
+  row←imageExpandRow(pixels[start:start+stride],channels)
+  △ λ(row)!=4×w{→ imageError("invalid converted row")}
+  rows←Ψ(rows,row)
+  ი←ი+1
+ }
+ imageFromRGBA(w,h,ჯ(rows,""))
+}
+
+○ imageFromRGB(w,h,pixels ß)Image
+ § imageResult(●)
+ § ¬●.ok||●.width==w&&●.height==h&&λ(pixels)==3×(w×h)
+{imageExpand(w,h,pixels,3)}
+
+○ imageFromGray(w,h,pixels ß)Image
+ § imageResult(●)
+ § ¬●.ok||●.width==w&&●.height==h&&λ(pixels)==w×h
+{imageExpand(w,h,pixels,1)}
+
+// Convert an RGBA row to RGB, BGR or BGRA. Alpha is discarded only in the
+// requested three-channel layouts.
+○ imagePackedRow(row ß,bgr β,alpha β)ß
+ † λ(row)<=32768&&λ(row)%4==0
+ § λ(●)==0||λ(●)==(λ(row)/4)×(alpha?4:3)
+{
+ pieces←║(ß)
+ ი←0
+ ტ ი+4<=λ(row) ¶ 0<=ი&&ი<=λ(row)&&λ(pieces)<=ი ▼ λ(row)-ი{
+  color←bgr?ბ(row[ი+2])+ბ(row[ი+1])+ბ(row[ი]):row[ი:ი+3]
+  pieces←Ψ(pieces,alpha?color+ბ(row[ი+3]):color)
+  ი←ი+4
+ }
+ out←ჯ(pieces,"")
+ λ(out)==(λ(row)/4)×(alpha?4:3)?out:""
+}
+
+○ imageRGBBytes(img Image)Θ
+ § imageBytesResult(●)
+ § ¬●.ok||imageReady(img)&&λ(●.data)==3×(img.width×img.height)
+{
+ △ ¬imageReady(img){→ failure("invalid image")}
+ rows←║(ß)
+ stride←4×img.width
+ ტ j,unused ε ↑(img.height) ¶ λ(rows)==j{
+  k←j×stride
+  △ k<0||k>λ(img.pixels)-stride{→ failure("invalid image row")}
+  row←imagePackedRow(img.pixels[k:k+stride],□,□)
+  △ λ(row)!=3×img.width{→ failure("invalid RGB conversion")}
+  rows←Ψ(rows,row)
+ }
+ out←ჯ(rows,"")
+ △ λ(out)==0||λ(out)>33554432||λ(out)!=3×(img.width×img.height){→ failure("RGB assembly failed")}
+ success(out)
+}
+
+Ж imageBasics{
+ c←RGBA(1,2,3,4)
+ ✔ rgbaBytes(c)=="\x01\x02\x03\x04"
+ ✔ imageRepeat("ab",3)=="ababab"&&imageRepeat("a",0)==""
+ a←imageSolid(3,2,c)
+ ✔ imageReady(a)&&rgbaEqual(imageAt(a,2,1),c)
+ ✔ imageAt(a,3,1).a==0&&¬imageSet(a,-1,0,c).ok
+ β←imageSet(a,1,1,rgb(255,0,0))
+ ✔ β.ok&&imageAt(β,1,1).r==255&&imageAt(a,1,1).r==1
+ ✔ ¬imageFromRGBA(1,2,"bad").ok&&¬imageSolid(9000,1,c).ok
+ ✔ imageFromGray(2,1,"xy").pixels=="xxx\xffyyy\xff"
+ rgbData←"abcxyz"
+ ✔ imageRGBBytes(imageFromRGB(1,2,rgbData)).data==rgbData
+}

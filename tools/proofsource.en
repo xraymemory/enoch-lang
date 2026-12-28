@@ -1,0 +1,187 @@
+Ђ "../bootstrap/load.en"
+Ђ "../bootstrap/check.en"
+Ђ "std/proofsearch"
+
+// Read the checked tree, never execute source. Give the independent reader
+// a canonical goal in its ordinary input language. Names refer to term slots,
+// so user text cannot become a hypothesis, operator, or proof command.
+ProofTree{terms []ProofTerm,last}
+
+☆ proofNoTree()ProofTree{ProofTree(║(ProofTerm),-1)}
+☆ proofTreeOK(x ProofTree)β{
+ x.last== -1||λ(x.terms)<=32&&proofIndex(x.last,λ(x.terms))
+}
+☆ proofBinding(c Checked,id){
+ proofIndex(id,λ(c.bindings))?c.bindings[id]:-1
+}
+☆ proofTermName(k)ß{"t"+ς(k)}
+☆ proofTermAt(terms []ProofTerm,t ProofTerm)β{
+ t.op=="int"||proofOp(t.op)&&proofIndex(t.a,λ(terms))&&proofIndex(t.β,λ(terms))
+}
+
+proofIntern(terms []ProofTerm,t ProofTerm)ProofTree
+ § proofTreeOK(●)
+{
+ △ λ(terms)>32||¬proofTermAt(terms,t){→ proofNoTree()}
+ ტ k,prev ε terms{
+  △ prev.op==t.op&&prev.a==t.a&&prev.β==t.β{→ ProofTree(terms,k)}
+ }
+ △ λ(terms)>=32{→ proofNoTree()}
+ ProofTree(Ψ(terms,t),λ(terms))
+}
+
+proofExpression(t Syntax,c Checked,id,terms []ProofTerm,locals []ი,depth)ProofTree
+ † 0<=depth&&depth<=128
+ § proofTreeOK(●)
+ ▼ depth
+{
+ △ depth==0||λ(terms)>32||checkData(c.types,id)!="i"{→ proofNoTree()}
+ node←checkNode(t,id)
+ △ node.kind=="id"{
+  slot←proofBinding(c,id)
+  △ ¬proofIndex(slot,λ(locals))||¬proofIndex(locals[slot],λ(terms)){→ proofNoTree()}
+  → ProofTree(terms,locals[slot])
+ }
+ △ node.kind=="i"{
+  word←№(node.text,0)
+  △ ς(word)!=node.text{→ proofNoTree()}
+  → proofIntern(terms,ProofTerm("int",word,0))
+ }
+ △ node.kind=="unary"&&node.text=="-"&&λ(node.args)==1{
+  arg←checkChild(t,node,0)
+  △ arg.kind=="i"&&λ(arg.text)<=19{
+   word←№("-"+arg.text,0)
+   △ ς(word)=="-"+arg.text{→ proofIntern(terms,ProofTerm("int",word,0))}
+  }
+  zero←proofIntern(terms,ProofTerm("int",0,0))
+  △ zero.last<0{→ proofNoTree()}
+  sub←proofExpression(t,c,node.args[0],zero.terms,locals,depth-1)
+  △ sub.last<0{→ proofNoTree()}
+  → proofIntern(sub.terms,ProofTerm("-",zero.last,sub.last))
+ }
+ △ node.kind=="call"&&λ(node.args)==1&&(node.text=="square"||node.text=="cube"||node.text=="isolate")&&proofBinding(c,id)== -1{
+  arg←proofExpression(t,c,node.args[0],terms,locals,depth-1)
+  △ arg.last<0||node.text=="isolate"{→ arg}
+  sq←proofIntern(arg.terms,ProofTerm("*",arg.last,arg.last))
+  △ sq.last<0||node.text=="square"{→ sq}
+  → proofIntern(sq.terms,ProofTerm("*",sq.last,arg.last))
+ }
+ △ node.kind!="binary"||¬proofOp(node.text)||λ(node.args)!=2{→ proofNoTree()}
+ left←proofExpression(t,c,node.args[0],terms,locals,depth-1)
+ △ left.last<0{→ proofNoTree()}
+ right←proofExpression(t,c,node.args[1],left.terms,locals,depth-1)
+ △ right.last<0{→ proofNoTree()}
+ proofIntern(right.terms,ProofTerm(node.text,left.last,right.last))
+}
+
+proofGoalText(g ProofGoal)ß
+ § λ(●)<=65536
+{
+ △ ¬proofStatement(g)||λ(g.terms)>32||λ(g.given)>32{→ ""}
+ lines←║(ß)
+ ტ k,t ε g.terms ¶ λ(lines)==k{
+  name←proofTermName(k)
+  △ t.op=="var"{lines←Ψ(lines,"var "+name)}
+  ▽ △ t.op=="int"{lines←Ψ(lines,"int "+name+" "+ς(t.a))}
+  ▽ △ proofOp(t.op){lines←Ψ(lines,name+" = "+proofTermName(t.a)+" "+t.op+" "+proofTermName(t.β))}
+  ▽{→ ""}
+ }
+ ტ k,h ε g.given ¶ λ(lines)==λ(g.terms)+k{
+  lines←Ψ(lines,"given h"+ς(k)+" : "+proofTermName(h.left)+" = "+proofTermName(h.right))
+ }
+ out←ჯ(Ψ(lines,"goal "+proofTermName(g.want.left)+" = "+proofTermName(g.want.right)),"\n")
+ λ(out)>65535?"":out+"\n"
+}
+
+// Each permitted precondition equates two parameters. The all-zero
+// valuation witnesses consistency, independently of the source SMT solver.
+proofExtract(t Syntax,name ß)Θ
+ § ●.ok?0<λ(●.data)&&λ(●.data)<=65536:λ(●.error)>0
+{
+ △ ¬t.ok{→ Θ(□,"","invalid source")}
+ c←bootCheck(t)
+ △ ¬c.ok{→ Θ(□,"","type or contract shape check failed")}
+ decl←checkNode(t,checkGlobal(t,name))
+ clauses←checkChild(t,decl,2)
+ △ decl.kind!="fn"||checkReturn(t,decl)!="i"||¬checkHasClause(t,clauses,"pure"){
+  → Θ(□,"","expected a pure integer function")
+ }
+ params←checkParams(t,decl)
+ terms←║(ProofTerm)
+ △ λ(params.args)>32{→ Θ(□,"","more than 32 parameters")}
+ ტ k,param ε params.args ¶ λ(terms)==k{
+  △ checkParameterType(t,params,k)!="i"||proofBinding(c,param)!=k{
+   → Θ(□,"","expected only integer parameters")
+  }
+  terms←Ψ(terms,ProofTerm("var",0,0))
+ }
+ given←║(ProofEq)
+ rhs← -1
+ ტ clause ε clauses.args ¶ λ(given)<=32{
+  tag←checkNode(t,clause)
+  eq←checkChild(t,tag,0)
+  △ tag.kind!="pure"{
+   △ eq.kind!="binary"||eq.text!="=="||λ(eq.args)!=2{→ Θ(□,"","expected equality clauses")}
+   a←proofBinding(c,eq.args[0])
+   β←proofBinding(c,eq.args[1])
+   △ tag.kind=="pre"&&λ(given)<32&&proofIndex(a,λ(terms))&&proofIndex(β,λ(terms))&&
+    checkChild(t,eq,0).kind=="id"&&checkChild(t,eq,1).kind=="id"{
+    given←Ψ(given,ProofEq(a,β))
+   }▽ △ tag.kind=="post"&&rhs<0&&a== -2&&checkChild(t,eq,0).kind=="id"{rhs←eq.args[1]}
+   ▽{→ Θ(□,"","expected parameter equalities and one result equality")}
+  }
+ }
+ body←checkChild(t,decl,3)
+ n←λ(body.args)
+ △ rhs<0||n<1||n>129{→ Θ(□,"","expected at most 128 assignments followed by a result")}
+ stmt←checkChild(t,body,n-1)
+ △ (stmt.kind!="expr"&&stmt.kind!="return")||λ(stmt.args)!=1{→ Θ(□,"","missing final return expression")}
+ // Slot substitution preserves the order of assignments. Assigning to
+ // a local reads its old value before updating the environment. Bindings
+ // in the postcondition are resolved only against the original inputs.
+ inputs←↑(λ(params.args))
+ locals←inputs
+ ტ j,rowID ε body.args[0:n-1] ¶ λ(locals)<=λ(inputs)+j&&λ(terms)<=32{
+  row←checkNode(t,rowID)
+  targetID←checkArg(row,0)
+  slot←proofBinding(c,targetID)
+  △ row.kind!="assign"||λ(row.args)!=2||checkNode(t,targetID).kind!="id"||
+   checkData(c.types,targetID)!="i"||slot<λ(inputs)||slot>λ(locals)||λ(locals)>160{
+   → Θ(□,"","expected a straight-line local integer assignment")
+  }
+  next←proofExpression(t,c,row.args[1],terms,locals,128)
+  △ next.last<0{→ Θ(□,"","unsupported assignment or term limit")}
+  terms←next.terms
+  △ slot==λ(locals){locals←Ψ(locals,next.last)}
+  ▽{locals←Δ(locals,slot,next.last)}
+ }
+ out←proofExpression(t,c,stmt.args[0],terms,locals,128)
+ △ out.last<0{→ Θ(□,"","unsupported body or term limit")}
+ specExpr←proofExpression(t,c,rhs,out.terms,inputs,128)
+ △ specExpr.last<0{→ Θ(□,"","unsupported postcondition or term limit")}
+ text←proofGoalText(ProofGoal(specExpr.terms,given,ProofEq(out.last,specExpr.last)))
+ △ λ(text)==0{→ Θ(□,"","invalid or oversized goal")}
+ Θ(■,text,"")
+}
+
+Ж proofExtractCases{
+ a←proofExtract(bootParse("○ f(x,y)§●==x{(x+y)-y}"),"f")
+ ✔ a.ok&&a.data=="var t0\nvar t1\nt2 = t0 + t1\nt3 = t2 - t1\ngoal t3 = t0\n"
+ ✔ proofDerive(proofReadGoal(a.data))!=""
+ β←proofExtract(bootParse("○ f(x,y)† x==y§●==x×2{y×2}"),"f")
+ ✔ β.ok&&proofDerive(proofReadGoal(β.data))!=""
+ bad←proofExtract(bootParse("○ f(x,y)§●==x{(x+y)-x}"),"f")
+ ✔ bad.ok&&proofDerive(proofReadGoal(bad.data))==""
+ ✔ ¬proofExtract(bootParse("f(x)§●==x{x}"),"f").ok
+ ✔ ¬proofExtract(bootParse("○ f(x)§●==x§●!=0{x}"),"f").ok
+ ✔ ¬proofExtract(bootParse("○ f(x)† x==x+1§●==x{x}"),"f").ok
+ assigned←proofExtract(bootParse("○ f(x)§●==x{z←x;z←z+1;z-1}"),"f")
+ ✔ assigned.ok&&proofDerive(proofReadGoal(assigned.data))!=""
+ replaced←proofExtract(bootParse("○ f(x)§●==x{z←x;z←z+1;z}"),"f")
+ ✔ replaced.ok&&proofDerive(proofReadGoal(replaced.data))==""
+ ✔ ¬proofExtract(bootParse("○ f(x)§●==x{✔ x==1;x}"),"f").ok
+ ✔ ¬proofExtract(bootParse("○ f(x)§●==x{v←1/x;x}"),"f").ok
+ ✔ ¬proofExtract(bootParse("○ f(x)§●==x{△ x>0{→ x};0}"),"f").ok
+ ✔ ¬proofExtract(bootParse("○ f(x)§●==x{x/1}"),"f").ok
+ ✔ ¬proofExtract(bootParse("○ f(xβ)§●==0{0}"),"f").ok
+}

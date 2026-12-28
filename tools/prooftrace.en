@@ -1,0 +1,143 @@
+Ђ "proofpacket.en"
+Ђ "proofsource.en"
+
+// Interning and register naming are untrusted proof search. The checker
+// independently compares every event against a decoded instruction, then
+// wordAccept checks all word equations and the two equational derivations.
+WPState{ok β,terms []ProofTerm,events []WordEvent,marks [][]ი}
+☆ wpFail()WPState{WPState(□,║(ProofTerm),║(WordEvent),║([]ი))}
+☆ wpLimits(z WPState)β{
+ ¬z.ok||λz.terms<=32&&λz.events<=4096&&λz.marks==λz.events+1
+}
+
+wpAppend(z WPState,n,e WordEvent)WPState
+ † wpLimits(z)
+ § wpLimits(●)
+ §¬●.ok||z.ok&&λ●.events==λz.events+1
+{
+ △¬z.ok||λz.events>=4096{→ wpFail()}
+ m←z.marks[λz.events]
+ △¬proofIndex(e.dst,λm){→ wpFail()}
+ a←wordMark(m,e.x)
+ β←wordMark(m,e.y)
+ terms←z.terms
+ id← -1
+ △ e.op=="arg"{id←e.y}
+ ▽△ e.op=="mov"{id←a}
+ ▽{
+  candidate←e.op=="int"?ProofTerm("int",e.x,0):ProofTerm(e.op,a,β)
+  item←proofIntern(terms,candidate)
+  △ item.last<0{→ wpFail()}
+  id←item.last
+  terms←item.terms
+ }
+ row←WordEvent(e.op,e.dst,e.x,e.y,id)
+ △¬wordAction(terms,n,row,m){→ wpFail()}
+ next←Δm e.dst id
+ WPState(■,terms,Ψz.events row,Ψz.marks next)
+}
+
+wpGenerate(g ProofGoal,n,words,body []Instruction)WPState
+ § wpLimits(●)
+ §¬●.ok||1<=λbody&&λbody<=λ●.events&&λ●.events<=2×λbody
+{
+ △λbody<1||λbody>2048||words<32||words>288||¬wordForm(g.terms,n){→ wpFail()}
+ initial←Δწwords║(ი)║(ი)-1 0-2
+ state←WPState(■,g.terms,║(WordEvent),Ψ║([]ი)initial)
+ ტ ი,x ε body
+  ¶ wpLimits(state)&&state.ok&&ი<=λstate.events&&λstate.events<=2×ი{
+  △¬wpBody(x,words,n){→ wpFail()}
+  △ wpPair(x){
+   state←wpAppend(state,n,wpScratch(x))
+   △¬state.ok{→ wpFail()}
+  }
+  state←wpAppend(state,n,wpFinal(x))
+  △¬state.ok{→ wpFail()}
+ }
+ state
+}
+
+wpBound(body []Instruction,z WordTrace,words)β
+ §¬●||λz.marks>0&&λz.marks[0]==words&&
+  0<λbody&&λbody<=λz.ops&&λz.ops<=2×λbody&&λbody<=2048
+{
+ △λz.marks==0||λz.marks[0]!=words||λbody==0||λbody>2048{→□}
+ k←0
+ ტ ი,x ε body ¶ი<=k&&k<=2×ი&&k<=λz.ops{
+  △¬wpBody(x,words,z.ღ){→□}
+  △ wpPair(x){
+   △ k>=λz.ops||¬wpSame(z.ops[k],wpScratch(x)){→□}
+   k←k+1
+  }
+  △ k>=λz.ops||¬wpSame(z.ops[k],wpFinal(x)){→□}
+  k←k+1
+ }
+ k==λz.ops
+}
+
+☆ wpLabel(id){1000000+32×id}
+☆ wpTagged(x Instruction,op,arg)β{x.op==op&&x.a==0&&x.β==0&&x.c==0&&x.imm==arg}
+
+// Require the single-return leaf convention, including the otherwise
+// unreachable default result after the mandatory jump to the epilogue.
+wpEnvelope(code []Instruction,id,lo,hi)β
+ §¬●||0<=lo&&lo+5<=hi&&hi+2<λcode&&0<=code[lo+1].imm&&code[lo+1].imm<=2048&&code[lo+1].imm%16==0
+{
+ △ id<0||id>1000000||lo<0||lo>=λcode||hi<lo+5||hi>λcode-3{→□}
+ label←wpLabel(id)
+ size←code[lo+1].imm
+ △ size<0||size>2048||size%16!=0{→□}
+ wpTagged(code[lo],0,label)&&wpTagged(code[lo+1],1,size)&&
+ wpTagged(code[hi-2],34,label+1)&&wpTagged(code[hi-1],4,0)&&
+ wpTagged(code[hi],0,label+1)&&wpTagged(code[hi+1],2,size)&&wpTagged(code[hi+2],3,0)
+}
+
+wpPlace(labels []AsmSymbol,idx []ი,label)
+ § -1<=●&&●<2581100
+{
+ k←certLocate(labels,label)
+ △ k<0||k>=λidx||idx[k]<0||idx[k]>=2581100{→ -1}
+ idx[k]
+}
+
+WPLeaf{error ß,body []Instruction,start,end,words}
+☆ wpNoLeaf(msg ß)WPLeaf{WPLeaf(msg,║(Instruction),0,0,0)}
+☆ wpLeafOK(leaf WPLeaf)β{
+ leaf.error==""&&λleaf.body>0&&0<=leaf.start&&leaf.start<leaf.end&&leaf.end<=33554432&&
+ 32<=leaf.words&&leaf.words<=288
+}
+
+// Byte identity, framing, labels, and jump displacements are checked from
+// the actual executable. The witness can supply a partition but no opcode
+// without matching the physical bytes. This routine never launches it.
+wpDecode(t Syntax,id,file ß,h EVHeader,image ß)WPLeaf
+ † evWithin(h,λfile)
+ §●.error!=""||wpLeafOK(●)
+{
+ △ id<0||id>1000000||¬frontHasRoot(t)||checkNode(t,id).kind!="fn"{→ wpNoLeaf("expected a named function")}
+ △ h.maps!=0||evPast(h.count)!=λfile{→ wpNoLeaf("word proofs require a witness without loop maps")}
+ △ evStamp(t)!=h.source||λimage>33554432||sha256Bytes(image)!=h.image{→ wpNoLeaf("different syntax or executable")}
+ textStart←certTextStart(h.arch)
+ dataStart←evConstantOffset(h.arch,h.text)
+ △ textStart<0||dataStart<textStart+h.text||dataStart+h.data>λimage{→ wpNoLeaf("invalid image extent")}
+ text←evReadSection(image,textStart,h.text)
+ data←evReadSection(image,dataStart,h.data)
+ △λtext!=h.text||λdata!=h.data{→ wpNoLeaf("truncated sections")}
+ p←evReadPlan(file,h,text)
+ △¬p.ok{→ wpNoLeaf("invalid packet partition")}
+ layout←AsmPlan(■,p.labels,p.hints,h.text,"")
+ decoded←certInspect(h.arch,p.code,layout,p.labels,text,data,image)
+ △¬decoded.ok{→ wpNoLeaf(decoded.error)}
+ label←wpLabel(id)
+ lo←wpPlace(p.labels,decoded.opAt,label)
+ hi←wpPlace(p.labels,decoded.opAt,label+1)
+ △¬wpEnvelope(p.code,id,lo,hi){→ wpNoLeaf("missing single-return leaf or frame too large")}
+ addr←certPC(p.labels,label)
+ stop←certPC(p.labels,label+1)
+ △ addr<0||stop<=addr||stop>λtext{→ wpNoLeaf("invalid code boundaries")}
+ end←textStart+stop+λp.hints[hi+1]+λp.hints[hi+2]
+ △ end>λimage{→ wpNoLeaf("bad return packet extent")}
+ leaf←WPLeaf("",p.code[lo+2:hi-2],textStart+addr,end,32+p.code[lo+1].imm/8)
+ △¬wpLeafOK(leaf){→ wpNoLeaf("invalid decoded leaf")}
+ leaf
+}

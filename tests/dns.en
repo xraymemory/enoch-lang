@@ -1,0 +1,93 @@
+Ђ "std/platform/resolver"
+
+○ dnsFixture(query ß,flags,answers,records ß)ß
+ † 0<=flags&&flags<=65535&&0<=answers&&answers<=65535
+ § λ(●)<=65535
+{
+ △ λ(query)<12||λ(query)>271||λ(records)>65000{→ ""}
+ query[0:2]+dnsPair(flags)+query[4:6]+dnsPair(answers)+query[8:λ(query)]+records
+}
+
+Ж dnsSelectedAnswers{
+ query←dnsQuestion("abc.test",1,0x1234)
+ rr←"\xc0\x0c\x00\x01\x00\x01\x00\x00\x00\x3c\x00\x04\xc0\x00\x02\x01"
+ ok←dnsFixture(query,0x8180,2,rr+rr)
+ answer←dnsResponse(ok,"ABC.test.",1,0x1234)
+ ✔ answer.ok&&λ(answer.values)==1&&answer.values[0]=="192.0.2.1"
+ ✔ ¬dnsResponse(ok,"abc.test",1,4).ok&&¬dnsResponse(ok,"other",1,0x1234).ok
+ ✔ ¬dnsResponse(ok,"abc.test",28,0x1234).ok
+ ✔ dnsResponse(dnsFixture(query,0x8380,0,""),"abc.test",1,0x1234).truncated
+ ტ flags ε [0x0180,0x8183,0x8980,0x81c0]{
+  ✔ ¬dnsResponse(dnsFixture(query,flags,1,rr),"abc.test",1,0x1234).ok
+ }
+ ტ n ε ↑(λ(ok)){✔ ¬dnsResponse(ok[0:n],"abc.test",1,0x1234).ok}
+ other←"\x03foo\xc0\x10"+rr[2:λ(rr)]
+ ✔ ¬dnsResponse(dnsFixture(query,0x8180,1,other),"abc.test",1,0x1234).ok
+ alias←"\xc0\x0c\x00\x05\x00\x01\x00\x00\x00\x01\x00\x06\x03foo\xc0\x10"
+ linked←dnsResponse(dnsFixture(query,0x8180,2,other+alias),"abc.test",1,0x1234)
+ ✔ linked.ok&&linked.values[0]=="192.0.2.1"
+ ✔ ¬dnsResponse(dnsFixture(query,0x8180,2,rr+alias),"abc.test",1,0x1234).ok
+ ✔ ¬dnsResponse(dnsFixture(query,0x8180,1,alias),"abc.test",1,0x1234).ok
+ cycle←"\xc0\x0c\x00\x05\x00\x01\x00\x00\x00\x01\x00\x02\xc0\x0c"
+ ✔ ¬dnsResponse(dnsFixture(query,0x8180,1,cycle),"abc.test",1,0x1234).ok
+}
+
+Ж dnsReverseAndIPv6{
+ q←dnsQuestion("x.test",28,12)
+ rr←"\xc0\x0c\x00\x1c\x00\x01\x00\x00\x00\x01\x00\x10"+ip6Packed(ip6Parse("2001:db8::1").words)
+ v←dnsResponse(dnsFixture(q,0x8180,1,rr),"x.test",28,12)
+ ✔ v.ok&&v.values[0]=="2001:db8::1"
+ ptr←dnsQuestion("1.0.0.127.in-addr.arpa",12,15)
+ h←"\xc0\x0c\x00\x0c\x00\x01\x00\x00\x00\x01\x00\x0b\x09localhost\x00"
+ r←dnsResponse(dnsFixture(ptr,0x8180,1,h),"1.0.0.127.in-addr.arpa",12,15)
+ ✔ r.ok&&r.values[0]=="localhost"
+}
+
+☆ dnsLoopback()ß{"127.0.0.1"}
+☆ dnsLocalAddress()ß{"\xc0\x0c\x00\x01\x00\x01\x00\x00\x00\x3c\x00\x04\xc0\x00\x02\x07"}
+
+dnsLocalTCP() § ●==0||●==1{
+ port←▒(1,dnsLoopback(),0,"",100)
+ △ ¬port.ok||λ(port.data)!=8{→ 1}
+ ★(ყ(port.data,0,8))
+ r←▒(2,"",0,"",8000)
+ wire←r.data
+ △ ¬r.ok||λ(wire)<14||dnsU16(wire,0)!=λ(wire)-2{→ 1}
+ q←wire[2:λ(wire)]
+ △ dnsReadName(q,12).text!="fallback.test"{→ 1}
+ answer←dnsFixture(q,0x8180,1,dnsLocalAddress())
+ x←▒(3,"",0,dnsPair(λ(answer))+answer,2000)
+ x.ok&&closeEndpoint().ok?0:1
+}
+
+dnsLocalUDP(port) § ●==0||●==1{
+ bound←udpListen(dnsLoopback(),port)
+ △ ¬bound.ok||ყ(bound.data,0,8)!=port{→ 1}
+ ★(port)
+ ტ turn ε ↑(2){
+  r←udpReceive(512,8000)
+  △ ¬r.ok||r.ip!=dnsLoopback(){→ 1}
+  name←dnsReadName(r.data,12)
+  △ ¬name.ok||name.text!=(turn==0?"server.test":"fallback.test"){→ 1}
+  answer←turn==0?dnsFixture(r.data,0x8180,1,dnsLocalAddress()):dnsFixture(r.data,0x8380,0,"")
+  △ ¬udpSendTo(r.ip,r.port,answer,2000).ok{→ 1}
+ }
+ closeEndpoint().ok?0:1
+}
+
+►() § ●==0||●==1{
+ △ გ(1)=="tcp"{→ dnsLocalTCP()}
+ port←№(გ(2),0)
+ △ გ(1)=="udp"{→ dnsLocalUDP(port)}
+ △ ¬netPort(port){→ 1}
+ local←lookupHost("localhost",1000)
+ good←□
+ ტ ip ε local.values{△ isLoopback(ip){good←■}}
+ △ ¬local.ok||¬good{→ 1}
+ △ resolveHost("192.0.2.1").data!="[\"192.0.2.1\"]"||lookupHost("invalid..name",50).ok{→ 1}
+ ტ key ε ["server.test","fallback.test"]{
+  reply←dnsQueryAt(dnsLoopback(),port,key,1,3000)
+  △ ¬reply.ok||λ(reply.values)!=1||reply.values[0]!="192.0.2.7"{★(reply.error);→ 1}
+ }
+ ★("ok host lookup, DNS transaction, UDP answer and length-prefixed TCP fallback")
+}

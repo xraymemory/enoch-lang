@@ -1,0 +1,73 @@
+Ж tcFatalRuntimeImages{
+ ტ arch ε ["darwin-arm64","linux-arm64","linux-amd64"]{
+  raw←sysEntry(arch)
+  data←systemData(arch)
+  ops←║(Instruction)
+  at←0
+  ტ k,x ε raw{
+   △ x==59{
+    op←sysInstruction(arch,raw[at:k],sysLocalBase())
+    ✔ asmKernel(arch,op)
+    ops←Ψ(ops,op)
+    at←k+1
+   }
+  }
+  ტ tag ε [3,4]{
+   pos←cbTarget(ops,tag)
+   ✔ pos>=0&&ctFatal(arch,ops,pos,tag,data)
+   ✔ ctFatal(arch,ops,-1,tag,data)&&¬ctFatal(arch,ops,-2,tag,data)
+   ✔ ¬ctFatal(arch,ops,λ(ops)-6,tag,data)
+   ✔ ¬ctFatal(arch,ops,pos,tag,data[0:57])&&¬ctFatal(arch,ops,pos,5,data)
+   bad←tag==3?data[0:30]+"!"+data[31:λ(data)]:"!"+data[1:λ(data)]
+   ✔ ¬ctFatal(arch,ops,pos,tag,bad)
+   ტ j ε ↑(7){✔ ¬ctFatal(arch,Δ(ops,pos+j,cbConst(2,999)),pos,tag,data)}
+  }
+ }
+}
+
+Ж tcImageStartupWitnesses{
+ t←bootParse("►()§●==0{0}")
+ c←bootCheck(t)
+ arch←"linux-amd64"
+ pool←irPool(arch,t,c.patterns)
+ native←sysLiterals(arch)
+ prefix←║(Instruction)
+ ტ raw ε [sysEntry(arch),native.init]{
+  at←0
+  ტ k,x ε raw{
+   △ x==59{
+    prefix←Ψ(prefix,sysInstruction(arch,raw[at:k],sysLocalBase()))
+    at←k+1
+   }
+  }
+ }
+ ir←irStartupTrace(IR(prefix,""),checkGlobal(t,"main"),pool,arch,"",λ(t.nodes))
+ ops←ir.ops
+ labels←║(AsmSymbol)
+ index←║(ი)
+ ტ key ε [1,2,3,4]{
+  pos←cbTarget(ops,key)
+  ✔ pos>=0
+  labels←Ψ(labels,AsmSymbol(key,pos))
+  index←Ψ(index,pos)
+ }
+ ✔ ctImage(arch,t,c,ops,labels,index,pool.data,□)==""
+ ტ j ε [2,3]{
+  bad←Δ(ops,index[j]+3,cbConst(2,95))
+  ✔ ctImage(arch,t,c,bad,labels,index,pool.data,□)=="invalid fatal check handler"
+ }
+ ტ j ε [7,8,9,10,11]{
+  pos←ops[index[1]+6+5×j].imm
+  bad←pool.data[0:pos]+"?"+pool.data[pos+1:λ(pool.data)]
+  ✔ ctNativeEnd(ops,index[1],bad)== -1
+  ✔ ctImage(arch,t,c,ops,labels,index,bad,□)=="invalid runtime literal table"
+ }
+ offset←pool.start-λ(arch)-1
+ wrong←pool.data[0:offset]+"linux-arm64"+pool.data[offset+λ(arch):λ(pool.data)]
+ ✔ λ(wrong)==λ(pool.data)
+ ✔ ctImage(arch,t,c,ops,labels,index,wrong,□)=="embedded target disagrees with image"
+ shortened←Δ(ops,index[1]+99,cbConst(1,0))
+ zero←pool.data[0:offset]+"\x00"+pool.data[offset+1:λ(pool.data)]
+ ✔ ctNativeEnd(shortened,index[1],zero)==offset+1
+ ✔ ctImage(arch,t,c,shortened,labels,index,zero,□)=="embedded target disagrees with image"
+}

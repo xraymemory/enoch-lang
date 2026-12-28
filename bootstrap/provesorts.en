@@ -1,0 +1,106 @@
+Ђ "provebase.en"
+Ђ "provering.en"
+
+// Both encodings use one logical character per source byte. The default
+// abstracts bytes by their length, literal identity and operation laws. The
+// exact encoding is useful for proofs about concrete string contents.
+vcBytes(state VCState)VCState
+ § vcWritten(●)
+{
+ z←state
+ △ z.exact{
+  z←vcLine(z,"(define-sort Bytes () String)")
+  z←vcLine(z,"(define-fun emptyB () Bytes \"\")")
+  z←vcLine(z,"(define-fun size ((x Bytes)) Int (str.len x))")
+  z←vcLine(z,"(define-fun sub ((x Bytes)(a Int)(b Int)) Bytes (str.substr x a (- b a)))")
+  z←vcLine(z,"(define-fun cat ((x Bytes)(y Bytes)) Bytes (str.++ x y))")
+  z←vcLine(z,"(define-fun getByte ((x Bytes)(i Int)) Int (str.to_code (str.at x i)))")
+  z←vcLine(z,"(define-fun fromByte ((x Int)) Bytes (str.from_code x))")
+  z←vcLine(z,"(define-fun find ((x Bytes)(y Bytes)) Int (str.indexof x y 0))")
+  z←vcLine(z,"(define-fun starts ((x Bytes)(y Bytes)) Bool (str.prefixof y x))")
+  z←vcLine(z,"(define-fun ends ((x Bytes)(y Bytes)) Bool (str.suffixof y x))")
+  z←vcLine(z,"(define-fun showI ((x Int)) Bytes (ite (< x 0) (str.++ \"-\" (str.from_int (- x))) (str.from_int x)))")
+  z←vcLine(z,"(define-fun parseI ((s Bytes)(d Int)) Int (let ((neg (str.prefixof \"-\" s))) (let ((n (str.to_int (ite neg (str.substr s 1 (size s)) s)))) (let ((x (ite neg (- n) n))) (ite (or (< n 0) (not (inI x))) d x)))))")
+  z←vcLine(z,"(define-fun lc ((c Bytes)) Bytes (let ((x (str.to_code c))) (ite (<= 65 x 90) (str.from_code (+ x 32)) c)))")
+  z←vcLine(z,"(define-fun-rec lower ((s Bytes)) Bytes (ite (= (size s) 0) s (cat (lc (str.at s 0)) (lower (sub s 1 (size s))))))")
+  z←vcLine(z,"(define-fun space ((c Bytes)) Bool (or (= (str.to_code c) 9) (= (str.to_code c) 32)))")
+  z←vcLine(z,"(define-fun-rec trim ((s Bytes)) Bytes (let ((n (size s))) (ite (= n 0) s (ite (space (str.at s 0)) (trim (sub s 1 n)) (ite (space (str.at s (- n 1))) (trim (sub s 0 (- n 1))) s)))))")
+ }▽{
+  z←vcLine(z,"(declare-sort Bytes 0)")
+  z←vcLine(z,"(declare-fun size (Bytes) Int)")
+  z←vcLine(z,"(declare-fun tag (Bytes) Int)")
+  z←vcLine(z,"(declare-fun lit (Int) Bytes)")
+  z←vcLine(z,"(declare-const emptyB Bytes)")
+  z←vcLine(z,"(assert (= (size emptyB) 0))")
+  z←vcLine(z,"(declare-fun sub (Bytes Int Int) Bytes)")
+  z←vcLine(z,"(declare-fun cat (Bytes Bytes) Bytes)")
+  z←vcLine(z,"(declare-fun getByte (Bytes Int) Int)")
+  z←vcLine(z,"(declare-fun fromByte (Int) Bytes)")
+  z←vcLine(z,"(declare-fun find (Bytes Bytes) Int)")
+  z←vcLine(z,"(declare-fun starts (Bytes Bytes) Bool)")
+  z←vcLine(z,"(declare-fun ends (Bytes Bytes) Bool)")
+  z←vcLine(z,"(declare-fun showI (Int) Bytes)")
+  z←vcLine(z,"(declare-fun parseI (Bytes Int) Int)")
+  z←vcLine(z,"(declare-fun lower (Bytes) Bytes)")
+  z←vcLine(z,"(declare-fun trim (Bytes) Bytes)")
+ }
+ vcLine(z,"(define-fun inS ((x Bytes)) Bool (and (<= 0 (size x) 2147483647) (= (= x emptyB) (= (size x) 0))))")
+}
+
+vcPrelude(exact β)VCState
+ § vcWritten(●)
+{
+ z←vcStart(║(ß))
+ z.exact←exact
+ z←vcLine(z,"(set-option :timeout 5000)")
+ z←vcLine(z,"(define-fun minI () Int (- 9223372036854775808))")
+ z←vcLine(z,"(define-fun maxI () Int 9223372036854775807)")
+ z←vcLine(z,"(define-fun inI ((x Int)) Bool (<= minI x maxI))")
+ z←vcLine(z,vcWrapLine(□))
+ z←vcLine(z,"(define-fun mag ((x Int)) Int (ite (< x 0) (- x) x))")
+ z←vcLine(z,"(define-fun quot ((x Int)(y Int)) Int (let ((q (div (mag x) (mag y)))) (ite (= (< x 0) (< y 0)) q (- q))))")
+ z←vcLine(z,"(define-fun bits ((x Int)) (_ BitVec 64) ((_ int2bv 64) x))")
+ z←vcLine(z,"(define-fun signed ((x (_ BitVec 64))) Int (ite (bvslt x (_ bv0 64)) (- (bv2int x) 18446744073709551616) (bv2int x)))")
+ z←vcBytes(z)
+ z←vcLine(z,"(declare-datatypes ((Vec 1)) ((par (E) ((mkVec (vlen Int) (vdata (Array Int E)))))))")
+ z←vcLine(z,"(declare-datatype R2147483647 ((mk2147483647 (field2147483647_0 Bool) (field2147483647_1 Bytes) (field2147483647_2 Bytes))))")
+ z←vcLine(z,"(declare-datatype R2147483648 ((mk2147483648 (field2147483648_0 Int) (field2147483648_1 Bytes) (field2147483648_2 Bool))))")
+ z←vcLine(z,"(declare-fun join ((Vec Bytes) Bytes) Bytes)")
+ z←vcLine(z,"(declare-fun little (Int Int) Bytes)")
+ z←vcLine(z,"(declare-fun unlittle (Bytes Int Int) Int)")
+ z←vcLine(z,"(declare-fun scatterI (Int (Vec Int) (Vec Int) Int) (Vec Int))")
+ z←vcLine(z,"(declare-fun scatterS (Int (Vec Int) (Vec Bytes) Bytes) (Vec Bytes))")
+ z←vcLine(z,"(declare-fun regexMatch (Bytes Bytes) Bool)")
+ z←vcLine(z,"(declare-const machineTarget Bytes)")
+ z←vcLine(z,"(declare-const argc Int)")
+ z←vcLine(z,"(assert (<= 0 argc 2147483646))")
+ vcLine(z,"(declare-fun arg (Int) Bytes)")
+}
+
+// Intern by byte equality in both encodings, so applying a literal DFA to
+// a literal subject also reduces through transparent spec parameters. These
+// facts are independent of the control-flow and binder guards.
+☆ vcLiteralTerm(exact β,ი)ß{exact?"bl"+ςი:vcOne("lit",ςი)}
+vcLiteral(state VCState,raw ß)VCState
+ § vcValued(●)
+{
+ △λraw==0{→ vcValue(state,"emptyB")}
+ ტ ი,known ε state.literals{△ raw==known{→ vcValue(state,vcLiteralTerm(state.exact,ი))}}
+ △λstate.literals>=1000000{→ vcFault(state,0,"too many proof literals")}
+ tag←ςλstate.literals
+ x←vcLiteralTerm(state.exact,λstate.literals)
+ △ state.exact{
+  value←vcQuote(raw)
+  △λvalue==0{→ vcFault(state,0,"oversized exact byte literal")}
+  defined←vcLine(state,vc5("(define-fun ",x," () Bytes ",value,")"))
+  defined.literals←Ψstate.literals raw
+  → vcValue(defined,x)
+ }
+ z←vcLine(state,vcOne("assert",vcEqual(vcLength(x),ςλraw)))
+ z←vcLine(z,vcOne("assert",vcEqual(vcOne("tag",x),tag)))
+ z.literals←Ψstate.literals raw
+ △ z.laws&&λraw<=64{
+  ტ ი,c ε raw{z←vcLine(z,vcOne("assert",vcEqual(vcTwo("getByte",x,ςი),ςc)))}
+ }
+ vcValue(z,x)
+}

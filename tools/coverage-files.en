@@ -1,0 +1,138 @@
+Ђ "coverage_registry.en"
+
+// Resolve source ownership from module roots in the production parse.
+// Each loader attachment emits a local module root and one cumulative
+// module root. Both keep the declaration IDs allocated by the parser.
+// Never guess the source from a function name or a byte offset.
+fileEnds(t Syntax,count)[]ი
+ § λ(●)==0||λ(●)==count
+{
+ △ ¬frontHasRoot(t)||λ(t.nodes)>1000000||count<1||count>4096||
+    t.nodes[0].kind!="module"||λ(t.nodes[0].args)!=0{→ ║(ი)}
+ ends←║(ი)
+ prior←0
+ local← -1
+ ტ k,n ε t.nodes ¶ λ(ends)<=count&&0<=prior&&prior<=k&& -1<=local&&local<=k{
+  △ k!=0&&n.kind=="module"{
+   △ local<0{local←k}
+   ▽{
+    △ k!=local+1||local<=prior||λ(ends)>=count||prior>=λ(t.nodes)||local>=λ(t.nodes){→ ║(ი)}
+    old←t.nodes[prior].args
+    add←t.nodes[local].args
+    △ λ(n.args)!=λ(old)+λ(add){→ ║(ი)}
+    ტ j,id ε add{
+     △ id<=prior||id>=local||λ(old)+j>=λ(n.args)||n.args[λ(old)+j]!=id{→ ║(ი)}
+    }
+    ends←Ψ(ჰ,local)
+    prior←k
+    local← -1
+   }
+  }
+ }
+ local<0&&prior==t.root&&λ(ends)==count?ends:║(ი)
+}
+
+☆ fileGapEdge(slot)ß{slot==0?"unentered":slot==1?"true":"false"}
+☆ fileByte(x)β{x==0||x==9||x==10||x==13}
+fileContext(data ß,k)ß
+ § 0<λ(●)&&λ(●)<=210
+{
+ △ k<0||k>=λ(data)||data[k]>=128&&data[k]<192{→ "(generated)"}
+ a←k
+ ტ a>0&&k-a<72&&¬fileByte(data[a-1]) ¶ 0<=a&&a<=k&&k-a<=72 ▼ a{a←a-1}
+ ტ a<k&&data[a]>=128&&data[a]<192 ¶ 0<=a&&a<=k&&k-a<=72 ▼ k-a{a←a+1}
+ β←k
+ ტ β<λ(data)&&β-k<128&&¬fileByte(data[β]) ¶ k<=β&&β<=λ(data)&&β-k<=128 ▼ λ(data)-β{β←β+1}
+ ტ β>k&&β<λ(data)&&data[β]>=128&&data[β]<192 ¶ k<=β&&β<=λ(data)&&β-k<=128 ▼ β-k{β←β-1}
+ data[a:k]+"→"+data[k:β]
+}
+
+// Counts are disjoint by defining file. Aggregating outcomes preserves
+// duplicates even when several decisions share a source-local offset.
+fileReport(sites []CoverageSite,closed ß,combined ß,files []ß,limits []ი,details β)
+ † λ(sites)<=1000000&&λ(files)==λ(limits)
+ § ●==0||●==1
+{
+ pos←0
+ low←1
+ △ details{★("slot\tfile\tfunction\toffset\tkind\tmissing\tcombined\tsource")}
+ ▽{★("file\tclosed_functions\tcombined_functions\tfunctions\tclosed_outcomes\tcombined_outcomes\toutcomes")}
+ ტ j,path ε files ¶ 0<=pos&&pos<=λ(sites){
+  high←limits[j]
+  △ high<low||high>1000000||¬gateFile(path){→ gateFail("invalid module range")}
+  source←details?რ(path):Θ(■,"","")
+  △ ¬source.ok{→ gateFail("cannot read module")}
+  fn←0
+  cf←0
+  af←0
+  branches←0
+  cb←0
+  ab←0
+  ტ pos<λ(sites)&&sites[pos].id<high
+   ¶ 0<=pos&&pos<=λ(sites)
+   ¶ 0<=cf&&cf<=af&&af<=fn&&fn<=pos
+   ¶ 0<=cb&&cb<=ab&&ab<=branches&&branches<=2×pos
+   ▼ λ(sites)-pos{
+   site←sites[pos]
+   △ site.id<low||λ(site.name)>4096||λ(site.kind)>64{→ gateFail("unmapped coverage site")}
+   routine←site.kind=="function"
+   first←routine?0:1
+   limit←routine?1:3
+   slot←first
+   ტ slot<limit
+    ¶ first<=slot&&slot<=limit
+    ¶ 0<=cf&&cf<=af&&af<=fn&&fn<=pos+(routine?slot-first:0)
+    ¶ 0<=cb&&cb<=ab&&ab<=branches&&branches<=2×pos+(routine?0:slot-first)
+    ▼ limit-slot{
+    key←3×site.id+slot
+    △ key<0||key>=λ(closed)||key>=λ(combined){→ gateFail("invalid mask width")}
+    strict←gateByte(closed,key)
+    union←gateByte(combined,key)
+    △ strict&&¬union{→ gateFail("inconsistent union")}
+    △ routine{fn←fn+1;cf←cf+(strict?1:0);af←af+(union?1:0)}
+    ▽{branches←branches+1;cb←cb+(strict?1:0);ab←ab+(union?1:0)}
+    △ details&&¬strict{
+     ★(ς(key)+"\t"+path+"\t"+site.name+"\t"+ς(site.at)+"\t"+site.kind+"\t"+
+      fileGapEdge(slot)+"\t"+(union?"hit":"missing")+"\t"+fileContext(source.data,site.at))
+    }
+    slot←slot+1
+   }
+   pos←pos+1
+  }
+  △ ¬details{
+   ★(path+"\t"+ς(cf)+"\t"+ς(af)+"\t"+ς(fn)+"\t"+ς(cb)+"\t"+ς(ab)+"\t"+ς(branches))
+  }
+  low←high+2
+ }
+ △ pos!=λ(sites){→ gateFail("incomplete module inventory")}
+ 0
+}
+
+►() § ●==0||●==1{
+ △ ღ()!=2&&(ღ()!=3||გ(3)!="--gaps"){→ gateFail("usage coverage-files SOURCE RUN_DIR [--gaps]")}
+ source←moduleClean(გ(1))
+ dir←moduleClean(გ(2))
+ △ ¬gateFile(source)||¬gateFile(dir){→ gateFail("invalid source or campaign path")}
+ loaded←bootLoad(source)
+ tree←loaded.tree
+ △ ¬tree.ok{→ gateFail(tree.error)}
+ limits←fileEnds(tree,λ(loaded.files))
+ △ λ(limits)==0||λ(limits)!=λ(loaded.files){→ gateFail("inconsistent module boundaries")}
+ d←covDomain(tree)
+ △ d.error!=""||λ(d.treeID)!=32||λ(d.sites)>1000000{→ gateFail("invalid source domain")}
+ resultData←gateRead(d,source,dir)
+ △ resultData.error!=""{→ gateFail(resultData.error)}
+ fileReport(d.sites,resultData.masks[0],resultData.masks[5],loaded.files,limits,ღ()==3)
+}
+
+Ж fileBoundaries{
+ root←Node("module","",0,║(ი))
+ tree←Syntax(■,"",Ψ(║(Node),root),0)
+ first←bootMerge(tree,bootParse("☆ first(){4}"))
+ combined←bootMerge(first,bootParse("☆ twice(){first()+first()}"))
+ limits←fileEnds(combined,2)
+ ✔ λ(limits)==2&&limits[0]+1==first.root&&limits[1]+1==combined.root
+ ✔ λ(fileEnds(first,2))==0&&λ(fileEnds(frontInvalid("empty"),1))==0
+ ✔ fileContext("a\tif x\nb",2)=="→if x"&&fileContext("fx",1)=="f→x"
+ ✔ fileContext("value",5)=="(generated)"&&fileContext("日本",1)=="(generated)"
+}

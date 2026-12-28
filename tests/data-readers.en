@@ -1,0 +1,57 @@
+Ђ "std/platform/dataliteral"
+Ђ "std/platform/dataddl"
+
+// Structural equality of independently built syntax. Arena IDs are local
+// and a borrowed child view may include earlier siblings in its prefix.
+○ sameData(a Syntax,β Syntax,depth)β
+ † 0<=depth&&depth<=32
+ §¬●||depth>0&&syntaxValid(a)&&syntaxValid(β)&&syntaxKind(a)==syntaxKind(β)&&
+  syntaxText(a)==syntaxText(β)&&syntaxArity(a)==syntaxArity(β)
+ ▼ depth
+{
+ △ depth==0||¬syntaxValid(a)||¬syntaxValid(β)||syntaxKind(a)!=syntaxKind(β)||
+    syntaxText(a)!=syntaxText(β)||syntaxArity(a)!=syntaxArity(β)||syntaxArity(a)>256{→□}
+ ტ k ε ↑syntaxArity(a){
+  △¬sameData(syntaxView(a,k),syntaxView(β,k),depth-1){→□}
+ }
+ ■
+}
+
+☆ readDataInput(name ß)ß{λname<32?"tests/plugin-data/"+name:""}
+►() § 0<=●&&●<=9{
+ ddl←რreadDataInput("records.sql")
+ json←რreadDataInput("config.json")
+ toml←რreadDataInput("config.toml")
+ csv←რreadDataInput("rows.csv")
+ tsv←რreadDataInput("rows.tsv")
+ △¬ddl.ok||¬json.ok||¬toml.ok||¬csv.ok||¬tsv.ok{→ 1}
+ shape←dataSQLLayout(syntaxString(ddl.data))
+ △¬shape.ok||dataType(shape)!="Item"||¬dataRecord(shape).ok{→ 2}
+ catalog←«Catalog(title(ß),ports(fixed(2,ი)),items(many(»shape)))
+ a←dataJSON(catalog,syntaxString(json.data))
+ β←dataTOML(catalog,syntaxString(toml.data))
+ △¬sameData(a,β,32)||syntaxArity(a)!=3{→ 3}
+ rows←«many(»shape)
+ c←dataCSV(rows,syntaxString(csv.data))
+ d←dataTSV(rows,syntaxString(tsv.data))
+ △¬sameData(c,d,32)||¬sameData(c,syntaxView(a,2),32){→ 4}
+ literal←"\" );print(9);//\n\x00"
+ encoded←jsonDumps(literal)
+ x←dataJSON(«ß,syntaxString(encoded))
+ △¬x.ok||syntaxKind(x)!="s"||syntaxArity(x)!=0||syntaxText(x)!=literal{→ 5}
+ ტ bad ε ["null","[1]","1.0","true","\"42\"","-9223372036854775809","9223372036854775808","1e2","00","1 + 1"]{
+  △ dataJSON(«ი,syntaxString(bad)).ok{→ 6}
+ }
+ ტ markup ε ["x←2","x←2.0","x=false","x=nan","x←2000-12-12"]{
+  △ dataTOML(«Row(x(ß)),syntaxString(markup)).ok{→ 7}
+ }
+ ტ bad ε ["","x\n","x,x\n1,2\n","y\n3\n","x,y\n1\n"]{
+  △ dataCSV(«Row(x(ი)),syntaxString(bad)).ok{→ 8}
+ }
+ ★"ok constructor agreement across JSON, TOML, CSV, TSV and SQL layout, literal quoting and invalid inputs"
+}
+Ж compareLiterals{
+ ✔ sameData(«foo(1),«foo(1),3)
+ ✔¬sameData(«foo(1),«foo(2),3)
+ ✔¬sameData(«foo(1),«foo(1),1)
+}

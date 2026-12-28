@@ -1,0 +1,171 @@
+Ђ "certarenalaw.en"
+
+// Each completed kernel call reports its new cursor. An interruption
+// makes no progress. A positive reply consumes exactly one interval.
+// Counts above the request violate the kernel contract and are rejected
+// by this model rather than supplying a successful observation.
+☆ iyPrior(log []ი,k){k<=0||k>λ(log)?0:log[k-1]}
+☆ iyLegalOutput(left,r)β{r== -4||0<r&&r<=left}
+☆ iyWritten(log []ი,replies []ი,n)β{
+ λ(log)<=λ(replies)&&∀(k,0,λ(log),
+  0<=iyPrior(log,k)&&iyPrior(log,k)<n&&
+  iyLegalOutput(n-iyPrior(log,k),replies[k])&&
+  log[k]==iyPrior(log,k)+(replies[k]== -4?0:replies[k])&&log[k]<=n)
+}
+IYOutput{log []ი,bytes,observed,failed β}
+○ iyWritePrefix(size,replies []ი,watch)IYOutput
+ † 0<=size&&size<68719476736&&0<=watch&&watch<=size
+ § iyWritten(●.log,replies,size)
+ § 0<=●.bytes&&●.bytes<=size&&●.bytes==iyPrior(●.log,λ(●.log))
+ § ●.observed==(watch<●.bytes?watch:-1)
+ § ●.failed?(●.bytes<size&&λ(●.log)<λ(replies)&&
+  ¬iyLegalOutput(size-●.bytes,replies[λ(●.log)])):
+  (●.bytes==size||λ(●.log)==λ(replies))
+{
+ at←0
+ observed← -1
+ log←║(ი)
+ ტ j,n ε replies
+  ¶ λ(log)==j&&iyWritten(log,replies,size)
+  ¶ 0<=at&&at<=size&&at==iyPrior(log,j)
+  ¶ observed==(watch<at?watch:-1){
+  △ at==size{→ IYOutput(log,at,observed,□)}
+  △ ¬iyLegalOutput(size-at,n){→ IYOutput(log,at,observed,■)}
+  △ n!= -4{
+   △ at<=watch&&watch<at+n{observed←at+(watch-at)}
+   at←at+n
+  }
+  log←Ψ(log,at)
+ }
+ IYOutput(log,at,observed,□)
+}
+
+Ж iyOutputEvents{
+ events←Ψ(Ψ(Ψ(║(ი),2),-4),3)
+ out←iyWritePrefix(5,events,3)
+ ✔ out.bytes==5&&¬out.failed&&out.observed==3&&out.log[1]==2
+ ✔ iyWritePrefix(0,events,0).bytes==0
+ ✔ iyWritePrefix(7,Ψ(events,0),6).failed
+ ✔ iyWritePrefix(7,Ψ(events,-2),6).failed
+ ✔ ¬iyWritePrefix(7,Ψ(events,-4),6).failed
+ ✔ iyWritePrefix(7,Ψ(events,3),6).failed
+}
+
+☆ iySmaller(x,y){x<y?x:y}
+IYPlan{grow β,amount}
+○ iyPlan(used,capacity)IYPlan
+ † 0<=used&&used<=33554432&&used<=capacity&&capacity<=4294983648
+ § ●.grow==(used==capacity)
+ § ●.grow?used<●.amount&&●.amount<=33554433:
+  0<●.amount&&●.amount<=65536&&●.amount<=capacity-used&&●.amount<=33554433-used
+ § ●.amount==(●.grow?iySmaller(2×used+1,33554433):
+  iySmaller(iySmaller(capacity-used,65536),33554433-used))
+{
+ free←capacity-used
+ △ free==0{→ IYPlan(■,iySmaller(used+used+1,33554433))}
+ IYPlan(□,iySmaller(iySmaller(free,65536),33554433-used))
+}
+
+// Status 0 means progress or EINTR, 1 means EOF and 2 means failure.
+// A positive short read always returns to the loop unless it crosses
+// the limit. EOF requires an actual zero return from a positive request.
+IYRead{status,after}
+○ iyAccept(used,request,answer)IYRead
+ † 0<=used&&used<=33554432&&0<request&&request<=65536&&request<=33554433-used
+ † answer<=request
+ § 0<=●.status&&●.status<=2&&used<=●.after&&●.after<=33554433
+ § ●.after==used+(answer>0?answer:0)
+ § (●.status==1)==(answer==0)
+ § (●.status==2)==(answer<0&&answer!= -4||●.after==33554433)
+ § ●.status==0?(answer== -4&&●.after==used||used<●.after&&●.after<=33554432):■
+{
+ △ answer== -4{→ IYRead(0,used)}
+ △ answer<0{→ IYRead(2,used)}
+ △ answer==0{→ IYRead(1,used)}
+ total←used+answer
+ IYRead(total>33554432?2:0,total)
+}
+
+○ iyCommit(area HRRange,start,used)
+ † hrValid(area)&&hrContains(area,start)&&start%8==0
+ † 0<=used&&used<=33554432&&used<=area.past-start
+ § start+used<=●&&●<=area.past&&●-(start+used)<8&&●%8==0
+ § ●==start+8×((used+7)/8)
+{
+ ✔ hrFast(area,start,used)
+ start+8×((used+7)/8)
+}
+
+Ж iyReadEdges{
+ ✔ iyPlan(0,0).amount==1
+ ✔ iyPlan(0,1048576).amount==65536
+ ✔ iyPlan(33554432,33554432).amount==33554433
+ ✔ iyPlan(33554432,33554440).amount==1
+ ✔ iyAccept(1,15,1).status==0&&iyAccept(1,15,-4).after==1
+ ✔ iyAccept(33554432,1,0).status==1&&iyAccept(33554432,1,1).status==2
+ ✔ iyCommit(HRRange(32,1024),1008,15)==1024
+}
+
+// A seekable input is restored even if the end query failed. A missing
+// current position means no seeks are attempted. Positive hints reserve
+// room for a further byte to distinguish the limit from a longer file.
+○ iyHintSize(origin,last,reset)
+ § -1<=●&&●<=33554433
+ § origin<0?●==0:reset!=origin?●== -1:
+  last<=origin?●==0:last-origin>33554432?●== -1:●==last-origin+1
+{
+ △ origin<0{→ 0}
+ △ reset!=origin{→ -1}
+ △ last<=origin{→ 0}
+ n←last-origin
+ n>33554432? -1:n+1
+}
+
+// The two scratch files are opened in order. Follow one arbitrary
+// descriptor through the child operations, including the input==1 case.
+// 0 denotes a closed descriptor, 1 input and 2 output. An unrelated
+// inherited resource keeps its own value.
+○ iyMapped(input,output,watch,inherited)
+ † 0<=input&&input<output&&output<=2147483647&&0<=watch
+ § ●==(watch==0?1:watch==1?2:watch==input||watch==output?0:inherited)
+{
+ entry←watch==input?1:watch==output?2:inherited
+ △ input!=0{
+  △ watch==0{entry←1}
+  △ watch==input{entry←0}
+ }
+ ✔ watch!=output||entry==2
+ △ output!=1{
+  △ watch==1{entry←2}
+  △ watch==output{entry←0}
+ }
+ entry
+}
+
+IYWait{pid,status}
+IYDecision{used,complete β,accept β}
+○ iyChild(pid,waits []IYWait)IYDecision
+ † 0<pid&&pid<=2147483647
+ § 0<=●.used&&●.used<=λ(waits)
+ § ∀(k,0,●.used,waits[k].pid== -4)
+ § ●.complete==(●.used<λ(waits))
+ § ●.complete?waits[●.used].pid!= -4&&
+  ●.accept==(waits[●.used].pid==pid&&waits[●.used].status==0):¬●.accept
+{
+ ტ j,item ε waits ¶ ∀(k,0,j,waits[k].pid== -4){
+  △ item.pid!= -4{→ IYDecision(j,■,item.pid==pid&&item.status==0)}
+ }
+ IYDecision(λ(waits),□,□)
+}
+
+Ж iyHandoff{
+ ✔ iyHintSize(-1,0,-1)==0&&iyHintSize(5,8,0)== -1
+ ✔ iyHintSize(4,33554436,4)==33554433&&iyHintSize(4,33554437,4)== -1
+ ✔ iyMapped(0,1,0,9)==1&&iyMapped(0,1,1,9)==2
+ ✔ iyMapped(1,3,1,9)==2&&iyMapped(1,3,3,9)==0&&iyMapped(1,3,2,9)==9
+ waits←Ψ(║(IYWait),IYWait(-4,0))
+ ✔ ¬iyChild(3,waits).complete
+ ✔ ¬iyChild(3,Ψ(waits,IYWait(4,0))).accept
+ ✔ ¬iyChild(3,Ψ(waits,IYWait(3,256))).accept
+ ✔ iyChild(3,Ψ(waits,IYWait(3,0))).accept
+}

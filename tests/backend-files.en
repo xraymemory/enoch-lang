@@ -1,0 +1,46 @@
+// All changes are inside an exclusively created directory. Report an
+// unexpected failure through the exit status and leave that directory
+// available for inspection.
+☆ txContent(r Θ,text ß)β{r.ok&&r.error==""&&r.data==text}
+☆ txRefused(r Θ)β{¬r.ok&&r.data==""&&λ(r.error)>0}
+txCheck(folder ß,pid ß)
+ † λ(folder)<=4000&&1<=λ(pid)&&λ(pid)<=20
+ § 0<=●&&●<=13{
+ dst←folder+"/program"
+ pending←dst+pid+".enoch.tmp"
+ △ ¬ს(dst,"previous",384).ok||¬█("fs.create",pending,"occupied",384).ok{→ 1}
+ △ ¬txRefused(ს(dst,"other",493))||¬txContent(რ(pending),"occupied"){→ 2}
+ △ ¬txContent(რ(dst),"previous")||¬█("fs.unlink",pending,"",0).ok{→ 3}
+ △ ¬txRefused(ს(dst,"bad",-1))||¬txRefused(ს(dst,"bad",512)){→ 4}
+ △ ¬txRefused(ს(dst+"\x00extra","bad",384))||¬txRefused(რ(dst+"\x00extra")){→ 5}
+ △ ¬txContent(რ(dst),"previous")||¬txRefused(რ(pending)){→ 6}
+ body←ჯ(ძ(65537,║(ი),║(ß),"Q"),"")
+ △ λ(body)!=65537{→ 7}
+ blob←"A\x00"+body+"\xff"
+ △ λ(blob)!=65540||¬ს(dst,blob,493).ok||¬txContent(რ(dst),blob){→ 7}
+ △ ¬txRefused(რ(pending))||¬█("fs.unlink",dst,"",0).ok{→ 8}
+ △ ¬█("fs.mkdir",dst,"",448).ok{→ 9}
+ △ ¬txRefused(ს(dst,"blocked",384))||¬txRefused(რ(pending)){→ 10}
+ △ ¬█("fs.rmdir",dst,"",0).ok{→ 11}
+ △ ¬txRefused(რ(""))||¬txRefused(ს("","invalid",384)){→ 12}
+ △ ¬█("fs.rmdir",folder,"",0).ok{→ 13}
+ 0
+}
+
+►() § 0<=●&&●<=15{
+ pid←█("os.pid","","",0)
+ △ ¬pid.ok||λ(pid.data)==0||λ(pid.data)>20{→ 14}
+ parent←ღ()==0?"build":გ(1)
+ △ λ(parent)==0||λ(parent)>3900{→ 15}
+ folder←parent+"/enoch-publication-"+pid.data
+ △ ¬█("fs.mkdir",folder,"",448).ok{→ 15}
+ answer←txCheck(folder,pid.data)
+ △ answer==0{★("ok exclusive staging, binary data, rejection and replacement")}
+ ▽{★(folder)}
+ answer
+}
+Ж txStatus{
+ ✔ txContent(Θ(■,"x\x00",""),"x\x00")
+ ✔ txRefused(Θ(□,"","failed"))
+ ✔ ¬txRefused(Θ(□,"partial","failed"))
+}

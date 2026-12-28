@@ -1,0 +1,184 @@
+Ђ "std/platform/httpincoming"
+
+HTTPRoute{method ß,pattern ß,name ß}
+HTTPPath{ok β,segments []ß}
+HTTPPart{kind,name ß}
+HTTPPattern{ok β,parts []HTTPPart,score}
+HTTPMatch{matched β,values []URLPair}
+HTTPSelection{status,name ß,values []URLPair,allow []ß}
+
+☆ httpPathBad()HTTPPath{HTTPPath(□,║(ß))}
+☆ httpPatternBad()HTTPPattern{HTTPPattern(□,║(HTTPPart),0)}
+☆ httpNoMatch()HTTPMatch{HTTPMatch(□,║(URLPair))}
+☆ httpNoRoute(status)HTTPSelection{HTTPSelection(status,"",║(URLPair),║(ß))}
+☆ httpSegmentBytes(text ß)β{
+ text!="."&&text!=".."&&∀(ი,0,λ(text),text[ი]>=32&&text[ი]!=127&&text[ი]!=47&&text[ი]!=92)
+}
+☆ httpParamName(name ß)β{
+ 0<λ(name)&&λ(name)<=64&&¬httpDigit(name[0])&&
+ ∀(ი,0,λ(name),httpLetter(name[ი])||httpDigit(name[ი])||name[ი]==95)
+}
+
+○ httpRouteSegment(raw ß)Θ
+ † λ(raw)<=8192
+ § validOutcome(●)&&(¬●.ok||λ(●.data)<=λ(raw)&&httpSegmentBytes(●.data))
+{
+ value←urlDecode(raw,□,■)
+ △ ¬value.ok||¬httpSegmentBytes(value.text)||¬utf8Valid(value.text){→ failure("invalid path segment")}
+ success(value.text)
+}
+
+// Split before decoding. Reject encoded slashes, backslashes, dot paths
+// and repeated separators. A final slash is a distinct empty component.
+○ httpRoutePath(raw ß)HTTPPath
+ § λ(●.segments)<=64&&(¬●.ok||0<λ(raw)&&λ(raw)<=8192&&raw[0]==47)
+ § ¬●.ok||∀(ი,0,λ(●.segments),λ(●.segments[ი])<=8192)
+{
+ n←λ(raw)
+ △ n==0||n>8192||raw[0]!=47||φ(raw,"?")>=0||φ(raw,"#")>=0{→ httpPathBad()}
+ segments←║(ß)
+ △ n==1{→ HTTPPath(■,segments)}
+ ი←1
+ ტ ი<=n
+  ¶ 1<=ი&&ი<=n+1&&λ(segments)<=64
+  ¶ ∀(k,0,λ(segments),λ(segments[k])<=8192)
+  ▼ n+1-ი{
+  slash←φ(raw[ი:n],"/")
+  △ slash==0||λ(segments)==64{→ httpPathBad()}
+  stop←slash<0?n:ი+slash
+  value←httpRouteSegment(raw[ი:stop])
+  △ ¬value.ok{→ httpPathBad()}
+  segments←Ψ(segments,value.data)
+  ი←stop+1
+ }
+ HTTPPath(■,segments)
+}
+
+○ httpPattern(raw ß)HTTPPattern
+ § ●.ok?λ(●.parts)<=64&&0<=●.score&&●.score<=65665:λ(●.parts)==0
+{
+ path←httpRoutePath(raw)
+ △ ¬path.ok{→ httpPatternBad()}
+ parts←║(HTTPPart)
+ literals←0
+ rest←□
+ ტ j,part ε path.segments ¶ λ(parts)==j&&0<=literals&&literals<=j{
+  n←λ(part)
+  △ φ(part,"{")>=0||φ(part,"}")>=0{
+   △ n<3||part[0]!=123||part[n-1]!=125{→ httpPatternBad()}
+   name←part[1:n-1]
+   rest←ჰ(name,"...")
+   △ rest{
+    △ j+1!=λ(path.segments)||λ(name)<4{→ httpPatternBad()}
+    name←name[0:λ(name)-3]
+   }
+   △ ¬httpParamName(name)||Э(k,0,j,parts[k].kind!=0&&parts[k].name==name){→ httpPatternBad()}
+   parts←Ψ(parts,HTTPPart(rest?2:1,name))
+  }▽{
+   parts←Ψ(parts,HTTPPart(0,part))
+   literals←literals+1
+  }
+ }
+ score←1024×literals+2×λ(parts)+(rest?0:1)
+ HTTPPattern(■,parts,score)
+}
+
+○ httpTryPath(pattern HTTPPattern,path HTTPPath)HTTPMatch
+ § ¬●.matched||pattern.ok&&path.ok&&λ(●.values)<=λ(pattern.parts)&&λ(●.values)<=64
+{
+ △ ¬pattern.ok||¬path.ok||λ(pattern.parts)>64||λ(path.segments)>64{→ httpNoMatch()}
+ vars←║(URLPair)
+ ტ j,part ε pattern.parts ¶ λ(vars)<=j{
+  △ j>=λ(path.segments){→ httpNoMatch()}
+  value←path.segments[j]
+  △ part.kind==2{
+   △ j+1!=λ(pattern.parts)||value==""{→ httpNoMatch()}
+   joined←ჯ(path.segments[j:λ(path.segments)],"/")
+   △ λ(joined)==0||λ(joined)>8192{→ httpNoMatch()}
+   → HTTPMatch(■,Ψ(vars,URLPair(part.name,joined)))
+  }
+  △ part.kind==1{
+   △ value==""{→ httpNoMatch()}
+   vars←Ψ(vars,URLPair(part.name,value))
+  }▽ △ part.kind!=0||part.name!=value{→ httpNoMatch()}
+ }
+ △ λ(path.segments)!=λ(pattern.parts){→ httpNoMatch()}
+ HTTPMatch(■,vars)
+}
+
+○ httpAllow(methods []ß,method ß)[]ß
+ † λ(methods)<=256
+ § λ(●)<=λ(methods)+1&&Э(j,0,λ(●),●[j]==method)
+{
+ △ Э(j,0,λ(methods),methods[j]==method){→ methods}
+ Ψ(methods,method)
+}
+
+☆ httpSelectionOK(ß HTTPSelection)β{
+ λ(ß.values)<=64&&λ(ß.allow)<=256&&
+ (ß.status==200?1<=λ(ß.name)&&λ(ß.name)<=128:
+  (ß.status==400||ß.status==404||ß.status==405||ß.status==500)&&ß.name==""&&λ(ß.values)==0)
+}
+
+// A more literal pattern wins, then a longer pattern, then a non-wildcard
+// pattern. HEAD may use GET. Equally specific matching routes fail closed.
+○ httpRoute(routes []HTTPRoute,method ß,path ß)HTTPSelection
+ § httpSelectionOK(●)
+ § ●.status!=200||Э(ი,0,λ(routes),routes[ი].name==●.name)
+ § ●.status!=405||λ(●.allow)>0
+{
+ △ λ(routes)>128{→ httpNoRoute(500)}
+ ◎←httpRoutePath(path)
+ △ ¬◎.ok||¬httpAppMethod(method){→ httpNoRoute(400)}
+ name←""
+ values←║(URLPair)
+ best← -1
+ tied←□
+ methods←║(ß)
+ ტ j,r ε routes
+  ¶ -1<=best&&best<=200000&&λ(values)<=64&&λ(methods)<=2×j
+  ¶ λ(name)<=128&&(best<0?name=="":λ(name)>0&&Э(k,0,j,routes[k].name==name)){
+  △ ¬httpAppMethod(r.method)||λ(r.name)==0||λ(r.name)>128{→ httpNoRoute(500)}
+  pattern←httpPattern(r.pattern)
+  △ ¬pattern.ok{→ httpNoRoute(500)}
+  attempt←httpTryPath(pattern,◎)
+  △ attempt.matched{
+   methods←httpAllow(methods,r.method)
+   △ r.method=="GET"{methods←httpAllow(methods,"HEAD")}
+   △ method==r.method||method=="HEAD"&&r.method=="GET"{
+    score←pattern.score×2+(method==r.method?1:0)
+    △ score>best{
+     best←score
+     name←r.name
+     values←attempt.values
+     tied←□
+    }▽ △ score==best{tied←■}
+   }
+  }
+ }
+ △ tied{→ httpNoRoute(500)}
+ △ best>=0{→ HTTPSelection(200,name,values,methods)}
+ △ λ(methods)>0{→ HTTPSelection(405,"",║(URLPair),methods)}
+ httpNoRoute(404)
+}
+
+○ httpRouteValue(selected HTTPSelection,name ß,fallback ß)ß
+ § ●==fallback||Э(j,0,λ(selected.values),selected.values[j].key==name&&selected.values[j].value==●)
+{
+ ი←urlFirst(selected.values,name)
+ ი<0?fallback:selected.values[ი].value
+}
+
+Ж httpRouterCases{
+ routes←Ψ(Ψ(Ψ(║(HTTPRoute),HTTPRoute("GET","/u/{id}","user")),HTTPRoute("GET","/u/me","self")),HTTPRoute("POST","/f/{path...}","upload"))
+ ✔ httpRoute(routes,"HEAD","/u/me").name=="self"
+ selected←httpRoute(routes,"GET","/u/%E9%9B%AA")
+ ✔ selected.status==200&&selected.name=="user"&&httpRouteValue(selected,"id","")=="雪"
+ tail←httpRoute(routes,"POST","/f/data/a+b")
+ ✔ httpRouteValue(tail,"path","")=="data/a+b"
+ ✔ httpRoute(routes,"GET","/f/data/a+b").status==405&&httpRoute(routes,"GET","/other").status==404
+ ✔ httpRoute(routes,"GET","/u/%2f").status==400&&httpRoute(routes,"GET","/u/%2E%2E").status==400
+ ✔ httpRoute(routes,"GET","/u//me").status==400&&httpRoute(routes,"GET","/u/").status==404
+ ✔ httpRoute(Ψ(routes,HTTPRoute("GET","/u/{other}","ambiguous")),"GET","/u/42").status==500
+ ✔ ¬httpPattern("/{id}/{id}").ok&&¬httpPattern("/{rest...}/tail").ok
+}

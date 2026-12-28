@@ -1,0 +1,170 @@
+Ђ "lowerbase.en"
+Ђ "opt.en"
+
+// A receiver has an immutable me/state/mail/count prefix. The inlined
+// helpers get disjoint windows. A simple argument can borrow its caller's
+// register: parameters are immutable and only the final result may write
+// the caller's destination.
+// X14/X15 are reserved for invariant literals, X20..X28 for the batch ABI.
+FlatEnv{tree Syntax,checked Checked,▬,slots,labels,args []ი}
+☆ flatWord(typ ß)β{typ=="i"||typ=="b"}
+☆ flatReg(ი){ი<0||ი>=12? -1:ი<8?ი:ი+2}
+☆ flatWritable(r)β{0<=r&&r<=7||10<=r&&r<=13}
+☆ flatSlot(f FlatEnv,id){irNth(f.checked.bindings,id)}
+☆ flatType(f FlatEnv,id)ß{checkData(f.checked.types,id)}
+
+flatSource(f FlatEnv,id)
+ §●== -1||flatWritable(●)||●==24||●==27
+{
+ v←flatSlot(f,id)
+ △ checkNode(f.tree,id).kind!="id"||¬flatWord(flatType(f,id))||v<0||v>=f.slots{→ -1}
+ △ f.▬>=0{
+  △ v<λf.args{
+   r←f.args[v]
+   → flatWritable(r)||r==24||r==27?r:-1
+  }
+  → flatReg(f.▬+v)
+ }
+ v==0?27:v==1?0:v==3?24:flatReg(v-3)
+}
+
+flatNumber(ß ß) §ß!="9223372036854775808"||●== -9223372036854775808{ß=="9223372036854775808"? -9223372036854775808:irLiteralNumber(ß)}
+
+// The condition is evaluated in the first *vacant* temporary. This exact
+// definition has no other consumers, even if a later arm or loop iteration
+// reuses the register number. Do not look through a join or another write.
+☆ flatCompared(a IR,tmp)β{
+ λa.ops>0&&27<=a.ops[λa.ops-1].op&&a.ops[λa.ops-1].op<=32&&a.ops[λa.ops-1].a==tmp
+}
+flatGuard(a IR,tmp,label)IR
+ § irStep(a,●)
+{
+ △ a.error!=""{→ a}
+ △¬flatCompared(a,tmp){→ irJump(a,35,tmp,label)}
+ k←λa.ops-1
+ x←a.ops[k]
+ IR(Ψa.ops[0:k]Instruction(56,x.β,optInverse(x.op),x.c,label),"")
+}
+
+// dest is written only after all input operands have been evaluated, even
+// when the statement assigns back into one of its own inputs. tmp is the
+// first vacant rank. A negative destination denotes a non-tail statement;
+// assertions, stray expressions, nonterminal returns and effects all fail.
+flatEmit(f FlatEnv,id,dest,tmp,input IR,depth)IR
+ † 0<=depth&&depth<=64
+ § irStep(input,●)
+ ▼ depth
+{
+ △ input.error!=""{→ input}
+ △ depth==0||λinput.ops>1024||tmp<0||tmp>12{→ irBad(input,"batch budget")}
+ t←f.tree
+ node←checkNode(t,id)
+ kind←node.kind
+ x←checkArg(node,0)
+ y←checkArg(node,1)
+ z←checkArg(node,2)
+ a←input
+ △ kind=="block"{
+  △ dest>=0&&λnode.args==0{→ irBad(a,"empty scalar body")}
+  ტ j,child ε node.args ¶ irStep(input,a){
+   a←flatEmit(f,child,j+1==λnode.args?dest:-1,tmp,a,depth-1)
+  }
+  → a
+ }
+ △ kind=="assign"&&dest== -1{
+  r←flatSource(f,x)
+  △¬flatWritable(r)||flatSlot(f,x)<(f.▬<0?4:λf.args){→ irBad(a,"not a scalar local")}
+  → flatEmit(f,y,r,tmp,a,depth-1)
+ }
+ // Each control-flow node emits its first branch/label before entering
+ // either child, so instruction position gives a fresh pair of labels.
+ △ kind=="for"&&dest== -1{
+  start←f.labels+2×λa.ops
+  a←irHere(a,start)
+  a←flatEmit(f,x,flatReg(tmp),tmp+1,a,depth-1)
+  a←flatGuard(a,flatReg(tmp),start+1)
+  a←flatEmit(f,z,-1,tmp,a,depth-1)
+  → irHere(irJump(a,34,0,start),start+1)
+ }
+ △¬flatWritable(dest){→ irBad(a,"unsupported batch statement")}
+ △ kind=="expr"||kind=="return"{→ flatEmit(f,x,dest,tmp,a,depth-1)}
+ △¬flatWord(flatType(f,id)){→ irBad(a,"not a scalar value")}
+ △ kind=="id"{
+  r←flatSource(f,id)
+  △ r<0{→ irBad(a,"invalid local")}
+  → irM(a,dest,r)
+ }
+ △ kind=="i"{→ irI(a,dest,flatNumber(node.text))}
+ △ kind=="b"{→ irI(a,dest,node.text=="true"?1:0)}
+ △ kind=="get"&&f.▬<0&&checkNode(t,x).kind=="id"&&flatSlot(f,x)==2&&flatType(f,x)=="Mail"{
+  field←flatSlot(f,id)
+  △ field<0||field>3{→ irBad(a,"bad envelope field")}
+  △ field==0{→ irM(a,dest,27)}
+  → ir(a,8,dest,20,0,8×field)
+ }
+ △ kind=="?:"{
+  a←flatEmit(f,x,flatReg(tmp),tmp+1,a,depth-1)
+  // Name the actual branch slot, also when it replaces the comparison.
+  label←f.labels+2×(λa.ops-(flatCompared(a,flatReg(tmp))?1:0))
+  a←flatGuard(a,flatReg(tmp),label)
+  a←flatEmit(f,y,dest,tmp,a,depth-1)
+  a←irHere(irJump(a,34,0,label+1),label)
+  a←flatEmit(f,z,dest,tmp,a,depth-1)
+  → irHere(a,label+1)
+ }
+ △ kind=="call"{
+  ref←flatSlot(f,id)
+  decl←checkNode(t,ref)
+  slots←irNth(f.checked.slots,ref)
+  parms←checkParams(t,decl)
+  △ decl.kind!="spec"&&decl.kind!="fn"||¬flatWord(checkReturn(t,decl))||
+   λparms.args!=λnode.args||slots<λnode.args||slots>12-tmp{
+   → irBad(a,"not an inline scalar call")
+  }
+  args←║(ი)
+  ტ j,arg ε node.args ¶ irStep(input,a) ¶λargs==j{
+   r←flatSource(f,arg)
+   △ r<0{
+    r←flatReg(tmp+j)
+    a←flatEmit(f,გ,r,tmp+j+1,a,depth-1)
+   }
+   args←Ψargs r
+  }
+  inner←FlatEnv(t,f.checked,tmp,slots,f.labels,args)
+  → flatEmit(inner,checkArg(decl,3),dest,tmp+slots,a,depth-1)
+ }
+ △ kind!="binary"&&kind!="unary"{→ irBad(a,"not scalar arithmetic")}
+ △ kind=="unary"&&node.text=="-"&&checkNode(t,x).kind=="i"{
+  → irI(a,dest,-flatNumber(checkNode(t,x).text))
+ }
+ left←flatSource(f,x)
+ △ left<0{
+  left←flatReg(tmp)
+  a←flatEmit(f,x,left,tmp+1,a,depth-1)
+ }
+ △ kind=="unary"{
+  △ node.text!="-"&&node.text!="~"&&node.text!="!"{→ irBad(a,"unsupported unary")}
+  scratch←flatReg(tmp+1)
+  △ scratch<0{→ irBad(a,"batch register budget")}
+  △ node.text=="-"{→ irOp(irI(a,scratch,0),17,dest,scratch,left)}
+  → irOp(irI(a,scratch,node.text=="!"?1:-1),23,dest,left,scratch)
+ }
+ op←irBinary(node.text)
+ // No division/remainder: never omit a divisor check. Short-circuit
+ // operators and non-word equality require their ordinary lowering.
+ △ op<16||op==19||op==20||¬flatWord(flatType(f,x))||¬flatWord(flatType(f,y)){
+  → irBad(a,"unsupported binary")
+ }
+ rhs←checkNode(t,y)
+ △ rhs.kind=="i"{
+  value←flatNumber(rhs.text)
+  selected←optImm(op,value)
+  △ selected==51||selected==52||selected==54{→ ir(a,selected,dest,left,0,value)}
+ }
+ right←flatSource(f,y)
+ △ right<0{
+  right←flatReg(tmp+1)
+  a←flatEmit(f,y,right,tmp+2,a,depth-1)
+ }
+ irOp(a,op,dest,left,right)
+}

@@ -1,0 +1,38 @@
+☆ backwards(v []ი)[]ი{Яv}
+☆ reverseText(v ß)[]ი{Яv}
+☆ ordinal(v []ß)[]ß{Яv}
+☆ squared(v []ი)[]ი{☴²v}
+☆ cubed(v ß)[]ი{☴³v}
+☆ fused(v []ი){※☴³☴²v}
+○ reversedRange(n)[]ი
+ † 0<=n&&n<=100000
+ §λ●==n
+{Я↑n}
+○ powers(n)[]ი
+ † 0<=n&&n<=100000
+ §λ●==n
+{☴³↑n}
+○ firstNumbers(n)[]ი
+ † 0<=n&&n<=100000
+ §λ●==n
+{↑n}
+►() §●==0{
+ a←firstNumbers(4)
+ ★backwards(a)[0]
+ ★reverseText("\x00z\xff")[1]
+ ★ordinal(ΨΨ║(ß)"left""right")[0]
+ ★squared(a)[3]
+ ★cubed("\x03")[0]
+ ★fused(a)
+ ★reversedRange(3)[2]
+ ★powers(5)[4]
+ ★λЯ↑0
+ 0
+}
+Ж directCollections{
+ ✔λfirstNumbers(0)==0&&λreversedRange(0)==0
+ ✔ reverseText("A\xff")[0]==255
+ ✔ reversedRange(5)[4]==0&&powers(4)[3]==27
+ ✔ fused(firstNumbers(4))==794
+ ✔ squared(Ψ║(ი)-11)[0]==121
+}

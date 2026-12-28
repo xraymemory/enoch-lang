@@ -1,0 +1,126 @@
+Ђ "reduceflow.en"
+
+// Empty means no instrumentation. A single -1 sentinel enables recording;
+// scatterI ignores it. The three slots of a node are entry, true, false.
+// Do not restore an old trace on return: callees and generators append to the
+// same log. Only contract evaluation explicitly saves and restores a trace.
+☆ coverageTrace(st ReduceState,events []ი)ReduceState{
+ ReduceState(st.error,st.fuel,st.pool,st.slots,st.value,st.done,st.consumers,st.steps,events,st.world)
+}
+☆ coverageMute(st ReduceState)ReduceState{
+ λ(st.hits)==0?st:coverageTrace(st,║(ი))
+}
+☆ coverageRestore(st ReduceState,prior ReduceState)ReduceState{
+ λ(prior.hits)==0?st:coverageTrace(st,prior.hits)
+}
+
+coverageHit(st ReduceState,id,edge,at)ReduceState
+ § ●.fuel==st.fuel
+ § λ(●.error)>0||λ(●.hits)==λ(st.hits)+(λ(st.hits)==0?0:1)
+{
+ △ λ(st.hits)==0{→ st}
+ △ λ(st.hits)>=1000001{→ reduceFault(st,at,"coverage event limit exceeded")}
+ △ id<0||id>=1000000||edge<0||edge>2{→ reduceFault(st,at,"invalid coverage point")}
+ coverageTrace(st,Ψ(st.hits,3×id+edge))
+}
+
+coverageBranch(t Syntax,owner,st ReduceState,id,yes β,at)ReduceState
+ § ●.fuel==st.fuel
+ § λ(st.hits)!=0||λ(●.hits)==0
+{
+ △ λ(st.hits)==0||checkNode(t,owner).kind=="test"{→ st}
+ coverageHit(st,id,yes?1:2,at)
+}
+
+CoverageSite{name ß,kind ß,at,id}
+CoveragePlan{error ß,left,sites []CoverageSite}
+☆ coverageRoutine(k ß)β{k=="fn"||k=="spec"||k=="gen"}
+☆ coverageStop()CoveragePlan{CoveragePlan("invalid or oversized coverage tree",0,║(CoverageSite))}
+
+// Structural denominator only. Walk bodies in declaration order, even code
+// that has no callers or that a proof can show is infeasible. Contract lists
+// (including inv and dec) and test declarations are not executable sites.
+coverageVisit(t Syntax,st CoveragePlan,id,name ß,depth)CoveragePlan
+ † 0<=depth&&depth<=512
+ § λ(●.error)>0||0<=●.left&&●.left<st.left&&λ(●.sites)>=λ(st.sites)
+ ▼ depth
+{
+ △ depth==0||st.left<=0||id<0||id>=λ(t.nodes){→ coverageStop()}
+ node←t.nodes[id]
+ kind←node.kind
+ out←CoveragePlan("",st.left-1,st.sites)
+ △ kind=="contracts"{→ out}
+ routine←coverageRoutine(kind)
+ △ routine||kind=="if"||kind=="for"||kind=="each"||reduceChoice(kind,node.text){
+  △ λ(out.sites)>=1000000{→ coverageStop()}
+  label←routine?"function":kind=="binary"?node.text:kind
+  out.sites←Ψ(out.sites,CoverageSite(name,label,node.at,id))
+ }
+ ტ j,child ε node.args ¶ 0<=out.left&&out.left<st.left&&λ(out.sites)>=λ(st.sites){
+  △ ¬routine||j==3{
+   out←coverageVisit(t,out,child,name,depth-1)
+   △ λ(out.error)>0{→ out}
+  }
+ }
+ out
+}
+
+☆ coverageSeen(table []ი,key)β{0<=key&&key<λ(table)&&table[key]==key}
+coverageMiss(lines []ß,site CoverageSite,edge ß)[]ß
+ § λ(●)==λ(lines)+(λ(lines)<32?1:0)
+{
+ △ λ(lines)>=32{→ lines}
+ name←λ(site.name)>256?"<long name>":site.name
+ label←λ(site.kind)>16?"decision":site.kind
+ suffix←λ(edge)>16?"":edge
+ Ψ(lines,"missed "+name+" at byte "+ς(site.at)+": "+label+suffix)
+}
+
+coverageTally(sites []CoverageSite,table []ი)Θ
+ § ●.ok?λ(●.data)>0&&●.error=="":●.data==""&&λ(●.error)>0
+{
+ functions←0
+ called←0
+ edges←0
+ taken←0
+ lines←║(ß)
+ ტ ი,site ε sites
+  ¶ 0<=called&&called<=functions&&functions<=ი
+  ¶ 0<=taken&&taken<=edges&&edges<=2×ი{
+  key←3×site.id
+  △ site.kind=="function"{
+   functions←functions+1
+   △ coverageSeen(table,key){called←called+1}▽{lines←coverageMiss(lines,site,"")}
+  }▽{
+   edges←edges+2
+   △ coverageSeen(table,key+1){taken←taken+1}▽{lines←coverageMiss(lines,site," true")}
+   △ coverageSeen(table,key+2){taken←taken+1}▽{lines←coverageMiss(lines,site," false")}
+  }
+ }
+ report←"coverage: functions "+ς(called)+"/"+ς(functions)+", branches "+ς(taken)+"/"+ς(edges)
+ missing←functions-called+edges-taken
+ △ missing==0{→ Θ(■,report,"")}
+ details←ჯ(lines,"\n")
+ △ λ(details)>65536||λ(details)==0{→ Θ(□,"","coverage diagnostic limit exceeded")}
+ extra←missing>32?"\n... "+ς(missing-32)+" more misses":""
+ Θ(□,"",report+"\n"+details+extra)
+}
+
+coverageReport(t Syntax,hits []ი)Θ
+ § ●.ok?λ(●.data)>0&&●.error=="":●.data==""&&λ(●.error)>0
+{
+ n←λ(t.nodes)
+ △ n>1000000||λ(hits)==0||λ(hits)>1000001||hits[0]!= -1{→ Θ(□,"","invalid coverage trace")}
+ plan←CoveragePlan("",n,║(CoverageSite))
+ root←checkNode(t,t.root)
+ ტ id ε root.args{
+  decl←checkNode(t,id)
+  △ coverageRoutine(decl.kind){
+   plan←coverageVisit(t,plan,id,decl.text,512)
+   △ λ(plan.error)>0{→ Θ(□,"",plan.error)}
+  }
+ }
+ // One linear scatter turns repeated dynamic visits into unique edge hits.
+ table←წ(3×n,hits,hits,-1)
+ coverageTally(plan.sites,table)
+}

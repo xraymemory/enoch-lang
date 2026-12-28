@@ -1,0 +1,77 @@
+Ђ "std/channels"
+
+TaskMessage{sequence,payload ß}
+
+○ channelFIFO(first TaskMessage,last TaskMessage)TaskMessage
+ § ●.sequence==last.sequence&&●.payload==last.payload
+{
+ c←channelNew::[TaskMessage](2)
+ a←channelSend::[TaskMessage](c,first)
+ β←channelSend::[TaskMessage](a.channel,last)
+ closed←channelClose::[TaskMessage](β.channel)
+ take←channelReceive::[TaskMessage](closed.channel)
+ ✔ optionOr::[TaskMessage](take.item,last).sequence==first.sequence
+ final←channelReceive::[TaskMessage](take.channel)
+ ✔ final.channel.closed&&λ(final.channel.items)==0
+ optionOr::[TaskMessage](final.item,first)
+}
+
+►() § ●==0||●==1{
+ first←TaskMessage(1,"one")
+ last←TaskMessage(2,"two")
+ △ channelFIFO(first,last).payload!="two"{→ 1}
+ lanes←Ψ(Ψ(║(Channel::[TaskMessage]),channelNew::[TaskMessage](0)),channelNew::[TaskMessage](1))
+ state←channelPool::[TaskMessage](lanes)
+ clock←cancelChild(cancelChild(cancelRoot(100,-1),0,20),0,10)
+ send←channelSingle::[TaskMessage](0,0,channelSendCase::[TaskMessage](0,first))
+ drop←channelSingle::[TaskMessage](1,1,channelReceiveCase::[TaskMessage](0))
+ receive←channelSingle::[TaskMessage](2,0,channelReceiveCase::[TaskMessage](0))
+ timeout←channelSingle::[TaskMessage](3,2,channelReceiveCase::[TaskMessage](1))
+ state←channelPark::[TaskMessage](state,send)
+ state←channelPark::[TaskMessage](state,drop)
+ state←channelPark::[TaskMessage](state,receive)
+ state←channelPark::[TaskMessage](state,timeout)
+ run←channelRunUntil::[TaskMessage](state,cancelStop(clock,1,"stopped"),130)
+ △ run.status!="idle"||λ(run.done)!=4||λ(run.pool.waiting)!=0||run.clock.now!=110{→ 1}
+ △ run.done[0].ticket!=1||run.done[0].status!="canceled"||run.done[0].reason!="stopped"{→ 1}
+ △ run.done[1].status!="sent"||run.done[2].status!="received"||run.done[2].ticket!=2{→ 1}
+ △ optionOr::[TaskMessage](run.done[2].item,last).payload!="one"||run.done[3].status!="timeout"{→ 1}
+ regular←channelNew::[ი](64)
+ ტ j,unused ε ↑(64) ¶ channelOK::[ი](regular)&&¬regular.closed&&regular.capacity==64&&λ(regular.items)==j{
+  ▷←channelStep::[ი](regular,Option::[ი]::Some(j),cancelNone())
+  △ ▷.status!="sent"{→ 1}
+  regular←▷.channel
+ }
+ △ channelSend::[ი](regular,100).status!="blocked"{→ 1}
+ closed←channelClose::[ი](regular).channel
+ ტ j,unused ε ↑(64) ¶ channelOK::[ი](closed)&&closed.closed&&λ(closed.items)==64-j{
+  ▷←channelStep::[ი](closed,Option::[ი]::None(),cancelNone())
+  △ ▷.status!="received"||optionOr::[ი](▷.item,-1)!=j{→ 1}
+  closed←▷.channel
+ }
+ △ channelReceive::[ი](closed).status!="closed"{→ 1}
+ ★("ok: typed FIFO, backpressure, closure, rendezvous, scoped cancellation and deadline scheduling")
+}
+
+Ж selectFairness{
+ full←channelSend::[ß](channelNew::[ß](1),"x").channel
+ lanes←Ψ(Ψ(║(Channel::[ß]),full),full)
+ cases←Ψ(Ψ(║(ChannelCase::[ß]),channelReceiveCase::[ß](0)),channelReceiveCase::[ß](1))
+ cursor←0
+ ტ j,unused ε ↑(20){
+  selected←channelSelect::[ß](lanes,cases,cursor,cancelNone(),■)
+  ✔ selected.index==j%2&&selected.status=="received"
+  cursor←selected.cursor
+ }
+}
+
+Ж noSelfRendezvous{
+ lane←channelNew::[ß](0)
+ pool←channelPool::[ß](Ψ(║(Channel::[ß]),lane))
+ cases←Ψ(Ψ(║(ChannelCase::[ß]),channelReceiveCase::[ß](0)),channelSendCase::[ß](0,"x"))
+ pending←channelPark::[ß](pool,ChannelWait::[ß](42,0,cases,0))
+ idle←channelRun::[ß](pending,cancelRoot(0,-1))
+ ✔ idle.status=="parked"&&idle.deadline== -1&&λ(idle.done)==0
+ closed←channelRun::[ß](channelCloseLane::[ß](pending,0),idle.clock)
+ ✔ closed.status=="idle"&&closed.done[0].status=="closed"
+}

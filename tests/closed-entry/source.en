@@ -1,0 +1,142 @@
+// A closed entry must specify the exact exit word, every printed
+// observation and all its additional postconditions on this execution.
+Ж tcClosedSourceProof{
+ code←"☆ unused(n){n+1}►()§●>=0§●==255♪ -5♪□♪ \"A\\x00B\"{"+
+  "★-5;★□;★\"A\\x00B\";255}"
+ t←bootParse(code)
+ pruned←clSource(t,□)
+ full←clSource(t,■)
+ ✔ clEntryOK(pruned)&&clEntryOK(full)&&pruned.stamp==full.stamp
+ ✔λpruned.t.nodes[pruned.t.root].args<λfull.t.nodes[full.t.root].args
+ ✔ full.status==255&&clExit(full.t,full.c,checkNode(t,full.entry))==255
+ ✔λfull.output==3&&full.output[0].tag==1&&full.output[1].tag==2&&full.output[2].tag==3
+ expected←"-5\nfalse\nA\x00B\n"
+ ✔ clOutput(full).ok&&clOutput(pruned).data==expected
+ end←ClRun(■,clInt(255),3,249990)
+ summary←clReport(pruned,"linux-amd64",end,expected)
+ ✔ summary.ok&&აsummary.data"checked closed entry linux-amd64\nexit 255, 3 print events, 13 bytes, 10 trace steps\nstdout sha256 "
+ ✔ clDigest("")=="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ ✔ clDigest("abc")=="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+ ტ ი ε ↑6{
+  bad←end
+  △ი==0{bad.ok←□}
+  △ი==1{bad.word←ClWord(4,0)}
+  △ი==2{bad.word←clInt(0)}
+  △ი==3{bad.seen←2}
+  △ი==4{bad.left← -1}
+  △ი==5{bad.left←250000}
+  ✔¬clMatched(pruned,bad)
+  failed←clReport(full,"linux-arm64",bad,expected)
+  ✔¬failed.ok&&failed.data==""
+  ✔ failed.error==(ი==0?"invalid or unsupported closed machine trace":ი<=2?"machine exit differs from source":"incomplete output trace")
+ }
+}
+
+Ж tcClosedEntryShape{
+ x←clSource(bootParse("►()§●==0{0}"),■)
+ ✔ clEntryOK(x)&&clOutput(x).ok&&clOutput(x).data==""
+ ✔¬clEntryOK(clNoEntry(""))&&¬clLocalOnly(frontInvalid("bad"))
+ ✔¬clCoreOutput(reduceEmpty())&&¬clCoreOutput(reduceFloat(1.0))
+ value←reduceBool(■)
+ value.word←2
+ ✔¬clCoreOutput(value)
+ ტ ი ε ↑17{
+  y←x
+  c←x.c
+  t←x.t
+  △ი==0{y.error←"bad"}
+  △ი==1{t←frontInvalid("bad")}
+  △ი==2{c.ok←□}
+  △ი==3{c.types←║(ß)}
+  △ი==4{c.bindings←║(ი)}
+  △ი==5{c.patterns←║(ß)}
+  △ი==6{c.slots←║(ი)}
+  △ი==7{y.stamp←""}
+  △ი==8{y.status← -1}
+  △ი==9{y.status←256}
+  △ი==10{y.entry← -1}
+  △ი==11{y.entry←λt.nodes}
+  △ი==12{y.entry←t.root}
+  △ი==13{
+   n←t.nodes[y.entry]
+   n.text←"other"
+   t.nodes←Δt.nodes y.entry n
+  }
+  △ი==14{y.output←Ψ║(ReduceValue)value}
+  △ი==15{y.output←Я[reduceInt(1);4097]}
+  △ი==16{y.output←Ψ║(ReduceValue)reduceEmpty()}
+  y.t←t
+  y.c←c
+  ✔¬clEntryOK(y)
+ }
+ h←EVHeader(■,"linux-amd64",■,□,1,1,0,0,x.stamp,sha256Bytes(""))
+ data←ჯძ141║(ი)║(ß)"!"""
+ ✔ clCheck(x,data,h,"",Θ(■,"","")).error=="bad physical section lengths"
+}
+
+Ж tcClosedEntryPolicy{
+ ✔¬clLocalOnly(bootParse("მ \"lib.en\"\n►()§●==0{0}"))
+ ტ code ε ["►()§●==0{ღ();0}","►()§●==0{◎();0}",
+  "Ξ sequence()§●==1{↓ 1}►()§●==0{0}",
+  "►()§●==0{x←◇ f();0}","►()§●==0{◆ x;0}",
+  "ҩ \"no.en\"\n►()§●==0{0}"]{
+  t←bootParse(code)
+  ✔ frontHasRoot(t)&&¬clLocalOnly(t)
+  ✔ clSource(t,□).error=="expected closed source with print as its only external operation"
+ }
+ ტ src ε ["►()§●==0{unknown;0}","►()§●==0§●!=0{0}",
+  "►()§●==0♪■{★1;0}","►()§●==0♪ 1{0}",
+  "►()§●==0♪ 1.25{★1.25;0}","►()§●==0{1}",
+  "►()§●==0{0}Ж bad{✔□}"]{
+  ✔ clSource(bootParse(src),□).error!=""
+ }
+ ტ clause ε ["●>=0","●==256","●== -1","●==1+1","0==●","●==0||●==1"]{
+  t←bootParse("►()§ "+clause+"{0}")
+  ✔ clSource(t,■).error=="► needs§●==Nტ a literal exit code 0..255"
+ }
+ ✔ clSource(bootParse("►()§●==0{★0}"),■).error=="every print must be named in the main contract"
+ ✔ clSource(bootParse("☆ other(n){n+2}"),■).error=="missing ►()ი"
+}
+
+Ж tcClosedExitShape{
+ t←bootParse("►()§●==0{0}")
+ c←bootCheck(t)
+ owner←t.nodes[checkGlobal(t,"main")]
+ clauses←checkChild(t,owner,2)
+ eq←checkChild(t,checkNode(t,clauses.args[0]),0)
+ term←checkArg(checkNode(t,clauses.args[0]),0)
+ ✔ clExit(t,c,owner)==0
+ without←t
+ clause←t.nodes[clauses.args[0]]
+ clause.kind←"pre"
+ without.nodes←Δt.nodes clauses.args[0]clause
+ ✔ clExit(without,c,owner)== -1
+ ტ kind ε ["i","binary"]{
+  bad←t
+  n←eq
+  n.kind←kind
+  n.args←frontOne(eq.args[0])
+  bad.nodes←Δt.nodes term n
+  ✔ clExit(bad,c,owner)== -1
+ }
+ ტ word ε ["-1","01","256","invalid"]{
+  bad←t
+  n←t.nodes[eq.args[1]]
+  n.text←word
+  bad.nodes←Δt.nodes eq.args[1]n
+  ✔ clExit(bad,c,owner)== -1
+ }
+}
+
+Ж tcClosedOutputBudget{
+ t←bootParse("►()§●==0{0}")
+ entry←clSource(t,■)
+ unit←ჯძ1024║(ი)║(ß)"x"""
+ message←ჯძ1024║(ი)║(ß)unit""
+ ✔λmessage==1048576&&clCoreOutput(reduceString(message))
+ ✔¬clCoreOutput(reduceString(message+"x"))
+ entry.output←Я[reduceString(message);16]
+ ✔ clEntryOK(entry)
+ // The line terminators count towards the output budget.
+ ✔ clOutput(entry).error=="closed output exceeds 16 MiB"
+}

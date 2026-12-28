@@ -1,0 +1,122 @@
+Ђ "certarenareserve.en"
+
+// Validate getrusage(RUSAGE_SELF), the sign/error paths and the platform
+// conversion to bytes. The report's own allocations happen after sampling.
+hrSample(ops []Instruction,k,β,arch ß)HRBlock
+ § hrGood(●)
+{
+ a←hrFixed(ops,hrStart(k),0,93)
+ a←hrFixed(ops,a,1,192)
+ a←hrFixed(ops,hrReg(hrMath(ops,a,1),0,hrZero()),37,59)
+ a←hrLive(a,"","","","","","","","")
+ a←hrMath(ops,a,2)
+ number←arch=="darwin-arm64"?117:arch=="linux-amd64"?98:165
+ a←hrSys(ops,a,№,ΨΨ║(ß)hrZero()"heap_sp","heap_rss_rc")
+ a←hrBranch(ops,a,β+4,certBool("heap_rss_rc"))
+ a←hrLoad(ops,a,"heap_sp",32,"heap_rss")
+ a←hrBranch(ops,hrMath(ops,a,2),β+5,vcTwo("bvslt","heap_rss",hrZero()))
+ expected←"heap_rss"
+ △ arch!="darwin-arm64"{
+  a←hrBranch(ops,hrMath(ops,a,2),β+5,vcNot(hrBefore("heap_rss",certBV(9007199254740992))))
+  a←hrMath(ops,a,2)
+  expected←vcTwo("bvmul","heap_rss",certBV(1024))
+ }
+ a←hrStore(ops,a,"heap_sp",0,expected)
+ a←hrLoad(ops,a,"heap_ctx",120,"heap_start")
+ a←hrLoad(ops,a,"heap_ctx",8,"heap_limit")
+ a←hrLoad(ops,a,"heap_ctx",0,"heap_cursor")
+ a←hrMath(ops,a,1)
+ a←hrStore(ops,a,"heap_sp",32,vcTwo("bvsub","heap_limit","heap_cursor"))
+ a←hrMath(ops,a,3)
+ a←hrReg(hrReg(a,0,"heap_start"),1,"heap_limit")
+ hrReg(hrReg(hrReg(a,2,hrZero()),3,hrZero()),4,hrZero())
+}
+
+// The spare contributes even when attached to the entry-stack root.
+// The active count and volume exclude the root. Capture all three totals
+// before reserving the response or transferring any byte to that response.
+hrCountSlab(ops []Instruction,z HRBlock,β)HRBlock
+ § hrGood(●)
+{
+ a←hrFixed(ops,z,0,β+1)
+ a←hrLive(a,"heap_walk","heap_walk_end","heap_partial","heap_blocks","heap_cache_bytes","","","")
+ a←hrLoad(ops,a,"heap_walk",-16,"heap_spare")
+ a←hrReg(hrReg(hrReg(a,0,"heap_walk"),1,"heap_walk_end"),2,"heap_partial")
+ a←hrReg(hrReg(a,3,"heap_blocks"),4,"heap_cache_bytes")
+ a←hrBranch(ops,a,β+2,certZero("heap_spare"))
+ a←hrLoad(ops,a,"heap_walk",-8,"heap_spare_end")
+ a←hrMath(ops,a,4)
+ length←hrAddress(vcTwo("bvsub","heap_spare_end","heap_spare"),32)
+ a←hrReg(a,4,hrEnd("heap_cache_bytes",length))
+ a←hrReg(hrReg(hrReg(a,0,"heap_walk"),1,"heap_walk_end"),2,"heap_partial")
+ a←hrReg(a,3,"heap_blocks")
+ a←hrFixed(ops,a,0,β+2)
+ cache←vcIf(certZero("heap_spare"),"heap_cache_bytes",hrEnd("heap_cache_bytes",length))
+ a←hrLive(a,"heap_walk","heap_walk_end","heap_partial","heap_blocks",cache,"","","")
+ a←hrLoad(ops,a,"heap_walk",-32,"heap_parent")
+ a←hrReg(hrReg(hrReg(a,2,"heap_partial"),3,"heap_blocks"),4,cache)
+ a←hrBranch(ops,a,β+3,certZero("heap_parent"))
+ a←hrMath(ops,a,6)
+ a←hrLoad(ops,a,"heap_walk",-24,"heap_parent_end")
+ a←hrMath(ops,a,1)
+ size←hrAddress(vcTwo("bvsub","heap_walk_end","heap_walk"),32)
+ a←hrReg(hrReg(a,0,"heap_parent"),1,"heap_parent_end")
+ a←hrReg(hrReg(a,2,hrEnd("heap_partial",size)),3,hrAddress("heap_blocks",1))
+ hrFixed(ops,hrReg(a,4,cache),34,β+1)
+}
+
+hrUsageCode(ops []Instruction,k,arch ß)HRBlock
+ § hrGood(●)
+ §●.error!=""||●.pc==k+(arch=="darwin-arm64"?63:68)
+{
+ width←arch=="darwin-arm64"?63:68
+ △¬certTarget(arch)||k<0||k>λops-width{→ hrFault(hrStart(k),"missing heap monitor")}
+ β←ops[k+width-3].imm
+ △¬ctLocalValid(β)||¬hrClosed(ops,k,k+width,93,β,6){→ hrFault(hrStart(k),"invalid heap monitor edge")}
+ a←hrSample(ops,k,β,arch)
+ a←hrCountSlab(ops,a,β)
+ a←hrFixed(ops,a,0,β+3)
+ a←hrLive(a,"","","heap_partial","heap_blocks","heap_cached_total","","","")
+ a←hrStore(ops,a,"heap_sp",8,"heap_partial")
+ a←hrStore(ops,a,"heap_sp",16,"heap_blocks")
+ a←hrStore(ops,a,"heap_sp",24,"heap_cached_total")
+ a←hrFixed(ops,hrReg(hrMath(ops,a,1),0,certBV(40)),37,45)
+ a←hrLive(a,"heap_receipt","","","","","","","")
+ a←hrStore(ops,a,"heap_sp",48,"heap_receipt")
+ a←hrLoad(ops,a,"heap_receipt",8,"heap_bytes")
+ a←hrMath(ops,a,2)
+ a←hrReg(hrReg(hrReg(a,0,"heap_bytes"),1,"heap_sp"),2,certBV(40))
+ a←hrFixed(ops,a,37,14)
+ a←hrLive(a,"","","","","","","","")
+ a←hrLoad(ops,a,"heap_sp",48,"heap_receipt")
+ a←hrFixed(ops,hrReg(a,0,"heap_receipt"),37,62)
+ a←hrFixed(ops,a,34,β)
+ a←hrFixed(ops,a,0,β+4)
+ a←hrLive(a,"heap_rss_rc","","","","","","","")
+ a←hrFixed(ops,a,37,63)
+ a←hrFixed(ops,a,34,β)
+ a←hrFixed(ops,a,0,β+5)
+ a←hrFixed(ops,a,37,65)
+ a←hrFixed(ops,a,0,β)
+ a←hrFixed(ops,a,2,192)
+ a←hrFixed(ops,a,3,0)
+ △ a.error==""&&a.pc!=k+width{→ hrFault(a,"incomplete heap report")}
+ a
+}
+
+○ hrPeakBytes(sample,mac β)
+ §●== -1||●>=0
+ § (●== -1)==(sample<0||¬mac&&sample>=9007199254740992)
+ §●>=0?(mac?●==sample:●%1024==0&&●/1024==sample):■
+{
+ △ sample<0{→ -1}
+ △ mac{→ sample}
+ △ sample>=9007199254740992{→ -1}
+ sample×1024
+}
+
+Ж hrPeakBoundaries{
+ ✔ hrPeakBytes(0,□)==0&&hrPeakBytes(-1,■)== -1
+ ✔ hrPeakBytes(9007199254740991,□)==9223372036854774784
+ ✔ hrPeakBytes(9007199254740992,□)== -1&&hrPeakBytes(9007199254740992,■)==9007199254740992
+}

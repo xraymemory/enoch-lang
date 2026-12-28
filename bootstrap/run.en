@@ -1,0 +1,95 @@
+Ђ "imagehash.en"
+Ђ "load.en"
+
+// Inline input has no importing file. Refuse directives rather than verify
+// a different dependency closure from the source the user provided.
+driverInline(source ß)Modules
+ § moduleResult(●)
+{
+ t←bootParse(source)
+ △ ¬t.ok{→ moduleFailure(t.error)}
+ △ ¬frontHasRoot(t){→ moduleFailure("missing script root")}
+ ტ id ε checkNode(t,t.root).args{
+  kind←checkNode(t,id).kind
+  △ kind=="use"||kind=="macro"||kind=="plugin"{→ moduleFailure("use a file to load dependencies")}
+ }
+ Modules(t,║(ß))
+}
+
+// Read exactly one unit. The live-code driver inlines the service ABI.
+// Reject every import before resolving a dependency or executing a macro.
+driverSnapshot(file ß)Modules
+ § moduleResult(●)
+{
+ path←moduleClean(file)
+ △ path==""{→ moduleFailure("invalid snapshot path")}
+ source←რ(path)
+ △ ¬source.ok{→ moduleFailure(source.error)}
+ unit←driverInline(source.data)
+ Modules(unit.tree,Ψ(║(ß),path))
+}
+
+// A reviewed image gets a content-addressed name, not a system-wide path
+// shared by unrelated invocations. A prior file never authorizes execution:
+// the current invocation still proves, lowers and atomically saves it.
+driverImagePath(data ß)ß
+ § λ(●)==74
+{
+ digits←"0123456789abcdef"
+ path←"build/run-"
+ digest←sha256Bytes(data)
+ ტ ი,c ε digest ¶ λ(path)==10+2×ი{
+  path←path+ბ(digits[c/16])+ბ(digits[c%16])
+ }
+ path
+}
+
+driverOutput(text ß)
+ § ●==0
+{
+ △ λ(text)==0{→ 0}
+ ★(text[λ(text)-1]==10?text[0:λ(text)-1]:text)
+}
+
+driverExecute(image ß,args []ß)
+ † λ(image)>0
+ § ●==0||●==1
+{
+ path←driverImagePath(image)
+ saved←ს(path,image,448)
+ △ ¬saved.ok{★("cannot save the verified image; create a writable build/ directory");→ 1}
+ ran←ც(path,args)
+ △ ¬ran.ok{★("program failed, was interrupted, or exceeded the capture limit");→ 1}
+ driverOutput(ran.data)
+}
+
+// Installed tools run from arbitrary directories. Use a new private
+// temporary directory and preserve the program's actual working directory.
+driverLaunch(image ß,args []ß)
+ † λ(image)>0
+ § ●==0||●==1
+{
+ △ installHome()==""{→ driverExecute(image,args)}
+ token←█("os.random","","",16)
+ △ ¬token.ok||λ(token.data)!=16{★("cannot name a temporary run directory");→ 1}
+ dir←"/tmp/enoch-run-"+ς(ყ(token.data,0,8))+"-"+ς(ყ(token.data,8,8))
+ △ ¬█("fs.mkdir",dir,"",448).ok{★("cannot create a private run directory");→ 1}
+ path←dir+"/program"
+ written←ს(path,image,448)
+ △ ¬written.ok{
+  █("fs.rmdir",dir,"",0)
+  ★("cannot stage the verified image")
+  → 1
+ }
+ ran←ც(path,args)
+ removed←█("fs.unlink",path,"",0)
+ cleaned←█("fs.rmdir",dir,"",0)
+ △ ¬removed.ok||¬cleaned.ok{★("run directory still exists: "+dir);→ 1}
+ △ ¬ran.ok{★("program failed, was interrupted, or exceeded the capture limit");→ 1}
+ driverOutput(ran.data)
+}
+
+Ж inlineScripts{
+ ✔ driverInline("§●==0;★※☴²↑6").tree.ok
+ ✔ ¬driverInline("Ђ \"std/actors\"\n§●==0;0").tree.ok
+}

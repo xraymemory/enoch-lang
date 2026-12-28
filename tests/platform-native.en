@@ -1,0 +1,46 @@
+Ђ "std/platform/fsbase"
+
+// Operate only in a fresh subdirectory. A preexisting name is an error.
+☆ osEqual(x Θ,value ß)β{x.ok&&x.error==""&&x.data==value}
+osFileProbe(dir ß)
+ † 1<=λ(dir)&&λ(dir)<=2000
+ § 0<=●&&●<=15
+{
+ src←dir+"/alpha"
+ dst←dir+"/beta"
+ alias←dir+"/link"
+ copy←dir+"/copy"
+ △ ¬makeDir(dir).ok{→ 1}
+ △ ¬isDirectory(statFile(dir)){→ 2}
+ △ ¬newFile(src,"a\x00b").ok||newFile(src,"wrong").ok{→ 3}
+ △ ¬appendFile(src,"123").ok||¬osEqual(readPart(src,1,4),"\x00b12"){→ 4}
+ info←statFile(src)
+ △ ¬isRegularFile(info)||info.size!=6||¬osEqual(fileSize(src),"6"){→ 5}
+ △ ¬chmodFile(src,416).ok||chmodFile(src,-1).ok||(statFile(src).mode&511)!=416{→ 6}
+ △ ¬truncateFile(src,3).ok||¬osEqual(readFile(src),"a\x00b")||¬osEqual(readPart(src,10,10),""){→ 7}
+ △ ¬symbolicLink("alpha",alias).ok||¬osEqual(readLink(alias),"alpha"){→ 8}
+ △ ¬syncFile(src).ok||¬syncFile(dir).ok||syncFile(alias).ok||syncFile("").ok||syncFile(dst).ok{→ 15}
+ △ ¬isSymbolicLink(statLink(alias))||¬isRegularFile(statFile(alias))||¬osEqual(readFile(alias),"a\x00b"){→ 9}
+ △ ¬copyFile(src,copy).ok||¬linkFile(src,dst).ok||statFile(dst).inode!=info.inode{→ 10}
+ list←█("fs.entries",dir,"",0)
+ △ ¬list.ok||φ(list.data,"alpha")<0||φ(list.data,"link")<0{→ 11}
+ △ ¬removeFile(alias).ok||¬removeFile(dst).ok||¬renameFile(src,dst).ok||readFile(src).ok{→ 12}
+ △ ¬removeFile(copy).ok||¬removeFile(dst).ok||¬removeDir(dir).ok{→ 13}
+ △ removeDir(dir).ok||removeFile("").ok||removeFile(dir+"\x00").ok{→ 14}
+ 0
+}
+
+►() § ●==0||●==1{
+ dir←გ(1)
+ △ λ(dir)<1||λ(dir)>1970{→ 1}
+ status←osFileProbe(dir+"/case-"+ς(µ()))
+ △ status!=0{★(status);→ 1}
+ △ ¬osEqual(█("os.env","ENOCH_TEST","",0),"x=y"){★("environment");→ 1}
+ △ █("os.env","ENOCH","",0).ok||█("os.env","ENOCH_TEST=","",0).ok{→ 1}
+ pid←█("os.pid","","",0)
+ △ ¬pid.ok||№(pid.data,0)<=0||¬ა(workingDir().data,"/"){★("pid/cwd");→ 1}
+ △ ¬█("os.uid","","",0).ok||¬█("os.gid","","",0).ok{→ 1}
+ first←█("os.random","","",48)
+ △ ¬first.ok||λ(first.data)!=48{★("random");★(first.error);→ 1}
+ ★("ok process, environment, directory, metadata, links, partial binary IO and OS randomness")
+}

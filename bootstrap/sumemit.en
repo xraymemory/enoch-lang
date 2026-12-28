@@ -1,0 +1,221 @@
+Ђ "sumdecl.en"
+
+// The cap itself is an overflow sentinel; sumExpand never returns such a
+// stream as success. Emit individual tokens, not fragments of source text.
+sumPush(out []BootToken,tok BootToken)[]BootToken
+ § λ(●)==(λ(out)<1048576?λ(out)+1:λ(out))
+{
+ △ λ(out)>=1048576{→ out}
+ Ψ(out,tok)
+}
+
+// An empty generated token is the empty byte string. Generated punctuation,
+// identifiers and numeric constants have distinct kinds, just as in bootLex.
+sumPut(out []BootToken,at,a ß)[]BootToken
+ § λ(●)==(λ(out)<1048576?λ(out)+1:λ(out))
+{
+ kind←a
+ △ λ(a)==0{kind←"string"}
+ ▽ △ frontLetter(a[0]){kind←"name"}
+ ▽ △ frontDigit(a[0]){kind←a=="0.0"?"float":"int"}
+ sumPush(out,BootToken(kind,a,at,at,0))
+}
+
+sumTwo(out []BootToken,at,a ß,β ß)[]BootToken
+ § λ(●)>=λ(out)&&λ(●)<=λ(out)+2
+{
+ sumPut(sumPut(out,at,a),at,β)
+}
+
+sumFour(out []BootToken,at,a ß,β ß,c ß,d ß)[]BootToken
+ § λ(●)>=λ(out)&&λ(●)<=λ(out)+4
+{
+ sumTwo(sumTwo(out,at,a,β),at,c,d)
+}
+
+// Expanded source is replayable. The complete user declaration closure is
+// checked for raw representation access before these tokens are emitted.
+☆ sumKey(name ß)ß{λ(name)<=1200?"__enSum_Key_"+name:""}
+☆ sumPred(name ß)ß{λ(name)<=1200?"is"+name:""}
+☆ sumSlot(v,j)ß{"__enSum_v"+ς(v)+"_"+ς(j)}
+☆ sumArg(j)ß{"p"+ς(j)}
+☆ sumZero(typ ß)ß{typ=="b"?"false":typ=="s"?"":typ=="f64"?"0.0":"0"}
+
+SumSeed{typ ß,tokens []BootToken}
+SumDefaults{ok β,at,values []SumSeed}
+
+// Canonical types can include arbitrary legal array/vector prefixes. Emit
+// their actual tokens so vec([3]Point) and field types survive expansion.
+sumTypeTokens(before []BootToken,at,typ ß)[]BootToken
+ § λ(●)>=λ(before)
+{
+ △ ¬ა(typ,"["){→ sumPut(before,at,typ)}
+ input←frontScan(typ)
+ △ ¬input.ok||λ(input.tokens)==0{→ sumPush(before,BootToken("bad","",at,at,0))}
+ out←before
+ ტ x ε input.tokens ¶ λ(out)>=λ(before){out←sumPush(out,BootToken(x.kind,x.text,at,at,0))}
+ out
+}
+
+// Inactive payloads require a total value with no effects. Build it from
+// typed constructors, never by calling arbitrary user code. For an enum
+// default to its first variant. A vector is empty, and fixed arrays repeat.
+sumInitial(t []BootToken,decls []SumDecl,typ ß,at,depth)[]BootToken
+ † 0<=depth&&depth<=32
+ § λ(●)<=4096
+ ▼ depth
+{
+ empty←║(BootToken)
+ △ depth==0||λ(typ)==0{→ empty}
+ △ sumScalar(typ){→ sumPut(empty,at,sumZero(typ))}
+ △ ა(typ,"["){
+  end←φ(typ,"]")
+  △ end<1||end>=λ(typ)-1{→ empty}
+  element←typ[end+1:λ(typ)]
+  △ end==1{
+   out←sumTypeTokens(sumTwo(empty,at,"vec","("),at,element)
+   △ λ(out)>4095{→ empty}
+   → sumPut(out,at,")")
+  }
+  count←frontCount(typ[1:end])
+  △ count==0{→ empty}
+  child←sumInitial(t,decls,element,at,depth-1)
+  △ λ(child)==0||λ(child)>4092{→ empty}
+  out←sumPut(empty,at,"[")
+  ტ j,h ε child ¶ λ(out)<=j+1{out←sumPush(out,h)}
+  out←sumTwo(out,at,";",ς(count))
+  → sumPut(out,at,"]")
+ }
+ constructor←typ
+ args←║(ß)
+ found←□
+ ტ d ε decls{
+  △ d.name==typ&&λ(d.cases)>0{
+   constructor←d.cases[0].name
+   args←d.cases[0].types
+   found←■
+  }
+ }
+ △ typ=="Frame"||typ=="Outcome"{
+  args←Ψ(Ψ(Ψ(║(ß),typ=="Frame"?"i":"b"),"s"),typ=="Frame"?"b":"s")
+  found←■
+ }
+ △ ¬found{
+  k←sumTypeIndex(t,typ)
+  △ k<0||k+2>λ(t){→ empty}
+  parsed←frontFields(t,k+2,║(Node),typ,at)
+  △ ¬parsed.ok{→ empty}
+  fields←parsed.nodes[parsed.id]
+  args←║(ß)
+  ტ j,f ε fields.args ¶ λ(args)==j{
+   △ f<0||f>=λ(parsed.nodes)||λ(parsed.nodes[f].args)!=1{→ empty}
+   child←parsed.nodes[f].args[0]
+   △ child<0||child>=λ(parsed.nodes)||parsed.nodes[child].kind!="type"{→ empty}
+   args←Ψ(args,parsed.nodes[child].text)
+  }
+ }
+ out←sumTwo(empty,at,constructor,"(")
+ ტ j,arg ε args ¶ λ(out)<=4095{
+  △ j>0{out←sumPut(out,at,",")}
+  piece←sumInitial(t,decls,გ,at,depth-1)
+  △ λ(piece)==0||λ(out)+λ(piece)>4095{→ empty}
+  start←λ(out)
+  ტ ი,x ε piece ¶ λ(out)<=start+ი{out←sumPush(out,x)}
+ }
+ sumPut(out,at,")")
+}
+
+sumDefaultIndex(seeds []SumSeed,typ ß)
+ § -1<=●&&●<λ(seeds)
+{
+ ტ j,x ε seeds{△ x.typ==typ{→ j}}
+ -1
+}
+
+sumDefaults(t []BootToken,decls []SumDecl)SumDefaults
+ § ¬●.ok||λ(●.values)<=4096
+{
+ values←║(SumSeed)
+ ტ d ε decls ¶ λ(values)<=4096{
+  ტ c ε d.cases ¶ λ(values)<=4096{
+   ტ typ ε c.types ¶ λ(values)<=4096{
+    △ ¬sumScalar(typ)&&sumDefaultIndex(values,typ)<0{
+     seed←sumInitial(t,decls,typ,c.at,32)
+     △ λ(seed)==0||λ(values)==4096{→ SumDefaults(□,c.at,values)}
+     values←Ψ(values,SumSeed(typ,seed))
+    }
+   }
+  }
+ }
+ SumDefaults(■,0,values)
+}
+
+sumConstructor(before []BootToken,d SumDecl,v,seeds []SumSeed)[]BootToken
+ † 0<=v&&v<λ(d.cases)
+ § λ(●)>=λ(before)
+{
+ c←d.cases[v]
+ at←c.at
+ out←sumTwo(before,at,"spec",c.name)
+ out←sumPut(out,at,"(")
+ ტ j,typ ε c.types ¶ λ(out)>=λ(before){
+  △ j>0{out←sumPut(out,at,",")}
+  out←sumTypeTokens(sumPut(out,at,sumArg(j)),at,typ)
+ }
+ out←sumFour(out,at,")",d.name,"{",d.name)
+ out←sumFour(out,at,"(",sumKey(d.name),"(",ς(v))
+ out←sumPut(out,at,")")
+ ტ k,member ε d.cases ¶ λ(out)>=λ(before){
+  ტ j,typ ε member.types ¶ λ(out)>=λ(before){
+   out←sumPut(out,at,",")
+   △ v==k{out←sumPut(out,at,sumArg(j))}
+   ▽ △ sumScalar(typ){out←sumPut(out,at,sumZero(typ))}
+   ▽{
+    index←sumDefaultIndex(seeds,typ)
+    △ index<0{→ sumPush(out,BootToken("bad","",at,at,0))}
+    ტ x ε seeds[index].tokens ¶ λ(out)>=λ(before){out←sumPush(out,x)}
+   }
+  }
+ }
+ sumTwo(out,at,")","}")
+}
+
+// No range assumption about a formal parameter's discriminator: the final
+// declared case is the complement of all preceding cases, even for -1, etc.
+sumPredicate(before []BootToken,d SumDecl,v)[]BootToken
+ † 0<=v&&v<λ(d.cases)
+ § λ(●)>=λ(before)
+{
+ c←d.cases[v]
+ at←c.at
+ out←sumFour(before,at,"spec",sumPred(c.name),"(","x")
+ out←sumFour(out,at,d.name,")","b","{")
+ out←sumFour(out,at,"x",".","__enSum_key",".")
+ △ v==λ(d.cases)-1{
+  out←sumFour(out,at,"tag","<","0","||")
+  out←sumFour(out,at,"x",".","__enSum_key",".")
+  out←sumTwo(out,at,"tag",">=")
+ }▽{out←sumTwo(out,at,"tag","==")}
+ sumTwo(out,at,ς(v),"}")
+}
+
+sumRecord(before []BootToken,d SumDecl,seeds []SumSeed)[]BootToken
+ § λ(●)>=λ(before)
+{
+ at←d.at
+ key←sumKey(d.name)
+ out←sumFour(before,at,key,"{","tag","}")
+ out←sumFour(out,at,d.name,"{","__enSum_key",key)
+ ტ v,c ε d.cases ¶ λ(out)>=λ(before){
+  ტ j,typ ε c.types ¶ λ(out)>=λ(before){
+   out←sumPut(out,c.at,",")
+   out←sumTypeTokens(sumPut(out,c.at,sumSlot(v,j)),c.at,typ)
+  }
+ }
+ out←sumPut(out,at,"}")
+ ტ v,c ε d.cases ¶ λ(out)>=λ(before){
+  out←sumConstructor(out,d,v,seeds)
+  out←sumPredicate(out,d,v)
+ }
+ out
+}

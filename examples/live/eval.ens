@@ -1,0 +1,8 @@
+#!/usr/bin/env enochscript
+Ђ"std/live"
+§ ●==0||●==1
+source←ღ()>0?გ1:"※☴²↑6"
+value←eval(source)
+△¬value.ok{★value.error
+→1}
+★value.data

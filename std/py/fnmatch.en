@@ -1,0 +1,151 @@
+Ђ "std/py/utf8"
+
+// Shell filename patterns over Unicode code points or raw bytes. Unlike
+// path-component globbing, both a leading dot and slash are ordinary data.
+FnmatchAtom{matched β,next}
+☆ fnmatchPlain(pattern ß)β{
+ φ(pattern,"*")<0&&φ(pattern,"?")<0&&φ(pattern,"[")<0
+}
+
+fnmatchChar(x ß,ი,binary β)UTF8Rune
+ † 0<=ი&&ი<λ(x)
+ § 1<=●.width&&●.width<=4&&ი+●.width<=λ(x)
+ § utf8Scalar(●.code)
+ § binary?●.code==x[ი]&&●.width==1:●.code==utf8Point(x,ი)
+{binary?UTF8Rune(x[ი],1,■):utf8At(x,ი)}
+
+// Unclosed classes match a literal '['. A leading ']' is a class member.
+// Decreasing ranges add no members. A leading '!' complements the result.
+fnmatchClass(pattern ß,at,code,binary β)FnmatchAtom
+ † 0<=at&&at<λ(pattern)&&pattern[at]==91
+ § at<●.next&&●.next<=λ(pattern)
+ § ●.next!=at+1||●.matched==(code==91)
+{
+ n←λ(pattern)
+ ი←at+1
+ negate←ი<n&&pattern[ი]==33
+ △ negate{ი←ი+1}
+ seek←ი<n&&pattern[ი]==93?ი+1:ი
+ close←φ(pattern[seek:n],"]")
+ △ close<0{→ FnmatchAtom(code==91,at+1)}
+ stop←seek+close
+ body←pattern[0:stop]
+ found←□
+ ტ ი<stop ¶ at<ი&&ი<=stop ▼ stop-ი{
+  lo←fnmatchChar(body,ი,binary)
+  ი←ი+lo.width
+  △ ი+1<stop&&pattern[ი]==45{
+   hi←fnmatchChar(body,ი+1,binary)
+   △ lo.code<=code&&code<=hi.code{found←■}
+   ი←ი+1+hi.width
+  }▽ △ code==lo.code{found←■}
+ }
+ FnmatchAtom(found!=negate,stop+1)
+}
+
+fnmatchAtom(pattern ß,at,code,binary β)FnmatchAtom
+ † 0<=at&&at<λ(pattern)
+ § at<●.next&&●.next<=λ(pattern)
+ § pattern[at]!=63||●.matched&&●.next==at+1
+{
+ △ pattern[at]==63{→ FnmatchAtom(■,at+1)}
+ △ pattern[at]==91{→ fnmatchClass(pattern,at,code,binary)}
+ ch←fnmatchChar(pattern,at,binary)
+ FnmatchAtom(ch.code==code,at+ch.width)
+}
+
+// Retry from the most recent star, consuming one additional code point on
+// each retry. The multiplier is one greater than any representable byte size.
+fnmatchMode(name ß,pattern ß,binary β)β
+ § pattern!="*"||●
+ § pattern=="*"||¬fnmatchPlain(pattern)||●==(name==pattern)
+{
+ △ pattern=="*"{→ ■}
+ △ fnmatchPlain(pattern){→ name==pattern}
+ n←λ(pattern)
+ m←λ(name)
+ p←0
+ ი←0
+ saved←0
+ retry←0
+ ტ p<n||ი<m
+  ¶ 0<=p&&p<=n&&0<=saved&&saved<=n
+  ¶ 0<=retry&&retry<=ი&&ი<=m
+  ▼ (m-retry)×2147483648+n-p{
+  △ p<n&&pattern[p]==42{
+   p←p+1
+   saved←p
+   retry←ი
+  }▽{
+   matched←□
+   △ ი<m&&p<n{
+    ch←fnmatchChar(name,ი,binary)
+    atom←fnmatchAtom(pattern,p,ch.code,binary)
+    △ atom.matched{
+     p←atom.next
+     ი←ი+ch.width
+     matched←■
+    }
+   }
+   △ ¬matched{
+    △ saved==0||retry==m{→ □}
+    retry←retry+fnmatchChar(name,retry,binary).width
+    ი←retry
+    p←saved
+   }
+  }
+ }
+ ■
+}
+
+fnmatchCase(name ß,pattern ß)β
+ § pattern!="*"||●
+ § pattern=="*"||¬fnmatchPlain(pattern)||●==(name==pattern)
+{fnmatchMode(name,pattern,□)}
+fnmatchBytes(name ß,pattern ß)β
+ § pattern!="*"||●
+ § pattern=="*"||¬fnmatchPlain(pattern)||●==(name==pattern)
+{fnmatchMode(name,pattern,■)}
+
+fnmatchSelect(names []ß,pattern ß,exclude β)[]ß
+ § λ(●)<=λ(names)
+ § pattern!="*"||λ(●)==(exclude?0:λ(names))
+ § pattern=="*"||¬fnmatchPlain(pattern)||∀(k,0,λ(●),(●[k]==pattern)!=exclude)
+{
+ out←║(ß)
+ ტ ი,name ε names
+  ¶ λ(out)<=ი
+  ¶ pattern!="*"||λ(out)==(exclude?0:ი)
+  ¶ pattern=="*"||¬fnmatchPlain(pattern)||∀(k,0,λ(out),(out[k]==pattern)!=exclude){
+  △ fnmatchCase(name,pattern)!=exclude{out←Ψ(out,name)}
+ }
+ out
+}
+fnmatchFilter(names []ß,pattern ß)[]ß
+ § λ(●)<=λ(names)
+ § pattern!="*"||λ(●)==λ(names)
+ § pattern=="*"||¬fnmatchPlain(pattern)||∀(k,0,λ(●),●[k]==pattern)
+{fnmatchSelect(names,pattern,□)}
+fnmatchFilterFalse(names []ß,pattern ß)[]ß
+ § λ(●)<=λ(names)
+ § pattern!="*"||λ(●)==0
+ § pattern=="*"||¬fnmatchPlain(pattern)||∀(k,0,λ(●),●[k]!=pattern)
+{fnmatchSelect(names,pattern,■)}
+
+Ж fnmatchCases{
+ ✔ fnmatchCase(".config/x.en","*.en")
+ ✔ fnmatchCase("src/a/b","src/?/?")
+ ✔ fnmatchCase("犬","?")&&¬fnmatchBytes("犬","?")
+ ✔ fnmatchBytes("犬","???")
+ ✔ fnmatchCase("λ猫","[α-ω]?")
+ ✔ fnmatchCase("]","[]a]")&&¬fnmatchCase("]","[!]a]")
+ ✔ fnmatchCase("z","[!a-z0-9]")==□
+ ✔ fnmatchCase("x","[!z-a]")&&¬fnmatchCase("x","[z-a]")
+ ✔ fnmatchCase("abc[","abc[")
+ ✔ fnmatchCase("a*b","a[*]b")
+ ✔ fnmatchCase("a\nb","a?b")
+ ✔ fnmatchCase("aabbcc","a*b*c")&&¬fnmatchCase("abc","a*d")
+ names←Ψ(Ψ(Ψ(║(ß),"ab"),"bc"),"ad")
+ ✔ fnmatchFilter(names,"a*")[1]=="ad"
+ ✔ fnmatchFilterFalse(names,"a*")[0]=="bc"
+}

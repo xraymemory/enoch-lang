@@ -1,0 +1,257 @@
+Ђ "certcore.en"
+
+// Invert the encodings. A packet must be entirely consumed. X9 and X16
+// never denote language registers. R8 denotes the preserved context X19.
+☆ caD(w){w&31}
+☆ caN(w){(w>>5)&31}
+☆ caM(w){(w>>16)&31}
+☆ caA(w){(w>>10)&31}
+☆ caShift(w){(w>>10)&63}
+☆ caKind(bits){
+ bits==0x8b000000?16:bits==0xcb000000?17:bits==0x9b007c00?18:bits==0x9ac00c00?19:
+ bits==0x8a000000?21:bits==0xaa000000?22:bits==0xca000000?23:
+ bits==0x9ac02000?24:bits==0x9ac02800?25:bits==0x9ac02400?26:-1
+}
+
+// Decode the result of MOVZ/MOVN, followed only by MOVK writes to distinct
+// higher halfwords of that same register. Every shift is a multiple of 16.
+caLiteral(v ß,r,x)β
+ §¬●||4<=λv&&λv<=16&&λv%4==0
+{
+ n←λv
+ △ n<4||n>16||n%4!=0{→□}
+ first←certW(v,0)
+ △ caD(first)!=r{→□}
+ value←(first>>5)&65535
+ △ (first&0xffe00000)==0x92800000{→ n==4&&~value==x}
+ △ (first&0xffe00000)!=0xd2800000{→□}
+ ი←4
+ prior←0
+ ტ ი<n ¶ 4<=ი&&ი<=n+3 ▼ n-ი{
+  w←certW(v,ი)
+  △ (w&0xff800000)!=0xf2800000||caD(w)!=r{→□}
+  at←(w>>21)&3
+  △ at<=prior{→□}
+  value←value|(((w>>5)&65535)<<(at×16))
+  prior←at
+  ი←ი+4
+ }
+ value==x
+}
+
+caFrame(v ß,size,enter β)β
+ §¬●||4<=λv&&λv<=24&&λv%4==0
+{
+ n←λv
+ △ n<4||n>24||n%4!=0||size<0||size%16!=0{→□}
+ △ enter?certW(v,0)!=0xa9bf7bf3:certW(v,n-4)!=0xa8c17bf3{→□}
+ △ n==4{→ size==0}
+ start←enter?4:0
+ end←enter?n:n-4
+ w←certW(v,end-4)
+ △ w==(enter?0xcb2963ff:0x8b2963ff){
+  → caLiteral(v[start:end-4],9,size)
+ }
+ △ n>12{→□}
+ total←0
+ p←start
+ ტ p<end ¶ start<=p&&p<=end+3 ▼ end-p{
+  part←certW(v,p)
+  △ (part&0xff8003ff)!=(enter?0xd10003ff:0x910003ff){→□}
+  multiplier←(part&0x400000)!=0?4096:1
+  total←total+((part>>10)&4095)×multiplier
+  p←p+4
+ }
+ total==size
+}
+
+caMemory(v ß,x Instruction)β
+ §¬●||4<=λv&&λv<=20
+{
+ n←λv
+ △ n<4||n>20||n%4!=0{→□}
+ w←certW(v,n-4)
+ △ caD(w)!=caReg(x.a)||caN(w)!=caReg(x.β){→□}
+ size←w>>30
+ access←(w>>22)&3
+ △ access>1||x.op!=(access==1?11:15)-size{→□}
+ △ (w&0x3f000000)==0x39000000{
+  → n==4&&x.imm==(((w>>10)&4095)<<size)
+ }
+ △ (w&0x3f200c00)==0x38000000{
+  → n==4&&x.imm==certSx((w>>12)&511,9)
+ }
+ // Register-offset addressing uses the unshifted X9, never W9.
+ (w&0x3f3ffc00)==0x38296800&&caLiteral(v[0:n-4],9,x.imm)
+}
+
+☆ caCompare(w,l,r)β{
+ (w&0xffe0fc1f)==0xeb00001f&&caN(w)==l&&caM(w)==r
+}
+☆ caSet(w,d)β{
+ (w&0xffff0fe0)==0x9a9f07e0&&caD(w)==d
+}
+
+caInteger(v ß,x Instruction)β
+ §¬●||λv==4||λv==8
+{
+ w←certW(v,0)
+ d←caReg(x.a)
+ l←caReg(x.β)
+ r←caReg(x.c)
+ △ x.op>=27{
+  tail←certW(v,4)
+  →λv==8&&caCompare(w,l,r)&&caSet(tail,d)&&caPred(caSetCond(tail))==x.op
+ }
+ △ caN(w)!=l||caM(w)!=r{→□}
+ kind←caKind(w&0xffe0fc00)
+ △ x.op==20{
+  t←certW(v,4)
+  // Remainder = dividend - trunc(dividend/divisor) * divisor.
+  →λv==8&&kind==19&&caD(w)==9&&(t&0xffe08000)==0x9b008000&&
+   caN(t)==9&&caM(t)==r&&caA(t)==l&&caD(t)==d
+ }
+ λv==4&&kind==x.op&&caD(w)==d
+}
+
+// This includes every post-allocation opcode, including the 32-bit
+// multiply-add (55) whose write zero-extends into Xd.
+caSelected(v ß,x Instruction)β
+ §¬●||λv==4
+{
+ w←certW(v,0)
+ △λv!=4||caD(w)!=caReg(x.a)||caN(w)!=caReg(x.β){→□}
+ △ x.op==49||x.op==55{
+  → caM(w)==caReg(x.c)&&caA(w)==caReg(x.imm)&&
+   (w&0xffe08000)==(x.op==49?0x9b000000:0x1b000000)
+ }
+ △ x.op==51||x.op==52{
+  → (w&0xffc00000)==(x.op==51?0x91000000:0xd1000000)&&((w>>10)&4095)==x.imm
+ }
+ △ x.op==53{→ (w&0xffff0000)==0x92400000&&caShift(w)<63&&caShift(w)+1==x.imm}
+ △ x.op==54{→ (w&0xffc0fc00)==0x9340fc00&&((w>>16)&63)==x.imm}
+ △ caM(w)!=caReg(x.c)||caShift(w)!=x.imm{→□}
+ tag←w&0xffe00000
+ kind←tag==0xca800000?50:tag==0x8b800000?57:tag==0xcb800000?58:tag==0x8b000000?59:-1
+ kind==x.op
+}
+
+caFloat(v ß,x Instruction)β
+ §¬●||λv==8||λv==16
+{
+ w←certW(v,0)
+ d←caReg(x.a)
+ △ caN(w)!=caReg(x.β){→□}
+ move←w&0xfffffc1f
+ tail←certW(v,λv-4)
+ △ x.op==47{→λv==8&&move==0x9e620000&&tail==0x9e660000+d}
+ △ move!=0x9e670000{→□}
+ △ x.op==48{→λv==8&&tail==0x9e780000+d}
+ second←certW(v,4)
+ △λv!=16||(second&0xfffffc1f)!=0x9e670001||caN(second)!=caReg(x.c){→□}
+ word←certW(v,8)
+ △ word==0x1e612000{
+  // FCMP sets NZCV=0011 on unordered input. EQ/MI/LS are false then.
+  code←caSetCond(tail)
+  → caSet(tail,d)&&x.op==(code==0?44:code==4?45:code==9?46:-1)
+ }
+ tag←word==0x1e612800?40:word==0x1e613800?41:word==0x1e610800?42:word==0x1e611800?43:-1
+ x.op==tag&&tail==0x9e660000+d
+}
+
+caSys(v ß,n,mac β)β
+ §¬●||8<=λv&&λv<=24
+{
+ size←λv
+ △ size<8||size>24{→□}
+ △¬mac{→ certW(v,size-4)==isaSvc(□)&&caLiteral(v[0:size-4],isaNumber(□),n)}
+ suffix←n==2?20:8
+ p←size-suffix
+ △ p<4||p>size||¬caLiteral(v[0:p],isaNumber(■),n){→□}
+ △ certW(v,p)!=isaSvc(■)||certW(v,p+4)!=isaNegated(){→□}
+ n!=2||certW(v,p+8)==isaSkipError()&&certW(v,p+12)==isaSkipParent()&&certW(v,p+16)==isaChildZero()
+}
+
+// Reconstruct the actual PC-relative address. The independent symbol pass
+// supplies the desired absolute text offset, never an encoded displacement.
+caRelative(v ß,x Instruction,pc,dest)β
+ §¬●||λv==4||λv==8||λv==12
+{
+ w←certW(v,0)
+ t←certW(v,4)
+ d←caReg(x.a)
+ △ x.op==6||x.op==7{
+  z←certW(v,8)
+  △λv!=12||(w&0x9f000000)!=0x10000000||caD(w)!=d||
+   (t&0xffe0001f)!=0xd2800009||caD(z)!=d||caN(z)!=d||
+   (z&0xbffffc00)!=0x8b095000{→□}
+  lo←certSx((((w>>5)&0x7ffff)<<2)|((w>>29)&3),21)
+  hi←((t>>5)&65535)<<20
+  △ hi==0&&(z&0x40000000)!=0{→□}
+  → pc+lo+((z&0x40000000)==0?hi:-hi)==dest
+ }
+ △ x.op==56{
+  →λv==8&&caCompare(w,d,caReg(x.c))&&(t&0xff000010)==0x54000000&&
+   caPred(t&15)==x.β&&pc+4+4×certSx((t>>5)&0x7ffff,19)==dest
+ }
+ △ x.op==35||x.op==36{
+  →λv==8&&caD(w)==d&&(w&0xffffffe0)==isaArmZero(x.op)&&
+   t>>26==5&&pc+4+4×certSx(t&0x3ffffff,26)==dest
+ }
+ λv==4&&w>>26==(x.op==37?37:5)&&pc+4×certSx(w&0x3ffffff,26)==dest
+}
+
+certA64(v ß,x Instruction,pc,dest,mac β)β
+ §¬●||λv>0&&λv%4==0&&λv<=24
+{
+ △λv==0||λv%4!=0||λv>24||¬certOperands(x,■){→□}
+ op←x.op
+ △ op==0{→□}
+ △ op<=2{→ caFrame(v,x.imm,op==1)}
+ w←certW(v,0)
+ △ op==3{→λv==4&&w==0xd65f03c0}
+ △ op==4{→ caLiteral(v,caReg(x.a),x.imm)}
+ △ op==5{
+  △λv!=4||caD(w)!=caReg(x.a){→□}
+  △ x.β==9{→ (w&0xffffffe0)==0x910003e0}
+  → (w&0xffe0ffe0)==0xaa0003e0&&caM(w)==caReg(x.β)
+ }
+ △ op==6||certRef(op){→ caRelative(v,x,pc,dest)}
+ △ op<=15{→ caMemory(v,x)}
+ △ op<=33{→ caInteger(v,x)}
+ △ op==38{→λv==4&&(w&0xfffffc1f)==0xd63f0000&&caN(w)==caReg(x.a)}
+ △ op==39{→ caSys(v,x.imm,mac)}
+ △ op<=48{→ caFloat(v,x)}
+ △ op==60||op==61{
+  →λv==4&&w>>10==(op==60?0x3237ff:0x3227ff)&&caN(w)==x.β&&caD(w)==x.a
+ }
+ △ op==62{
+  next←certW(v,4)
+  →λv==8&&caCompare(w,caReg(x.β),caReg(x.c))&&(next&0xffe00c00)==0x9a800000&&
+   caD(next)==caReg(x.a)&&caPred(isaArmCond(next))==(x.imm&63)&&
+   caN(next)==caReg((x.imm>>6)&31)&&caM(next)==caReg((x.imm>>11)&31)
+ }
+ △ op==63||op==64{
+  →λv==4&&(w&0xffc00000)==(op==63?0xa9400000:0xa9000000)&&
+   caD(w)==caReg(x.a)&&caN(w)==caReg(x.β)&&caA(w)==caReg(x.c)&&
+   certSx((w>>15)&127,7)×8==x.imm
+ }
+ caSelected(v,x)
+}
+
+Ж caDecode{
+ zero←ლ0xeb1f01bf 4+ლ0x5400002d 4
+ ✔ certA64(zero,Instruction(56,13,30,31,8),0,8,■)
+ ✔¬certA64(zero,Instruction(56,13,30,30,8),0,8,■)
+ select←ლ0xeb02003f 4+ლ0x9a85b083 4
+ ✔ certA64(select,Instruction(62,3,1,2,29+(4<<6)+(5<<11)),0,0,■)
+ ✔¬certA64(select,Instruction(62,3,1,2,30+(4<<6)+(5<<11)),0,0,■)
+ ✔ certA64(ლ0xa9411282 4,Instruction(63,2,20,4,16),0,0,■)
+ ✔ certA64(ლ0xa9011282 4,Instruction(64,2,20,4,16),0,0,■)
+ ✔ caLiteral(ლ0x92800013 4,19,-1)
+ ✔¬caLiteral(ლ0x92800013 4,19,0)
+ ✔ certA64(ლ0x8b020020 4,Instruction(16,0,1,2,0),0,0,□)
+ ✔¬certA64(ლ0xcb020020 4,Instruction(16,0,1,2,0),0,0,□)
+ ✔ certA64(ლ0xd65f03c0 4,Instruction(3,0,0,0,0),0,0,■)
+ ✔¬certA64(ლ0xd65f0000 4,Instruction(3,0,0,0,0),0,0,■)
+}

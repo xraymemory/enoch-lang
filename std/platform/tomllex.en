@@ -1,0 +1,203 @@
+Ђ "std/py/utf8"
+Ђ "std/result"
+
+TomlToken{ok β,at,text ß}
+TomlKeys{ok β,at,parts []ß}
+☆ tomlByte(text ß,k){0<=k&&k<λ(text)?text[k]:-1}
+☆ tomlBlank(c)β{c==32||c==9}
+☆ tomlBreak(c)β{c==10||c==13}
+☆ tomlQuoteByte(c)β{c==34||c==39}
+☆ tomlDigit(c)β{48<=c&&c<=57}
+☆ tomlBare(c)β{tomlDigit(c)||65<=c&&c<=90||97<=c&&c<=122||c==45||c==95}
+☆ tomlHex(c){
+ tomlDigit(c)?c-48:65<=c&&c<=70?c-55:97<=c&&c<=102?c-87:-1
+}
+☆ tomlInvalidToken(at)TomlToken{TomlToken(□,at,"")}
+☆ tomlInvalidKeys(at)TomlKeys{TomlKeys(□,at,║(ß))}
+☆ tomlTokenAt(t TomlToken,source ß,start)β{
+ start<=t.at&&t.at<=λ(source)&&
+ (t.ok?start<t.at&&λ(t.text)<=t.at-start:t.text=="")
+}
+☆ tomlCharacter(text ß,k)β{
+ 0<=k&&k<λ(text)&&(text[k]>=32&&text[k]!=127||text[k]==9||text[k]==10||
+ text[k]==13&&k+1<λ(text)&&text[k+1]==10)
+}
+
+○ tomlBadByte(source ß)
+ § -1<=●&&●<λ(source)
+ § ●>=0||∀(k,0,λ(source),tomlCharacter(source,k))
+ § ●<0||¬tomlCharacter(source,●)
+{
+ ტ j,ch ε source ¶ ∀(k,0,j,tomlCharacter(source,k)){
+  △ ¬tomlCharacter(source,j){→ j}
+ }
+ -1
+}
+
+○ tomlSpace(source ß,start)
+ † 0<=start&&start<=λ(source)
+ § start<=●&&●<=λ(source)&&¬tomlBlank(tomlByte(source,●))
+ § ∀(k,start,●,tomlBlank(source[k]))
+{
+ j←start
+ ტ j<λ(source)&&tomlBlank(source[j])
+  ¶ start<=j&&j<=λ(source)&&∀(k,start,j,tomlBlank(source[k]))
+  ▼ λ(source)-j{j←j+1}
+ j
+}
+
+// Outside strings a comment extends to the next line ending or EOF.
+○ tomlSkip(source ß,start)
+ † 0<=start&&start<=λ(source)
+ § start<=●&&●<=λ(source)
+ § ●==λ(source)||¬tomlBlank(source[●])&&¬tomlBreak(source[●])&&source[●]!=35
+{
+ ი←start
+ comment←□
+ ტ ი<λ(source) ¶ start<=ი&&ი<=λ(source) ▼ λ(source)-ი{
+  c←source[ი]
+  △ tomlBreak(c){comment←□}
+  ▽ △ c==35{comment←■}
+  ▽ △ ¬comment&&¬tomlBlank(c){→ ი}
+  ი←ი+1
+ }
+ ი
+}
+
+○ tomlEscapePoint(text ß,start,width)
+ † 0<=start&&start<=λ(text)&&(width==4||width==8)
+ § ●== -1||utf8Scalar(●)&&start+width<=λ(text)
+{
+ △ start+width>λ(text){→ -1}
+ value←0
+ ტ j,unused ε ↑(width) ¶ 0<=value&&value<=1114111{
+  digit←tomlHex(text[start+j])
+  △ digit<0||value×16+digit>1114111{→ -1}
+  value←value×16+digit
+ }
+ utf8Scalar(value)?value:-1
+}
+
+☆ tomlShortEscape(c){
+ c==34||c==92?c:c==98?8:c==116?9:c==110?10:c==102?12:c==114?13:-1
+}
+○ tomlEscape(text ß,start,multiple β)TomlToken
+ † 0<=start&&start<λ(text)&&text[start]==92
+ § tomlTokenAt(●,text,start)
+{
+ ი←start+1
+ △ ი>=λ(text){→ tomlInvalidToken(start)}
+ c←text[ი]
+ short←tomlShortEscape(c)
+ △ short>=0{→ TomlToken(■,ი+1,ბ(short))}
+ △ c==117||c==85{
+  width←c==117?4:8
+  point←tomlEscapePoint(text,ი+1,width)
+  △ point<0{→ tomlInvalidToken(start)}
+  → TomlToken(■,ი+1+width,utf8Encoded(point))
+ }
+ △ multiple{
+  j←tomlSpace(text,ი)
+  △ j<λ(text)&&tomlBreak(text[j]){
+   ტ j<λ(text)&&(tomlBlank(text[j])||tomlBreak(text[j]))
+    ¶ ი<=j&&j<=λ(text) ▼ λ(text)-j{j←j+1}
+   → TomlToken(■,j,"")
+  }
+ }
+ tomlInvalidToken(start)
+}
+
+☆ tomlTriple(text ß,start,mark)β{
+ 0<=start&&start<λ(text)&&start+2<λ(text)&&text[start]==mark&&text[start+1]==mark&&text[start+2]==mark
+}
+
+○ tomlStringToken(source ß,start,multiline β)TomlToken
+ † λ(source)<=262144&&0<=start&&start<λ(source)&&tomlQuoteByte(source[start])
+ § tomlTokenAt(●,source,start)
+{
+ n←λ(source)
+ mark←source[start]
+ multi←multiline&&tomlTriple(source,start,mark)
+ ი←start+(multi?3:1)
+ △ multi&&ი<n{
+  △ source[ი]==10{ი←ი+1}
+  ▽ △ source[ი]==13&&ი+1<n&&source[ი+1]==10{ი←ი+2}
+ }
+ begin←ი
+ parts←║(ß)
+ size←0
+ ტ ი<n
+  ¶ start<begin&&begin<=ი&&ი<=n
+  ¶ 0<=size&&size<=begin-start&&λ(parts)<=8192
+  ▼ n-ი{
+  c←source[ი]
+  △ c==mark&&(¬multi||tomlTriple(source,ი,mark)){
+   end←ი+(multi?3:1)
+   △ multi&&end<n&&source[end]==mark{end←end+1}
+   △ multi&&end<n&&source[end]==mark{end←end+1}
+   stop←multi?end-3:ი
+   piece←source[begin:stop]
+   △ λ(parts)==0{→ TomlToken(■,end,piece)}
+   out←ჯ(Ψ(parts,piece),"")
+   △ λ(out)!=size+λ(piece){→ tomlInvalidToken(ი)}
+   → TomlToken(■,end,out)
+  }
+  △ ¬tomlCharacter(source,ი)||¬multi&&tomlBreak(c){→ tomlInvalidToken(ი)}
+  △ mark==34&&c==92{
+   escape←tomlEscape(source,ი,multi)
+   △ ¬escape.ok||λ(parts)>8190{→ tomlInvalidToken(ი)}
+   parts←Ψ(Ψ(parts,source[begin:ი]),escape.text)
+   size←size+ი-begin+λ(escape.text)
+   ი←escape.at
+   begin←ი
+  }▽{ი←ი+1}
+ }
+ tomlInvalidToken(n)
+}
+
+○ tomlBareToken(source ß,start)TomlToken
+ † 0<=start&&start<λ(source)
+ § tomlTokenAt(●,source,start)
+ § ¬●.ok||●.text==source[start:●.at]&&∀(ი,start,●.at,tomlBare(source[ი]))
+{
+ ი←start
+ ტ ი<λ(source)&&tomlBare(source[ი])
+  ¶ start<=ი&&ი<=λ(source)&&∀(j,start,ი,tomlBare(source[j]))
+  ▼ λ(source)-ი{ი←ი+1}
+ △ ი==start{→ tomlInvalidToken(ი)}
+ TomlToken(■,ი,source[start:ი])
+}
+
+○ tomlKeys(source ß,start)TomlKeys
+ † λ(source)<=262144&&0<=start&&start<=λ(source)
+ § start<=●.at&&●.at<=λ(source)
+ § ●.ok?start<●.at&&1<=λ(●.parts)&&λ(●.parts)<=64&&∀(j,0,λ(●.parts),λ(●.parts[j])<=256):λ(●.parts)==0
+{
+ ი←tomlSpace(source,start)
+ parts←║(ß)
+ ტ ი<λ(source)
+  ¶ start<=ი&&ი<=λ(source)&&λ(parts)<=64
+  ¶ ∀(j,0,λ(parts),λ(parts[j])<=256)
+  ▼ λ(source)-ი{
+  part←tomlQuoteByte(source[ი])?tomlStringToken(source,ი,□):tomlBareToken(source,ი)
+  △ ¬part.ok||λ(part.text)>256||λ(parts)==64{→ tomlInvalidKeys(ი)}
+  parts←Ψ(parts,part.text)
+  ი←tomlSpace(source,part.at)
+  △ ი==λ(source)||source[ი]!=46{→ TomlKeys(■,ი,parts)}
+  ი←tomlSpace(source,ი+1)
+ }
+ tomlInvalidKeys(ი)
+}
+
+Ж tomlLexicalCases{
+ keys←tomlKeys("  one . '2.3'.\"\" = 7",0)
+ ✔ keys.ok&&λ(keys.parts)==3&&keys.parts[0]=="one"&&keys.parts[1]=="2.3"&&keys.parts[2]==""
+ ✔ ¬tomlKeys("a..b",0).ok&&¬tomlKeys("a.",0).ok
+ ✔ tomlStringToken("\"\\u03c0\\t\\U0001f642\"",0,■).text=="π\t🙂"
+ ✔ tomlStringToken("'''\r\nabc\ndef''''",0,■).text=="abc\ndef'"
+ ✔ tomlStringToken("\"\"\"a\\  \n   b\"\"\"",0,■).text=="ab"
+ ✔ tomlStringToken("'c:\\temp'",0,■).text=="c:\\temp"
+ ✔ ¬tomlStringToken("\"\\ud800\"",0,■).ok&&¬tomlStringToken("\"\\U00110000\"",0,■).ok
+ ✔ ¬tomlStringToken("\"\\x00\"",0,■).ok&&¬tomlStringToken("'a\nb'",0,■).ok
+ ✔ tomlBadByte("x\r\ny")== -1&&tomlBadByte("x\ry")==1&&tomlBadByte("x\x7f")==1
+}

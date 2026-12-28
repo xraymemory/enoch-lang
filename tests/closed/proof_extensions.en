@@ -1,0 +1,34 @@
+Ж tcProofNumericModels{
+ state←vcStart(║(ß))
+ flag←VCSlot("s","tag")
+ args←ΨΨ║(VCSlot)flag VCSlot("f64","x")
+ pair←Ψargs VCSlot("f64","y")
+ call←vcMathCall(state,10,args,"f64",2)
+ ✔ call.error==""&&λcall.ops==1&&call.ops[0].key=="math/10"
+ again←vcMathCall(call,10,args,"f64",2)
+ ✔ again.error==""&&λagain.ops==1
+ binary←vcMathCall(again,11,pair,"f64",12)
+ ✔ binary.error==""&&λbinary.ops==2
+ predicate←vcMathCall(binary,12,args,"b",13)
+ ✔ predicate.error==""&&λpredicate.ops==3
+ ✔φჯpredicate.lines"\n""Bool">=0
+ ✔λvcMathCall(state,-1,args,"f64",0).error>0
+ ✔λvcMathCall(state,0,║(VCSlot),"f64",0).error>0
+ ✔λvcMathCall(state,0,Ψpair flag,"f64",0).error>0
+ ✔λvcMathCall(state,0,args,"s",0).error>0
+}
+
+Ж tcProofVariableLengths{
+ t←bootParse("f(aß)ß§λ●==λa{a}g(v []ი)[]ი§λ●==λv{v}")
+ c←bootCheck(t)
+ ✔ c.ok
+ ტ name ε ["f","g"]{
+  id←checkGlobal(t,name)
+  ctx←VCContext(t,c,id)
+  postNode←checkChild(t,vcContracts(ctx),0)
+  expr←checkChild(t,postNode,0)
+  ✔ vcVariableLength(ctx,expr.args[0])
+  ✔¬vcVariableLength(ctx,expr.args[1])
+  ✔¬vcVariableLength(ctx,id)
+ }
+}

@@ -1,0 +1,107 @@
+Ђ "std/platform/templateparse"
+Ђ "std/platform/xml"
+
+// Restricted HTML fragment mode. The static skeleton is parsed as XML,
+// using distinct markers for data and control actions. HTML raw-text,
+// foreign-content, script and style contexts are outside this grammar.
+☆ tplSlot()ß{"{{:field:}}"}
+☆ tplControlSlot()ß{"{{:block:}}"}
+☆ tplMarker(value ß)β{φ(value,tplSlot())>=0||φ(value,tplControlSlot())>=0}
+☆ tplVoid(name ß)β{name=="br"||name=="hr"||name=="img"||name=="col"||name=="wbr"}
+☆ tplHTMLTag(name ß)β{
+ λ(name)>0&&λ(name)<=16&&(tplVoid(name)||
+ φ(" a abbr address article aside b bdi bdo blockquote button caption cite code colgroup data dd del details dfn div dl dt em figcaption figure footer h1 h2 h3 h4 h5 h6 header i ins kbd li main mark nav ol p pre q rp rt ruby s samp section small span strong sub summary sup table tbody td tfoot th thead time tr u ul var "," "+name+" ")>=0)
+}
+☆ tplTextAttribute(name ß)β{
+ λ(name)>0&&λ(name)<=128&&(
+ φ(" alt class colspan datetime dir height id label lang name open role rowspan scope title type value width "," "+name+" ")>=0||
+ ა(name,"aria-")||ა(name,"data-"))
+}
+
+○ tplStaticURL(text ß)β
+ § ¬●||λ(text)>0&&¬tplMarker(text)
+{
+ △ λ(text)==0||tplMarker(text){→ □}
+ ტ c ε text{△ c<=32||c==92||c==127{→ □}}
+ ა(text,"https://")||ა(text,"http://")||text[0]==35||text[0]==47&&(λ(text)==1||text[1]!=47)
+}
+
+○ tplHTMLStart(e XmlEvent,markers β)β
+ § ¬●||e.name.uri==""&&e.name.prefix==""
+ § ¬●||e.depth==0||tplHTMLTag(e.name.local)
+{
+ tag←e.name.local
+ △ e.name.uri!=""||e.name.prefix!=""{→ □}
+ △ e.depth==0{→ tag=="tpl-root"&&λ(e.attributes)==0}
+ △ ¬tplHTMLTag(tag)||tplVoid(tag)!=e.empty{→ □}
+ ტ attr ε e.attributes{
+  name←attr.name.local
+  value←attr.value
+  △ attr.name.uri!=""||attr.name.prefix!=""{→ □}
+  △ markers&&φ(value,tplControlSlot())>=0{→ □}
+  △ name=="href"&&tag=="a"||name=="src"&&tag=="img"{
+   △ ¬tplStaticURL(value){→ □}
+  }▽ △ ¬tplTextAttribute(name){→ □}
+ }
+ ■
+}
+
+○ tplHTMLFragment(text ß,markers β)β
+ § ¬●||λ(text)<=1048576
+{
+ △ λ(text)>1048576{→ □}
+ source←"<tpl-root>"+text+"</tpl-root>"
+ closed←□
+ events←0
+ ტ e ε xmlEvents(source) ¶ 0<=events&&events<=65536{
+  △ events==65536{→ □}
+  events←events+1
+  △ e.kind=="start"{
+   △ ¬tplHTMLStart(e,markers){→ □}
+  }▽ △ e.kind=="end"{
+   △ e.depth==0{closed←■}
+  }▽ △ e.kind=="comment"{
+   △ markers&&tplMarker(e.text){→ □}
+  }▽ △ e.kind!="text"{→ □}
+ }
+ closed
+}
+
+○ tplHTMLContext(p TemplateProgram)β
+ § ¬●||p.mode=="html"&&p.ok
+{
+ △ p.mode!="html"||¬tplCheckProgram(p){→ □}
+ parts←║(ß)
+ total←0
+ ტ j,op ε p.ops ¶ λ(parts)==j&&0<=total&&total<=1048576{
+  part←op.kind=="text"?op.text:op.kind=="print"?tplSlot():tplControlSlot()
+  total←total+λ(part)
+  △ total>1048576{→ □}
+  parts←Ψ(parts,part)
+ }
+ text←ჯ(parts,"")
+ λ(text)==total&&tplHTMLFragment(text,■)
+}
+
+○ templateCompileHTML(source ß)TemplateProgram
+ § templateProgramOK(●)
+ § ¬●.ok||●.mode=="html"&&λ(source)<=65536
+{
+ p←tplCompile(source,"html")
+ △ ¬p.ok{→ p}
+ △ ¬tplHTMLContext(p){→ tplReject(0,"unsupported or unbalanced HTML context")}
+ p
+}
+
+Ж templateContexts{
+ ✔ templateCompileHTML("<a href=\"/docs\" title=\"{{.title}}\">{{.name}}</a>").ok
+ ✔ templateCompileHTML("<ul>{{range .items}}<li>{{.}}</li>{{else}}<li>empty</li>{{end}}</ul>").ok
+ ✔ templateCompileHTML("<img src='https://example.org/x' alt='{{.alt}}'/>").ok
+ ტ raw ε ["<script>{{.x}}</script>","<style>.{{.x}}{}</style>","<a href='{{.url}}'>click</a>",
+  "<a href='java&#115;cript:alert(1)'>x</a>","<span onclick='{{.x}}'>x</span>","<p style='color:{{.x}}'>x</p>",
+  "<svg><text>{{.x}}</text></svg>","<{{.tag}}>x</{{.tag}}>","<p {{.key}}='x'>x</p>",
+  "<span title={{.x}}>x</span>","<!--{{.x}}-->","<span title='{{if .x}}a{{end}}'>x</span>",
+  "<p>broken","<br>","<!DOCTYPE html>"]{
+  ✔ ¬templateCompileHTML(raw).ok
+ }
+}

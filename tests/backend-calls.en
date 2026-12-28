@@ -1,0 +1,177 @@
+Ђ "../bootstrap/native.en"
+Ђ "../bootstrap/load.en"
+Ђ "../bootstrap/check.en"
+
+// Rebuild both the image and its headers after each mutation. The packet
+// decoder sees a well-formed program in the wrong language-level behavior.
+callMutation(t Syntax,c Checked,arch ß,ops []Instruction,data ß)Θ
+ § certStatus(●)
+{
+ work←irProduct(arch,IR(ops,""),data)
+ △ ¬work.image.ok{→ work.image}
+ certBackend(arch,t,c,ops,work.layout,work.labels,work.text,data,work.image.data)
+}
+
+☆ callCounterexample(x Θ)β{¬x.ok&&x.error=="counterexample to machine equivalence"}
+☆ callFailure(why ß)Θ{Θ(□,"",why)}
+
+checkCallMutation(t Syntax,c Checked,arch ß)Θ
+ § certStatus(●)
+{
+ scope←certCoverage(t,c)
+ △ scope.total!=9||scope.eligible!=scope.total{→ callFailure("incomplete fixture scope")}
+ work←bootProduct(arch,t,c,"")
+ △ ¬work.image.ok{→ work.image}
+ plain←callMutation(t,c,arch,work.ops,work.data)
+ △ ¬plain.ok||λ(plain.data)==0{→ callFailure("original rejected")}
+ keep←irLabel(checkGlobal(t,"keep"))
+ successor←irLabel(checkGlobal(t,"successor"))
+ predecessor←irLabel(checkGlobal(t,"predecessor"))
+ inside←□
+ ტ k,x ε work.ops{
+  △ x.op==0&&x.imm==keep{inside←■}
+  △ x.op==0&&x.imm==keep+1{inside←□}
+  △ inside&&x.op==37&&x.imm==successor{
+   △ k<3{→ callFailure("missing argument frame")}
+   ops←work.ops
+   retarget←Δ(ops,k,Instruction(37,0,0,0,predecessor))
+   △ ¬callCounterexample(callMutation(t,c,arch,retarget,work.data)){
+    → callFailure("changed target of discarded result was not refuted")
+   }
+   // The argument is in a scratch word. Substituting keep's second
+   // parameter (SP+8) must fail, even though keep always returns it.
+   arg←ops[k-2]
+   △ arg.op!=4||arg.a!=7||arg.imm<16{→ callFailure("unexpected ABI setup")}
+   arg.imm←8
+   △ ¬callCounterexample(callMutation(t,c,arch,Δ(ops,k-2,arg),work.data)){
+    → callFailure("argument substitution was not refuted")
+   }
+   arg.imm←2147483640
+   △ callMutation(t,c,arch,Δ(ops,k-2,arg),work.data).ok{→ callFailure("out-of-frame argument accepted")}
+   → plain
+  }
+ }
+ callFailure("missing call inside keep")
+}
+
+checkFieldMutation(t Syntax,c Checked,arch ß)Θ
+ § certStatus(●)
+{
+ scope←certCoverage(t,c)
+ △ scope.total!=9||scope.eligible!=scope.total{→ callFailure("incomplete field fixture scope")}
+ work←bootProduct(arch,t,c,"")
+ △ ¬work.image.ok{→ work.image}
+ plain←callMutation(t,c,arch,work.ops,work.data)
+ △ ¬plain.ok||λ(plain.data)==0{→ callFailure("record original rejected")}
+ label←irLabel(checkGlobal(t,"width"))
+ inside←□
+ ტ k,x ε work.ops{
+  △ x.op==0&&x.imm==label{inside←■}
+  △ x.op==0&&x.imm==label+1{inside←□}
+  △ inside&&x.op==8&&x.β!=9&&x.imm==8{
+   changed←x
+   changed.imm←0
+   other←callMutation(t,c,arch,Δ(work.ops,k,changed),work.data)
+   △ ¬callCounterexample(other){→ callFailure("read of adjacent field was not refuted")}
+   changed.imm←16
+   △ callMutation(t,c,arch,Δ(work.ops,k,changed),work.data).ok{
+    → callFailure("read outside record layout accepted")
+   }
+   → plain
+  }
+ }
+ callFailure("missing field offset")
+}
+
+checkIndexMutation(t Syntax,c Checked,arch ß)Θ
+ § certStatus(●)
+{
+ scope←certCoverage(t,c)
+ △ scope.total!=8||scope.eligible!=scope.total{→ callFailure("incomplete index fixture scope")}
+ work←bootProduct(arch,t,c,"")
+ △ ¬work.image.ok{→ work.image}
+ plain←callMutation(t,c,arch,work.ops,work.data)
+ △ ¬plain.ok{→ plain}
+ label←irLabel(checkGlobal(t,"nth"))
+ inside←□
+ ტ k,x ε work.ops{
+  △ x.op==0&&x.imm==label{inside←■}
+  △ x.op==0&&x.imm==label+1{inside←□}
+  △ inside&&(x.op==35||x.op==36||x.op==56)&&x.imm==3{
+   unchecked←Δ(work.ops,k,Instruction(5,0,0,0,0))
+   bad←callMutation(t,c,arch,unchecked,work.data)
+   △ ¬callCounterexample(bad){→ callFailure("missing bounds check was not refuted")}
+   → plain
+  }
+ }
+ callFailure("missing original bounds guard")
+}
+
+// A stale source-to-callee map cannot authorize output, even when a
+// client of the native gate omits the extra full-inventory flag.
+blockedTranslation() § ●==0||●==1{
+ t←bootParse("☆ inner(x){x+1}☆ dead(x){inner(x)}►()§●==0{0}")
+ c←bootCheck(t)
+ △ ¬t.ok||¬c.ok{→ 1}
+ ტ j,n ε t.nodes{
+  △ n.kind=="call"&&n.text=="inner"&&j<λ(c.bindings){
+   c.bindings←Δ(c.bindings,j,-1)
+  }
+ }
+ coverage←certCoverage(t,c)
+ △ coverage.total!=3||coverage.eligible!=2{→ 1}
+ ტ strict ε [□,■]{
+  answer←nativeGate(◎(),t,c,"",□,strict)
+  △ answer.ok||answer.data!=""||φ(answer.error,"source-to-machine equivalence proof")<0{→ 1}
+ }
+ 0
+}
+
+►() § ●==0||●==1{
+ △ blockedTranslation()!=0{★("incomplete inventory authorized");→ 1}
+ t←bootLoad("examples/proofs/machine.en").tree
+ △ ¬t.ok{★(t.error);→ 1}
+ c←bootCheck(t)
+ △ ¬c.ok{★(c.error);→ 1}
+ fields←bootLoad("examples/proofs/fields.en").tree
+ △ ¬fields.ok{★(fields.error);→ 1}
+ types←bootCheck(fields)
+ △ ¬types.ok{★(types.error);→ 1}
+ arrays←bootLoad("examples/proofs/indexing.en").tree
+ △ ¬arrays.ok{★(arrays.error);→ 1}
+ layout←bootCheck(arrays)
+ △ ¬layout.ok{★(layout.error);→ 1}
+ ტ arch ε ["darwin-arm64","linux-arm64","linux-amd64"]{
+  status←checkCallMutation(t,c,arch)
+  △ ¬status.ok{★(arch);★(status.error);→ 1}
+  readback←checkFieldMutation(fields,types,arch)
+  △ ¬readback.ok{★(arch);★(readback.error);→ 1}
+  element←checkIndexMutation(arrays,layout,arch)
+  △ ¬element.ok{★(arch);★(element.error);→ 1}
+  ★(arch);★("ok call, argument, frame, record offset and bounds mutations")
+ }
+ 0
+}
+
+Ж scopeClosure{
+ t←bootParse("○ loud(x)§●==x{x} audible(x)§●==0{★x} noisy(x)§●==0{რ\"input\";0} outer(x)§●==0{noisy(x)} caller()§●==0{outer(1)}")
+ c←bootCheck(t)
+ ✔ c.ok
+ mask←certCallScope(t,c)
+ ✔ certIncluded(mask,checkGlobal(t,"loud"))
+ ✔ certIncluded(mask,checkGlobal(t,"audible"))
+ ✔ certIncluded(mask,checkGlobal(t,"noisy"))
+ ✔ certIncluded(mask,checkGlobal(t,"outer"))
+ ✔ certIncluded(mask,checkGlobal(t,"caller"))
+ ✔ ¬certIncluded(mask,-1)&&¬certIncluded(mask,λ(mask))
+ // The external read has an ABI proof. Removing the verified call edge
+ // into it must still remove its caller and all transitive dependents.
+ ტ j,n ε t.nodes{
+  △ n.kind=="call"&&n.text=="noisy"&&j<λ(c.bindings){
+   c.bindings←Δ(c.bindings,j,-1)
+  }
+ }
+ invalid←certCallScope(t,c)
+ ✔ certIncluded(invalid,checkGlobal(t,"noisy"))
+ ✔ ¬certIncluded(invalid,checkGlobal(t,"outer"))&&¬certIncluded(invalid,checkGlobal(t,"caller"))
+}

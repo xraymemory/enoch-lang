@@ -1,0 +1,88 @@
+Ђ "std/platform/bigratio"
+
+// The integer interface accepts signed base-ten text. Invalid input,
+// resource limits and a zero divisor return a failed Outcome.
+○ bigAdd(a ß,β ß)Θ
+ § validOutcome(●)&&(¬●.ok||bigDecimal(a)&&bigDecimal(β))
+{bigRender(bigSum(bigRead(a),bigRead(β)))}
+
+○ bigSub(a ß,β ß)Θ
+ § validOutcome(●)&&(¬●.ok||bigDecimal(a)&&bigDecimal(β))
+{bigRender(bigSum(bigRead(a),bigNegate(bigRead(β))))}
+
+○ bigMul(a ß,β ß)Θ
+ § validOutcome(●)&&●.ok==(bigDecimal(a)&&bigDecimal(β))
+{bigRender(bigProduct(bigRead(a),bigRead(β)))}
+
+○ bigCmp(a ß,β ß)Θ
+ § bigOrdering(●)&&●.ok==(bigDecimal(a)&&bigDecimal(β))
+{
+ x←bigRead(a)
+ y←bigRead(β)
+ △¬x.ok||¬y.ok{→ failure("invalid integer")}
+ success(bigOrderText(bigSignedCompare(x,y)))
+}
+
+○ bigQuo(a ß,β ß)Θ
+ § validOutcome(●)&&(¬●.ok||bigDecimal(a)&&bigDecimal(β))
+ §β!="0"||¬●.ok
+{
+ △β=="0"{→ failure("division by zero")}
+ bigRender(bigDivide(bigRead(a),bigRead(β)).quotient)
+}
+
+○ bigRem(a ß,β ß)Θ
+ § validOutcome(●)&&(¬●.ok||bigDecimal(a)&&bigDecimal(β))
+ §β!="0"||¬●.ok
+{
+ △β=="0"{→ failure("division by zero")}
+ bigRender(bigDivide(bigRead(a),bigRead(β)).remainder)
+}
+
+○ bigGcd(a ß,β ß)Θ
+ § validOutcome(●)&&(¬●.ok||bigDecimal(a)&&bigDecimal(β))
+{bigRender(bigGCDValue(bigRead(a),bigRead(β)))}
+
+○ ratNormalize(text ß)Θ
+ § validOutcome(●)&&(¬●.ok||1<=λtext&&λtext<=4096)
+{bigRatioText(bigReadRatio(text))}
+
+○ ratAdd(a ß,β ß)Θ
+ § validOutcome(●)&&(¬●.ok||1<=λa&&λa<=4096&&1<=λβ&&λβ<=4096)
+{bigRatOp(a,β,0)}
+
+○ ratSub(a ß,β ß)Θ
+ § validOutcome(●)&&(¬●.ok||1<=λa&&λa<=4096&&1<=λβ&&λβ<=4096)
+{bigRatOp(a,β,1)}
+
+○ ratMul(a ß,β ß)Θ
+ § validOutcome(●)&&(¬●.ok||1<=λa&&λa<=4096&&1<=λβ&&λβ<=4096)
+{bigRatOp(a,β,2)}
+
+○ ratQuo(a ß,β ß)Θ
+ § validOutcome(●)&&(¬●.ok||1<=λa&&λa<=4096&&1<=λβ&&λβ<=4096)
+{bigRatOp(a,β,3)}
+
+○ ratCmp(a ß,β ß)Θ
+ § bigOrdering(●)
+{bigRatOp(a,β,4)}
+
+Ж exactArithmetic{
+ x←"18446744073709551616"
+ ✔ bigAdd(x,"7").data=="18446744073709551623"
+ ✔ bigSub("0",x).data=="-18446744073709551616"
+ ✔ bigMul(x,x).data=="340282366920938463463374607431768211456"
+ ✔ bigQuo(bigMul(x,x).data,x).data==x&&bigRem(bigMul(x,x).data,x).data=="0"
+ ✔ bigGcd("-48","36").data=="12"
+ ✔ bigCmp("-100","+99").data=="-1"&&bigCmp("+00","0").data=="0"
+ ✔ bigCmp(x,"7").data=="1"&&¬bigCmp("invalid",x).ok
+ ✔¬bigQuo(x,"-0").ok&&¬bigRem("2","0").ok
+ ✔¬bigAdd("","1").ok&&¬bigMul("0x10","16").ok
+ ✔ ratNormalize("1.2500e-2").data=="1/80"
+ ✔ ratAdd("1/3","1/6").data=="1/2"
+ ✔ ratSub("-1/3","-1.2").data=="13/15"
+ ✔ ratMul("2/5","-1.25").data=="-1/2"
+ ✔ ratQuo("1.5","-1/4").data=="-6"
+ ✔ ratCmp("10e-1","10/10").data=="0"
+ ✔¬ratQuo("1","0/3").ok&&¬ratCmp("1","2/0").ok
+}

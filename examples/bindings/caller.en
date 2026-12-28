@@ -1,0 +1,13 @@
+Ђ"std/host"
+☆ byteCounter()HostSignature{HostSignature("build/binding-provider",ΨΨ║(HostField)hostLiteral("bytes")hostBytes(0,4096),4103,hostInt(0,4096),5,■);}
+►()§ ●==0||●==1{△ ღ()!=2{★"usage: caller build/binding-provider TEXT"
+→1}
+text←გ2
+args←ΨΨ║(HostArg)hostBytesArg("bytes")hostBytesArg(text)
+reply←hostCall(byteCounter(),HostRequest(გ1,args))
+△¬reply.ok{★reply.error.code
+→1}
+✔0<=reply.value&&reply.value<=4096
+△ reply.value!=λtext{★"incorrect byte count"
+→1}
+★reply.value;}

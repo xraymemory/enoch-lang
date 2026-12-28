@@ -1,0 +1,45 @@
+Ђ "certeffectshape.en"
+Ђ "certcall.en"
+
+// Coupled observations are permitted only after equivalence of the whole
+// active request has been proved. Each interaction has its own arbitrary
+// continuation bit and reply. An error Outcome is an ordinary return.
+cwRecord(z CertState,op,args []ß)CertState
+ § certExprState(●)
+ § certFailed(●)||λ●.events==λz.events+1
+{
+ △ z.error!=""{→ z}
+ k←λz.events
+ △ k>=8192||z.path==""||¬cwNative(op)||λargs!=cwArity(op){→ certFault(z,"invalid external request")}
+ ტ j,v ε args{
+  view←certWord(v)
+  △¬certArgument(view.term)||¬certAccepts(view,certLayoutOf(cwType(op,j))){→ certFault(z,"external argument layout")}
+ }
+ answer←certTypedWord(cwResult(op),certCallValue(k))
+ out←certWith(certPath(z,vcAnd(z.path,certCallSuccess(k))),answer)
+ △ out.error!=""{→ out}
+ out.events←Ψz.events CertEvent(cwKey(op),z.path,args)
+ out
+}
+
+cwMachine(z CertState,op,handler)CertState
+ § certExprState(●)
+ § certFailed(●)||λ●.words==λz.words&&λ●.words>=32&&●.words[0]==●.value
+{
+ △λz.words<32||¬cwNative(op)||cwArity(op)>6{→ certFault(z,"external argument count")}
+ args←z.words[0:cwArity(op)]
+ △ op==46{
+  △ handler<0||λargs!=4{→ certFault(z,"unstamped service address")}
+  args←Δargs 3 certBV(handler)
+ }
+ out←cwRecord(z,op,args)
+ △ out.error!=""{→ out}
+ words←z.words
+ ი←1
+ ტ ი<32 ¶ 1<=ი&&ი<=32&&λwords==λz.words ▼ 32-ი{
+  words←Δwords ი""
+  ი←ი+1
+ }
+ out.words←Δwords 0 out.value
+ out
+}

@@ -1,0 +1,62 @@
+// Conditional selectors and paired memory operations are restricted to
+// compiler output. Verify both the selected register bank and every byte.
+Ж tcCertActorPackets{
+ ტ op ε [27,28,29,30,31,32,33,34]{
+  x←flatPick(7,op,2,31,31,3)
+  ✔ asmValid(x)&&asmChoice(x)&&¬asmPair(x)
+  ✔ certOperands(x,■)&&¬certOperands(x,□)&&¬asmKernel("linux-arm64",x)
+  raw←asmArm(x,□)
+  ✔ λ(raw)==8&&certA64(raw,x,0,0,□)
+  ✔ ¬certA64(raw[0:4],x,0,0,□)
+  ✔ ¬certA64(raw,flatPick(2,op,2,31,31,3),0,0,□)
+  ✔ ¬certA64(raw,flatPick(7,op,2,31,1,3),0,0,□)
+  ✔ ¬certA64(raw,flatPick(7,op,2,31,31,4),0,0,□)
+  ტ j,v ε raw{
+   changed←raw[0:j]+ბ(v^255)+raw[j+1:λ(raw)]
+   ✔ ¬certA64(changed,x,0,0,□)
+  }
+ }
+ ტ op ε [63,64]{
+  ტ off ε [0,8,16,24,504]{
+   x←Instruction(op,1,20,12,off)
+   ✔ asmPair(x)&&asmValid(x)&&¬asmChoice(x)
+   ✔ certOperands(x,■)&&¬certOperands(x,□)
+   raw←asmArm(x,■)
+   ✔ λ(raw)==4&&certA64(raw,x,0,0,■)
+   ✔ ¬certA64(raw+raw,x,0,0,■)
+   ტ wrong ε [Instruction(op,2,20,12,off),Instruction(op,1,24,12,off),Instruction(op,1,20,11,off)]{
+    ✔ ¬certA64(raw,wrong,0,0,■)
+   }
+   ტ j,v ε raw{
+    changed←raw[0:j]+ბ(v^255)+raw[j+1:λ(raw)]
+    ✔ ¬certA64(changed,x,0,0,■)
+   }
+  }
+ }
+ ✔ asmPair(Instruction(64,1,2,1,0))
+ ტ bad ε [flatPick(31,27,2,1,0,3),flatPick(0,27,9,1,0,3),flatPick(0,27,2,9,0,3),
+  flatPick(0,27,2,1,9,3),flatPick(0,27,2,1,0,9),flatPick(0,26,2,1,0,3),flatPick(0,35,2,1,0,3),
+  Instruction(62,3,1,2,-1),Instruction(62,3,1,2,65536),Instruction(63,1,2,1,0),
+  Instruction(63,31,20,4,0),Instruction(63,0,31,4,0),Instruction(63,0,20,31,0),
+  Instruction(64,1,2,1,-8),Instruction(64,1,2,1,512),Instruction(64,1,2,1,7)]{
+  ✔ ¬asmValid(bad)&&¬certOperands(bad,■)&&¬asmPortable(bad)
+ }
+}
+
+Ж tcCertActorSelection{
+ z←cbMachineStart(║(ß),BatchCutHints("",║(ი),║(ი),-1,║(ი)))
+ ✔ z.error==""&&cbSelectedWord(z,31)==certBV(0)
+ ✔ cbSelectedWord(z,27)=="batch_me"&&cbSelectedWord(z,24)=="batch_count"
+ ß←cbConditional(z,flatPick(1,29,0,31,24,27))
+ ✔ ß.error==""&&λ(ß.lines)==1&&φ(ß.lines[0],"bvslt")>=0
+ ✔ φ(ß.lines[0],"batch_count batch_me")>=0
+ ტ x ε [flatPick(1,29,5,31,24,27),flatPick(1,29,0,31,5,27),flatPick(1,29,0,31,24,5)]{
+  ✔ certFailed(cbConditional(z,x))
+ }
+ ✔ certFailed(cbConditional(certFault(z,"failed"),flatPick(1,29,0,31,24,27)))
+ ტ r ε [14,15,24,27]{✔ cbRead(r)&&¬cbWrite(r)}
+ ტ r ε [-1,8,9,16,20,23,28,29,31]{
+  ✔ ¬cbRead(r)&&¬cbWrite(r)
+  ✔ cbChoiceReg(r)==(r==31)
+ }
+}

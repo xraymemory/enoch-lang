@@ -1,0 +1,147 @@
+Ђ "std/py/texthtmlnames"
+Ђ "std/py/byteshex"
+Ђ "std/py/utf8"
+
+// HTML text escaping. Python and Go spell the two quote references differently.
+☆ textHtmlToken(c,quote β,go β)ß{
+ c<0||c>255?"":c==38?"&amp;":c==60?"&lt;":c==62?"&gt;":
+ quote&&c==34?(go?"&#34;":"&quot;"):
+ quote&&c==39?(go?"&#39;":"&#x27;"):ბc
+}
+
+textHtmlRange(x ß,lo,hi,quote β,go β)ß
+ † 0<=lo&&lo<=hi&&hi<=λx&&hi-lo<=357913941
+ § hi-lo<=λ●&&λ●<=6×(hi-lo)
+ § hi!=lo+1||●==textHtmlToken(x[lo],«,go)
+ ▼ hi-lo
+{
+ △ hi==lo{→ ""}
+ △ hi==lo+1{→ textHtmlToken(x[lo],«,go)}
+ mid←lo+(hi-lo)/2
+ textHtmlRange(x,lo,mid,«,go)+textHtmlRange(x,mid,hi,«,go)
+}
+
+textHtmlEscape(x ß,quote β)ß
+ †λx<=357913941
+ §λx<=λ●&&λ●<=6×λx
+ §λx!=1||●==textHtmlToken(x[0],«,□)
+{textHtmlRange(x,0,λx,«,□)}
+
+textGoHtmlEscape(x ß)ß
+ †λx<=357913941
+ §λx<=λ●&&λ●<=6×λx
+ §λx!=1||●==textHtmlToken(x[0],■,■)
+{textHtmlRange(x,0,λx,■,■)}
+
+// Input name omits the leading ampersand. Empty output denotes no entry.
+// The largest HTML name is 32 bytes and any entry maps to at most two scalars.
+textHtmlEntity(name ß)ß
+ §λ●<=8
+ §λ●==0||1<=λname&&λname<=32
+{
+ △λname==0||λname>32{→ ""}
+ bucket←textHtmlNameBucket(name[0])
+ key←"\x00"+name+"="
+ k←φbucket key
+ △ k<0{→ ""}
+ rest←bucket[k+λkey:λbucket]
+ end←φrest"\x00"
+ end<=0||end>8?"":rest[0:end]
+}
+
+☆ textHtmlControl(c){
+ c<128||c>159?c:
+ [8364,129,8218,402,8222,8230,8224,8225,710,8240,352,8249,338,141,381,143,
+  144,8216,8217,8220,8221,8226,8211,8212,732,8482,353,8250,339,157,382,376][c-128]
+}
+☆ textHtmlOmit(c)β{
+ 1<=c&&c<=8||c==11||14<=c&&c<=31||c==127||64976<=c&&c<=65007||c%65536>=65534
+}
+☆ textHtmlNumericCode(c,go β){
+ c==0||¬utf8Scalar(c)?65533:¬go&&textHtmlOmit(c)?-1:textHtmlControl(c)
+}
+
+TextHtmlPiece{next,value ß}
+textHtmlNumeric(x ß,at,go β)TextHtmlPiece
+ † 0<=at&&at+1>at&&at+1<λx&&x[at]==38&&x[at+1]==35
+ § at<●.next&&●.next<=λx&&λ●.value<=4
+{
+ n←λx
+ ი←at+2
+ hex←ი<n&&(x[ი]==120||x[ი]==88)
+ △ hex{ი←ი+1}
+ ▬←hex?16:10
+ start←ი
+ code←0
+ ტ ი<n&&0<=textHexValue(x[ი])&&textHexValue(x[ი])<▬
+  ¶ start<=ი&&ი<=n&&0<=code&&code<=1114112
+  ▼ n-ი{
+  next←code×▬+textHexValue(x[ი])
+  code←next>1114112?1114112:next
+  ი←ი+1
+ }
+ △ი==start{→ TextHtmlPiece(at+1,"&")}
+ △ი<n&&x[ი]==59{ი←ი+1}
+ point←textHtmlNumericCode(code,go)
+ TextHtmlPiece(ი,point<0?"":utf8EncodeRune(point))
+}
+
+// Prefer the longest recognized name. An unknown name consumes only '&',
+// preserving the original spelling. Decoded bytes are never scanned again.
+textHtmlAt(x ß,at,go β)TextHtmlPiece
+ † 0<=at&&at<λx&&x[at]==38
+ § at<●.next&&●.next<=λx&&λ●.value<=8
+{
+ n←λx
+ ი←at+1
+ △ი<n&&x[ი]==35{→ textHtmlNumeric(x,at,go)}
+ start←ი
+ ტ ი<n&&ი-start<32&&(textAlphaByte(x[ი])||textDigitByte(x[ი]))
+  ¶ start<=ი&&ი<=n&&ი-start<=32
+  ▼ n-ი{ი←ი+1}
+ △ი<n&&ი-start<32&&x[ი]==59{ი←ი+1}
+ ტ ი>start ¶ start<=ი&&ი<=n ▼ი-start{
+  mapped←textHtmlEntity(x[start:ი])
+  △λmapped>0{→ TextHtmlPiece(ი,mapped)}
+  ი←ი-1
+ }
+ TextHtmlPiece(at+1,"&")
+}
+
+textHtmlDecode(x ß,go β)TextResult
+ §●.ok||●.value==""
+ §φx"&">=0||●.ok&&●.value==x
+{
+ △φx"&"<0{→ TextResult(■,x)}
+ parts←║(ß)
+ start←0
+ ი←0
+ ტ ი<λx ¶λparts<=start&&start<=ი&&ი<=λx ▼λx-ი{
+  △ x[ი]!=38{ი←ი+1}▽{
+   entity←textHtmlAt(x,ი,go)
+   △ start<ი{parts←Ψparts x[start:ი]}
+   parts←Ψparts entity.value
+   ი←entity.next
+   start←ი
+  }
+ }
+ △ start<ი{parts←Ψparts x[start:ი]}
+ textJoin(parts,"")
+}
+textHtmlUnescape(x ß)TextResult
+ §●.ok||●.value==""
+ §φx"&">=0||●.ok&&●.value==x
+{textHtmlDecode(x,□)}
+
+Ж textHtmlCases{
+ ✔ textHtmlEscape("\"a&b\"<'c'>",■)=="&quot;a&amp;b&quot;&lt;&#x27;c&#x27;&gt;"
+ ✔ textHtmlEscape("\"a&b\"",□)=="\"a&amp;b\""
+ ✔ textGoHtmlEscape("\"a'b\"")=="&#34;a&#39;b&#34;"
+ ✔ textHtmlUnescape("a&amp;lt;b").value=="a&lt;b"
+ ✔ textHtmlUnescape("&#x732b; &#128; &#0;").value=="猫 € �"
+ ✔ textHtmlUnescape("&fjlig; &NotEqualTilde;").value=="fj \u2242\u0338"
+ ✔ textHtmlUnescape("&CounterClockwiseContourIntegral;").value=="∳"
+ ✔ textHtmlUnescape("&amp+&unknown;").value=="&+&unknown;"
+ ✔ textHtmlUnescape("&x&#xD800;&#999999999;").value=="&x��"
+ ✔ textHtmlUnescape("abc&#1;def").value=="abcdef"
+}

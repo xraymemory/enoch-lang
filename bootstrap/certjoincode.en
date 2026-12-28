@@ -1,0 +1,85 @@
+Ђ "certinputcode.en"
+Ђ "certjoinlaw.en"
+
+// Both loops are required: the first measures every operand and checks
+// overflow, the second writes the first item and the ordered suffixes.
+cjCode(ops []Instruction,k)β
+ §¬●||0<=k&&k+76<λops
+{
+ △ k<0||k+76>=λops{→□}
+ β←cbAt(ops,k+24).imm-1
+ △¬ctLocalValid(β){→□}
+ ტ ი,x ε [
+  cbSymbol(24),ctFrame(1,48),cbStore(0,9,0),cbStore(1,9,8),cbLoad(2,0,0),
+  cbJumpTo(35,2,β+1),cbLoad(3,0,8),cbLoad(1,1,0),cbConst(7,1),cbALU(17,0,2,7),cbALU(18,0,0,1),
+  cbSymbol(β+2),cbJumpTo(35,2,β+3),cbLoad(4,3,0),cbLoad(4,4,0),cbALU(16,0,0,4),
+  cbConst(7,2147483647),cbALU(31,4,0,7),cbJumpTo(36,4,β+1),
+  cbConst(7,8),cbALU(16,3,3,7),cbConst(7,-1),cbALU(16,2,2,7),cbJumpTo(34,0,β+2),
+  cbSymbol(β+1),cbLoad(0,8,40),cbJumpTo(34,0,β),
+  cbSymbol(β+3),ctRuntimeCall(45),cbStore(0,9,16),cbLoad(0,0,8),cbStore(0,9,24),
+  cbConst(0,0),cbStore(0,9,32)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ ტ ი,x ε [
+  cbSymbol(β+4),cbLoad(2,9,32),cbLoad(1,9,0),cbLoad(3,1,0),cbALU(32,3,2,3),
+  cbJumpTo(36,3,β+6),cbJumpTo(35,2,β+5),cbLoad(0,9,24),cbLoad(1,9,8),
+  cbLoad(2,1,0),cbLoad(1,1,8),ctRuntimeCall(14),cbLoad(1,9,8),cbLoad(1,1,0),
+  cbALU(16,0,0,1),cbStore(0,9,24),
+  cbSymbol(β+5),cbLoad(0,9,24),cbLoad(1,9,0),cbLoad(1,1,8),cbLoad(2,9,32),
+  cbConst(7,3),cbALU(24,2,2,7),cbALU(16,1,1,2),cbLoad(1,1,0),cbLoad(2,1,0),
+  cbLoad(1,1,8),cbStore(0,9,40),cbALU(16,3,0,2),cbStore(3,9,40),ctRuntimeCall(14),
+  cbLoad(0,9,40),cbStore(0,9,24),cbLoad(0,9,32),cbConst(7,1),cbALU(16,0,0,7),
+  cbStore(0,9,32),cbJumpTo(34,0,β+4),cbSymbol(β+6),cbLoad(0,9,16),
+  cbSymbol(β),ctFrame(2,48),ctFrame(3,0)
+ ]{△¬cbMatch(ops,k+34+ი,x){→□}}
+ ■
+}
+
+// The specialized repeated join can only consume an unobserved fill with
+// empty index and update vectors. Its size law is shared with sysRepeat.
+cjRepeatCode(ops []Instruction,k)β
+ §¬●||0<=k&&k+61<λops
+{
+ △ k<0||k+61>=λops{→□}
+ β←cbAt(ops,k+36).imm-3
+ △¬ctLocalValid(β){→□}
+ ტ ი,x ε [
+  cbSymbol(61),ctFrame(1,64),cbStore(1,9,0),cbStore(2,9,8),cbConst(7,1),cbALU(17,3,0,7),
+  cbConst(7,2147483647),cbALU(33,4,3,7),cbJumpTo(35,4,β+1),cbJumpTo(35,3,β+2),
+  cbLoad(4,1,0),cbLoad(5,2,0),cbALU(16,6,4,5),cbStore(6,9,32),cbALU(18,0,0,4),
+  cbALU(18,3,3,5),cbALU(16,0,0,3),cbALU(33,7,7,0),cbJumpTo(36,7,β+1),
+  cbJumpTo(35,0,β+1),cbStore(0,9,40),ctRuntimeCall(45),cbStore(0,9,16),
+  cbLoad(0,0,8),cbStore(0,9,24),cbLoad(1,9,0),cbLoad(2,1,0),cbLoad(1,1,8),ctRuntimeCall(14),
+  cbLoad(1,9,0),cbLoad(2,1,0),cbALU(16,0,0,2),cbLoad(1,9,8),cbLoad(2,1,0),cbLoad(1,1,8),ctRuntimeCall(14)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ ტ ი,x ε [
+  cbSymbol(β+3),cbLoad(3,9,32),cbLoad(2,9,40),cbALU(17,2,2,3),cbJumpTo(35,2,β+4),
+  cbALU(33,4,3,2),cbJumpTo(35,4,β+5),cbALU(5,2,3,0),cbSymbol(β+5),
+  cbLoad(1,9,24),cbALU(16,0,1,3),cbALU(16,3,3,2),cbStore(3,9,32),ctRuntimeCall(14),
+  cbJumpTo(34,0,β+3),cbSymbol(β+4),cbLoad(0,9,16),cbJumpTo(34,0,β),
+  cbSymbol(β+1),cbLoad(0,8,40),cbJumpTo(34,0,β),cbSymbol(β+2),cbLoad(0,9,0),
+  cbSymbol(β),ctFrame(2,64),ctFrame(3,0)
+ ]{△¬cbMatch(ops,k+36+ი,x){→□}}
+ ■
+}
+
+ciRuntime(ops []Instruction,labels []AsmSymbol,index []ი,mask)ß
+ §λ●<=100
+{
+ arguments←ctNeeded(mask,8)||ctNeeded(mask,9)
+ joining←ctNeeded(mask,24)||ctNeeded(mask,61)
+ △ ctNeeded(mask,43)&&¬cscCode(ops,certPosition(labels,index,43),43){→ "invalid integer scatter"}
+ △ ctNeeded(mask,44)&&¬cscCode(ops,certPosition(labels,index,44),44){→ "invalid string scatter"}
+ △ arguments&&¬ciArgumentCode(ops,certPosition(labels,index,8),certPosition(labels,index,15)){
+  → "invalid argument lookup or terminator scan"
+ }
+ △ ctNeeded(mask,9)&&¬ciVectorCode(ops,certPosition(labels,index,9)){→ "invalid argv materialization"}
+ △ ctNeeded(mask,53)&&¬ciTargetCode(ops,certPosition(labels,index,53)){→ "wrong target slot"}
+ △ ctNeeded(mask,31)&&¬ciNumberCode(ops,certPosition(labels,index,31)){→ "invalid decimal parser"}
+ △ ctNeeded(mask,24)&&¬cjCode(ops,certPosition(labels,index,24)){→ "invalid join"}
+ △ ctNeeded(mask,61)&&¬cjRepeatCode(ops,certPosition(labels,index,61)){→ "invalid repeated join"}
+ △ (arguments||joining)&&¬cfreshView(ops,certPosition(labels,index,57)){→ "invalid input view"}
+ △ joining&&(¬cfreshScratch(ops,certPosition(labels,index,45))||¬cqCopyCode(ops,certPosition(labels,index,14))){
+  → "invalid join allocation or copy"
+ }
+ ""
+}

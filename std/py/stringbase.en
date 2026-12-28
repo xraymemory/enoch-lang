@@ -1,0 +1,56 @@
+// Python string constants, ASCII predicates, and byte-wise transforms.
+// All public s values here have Python bytes semantics.
+☆ textAsciiLowercase()ß{"abcdefghijklmnopqrstuvwxyz"}
+☆ textAsciiUppercase()ß{"ABCDEFGHIJKLMNOPQRSTUVWXYZ"}
+☆ textAsciiLetters()ß{textAsciiLowercase()+textAsciiUppercase()}
+☆ textDigits()ß{"0123456789"}
+☆ textHexdigits()ß{"0123456789abcdefABCDEF"}
+☆ textOctdigits()ß{"01234567"}
+☆ textPunctuation()ß{"!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"}
+☆ textWhitespace()ß{" \t\n\r\v\f"}
+☆ textPrintable()ß{textDigits()+textAsciiLetters()+textPunctuation()+textWhitespace()}
+
+☆ textUpperByte(c)β{65<=c&&c<=90}
+☆ textLowerByte(c)β{97<=c&&c<=122}
+☆ textDigitByte(c)β{48<=c&&c<=57}
+☆ textAlphaByte(c)β{textUpperByte(c)||textLowerByte(c)}
+☆ textSpaceByte(c)β{c==32||9<=c&&c<=13}
+☆ textWordByte(c)β{c==95||textAlphaByte(c)||textDigitByte(c)}
+☆ textToUpper(c){textLowerByte(c)?c-32:c}
+☆ textToLower(c){textUpperByte(c)?c+32:c}
+☆ textToSwap(c){textUpperByte(c)?c+32:textToUpper(c)}
+☆ textToRot13(c){
+ textAlphaByte(c)?(textToLower(c)<110?c+13:c-13):c
+}
+
+☆ textIsAscii(x ß)β{∀(k,0,λ(x),x[k]<128)}
+☆ textIsAlpha(x ß)β{λ(x)>0&&∀(k,0,λ(x),textAlphaByte(x[k]))}
+☆ textIsAlnum(x ß)β{λ(x)>0&&∀(k,0,λ(x),textAlphaByte(x[k])||textDigitByte(x[k]))}
+☆ textIsDigit(x ß)β{λ(x)>0&&∀(k,0,λ(x),textDigitByte(x[k]))}
+☆ textIsSpace(x ß)β{λ(x)>0&&∀(k,0,λ(x),textSpaceByte(x[k]))}
+☆ textIsUpper(x ß)β{
+ Э(k,0,λ(x),textUpperByte(x[k]))&&¬Э(k,0,λ(x),textLowerByte(x[k]))
+}
+☆ textIsLower(x ß)β{
+ Э(k,0,λ(x),textLowerByte(x[k]))&&¬Э(k,0,λ(x),textUpperByte(x[k]))
+}
+☆ textIsTitle(x ß)β{
+ Э(k,0,λ(x),textAlphaByte(x[k]))&&
+ ∀(k,0,λ(x),¬textAlphaByte(x[k])||textLowerByte(x[k])==(k>0&&textAlphaByte(x[k-1])))
+}
+☆ textIsPrintable(x ß)β{∀(k,0,λ(x),32<=x[k]&&x[k]<127)}
+☆ textIsIdentifier(x ß)β{λ(x)>0&&¬textDigitByte(x[0])&&∀(k,0,λ(x),textWordByte(x[k]))}
+
+Ж textCharacterClasses{
+ ✔ λ(textAsciiLetters())==52
+ ✔ λ(textPrintable())==100&&λ(textPunctuation())==32
+ ✔ textIsAscii("")&&¬textIsAlpha("")&&¬textIsAscii("\x80")
+ ✔ textIsAlpha("abcDEF")&&¬textIsAlpha("abc7")
+ ✔ textIsAlnum("abc7")&&¬textIsAlnum("abc 7")
+ ✔ textIsSpace("\t \v\f")&&¬textIsSpace("\x1f")
+ ✔ textIsLower("p4!\xff")&&textIsUpper("R-7")&&¬textIsUpper("7")
+ ✔ textIsTitle("They'Re All")&&¬textIsTitle("They're All")
+ ✔ textIsIdentifier("_1")&&¬textIsIdentifier("1abc")
+ ✔ textIsPrintable("!~")&&¬textIsPrintable("\x7f")
+ ✔ textIsDigit("012345")&&¬textIsDigit("")
+}

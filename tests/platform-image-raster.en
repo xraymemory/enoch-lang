@@ -1,0 +1,98 @@
+Ђ "platform-image-fixtures.en"
+Ђ "std/platform/imagepng"
+Ђ "std/platform/imagebmp"
+Ђ "std/platform/imagegif"
+Ђ "std/platform/imagecolor"
+
+○ imageTestPNG(bits,color,extra ß,scans ß)ß
+ † imageOctet(bits)&&imageOctet(color)&&λ(extra)<=1024&&λ(scans)<=256
+ § λ(●)<=33556500
+{
+ data←zlibPack(scans)
+ △ ¬data.ok{→ ""}
+ header←codecBE32(2)+codecBE32(1)+ბ(bits)+ბ(color)+"\x00\x00\x00"
+ mid←λ(data.data)/2
+ → pngMagic()+pngChunk("IHDR",header)+extra+pngChunk("IDAT",data.data[0:mid])+
+  pngChunk("IDAT",data.data[mid:λ(data.data)])+pngChunk("IEND","")
+}
+
+○ imageTestBMP(depth,method,height,palette ß,colors,body ß)ß
+ † λ(palette)<=1024&&λ(body)<=4096
+ § λ(●)==54+λ(palette)+λ(body)
+{
+ offset←54+λ(palette)
+ ▬←"BM"+ლ(offset+λ(body),4)+ლ(0,4)+ლ(offset,4)
+ dims←ლ(40,4)+ლ(2,4)+ლ(height,4)+ლ(1,2)+ლ(depth,2)
+ tail←ლ(method,4)+ლ(λ(body),4)+ლ(0,8)+ლ(colors,4)+ლ(0,4)
+ ▬+dims+tail+palette+body
+}
+
+○ imageTestPatch(x,indices ß,disposal)ß
+ † 0<=x&&x<=1&&1<=λ(indices)&&λ(indices)<=2&&0<=disposal&&disposal<=3
+ § λ(●)<=33554495
+{
+ code←lzwPackWidth(↑,2)
+ △ ¬code.ok||λ(code.data)>32{→ ""}
+ blocks←gifWriteBlocks(code.data)
+ gce←"!\xf9\x04"+ბ(4×disposal)+"\x03\x00\x00\x00"
+ gce+","+ლ(x,2)+ლ(0,2)+ლ(λ(indices),2)+ლ(1,2)+"\x00\x02"+blocks
+}
+
+►() § ●==0||●==1{
+ picture←imageTestPattern(17,13,■)
+ opaque←imageTestPattern(17,13,□)
+ ტ method ε [-1,0,1,2,3,4]{
+  ტ interlace ε [□,■]{
+   raw←pngEncodeAs(picture,method,interlace)
+   △ ¬raw.ok||¬imageTestSame(picture,pngDecode(raw.data)){★("PNG filter or interlace mismatch");→ 1}
+  }
+ }
+ ტ j,unused ε ↑(9){
+  small←imageTestPattern(j+1,9-j,■)
+  raw←pngEncodeAs(small,4,■)
+  △ ¬raw.ok||¬imageTestSame(small,pngDecode(raw.data)){★("sparse Adam7 pass mismatch");→ 1}
+ }
+ palette←pngChunk("PLTE","\xff\x00\x00\x00\x00\xff")+pngChunk("tRNS","\xff\x80")
+ indexed←pngDecode(imageTestPNG(1,3,palette,"\x00\x40"))
+ △ ¬indexed.ok||indexed.pixels!="\xff\x00\x00\xff\x00\x00\xff\x80"{★("PNG palette alpha mismatch");→ 1}
+ ტ broken ε [imageTestPNG(1,3,"","\x00\x40"),imageTestPNG(1,3,pngChunk("PLTE","abc"),"\x00\x40"),
+                imageTestPNG(8,0,pngChunk("ABCD",""),"\x00\x40\x80"),imageTestPNG(8,0,"","\x00\x01\x02\x03"),
+                imageTestPNG(8,0,"","\x05\x00\x00"),imageTestPNG(8,0,pngChunk("acTL",""),"\x00\x00\x00")]{
+  △ pngDecode(broken).ok{★("malformed PNG accepted");→ 1}
+ }
+ △ ¬imageTestSame(picture,bmpDecode(bmpEncode(picture).data))||
+    ¬imageTestSame(opaque,bmpDecode(bmpEncode24(opaque).data)){★("BMP encoding mismatch");→ 1}
+ colors←"\x00\x00\x00\x00\x00\x00\xff\x00"
+ indexedBMP←imageTestBMP(8,0,-2,colors,2,"\x00\x00\x00\x00\x01\x01\x00\x00")
+ bitmap←bmpDecode(indexedBMP)
+ △ ¬bitmap.ok||imageAt(bitmap,0,0).r!=0||imageAt(bitmap,1,1).r!=255{→ 1}
+ ტ depth ε [4,8]{
+  rle←depth==4?"\x02\x11\x00\x00\x02\x00\x00\x01":"\x02\x01\x00\x00\x02\x00\x00\x01"
+  △ ¬imageTestSame(bitmap,bmpDecode(imageTestBMP(depth,depth==4?2:1,2,colors,2,rle))){
+   ★("BMP RLE mismatch");→ 1
+  }
+ }
+ masks←ლ(63488,4)+ლ(2016,4)+ლ(31,4)
+ rgb565←bmpDecode(imageTestBMP(16,3,1,masks,0,"\x00\xf8\xe0\x07"))
+ △ ¬rgb565.ok||rgb565.pixels!="\xff\x00\x00\xff\x00\xff\x00\xff"{★("BMP 565 mismatch");→ 1}
+ △ bmpDecode(imageTestBMP(8,0,1,colors,2,"\x00\x02\x00\x00")).ok{★("invalid BMP index accepted");→ 1}
+ gif←gifEncodeFrames(Ψ(║(Image),opaque),Ψ(║(ი),11),2,■)
+ △ ¬gif.ok||¬imageTestSame(opaque,gifDecode(gif.data)){★("GIF interlaced palette mismatch");→ 1}
+ varied←imageTestPattern(17,17,□)
+ △ λ(gifKeys(varied.pixels))!=0||¬gifDecode(gifEncode(varied).data).ok{★("GIF palette reduction failed");→ 1}
+ header←"GIF89a\x02\x00\x01\x00\x81\x00\x00\x00\x00\x00\xff\x00\x00\x00\xff\x00\x00\x00\xff"
+ patches←imageTestPatch(0,"\x01\x01",1)+imageTestPatch(0,"\x02",3)+imageTestPatch(1,"\x03",1)
+ frames←gifDecodeAll(header+patches+";")
+ △ ¬frames.ok||λ(frames.frames)!=3||imageAt(frames.frames[1].image,0,0).g!=255||
+  frames.frames[2].image.pixels!="\xff\x00\x00\xff\x00\x00\xff\xff"{★("GIF restore-previous failure");→ 1}
+ △ gifDecode(header+patches).ok||gifDecode(header+";").ok{★("malformed GIF accepted");→ 1}
+ △ ¬imageTestSame(imageRotate(imageRotate(picture,1),3),picture){★("rotation mismatch");→ 1}
+ channels←imageFromChannels(17,13,imageChannel(picture,0).data,imageChannel(picture,1).data,
+  imageChannel(picture,2).data,imageChannel(picture,3).data)
+ △ ¬imageTestSame(channels,picture){★("channel round trip mismatch");→ 1}
+ thumb←imageThumbnail(picture,6,5)
+ △ ¬thumb.ok||thumb.width!=6||thumb.height!=4{★("thumbnail size mismatch");→ 1}
+ identity←ImageKernel([0,0,0,0,1,0,0,0,0],1,0)
+ △ ¬imageTestSame(imageConvolve(picture,identity),picture){★("convolution mismatch");→ 1}
+ ★("ok: RGBA raster operations, BMP palette/565/RLE, all PNG filters and Adam7, GIF palettes and disposal")
+}

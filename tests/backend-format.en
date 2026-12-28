@@ -1,0 +1,31 @@
+☆ textFloat(x ф)ß{ςx}
+reportFloat(x ф) §●==0{★x}
+
+reportPair(x ф,y ф) §●==0{
+ ★textFloat(x)
+ ★y
+ 0
+}
+
+►() §●==0{
+ huge←1.0e308×2.0
+ reportPair(0.0,-0.0)
+ reportPair(1.0e16,1.0e17)
+ reportPair(1.0/33554432.0,3.0/33554432.0)
+ reportPair(-5.0e-324,1.7976931348623157e308)
+ reportPair(huge,-huge)
+ reportFloat(huge-huge)
+ 0
+}
+
+Ж precisionAndSigns{
+ ✔ textFloat(0.0)=="0"&&textFloat(-0.0)=="-0"
+ ✔ textFloat(1e16)=="10000000000000000"&&textFloat(1e17)=="1e+17"
+ ✔ textFloat(0.1)=="0.10000000000000001"
+ ✔ textFloat(1.0/33554432.0)=="2.9802322387695312e-08"
+ ✔ textFloat(3.0/33554432.0)=="8.9406967163085938e-08"
+ ✔ textFloat(-5e-324)=="-4.9406564584124654e-324"
+ ✔ textFloat(1.7976931348623157e308)=="1.7976931348623157e+308"
+ value←1.0e308×2.0
+ ✔ textFloat(value)=="inf"&&textFloat(-value)=="-inf"&&textFloat(value-value)=="nan"
+}

@@ -1,0 +1,25 @@
+Ђ "checkbase.en"
+
+// A task flag lives above the declaration's local slots. Generators use
+// persistent locals and a separate native argument area. Both include
+// this additional offset in expressions that reserve stack temporaries.
+caSlots(t Syntax,id)β
+ § ¬●||0<=id&&id<λ(t.nodes)
+{
+ △ id<0||id>=λ(t.nodes){→ □}
+ start←checkArg(t.nodes[id],0)
+ △ start<0||start>=id{→ □}
+ Э(j,start,id,t.nodes[j].kind=="unary"&&t.nodes[j].text=="async")
+}
+
+caFrameWords(t Syntax,id,n)
+ § ●==n||●==n+n
+{caSlots(t,id)?n+n:n}
+
+Ж caReservation{
+ t←bootParse("☆ work(x){x} useTask(x)§●==x{a←◇ work(x);◆ a}")
+ ✔ t.ok
+ ✔ ¬caSlots(t,checkGlobal(t,"work"))&&caSlots(t,checkGlobal(t,"useTask"))
+ ✔ caFrameWords(t,checkGlobal(t,"work"),3)==3
+ ✔ caFrameWords(t,checkGlobal(t,"useTask"),3)==6
+}

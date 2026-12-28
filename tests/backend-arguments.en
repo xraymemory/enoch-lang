@@ -1,0 +1,30 @@
+☆ parseOr(text ß,fallback){№(text,fallback)}
+☆ separated(parts []ß)ß{ჯ(parts,"|")}
+☆ repeatedWord(n,word ß)ß{ჯ(ძ(n,║(ი),║(ß),word),":")}
+☆ buildTarget()ß{◎()}
+
+countArgs() § ●>=0{ღ()}
+argumentText(ი)ß § ი>0||●==""{გ(ი)}
+
+►() § ●==0{
+ ★(countArgs())
+ ★(argumentText(0)=="")
+ ★(argumentText(-1)=="")
+ ★(argumentText(ღ()+1)=="")
+ ★(parseOr(argumentText(1),-77))
+ ★(separated(ჟ()))
+ ★(buildTarget())
+ ★(repeatedWord(3,"go"))
+ ★(parseOr("-9223372036854775808",-99))
+ ★(parseOr("9223372036854775808",-99))
+ 0
+}
+
+Ж binaryArguments{
+ parts←Ψ(Ψ(Ψ(║(ß),"a\x00b"),""),"\xff")
+ ✔ separated(parts)=="a\x00b||\xff"
+ ✔ repeatedWord(3,"")=="::"&&repeatedWord(0,"x")==""
+ ✔ parseOr(" 5",-77)== -77&&parseOr("7\x008",-77)== -77
+ ✔ parseOr("9223372036854775807",-77)==9223372036854775807
+ ✔ parseOr("-9223372036854775808",-77)== -9223372036854775808
+}

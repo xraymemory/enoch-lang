@@ -1,0 +1,78 @@
+Ж tcPolyConcrete{
+ src←"Σ Eq(A){eq(A,A)β}☆ eq_i(x,y)β{x==y}"+
+  "Γ[L,R] Pair{left L,right R}"+
+  "Γ[T:Eq]○ same(p Pair::[T,T])β§●==T::eq(p.left,p.right){T::eq(p.left,p.right)}"+
+  "Γ[T]☆ id(x T)T{x}"+
+  "f()β§●{same::[ი](id::[Pair::[ი,ი]](Pair::[ი,ი](2,2)))}"
+ t←bootParse(src)
+ ✔ t.ok&&bootCheck(t).ok
+ pair←polyLabel("Pair",ΨΨ║(ß)"i""i")
+ ✔ checkGlobal(t,pair)>=0&&checkNode(t,checkGlobal(t,pair)).kind=="record"
+ chosen←polyLabel("same",Ψ║(ß)"i")
+ ✔ checkGlobal(t,chosen)>=0
+ ✔ checkGlobal(t,polyMethodLabel(chosen,0,"eq"))>=0
+ ✔ checkGlobal(t,"same")== -1
+ ✔ polyLabel("R",ΨΨ║(ß)"A_B""C")!=polyLabel("R",ΨΨ║(ß)"A""B_C")
+}
+
+Ж tcPolyKinds{
+ t←bootParse("Γ[T] Box{v T}Γ[T]☆ wrap(x T)Box::[T]{Box::[T](x)}"+
+  "Γ[T]☆ list(x T)[]T{Ψ║(T)x}"+
+  "☆ f(xß)ß{list::[ß](wrap::[ß](x).v)[0]}")
+ ✔ t.ok&&bootCheck(t).ok
+ zero←"Σ Algebra(A){zero()A;plus(A,A)A}☆ zero_i(){0}☆ plus_i(a,β){a+β}"+
+  "Γ[T:Algebra]☆ combine(x T)T{T::plus(x,T::zero())}☆ q(){combine::[ი](1)}"
+ ✔ bootCheck(bootParse(zero)).ok
+ phantom←bootParse("Γ[T] Marker{x}☆ hold(x Marker::[ი]){x.x}")
+ ✔ phantom.ok&&bootCheck(phantom).ok
+ ✔¬bootCheck(bootParse("Γ[T] Marker{x}☆ hold(x Marker::[Unknown]){x.x}")).ok
+ ✔¬bootCheck(bootParse("Σ Eq(A){eq(A,A)β}Γ[T:Eq]☆ f(x T)T{x}☆ g(){f::[ი](2)}")).ok
+}
+
+Ж tcPolyRejects{
+ ტ src ε [
+  "Γ[T] Box{x T}",
+  "Γ[T] Box{x T}Γ[U] Box{y U}☆ f(){0}",
+  "Γ[T,T] Bad{x T}",
+  "Γ[T,] Bad{x T}",
+  "Γ[t] Bad{x t}",
+  "Γ[T] T{x T}",
+  "Γ[T]►(x T){0}",
+  "Γ[T] Box{x T}☆β(x Box::[]){0}",
+  "Γ[T] Box{x T}☆β(x Box::[ß,ი]){0}",
+  "Γ[T] Box{x T}☆β(x Box::[ß,]){0}",
+  "Γ[T] Box{x T}☆β(x Box::[ß){0}",
+  "Γ[T] Box{x T}Box{x}",
+  "Γ[T] Box{x T}__poly_3_Box_1_i{x}",
+  "Γ[T:Absent] Box{x T}☆ f(x Box::[ი]){0}",
+  "Γ[T]☆ f(x T)T{T::bad(x)}☆ q(){f::[ი](2)}",
+  "Σ Empty(A){}",
+  "Σ Broken(A){foo(A)x;foo(A)x}",
+  "Σ Invalid(A){bad_name(A)β}",
+  "Σ Missing(A){n(ი)β}",
+  "Σ Wrong(A){f(A,)ი}",
+  "Γ[T] Blah{x T"
+ ]{
+  ✔¬bootParse(src).ok
+ }
+}
+
+Ж tcPolyTokens{
+ ✔¬polyIdent("")&&¬polyIdent(frontSpellTable())&&¬polyIdent("else")
+ ✔¬polyBinder("a")&&¬polyBinder("_")&&¬polyBinder("Frame")&&¬polyBinder("Outcome")
+ ✔ polyBinder("A")&&polyBinder("Z")&&polyTrait(polyReadTrait(bootLex("Σ Pair(A){copy(A)A}").tokens,0).item)
+ ✔¬polyTrait(polyEmpty())&&polyParam(║(PolyParam),"T")== -1
+ outer←polyGlobal()
+ ✔ polyArg(outer,-1)==""&&polyArg(outer,0)==""
+ ✔ polyLabel("",║(ß))==""&&polyLabel("Name",Ψ║(ß)"")==""
+ ✔ polyLabel("Name",Ψ║(ß)ჯძ1025║(ი)║(ß)"a""")==""
+ ✔ polyRename(polyName("T",8),"i").at==8&&polyPunct("[",9).kind=="["
+ q←bootLex("q::[ი]").tokens
+ ✔ polyQualified(q,0)&&¬polyQualified(q,1)
+ ✔λpolyResolve(q,0,║(PolyDef),outer,║(PolyUse),32).error>0
+ ✔λpolyResolve(q,0,║(PolyDef),outer,║(PolyUse),0).error>0
+ ✔λpolyResolve(q,λq,║(PolyDef),outer,║(PolyUse),1).error>0
+ regular←bootLex("«a(β(x))").tokens
+ ✔ polyQuoteEnd(regular,0)==λregular
+ ✔ polyExpand(regular).ok
+}

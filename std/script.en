@@ -1,0 +1,42 @@
+Ђ "std/platform/process"
+
+// Direct syntax-tree interpretation through an explicit Enoch compiler.
+// Neither entry point sends source through a shell or creates an image.
+// A completed nonzero run retains its bytes and status for the caller.
+scriptProcess(cc ß,action ß,source ß,args []ß,timeoutMs)ProcessReport
+ § processReportOK(●)
+ §¬●.completed||(action=="-i"||action=="interpret")&&
+  1<=λsource&&λsource<=65536&&λargs<=4096&&1<=timeoutMs&&timeoutMs<=600000
+{
+ △ action!="-i"&&action!="interpret"{→ processUnavailable("invalid interpretation mode")}
+ △ source==""||source=="--exact"||λsource>65536||φsource"\x00">=0||
+  action=="interpret"&&λsource>4095{→ processUnavailable("invalid source or filename")}
+ △λargs>4096{→ processUnavailable("too many script arguments")}
+ command←ΨΨΨ║(ß)cc action source
+ ტ j,x ε args ¶λcommand==j+3{
+  △φx"\x00">=0{→ processUnavailable("script argument contains NUL")}
+  command←Ψcommand x
+ }
+ runReported(command,"",timeoutMs,■)
+}
+
+interpretScriptWith(cc ß,source ß,args []ß,timeoutMs)ProcessReport
+ § processReportOK(●)
+ §¬●.completed||0<λsource&&λsource<=65536&&1<=timeoutMs&&timeoutMs<=600000
+{scriptProcess(cc,"-i",source,args,timeoutMs)}
+
+interpretFileWith(cc ß,path ß,args []ß,timeoutMs)ProcessReport
+ § processReportOK(●)
+ §¬●.completed||0<λpath&&λpath<=4095&&1<=timeoutMs&&timeoutMs<=600000
+{
+ △λpath>4095{→ processUnavailable("script path too long")}
+ scriptProcess(cc,"interpret",path,args,timeoutMs)
+}
+
+interpretScript(source ß,args []ß)ProcessReport
+ § processReportOK(●)
+{interpretScriptWith("bin/enochc",source,args,60000)}
+
+interpretFile(path ß,args []ß)ProcessReport
+ § processReportOK(●)
+{interpretFileWith("bin/enochc",path,args,60000)}

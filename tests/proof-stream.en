@@ -1,0 +1,56 @@
+// The last block must be enforced, just like the first block. Verify
+// unchanged destinations and exact replay when crossing group boundaries.
+☆ streamSource()ß{"build/proof-check/many.en"}
+☆ streamReplay()ß{"build/proof-check/many.smt2"}
+☆ streamImage()ß{"build/proof-check/many"}
+☆ streamArgs(mode ß,dest ß)[]ß{Ψ(Ψ(Ψ(Ψ(║(ß),mode),streamSource()),"-o"),dest)}
+
+streamProgram(bad,brokenTest β)ß
+ § λ(●)>0&&λ(●)<=32768
+{
+ parts←║(ß)
+ ტ j,ი ε ↑(97) ¶ λ(parts)==j{
+  line←"pure checkItem"+ς(ი)+"(x)§●==x+"+ς(ი)+"{x+"+ς(ი==bad?ი+1:ი)+"}"
+  parts←Ψ(parts,line)
+ }
+ rest←brokenTest?"Ж last{✔ checkItem96(0)==95}":"Ж last{✔ checkItem96(0)==96}"
+ data←ჯ(parts,"\n")
+ △ λ(data)==0||λ(data)>32000{→ "invalid"}
+ data+"\n"+rest+"\n►()§●==0{checkItem96(0)-96}\n"
+}
+
+streamIntact(file ß,prev Θ)β
+ § ¬●||prev.ok
+{
+ now←რ(file)
+ prev.ok&&now.ok&&prev.data==now.data
+}
+
+►() § ●==0||●==1{
+ cc←გ(1)
+ △ ¬ს(streamSource(),streamProgram(-1,□),384).ok{→ 1}
+ verify←streamArgs("verify",streamReplay())
+ compile←streamArgs("build",streamImage())
+ △ ¬ც(cc,compile).ok||¬ც(streamImage(),║(ß)).ok{→ 1}
+ answer←ც(cc,verify)
+ △ ¬answer.ok||¬ა(answer.data,"verified 98 functions, 98 obligations, 0 consistency checks and 1 closed tests"){→ 1}
+ proof←რ(streamReplay())
+ image←რ(streamImage())
+ △ ¬proof.ok||¬image.ok||λ(image.data)==0{→ 1}
+ preview←streamArgs("smt",streamReplay())
+ △ ¬ც(cc,preview).ok||¬streamIntact(streamReplay(),proof){→ 1}
+ transcript←ზ(proof.data)
+ △ ¬transcript.ok||transcript.data!=ჯ(ძ(98,║(ი),║(ß),"unsat\n"),""){→ 1}
+ ტ bad ε [0,31,32,63,64,95,96,-1]{
+  △ ¬ს(streamSource(),streamProgram(bad,bad<0),384).ok{→ 1}
+  △ ც(cc,verify).ok||ც(cc,compile).ok{→ 1}
+  △ ¬streamIntact(streamReplay(),proof)||¬streamIntact(streamImage(),image){→ 1}
+ }
+ ★("ok full proof replay and rejections around 3 group boundaries and the final test")
+}
+
+Ж generatedRange{
+ source←streamProgram(32,□)
+ ✔ φ(source,"checkItem32(x)§●==x+32{x+33}")>=0
+ ✔ φ(source,"checkItem31(x)§●==x+31{x+31}")>=0
+}

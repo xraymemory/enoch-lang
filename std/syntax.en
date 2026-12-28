@@ -1,0 +1,415 @@
+// Syntax data uses the same arena and field order as the Enoch parser.
+// An index is local to its own Syntax. There is no evaluator in this API.
+Node{kind ß,text ß,at,args []ი}
+Syntax{ok β,error ß,nodes []Node,root}
+
+☆ syntaxValid(t Syntax)β{t.ok&&t.error==""&&0<=t.root&&t.root<λ(t.nodes)}
+☆ syntaxBuilt(t Syntax)β{
+ t.ok?syntaxValid(t)&&t.root+1==λ(t.nodes):λ(t.error)>0&&t.root== -1&&λ(t.nodes)==0
+}
+☆ syntaxError(reason ß)Syntax{Syntax(□,λ(reason)==0?"invalid syntax":reason,║(Node),-1)}
+☆ syntaxNode(t Syntax,id)Node{
+ t.ok&&0<=id&&id<λ(t.nodes)?t.nodes[id]:Node("","",0,║(ი))
+}
+☆ syntaxRoot(t Syntax)Node{syntaxNode(t,t.root)}
+☆ syntaxKind(t Syntax)ß{syntaxRoot(t).kind}
+☆ syntaxText(t Syntax)ß{syntaxRoot(t).text}
+☆ syntaxArity(t Syntax){λ(syntaxRoot(t).args)}
+☆ syntaxChildID(t Syntax,k){
+ 0<=k&&k<syntaxArity(t)?syntaxRoot(t).args[k]:-1
+}
+☆ syntaxOperand(t Syntax,k)Node{syntaxNode(t,syntaxChildID(t,k))}
+
+// quote emits these typed constructors, not source strings to compile.
+☆ syntaxAtom(kind ß,text ß,at)Syntax{
+ at<0||λ(kind)==0?syntaxError("invalid syntax atom"):
+ Syntax(■,"",Ψ(║(Node),Node(kind,text,at,║(ი))),0)
+}
+☆ syntaxSplice(t Syntax)Syntax{t}
+☆ syntaxName(name ß)Syntax{syntaxAtom("id",name,0)}
+☆ syntaxString(value ß)Syntax{syntaxAtom("s",value,0)}
+☆ syntaxBool(value β)Syntax{syntaxAtom("b",value?"true":"false",0)}
+
+// Keep the minus separate, including at the signed 64-bit lower boundary.
+☆ syntaxIntAt(value,at)Syntax{
+ value>=0?syntaxAtom("i",ς(value),at):at<0?syntaxError("negative byte offset"):
+ Syntax(■,"",Ψ(Ψ(║(Node),Node("i",ς(value)[1:λ(ς(value))],at,║(ი))),
+  Node("unary","-",at,Ψ(║(ი),0))),1)
+}
+☆ syntaxInt(value)Syntax{syntaxIntAt(value,0)}
+
+// Constructor results put child roots in source order below their parent.
+☆ syntaxEarlier(ids []ი,root)β{
+ ∀(j,0,λ(ids),0<=ids[j]&&ids[j]<root&&(j==0||ids[j-1]<ids[j]))
+}
+☆ syntaxShape(t Syntax,kind ß,text ß,at,arity)β{
+ syntaxBuilt(t)&&(¬t.ok||syntaxKind(t)==kind&&syntaxText(t)==text&&syntaxRoot(t).at==at&&
+  syntaxArity(t)==arity&&syntaxEarlier(syntaxRoot(t).args,t.root))
+}
+
+// Reserve a slot for every ancestor before copying its children. A caller
+// can impose an arena budget lower than the global 65,536-node ceiling.
+○ syntaxCopy(t Syntax,id,before []Node,depth,limit)Syntax
+ † 0<=depth&&depth<=256&&0<=limit&&limit<=65536
+ § syntaxBuilt(●)
+ § ¬●.ok||λ(before)<=●.root&&●.root<limit&&0<=id&&id<λ(t.nodes)
+ § ¬●.ok||syntaxShape(●,t.nodes[id].kind,t.nodes[id].text,t.nodes[id].at,λ(t.nodes[id].args))
+ ▼ depth
+{
+ △ depth==0||λ(before)>=limit{→ syntaxError("syntax nesting or size limit")}
+ △ ¬syntaxValid(t)||id<0||id>=λ(t.nodes){→ syntaxError("invalid syntax index")}
+ n←t.nodes[id]
+ △ n.at<0||λ(n.kind)==0{→ syntaxError("invalid node")}
+ ids←║(ი)
+ out←before
+ ტ j,child ε n.args ¶ λ(ids)==j&&λ(out)>=λ(before)&&λ(out)<limit ¶ syntaxEarlier(ids,λ(out)){
+  △ child<0||child>=id{→ syntaxError("child must precede its parent")}
+  part←syntaxCopy(t,child,out,depth-1,limit-1)
+  △ ¬part.ok{→ part}
+  out←part.nodes
+  ids←Ψ(ids,part.root)
+ }
+ Syntax(■,"",Ψ(out,Node(n.kind,n.text,n.at,ids)),λ(out))
+}
+
+// Give each occurrence its own fresh IDs and preserve source byte offsets.
+○ syntaxAppend(t Syntax,id,before []Node,depth)Syntax
+ † 0<=depth&&depth<=256
+ § syntaxBuilt(●)
+ § ¬●.ok||λ(before)<=●.root&&●.root<65536&&0<=id&&id<λ(t.nodes)
+ § ¬●.ok||syntaxShape(●,t.nodes[id].kind,t.nodes[id].text,t.nodes[id].at,λ(t.nodes[id].args))
+{syntaxCopy(t,id,before,depth,65536)}
+
+○ syntaxChild(t Syntax,k)Syntax
+ § syntaxBuilt(●)
+ § ¬●.ok||syntaxShape(●,syntaxOperand(t,k).kind,syntaxOperand(t,k).text,syntaxOperand(t,k).at,λ(syntaxOperand(t,k).args))
+{
+ id←syntaxChildID(t,k)
+ △ id<0||id>=t.root{→ syntaxError("invalid child")}
+ syntaxAppend(t,id,║(Node),256)
+}
+
+// Read-only prefix view of a child. The node retains its original ID
+// and may have earlier siblings in the arena. Copy with syntaxChild
+// when returning a standalone macro result or validating all edges.
+○ syntaxView(t Syntax,k)Syntax
+ § syntaxBuilt(●)
+ § ¬●.ok||syntaxValid(t)&&●.root==syntaxChildID(t,k)&&●.root<t.root
+ § ¬●.ok||syntaxKind(●)==syntaxOperand(t,k).kind&&syntaxText(●)==syntaxOperand(t,k).text
+{
+ id←syntaxChildID(t,k)
+ △ ¬syntaxValid(t)||id<0||id>=t.root{→ syntaxError("invalid child view")}
+ Syntax(■,"",t.nodes[0:id+1],id)
+}
+
+Ж syntaxViews{
+ t←«(Foo(7,Bar(X,9)))
+ a←syntaxView(t,1)
+ β←syntaxChild(t,1)
+ ✔ a.ok&&β.ok&&a.root>β.root&&syntaxText(a)=="Bar"&&syntaxText(β)=="Bar"
+ ✔ syntaxText(syntaxView(a,1))=="9"&&syntaxText(syntaxChild(a,0))=="X"
+ ✔ ¬syntaxView(t,2).ok&&¬syntaxView(t,-1).ok&&¬syntaxView(syntaxError("bad"),0).ok
+}
+
+○ syntaxForm(kind ß,text ß,at,children []Syntax)Syntax
+ § syntaxShape(●,kind,text,at,λ(children))
+ § ¬●.ok||●.root<65536
+{
+ △ at<0||λ(kind)==0{→ syntaxError("invalid syntax form")}
+ ids←║(ი)
+ nodes←║(Node)
+ ტ j,child ε children ¶ λ(ids)==j&&λ(nodes)<65536 ¶ syntaxEarlier(ids,λ(nodes)){
+  part←syntaxCopy(child,child.root,nodes,256,65535)
+  △ ¬part.ok{→ part}
+  ids←Ψ(ids,part.root)
+  nodes←part.nodes
+ }
+ Syntax(■,"",Ψ(nodes,Node(kind,text,at,ids)),λ(nodes))
+}
+
+○ syntaxBinary(op ß,a Syntax,β Syntax)Syntax
+ § syntaxShape(●,"binary",op,0,2)
+{syntaxForm("binary",op,0,Ψ(Ψ(║(Syntax),a),β))}
+
+○ syntaxCall(name ß,args []Syntax)Syntax
+ § syntaxShape(●,"call",name,0,λ(args))
+{syntaxForm("call",name,0,args)}
+
+// Declaration builders produce data, not authority to insert it. A parameter
+// and its references use private keys, never the spelling of a spliced id.
+☆ syntaxBound(key ß)Syntax{syntaxAtom("bound",key,0)}
+☆ syntaxPure()Syntax{syntaxAtom("pure","",0)}
+
+// The private key is in scope in the predicate, never in either endpoint.
+○ syntaxQuantifier(op ß,key ß,low Syntax,high Syntax,predicate Syntax)Syntax
+ § syntaxShape(●,"call",op,0,4)
+{
+ △ op!="all"&&op!="any"{→ syntaxError("expected all or any")}
+ args←Ψ(Ψ(║(Syntax),syntaxBound(key)),low)
+ syntaxForm("call",op,0,Ψ(Ψ(args,high),predicate))
+}
+
+○ syntaxParameter(key ß,typ ß)Syntax
+ § syntaxShape(●,"bind",key,0,1)
+{syntaxForm("bind",key,0,Ψ(║(Syntax),syntaxAtom("type",typ,0)))}
+
+○ syntaxField(name ß,typ ß)Syntax
+ § syntaxShape(●,"field",name,0,1)
+{syntaxForm("field",name,0,Ψ(║(Syntax),syntaxAtom("type",typ,0)))}
+
+○ syntaxRecord(name ß,fields []Syntax)Syntax
+ § syntaxShape(●,"record",name,0,λ(fields))
+{syntaxForm("record",name,0,fields)}
+
+○ syntaxContract(kind ß,predicate Syntax)Syntax
+ § syntaxShape(●,kind,"",0,1)
+{syntaxForm(kind,"",0,Ψ(║(Syntax),predicate))}
+
+// Statements follow the parsed block layout. Bindings and update paths
+// use private keys. An ordinary spliced id can be read but cannot be assigned.
+○ syntaxBlock(items []Syntax)Syntax
+ § syntaxShape(●,"block","",0,λ(items))
+{syntaxForm("block","",0,items)}
+
+○ syntaxStore(◎ Syntax,value Syntax)Syntax
+ § syntaxShape(●,"assign","",0,2)
+{syntaxForm("assign","",0,Ψ(Ψ(║(Syntax),◎),value))}
+
+○ syntaxAssign(key ß,value Syntax)Syntax
+ § syntaxShape(●,"assign","",0,2)
+{syntaxStore(syntaxBound(key),value)}
+
+○ syntaxExpression(value Syntax)Syntax
+ § syntaxShape(●,"expr","",0,1)
+{syntaxForm("expr","",0,Ψ(║(Syntax),value))}
+
+○ syntaxReturn(value Syntax)Syntax
+ § syntaxShape(●,"return","",0,1)
+{syntaxForm("return","",0,Ψ(║(Syntax),value))}
+
+○ syntaxYield(value Syntax)Syntax
+ § syntaxShape(●,"yield","",0,1)
+{syntaxForm("yield","",0,Ψ(║(Syntax),value))}
+
+☆ syntaxDone()Syntax{syntaxAtom("return","",0)}
+
+○ syntaxAssert(predicate Syntax)Syntax
+ § syntaxShape(●,"assert","",0,1)
+{syntaxForm("assert","",0,Ψ(║(Syntax),predicate))}
+
+○ syntaxApply(თ ß,args []Syntax)Syntax
+ § syntaxShape(●,"assert","apply",0,1)
+{syntaxForm("assert","apply",0,Ψ(║(Syntax),syntaxCall(თ,args)))}
+
+○ syntaxIf(predicate Syntax,yes Syntax,no Syntax)Syntax
+ § syntaxShape(●,"if","",0,3)
+{syntaxForm("if","",0,Ψ(Ψ(Ψ(║(Syntax),predicate),yes),no))}
+
+○ syntaxFor(condition Syntax,clauses []Syntax,body Syntax)Syntax
+ § syntaxShape(●,"for","",0,3)
+{
+ contracts←syntaxForm("contracts","",0,clauses)
+ syntaxForm("for","",0,Ψ(Ψ(Ψ(║(Syntax),condition),contracts),body))
+}
+
+○ syntaxEach(key ß,collection Syntax,clauses []Syntax,body Syntax)Syntax
+ § syntaxShape(●,"each",key,0,3)
+{
+ contracts←syntaxForm("contracts","",0,clauses)
+ syntaxForm("each",key,0,Ψ(Ψ(Ψ(║(Syntax),collection),contracts),body))
+}
+
+○ syntaxIndexedEach(index ß,key ß,collection Syntax,clauses []Syntax,body Syntax)Syntax
+ § syntaxShape(●,"each",key,0,4)
+{
+ contracts←syntaxForm("contracts","",0,clauses)
+ items←Ψ(Ψ(Ψ(║(Syntax),collection),contracts),body)
+ syntaxForm("each",key,0,Ψ(items,syntaxBound(index)))
+}
+
+○ syntaxConcat(a Syntax,β Syntax)Syntax
+ § syntaxBuilt(●)
+ § ¬●.ok||syntaxKind(●)=="block"&&syntaxArity(●)==syntaxArity(a)+syntaxArity(β)
+{
+ △ syntaxKind(a)!="block"||syntaxKind(β)!="block"{→ syntaxError("expected two blocks")}
+ left←syntaxArity(a)
+ right←syntaxArity(β)
+ △ left+right>65535{→ syntaxError("too many statements")}
+ items←║(Syntax)
+ ტ ი,unused ε ↑(left+right) ¶ λ(items)==ი{
+  items←Ψ(items,ი<left?syntaxChild(a,ი):syntaxChild(β,ი-left))
+ }
+ syntaxBlock(items)
+}
+
+○ syntaxRoutine(kind ß,name ß,params []Syntax,output ß,clauses []Syntax,body Syntax)Syntax
+ § syntaxShape(●,kind,name,0,4)
+{
+ args←Ψ(║(Syntax),syntaxForm("params","",0,params))
+ args←Ψ(args,syntaxAtom("type",output,0))
+ args←Ψ(args,syntaxForm("contracts","",0,clauses))
+ block←body
+ △ syntaxKind(body)!="block"{
+  statement←kind=="test"?syntaxAssert(body):kind=="gen"?syntaxYield(body):syntaxExpression(body)
+  block←syntaxBlock(Ψ(║(Syntax),statement))
+ }
+ syntaxForm(kind,name,0,Ψ(args,block))
+}
+
+○ syntaxFunction(name ß,params []Syntax,output ß,clauses []Syntax,body Syntax)Syntax
+ § syntaxShape(●,"fn",name,0,4)
+{syntaxRoutine("fn",name,params,output,clauses,body)}
+
+○ syntaxGenerator(name ß,params []Syntax,output ß,clauses []Syntax,body Syntax)Syntax
+ § syntaxShape(●,"gen",name,0,4)
+{syntaxRoutine("gen",name,params,output,clauses,body)}
+
+○ syntaxSpec(name ß,params []Syntax,output ß,body Syntax)Syntax
+ § syntaxShape(●,"spec",name,0,4)
+{syntaxRoutine("spec",name,params,output,║(Syntax),body)}
+
+○ syntaxTest(name ß,predicate Syntax)Syntax
+ § syntaxShape(●,"test",name,0,4)
+{syntaxRoutine("test",name,║(Syntax),"i",║(Syntax),predicate)}
+
+○ syntaxModule(decls []Syntax)Syntax
+ § syntaxShape(●,"module","",0,λ(decls))
+{syntaxForm("module","",0,decls)}
+
+// Structural rename, not name resolution. It only changes identifier nodes,
+// never field selectors, call targets or string literals.
+☆ syntaxRenameNode(n Node,from ß,to ß)Node{
+ n.kind=="id"&&n.text==from?Node(n.kind,to,n.at,n.args):n
+}
+☆ syntaxRenamed(a Node,β Node,from ß,to ß)β{
+ β.kind==a.kind&&β.at==a.at&&β.text==syntaxRenameNode(a,from,to).text&&
+ λ(β.args)==λ(a.args)&&∀(k,0,λ(a.args),β.args[k]==a.args[k])
+}
+○ syntaxRename(t Syntax,from ß,to ß)Syntax
+ § ●.ok==t.ok&&●.error==t.error&&●.root==t.root&&λ(●.nodes)==λ(t.nodes)
+ § ∀(j,0,λ(t.nodes),syntaxRenamed(t.nodes[j],●.nodes[j],from,to))
+{
+ nodes←║(Node)
+ ტ ი,node ε t.nodes
+  ¶ λ(nodes)==ი
+  ¶ ∀(j,0,ი,syntaxRenamed(t.nodes[j],nodes[j],from,to)){
+  nodes←Ψ(nodes,syntaxRenameNode(node,from,to))
+ }
+ Syntax(t.ok,t.error,nodes,t.root)
+}
+
+Ж syntaxForms{
+ x←syntaxAtom("id","x",13)
+ tree←syntaxBinary("+",x,syntaxBinary("*",x,syntaxInt(7)))
+ ✔ tree.ok&&tree.root==4&&syntaxKind(tree)=="binary"&&syntaxText(tree)=="+"
+ ✔ syntaxChildID(tree,0)==0&&syntaxChildID(tree,1)==3
+ sub←syntaxChild(tree,1)
+ ✔ sub.ok&&sub.root==2&&syntaxOperand(sub,0).at==13&&syntaxOperand(sub,1).text=="7"
+ ✔ ¬syntaxChild(tree,2).ok
+ y←syntaxRename(sub,"x","y")
+ ✔ syntaxOperand(y,0).text=="y"&&syntaxOperand(sub,0).text=="x"
+ ✔ syntaxOperand(syntaxInt(-9223372036854775808),0).text=="9223372036854775808"
+ cycle←Syntax(■,"",Ψ(║(Node),Node("unary","-",0,Ψ(║(ი),0))),0)
+ ✔ ¬syntaxBinary("+",cycle,x).ok
+}
+
+Ж syntaxBuilders{
+ empty←║(Syntax)
+ blank←syntaxBlock(empty)
+ x←syntaxBound("x")
+ one←syntaxInt(1)
+ setup←syntaxBlock(Ψ(empty,syntaxAssign("x",one)))
+ ▷←syntaxStore(x,syntaxBinary("+",x,one))
+ cond←syntaxBinary("<",x,syntaxInt(10))
+ invariant←syntaxContract("inv",syntaxBinary(">=",x,one))
+ rank←syntaxContract("dec",syntaxBinary("-",syntaxInt(10),x))
+ loop←syntaxFor(cond,Ψ(Ψ(empty,invariant),rank),syntaxBlock(Ψ(empty,▷)))
+ body←syntaxConcat(setup,syntaxBlock(Ψ(Ψ(empty,loop),syntaxReturn(x))))
+ ✔ syntaxShape(body,"block","",0,3)&&body.ok
+ ✔ syntaxOperand(body,0).kind=="assign"&&syntaxOperand(body,1).kind=="for"
+ ✔ syntaxOperand(syntaxChild(body,2),0).kind=="bound"
+ ✔ ¬syntaxConcat(body,x).ok&&¬syntaxConcat(one,body).ok
+ p←syntaxParameter("x","i")
+ routine←syntaxFunction("ten",Ψ(empty,p),"i",Ψ(empty,syntaxPure()),body)
+ ✔ syntaxShape(routine,"fn","ten",0,4)&&routine.ok&&syntaxOperand(routine,3).kind=="block"
+ ✔ syntaxOperand(syntaxChild(routine,0),0).kind=="bind"
+ decl←syntaxRecord("Box",Ψ(empty,syntaxField("n","i")))
+ val←syntaxCall("Box",Ψ(empty,one))
+ specNode←syntaxSpec("box",empty,"Box",val)
+ ✔ decl.ok&&syntaxOperand(decl,0).text=="n"&&specNode.ok
+ ✔ syntaxOperand(syntaxChild(specNode,3),0).kind=="expr"
+ quant←syntaxQuantifier("all","x",syntaxInt(0),one,cond)
+ ✔ syntaxShape(quant,"call","all",0,4)&&quant.ok
+ ✔ ¬syntaxQuantifier("no","x",one,one,cond).ok
+ branch←syntaxIf(quant,syntaxBlock(Ψ(empty,syntaxApply("holds",Ψ(empty,x)))),blank)
+ ✔ syntaxOperand(syntaxChild(branch,1),0).text=="apply"
+ seq←syntaxCall("indices",Ψ(empty,one))
+ forEach←syntaxEach("e",seq,empty,syntaxBlock(Ψ(empty,branch)))
+ indexed←syntaxIndexedEach("n","e",seq,empty,blank)
+ ✔ forEach.ok&&syntaxArity(forEach)==3&&syntaxArity(indexed)==4
+ ✔ syntaxOperand(indexed,3).kind=="bound"&&syntaxOperand(indexed,3).text=="n"
+ generated←syntaxGenerator("one",empty,"i",empty,one)
+ ✔ syntaxOperand(syntaxChild(generated,3),0).kind=="yield"
+ ✔ syntaxKind(syntaxDone())=="return"&&syntaxArity(syntaxDone())==0
+ trial←syntaxTest("trial",syntaxBool(■))
+ module←syntaxModule(Ψ(Ψ(Ψ(empty,decl),generated),trial))
+ ✔ module.ok&&syntaxOperand(module,2).kind=="test"
+ ✔ syntaxOperand(syntaxChild(trial,3),0).kind=="assert"
+ ✔ syntaxText(syntaxSplice(syntaxString("x")))=="x"&&syntaxText(syntaxName("x"))=="x"
+}
+
+Ж syntaxFailures{
+ empty←║(Node)
+ bad←syntaxError("")
+ ✔ syntaxBuilt(bad)&&¬bad.ok&&¬syntaxValid(bad)&&λ(bad.error)>0
+ ✔ ¬syntaxAtom("","",1).ok&&¬syntaxAtom("s","",-1).ok
+ ✔ ¬syntaxIntAt(-1,-1).ok&&¬syntaxIntAt(1,-1).ok
+ ✔ syntaxNode(bad,1).kind==""&&syntaxChildID(bad,-1)== -1
+ ✔ ¬syntaxAppend(bad,0,empty,32).ok
+ atom←syntaxInt(5)
+ ✔ ¬syntaxAppend(atom,0,empty,0).ok&&¬syntaxAppend(atom,-1,empty,32).ok
+ ✔ ¬syntaxCopy(atom,0,empty,2,0).ok&&syntaxCopy(atom,0,empty,2,1).ok
+ pair←syntaxBinary("+",atom,atom)
+ ✔ ¬syntaxCopy(pair,pair.root,empty,3,2).ok&&syntaxCopy(pair,pair.root,empty,3,3).ok
+ ✔ ¬syntaxAppend(atom,1,empty,32).ok
+ malformed←Syntax(■,"",Ψ(empty,Node("","",0,║(ი))),0)
+ ✔ ¬syntaxAppend(malformed,0,empty,32).ok
+ malformed.nodes←Ψ(malformed.nodes,Node("unary","!",0,Ψ(║(ი),0)))
+ malformed.root←1
+ ✔ ¬syntaxAppend(malformed,1,empty,32).ok
+ ✔ ¬syntaxForm("","",0,║(Syntax)).ok&&¬syntaxForm("expr","",-1,║(Syntax)).ok
+ ✔ ¬syntaxEarlier(Ψ(Ψ(║(ი),0),0),1)&&¬syntaxEarlier(Ψ(║(ი),1),1)
+ ✔ ¬syntaxEarlier(Ψ(║(ი),-1),1)
+ huge←Syntax(■,"",Ψ(empty,Node("block","",0,↑(32768))),0)
+ ✔ ¬syntaxConcat(huge,huge).ok
+}
+
+Ж syntaxContracts{
+ empty←║(Node)
+ zero←syntaxInt(0)
+ fail←syntaxError("failed")
+ ✔ ¬syntaxBuilt(Syntax(□,"",empty,-1))
+ ✔ ¬syntaxBuilt(Syntax(□,"bad",empty,0))
+ ✔ ¬syntaxBuilt(Syntax(□,"bad",zero.nodes,-1))
+ ✔ ¬syntaxShape(Syntax(■,"error",empty,-1),"i","0",0,0)
+ ✔ syntaxShape(fail,"i","0",0,0)
+ ✔ ¬syntaxShape(zero,"s","0",0,0)&&¬syntaxShape(zero,"i","1",0,0)
+ ✔ ¬syntaxShape(zero,"i","0",1,0)&&¬syntaxShape(zero,"i","0",0,1)
+ ✔ syntaxText(syntaxBool(□))=="false"
+ malformed←Syntax(■,"",Ψ(empty,Node("s","",-1,║(ი))),0)
+ ✔ ¬syntaxAppend(malformed,0,empty,1).ok
+ malformed.nodes←Ψ(malformed.nodes,Node("expr","",1,Ψ(║(ი),-1)))
+ ✔ ¬syntaxAppend(malformed,1,empty,1).ok
+ a←Node("id","x",10,Ψ(║(ი),1))
+ β←Node("id","y",10,Ψ(║(ი),1))
+ ✔ syntaxRenamed(a,β,"x","y")
+ ✔ ¬syntaxRenamed(a,β,"x","z")
+ β.args←Ψ(║(ი),0)
+ ✔ ¬syntaxRenamed(a,β,"x","y")
+ β.args←║(ი)
+ ✔ ¬syntaxRenamed(a,β,"x","y")
+ β.at←0
+ ✔ ¬syntaxRenamed(a,β,"x","y")
+ β.kind←"s"
+ ✔ ¬syntaxRenamed(a,β,"x","y")
+}

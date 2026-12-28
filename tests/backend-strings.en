@@ -1,0 +1,91 @@
+○ catText(a ß,β ß)ß
+ † λ(a)+λ(β)<=2147483647
+ § ●==a+β
+{a+β}
+
+○ cutText(x ß,lo,hi)ß
+ † 0<=lo&&lo<=hi&&hi<=λ(x)
+ § λ(●)==hi-lo
+{x[lo:hi]}
+
+☆ folded(text ß)ß{ц(ჭ(text))}
+☆ showInt(x)ß{ς(x)}
+☆ showBool(x β)ß{ς(x)}
+☆ selfText(x ß)ß{ς(x)}
+☆ rawField(x,width)ß{ლ(x,width)}
+
+○ grow(n)ß
+ † 0<=n&&n<=4096
+ § λ(●)==n
+{
+ out←""
+ k←0
+ ტ k<n ¶ 0<=k&&k<=n&&λ(out)==k ▼ n-k{
+  out←out+"x"
+  k←k+1
+ }
+ out
+}
+○ echoBytes(text ß)ß
+ † λ(text)<=4096
+ § λ(●)==λ(text)
+{
+ out←""
+ ტ ი,c ε text ¶ λ(out)==ი{out←out+ბ(c)}
+ out
+}
+○ removeFirst(text ß)ß
+ † λ(text)>0
+ § λ(●)==λ(text)-1
+{
+ fresh←ц(text)
+ fresh[1:λ(fresh)]
+}
+
+○ keepPrefix(prefix ß,n)ß
+ † λ(prefix)<=4096&&0<=n&&n<=2048
+ § λ(●)==λ(prefix)+n
+{
+ text←prefix
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n ¶ λ(text)==λ(prefix)+ი ▼ n-ი{
+  text←text+"!"
+  ი←ი+1
+ }
+ text
+}
+○ allX(text ß)β
+ § λ(text)!=0||●
+{
+ ტ c ε text{△ c!=120{→ □}}
+ ■
+}
+
+►() § ●==0{
+ ★(catText("safe"," bytes"))
+ ★(cutText("stable",1,5))
+ ★(folded(" \tEnOcH\t"))
+ ★(showInt(-9223372036854775808))
+ ★(showBool(■))
+ ★(selfText("same"))
+ ★(ყ(rawField(4660,2),0,2))
+ long←grow(2048)
+ ★(λ(long))
+ ★(allX(long))
+ ★(keepPrefix("stable",2))
+ ★(removeFirst("ABCDEFGHIJKLMNOP")=="bcdefghijklmnop")
+ ★(echoBytes("a\x00B\xff")=="a\x00B\xff")
+ ★(removeFirst("VUE"))
+ 0
+}
+
+Ж immutableText{
+ ✔ catText("","abc")=="abc"&&catText("x","")=="x"
+ ✔ cutText("abc",3,3)==""
+ ✔ rawField(-1,3)==""&&rawField(-1,2)=="\xff\xff"
+ ✔ folded(" \tMiXeD\n\t ")=="mixed\n"
+ ✔ keepPrefix("foo",2)=="foo!!"&&allX(grow(15))
+ ✔ grow(0)==""&&grow(3)=="xxx"
+ ✔ echoBytes("\x00a\xff")=="\x00a\xff"
+ ✔ removeFirst("x")==""&&removeFirst("ABC")=="bc"
+}

@@ -1,0 +1,88 @@
+Ж tcIndependentLoopHints{
+ src←"count(n)† n>=0§●==n{k←0;ტ k<n¶ 0<=k&&k<=n▼ n-k{k←k+1}k}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ id←checkGlobal(t,"count")
+ ids←frontOne(id)
+ ✔ c.ok&&certHintLoop(t,id,64)&&certHintLoop(t,0,0)
+ ✔¬certHintLoop(t,-1,4)&&¬certHintLoop(t,λt.nodes,1)
+ slots←certLiteralSlots(t,║(ი))
+ ტ arch ε ["linux-amd64","linux-arm64"]{
+  ir←irFunction(t,c,id,slots,║(ი),IR(║(Instruction),""),arch)
+  ops←ir.ops
+  ✔ ir.error==""&&ops[1].imm==0
+  labels←║(AsmSymbol)
+  ტ k,x ε ops{△ x.op==0{labels←Ψlabels AsmSymbol(x.imm,k)}}
+  labels←asmSort(labels)
+  index←║(ი)
+  ტ ß ε labels{index←Ψindex cbTarget(ops,ß.name)}
+  hints←certHints(arch,t,c,ops,labels,index,□,slots,ids)
+  ✔λhints==1&&hints[0].id==id
+  m←certReadHint(hints,id)
+  ✔ certMapLimit(m)&&λm.names>0&&λcertReadHint(hints,t.root).names==0
+  ✔λcertHints(arch,t,c,ops,labels,index,■,slots,ids)==0
+  ✔λcertHints(arch,t,c,ops[0:1],labels,index,□,slots,ids)==0
+  ✔λcertHints(arch,t,c,ops,labels,║(ი),□,slots,ids)==0
+  ✔λcertHints(arch,t,c,Δops 1 ctFrame(1,16),labels,index,□,slots,ids)==0
+  original←certPrepare(arch,t,c,ops,labels,index,□)
+  proposed←certTranslate(arch,t,c,ops,labels,index,□,hints)
+  ✔ original.proof.ok&&proposed.proof.ok&&original.count==1&&proposed.count==1
+  ✔ proposed.proof.data==original.proof.data
+  // A malformed proposal is ignored. These are proof requests, not
+  // solver conclusions. The request must be identical to omitting it.
+  absent←certTranslate(arch,t,c,ops,labels,index,□,║(CertMapHint))
+  ტ bad ε [CertLocations(წ15║(ი)║(ი)1,║(ი)),
+              CertLocations(frontOne(2),წ13║(ი)║(ი)3)]{
+   corrupt←Ψ║(CertMapHint)CertMapHint(id,bad)
+   wrong←certReadHint(corrupt,id)
+   ✔¬certMapLimit(bad)&&λwrong.names==0&&λwrong.pool==0
+   dropped←certTranslate(arch,t,c,ops,labels,index,□,corrupt)
+   ✔ dropped.proof.ok==absent.proof.ok&&dropped.count==absent.count
+   ✔ dropped.proof.data==absent.proof.data&&dropped.proof.error==absent.proof.error
+  }
+ }
+}
+
+Ж tcHintShapes{
+ t←bootParse("☆ pureValue(n){n+1}☆ quantified(n)β{Э(k,0,n,k==2)}"+
+  "walk(xs []ი)§●==0{ტ vε xs{v}0}")
+ c←bootCheck(t)
+ ✔ c.ok&&¬certHintLoop(t,checkGlobal(t,"pureValue"),128)
+ ✔ certHintLoop(t,checkGlobal(t,"quantified"),128)&&certHintLoop(t,checkGlobal(t,"walk"),128)
+ ops←ΨΨ║(Instruction)cbSymbol(1)ctFrame(1,0)
+ f←checkGlobal(t,"pureValue")
+ labels←Ψ║(AsmSymbol)AsmSymbol(certLabelFor(f),0)
+ ✔λcertHints("linux-arm64",t,c,ops,labels,frontOne(0),□,║(ი),frontTwo(f,t.root))==0
+ wrong←c
+ wrong.slots←Δc.slots f 100001
+ ✔λcertLocationsAt(t,wrong,f,□,║(ი)).names==0
+ short←certProposal(Ψ║(Instruction)cbSymbol(1000025),1,□)
+ ✔λshort.names==0&&λshort.pool==0
+}
+
+Ж tcSeparateImageDecoder{
+ arch←"linux-amd64"
+ t←bootParse("☆ f(){0}")
+ c←bootCheck(t)
+ ops←Ψ║(Instruction)ctFrame(3,0)
+ layout←asmLayout(arch,ops)
+ image←imageELF(62,"\xc3","")
+ decoded←certReadImage(arch,t,c,ops,layout,layout.labels,"\xc3","",image,□)
+ ✔ decoded.ok
+ // The standalone packet reader can validate a segment even when the
+ // separate source translation check rejects its missing function.
+ ✔¬certTranslate(arch,t,c,ops,layout.labels,decoded.opAt,□,║(CertMapHint)).proof.ok
+ ✔¬certReadImage(arch,t,c,ops,layout,layout.labels,"\xc3","","",□).ok
+ entry←bootParse("►()§●==0{0}")
+ ✔¬certReadImage(arch,entry,bootCheck(entry),ops,layout,layout.labels,"\xc3","",image,□).ok
+ ტ key ε [6,40]{
+  calls←ΨΨΨ║(Instruction)cbSymbol(key)cxCall(key)ctFrame(3,0)
+  map←asmLayout(arch,calls)
+  ✔ map.ok
+  text←encodeNative(arch,calls,imageDisplacement(arch,map.size))
+  ✔ text.ok
+  raw←imageELF(62,text.data,"")
+  bad←certReadImage(arch,t,c,calls,☴,map.labels,text.data,"",raw,□)
+  ✔¬bad.ok&&bad.error=="external literal table disagrees with ABI"
+ }
+}

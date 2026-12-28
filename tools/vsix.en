@@ -1,0 +1,25 @@
+Ђ "std/platform/archivezip"
+Ђ "std/platform/fs"
+
+// Pack the Visual Studio Code extension. A VSIX is a ZIP file with a manifest.
+☆ vsixVersion()ß{"0.6.0"}
+☆ vsixTypes()ß{"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\".json\" ContentType=\"application/json\"/><Default Extension=\".js\" ContentType=\"application/javascript\"/><Default Extension=\".md\" ContentType=\"text/markdown\"/><Default Extension=\".txt\" ContentType=\"text/plain\"/><Default Extension=\".vsixmanifest\" ContentType=\"text/xml\"/></Types>\n"}
+☆ vsixManifest()ß{"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<PackageManifest Version=\"2.0.0\" xmlns=\"http://schemas.microsoft.com/developer/vsx-schema/2011\"><Metadata><Identity Language=\"en-US\" Id=\"enoch\" Version=\""+vsixVersion()+"\" Publisher=\"xraymemory\"/><DisplayName>Enoch</DisplayName><Description xml:space=\"preserve\">Write proved programs in spells.</Description><Tags>enoch,verification,contracts,agents</Tags><Categories>Programming Languages,Linters</Categories><GalleryFlags>Public</GalleryFlags><Properties><Property Id=\"Microsoft.VisualStudio.Code.Engine\" Value=\"^1.75.0\"/></Properties><License>extension/LICENSE.txt</License></Metadata><Installation><InstallationTarget Id=\"Microsoft.VisualStudio.Code\"/></Installation><Dependencies/><Assets><Asset Type=\"Microsoft.VisualStudio.Code.Manifest\" Path=\"extension/package.json\" Addressable=\"true\"/><Asset Type=\"Microsoft.VisualStudio.Services.Content.Details\" Path=\"extension/README.md\" Addressable=\"true\"/><Asset Type=\"Microsoft.VisualStudio.Services.Content.License\" Path=\"extension/LICENSE.txt\" Addressable=\"true\"/></Assets></PackageManifest>\n"}
+
+►() § ●==0||●==1{
+ out←გ1
+ △ ღ()!=1||¬ჰ(out,".vsix"){★"usage: vsix FILE.vsix";→ 1}
+ names←ΨΨ║(ß)"extension.vsixmanifest" "[Content_Types].xml"
+ data←ΨΨ║(ß)vsixManifest() vsixTypes()
+ ტ k,name ε ["package.json","extension.js","language-configuration.json","syntaxes/enoch.tmLanguage.json","README.md","LICENSE"] ¶ λnames==λdata&&λnames==k+2{
+  got←რ(name=="LICENSE"?name:"editors/vscode/"+name)
+  △ ¬got.ok{★("cannot read "+name);→ 1}
+  △ name=="package.json"&&φ(got.data,"\"version\": \""+vsixVersion()+"\"")<0{★"the versions differ";→ 1}
+  names←Ψ(names,"extension/"+(name=="LICENSE"?"LICENSE.txt":name))
+  data←Ψ(data,got.data)
+ }
+ file←zipPack(names,data)
+ △ ¬file.ok{★file.error;→ 1}
+ △ ¬ს(out,file.data,420).ok{★"cannot write the file";→ 1}
+ 0
+}

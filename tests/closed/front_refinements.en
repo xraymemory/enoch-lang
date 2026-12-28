@@ -1,0 +1,94 @@
+Ж tcRefinementInheritance{
+ source←"√ Small(x Positive)←x<=100;√ Positive(x Nonzero)←x>0;√ Nonzero(xი)←x!=0;"+
+  "divide(x Small)ვ(●==100/x){100/x}Ж run{✔ divide(25)==4}"
+ tokens←bootLex(source).tokens
+ table←refineCollect(tokens)
+ ✔ table.error==""&&λ(table.defs)==3
+ ტ def ε table.defs{
+  ✔ λ(def.▬)==1&&def.▬[0].text=="i"
+  ✔ Э(ი,0,λ(def.code),def.code[ი].text=="__refineDomain_"+def.name)
+ }
+ t←bootParse(source)
+ c←bootCheck(t)
+ ✔ c.ok&&bootTests(t,c).ok
+ proof←vcPlan(t,c,□)
+ ✔ proof.error==""&&φ(proof.script,"__refineDomain_Small")>=0
+ ✔ Э(ი,0,λ(proof.goals),proof.goals[ი].reason=="consistent input domain")
+ ✔ Э(ი,0,λ(proof.goals),proof.goals[ი].reason=="nonzero divisor")
+ defs←table.defs
+ param←refineWord("x",0)
+ resultWord←refineWord("result",0)
+ ტ word ε [param,resultWord]{
+  clause←word.text=="result"?"post":"pre"
+  typed←refineType(bootLex("Smallვ(x<80)").tokens,0,defs,word)
+  ✔ typed.error==""&&typed.▬[0].text=="i"&&typed.clauses[0].text==clause
+  ✔ typed.clauses[1].text=="Small"&&typed.clauses[6].text==clause
+  sized←refineType(bootLex("[]ß[n+1]ვ(n<20)").tokens,0,defs,word)
+  ✔ sized.error==""&&sized.clauses[0].text==clause&&sized.clauses[1].text=="len"
+ }
+ ✔ refineType(║(BootToken),0,defs,param).next==0
+ ტ shape ε ["[]Small","[2]Small","[][2]Small","[][]Small[n][m]"]{
+  applied←refineType(bootLex(shape).tokens,0,defs,param)
+  ✔ applied.error==""&&λ(applied.▬)>1&&applied.▬[λ(applied.▬)-1].text=="i"
+  ✔ applied.clauses[0].text=="pre"&&applied.clauses[1].text=="all"
+ }
+ ტ invalid ε ["[","[]","[0]ი","[]Small[1][2]","[2]Small[1]","ი[3]","[2]ი[3]","[]ი[","[]ი[3","[]ი[3}",
+  "ივ(","ვ(x","ივ(1]"]{
+  ✔ refineType(bootLex(invalid).tokens,0,defs,param).error!=""
+ }
+ bad←defs[0]
+ bad.▬←║(BootToken)
+ ✔ refineResolve(bad,defs).error!=""
+ ✔ refineType(bootLex("Small").tokens,0,Δ(defs,0,bad),param).error!=""
+ bad.name←ჯ(ძ(257,║(ი),║(ß),"x"),"")
+ ✔ refineResolve(bad,defs).error!=""
+}
+
+Ж tcRefinementMalformed{
+ ტ text ε [
+  "√ X(xი)←■;√ X(yი)←■;",
+  "√ A(x B)←■;√ B(y A)←■;",
+  "√ A(x A)←■;",
+  "√ A(x [2]B)←■;√ B(x []A)←■;",
+  "√ A(xი)←■;☆ __refineDomain_A(n)β{■}",
+  "√ A(xი)←■;☆ bad(y A){y}",
+  "√ A(xი)←■;Ξ g(y A)§●==1{↓ 1}",
+  "√ X(xი)←■□;",
+  "√ X(xი)←;",
+  "√ X(xი):■;",
+  "√ X(xი,yი)←■;",
+  "√ X(▽ი)←■;"
+ ]{
+  tokens←bootLex(text).tokens
+  ✔ ¬refineExpand(tokens).ok
+ }
+ ტ text ε ["√","√ 1(xი)←■","√▽(xი)←■","√ X(xი)←", "√ X(x []ი←■"]{
+  tokens←bootLex(text).tokens
+  ✔ refineDefinition(tokens,0).error!=""
+ }
+ long←"√ "+ჯ(ძ(257,║(ი),║(ß),"X"),"")+"(xი)←■"
+ ✔ refineDefinition(bootLex(long).tokens,0).error!=""
+ ტ invalid ε ["(1ი)ი","(▽ი)ი","(xი yი)ი","(xი","(x [)ი","(xი)ი[2]"]{
+  ✔ refineSignature(bootLex(invalid).tokens,0,║(RefineDef),■).error!=""
+ }
+ sig←bootLex("(;xი;yß;)ი").tokens
+ ✔ refineSignature(sig,0,║(RefineDef),■).error==""
+ ✔ refineSignature(bootLex("(xივ(x>0))ი").tokens,0,║(RefineDef),□).error!=""
+}
+
+Ж tcRefinementBoundaries{
+ ტ decl ε [";","§●==0;0","Ђ \"base.en\"","მ \"lib.en\"","label;",
+  "name","name(x){△■{1}▽{2}}","○ p(x){x}","☆ q(){0}","Ξ g(){→}",
+  "Ж t{✔■}","თუ(x){}","R{x,y}","unfinished{"]{
+  t←bootLex(decl).tokens
+  ✔ λ(t)>0&&refineNext(t,0)==λ(t)
+ }
+ begin←bootLex("§●==0;0").tokens
+ allTokens←Ψ(begin,BootToken(";",";",1,1,-1))
+ allTokens←Ψ(allTokens,refineWord("another",2))
+ ✔ refineNext(allTokens,0)==λ(begin)+1
+ ✔ ¬refinePossible(bootLex("ვ()").tokens)
+ ✔ ¬refinePossible(bootLex("f()§●==0{0}").tokens)
+ ✔ refinePossible(bootLex("f()ვ(●==0){0}").tokens)
+ ✔ refinePossible(bootLex("f(x []ი[n]){x}").tokens)
+}

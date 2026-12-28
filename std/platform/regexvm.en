@@ -1,0 +1,281 @@
+Ђ "std/platform/regexcompile"
+
+ReThread{pc,start,slots []ი}
+RegexHit{ok β,found β,start,end,slots []ი}
+ReFrontier{live []ReThread,hit RegexHit}
+
+☆ reMiss(ok β)RegexHit{RegexHit(ok,□,-1,-1,║(ი))}
+☆ reBrokenFrontier()ReFrontier{ReFrontier(║(ReThread),reMiss(□))}
+☆ reHitShape(hit RegexHit,from,n,width)β{
+ hit.found?
+  hit.ok&&from<=hit.start&&hit.start<=hit.end&&hit.end<=n&&
+  λ(hit.slots)==width&&λ(hit.slots)>=2&&hit.slots[0]==hit.start&&hit.slots[1]==hit.end:
+  hit.start== -1&&hit.end== -1&&λ(hit.slots)==0
+}
+
+○ reAnchor(op ReOp,text ß,pos)β
+ † 0<=pos&&pos<=λ(text)
+ § op.kind!="word"||●==(op.invert!=(reWord(reByte(text,pos-1))!=reWord(reByte(text,pos))))
+ § op.kind!="begin"||pos!=0||●
+ § op.kind!="end"||pos!=λ(text)||●
+{
+ multiline←(op.flags&2)!=0
+ △ op.kind=="begin"{→ pos==0||multiline&&text[pos-1]==10}
+ △ op.kind=="end"{→ pos==λ(text)||multiline&&text[pos]==10}
+ op.kind=="word"&&op.invert!=(reWord(reByte(text,pos-1))!=reWord(reByte(text,pos)))
+}
+
+○ reConsumes(op ReOp,code)β
+ † utf8Scalar(code)
+ § op.kind!="dot"||●==(code!=10||(op.flags&4)!=0)
+ § op.kind!="char"||(op.flags&1)!=0||●==(op.value==code)
+{
+ △ op.kind=="dot"{→ code!=10||(op.flags&4)!=0}
+ fold←(op.flags&1)!=0
+ △ op.kind=="char"{
+  △ op.value==code{→ ■}
+  → fold&&unicodeCaseMap(code,4)==unicodeCaseMap(op.value,4)
+ }
+ ტ term ε op.terms{
+  △ reTermAccepts(term,code,fold){→ ¬op.invert}
+ }
+ op.invert
+}
+
+// Ordered Thompson simulation. The first visit to an instruction wins at
+// this position, including through a cycle of zero-width transitions. The
+// stack processes each higher-priority alternative before its sibling.
+// Once a match is reached, only already-emitted higher-priority threads
+// may supersede it at a later position.
+○ reAdvance(ops []ReOp,text ß,pos,code,from,live []ReThread,blank []ი,seed β)ReFrontier
+ † λ(ops)<=2048&&λ(live)<=λ(ops)&&2<=λ(blank)&&λ(blank)<=66
+ † 0<=from&&from<=pos&&pos<=λ(text)&&(code== -1||utf8Scalar(code))
+ § λ(●.live)<=λ(ops)&&reHitShape(●.hit,from,pos,λ(blank))
+{
+ n←λ(ops)
+ pending←║(ReThread)
+ △ seed{pending←Ψ(pending,ReThread(0,pos,blank))}
+ j←λ(live)
+ ტ j>0 ¶ 0<=j&&j<=λ(live)&&λ(pending)<=λ(live)+1-j ▼ j{
+  j←j-1
+  pending←Ψ(pending,live[j])
+ }
+ next←║(ReThread)
+ seen←[0;33]
+ // At most n live seeds plus a new search start. A fresh instruction
+ // can push at most two successors, hence at most 3*n+1 stack visits.
+ budget←3×(n+1)
+ ტ λ(pending)>0
+  ¶ 0<=budget&&budget<=6147&&λ(pending)<=8192&&λ(next)<=n
+  ▼ budget{
+  △ budget==0{→ reBrokenFrontier()}
+  budget←budget-1
+  last←λ(pending)-1
+  thread←pending[last]
+  pending←pending[0:last]
+  pc←thread.pc
+  △ pc<0||pc>n||thread.start<from||thread.start>pos||λ(thread.slots)!=λ(blank){
+   → reBrokenFrontier()
+  }
+  △ pc==n{
+   ids←Δ(Δ(thread.slots,0,thread.start),1,pos)
+   → ReFrontier(next,RegexHit(■,■,thread.start,pos,ids))
+  }
+  index←pc/64
+  mask←1<<(pc%64)
+  △ (seen[index]&mask)==0{
+   seen[index]←seen[index]|mask
+   op←ops[pc]
+   △ λ(pending)>8190{→ reBrokenFrontier()}
+   △ op.kind=="split"{
+    first←op.invert?pc+op.value:pc+1
+    other←op.invert?pc+1:pc+op.value
+    pending←Ψ(pending,ReThread(other,thread.start,thread.slots))
+    pending←Ψ(pending,ReThread(first,thread.start,thread.slots))
+   }▽ △ op.kind=="jump"{
+    pending←Ψ(pending,ReThread(pc+op.value,thread.start,thread.slots))
+   }▽ △ op.kind=="save"{
+    △ op.value<2||op.value>=λ(thread.slots){→ reBrokenFrontier()}
+    saved←Δ(thread.slots,op.value,pos)
+    pending←Ψ(pending,ReThread(pc+1,thread.start,saved))
+   }▽ △ op.kind=="begin"||op.kind=="end"||op.kind=="word"{
+    △ reAnchor(op,text,pos){pending←Ψ(pending,ReThread(pc+1,thread.start,thread.slots))}
+   }▽ △ op.kind=="char"||op.kind=="dot"||op.kind=="class"{
+    △ code>=0&&reConsumes(op,code){
+     △ λ(next)>=n{→ reBrokenFrontier()}
+     next←Ψ(next,ReThread(pc+1,thread.start,thread.slots))
+    }
+   }▽{→ reBrokenFrontier()}
+  }
+ }
+ ReFrontier(next,reMiss(■))
+}
+
+// Byte-valued segment results own just their compact state. Returning one
+// releases all temporary vectors used to advance through that segment.
+// The first byte distinguishes an active frontier from a completed search.
+// The next indicates whether row zero is a provisional match. Each row
+// contains byte positions plus one so zero denotes an unmatched group.
+○ reRow(first,second,slots []ი)ß
+ † 2<=λ(slots)&&λ(slots)<=66
+ § λ(●)==4×λ(slots)
+{
+ out←ლ(first+1,4)+ლ(second+1,4)
+ ი←2
+ ტ ი<λ(slots) ¶ 2<=ი&&ი<=λ(slots)&&λ(out)==4×ი ▼ λ(slots)-ი{
+  out←out+ლ(slots[ი]+1,4)
+  ი←ი+1
+ }
+ out
+}
+
+○ rePack(live []ReThread,best RegexHit,width,done β)ß
+ † λ(live)<=2048&&2<=width&&width<=66
+ § λ(●)==0||2<=λ(●)&&λ(●)<=540938
+{
+ parts←Ψ(║(ß),ბ(done?2:1)+ბ(best.found?1:0))
+ △ best.found{
+  △ λ(best.slots)!=width{→ ""}
+  parts←Ψ(parts,reRow(best.start,best.end,best.slots))
+ }
+ ტ j,item ε live ¶ λ(parts)<=j+2{
+  △ λ(item.slots)!=width{→ ""}
+  parts←Ψ(parts,reRow(item.pc,item.start,item.slots))
+ }
+ payload←ჯ(parts,"")
+ λ(payload)<2||λ(payload)>540938?"":payload
+}
+
+○ reUnpack(raw ß,width,from,end,n)ReFrontier
+ † 2<=width&&width<=66&&0<=from&&from<=end&&end<=2147483647&&0<=n&&n<=2048
+ § λ(●.live)<=n&&reHitShape(●.hit,from,end,width)
+{
+ △ λ(raw)<2||λ(raw)>540938||raw[0]<1||raw[0]>2||raw[1]>1{→ reBrokenFrontier()}
+ stride←4×width
+ △ (λ(raw)-2)%stride!=0{→ reBrokenFrontier()}
+ rows←(λ(raw)-2)/stride
+ △ rows<raw[1]||rows>n+raw[1]{→ reBrokenFrontier()}
+ live←║(ReThread)
+ best←reMiss(■)
+ j←0
+ ტ j<rows
+  ¶ 0<=j&&j<=rows&&λ(live)<=n&&reHitShape(best,from,end,width)
+  ▼ rows-j{
+  pos←2+j×stride
+  a←ყ(raw,pos,4)-1
+  β←ყ(raw,pos+4,4)-1
+  matchRow←j==0&&raw[1]==1
+  slots←Ψ(Ψ(║(ი),matchRow?a:-1),matchRow?β:-1)
+  k←2
+  ტ k<width
+   ¶ λ(slots)==k&&2<=k&&k<=width&&(¬matchRow||slots[0]==a&&slots[1]==β)
+   ▼ width-k{
+   slot←ყ(raw,pos+4×k,4)-1
+   △ slot< -1||slot>end{→ reBrokenFrontier()}
+   slots←Ψ(slots,slot)
+   k←k+1
+  }
+  △ matchRow{
+   △ a<from||β<a||β>end{→ reBrokenFrontier()}
+   best←RegexHit(■,■,a,β,slots)
+  }▽{
+   △ λ(live)>=n||a<0||a>n||β<from||β>end{→ reBrokenFrontier()}
+   live←Ψ(live,ReThread(a,β,slots))
+  }
+  j←j+1
+ }
+ ReFrontier(live,best)
+}
+
+// Split only at rune boundaries. The right sibling sees precisely the byte
+// offsets, branch priority, pending captures and best hit of its predecessor.
+○ reSegment(program RegexProgram,text ß,from,lo,hi,initial ß)ß
+ † program.ok&&reProgramOK(program)&&0<=from&&from<=lo&&lo<=hi&&hi<=λ(text)
+ § λ(●)==0||2<=λ(●)&&λ(●)<=540938
+ ▼ hi-lo
+{
+ △ hi-lo>64{
+  mid←unicodeCut(text,lo,hi)
+  next←reSegment(program,text,from,lo,mid,initial)
+  △ λ(next)==0||next[0]!=1{→ next}
+  → reSegment(program,text,from,mid,hi,next)
+ }
+ width←2×λ(program.names)
+ blank←წ(width,║(ი),║(ი),-1)
+ △ λ(blank)!=width{→ ""}
+ state←reUnpack(initial,width,from,lo,λ(program.ops))
+ △ ¬state.hit.ok{→ ""}
+ live←state.live
+ best←state.hit
+ pos←lo
+ ტ pos<hi||pos==λ(text)
+  ¶ lo<=pos&&pos<=hi&&λ(live)<=λ(program.ops)
+  ¶ reHitShape(best,from,λ(text),width)&&best.ok
+  ▼ λ(text)+1-pos{
+  current←UTF8Rune(-1,0,□)
+  △ pos<λ(text){current←utf8At(text,pos)}
+  ▷←reAdvance(program.ops,text,pos,current.code,from,live,blank,¬best.found)
+  △ ¬▷.hit.ok{→ ""}
+  △ ▷.hit.found{best←▷.hit}
+  △ pos==λ(text)||λ(▷.live)==0&&best.found{→ rePack(║(ReThread),best,width,■)}
+  △ pos+current.width>hi{→ ""}
+  live←▷.live
+  pos←pos+current.width
+ }
+ rePack(live,best,width,□)
+}
+
+○ regexSearch(program RegexProgram,text ß,from)RegexHit
+ § reHitShape(●,from,λ(text),2×λ(program.names))
+ § ¬●.ok||program.ok&&0<=from&&from<=λ(text)
+{
+ △ ¬program.ok||¬reProgramOK(program)||from<0||from>λ(text){→ reMiss(□)}
+ payload←reSegment(program,text,from,from,λ(text),"\x01\x00")
+ △ λ(payload)<2||payload[0]!=2{→ reMiss(□)}
+ reUnpack(payload,2×λ(program.names),from,λ(text),λ(program.ops)).hit
+}
+
+// A successful empty match advances by one decoded scalar. Suppress a
+// duplicate empty match immediately after a nonempty match at that position.
+Ξ regexMatches(program RegexProgram,text ß)RegexHit
+ § reHitShape(●,0,λ(text),2×λ(program.names))&&(¬●.ok||●.found)
+{
+ pos←0
+ prior← -1
+ ტ pos<=λ(text)
+  ¶ 0<=pos&&pos<=λ(text)
+  ▼ λ(text)+1-pos{
+  hit←regexSearch(program,text,pos)
+  △ ¬hit.ok{↓ reMiss(□);→}
+  △ ¬hit.found{→}
+  △ hit.start!=hit.end||hit.start!=prior{↓ hit}
+  prior←hit.end
+  △ hit.start==hit.end{
+   △ hit.end==λ(text){→}
+   pos←hit.end+utf8At(text,hit.end).width
+  }▽{pos←hit.end}
+ }
+}
+
+Ж regexPriority{
+ text←"baaaac"
+ ტ j,p ε ["a+","a+?","a|aa","aa|a","a{2,3}","a{2,3}?","(?U)a+","(?:a?)*c"]{
+  hit←regexSearch(regexCompile(p),text,0)
+  ✔ hit.ok&&hit.found&&hit.start==1&&hit.end==[5,2,2,3,4,3,2,6][j]
+ }
+ cap←regexSearch(regexCompile("(?P<left>a*)(a+)"),"aaa",0)
+ ✔ cap.found&&λ(cap.slots)==6
+ ✔ cap.slots[2]==0&&cap.slots[3]==2&&cap.slots[4]==2&&cap.slots[5]==3
+ ✔ ¬regexSearch(regexCompile("["),"",0).ok&&¬regexSearch(regexCompile("x"),"x",-1).ok
+ ✔ regexSearch(regexCompile("^abc$"),"0abc",1).found==□
+ ✔ regexSearch(regexCompile("(?m)^abc$"),"\nabc\n",0).found
+ ✔ regexSearch(regexCompile("\\babc\\b"),"!abc_",0).found==□
+ ✔ regexSearch(regexCompile("(?i)k"),"K",0).end==3
+ ✔ regexSearch(regexCompile("a?"),"",0).found
+ count←0
+ ტ hit ε regexMatches(regexCompile("a*"),"aaab"){
+  ✔ hit.found
+  count←count+1
+ }
+ ✔ count==2
+}

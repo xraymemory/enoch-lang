@@ -1,0 +1,197 @@
+Ђ "std/py/imagebinary"
+
+// Header readers only. No compression, color management or pixel decoding
+// is implied by a successful header parse.
+ImageInfo{ok β,format ß,width,height,bits,channels,alpha β,progressive β}
+ImageChunk{kind ß,offset,size,crc}
+
+☆ imageValid(info ImageInfo)β{
+ info.ok&&0<info.width&&info.width<=2147483647&&0<info.height&&info.height<=2147483647&&
+ 0<info.bits&&info.bits<=32&&0<info.channels&&info.channels<=255
+}
+
+☆ imageBad()ImageInfo{ImageInfo(□,"",0,0,0,0,□,□)}
+
+☆ imagePNGDepth(color,bits)β{
+ (color==0||color==3)&&(bits==1||bits==2||bits==4)||
+ (color==0||color==2||color==3||color==4||color==6)&&(bits==8||bits==16&&color!=3)
+}
+☆ imagePNGChannels(color){color==0||color==3?1:color==2?3:color==4?2:4}
+
+imagePNGInfo(raw ß)ImageInfo
+ §●.ok?imageValid(●)&&●.format=="png"&&λraw>=33:●.width==0&&●.height==0
+ §¬●.ok||●.bits==raw[24]&&imagePNGDepth(raw[25],●.bits)
+ §¬●.ok||●.channels==imagePNGChannels(raw[25])&&●.alpha==(raw[25]==4||raw[25]==6)
+{
+ △λraw<33||¬აraw"\x89PNG\r\n\x1a\n"{→ imageBad()}
+ △ mediaReadBE32(raw,8)!=13||raw[12:16]!="IHDR"{→ imageBad()}
+ w←mediaReadBE32(raw,16)
+ h←mediaReadBE32(raw,20)
+ △ w==0||w>2147483647||h==0||h>2147483647{→ imageBad()}
+ depth←raw[24]
+ color←raw[25]
+ △¬imagePNGDepth(color,depth)||raw[26]!=0||raw[27]!=0||raw[28]>1{→ imageBad()}
+ ImageInfo(■,"png",w,h,depth,imagePNGChannels(color),color==4||color==6,raw[28]==1)
+}
+
+// List complete chunks and the stored CRC, without claiming to validate it.
+Ξ imagePNGChunks(raw ß)ImageChunk
+ §λ●.kind==4&&16<=●.offset&&●.offset<=λraw-4
+ § 0<=●.size&&●.size<=λraw-●.offset-4&&mediaU32(●.crc)
+ §●.kind==raw[●.offset-4:●.offset]
+{
+ n←λraw
+ △ n<8||¬აraw"\x89PNG\r\n\x1a\n"{→}
+ k←8
+ ტ k<=n-12 ¶ 8<=k&&k<=n ▼ n-k{
+  size←mediaReadBE32(raw,k)
+  △ size>n-k-12{→}
+  name←raw[k+4:k+8]
+  crc←mediaReadBE32(raw,k+8+size)
+  ↓ ImageChunk(name,k+8,size,crc)
+  △ name=="IEND"{→}
+  k←k+12+size
+ }
+}
+
+☆ imageBMPDepth(bits)β{bits==1||bits==4||bits==8||bits==16||bits==24||bits==32}
+
+imageBMPInfo(raw ß)ImageInfo
+ §●.ok?imageValid(●)&&●.format=="bmp"&&λraw>=26:●.width==0&&●.height==0
+ §¬●.ok||imageBMPDepth(●.bits)
+{
+ n←λraw
+ △ n<26||¬აraw"BM"{→ imageBad()}
+ offset←mediaReadLE32(raw,10)
+ dib←mediaReadLE32(raw,14)
+ △ offset<14+dib||n<14+dib{→ imageBad()}
+ w←0
+ h←0
+ depth←0
+ alpha←□
+ △ dib==12{
+  w←mediaReadLE16(raw,18)
+  h←mediaReadLE16(raw,20)
+  △ mediaReadLE16(raw,22)!=1{→ imageBad()}
+  depth←mediaReadLE16(raw,24)
+ }▽△ dib==40||dib==52||dib==56||dib==108||dib==124{
+  w←mediaReadInt32LE(raw,18)
+  signed←mediaReadInt32LE(raw,22)
+  h←signed<0?-signed:signed
+  △ mediaReadLE16(raw,26)!=1{→ imageBad()}
+  depth←mediaReadLE16(raw,28)
+  method←mediaReadLE32(raw,30)
+  △ method!=0&&¬(method==1&&depth==8||method==2&&depth==4||
+   (method==3||method==6)&&(depth==16||depth==32)){→ imageBad()}
+  alpha←method==6
+ }▽{→ imageBad()}
+ △ w<=0||h<=0||h>2147483647||¬imageBMPDepth(depth){→ imageBad()}
+ channels←depth<16?1:alpha?4:3
+ ImageInfo(■,"bmp",w,h,depth,channels,alpha,□)
+}
+
+imageGIFInfo(raw ß)ImageInfo
+ §●.ok?imageValid(●)&&●.format=="gif"&&λraw>=13:●.width==0&&●.height==0
+ §¬●.ok||●.channels==1&&●.bits==raw[10]/16%8+1
+{
+ △λraw<13||¬(აraw"GIF87a"||აraw"GIF89a"){→ imageBad()}
+ w←mediaReadLE16(raw,6)
+ h←mediaReadLE16(raw,8)
+ △ w==0||h==0{→ imageBad()}
+ ImageInfo(■,"gif",w,h,raw[10]/16%8+1,1,□,□)
+}
+
+☆ imageSOF(code)β{192<=code&&code<=207&&code!=196&&code!=200&&code!=204}
+
+imageJPEGInfo(raw ß)ImageInfo
+ §●.ok?imageValid(●)&&●.format=="jpeg"&&λraw>=12:●.width==0&&●.height==0
+ §¬●.ok||●.width<=65535&&●.height<=65535&&●.bits<=16
+{
+ n←λraw
+ △ n<12||¬აraw"\xff\xd8"{→ imageBad()}
+ k←2
+ ტ k<n ¶ 2<=k&&k<=n ▼ n-k{
+  △ raw[k]!=255{→ imageBad()}
+  begin←k
+  ტ k<n&&raw[k]==255 ¶ begin<=k&&k<=n ▼ n-k{k←k+1}
+  △ k==n{→ imageBad()}
+  marker←raw[k]
+  k←k+1
+  △ marker==0||marker==217||marker==218{→ imageBad()}
+  △ marker!=1&&(marker<208||marker>216){
+   △ k>n-2{→ imageBad()}
+   size←mediaReadBE16(raw,k)
+   △ size<2||size>n-k{→ imageBad()}
+   △ imageSOF(marker){
+    △ size<8{→ imageBad()}
+    bits←raw[k+2]
+    h←mediaReadBE16(raw,k+3)
+    w←mediaReadBE16(raw,k+5)
+    count←raw[k+7]
+    △ size!=8+3×count||w==0||h==0||bits==0||bits>16||count==0{→ imageBad()}
+    progressive←marker==194||marker==198||marker==202||marker==206
+    → ImageInfo(■,"jpeg",w,h,bits,count,□,progressive)
+   }
+   k←k+size
+  }
+ }
+ imageBad()
+}
+
+imageWebPInfo(raw ß)ImageInfo
+ §●.ok?imageValid(●)&&●.format=="webp"&&λraw>=25:●.width==0&&●.height==0
+ §¬●.ok||●.bits==8&&●.channels==(●.alpha?4:3)
+{
+ n←λraw
+ △ n<25||¬აraw"RIFF"||raw[8:12]!="WEBP"{→ imageBad()}
+ kind←raw[12:16]
+ size←mediaReadLE32(raw,16)
+ w←0
+ h←0
+ alpha←□
+ △ kind=="VP8X"&&n>=30&&size>=10{
+  w←1+mediaReadLE24(raw,24)
+  h←1+mediaReadLE24(raw,27)
+  alpha←raw[20]/16%2==1
+ }▽△ kind=="VP8L"&&size>=5&&raw[20]==47&&raw[24]<32{
+  w←1+raw[21]+256×(raw[22]%64)
+  h←1+raw[22]/64+4×raw[23]+1024×(raw[24]%16)
+  alpha←raw[24]>=16
+ }▽△ kind=="VP8 "&&n>=30&&size>=10&&raw[23:26]=="\x9d\x01\x2a"{
+  w←mediaReadLE16(raw,26)%16384
+  h←mediaReadLE16(raw,28)%16384
+ }▽{→ imageBad()}
+ △ w==0||h==0{→ imageBad()}
+ ImageInfo(■,"webp",w,h,8,alpha?4:3,alpha,□)
+}
+
+imageInfo(raw ß)ImageInfo
+ §●.ok?imageValid(●):●.width==0&&●.height==0
+ §¬●.ok||●.format=="png"||●.format=="gif"||●.format=="jpeg"||●.format=="bmp"||●.format=="webp"
+{
+ △აraw"\x89PNG"{→ imagePNGInfo(raw)}
+ △აraw"BM"{→ imageBMPInfo(raw)}
+ △აraw"GIF"{→ imageGIFInfo(raw)}
+ △აraw"\xff\xd8"{→ imageJPEGInfo(raw)}
+ △აraw"RIFF"{→ imageWebPInfo(raw)}
+ imageBad()
+}
+
+Ж imageHeaders{
+ hdr←"\x89PNG\r\n\x1a\n"+mediaBE32(13)+"IHDR"+mediaBE32(320)+mediaBE32(200)+"\x08\x06\x00\x00\x00"+mediaBE32(0)
+ png←imageInfo(hdr)
+ ✔ png.ok&&png.format=="png"&&png.width==320&&png.height==200&&png.alpha
+ ✔¬imageInfo(hdr[0:32]).ok
+ chunks←0
+ ტ part ε imagePNGChunks(hdr){chunks←chunks+1;✔ part.kind=="IHDR"}
+ ✔ chunks==1
+ gif←imageInfo("GIF89a\x02\x00\x03\x00\x70\x00\x00")
+ ✔ gif.ok&&gif.width==2&&gif.height==3&&gif.bits==8
+ jpg←imageJPEGInfo("\xff\xd8\xff\xc0\x00\x0b\x08\x00\x02\x00\x03\x01\x01\x11\x00")
+ ✔ jpg.ok&&jpg.height==2&&jpg.width==3&&jpg.channels==1
+ ✔¬imageJPEGInfo("\xff\xd8\xff\xe1\xff\xffabcdef").ok
+ bmp←"BM"+mediaLE32(26)+mediaLE32(0)+mediaLE32(26)+mediaLE32(12)+mediaLE16(7)+mediaLE16(9)+mediaLE16(1)+mediaLE16(24)
+ ✔ imageBMPInfo(bmp).width==7
+ webp←"RIFF"+mediaLE32(22)+"WEBPVP8X"+mediaLE32(10)+"\x10\x00\x00\x00"+mediaLE24(99)+mediaLE24(49)
+ ✔ imageWebPInfo(webp).width==100&&imageInfo(webp).height==50&&imageInfo(webp).alpha
+}

@@ -1,0 +1,7 @@
+Ђ "std/maps"
+
+►() §●==0{
+ malformed←Map::[ß,ი](Ψ║(ß)"missing",║(ი))
+ mapGet::[ß,ი](malformed,"missing")
+ 0
+}

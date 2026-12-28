@@ -1,0 +1,161 @@
+Ђ "retry.en"
+
+// Sections are generated independently and separated by (reset). A retry
+// executes every query in each affected section with the same prelude and
+// facts. Already completed sections retain their original solver output.
+VCRetryGroups{full ß,subset ß,selected []β}
+☆ vcNoRetry()VCRetryGroups{VCRetryGroups("","",║(β))}
+☆ vcRecoverable(g VCRetryGroups,n)β{
+ λ(g.full)>0&&λ(g.subset)>0&&λ(g.selected)==n&&Э(k,0,n,g.selected[k])
+}
+
+vcTranscript(text ß)[]ß
+ § λ(●)<=λ(text)
+{
+ lines←║(ß)
+ start←0
+ ტ ი,c ε text ¶ 0<=start&&start<=ი&&λ(lines)<=ი{
+  △ c==10{
+   line←text[start:ი+1]
+   △ line!="sat\n"&&line!="unsat\n"&&line!="unknown\n"{→ ║(ß)}
+   lines←Ψ(lines,line)
+   start←ი+1
+  }
+ }
+ start==λ(text)?lines:║(ß)
+}
+
+vcQueries(section ß)
+ § 0<=●&&●<=λ(section)
+{
+ marker←"\n(check-sat)\n"
+ at←0
+ n←0
+ ტ at<λ(section) ¶ 0<=n&&n<=at&&at<=λ(section) ▼ λ(section)-at{
+  k←φ(section[at:λ(section)],marker)
+  △ k<0{→ n}
+  next←at+k+λ(marker)-1
+  △ next<=at||next>=λ(section){→ 0}
+  at←next
+  n←n+1
+ }
+ n
+}
+
+// Retry the same obligations with the opposite search order. Match an
+// entire compiler-owned first line, leaving every assertion and query in
+// the remainder of the section untouched. Never rewrite user literals.
+☆ vcPhaseLine(alternate β)ß{
+ alternate?"(set-option :smt.phase_selection 3)\n":"(set-option :smt.phase_selection 0)\n"
+}
+vcOtherPhase(section ß)ß
+ § ●==""||λ(●)==λ(section)
+ § ●==""||λ(section)>=λ(vcPhaseLine(■))&&
+  ●[λ(vcPhaseLine(■)):λ(●)]==section[λ(vcPhaseLine(■)):λ(section)]
+{
+ old←ა(section,vcPhaseLine(■))
+ △ ¬old&&¬ა(section,vcPhaseLine(□)){→ ""}
+ n←λ(vcPhaseLine(■))
+ △ λ(section)<n{→ ""}
+ vcPhaseLine(¬old)+section[n:λ(section)]
+}
+
+vcRetryGroups(script ß,answers []ß)VCRetryGroups
+ § ●.full==""||vcRecoverable(●,λ(answers))
+{vcAttemptGroups(script,answers,□,■)}
+
+vcAttemptGroups(script ß,answers []ß,flip β,extend β)VCRetryGroups
+ § ●.full==""||vcRecoverable(●,λ(answers))
+{
+ total←λ(script)
+ △ total==0||¬ჰ(script,"(exit)")||λ(answers)==0{→ vcNoRetry()}
+ sep←"\n(reset)\n"
+ at←0
+ flags←║(β)
+ allParts←║(ß)
+ pending←║(ß)
+ ტ at<total
+  ¶ 0<=at&&at<=total&&λ(flags)<=λ(answers)
+  ¶ λ(pending)<=λ(allParts)&&λ(allParts)<=at
+  ▼ total-at{
+  k←φ(script[at:total],sep)
+  end←k<0?total:at+k+λ(sep)
+  △ end<=at||end>total{→ vcNoRetry()}
+  part←script[at:end]
+  start←λ(flags)
+  count←vcQueries(part)
+  △ start+count>λ(answers){→ vcNoRetry()}
+  retry←Э(j,start,start+count,answers[j]=="unknown\n")
+  △ retry{
+   △ flip{part←vcOtherPhase(part)}
+   △ extend{part←vcRetryRequest(part)}
+   △ λ(part)==0{→ vcNoRetry()}
+   pending←Ψ(pending,part)
+  }
+  allParts←Ψ(allParts,part)
+  j←0
+  ტ j<count ¶ 0<=j&&j<=count&&λ(flags)==start+j ▼ count-j{
+   flags←Ψ(flags,retry)
+   j←j+1
+  }
+  at←end
+ }
+ △ λ(flags)!=λ(answers)||λ(pending)==0{→ vcNoRetry()}
+ full←ჯ(allParts,"")
+ retry←ჯ(pending,"")
+ △ λ(full)==0||λ(retry)==0||λ(retry)>2147483630{→ vcNoRetry()}
+ △ ¬ჰ(retry,"(exit)"){retry←retry+"(exit)"}
+ plan←VCRetryGroups(full,retry,flags)
+ vcRecoverable(plan,λ(answers))?plan:vcNoRetry()
+}
+
+// Never manufacture a reply from an expectation. Selected entries come
+// directly from the second process, all other entries from the first.
+// The ordinary transcript gate checks the reconstructed result in full.
+vcRetryMerge(old []ß,selected []β,raw ß)ß
+ § ●==""||λ(old)==λ(selected)&&λ(old)>0
+{
+ △ λ(selected)!=λ(old)||λ(old)==0{→ ""}
+ next←vcTranscript(raw)
+ lines←║(ß)
+ cursor←0
+ ტ ი,line ε old ¶ λ(lines)==ი&&0<=cursor&&cursor<=λ(next){
+  △ selected[ი]{
+   △ cursor>=λ(next){→ ""}
+   lines←Ψ(lines,next[cursor])
+   cursor←cursor+1
+  }▽{
+   △ line!="sat\n"&&line!="unsat\n"{→ ""}
+   lines←Ψ(lines,line)
+  }
+ }
+ cursor==λ(next)?ჯ(lines,""):""
+}
+
+Ж retryIsolation{
+ head←"(set-option :smt.phase_selection 0)\n(set-option :timeout 5000)\n"
+ question←"(check-sat)\n"
+ a←head+question+"(reset)\n"
+ β←head+question+question+"(reset)\n"
+ c←head+question+"(exit)"
+ first←vcTranscript("sat\nunknown\nunsat\nsat\n")
+ r←vcRetryGroups(a+β+c,first)
+ ✔ r.full==a+vcRetryRequest(β)+c
+ ✔ r.subset==vcRetryRequest(β)+"(exit)"
+ ✔ λ(r.selected)==4&&¬r.selected[0]&&r.selected[1]&&r.selected[2]&&¬r.selected[3]
+ ✔ vcRetryMerge(first,r.selected,"unsat\nsat\n")=="sat\nunsat\nsat\nsat\n"
+ ✔ vcRetryMerge(first,r.selected,"unsat\n")==""
+ ✔ vcRetryMerge(first,r.selected,"unsat\nsat\nextra\n")==""
+ ✔ vcRetryMerge(first,r.selected,"unsat\nsat\nsat\n")==""
+ ✔ vcRetryMerge(first,Δ(r.selected,1,□),"unsat\n")==""
+ ✔ vcRetryGroups(c,first).full==""
+ ✔ vcRetryGroups(a+β+c,vcTranscript("sat\nsat\nsat\nsat\n")).full==""
+ ✔ vcRetryGroups(a+c,vcTranscript("unknown\nunknown\n")).subset==vcRetryRequest(a+c)
+ ✔ λ(vcTranscript("sat\nunsat"))==0
+ ✔ vcOtherPhase("")==""&&vcOtherPhase("unknown phase\n(check-sat)\n")==""
+ ✔ vcOtherPhase(vcOtherPhase(β))==β
+ alt←vcAttemptGroups(a+β+c,first,■,□)
+ ✔ alt.full==a+vcOtherPhase(β)+c&&alt.subset==vcOtherPhase(β)+"(exit)"
+ last←vcAttemptGroups(alt.full,first,■,■)
+ ✔ last.full==r.full&&last.subset==r.subset
+}

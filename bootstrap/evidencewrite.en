@@ -1,0 +1,110 @@
+Ђ "evidencecheck.en"
+Ђ "cert.en"
+Ђ "lower.en"
+
+// The producer can invoke the compiler. Its packet descriptions are
+// proposals only. The reader must independently re-establish the proof.
+evWriteCode(ops []Instruction,hints []ß,first,limit)ß
+ † 0<=first&&first<=limit&&limit<=λops&&λops==λhints&&limit-first<=4096
+ §●==""||λ●==13×(limit-first)
+{
+ parts←║(ß)
+ j←first
+ ტ j<limit ¶ first<=j&&j<=limit&&λparts==j-first ▼ limit-j{
+  x←ops[j]
+  width←λhints[j]
+  △ x.op<0||x.op>64||x.a<0||x.a>31||x.β<0||x.β>34||x.c<0||x.c>31||width>26{→ ""}
+  part←ბx.op+ბx.a+ბx.β+ბx.c+ბwidth+ლx.imm 8
+  parts←Ψparts part
+  j←j+1
+ }
+ block←ჯparts""
+ λblock==13×(limit-first)?block:""
+}
+
+evWriteMap(p CertMapHint)ß
+ §●==""||λ●==6+8×(λp.locations.names+λp.locations.pool)&&λ●<=214
+{
+ regs←p.locations.names
+ pool←p.locations.pool
+ △ p.id<0||p.id>2147483647||¬certMapLimit(p.locations){→ ""}
+ line←ლp.id 4+ბλregs+ბλpool
+ ტ j,v ε regs ¶λline==6+8×j{line←line+ლv 8}
+ ტ j,v ε pool ¶λline==6+8×(λregs+j){line←line+ლv 8}
+ line
+}
+
+evPayload(ops []Instruction,hints []ß,maps []CertMapHint)ß
+ §●==""||λ●<=33554304&&λ●>=λops×13
+{
+ n←λops
+ △ n==0||n>2581100||λhints!=n||λmaps>100000{→ ""}
+ parts←║(ß)
+ k←0
+ ტ k<n ¶ 0<=k&&k<=n&&λparts<=k ▼ n-k{
+  end←n-k>4096?k+4096:n
+  block←evWriteCode(ops,hints,k,end)
+  △ block==""{→ ""}
+  parts←Ψparts block
+  k←end
+ }
+ size←n×13
+ △ size>33554304{→ ""}
+ ტ j,p ε maps ¶λparts<=n+j&&n×13<=size&&size<=33554304{
+  line←evWriteMap(p)
+  △ line==""||size+λline>33554304{→ ""}
+  parts←Ψparts line
+  size←size+λline
+ }
+ body←ჯparts""
+ λbody==size?body:""
+}
+
+evSeal(prefix ß,payload ß)ß
+ §●==""||λ●==128+λpayload&&λ●<=33554432
+{
+ △λprefix!=96||λpayload>33554304{→ ""}
+ prefix+sha256Bytes(prefix+payload)+payload
+}
+
+evFile(src EVSource,arch ß,w NativeProduct,maps []CertMapHint,keep β,exact β)ß
+ † evSourceOK(src)
+ §λ●<=33554432
+{
+ △¬certTarget(arch)||¬w.image.ok||λw.image.data>33554432{→ ""}
+ payload←evPayload(w.ops,w.layout.pieces,maps)
+ △ payload==""{→ ""}
+ flags←(keep?1:0)+(exact?2:0)
+ head←evMagic()+ბevPlatformID(arch)+ბflags+ლ0 4+ლ0 2+
+  ლλw.ops 4+ლλw.text 4+ლλw.data 4+ლλmaps 4+
+  src.digest+sha256Bytes(w.image.data)
+ evSeal(head,payload)
+}
+
+evProduce(src EVSource,arch ß,image ß,keep β,exact β)Θ
+ † evSourceOK(src)
+ § certStatus(●)&&(¬●.ok||128<=λ●.data&&λ●.data<=33554432)
+{
+ w←¤bootProduct(arch,src.t,src.c,"")
+ △¬w.image.ok{→ certErr("cannot reconstruct this target")}
+ △ w.image.data!=image{→ certErr("image differs from supplied source or selected options")}
+ decoded←certInspect(arch,w.ops,w.layout,w.labels,w.text,w.data,image)
+ △¬decoded.ok{→ certErr(decoded.error)}
+ offsets←certLiteralSlots(src.t,certLiteralIDs(src.t))
+ hints←certHints(arch,src.t,src.c,w.ops,w.labels,decoded.opAt,□,offsets,checkNode(src.t,src.t.root).args)
+ stored←evFile(src,arch,w,hints,keep,exact)
+ △λstored<128{→ certErr("witness exceeds limits")}
+ Θ(■,stored,"")
+}
+
+Ж evPacketRoundTrip{
+ values←ΨΨ║(Instruction)Instruction(0,0,0,0,1999999999999999)Instruction(4,17,0,0,-9223372036854775808)
+ widths←ΨΨ║(ß)"""xxxx"
+ text←evWriteCode(values,widths,0,2)
+ ✔λtext==26&&evInstruction(text,0).imm==1999999999999999&&text[4]==0
+ x←evInstruction(text,13)
+ ✔ x.op==4&&x.a==17&&x.imm== -9223372036854775808&&text[17]==4
+ ✔ evWriteCode(values,ΨΨ║(ß)""ჯძ27║(ი)║(ß)"x""",0,2)==""
+ ✔ evWriteMap(CertMapHint(-1,certNoMap()))==""
+ ✔λevWriteMap(CertMapHint(5,CertLocations(frontOne(3),frontTwo(0,6))))==30
+}

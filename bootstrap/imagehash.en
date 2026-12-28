@@ -1,0 +1,113 @@
+// Standard SHA-256 for Mach-O CodeDirectory page hashes. All words are
+// zero-extended into Enoch integers. The native operations are shifts and adds.
+HashWords{a,β,c,d,e,f,g,h}
+
+☆ hWord(x){x&0xffffffff}
+☆ hRotate(x,n){hWord((x>>n)|(x<<(32-n)))}
+☆ hSmall0(x){hRotate(x,7)^hRotate(x,18)^(x>>3)}
+☆ hSmall1(x){hRotate(x,17)^hRotate(x,19)^(x>>10)}
+☆ hBig0(x){hRotate(x,2)^hRotate(x,13)^hRotate(x,22)}
+☆ hBig1(x){hRotate(x,6)^hRotate(x,11)^hRotate(x,25)}
+☆ hRoundK()[64]ი{
+ [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,
+  0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+  0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,
+  0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+  0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,
+  0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+  0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,
+  0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+  0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,
+  0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+  0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,
+  0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+  0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,
+  0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+  0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,
+  0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]
+}
+
+☆ hInput(data ß,k,total){
+ k>=0&&k<λ(data)?data[k]:
+ k==λ(data)?128:
+ k>=total-8?((λ(data)×8)>>(8×(total-k-1)))&255:0
+}
+☆ hRead32(data ß,k,total){
+ (hInput(data,k,total)<<24)|(hInput(data,k+1,total)<<16)|
+ (hInput(data,k+2,total)<<8)|hInput(data,k+3,total)
+}
+hWrite32(x)ß § λ(●)==4{
+ ლ(((x>>24)&255)|((x>>8)&0xff00)|((x<<8)&0xff0000)|((x<<24)&0xff000000),4)
+}
+
+sha256Bytes(data ß)ß
+ § λ(●)==32
+{
+ k←hRoundK()
+ h←HashWords(0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,
+             0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19)
+ // Keep only scalar words alive across blocks. The round schedule
+ // belongs to a single iteration and can be reclaimed at the latch.
+ ha←h.a
+ hb←h.β
+ hc←h.c
+ hd←h.d
+ he←h.e
+ hf←h.f
+ hg←h.g
+ hh←h.h
+ blocks←(λ(data)+72)/64
+ ი←0
+ ტ ი<blocks ¶ 0<=ი&&ი<=blocks ▼ blocks-ი{
+  // The schedule only grows. Updating a fixed array would copy all 64
+  // words on each round, consuming over 500 MiB per MiB of signed text.
+  w←║(ი)
+  j←0
+  ტ j<16 ¶ 0<=j&&j<=16&&λ(w)==j ▼ 16-j{
+   w←Ψ(w,hRead32(data,ი×64+j×4,blocks×64))
+   j←j+1
+  }
+  ტ j<64 ¶ 16<=j&&j<=64&&λ(w)==j ▼ 64-j{
+   w←Ψ(w,hWord(w[j-16]+hSmall0(w[j-15])+w[j-7]+hSmall1(w[j-2])))
+   j←j+1
+  }
+  a←ha
+  β←hb
+  c←hc
+  d←hd
+  e←he
+  f←hf
+  g←hg
+  z←hh
+  j←0
+  ტ j<64 ¶ 0<=j&&j<=64 ▼ 64-j{
+   t←z+hBig1(e)+((e&f)^(~e&g))+k[j]+w[j]
+   u←hBig0(a)+((a&β)^(a&c)^(β&c))
+   z←g
+   g←f
+   f←e
+   e←hWord(d+t)
+   d←c
+   c←β
+   β←a
+   a←hWord(t+u)
+   j←j+1
+  }
+  ha←hWord(ha+a)
+  hb←hWord(hb+β)
+  hc←hWord(hc+c)
+  hd←hWord(hd+d)
+  he←hWord(he+e)
+  hf←hWord(hf+f)
+  hg←hWord(hg+g)
+  hh←hWord(hh+z)
+  ი←ი+1
+ }
+ hWrite32(ha)+hWrite32(hb)+hWrite32(hc)+hWrite32(hd)+
+ hWrite32(he)+hWrite32(hf)+hWrite32(hg)+hWrite32(hh)
+}
+
+Ж pageHashes{
+ ✔ sha256Bytes("")=="\xe3\xb0\xc4\x42\x98\xfc\x1c\x14\x9a\xfb\xf4\xc8\x99\x6f\xb9\x24\x27\xae\x41\xe4\x64\x9b\x93\x4c\xa4\x95\x99\x1b\x78\x52\xb8\x55"
+ ✔ sha256Bytes("abc")=="\xba\x78\x16\xbf\x8f\x01\xcf\xea\x41\x41\x40\xde\x5d\xae\x22\x23\xb0\x03\x61\xa3\x96\x17\x7a\x9c\xb4\x10\xff\x61\xf2\x00\x15\xad"
+}

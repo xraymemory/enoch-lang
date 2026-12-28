@@ -1,0 +1,21 @@
+☆ successor(x){x+1}
+☆ predecessor(x){x-1}
+☆ positive(x)β{x>0}
+☆ advanceWhen(x,forward β){forward?successor(x):predecessor(x)}
+☆ selected(x,y)β{positive(x)&&positive(y)||positive(x-y)}
+☆ zero(){0}
+○ keep(x,y)§ ●==y{successor(x)
+y;}
+○ countdown(n)
+† n>=0
+§ ●==0
+▼ n
+{n==0?zero():countdown(predecessor(n))}
+►()§ ●==0{x←advanceWhen(40,selected(1,2))
+y←successor(x)
+✔ y==42
+keep(y,countdown(5))
+}
+Ж nativeCalls{✔ advanceWhen(0,■)==1&&advanceWhen(0,□)==-1
+✔¬selected(-2,1)&&selected(1,2)&&selected(1,-1)
+✔ keep(41,7)==7&&countdown(12)==0;}

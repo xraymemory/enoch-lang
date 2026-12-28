@@ -1,0 +1,183 @@
+Ђ "std/platform/httpincoming"
+Ђ "std/platform/maildate"
+
+HTTPCookieOrigin{ok β,ћ ß,path ß,secure β}
+HTTPCookie{ok β,name ß,value ß,domain ß,path ß,hostOnly β,secure β,httpOnly β,sameSite ß,expires}
+HTTPCookiePair{ok β,name ß,value ß}
+☆ httpNoCookieOrigin()HTTPCookieOrigin{HTTPCookieOrigin(□,"","",□)}
+☆ httpNoCookie()HTTPCookie{HTTPCookie(□,"","","","",■,□,□,"",-1)}
+☆ httpNoCookiePair()HTTPCookiePair{HTTPCookiePair(□,"","")}
+☆ httpCookieTime(now)β{0<=now&&now<=253402300799}
+☆ httpCookieByte(c)β{
+ c==33||35<=c&&c<=43||45<=c&&c<=58||60<=c&&c<=91||93<=c&&c<=126
+}
+☆ httpCookieValue(v ß)β{λ(v)<=4096&&∀(j,0,λ(v),httpCookieByte(v[j]))}
+☆ httpCookiePath(p ß)β{
+ 0<λ(p)&&λ(p)<=8192&&p[0]==47&&∀(j,0,λ(p),32<=p[j]&&p[j]<=126&&p[j]!=59)
+}
+☆ httpCookieOriginOK(o HTTPCookieOrigin)β{
+ o.ok&&0<λ(o.ћ)&&λ(o.ћ)<=253&&0<λ(o.path)&&λ(o.path)<=8192&&o.path[0]==47
+}
+☆ httpCookieShape(c HTTPCookie)β{
+ c.ok&&httpToken(c.name)&&λ(c.name)<=256&&httpCookieValue(c.value)&&λ(c.name)+1+λ(c.value)<=4096&&
+ 0<λ(c.domain)&&λ(c.domain)<=253&&httpCookiePath(c.path)&& -1<=c.expires&&c.expires<=255549784446&&
+ (c.sameSite=="strict"||c.sameSite=="lax"||c.sameSite=="none"&&c.secure)&&
+ (¬ა(c.name,"__Secure-")||c.secure)&&(¬ა(c.name,"__Host-")||c.secure&&c.hostOnly&&c.path=="/")
+}
+
+○ httpCookieOrigin(url ß)HTTPCookieOrigin
+ § ¬●.ok||httpCookieOriginOK(●)&&λ(url)<=8192
+{
+ origin←httpOrigin(url)
+ △ ¬origin.ok{→ httpNoCookieOrigin()}
+ pieces←splitHostPort(origin.endpoint)
+ △ λ(pieces)!=2{→ httpNoCookieOrigin()}
+ ћ←ц(pieces[0])
+ △ λ(ћ)==0||λ(ћ)>253||ჰ(ћ,"."){→ httpNoCookieOrigin()}
+ uri←urlCut(origin.◎,"?")
+ △ λ(uri.left)==0||λ(uri.left)>8192||uri.left[0]!=47{→ httpNoCookieOrigin()}
+ HTTPCookieOrigin(■,ћ,uri.left,origin.secure)
+}
+
+○ httpCookiePair(text ß)HTTPCookiePair
+ § ¬●.ok||httpToken(●.name)&&λ(●.name)<=256&&httpCookieValue(●.value)
+ § ¬●.ok||λ(●.name)+1+λ(●.value)<=λ(text)&&λ(text)<=4096
+{
+ △ λ(text)>4096{→ httpNoCookiePair()}
+ k←φ(text,"=")
+ △ k<=0||k>256{→ httpNoCookiePair()}
+ name←text[0:k]
+ value←text[k+1:λ(text)]
+ △ λ(value)>=2&&value[0]==34&&value[λ(value)-1]==34{value←value[1:λ(value)-1]}
+ △ ¬httpToken(name)||¬httpCookieValue(value){→ httpNoCookiePair()}
+ HTTPCookiePair(■,name,value)
+}
+
+○ httpDefaultCookiePath(path ß)ß
+ † 0<λ(path)&&λ(path)<=8192&&path[0]==47
+ § 1<=λ(●)&&λ(●)<=λ(path)
+ § ●=="/"||●==path[0:λ(●)]&&λ(●)<λ(path)&&path[λ(●)]==47
+{
+ j←λ(path)-1
+ ტ j>0&&path[j]!=47 ¶ 0<=j&&j<λ(path) ▼ j{j←j-1}
+ j==0?"/":path[0:j]
+}
+
+☆ httpCookiePathMatch(path ß,scope ß)β{
+ 0<λ(scope)&&λ(scope)<=λ(path)&&ა(path,scope)&&
+ (λ(path)==λ(scope)||scope[λ(scope)-1]==47||path[λ(scope)]==47)
+}
+☆ httpCookieDomainMatch(ћ ß,domain ß)β{
+ 0<λ(domain)&&λ(domain)<=253&&(ћ==domain||ჰ(ћ,"."+domain))
+}
+
+// Domain cookies require an explicit caller-owned DNS scope. A host-only
+// cookie needs no domain list, including on IP literals.
+○ httpCookieDomain(ћ ß,raw ß,domains []ß)ß
+ § ●==""||0<λ(●)&&λ(●)<=253&&httpCookieDomainMatch(ћ,●)
+ § ●==""||Э(j,0,λ(domains),domains[j]==●)
+{
+ △ λ(raw)==0||λ(raw)>254||λ(domains)>128||isIPv4(ћ)||isIPv6(ћ){→ ""}
+ domain←ц(raw[raw[0]==46?1:0:λ(raw)])
+ △ λ(domain)==0||λ(domain)>253||φ(domain,".")<1||dnsNormalize(domain)!=domain||
+  ¬httpCookieDomainMatch(ћ,domain)||¬Э(j,0,λ(domains),domains[j]==domain){→ ""}
+ domain
+}
+
+○ httpCookieExpiry(raw ß)
+ § ●== -1||httpCookieTime(●)
+{
+ △ λ(raw)!=29||¬ჰ(raw," GMT"){→ -1}
+ d←mailParseDate(raw)
+ △ ¬d.ok||d.offset!=0||d.second>59{→ -1}
+ △ d.year<1970{→ 0}
+ seconds←(calOrdinal(d.year,d.month,d.day)-calOrdinal(1970,1,1))×86400+d.hour×3600+d.minute×60+d.second
+ httpCookieTime(seconds)?seconds:-1
+}
+
+○ httpCookieAge(raw ß,now)
+ † httpCookieTime(now)
+ § ●== -1||●==0||now<●&&●<=now+2147483647
+{
+ △ λ(raw)==0||λ(raw)>11{→ -1}
+ neg←raw[0]==45
+ digits←neg?raw[1:λ(raw)]:raw
+ n←httpDecimal(digits)
+ △ n<0{→ -1}
+ neg||n==0?0:now+n
+}
+
+○ httpParseCookie(origin HTTPCookieOrigin,line ß,now,domains []ß)HTTPCookie
+ § ¬●.ok||httpCookieShape(●)&&httpCookieOriginOK(origin)&&httpCookieTime(now)
+ § ¬●.ok||¬●.secure||origin.secure
+ § ¬●.ok||¬●.hostOnly||●.domain==origin.ћ
+ § ¬●.ok||●.hostOnly||Э(k,0,λ(domains),domains[k]==●.domain)
+{
+ △ ¬httpCookieOriginOK(origin)||¬httpCookieTime(now)||λ(line)>4096||¬httpOctets(line)||ჰ(ჭ(line),";"){→ httpNoCookie()}
+ initial←urlCut(line,";")
+ pair←httpCookiePair(ჭ(initial.left))
+ △ ¬pair.ok{→ httpNoCookie()}
+ domain←origin.ћ
+ hostOnly←■
+ path←httpDefaultCookiePath(origin.path)
+ pathGiven←□
+ secure←□
+ httpOnly←□
+ same←"lax"
+ expires← -1
+ age← -1
+ seen←║(ß)
+ rest←initial.right
+ ტ λ(rest)>0
+  ¶ λ(rest)<=λ(line)&&λ(seen)<=16
+  ¶ hostOnly?domain==origin.ћ:Э(k,0,λ(domains),domains[k]==domain)
+  ▼ λ(rest){
+  next←urlCut(rest,";")
+  attr←urlCut(ჭ(next.left),"=")
+  key←ц(ჭ(attr.left))
+  value←ჭ(attr.right)
+  △ λ(seen)==16||Э(k,0,λ(seen),seen[k]==key){→ httpNoCookie()}
+  seen←Ψ(seen,key)
+  △ key=="secure"&&¬attr.found{secure←■}
+  ▽ △ key=="httponly"&&¬attr.found{httpOnly←■}
+  ▽ △ key=="path"&&attr.found{
+   △ ¬httpCookiePath(value){→ httpNoCookie()}
+   path←value
+   pathGiven←■
+  }▽ △ key=="domain"&&attr.found{
+   domain←httpCookieDomain(origin.ћ,value,domains)
+   △ domain==""{→ httpNoCookie()}
+   hostOnly←□
+  }▽ △ key=="samesite"&&attr.found{same←ц(value)}
+  ▽ △ key=="max-age"&&attr.found{
+   age←httpCookieAge(value,now)
+   △ age<0{→ httpNoCookie()}
+  }▽ △ key=="expires"&&attr.found{
+   expires←httpCookieExpiry(value)
+   △ expires<0{→ httpNoCookie()}
+  }▽{→ httpNoCookie()}
+  △ λ(next.right)>=λ(rest){→ httpNoCookie()}
+  rest←next.right
+ }
+ △ secure&&¬origin.secure||ა(pair.name,"__Host-")&&¬pathGiven{→ httpNoCookie()}
+ cookie←HTTPCookie(■,pair.name,pair.value,domain,path,hostOnly,secure,httpOnly,same,age>=0?age:expires)
+ httpCookieShape(cookie)?cookie:httpNoCookie()
+}
+
+Ж httpCookieSyntax{
+ site←httpCookieOrigin("https://api.example.test/v1/account")
+ c←httpParseCookie(site,"id=abc; Secure; HttpOnly; SameSite=Strict; Max-Age=10",100,║(ß))
+ ✔ c.ok&&c.path=="/v1"&&c.hostOnly&&c.secure&&c.httpOnly&&c.expires==110
+ ✔ httpCookieExpiry("Thu, 01 Jan 1970 00:00:00 GMT")==0
+ ✔ httpCookieExpiry("Fri, 01 Jan 2021 00:00:00 GMT")==1609459200
+ ✔ httpCookiePathMatch("/v1/x","/v1")&&¬httpCookiePathMatch("/v10/x","/v1")
+ trusted←Ψ(║(ß),"example.test")
+ ✔ httpParseCookie(site,"a=b; Domain=.Example.Test",0,trusted).domain=="example.test"
+ ✔ ¬httpParseCookie(site,"a=b; Domain=.example.test",0,║(ß)).ok
+ ✔ ¬httpParseCookie(site,"a=b; Domain=other.test",0,trusted).ok
+ ✔ ¬httpParseCookie(site,"a=b; SameSite=None",0,trusted).ok
+ ✔ ¬httpParseCookie(site,"a=b; Secure; Secure",0,trusted).ok
+ ✔ ¬httpParseCookie(site,"__Host-id=a; Secure",0,trusted).ok
+ ✔ httpParseCookie(site,"__Host-id=a; Secure; Path=/",0,trusted).ok
+ ✔ ¬httpParseCookie(httpCookieOrigin("http://example.test/"),"a=b; Secure",0,║(ß)).ok
+}

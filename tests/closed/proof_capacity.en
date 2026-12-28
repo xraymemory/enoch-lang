@@ -1,0 +1,54 @@
+Ж tcProofTextBoundaries{
+ block←ჯძ1024║(ი)║(ß)"a"""
+ many←ჯძ1024║(ი)║(ß)block""
+ ✔λmany==1048576
+ ß←vcStart(║(ß))
+ ✔ vcDef(ß,"Int",many+"x").error!=""
+ ✔ vcDef(ß,"Int",many).error!=""
+ ✔ ctLittleWord(many,"pos",1,□)==""&&ctLittleWord("input",many,4,■)==""
+ ✔ ctLittle(CertWord("s",many),"offset","width",□)==""
+ ✔ ctLittle(CertWord("s","input"),"offset",many,■)==""
+ args←ΨΨ║(ß)"$s:x""$s:y"
+ z←certStart(ძ1000000║(ი)║(ß)"")
+ ✔ ctEvent(z,17,args,□).error=="backend proof term limit"
+ // Two individually allowed predicates can exceed the 1 MiB envelope
+ // when joined into one disjunction. The checker must fail closed.
+ a←Ψ║(CertEvent)CertEvent(5,many,║(ß))
+ β←Ψ║(CertEvent)CertEvent(5,"guard",║(ß))
+ ✔ certCallWrong(a,β)=="true"
+}
+
+Ж tcMacroShapeGuards{
+ ტ j,kind ε ["bind","each","bound"]{
+  before←Node(kind,"p",10,frontOne(3))
+  after←Node(["field","each","id"][j],"local_p",10,frontOne(3))
+  ✔ declRenamed(before,after,"local_")
+  after.text←"p"
+  ✔¬declRenamed(before,after,"local_")
+ }
+ expr←Node("i","0",0,║(ი))
+ app←Node("call","f",0,frontOne(0))
+ t←Syntax(■,"",ΨΨ║(Node)expr app,1)
+ ✔ metaTree(t)
+ // The first node fits its four-field record. Encoding the second one's
+ // edge list requires another word, which this budget cannot provide.
+ ✔ metaEncode(reduceInitial(560),t,0).error!=""
+ defs←bootParse("Node{kindß,textß,at,args []ი}Syntax{okβ,errorß,nodes []Node,root}"+
+  "☆ identity(x Syntax)Syntax{x}"+
+  "☆ alone()Syntax{Syntax(■,\"\",Ψ║(Node)Node(\"bind\",\"p\",1,║(ი)),0)}")
+ c←bootCheck(defs)
+ lib←metaLibrary(defs,c)
+ ✔ c.ok&&lib.enabled
+ malformed←metaApply(lib,"alone",║(Syntax),║(ß),500000,1,□,□,"fresh_")
+ ✔¬malformed.tree.ok&&malformed.tree.error!=""
+ id←checkGlobal(defs,"identity")
+ params←defs.nodes[id].args[0]
+ p←defs.nodes[params]
+ p.args←წ8193║(ი)║(ი)p.args[0]
+ damaged←defs
+ damaged.nodes←Δdefs.nodes params p
+ lib.tree←damaged
+ arguments←Я[t;8193]
+ over←metaApply(lib,"identity",arguments,║(ß),500000,1,□,□,"private_")
+ ✔¬over.tree.ok&&φover.tree.error"expansion budget exhausted">=0
+}

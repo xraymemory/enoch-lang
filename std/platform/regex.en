@@ -1,0 +1,159 @@
+Ђ "std/platform/regexreplace"
+Ђ "std/py/pathgo"
+
+// Dynamic patterns search for a leftmost match. Use \A and \z for a
+// whole-string condition. All public offsets are byte offsets.
+○ regexMatch(pattern ß,text ß)β
+ § ¬●||λ(pattern)<=4096
+ § λ(pattern)!=0||●
+{
+ △ λ(pattern)==0{→ ■}
+ program←regexCompile(pattern)
+ program.ok&&reLocate(program,text,0)>=0
+}
+
+○ regexFind(pattern ß,text ß)Θ
+ § validOutcome(●)
+ § ¬●.ok||λ(pattern)<=4096&&λ(●.data)<=λ(text)
+ § λ(pattern)!=0||●.ok&&●.data==""
+{
+ △ λ(pattern)==0{→ success("")}
+ program←regexCompile(pattern)
+ △ ¬program.ok{→ failure(program.error)}
+ word←reLocate(program,text,0)
+ △ word<0{→ failure(word== -1?"no regular expression match":"invalid regular expression transition")}
+ a←reRangeLo(word)
+ β←reRangeHi(word)
+ △ β-a>33554432{→ failure("match exceeds 32 MiB")}
+ success(text[a:β])
+}
+
+○ regexFindAll(pattern ß,text ß)[]ß
+ § λ(●)<=λ(text)+1
+ § λ(pattern)<=4096||λ(●)==0
+{
+ out←║(ß)
+ program←regexCompile(pattern)
+ △ ¬program.ok{→ out}
+ ტ word ε reRanges(program,text) ¶ λ(out)<=λ(text)+1{
+  △ word<0||λ(out)>λ(text)||λ(out)>=2147483647{→ ║(ß)}
+  out←Ψ(out,text[reRangeLo(word):reRangeHi(word)])
+ }
+ out
+}
+
+○ regexOffsets(pattern ß,text ß)[]ი
+ § λ(●)==0||2<=λ(●)&&λ(●)<=66&&λ(●)%2==0&&
+  0<=●[0]&&●[0]<=●[1]&&●[1]<=λ(text)
+{
+ program←regexCompile(pattern)
+ △ ¬program.ok{→ ║(ი)}
+ hit←regexSearch(program,text,0)
+ hit.found?hit.slots:║(ი)
+}
+
+○ regexGroups(pattern ß,text ß)[]ß
+ § λ(●)<=33
+ § ∀(j,0,λ(●),λ(●[j])<=λ(text))
+{
+ offsets←regexOffsets(pattern,text)
+ out←║(ß)
+ ი←0
+ ტ ი<λ(offsets)/2
+  ¶ λ(out)==ი&&ი<=λ(offsets)/2
+  ¶ ∀(j,0,ი,λ(out[j])<=λ(text))
+  ▼ λ(offsets)/2-ი{
+  out←Ψ(out,reGroup(text,offsets,ი))
+  ი←ი+1
+ }
+ out
+}
+
+// Names describe the compiled pattern independently of whether the supplied
+// subject matches. Group zero and unnamed captures have empty names.
+○ regexNames(pattern ß,text ß)[]ß
+ § λ(●)<=33
+ § λ(pattern)<=4096||λ(●)==0
+{regexCompile(pattern).names}
+
+○ regexSplit(pattern ß,text ß)[]ß
+ § λ(●)<=λ(text)+1
+ § λ(pattern)<=4096||λ(●)==0
+{
+ program←regexCompile(pattern)
+ out←║(ß)
+ △ ¬program.ok{→ out}
+ △ λ(text)==0&&λ(pattern)>0{→ Ψ(out,"")}
+ start←0
+ last← -1
+ ტ word ε reRanges(program,text)
+  ¶ 0<=start&&start<=λ(text)&&λ(out)<=λ(text){
+  △ word<0{→ ║(ß)}
+  a←reRangeLo(word)
+  β←reRangeHi(word)
+  △ a<start{→ ║(ß)}
+  △ β>0{
+   △ λ(out)>=λ(text){→ ║(ß)}
+   out←Ψ(out,text[start:a])
+  }
+  last←a
+  start←β
+ }
+ △ last<λ(text){
+  △ λ(out)>=2147483647{→ ║(ß)}
+  out←Ψ(out,text[start:λ(text)])
+ }
+ out
+}
+
+☆ reMeta(c)β{
+ c==92||c==46||c==43||c==42||c==63||c==40||c==41||c==124||
+ c==91||c==93||c==123||c==125||c==94||c==36
+}
+
+○ regexEscapeRange(text ß,lo,hi)ß
+ † 0<=lo&&lo<=hi&&hi<=λ(text)&&hi-lo<=1073741823
+ § hi-lo<=λ(●)&&λ(●)<=2×(hi-lo)
+ § hi!=lo+1||●==(reMeta(text[lo])?"\\":"")+ბ(text[lo])
+ ▼ hi-lo
+{
+ △ lo==hi{→ ""}
+ △ lo+1==hi{→ (reMeta(text[lo])?"\\":"")+ბ(text[lo])}
+ mid←(lo+hi)/2
+ regexEscapeRange(text,lo,mid)+regexEscapeRange(text,mid,hi)
+}
+
+○ regexQuote(text ß)ß
+ † λ(text)<=1073741823
+ § λ(text)<=λ(●)&&λ(●)<=2×λ(text)
+ § λ(text)!=1||●==(reMeta(text[0])?"\\":"")+ბ(text[0])
+{regexEscapeRange(text,0,λ(text))}
+
+○ wildcardMatch(pattern ß,text ß)β
+ § ¬goPathLiteral(pattern)||●==(pattern==text)
+{goPathMatch(pattern,text).matched}
+
+Ж dynamicRegularExpressions{
+ ✔ regexMatch("a","cat")&&¬regexMatch("^a","cat")&&¬regexMatch("a","CAT")
+ ✔ regexFind("[[:alpha:]]+","123 abc xyz").data=="abc"
+ ✔ ¬regexFind("[0-9]+","nothing").ok&&¬regexFind("[","str").ok
+ ✔ regexFind("(?s)A.B","A\nB").data=="A\nB"
+ ✔ regexFind("(?i)\\p{Greek}+","99 Σς").data=="Σς"
+ ✔ regexFind("(?i)[a-z]+","KS").data=="KS"
+ ✔ regexFind("\\Q[1]+\\E","[1]+").data=="[1]+"
+ p←"(?<word>[[:alpha:]]+)(?:=(\\d+))?"
+ xs←regexFindAll(p,"twelve, 34, roses=5")
+ ✔ λ(xs)==2&&xs[0]=="twelve"&&xs[1]=="roses=5"
+ offsets←regexOffsets(p,"猫 a")
+ ✔ λ(offsets)==6&&offsets[0]==4&&offsets[1]==5&&offsets[4]== -1&&offsets[5]== -1
+ names←regexNames(p,"")
+ ✔ λ(names)==3&&names[0]==""&&names[1]=="word"&&names[2]==""
+ captures←regexGroups(p,"a=42")
+ ✔ λ(captures)==3&&captures[0]=="a=42"&&captures[1]=="a"&&captures[2]=="42"
+ split←regexSplit("[:,]+","a:b,,c:")
+ ✔ λ(split)==4&&split[0]=="a"&&split[1]=="b"&&split[2]=="c"&&split[3]==""
+ runes←regexSplit("","猫λ")
+ ✔ λ(runes)==2&&runes[0]=="猫"&&runes[1]=="λ"
+ ✔ regexQuote("x+y[$]")=="x\\+y\\[\\$\\]"
+ ✔ wildcardMatch("src/[a-z]*.en","src/main.en")&&¬wildcardMatch("*.en","src/main.en")
+}

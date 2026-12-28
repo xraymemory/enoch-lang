@@ -1,0 +1,304 @@
+Ђ "frontbase.en"
+
+// Capture declarations once over the graph. Preserve original token spans.
+PolyParam{name ß,need ß}
+PolyMethod{name ß,inputs []ß,output ß}
+PolyLaw{name ß,at,names []ß,types []ß,body []BootToken}
+PolyLawRead{error ß,next,უ PolyLaw}
+PolyBinding{name ß,◎ ß}
+PolyInstance{constraint ß,receiver ß,bindings []PolyBinding}
+PolyDef{name ß,at,params []PolyParam,methods []PolyMethod,laws []PolyLaw,body []BootToken,head,associated []ß,instance PolyInstance}
+☆ polyNoInstance()PolyInstance{PolyInstance("","",║(PolyBinding))}
+☆ polyNamed(d PolyDef)β{d.instance.constraint!=""}
+PolyRead{error ß,next,item PolyDef}
+PolyUnit{error ß,defs []PolyDef,rest []BootToken}
+
+☆ polyDefinitionLimit(){256}
+☆ polyInstanceLimit(){512}
+
+☆ polyEmpty()PolyDef{PolyDef("",0,║(PolyParam),║(PolyMethod),║(PolyLaw),║(BootToken),-1,║(ß),polyNoInstance())}
+☆ polyIdent(x ß)β{λ(x)>0&&λ(x)<=96&&¬frontKeyword(x)}
+☆ polyBinder(x ß)β{polyIdent(x)&&65<=x[0]&&x[0]<=90&&x!="Frame"&&x!="Outcome"}
+☆ polyTrait(d PolyDef)β{λ(d.methods)>0}
+☆ polyEnum(d PolyDef)β{d.head==1&&frontWord(d.body,0)=="enum"}
+
+polyBad(at,reason ß)PolyRead
+ § λ(●.error)>0
+{PolyRead(frontLexError(at,reason).error,0,polyEmpty())}
+
+polyDef(ds []PolyDef,name ß)PolyDef
+ § ●.name==name||●.name==""
+{
+ ტ d ε ds{△ d.name==name{→ d}}
+ polyEmpty()
+}
+
+polyParam(ps []PolyParam,name ß)
+ § -1<=●&&●<λ(ps)
+ § ●<0||ps[●].name==name
+{
+ ტ j,p ε ps{△ p.name==name{→ j}}
+ -1
+}
+
+polyLawBad(at,why ß)PolyLawRead § λ(●.error)>0{
+ PolyLawRead(frontLexError(at,why).error,0,PolyLaw("",at,║(ß),║(ß),║(BootToken)))
+}
+
+// law symmetric(x,y){A::eq(x,y)==A::eq(y,x)}. A missing parameter
+// annotation denotes the current trait type. Only an expression is accepted.
+polyReadLaw(t []BootToken,start,binder ß)PolyLawRead
+ † 0<=start&&start<λ(t)
+ § λ(●.error)>0||start<●.next&&●.next<=λ(t)&&
+  λ(●.უ.names)==λ(●.უ.types)&&λ(●.უ.names)<=8&&λ(●.უ.body)<=2048
+{
+ at←t[start].at
+ name←frontWord(t,start+1)
+ △ ¬polyIdent(name)||frontKind(t,start+2)!="("||start+3>λ(t){→ polyLawBad(at,"expected law name(parameters){expression}")}
+ names←║(ß)
+ types←║(ß)
+ ი←start+3
+ ტ ი<λ(t)&&t[ი].kind!=")"
+  ¶ start<ი&&ი<=λ(t)&&λ(names)==λ(types)&&λ(names)<=8
+  ▼ λ(t)-ი{
+  label←frontWord(t,ი)
+  △ ¬polyIdent(label)||λ(names)==8{→ polyLawBad(t[ი].at,"invalid law parameter (limit 8)")}
+  ტ existing ε names{△ existing==label{→ polyLawBad(t[ი].at,"duplicate law parameter")}}
+  names←Ψ(names,label)
+  ი←ი+1
+  typ←binder
+  △ ი<λ(t)&&t[ი].kind=="name"{
+   typ←t[ი].text
+   △ ¬polyIdent(typ){→ polyLawBad(t[ი].at,"expected a named law parameter type")}
+   ი←ი+1
+  }
+  types←Ψ(types,typ)
+  △ ი<λ(t)&&t[ი].kind!=")"{
+   △ t[ი].kind!=","||frontKind(t,ი+1)==")"{→ polyLawBad(t[ი].at,"invalid law parameter separator")}
+   ი←ი+1
+  }
+ }
+ △ ი==λ(t){→ polyLawBad(at,"missing ) after law parameters")}
+ open←frontSkip(t,ი+1)
+ △ open>=λ(t)||t[open].kind!="{"{→ polyLawBad(at,"expected law expression in braces")}
+ end←polyEnd(t,open)
+ △ end<open+3||end-open>2050{→ polyLawBad(at,"empty, unterminated or oversized law")}
+ first←frontSkip(t,open+1)
+ last←end-1
+ ტ last>first&&t[last-1].kind==";" ¶ 0<=last&&last<end ▼ last{last←last-1}
+ △ last<=first{→ polyLawBad(at,"empty law")}
+ PolyLawRead("",end,PolyLaw(name,at,names,types,t[first:last]))
+}
+
+// A trait requires ordinary, checked signatures and optional laws. Each law
+// becomes a proof obligation, with no new assumptions in callers.
+polyReadTrait(t []BootToken,start)PolyRead
+ † 0<=start&&start<λ(t)
+ § λ(●.error)>0||start<●.next&&●.next<=λ(t)&&polyTrait(●.item)
+{
+ at←t[start].at
+ name←frontWord(t,start+1)
+ a←frontWord(t,start+3)
+ △ ¬polyIdent(name)||name=="i"||frontKind(t,start+2)!="("||¬polyBinder(a)||start+4>λ(t){
+  → polyBad(at,"expected Σ Name(T){method(T)T}")
+ }
+ associated←║(ß)
+ atType←start+4
+ ტ atType<λ(t)&&t[atType].kind==","
+  ¶ start<atType&&atType<=λ(t)&&λ(associated)<=8 ▼ λ(t)-atType{
+  assoc←frontWord(t,atType+1)
+  △ atType+2>λ(t)||¬polyBinder(assoc)||assoc==a||λ(associated)>=8||Э(j,0,λ(associated),associated[j]==assoc){
+   → polyBad(frontAt(t,atType),"expected distinct associated type (limit 8)")
+  }
+  associated←Ψ(associated,assoc)
+  atType←atType+2
+ }
+ △ frontKind(t,atType)!=")"||frontKind(t,atType+1)!="{"||atType+2>λ(t){→ polyBad(at,"expected a trait body")}
+ methods←║(PolyMethod)
+ laws←║(PolyLaw)
+ ი←frontSkip(t,atType+2)
+ ტ ი<λ(t)&&t[ი].kind!="}" ¶ start<ი&&ი<=λ(t)&&λ(methods)<=8&&λ(laws)<=8 ▼ λ(t)-ი{
+  △ frontWord(t,ი)=="law"&&frontIdentifier(t,ი+1){
+   parsed←polyReadLaw(t,ი,a)
+   △ λ(parsed.error)>0{→ PolyRead(parsed.error,0,polyEmpty())}
+   △ λ(laws)==8{→ polyBad(t[ი].at,"Σ უ limit (8)")}
+   ტ previousLaw ε laws{△ previousLaw.name==parsed.უ.name{→ polyBad(t[ი].at,"duplicate trait law")}}
+   laws←Ψ(laws,parsed.უ)
+   ი←frontSkip(t,parsed.next)
+  }▽{
+  method←frontWord(t,ი)
+  △ ¬polyIdent(method)||φ(method,"_")>=0||frontKind(t,ი+1)!="("||λ(methods)>=8||Э(j,0,λ(associated),associated[j]==method){
+   → polyBad(t[ი].at,"expected Σ method name without underscores (limit 8 methods)")
+  }
+  ტ m ε methods{△ m.name==method{→ polyBad(t[ი].at,"duplicate trait method")}}
+  args←║(ß)
+  used←□
+  previous←ი
+  ი←ი+2
+  ტ ი<λ(t)&&t[ი].kind!=")" ¶ previous<ი&&ი<=λ(t)+1&&λ(args)<=8 ▼ λ(t)-ი{
+   input←frontWord(t,ი)
+   △ ¬polyIdent(input)||λ(args)>=8{→ polyBad(t[ი].at,"expected method input type (limit 8)")}
+   args←Ψ(args,input)
+   used←used||input==a||Э(j,0,λ(associated),associated[j]==input)
+   ი←ი+1
+   △ frontKind(t,ი)!=")"{
+    △ frontKind(t,ი)!=","||frontKind(t,ი+1)==")"{→ polyBad(frontAt(t,ი),"expected method type separator")}
+    ი←ი+1
+   }
+  }
+  output←frontWord(t,ი+1)
+  △ frontKind(t,ი)!=")"||¬polyIdent(output)||ი+2>λ(t)||¬used&&output!=a&&¬Э(j,0,λ(associated),associated[j]==output){
+   → polyBad(frontAt(t,ი),"method needs a result type and a use of a trait or associated type")
+  }
+  methods←Ψ(methods,PolyMethod(method,args,output))
+  ი←ი+2
+  △ frontKind(t,ი)!="}"&&frontKind(t,ი)!=";"{→ polyBad(frontAt(t,ი),"expected ; or } after trait method")}
+  ი←frontSkip(t,ი)
+  }
+ }
+ △ ი==λ(t)||λ(methods)==0{→ polyBad(at,"empty or unterminated trait")}
+ PolyRead("",ი+1,PolyDef(name,at,Ψ(║(PolyParam),PolyParam(a,"")),methods,laws,║(BootToken),-1,associated,polyNoInstance()))
+}
+
+// Stop at the matching block end. An instance is parsed again in full by
+// frontDeclaration; this pass never discards a template not instantiated.
+polyEnd(t []BootToken,start)
+ † 0<=start&&start<=λ(t)
+ § ●== -1||start<●&&●<=λ(t)
+{
+ level←0
+ body←□
+ ტ j,x ε t[start:λ(t)] ¶ 0<=level&&level<=j{
+  △ x.kind=="{"{
+   △ level==0{body←frontWord(t,start+j-2)!="match"||¬frontIdentifier(t,start+j-1)}
+   level←level+1
+  }
+  △ x.kind=="}"{
+   △ level==0{→ -1}
+   △ level==1&&body{→ start+j+1}
+   level←level-1
+  }
+ }
+ -1
+}
+
+polyReadGeneric(t []BootToken,start)PolyRead
+ † 0<=start&&start<λ(t)
+ § λ(●.error)>0||start<●.next&&●.next<=λ(t)&&¬polyTrait(●.item)
+{
+ at←t[start].at
+ ps←║(PolyParam)
+ ი←start+2
+ ტ ი<λ(t)&&t[ი].kind!="]" ¶ start<ი&&ი<=λ(t)+2&&λ(ps)<=8 ▼ λ(t)-ი{
+  p←frontWord(t,ი)
+  △ ¬polyBinder(p)||polyParam(ps,p)>=0||λ(ps)>=8{→ polyBad(t[ი].at,"expected distinct type parameter starting A-Z (limit 8)")}
+  ი←ი+1
+  need←""
+  △ frontKind(t,ი)==":"{
+   need←frontWord(t,ი+1)
+   △ ¬polyIdent(need){→ polyBad(frontAt(t,ი),"expected a trait name or i for a value parameter")}
+   ი←ი+2
+  }
+  ps←Ψ(ps,PolyParam(p,need))
+  △ frontKind(t,ი)!="]"{
+   △ frontKind(t,ი)!=","||frontKind(t,ი+1)=="]"{→ polyBad(frontAt(t,ი),"expected type parameter separator")}
+   ი←ი+1
+  }
+ }
+ △ λ(ps)==0||frontKind(t,ი)!="]"{→ polyBad(at,"expected generic[T]")}
+ begin←ი+1
+ head←begin
+ adt←frontWord(t,head)=="enum"&&frontIdentifier(t,head+1)
+ △ adt||frontWord(t,head)=="spec"{head←head+1}▽{
+  △ frontWord(t,head)=="pure"{head←head+1}
+  △ frontWord(t,head)=="gen"{head←head+1}
+ }
+ name←frontWord(t,head)
+ next←frontKind(t,head+1)
+ △ ¬polyIdent(name)||name=="main"||polyParam(ps,name)>=0||head+1>=λ(t)||
+    (adt?next!="{":next!="("&&(next!="{"||head!=begin)){→ polyBad(at,"expected generic record, enum or function")}
+ end←polyEnd(t,head+1)
+ △ end<0{→ polyBad(at,"missing generic body")}
+ PolyRead("",end,PolyDef(name,at,ps,║(PolyMethod),║(PolyLaw),t[begin:end],head-begin,║(ß),polyNoInstance()))
+}
+
+// Require a declaration on the same line as the closing ]. In particular,
+// generic[i] as a script statement or assignment target is not a directive.
+polyGenericHead(t []BootToken,start)β
+ † 0<=start&&start<λ(t)
+ § ¬●||start+2<λ(t)
+{
+ △ frontKind(t,start+1)!="["||start+2>=λ(t){→ □}
+ ტ j,x ε t[start+2:λ(t)]{
+  △ x.kind=="]"{→ frontIdentifier(t,start+j+3)}
+  △ x.kind!="name"&&x.kind!=","&&x.kind!=":"{→ □}
+ }
+ □
+}
+
+// trait Asc:Order(i){less=ascending} names a static dictionary.
+// Assignments refer to ordinary Enoch types or total spec functions.
+polyReadInstance(t []BootToken,start)PolyRead
+ † 0<=start&&start<λ(t)
+ § ●.error!=""||start<●.next&&●.next<=λ(t)&&polyNamed(●.item)&&
+  polyBinder(●.item.name)&&polyIdent(●.item.instance.receiver)&&
+  1<=λ(●.item.instance.bindings)&&λ(●.item.instance.bindings)<=16
+{
+ at←t[start].at
+ name←frontWord(t,start+1)
+ constraint←frontWord(t,start+3)
+ typ←frontWord(t,start+5)
+ △ ¬polyBinder(name)||name==constraint||name==typ||frontKind(t,start+2)!=":"||¬polyIdent(constraint)||
+  frontKind(t,start+4)!="("||¬polyIdent(typ)||frontKind(t,start+6)!=")"||
+  frontKind(t,start+7)!="{"||start+8>λ(t){→ polyBad(at,"expected Σ Name:Constraint(Type){method←◎}")}
+ bindings←║(PolyBinding)
+ ი←frontSkip(t,start+8)
+ ტ ი<λ(t)&&t[ი].kind!="}" ¶ start<ი&&ი<=λ(t)&&λ(bindings)<=16 ▼ λ(t)-ი{
+  key←frontWord(t,ი)
+  fn←frontWord(t,ი+2)
+  △ ¬polyIdent(key)||frontKind(t,ი+1)!="="||¬polyIdent(fn)||ი+3>λ(t){→ polyBad(t[ი].at,"expected member=target")}
+  △ λ(bindings)>=16||Э(j,0,λ(bindings),bindings[j].name==key){→ polyBad(t[ი].at,"duplicate or excessive trait member")}
+  bindings←Ψ(bindings,PolyBinding(key,fn))
+  ი←ი+3
+  △ frontKind(t,ი)==","&&ი<λ(t){
+   ი←frontSkip(t,ი+1)
+   △ frontKind(t,ი)=="}"{→ polyBad(at,"missing member after comma")}
+  }▽ △ frontKind(t,ი)==";"{ი←frontSkip(t,ი)}
+  ▽ △ frontKind(t,ი)!="}"{→ polyBad(at,"expected a separator between trait members")}
+ }
+ △ ი>=λ(t)||λ(bindings)==0{→ polyBad(at,"empty or unterminated trait implementation")}
+ item←PolyDef(name,at,║(PolyParam),║(PolyMethod),║(PolyLaw),║(BootToken),-1,║(ß),PolyInstance(constraint,typ,bindings))
+ PolyRead("",ი+1,item)
+}
+
+polyGather(t []BootToken)PolyUnit
+ § ●.error==""?λ(●.defs)<=polyDefinitionLimit()&&λ(●.rest)<=λ(t):λ(●.error)>0
+{
+ rest←║(BootToken)
+ defs←║(PolyDef)
+ ი←0
+ depth←0
+ ტ ი<λ(t) ¶ λ(rest)<=ი&&ი<=λ(t)&&λ(defs)<=polyDefinitionLimit()&&0<=depth&&depth<=ი ▼ λ(t)-ი{
+  x←t[ი]
+  word←frontWord(t,ი)
+  prev←frontKind(t,ი-1)
+  top←depth==0&&(ი==0||prev==";"||prev=="}"||prev=="string")
+  isTrait←top&&word=="trait"&&frontIdentifier(t,ი+1)
+  △ isTrait||top&&word=="generic"&&polyGenericHead(t,ი){
+   readDef←¬isTrait?polyReadGeneric(t,ი):frontKind(t,ი+2)==":"?polyReadInstance(t,ი):polyReadTrait(t,ი)
+   △ λ(readDef.error)>0{→ PolyUnit(readDef.error,defs,rest)}
+   △ λ(defs)>=polyDefinitionLimit()||polyDef(defs,readDef.item.name).name!=""{
+    → PolyUnit(frontLexError(x.at,"duplicate Γ or Σ (limit 256 definitions)").error,defs,rest)
+   }
+   defs←Ψ(defs,readDef.item)
+   ი←readDef.next
+  }▽{
+   k←x.kind
+   △ k=="{"||k=="["||k=="("{depth←depth+1}
+   △ depth>0&&(k=="}"||k=="]"||k==")"){depth←depth-1}
+   rest←Ψ(rest,x)
+   ი←ი+1
+  }
+ }
+ PolyUnit("",defs,rest)
+}

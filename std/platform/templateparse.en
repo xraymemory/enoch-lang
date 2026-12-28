@@ -1,0 +1,250 @@
+Ђ "std/platform/templateexpr"
+
+TemplateProgram{ok β,error ß,mode ß,ops []TplOp}
+TplFrame{open,middle}
+
+☆ tplMode(mode ß)β{mode=="text"||mode=="html"||mode=="format"}
+☆ templateProgramOK(p TemplateProgram)β{
+ p.ok?p.error==""&&tplMode(p.mode)&&λp.ops<=2048:0<λp.error&&λp.error<=4096&&λp.ops==0
+}
+
+○ tplReject(at,why ß)TemplateProgram
+ § templateProgramOK(●)&&¬●.ok
+{
+ reason←λwhy>512||λwhy==0?"invalid template":why
+ TemplateProgram(□,reason+" at byte "+ςat,"",║(TplOp))
+}
+
+○ tplTrimLeft(text ß,start,bound)
+ † 0<=start&&start<=bound&&bound<=λtext
+ § start<=●&&●<=bound
+{
+ j←bound
+ ტ j>start&&jsonWhitespace(text[j-1]) ¶ start<=j&&j<=bound ▼ j-start{j←j-1}
+ j
+}
+
+○ tplTrimRight(text ß,start)
+ † 0<=start&&start<=λtext
+ § start<=●&&●<=λtext
+{
+ j←start
+ ტ j<λtext&&jsonWhitespace(text[j]) ¶ start<=j&&j<=λtext ▼λtext-j{j←j+1}
+ j
+}
+
+○ tplActionEnd(text ß,start)
+ † 0<=start&&start<=λtext
+ §●== -1||start<=●&&●+2<=λtext&&●-start<=1024
+{
+ n←λtext
+ ი←start
+ quoted←□
+ ტ ი+1<n&&ი-start<=1024
+  ¶ start<=ი&&ი<=n
+  ▼ n-ი{
+  c←text[ი]
+  △ quoted&&c==92{ი←ი+2}
+  ▽{
+   △ c==34{quoted←¬quoted}
+   △¬quoted&&c==125&&text[ი+1]==125{→ი}
+   △¬quoted&&c==123&&text[ი+1]==123{→ -1}
+   ი←ი+1
+  }
+ }
+ -1
+}
+
+// Patch both control edges only after finding the matching end marker.
+// No expression is evaluated while parsing, including in inactive branches.
+○ tplCompile(source ß,mode ß)TemplateProgram
+ † mode=="text"||mode=="html"
+ § templateProgramOK(●)
+ §¬●.ok||●.mode==mode&&λsource<=65536
+{
+ n←λsource
+ △ n>65536||¬utf8Valid(source){→ tplReject(0,"expected UTF-8 template of at most 65536 bytes")}
+ ops←║(TplOp)
+ stack←║(TplFrame)
+ ი←0
+ ტ ი<n
+  ¶ 0<=ი&&ი<=n&&λops<=2048&&λstack<=32
+  ▼ n-ი{
+  △λops==2048{→ tplReject(ი,"template instruction limit")}
+  relative←φsource[ი:n]"{{"
+  △ relative<0{
+   ops←Ψops tplSimple("text",source[ი:n],ი)
+   ი←n
+  }▽{
+   at←ი+relative
+   start←at+2
+   left←start+1<n&&source[start]==45&&jsonWhitespace(source[start+1])
+   cut←left?tplTrimLeft(source,ი,at):at
+   △ი<cut{ops←Ψops tplSimple("text",source[ი:cut],ი)}
+   △λops==2048{→ tplReject(at,"template instruction limit")}
+   △ left{start←start+1}
+   close←tplActionEnd(source,start)
+   △ close<0||close>n{→ tplReject(at,"unterminated or oversized template action")}
+   right←close>=start+2&&source[close-1]==45&&jsonWhitespace(source[close-2])
+   body←source[start:right?close-1:close]
+   op←tplCommand(body,at)
+   △ op.kind=="error"{→ tplReject(at,op.text)}
+   △ tplBlock(op.kind){
+    △λstack==32{→ tplReject(at,"template nesting limit")}
+    stack←Ψstack TplFrame(λops,-1)
+   }▽△ op.kind=="else"||op.kind=="end"{
+    △λstack==0{→ tplReject(at,"unmatched block delimiter")}
+    top←λstack-1
+    frame←stack[top]
+    △ frame.open<0||frame.open>=λops{→ tplReject(at,"invalid block address")}
+    △ op.kind=="else"{
+     △ frame.middle>=0{→ tplReject(at,"duplicate else")}
+     stack←Δstack top TplFrame(frame.open,λops)
+    }▽{
+     opening←ops[frame.open]
+     opening.middle←frame.middle<0?λops:frame.middle
+     opening.end←λops
+     ops←Δops frame.open opening
+     stack←stack[0:top]
+    }
+   }
+   ops←Ψops op
+   ი←right?tplTrimRight(source,close+2):close+2
+  }
+ }
+ △λstack>0{→ tplReject(n,"missing end")}
+ TemplateProgram(■,"",mode,ops)
+}
+
+○ templateCompile(source ß)TemplateProgram
+ § templateProgramOK(●)
+ §¬●.ok||●.mode=="text"&&λsource<=65536
+{tplCompile(source,"text")}
+
+○ templateCompileFormat(source ß)TemplateProgram
+ § templateProgramOK(●)
+ §¬●.ok||●.mode=="format"&&λsource<=65536
+{
+ n←λsource
+ △ n>65536||¬utf8Valid(source){→ tplReject(0,"expected UTF-8 format of at most 65536 bytes")}
+ ops←║(TplOp)
+ next←0
+ manual←□
+ start←0
+ ი←0
+ ტ ი<n
+  ¶ 0<=start&&start<=ი&&ი<=n&&λops<=2048&&0<=next&&next<=ი
+  ▼ n-ი{
+  c←source[ი]
+  △ c!=123&&c!=125{ი←ი+1}
+  ▽{
+   △λops==2048{→ tplReject(ი,"format instruction limit")}
+   △ start<ი{ops←Ψops tplSimple("text",source[start:ი],start)}
+   △λops==2048{→ tplReject(ი,"format instruction limit")}
+   △ი+1<n&&source[ი+1]==c{
+    ops←Ψops tplSimple("text",ბc,ი)
+    ი←ი+2
+   }▽{
+    △ c==125{→ tplReject(ი,"unmatched closing brace")}
+    width←φsource[ი+1:n]"}"
+    △ width<0||width>1024{→ tplReject(ი,"unclosed or oversized format field")}
+    raw←source[ი+1:ი+1+width]
+    △φraw"{">=0{→ tplReject(ი,"nested replacement fields are unsupported")}
+    f←textParseField(raw)
+    △¬f.ok||¬tplFormatValid(f.format){→ tplReject(ი,"invalid conversion or format")}
+    key←f.name
+    △ key==""{
+     △ manual{→ tplReject(ი,"mixed automatic and explicit numbering")}
+     key←ςnext
+     next←next+1
+    }▽△λkey>0&&jsonDigit(key[0]){
+     △ next>0{→ tplReject(ი,"mixed automatic and explicit numbering")}
+     manual←■
+    }
+    path←tplPath(key)
+    △ path.origin==""{→ tplReject(ი,"invalid format lookup")}
+    mark←φraw"!"
+    colon←φraw":"
+    convert←mark>=0&&(colon<0||mark<colon)
+    expr←TplExpr(path,"",tplPathError(),║(ß),f.format,convert)
+    ops←Ψops TplOp("print","",expr,ი,-1,-1)
+    ი←ი+2+width
+   }
+   start←ი
+  }
+ }
+ △ start<n{
+  △λops==2048{→ tplReject(ი,"format instruction limit")}
+  ops←Ψops tplSimple("text",source[start:n],start)
+ }
+ TemplateProgram(■,"","format",ops)
+}
+
+// Programs are ordinary values. Recheck all jump destinations and expression
+// roles before use, even when the caller assembled a plan by hand.
+○ tplPathValid(path TplPath)β
+ §¬●||λpath.keys<=32&&path.origin!=""
+{
+ △λpath.keys>32||path.origin==""{→□}
+ △ path.origin=="literal"{→λpath.keys==0&&¬tplCollection(path.literal)&&tplNodeValid(path.literal)}
+ △ path.origin!="."&&path.origin!="$"&&¬tplMeta(path.origin){→□}
+ ტ key ε path.keys{△λkey==0||λkey>256{→□}}
+ ■
+}
+
+○ tplCheckProgram(p TemplateProgram)β
+ §¬●||templateProgramOK(p)&&p.ok
+{
+ △¬p.ok||¬templateProgramOK(p){→□}
+ stack←║(ი)
+ size←0
+ ტ j,op ε p.ops ¶λstack<=32&&0<=size&&size<=65536{
+  kind←op.kind
+  expr←op.expr
+  △ kind=="text"{
+   size←size+λop.text
+   △ size>65536||¬utf8Valid(op.text){→□}
+  }▽△ kind=="print"{
+   △¬tplPathValid(expr.source)||λexpr.filters>8||¬tplFormatValid(expr.format){→□}
+   ტ filter ε expr.filters{△¬tplFilter(filter){→□}}
+  }▽△ p.mode=="format"{→□}
+  ▽△ tplBlock(kind){
+   △¬tplPathValid(expr.source)||j>=op.middle||op.middle>op.end||op.end>=λp.ops{→□}
+   △ p.ops[op.end].kind!="end"||op.middle<op.end&&p.ops[op.middle].kind!="else"{→□}
+   △ tplComparison(expr.op){
+    △ kind!="if"||¬tplPathValid(expr.◎){→□}
+   }▽△ expr.op!="truth"&&(kind!="if"||expr.op!="not"){→□}
+   △λstack>=32{→□}
+   stack←Ψstack j
+  }▽△ kind=="else"||kind=="end"{
+   △λstack==0{→□}
+   top←stack[λstack-1]
+   △ top<0||top>=j{→□}
+   △ kind=="else"{
+    △ p.ops[top].middle!=j{→□}
+   }▽{
+    △ p.ops[top].end!=j{→□}
+    stack←stack[0:λstack-1]
+   }
+  }▽△ kind!="comment"{→□}
+ }
+ λstack==0
+}
+
+Ж templateParsing{
+ p←templateCompile("{{if .show}}x{{range .items}}{{.}}{{else}}empty{{end}}{{else}}no{{end}}")
+ ✔ p.ok&&tplCheckProgram(p)&&λp.ops==10
+ ✔ p.ops[0].middle==7&&p.ops[0].end==9&&p.ops[2].middle==4
+ bad←p
+ op←p.ops[0]
+ op.end←99999
+ bad.ops←Δbad.ops 0 op
+ ✔¬tplCheckProgram(bad)
+ ტ malformed ε ["{{","{{}}","{{else}}","{{if .x}}","{{range .items}}{{else}}{{else}}{{end}}","{{ .a | call }}"]{
+  ✔¬templateCompile(malformed).ok
+ }
+ ✔ templateCompileFormat("{{{0.name!s:^8}}}").ok
+ ტ malformed ε ["{","}","{0} {}","{} {0}","{x!a}","{x:{n}}","{k:999999999d}"]{
+  ✔¬templateCompileFormat(malformed).ok
+ }
+}

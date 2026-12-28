@@ -1,0 +1,127 @@
+Ђ "proveops.en"
+
+// Maps, zip, reversal and indices are array lambdas. Folds and filters on
+// statically small inputs reduce exactly. Larger reductions are total pure
+// functions with a conservative summary, not an assumed sample of the input.
+VCSeq{op ß,source VCSlot,other VCSlot,seed VCSlot,typ ß,sort ß,
+ limit ß,count,steps,symbolic β,callback,body,primitive ß}
+☆ vcSequence(name ß)β{
+ checkCallback(name)||name=="indices"||name=="sum"||name=="product"||name=="reversed"
+}
+☆ vcCollect(name ß)β{name=="scan"||name=="filter"}
+
+vcSequencePlan(ctx VCContext,state VCState,id,values []VCSlot)VCSeq
+ §●.symbolic?●.steps==1:●.steps==●.count
+ § -1<=●.count&&●.count<=2147483647
+{
+ tree←ctx.tree
+ node←checkNode(tree,id)
+ op←node.text
+ typ←vcType(ctx,id)
+ sort←vcSort(tree,typ)
+ source←vcSlotAt(values,0)
+ other←vcEmpty()
+ seed←VCSlot("i",op=="product"?"1":"0")
+ callback← -1
+ body← -1
+ primitive←""
+ △ checkCallback(op){
+  fn←checkArg(node,0)
+  callback←vcBinding(ctx,fn)
+  △ callback<0{primitive←checkNode(tree,fn).text}
+  ▽{
+   block←checkChild(tree,checkNode(tree,callback),3)
+   body←checkArg(checkChild(tree,block,0),0)
+  }
+  source←vcSlotAt(values,1)
+  △ op=="fold"||op=="scan"{seed←source;source←vcSlotAt(values,2)}
+  △ op=="zipWith"{other←vcSlotAt(values,2)}
+ }
+ limit←vcSize(source.typ,source.value)
+ count←vcCount(state,source.typ,source.value)
+ △ op=="indices"{
+  limit←source.value
+  k←№limit-1
+  count←k>=0&&k<=2147483647&&limit==ςk?k:-1
+ }▽△ op=="zipWith"{
+  m←vcSize(other.typ,other.value)
+  limit←vcIf(vcTwo("<",limit,m),limit,m)
+  k←vcCount(state,other.typ,other.value)
+  △ k<count{count←k}
+ }
+ symbolic←op=="map"||op=="zipWith"||op=="indices"||op=="reversed"
+ VCSeq(op,source,other,seed,typ,sort,limit,count,symbolic?1:count,symbolic,callback,body,primitive)
+}
+
+vcSeqOpaque(tree Syntax,state VCState,p VCSeq,at)VCState
+ § vcValued(●)
+{
+ op←p.op
+ △ op!="filter"&&op!="fold"&&op!="scan"&&op!="sum"&&op!="product"{
+  → vcFault(state,at,"unknown sequence reduction")
+ }
+ // Include source type spelling: fixed array lengths are erased by SMT.
+ key←vc5(op,"/",ςp.callback,"/",vc3(p.source.typ,"/",p.typ))
+ △λkey==0{→ vcFault(state,at,"oversized sequence type")}
+ name←""
+ ტ item ε state.ops{△ item.key==key{name←item.name}}
+ args←p.source.value
+ sorts←vcSort(tree,p.source.typ)
+ △ op=="fold"||op=="scan"{
+  args←vc3(args," ",p.seed.value)
+  sorts←vc3(sorts," ",vcSort(tree,p.seed.typ))
+ }
+ z←state
+ △λname==0{
+  △λstate.ops>=1000000{→ vcFault(z,at,"sequence proof limit")}
+  name←vcName(λstate.lines)
+  z←vcLine(z,vc5("(declare-fun ",name," (",sorts,vc3(") ",p.sort,")")))
+  z.ops←Ψstate.ops VCOp(key,name)
+ }
+ z←vcDef(z,p.sort,vcOne(name,args))
+ x←z.value
+ z←vcWell(z,p.typ,x)
+ △ vcCollect(op){
+  z←vcAssume(z,vcTwo(op=="scan"?"=":"<=",vcOne("vlen",x),p.limit))
+ }▽{z←vcAssume(z,vcImplies(vcEqual(p.limit,"0"),vcEqual(x,p.seed.value)))}
+ vcValue(z,x)
+}
+
+vcSeqBind(state VCState,index ß,limit ß,at)VCState
+ §λ●.error>0||λ●.bound>0
+{
+ △λstate.bound>=256{→ vcFault(state,at,"sequence nesting limit")}
+ z←state
+ z.bound←Ψz.bound vc3("(",index," Int)")
+ z←vcBranch(z,vcRange(index,limit))
+ △λz.bound==0{→ vcFault(z,at,"missing sequence index")}
+ z
+}
+
+// Prepare ordinary spec parameter slots in left-to-right order.
+vcSeqArgs(p VCSeq,first ß,second ß,acc ß)[]VCSlot
+ § 1<=λ●&&λ●<=2
+{
+ items←║(VCSlot)
+ △ p.op=="fold"||p.op=="scan"{items←Ψitems VCSlot(p.seed.typ,acc)}
+ items←Ψitems VCSlot(checkElement(p.source.typ),first)
+ △ p.op=="zipWith"{items←Ψitems VCSlot(checkElement(p.other.typ),second)}
+ items
+}
+
+vcSeqAppend(state VCState,p VCSeq,out ß,item ß,acc ß)VCState
+ § vcValued(●)
+{
+ k←vcOne("vlen",out)
+ data←vcThree("store",vcOne("vdata",out),k,p.op=="filter"?item:acc)
+ more←vcTwo("mkVec",vcTwo("+",k,"1"),data)
+ vcDef(state,p.sort,p.op=="filter"?vcIf(acc,more,out):more)
+}
+
+vcSeqLambda(state VCState,p VCSeq,index ß,term ß)VCState
+ § vcValued(●)
+{
+ data←vcTwo("lambda",vc3("((",index," Int))"),term)
+ z←vcDef(state,p.sort,vcTwo("mkVec",p.limit,data))
+ vcRemember(z,║(VCSlot),p.count)
+}

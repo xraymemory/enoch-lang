@@ -1,0 +1,143 @@
+Ђ "lowerstmt.en"
+Ђ "flat.en"
+Ђ "processinput.en"
+Ђ "sysmesh.en"
+Ђ "linkreach.en"
+Ђ "lowerthreadsize.en"
+
+☆ irUsesProcesses(n Node)β{n.kind=="call"&&(n.text=="capture"||n.text=="wallMicros"||n.text=="host")}
+☆ irUsesBoundedProcess(n Node)β{n.kind=="call"&&(λ(n.args)==4||λ(n.args)==5||λ(n.args)==6)&&(n.text=="capture"||n.text=="host")}
+☆ irUsesWire(n Node)β{n.kind=="call"&&(n.text=="exchange"||n.text=="pauseMillis"||n.text=="meshSocket")}
+
+// Empty dispatch table on x86; otherwise a declaration is marked only after
+// its complete leaf has been emitted. Never specialize an actor by name or
+// infer the message count from the initial workload. The ordinary receiver
+// remains callable for worker counts outside the batch kernel's range.
+IRBatches{code IR,table []ი}
+irBatches(t Syntax,c Checked,input IR,arm β)IRBatches
+ § irStep(input,●.code)
+ § λ(●.table)==(arm?λ(t.nodes):0)
+{
+ △ ¬arm{→ IRBatches(input,║(ი))}
+ a←input
+ refs←║(ი)
+ ტ ი,n ε t.nodes ¶ irStep(input,a)&&λ(refs)<=ი{
+  △ n.kind=="call"&&n.text=="actors"&&checkData(c.types,ი)=="ActorReport"{
+   ref←irNth(c.bindings,checkArg(n,5))
+   △ 0<=ref&&ref<λ(t.nodes)&&¬Э(j,0,λ(refs),refs[j]==ref){
+    body←flatKernel(t,c,ref)
+    △ λ(body)>0{
+     a←irAppend(a,body)
+     refs←Ψ(refs,ref)
+    }
+   }
+  }
+ }
+ IRBatches(a,წ(λ(t.nodes),refs,refs,-1))
+}
+
+// Untrusted artifacts. These are data for the backend checker, never an
+// authorization to save or launch an image.
+NativeProduct{image Θ,ops []Instruction,layout AsmPlan,labels []AsmSymbol,text ß,data ß}
+☆ irNoProduct(reason ß)NativeProduct{
+ NativeProduct(asmFailure(reason),║(Instruction),AsmPlan(□,║(AsmSymbol),║(ß),0,""),║(AsmSymbol),"","")
+}
+
+irProduct(t ß,code IR,data ß)NativeProduct
+ § ●.image.ok?λ(●.image.data)>0&&●.image.error=="":●.image.data==""&&λ(●.image.error)>0
+{
+ △ λ(code.error)>0{→ irNoProduct(code.error)}
+ △ ¬asmTarget(t){→ irNoProduct("unsupported target")}
+ plan←asmLayout(t,code.ops)
+ △ ¬plan.ok{→ irNoProduct(plan.error)}
+ labels←asmSort(plan.labels)
+ ტ ი,item ε labels{
+  △ ი!=0&&labels[ი-1].name==item.name{→ irNoProduct("duplicate label")}
+ }
+ bytes←asmResolve(t,code.ops,plan,labels,imageDisplacement(t,plan.size))
+ △ ¬bytes.ok{→ irNoProduct(bytes.error)}
+ △ ¬imageAccept(t,bytes.data,data){→ irNoProduct("invalid section layout")}
+ image←buildImage(t,bytes.data,data)
+ △ ¬image.ok||λ(image.data)==0{→ irNoProduct(image.error)}
+ NativeProduct(Θ(■,image.data,""),code.ops,plan,labels,bytes.data,data)
+}
+
+// String tables, temporary label maps and candidate instruction lists
+// can die before relocation. The immutable output is the checked input
+// to the layout and executable encoders.
+irProgram(t ß,tree Syntax,checked Checked,trace ß,entry,pool Pool)IR
+ † asmTarget(t)&&frontHasRoot(tree)&&checked.ok&&pool.valid&&0<=pool.count&&pool.count<=2147483647
+ § ●.error!=""||λ(●.ops)>0
+{
+ n←λ(tree.nodes)
+ root←checkNode(tree,tree.root)
+ runtime←irPlatform(t)
+ △ Э(j,0,λ(tree.nodes),tree.nodes[j].kind=="call"&&tree.nodes[j].text=="osCall"){
+  extended←systemSelected(t,■)
+  △ λ(extended)==0{→ IR(║(Instruction),"invalid platform runtime")}
+  runtime←IR(extended,"")
+ }
+ kernelEnd←λ(runtime.ops)
+ △ Э(j,0,λ(tree.nodes),irUsesProcesses(tree.nodes[j])){runtime←processRuntime(t,runtime)}
+ △ Э(j,0,λ(tree.nodes),irUsesBoundedProcess(tree.nodes[j])){runtime←processInputRuntime(t,runtime)}
+ △ Э(j,0,λ(tree.nodes),irUsesWire(tree.nodes[j])){
+  client←Э(j,0,n,tree.nodes[j].kind=="call"&&tree.nodes[j].text=="exchange")
+  extended←Э(j,0,n,tree.nodes[j].kind=="call"&&tree.nodes[j].text=="exchange"&&λ(tree.nodes[j].args)==6)
+  delay←Э(j,0,n,tree.nodes[j].kind=="call"&&tree.nodes[j].text=="pauseMillis")
+  listener←Э(j,0,n,tree.nodes[j].kind=="call"&&tree.nodes[j].text=="meshSocket")
+  runtime←wireSelect(t,runtime,client,extended,delay,listener)
+ }
+ startup←irStartupTrace(runtime,entry,pool,t,trace,n)
+ batches←irBatches(tree,checked,startup,t!="linux-amd64"&&trace=="")
+ △ trace!=""{batches.table←frontOne(-2)}
+ code←batches.code
+ ტ id ε root.args{
+  decl←checkNode(tree,id)
+  △ decl.kind=="fn"||decl.kind=="spec"||decl.kind=="gen"{
+   code←irFunction(tree,checked,id,pool.offsets,batches.table,code,t)
+   △ λ(code.error)>0{→ code}
+  }
+ }
+ linked←runtimeStrip(t,code,kernelEnd)
+ △ trace==""&&t!="darwin-arm64"{linked←irFitThreads(tree,checked,linked)}
+ λ(linked.ops)==0&&linked.error==""?irBad(linked,"empty native program"):linked
+}
+
+bootProduct(t ß,tree Syntax,checked Checked,trace ß)NativeProduct
+ § ●.image.ok?λ(●.image.data)>0&&●.image.error==""&&asmTarget(t):●.image.data==""&&λ(●.image.error)>0
+ § ¬●.image.ok||frontHasRoot(tree)&&checked.ok&&λ(tree.nodes)==λ(checked.types)&&
+  λ(checked.types)==λ(checked.bindings)&&λ(checked.bindings)==λ(checked.slots)
+{
+ △ ¬asmTarget(t){→ irNoProduct("unsupported architecture")}
+ △ ¬frontHasRoot(tree)||¬checked.ok{→ irNoProduct("unchecked program")}
+ n←λ(tree.nodes)
+ △ λ(checked.types)!=n||λ(checked.bindings)!=n||λ(checked.slots)!=n||λ(checked.patterns)!=n{
+  → irNoProduct("lowering annotations do not match the tree")
+ }
+ entry←checkGlobal(tree,"main")
+ △ entry<0{→ irNoProduct("no main")}
+ fn←checkNode(tree,entry)
+ △ fn.kind!="fn"||λ(checkParams(tree,fn).args)!=0||checkReturn(tree,fn)!="i"{
+  → irNoProduct("expected ►()ი")
+ }
+ pool←irPool(t,tree,checked.patterns)
+ △ ¬pool.valid{→ irNoProduct("invalid data pool")}
+ code←¤(irProgram(t,tree,checked,trace,entry,pool))
+ △ code.error!=""{→ irNoProduct(code.error)}
+ △ λ(pool.data)+λ(trace)>2147483647{→ irNoProduct("trace path too long")}
+ irProduct(t,code,trace==""?pool.data:pool.data+trace)
+}
+
+irLink(t ß,code IR,data ß)Θ
+ § ●.ok?λ(●.data)>0&&●.error=="":●.data==""&&λ(●.error)>0
+{irProduct(t,code,data).image}
+
+bootLowerTrace(t ß,tree Syntax,checked Checked,trace ß)Θ
+ § ●.ok?λ(●.data)>0&&●.error==""&&asmTarget(t):●.data==""&&λ(●.error)>0
+ § ¬●.ok||frontHasRoot(tree)&&checked.ok&&λ(tree.nodes)==λ(checked.types)&&
+  λ(checked.types)==λ(checked.bindings)&&λ(checked.bindings)==λ(checked.slots)
+{bootProduct(t,tree,checked,trace).image}
+
+bootLower(t ß,tree Syntax,checked Checked)Θ
+ § ●.ok?λ(●.data)>0&&●.error==""&&asmTarget(t):●.data==""&&λ(●.error)>0
+{bootLowerTrace(t,tree,checked,"")}

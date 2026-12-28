@@ -1,0 +1,124 @@
+Ђ "../bootstrap/cert.en"
+Ђ "../bootstrap/lowerstmt.en"
+
+// These are adversarial translations, never executed. Re-link every mutant,
+// including the new load commands and page signature. An identity check or a
+// comparison to a second copy of the same emitter would accept each of them.
+proofLink(arch ß,t Syntax,c Checked,ops []Instruction,traced β)Θ
+ † asmTarget(arch)
+ § certStatus(●)
+{
+ plan←asmLayout(arch,ops)
+ △¬plan.ok{→ certErr(plan.error)}
+ symbols←asmSort(plan.labels)
+ linked←asmResolve(arch,ops,plan,symbols,imageDisplacement(arch,plan.size))
+ △¬linked.ok{→ certErr(linked.error)}
+ exe←buildImage(arch,linked.data,"")
+ △¬exe.ok{→ certErr(exe.error)}
+ certBackendTrace(arch,t,c,ops,plan,symbols,linked.data,"",exe.data,traced)
+}
+
+proofFixture(t Syntax,c Checked,arch ß,traced β)IR
+ §●.error!=""||λ●.ops>=3
+{
+ a←IR(║(Instruction),"")
+ ტ ref ε checkNode(t,t.root).args{
+  a←irFunction(t,c,ref,║(ი),traced?frontOne(-2):║(ი),a,arch)
+ }
+ a←irHere(a,3)
+ a←irI(a,0,70)
+ a←ir(a,39,0,0,0,arch=="darwin-arm64"?1:arch=="linux-arm64"?93:60)
+ △λa.ops<3{→ IR(a.ops,"missing test instructions")}
+ a
+}
+
+☆ proofWrong(x Θ)β{
+ ¬x.ok&&x.error=="counterexample to machine equivalence"
+}
+
+proofCheck(arch ß,traced β)Θ
+ † asmTarget(arch)
+ § certStatus(●)
+{
+ t←bootParse("☆ combine(x,y){x+y}\n"+
+  "☆ choose(x,y){x<y?x:y}\n"+
+  "☆ shift(x,k){x^(x>>k)}\n"+
+  "☆ mix(x,k){(x×k+3)&65535}\n"+
+  "☆ boolean(xβ,yβ)β{x&&¬y||¬x&&y}\n"+
+  "quot(x,y)† y!=0§●==x/y{x/y}\n"+
+  "local(x,y)§●==(x<y?y-x:x-y){q←x-y;△ x<y{q←y-x}q}\n"+
+  "early(x,y)§●==(x==0?y:x){△ x==0{→ y}x}\n"+
+  "checked(x)† x!=0§●==x{✔ x!=0;x}\n"+
+  "☆ times(x){³x+²x}\n"+
+  "spin(n,seed)§ n>0||●==seed{x←seed;ი←0;ტი<n¶ი>=0¶ n>0||x==seed▼ n-ი{x←(x×1664525+1013904223)&2147483647;x←x^(x>>11);ი←ი+1}x}\n"+
+  "nest(n,m)† n>=0&&m>=0&&n<=1000&&m<=1000§●>=0{ი←0;x←0;ტი<n¶ 0<=ი&&ი<=n¶ x==ი×m▼ n-ი{j←0;ტ j<m¶ 0<=j&&j<=m¶ x==ი×m+j▼ m-j{x←x+1;j←j+1}ი←ი+1}x}\n"+
+  "earlyLoop(n)† n>=0§●<=n{ი←0;ტი<n¶ 0<=ი&&ი<=n▼ n-ი{△ი==7{→ი}ი←ი+1}n}")
+ △¬t.ok{→ certErr(t.error)}
+ c←bootCheck(t)
+ △¬c.ok{→ certErr(c.error)}
+ scope←certCoverage(t,c)
+ △ scope.total!=13||scope.eligible!=13{→ certErr("unexpected scalar coverage "+ςscope.eligible)}
+ raw←proofFixture(t,c,arch,traced)
+ △ raw.error!=""{→ certErr(raw.error)}
+ original←proofLink(arch,t,c,raw.ops,traced)
+ △¬original.ok{→ original}
+ △λoriginal.data==0{→ certErr("missing proof replay")}
+ plus← -1
+ branch← -1
+ ტ k,x ε raw.ops
+  ¶ -1<=plus&&plus<k&&-1<=branch&&branch<k{
+  △ plus<0&&x.op==16{plus←k}
+  △ branch<0&&(x.op==35||x.op==36||x.op==56){branch←k}
+ }
+ △ plus<0||branch<0{→ certErr("missing arithmetic or branch")}
+ △¬traced{
+  add←raw.ops[plus]
+  swap←Instruction(16,add.a,add.c,add.β,0)
+  △ add.β==add.c||¬proofLink(arch,t,c,Δraw.ops plus swap,□).ok{
+   → certErr("semantics-preserving commutation rejected")
+  }
+  sub←Instruction(17,add.a,add.β,add.c,0)
+  bad←proofLink(arch,t,c,Δraw.ops plus sub,□)
+  △¬proofWrong(bad){→ certErr("subtraction mutation missed")}
+ }
+ // Mutate the recurrence itself. On ARM the shift can share a word
+ // with its consumer, while a stack-based translation retains the literal.
+ shift← -1
+ latch← -1
+ spin←checkNode(t,checkGlobal(t,"spin"))
+ head←1000000+32×checkArg(checkChild(t,spin,3),2)
+ ტ k,x ε raw.ops ¶ -1<=shift&&shift<k&& -1<=latch&&latch<k{
+  △ (x.op==4||x.op==50||x.op==54)&&x.imm==11{shift←k}
+  △ (x.op==34||x.op==56)&&x.imm==head{latch←k}
+ }
+ △ shift<0||latch<0{→ certErr("missing recurrence or loop back edge")}
+ bit←raw.ops[shift]
+ bit.imm←12
+ △¬proofWrong(proofLink(arch,t,c,Δraw.ops shift bit,traced)){
+  → certErr("bad recurrence escaped induction")
+ }
+ back←raw.ops[latch]
+ △ back.op==56{back.β←back.β==29?32:29}▽{back.imm←head+1}
+ △ proofLink(arch,t,c,Δraw.ops latch back,traced).ok{
+  → certErr("bad loop guard accepted")
+ }
+ edge←raw.ops[branch]
+ flipped←edge
+ △ edge.op==56{flipped.β←edge.β<=28?55-edge.β:61-edge.β}
+ ▽{flipped.op←71-edge.op}
+ wrong←proofLink(arch,t,c,Δraw.ops branch flipped,traced)
+ △¬proofWrong(wrong){→ certErr("branch mutation missed")}
+ △ traced&&proofLink(arch,t,c,raw.ops,□).ok{→ certErr("unexpected trace probe accepted")}
+ original
+}
+
+►() §●==0||●==1{
+ ტ arch ε ["darwin-arm64","linux-arm64","linux-amd64"]{
+  first←proofCheck(arch,□)
+  △¬first.ok{★arch;★first.error;→ 1}
+  traced←proofCheck(arch,■)
+  △¬traced.ok{★arch;★traced.error;→ 1}
+  ★arch
+ }
+ 0
+}

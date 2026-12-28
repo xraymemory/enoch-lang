@@ -1,0 +1,54 @@
+Ђ "std/platform/template"
+
+○ templateRepeatFixture(token ß,n)ß
+ †λtoken<=32&&0<=n&&n<=65537
+ §λ●==λtoken×n
+ ▼ n
+{
+ △ n==0{→ ""}
+ △ n==1{→ token}
+ half←templateRepeatFixture(token,n/2)
+ half+half+(n%2==0?"":token)
+}
+
+►() §●==0||●==1{
+ data←templateJSON("{\"title\":\"menu\",\"items\":[{\"name\":\"tea\",\"n\":2},{\"name\":\"café\",\"n\":0}],\"meta\":{\"a\":\"猫\",\"b\":\"雪\"}}")
+ p←templateCompile("{{.title|upper}}/{{len .items}}: {{range .items}}{{if not @first}}, {{end}}{{@index}}={{.name}}/{{if gt .n 0}}{{printf \"%04d\" .n}}{{else}}sold out{{end}}{{end}}")
+ text←templateExecute(p,data)
+ △¬text.ok||text.data!="MENU/2: 0=tea/0002, 1=café/sold out"{★"ordered collection or condition mismatch";→ 1}
+ repeated←templateExecute(p,templateJSON("{\"title\":\"empty\",\"items\":[]}"))
+ △¬repeated.ok||repeated.data!="EMPTY/0: "{★"reusable plan mismatch";→ 1}
+ nested←templateText("{{with .meta}}{{@parent.title}}:{{range .}}{{@key}}={{.}}{{if not @last}};{{end}}{{end}}{{end}}",data)
+ △¬nested.ok||nested.data!="menu:a=猫;b=雪"{★"scope or object order mismatch";→ 1}
+ python←templateFormatJSON("{label!s:*^7s} {price:09.2f} {flags:#06x} {{done}}","{\"label\":\"猫\",\"price\":1.125,\"flags\":255}")
+ △¬python.ok||python.data!="***猫*** 000001.12 0x00ff {done}"{★"brace formatting mismatch";→ 1}
+ payload←"\" onclick=\"f()\"><script>x</script>&{{host \"bad\"}}"
+ item←templateObject(Ψ║(ß)"label",Ψ║(TemplateValue)templateString(payload))
+ html←templateHTML("<a href='/safe' title=\"{{.label}}\">{{.label}}</a>",item)
+ △¬html.ok||φhtml.data"<script>">=0||φhtml.data"\" onclick=">=0||φhtml.data"{{host"<0{
+  ★"HTML escape or non-evaluation mismatch";→ 1
+ }
+ ტ unsafe ε ["<script>{{.label}}</script>","<a href='{{.label}}'>x</a>","<img src='//evil'/>",
+  "<img src='data:text/plain,a'/>","<a href='java&#x73;cript:x'>x</a>","<p ONCLICK='{{.label}}'>x</p>",
+  "<p title={{.label}}>x</p>","<p {{.label}}='x'>x</p>","<p title='{{if .label}}x{{end}}'>x</p>",
+  "<style>{{.label}}</style>","<svg><a href='/'>{{.label}}</a></svg>","<p style='{{.label}}'>x</p>",
+  "<p><!--{{.label}}--></p>","<form><input/></form>","<p><b></p></b>"]{
+  △ templateHTML(unsafe,item).ok{★"unsupported HTML context accepted";→ 1}
+ }
+ ტ attack ε ["{{read(\"file\")}}","{{.label | raw}}","{{call .label}}","{{.label.Method()}}",
+  "{{if .label}}oops","{{else}}","{{.label|printf \"%1000000000s\"}}","{{.missing}}"]{
+  △ templateText(attack,item).ok{★"invalid action accepted";→ 1}
+ }
+ huge←templateArray(Я[templateInt(1);256])
+ △¬huge.ok||templateText("{{range .}}{{range $}}x{{end}}{{end}}",huge).ok{
+  ★"nested loop budget bypass";→ 1
+ }
+ △ templateCompile(templateRepeatFixture("{{if .}}",33)+templateRepeatFixture("{{end}}",33)).ok||
+    templateCompile(templateRepeatFixture("a",65537)).ok{
+  ★"source size or depth bypass";→ 1
+ }
+ limited←templateExecuteBounded(templateCompile("header:{{.label}}"),item,64,6)
+ △ limited.ok||limited.data!=""{★"partial output leaked";→ 1}
+ △¬templateText("{{.}}",templateString(templateRepeatFixture("x",65536))).ok{→ 1}
+ ★"ok: reusable plans, nested scopes, typed formatting, data-only HTML, 23 rejections and resource limits"
+}

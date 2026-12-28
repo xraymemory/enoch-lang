@@ -1,0 +1,250 @@
+Ђ "proveseq.en"
+Ђ "provemath.en"
+Ђ "proveword.en"
+
+// Mode 0 evaluates code. Mode 1 checks a contract including definedness.
+// Mode 2 imports a separately justified guarantee under the current path.
+// A single recursive entry keeps induction explicit, even across spec calls.
+vcExpr(ctx VCContext,state VCState,id,mode,depth)VCState
+ † 0<=depth&&depth<=256
+ § vcValued(●)
+ ▼ depth
+{
+ △λstate.error>0{→ state}
+ tree←ctx.tree
+ n←checkNode(tree,id)
+ △ depth==0{→ vcFault(state,n.at,"proof expression nesting limit")}
+ kind←n.kind
+ word←n.text
+ typ←vcType(ctx,id)
+ sort←vcSort(tree,typ)
+ △λsort==0{→ vcFault(state,n.at,"unsupported proof expression type")}
+ △ kind=="i"{→ vcValue(state,vcDecimal(word))}
+ △ kind=="f64"{
+  literal←bootFloat(word)
+  △¬literal.ok{→ vcFault(state,n.at,"invalid binary64 literal")}
+  → vcDef(state,sort,vcFloatBits(ςliteral.bits))
+ }
+ △ kind=="b"&&(word=="true"||word=="false"){→ vcValue(state,word)}
+ △ kind=="s"{→ vcLiteral(state,word)}
+ △ kind=="id"{
+  k←vcBinding(ctx,id)
+  △ k== -2&&mode!=0{→ vcValue(state,state.answer)}
+  local←vcVariable(state,k)
+  △ local.typ!=typ||λlocal.value==0{→ vcFault(state,n.at,"unbound proof slot")}
+  → vcValue(state,local.value)
+ }
+ △ kind=="unary"&&word=="-"{
+  operand←checkChild(tree,n,0)
+  △ operand.kind=="i"&&(operand.text=="9223372036854775808"||operand.text=="0x8000000000000000"){
+   → vcValue(state,"minI")
+  }
+ }
+ △ kind!="unary"&&kind!="binary"&&kind!="?:"&&kind!="call"&&kind!="index"&&kind!="slice"&&kind!="get"&&kind!="array"&&kind!="repeat"{
+  → vcFault(state,n.at,"unsupported proof expression")
+ }
+ △ kind=="call"&&word=="vec"{→ vcVector(state,sort)}
+ △ kind=="call"&&(word=="all"||word=="any"){
+  a←vcExpr(ctx,state,checkArg(n,1),mode,depth-1)
+  β←vcExpr(ctx,a,checkArg(n,2),mode,depth-1)
+  index←"q"+ςλβ.bound
+  domain←vcAnd(vcTwo("<=",a.value,index),vcTwo("<",index,β.value))
+  bound←vcBind(ctx,β,checkArg(n,0),index)
+  pred←vcExpr(ctx,vcBranch(bound,domain),checkArg(n,3),mode,depth-1)
+  △λpred.error>0{→ pred}
+  binder←vc3("((",index," Int))")
+  body←word=="all"?vcImplies(domain,pred.value):vcAnd(domain,pred.value)
+  pred.bound←state.bound
+  pred.path←state.path
+  pred.vars←state.vars
+  → vcDef(pred,"Bool",vcTwo(word=="all"?"forall":"exists",binder,body))
+ }
+ z←state
+ server←kind=="call"&&word=="serve"
+ dispatch←kind=="call"&&word=="actors"
+ values←║(VCSlot)
+ ტ j,child ε n.args ¶λvalues==j{
+  △ server&&j==3||dispatch&&j==5||kind=="call"&&j==0&&checkCallback(word){
+   // A handler or callback reference is not an invocation with no arguments.
+   values←Ψvalues vcEmpty()
+  }▽{
+   parent←z.path
+   △ j>0&&(kind=="?:"||kind=="binary"&&(word=="&&"||word=="||")){
+    guard←vcAt(values,0)
+    △ j==2||word=="||"{guard←vcNot(guard)}
+    z←vcBranch(z,guard)
+   }
+   z←vcExpr(ctx,z,child,mode,depth-1)
+   △λz.error>0{→ z}
+   z.path←parent
+   values←Ψvalues VCSlot(vcType(ctx,child),z.value)
+  }
+ }
+ x←vcAt(values,0)
+ y←vcAt(values,1)
+ last←vcAt(values,2)
+ △ kind=="unary"{
+  △ word=="!"{→ vcDef(z,"Bool",vcNot(x))}
+  △ word=="-"&&typ=="f64"{→ vcDef(z,vcFloatType(),vcOne("fp.neg",x))}
+  △ word=="-"{→ vcDef(z,"Int",vcOne("wrap",vcOne("-",x)))}
+  △ word=="~"{→ vcDef(z,"Int",vcOne("signed",vcOne("bvnot",vcOne("bits",x))))}
+  // The checker permits only pure, joined tasks. Sequential evaluation of
+  // the launch and reading the saved value at await preserves all effects.
+  △ word=="async"||word=="await"{→ vcValue(z,x)}
+  → vcFault(z,n.at,"unsupported unary operator")
+ }
+ △ kind=="binary"{
+  △ mode!=2&&vcSlotAt(values,0).typ=="i"&&(word=="=="||word=="!="){
+   bits←vcWordComparison(ctx,state,n)
+   △ bits!=""{→ vcDef(z,"Bool",bits)}
+  }
+  → vcBinary(z,n,vcSlotAt(values,0).typ,x,y,mode==2)
+ }
+ △ kind=="?:"{→ vcDef(z,sort,vcIf(x,y,last))}
+ △ kind=="get"{→ vcMember(ctx,z,id,x)}
+ △ kind=="index"||kind=="slice"{→ vcAccess(tree,z,n,values,mode==2)}
+ △ kind=="array"||kind=="repeat"{→ vcArray(z,n,sort,values)}
+
+ // Specialize a sequence callback with the same parameter slots as a
+ // direct spec call. Symbolic indices stay inside their lambda; safety
+ // facts about the callback are closed over the whole active range.
+ △ vcSequence(word){
+  p←vcSequencePlan(ctx,z,id,values)
+  △λp.limit==0{→ vcFault(z,n.at,"missing sequence bound")}
+  △ word=="indices"{z←vcAssert(z,vcThree("<=","0",p.limit,"2147483647"),n.at,"valid index count",mode==2)}
+  △ p.steps<0||p.steps>32{→ vcSeqOpaque(tree,z,p,n.at)}
+  acc←p.seed.value
+  out←""
+  △ vcCollect(word){z←vcVector(z,p.sort);out←z.value}
+  △¬p.symbolic{z←vcAssert(z,vcEqual(p.limit,ςp.steps),n.at,"exact reduction length",mode==2)}
+  j←0
+  ტ j<p.steps ¶ 0<=j&&j<=p.steps ▼ p.steps-j{
+   index←ςj
+   △ p.symbolic{
+    index←"si"+ςλz.bound
+    z←vcSeqBind(z,index,p.limit,n.at)
+   }
+   item←index
+   second←""
+   △ word!="indices"{
+    pos←word=="reversed"?vcThree("-",p.limit,"1",index):index
+    z←vcSelect(tree,z,p.source.typ,p.source.value,pos)
+    item←z.value
+   }
+   △ word=="zipWith"{
+    z←vcSelect(tree,z,p.other.typ,p.other.value,index)
+    second←z.value
+   }
+   △ checkCallback(word){
+    △ p.primitive=="square"||p.primitive=="cube"{
+     z←vcDef(z,"Int",vcOne("wrap",vcTwo("*",item,item)))
+     △ p.primitive=="cube"{z←vcDef(z,"Int",vcOne("wrap",vcTwo("*",z.value,item)))}
+    }▽{
+     △ p.body<0||vcKind(ctx,p.callback)!="spec"{→ vcFault(z,n.at,"invalid sequence callback")}
+     z.vars←vcSeqArgs(p,item,second,acc)
+     z.answer←""
+     z←vcExpr(VCContext(tree,ctx.checked,p.callback),z,p.body,mode==2?2:1,depth-1)
+     z.vars←state.vars
+     z.answer←state.answer
+    }
+    acc←z.value
+   }▽△ word=="sum"||word=="product"{
+    z←vcDef(z,"Int",vcOne("wrap",vcTwo(word=="sum"?"+":"*",acc,item)))
+    acc←z.value
+   }▽{acc←item}
+   △λz.error>0{→ z}
+   △ p.symbolic{
+    z.bound←state.bound
+    z.path←state.path
+    → vcSeqLambda(z,p,index,acc)
+   }
+   △ vcCollect(word){z←vcSeqAppend(z,p,out,item,acc);out←z.value}
+   j←j+1
+  }
+  △ word=="scan"{→ vcRemember(vcValue(z,out),║(VCSlot),p.count)}
+  → vcValue(z,word=="filter"?out:acc)
+ }
+
+ // Calls use positional parameter slots in a fresh environment. A callee's
+ // summary becomes an assumption only after checking all its preconditions.
+ ◎←vcBinding(ctx,id)
+ △ word=="host"&&◎>=0{→ vcMathCall(z,◎,values,typ,n.at)}
+ valid←""
+ input←""
+ △ server{
+  valid←vcThree("and",vcThree("<=","0",x,"65535"),vcThree("<=","1",y,"64"),vcThree("<=","1",last,"1048576"))
+  z←vcFresh(tree,vcBranch(z,valid),"s",n.at)
+  input←z.value
+  z←vcAssume(z,vcThree("<=","1",vcLength(input),last))
+  ◎←vcBinding(ctx,checkArg(n,3))
+  values←Ψ║(VCSlot)VCSlot("s",input)
+  typ←"Frame"
+ }▽△ dispatch{
+  △ mode!=0||vcBinding(ctx,checkArg(n,5))<0{→ vcFault(z,n.at,"invalid actor invocation")}
+  → vcActorReport(tree,z,values,n.at)
+ }▽△◎== -1{→ vcBuiltin(ctx,z,n,values,mode)}
+ f←checkNode(tree,◎)
+ △ f.kind=="record"{
+  △λvalues!=λf.args{→ vcFault(z,n.at,"constructor arity mismatch")}
+  → vcConstruct(z,◎,values,n.at)
+ }
+ △ f.kind!="spec"&&f.kind!="fn"{→ vcFault(z,n.at,"unsupported function target")}
+ △ mode!=0&&f.kind!="spec"{→ vcFault(z,n.at,"non-spec call in contract")}
+ params←checkChild(tree,f,0)
+ △ params.kind!="params"||λparams.args!=λvalues{→ vcFault(z,n.at,"call arity mismatch")}
+ ტ j,param ε params.args{
+  △ vcBinding(ctx,param)!=j{→ vcFault(z,n.at,"unexpected parameter binding")}
+ }
+ callee←VCContext(tree,ctx.checked,◎)
+ caller←z.vars
+ answer←z.answer
+ z.vars←values
+ z.answer←""
+ △ f.kind=="spec"{
+  body←checkChild(tree,f,3)
+  stmt←checkChild(tree,body,0)
+  △λbody.args!=1||(stmt.kind!="expr"&&stmt.kind!="return"){→ vcFault(z,n.at,"spec body must be an expression")}
+  z←vcExpr(callee,z,checkArg(stmt,0),mode==2?2:1,depth-1)
+ }▽{
+  clauses←vcContracts(callee)
+  ტ clause ε clauses.args{
+   entry←checkNode(tree,clause)
+   △ entry.kind=="pre"{
+    z←vcExpr(callee,z,checkArg(entry,0),1,depth-1)
+    z←vcAssert(z,z.value,n.at,"call precondition",□)
+   }
+  }
+  △◎==ctx.fn{
+   decID←vcClause(tree,clauses,"dec")
+   △ decID<0||λstate.rank==0{→ vcFault(z,n.at,"recursive call without a measure")}
+   rank←checkNode(tree,decID)
+   z←vcExpr(callee,z,checkArg(rank,0),1,depth-1)
+   z←vcAssert(z,vcTwo("<",z.value,state.rank),n.at,"recursive call decreases",□)
+  }
+  z←vcFresh(tree,z,typ,n.at)
+  z.answer←z.value
+  ტ clause ε clauses.args{
+   entry←checkNode(tree,clause)
+   △ entry.kind=="post"{
+    z←vcExpr(callee,z,checkArg(entry,0),2,depth-1)
+    z←vcAssert(z,z.value,n.at,"callee postcondition",■)
+   }
+  }
+  // The effect pass rejects any transitively unaccounted print here.
+  △ state.tracing{
+   ტ clause ε clauses.args{
+    entry←checkNode(tree,clause)
+    △ entry.kind=="emits"{
+     arg←checkArg(entry,0)
+     z←vcExpr(callee,z,გ,2,depth-1)
+     z←vcPrint(z,vcType(ctx,arg),z.value,n.at)
+    }
+   }
+  }
+  z.value←z.answer
+ }
+ z.vars←caller
+ z.answer←answer
+ △ server{→ vcTransport(tree,z,state.path,valid,input,n.at)}
+ vcValue(z,z.value)
+}

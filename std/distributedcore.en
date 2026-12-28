@@ -1,0 +1,58 @@
+Ђ "std/distributedstore"
+
+DistResponse{node DistNode,data ß,changed β,replay β}
+
+☆ distTell(n DistNode,to PID,serial,tag,value,body ß)DistMail{
+ DistMail(n.realm,distOwner(n),n.session,serial,to,tag,value,body)
+}
+☆ distSpawn(n DistNode,parent PID,serial,initial,kind,credit,policy)DistMail{
+ distTell(n,parent,serial,-1,initial,distChild(kind,credit,policy))
+}
+☆ distInspect(n DistNode,to PID,serial)DistMail{distTell(n,to,serial,-4,0,"")}
+☆ distCrash(n DistNode,to PID,serial)DistMail{distTell(n,to,serial,-3,0,"")}
+☆ distShutdown(n DistNode,to PID,serial)DistMail{distTell(n,to,serial,-2,0,"")}
+
+// Both direct sends and decoded network requests cross the same gate. A
+// custom distReceive cannot run external effects or choose another sender.
+○ distDispatch(n DistNode,m DistMail)DistEvent
+ † distReady(n)
+ § distEventOK(n,●)
+ §λn.outbox<=λ●.node.outbox&&λ●.node.outbox<=λn.outbox+1
+ §¬●.changed||distMailOK(m)&&m.realm==n.realm&&m.to.node==n.id
+{
+ turn←distChange(0,"")
+ △ distMailOK(m)&&m.realm==n.realm&&m.to.node==n.id&&m.tag>=0&&distLive(n.ქ,m.to.slot){
+  turn←distReceive(n.actors[m.to.slot],m)
+ }
+ distApply(n,m,turn)
+}
+
+○ distProcess(n DistNode,raw ß)DistResponse
+ † distReady(n)
+ § distReady(●.node)&&distSameClock(n,●.node)&&λ●.data<=8352
+ §●.node.revision==n.revision+(●.changed?1:0)&&(¬●.replay||¬●.changed)
+ §●.changed||distUnchanged(n,●.node)
+{
+ r←distReadPacket(raw)
+ △¬r.ok{→ DistResponse(n,"",□,□)}
+ event←distDispatch(n,r.mail)
+ bytes←distReplyPacket(raw,event.replayed,event.reply)
+ DistResponse(event.node,bytes,event.changed,event.replayed)
+}
+
+// A response is never accepted for an unrelated request or a different home.
+○ distConfirm(m DistMail,r Θ)DistAnswer
+ † distMailOK(m)
+ §¬●.ok||r.ok&&distReplyOK(●.reply)&&●.reply.pid.node==m.to.node
+ §¬●.ok||●.reply.status!=0||m.tag== -1||distSamePID(●.reply.pid,m.to)
+{
+ △¬r.ok{→ distNoAnswer()}
+ reply←distReadReply(distPacket(m),r.data)
+ △¬reply.ok||reply.reply.pid.node!=m.to.node{→ distNoAnswer()}
+ △ reply.reply.status==0{
+  △ m.tag== -1{
+   △ reply.reply.pid.slot<0{→ distNoAnswer()}
+  }▽△ reply.reply.pid.slot!=m.to.slot{→ distNoAnswer()}
+ }
+ reply
+}

@@ -1,0 +1,143 @@
+// A bounded HTTP/1.x origin server for bodyless requests.
+// used=0 and error=0 asks the transport to supply more data.
+Request{used,method ß,path ß,close β,error}
+Page{status ß,kind ß,body ß}
+
+bad(code)Request
+ † code>0
+ §●.used==0&&●.close&&●.error==code
+{Request(0,"","",■,code)}
+
+token(ß ß)β §¬●||λß>0{
+ △λß==0{→□}
+ ტ c ε ß{
+  △¬(c>=65&&c<=90||c>=97&&c<=122||c>=48&&c<=57){
+   △φ"!#$%&'*+-.^_`|~"ბc<0{→□}
+  }
+ }
+ ■
+}
+
+visible(ß ß,field β)β §λß>0||●{
+ ტ c ε ß{
+  △ field{
+   △ c<32&&c!=9||c==127{→□}
+  }▽{
+   △ c<33||c>126||c==35{→□}
+  }
+ }
+ ■
+}
+
+// Accept host names and IPv4 literals, optionally followed by a decimal port.
+hostOK(ß ß)β §¬●||λß>=1&&λß<=259{
+ n←λß
+ △ n==0||n>259{→□}
+ colon←φß":"
+ end←colon<0?n:colon
+ △ end<1||end>253{→□}
+ △ colon>=0{
+  △ colon+1>=n{→□}
+  port←№ß[colon+1:n]-1
+  △ port<0||port>65535||ß[colon+1]==45{→□}
+ }
+ ტ c ε ß[0:end]{
+  △¬(c>=65&&c<=90||c>=97&&c<=122||c>=48&&c<=57||c==45||c==46){→□}
+ }
+ ■
+}
+
+parse(raw ß)Request
+ §●.used>=0&&●.used<=λraw
+ §●.error==0||●.close&&●.used==0
+ §●.used==0||●.used==φraw"\r\n\r\n"+4&&●.used<=8192
+ §●.used>0||●.error!=0||¬●.close&&λraw<8192&&φraw"\r\n\r\n"<0
+ §●.used==0||ა●.path"/"&&λ●.path<=8188
+ §●.used>0?●.error==0&&(●.method=="GET"||●.method=="HEAD"):■
+{
+ n←λraw
+ end←φraw"\r\n\r\n"
+ △ end<0{
+  △ n>=8192{→ bad(431)}
+  → Request(0,"","",□,0)
+ }
+ △ end>8188{→ bad(431)}
+ block←raw[0:end+2]
+ eol←φblock"\r\n"
+ △ eol<0{→ bad(400)}
+ line←block[0:eol]
+ a←φline" "
+ △ a<=0||a+1>=eol-9{→ bad(400)}
+ old←ჰline" HTTP/1.0"
+ △¬old&&¬ჰline" HTTP/1.1"{→ bad(400)}
+ method←line[0:a]
+ △¬token(method){→ bad(400)}
+ ◎←line[a+1:eol-9]
+ △¬visible(◎,□){→ bad(400)}
+ q←φ◎"?"
+ path←q<0?◎:◎[0:q]
+ △¬აpath"/"{→ bad(400)}
+
+ pos←eol+2
+ ћ←□
+ size←□
+ close←□
+ keep←□
+ ტ pos<λblock ¶ pos>=0&&pos<=λblock ▼λblock-pos{
+  tail←block[pos:λblock]
+  k←φtail"\r\n"
+  △ k<=0{→ bad(400)}
+  field←tail[0:k]
+  j←φfield":"
+  △ j<=0||¬token(field[0:j]){→ bad(400)}
+  key←цfield[0:j]
+  value←ჭfield[j+1:k]
+  △¬visible(value,■){→ bad(400)}
+  △ key=="host"{
+   △ћ||¬hostOK(value){→ bad(400)}
+   ћ←■
+  }▽△ key=="connection"{
+   △цvalue=="keep-alive"{keep←■}▽{close←■}
+  }▽△ key=="content-length"{
+   △ size||value!="0"{→ bad(400)}
+   size←■
+  }▽△ key=="transfer-encoding"||key=="expect"||key=="upgrade"{
+   → bad(400)
+  }
+  pos←pos+k+2
+ }
+ △¬ћ&&¬old{→ bad(400)}
+ △ method!="GET"&&method!="HEAD"{→ bad(405)}
+ Request(end+4,method,path,close||old&&¬keep,0)
+}
+
+// Always close after a rejected request. Never interpret its suffix as a request.
+reject(code)▓
+ §●.used==0&&●.close&&λ●.out<=256
+{
+ status←code==405?"405 Method Not Allowed\r\nAllow: GET, HEAD":code==431?"431 Request Header Fields Too Large":"400 Bad Request"
+ ▓(0,"HTTP/1.1 "+status+"\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",■)
+}
+
+☆ headerValue(value ß)β{
+ λvalue>0&&λvalue<=64&&φvalue"\r"<0&&φvalue"\n"<0
+}
+
+☆ pageOK(p Page)β{
+ headerValue(p.status)&&headerValue(p.kind)&&λp.body<=1000000
+}
+
+// The wire contract includes the same Content-Length for GET and HEAD.
+☆ headers(p Page,close β)ß{
+ pageOK(p)?"HTTP/1.1 "+p.status+"\r\nContent-Type: "+p.kind+"\r\nContent-Length: "+ςλp.body+"\r\nConnection: "+(close?"close":"keep-alive")+"\r\n\r\n":""
+}
+
+respond(req Request,p Page)▓
+ † pageOK(p)
+ §●.used==req.used&&●.close==req.close&&λ●.out>0&&λ●.out<=1048576
+ §●.out==(req.method=="HEAD"?headers(p,req.close):headers(p,req.close)+p.body)
+{
+ conn←req.close?"close":"keep-alive"
+ header←"HTTP/1.1 "+p.status+"\r\nContent-Type: "+p.kind+"\r\nContent-Length: "+ςλp.body+"\r\nConnection: "+conn+"\r\n\r\n"
+ ▓(req.used,req.method=="HEAD"?header:header+p.body,req.close)
+}

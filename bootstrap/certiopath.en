@@ -1,0 +1,123 @@
+Ђ "certiosubmit.en"
+
+// A command or file name is represented here by its exact bytes and a
+// single terminator. Reject an empty input, more than 4095 bytes, and
+// the first embedded zero before exposing any C string to the kernel.
+☆ izOctet()ß{vcOne("(_ zero_extend 56)",vcOne("(_ extract 7 0)","file_octet"))}
+
+izReadByte(ops []Instruction,z HRBlock)HRBlock
+ § hrProgress(z,●,1)
+{
+ △ z.error!=""{→ z}
+ △¬hrAvailable(ops,z)||ops[z.pc].op!=11{→ hrFault(z,"missing path byte read")}
+ x←ops[z.pc]
+ a←hrEqual(z,hrAddress(hrRead(z,x.β),x.imm),"file_read_at")
+ hrAssign(a,x.a,izOctet())
+}
+
+izPutByte(ops []Instruction,z HRBlock,value ß)HRBlock
+ § hrProgress(z,●,1)
+{
+ △ z.error!=""{→ z}
+ △¬hrAvailable(ops,z)||ops[z.pc].op!=15{→ hrFault(z,"missing path byte store")}
+ x←ops[z.pc]
+ a←hrEqual(z,hrAddress(hrRead(z,x.β),x.imm),"file_write_at")
+ hrAdvance(hrReg(a,x.a,value))
+}
+
+izPath(ops []Instruction,k)HRBlock
+ § hrGood(●)
+ §●.error!=""||●.pc==k+33
+{
+ △ k<0||k>λops-33{→ hrFault(hrStart(k),"missing path check")}
+ β←ops[k+30].imm
+ △¬hrClosed(ops,k,k+33,34,β,4){→ hrFault(hrStart(k),"invalid path edge")}
+ a←hrLive(hrStart(k),"file_name","","","","","","","")
+ a←hrFixed(ops,a,0,34)
+ a←hrFixed(ops,a,1,0)
+ a←hrLoad(ops,a,"file_name",0,"file_size")
+ a←hrLoad(ops,a,"file_name",8,"file_bytes")
+ a←hrBranch(ops,hrMath(ops,a,2),β+1,vcTwo("bvsgt","file_size",certBV(4095)))
+ a←hrBranch(ops,a,β+1,certZero("file_size"))
+ a←hrMath(ops,a,2)
+ a←hrReg(hrReg(hrReg(a,0,hrAddress("file_size",1)),1,"file_size"),2,"file_bytes")
+ a←hrFixed(ops,a,37,7)
+ a←hrLive(a,"file_native","file_size","file_bytes","","","","","")
+ a←hrMath(ops,a,1)
+ a←hrReg(hrReg(hrReg(a,0,"file_native"),1,"file_size"),2,"file_bytes")
+ a←hrFixed(ops,hrReg(a,3,"file_native"),0,β+2)
+ a←hrLive(a,"file_native","file_left","file_read_at","file_write_at","","","","")
+ a←hrBranch(ops,a,β+3,certZero("file_left"))
+ a←hrBranch(ops,izReadByte(ops,a),β+1,certZero(izOctet()))
+ a←izPutByte(ops,a,izOctet())
+ a←hrMath(ops,a,6)
+ a←hrReg(hrReg(a,0,"file_native"),1,hrAddress("file_left",-1))
+ a←hrReg(hrReg(a,2,hrAddress("file_read_at",1)),3,hrAddress("file_write_at",1))
+ a←hrFixed(ops,a,34,β+2)
+ a←hrFixed(ops,a,0,β+3)
+ a←hrLive(a,"file_native",hrZero(),"","file_write_at","","","","")
+ a←izPutByte(ops,a,hrZero())
+ a←hrFixed(ops,hrReg(a,0,"file_native"),34,β)
+ a←hrFixed(ops,a,0,β+1)
+ a←hrLive(a,"","","","","","","","")
+ a←hrFixed(ops,hrReg(hrMath(ops,a,1),0,hrZero()),34,β)
+ a←hrFixed(ops,a,0,β)
+ a←hrFixed(ops,a,2,0)
+ a←hrFixed(ops,a,3,0)
+ △ a.error==""&&a.pc!=k+33{→ hrFault(a,"incomplete path check")}
+ a
+}
+
+// Read opens with zero flags. Scratch files use O_CREAT | O_EXCL | O_RDWR
+// with requested mode 0600. Linux ARM64 supplies AT_FDCWD explicitly.
+izOpen(arch ß,ops []Instruction,z HRBlock,temp β)HRBlock
+ § hrGood(●)
+{
+ mode←temp?certBV(384):hrZero()
+ flags←temp?certBV(arch=="darwin-arm64"?2562:194):hrZero()
+ △ arch=="linux-arm64"{
+  args←ΨiyThree(certBV(-100),"file_native",flags)mode
+  → hrSys(ops,hrMath(ops,z,4),56,args,"file_fd")
+ }
+ args←iyThree("file_native",flags,mode)
+ hrSys(ops,hrMath(ops,z,2),iyNumber(arch,5,2,56),args,"file_fd")
+}
+
+izTemp(arch ß,ops []Instruction,k)HRBlock
+ § hrGood(●)
+ §●.error!=""||●.pc==k+(arch=="linux-arm64"?27:25)
+{
+ width←arch=="linux-arm64"?27:25
+ △¬certTarget(arch)||k<0||k>λops-width{→ hrFault(hrStart(k),"missing temporary file helper")}
+ β←ops[k+width-3].imm
+ △¬hrClosed(ops,k,k+width,54,β,2){→ hrFault(hrStart(k),"invalid temporary file edge")}
+ a←hrLive(hrStart(k),"file_prefix","file_suffix","","","","","","")
+ a←hrFixed(ops,a,0,54)
+ a←hrFixed(ops,a,1,32)
+ a←hrStore(ops,a,"heap_sp",0,"file_prefix")
+ a←hrStore(ops,a,"heap_sp",8,"file_suffix")
+ a←hrSys(ops,a,iyNumber(arch,20,39,172),║(ß),"file_pid")
+ a←hrFixed(ops,hrReg(a,0,"file_pid"),37,52)
+ a←hrLive(a,"file_digits","","","","","","","")
+ a←hrLoad(ops,hrMath(ops,a,1),"heap_sp",0,"file_prefix")
+ a←hrFixed(ops,hrReg(hrReg(a,0,"file_prefix"),1,"file_digits"),37,13)
+ a←hrLive(a,"file_stem","","","","","","","")
+ a←hrLoad(ops,a,"heap_sp",8,"file_suffix")
+ a←hrFixed(ops,hrReg(hrReg(a,0,"file_stem"),1,"file_suffix"),37,13)
+ a←hrLive(a,"file_name","","","","","","","")
+ a←hrFixed(ops,hrReg(a,0,"file_name"),37,34)
+ a←hrLive(a,"file_native","","","","","","","")
+ a←hrBranch(ops,a,β+1,certZero("file_native"))
+ a←hrStore(ops,a,"heap_sp",16,"file_native")
+ a←izOpen(arch,ops,a,■)
+ a←hrLoad(ops,a,"heap_sp",16,"file_native")
+ a←hrFixed(ops,hrReg(hrReg(a,0,"file_fd"),1,"file_native"),34,β)
+ a←hrFixed(ops,a,0,β+1)
+ a←hrLive(a,"","","","","","","","")
+ a←hrFixed(ops,hrReg(hrMath(ops,a,1),0,certBV(-1)),34,β)
+ a←hrFixed(ops,a,0,β)
+ a←hrFixed(ops,a,2,32)
+ a←hrFixed(ops,a,3,0)
+ △ a.error==""&&a.pc!=k+width{→ hrFault(a,"incomplete temporary file helper")}
+ a
+}

@@ -1,0 +1,95 @@
+// The input may begin with any high byte. Every possible successful
+// find(table,glyph) begins at a position visited by this loop, including
+// UTF-8 continuation bytes. Inspect the arity and spelling after that run.
+Ж tcSpellTableOffsets{
+ table←frontSpellTable()
+ n←λtable
+ examined←0
+ ტ ი,c ε table{
+  △ c>=128{
+   p←ი
+   ტ p<n&&table[p]>=128 ¶ი<=p&&p<=n ▼ n-p{p←p+1}
+   ✔ი<p&&p+1<n&&48<=table[p]&&table[p]<=54
+   ✔φtable[p+1:n]" ">0
+   end←ი+(c<224?2:c<240?3:4)
+   △ end<=n{
+    token←frontGlyph(table,ი)
+    ✔ token.at==ი&&token.end==end&&token.kind!="invalid"
+    examined←examined+1
+   }
+  }
+ }
+ ✔ examined>128
+}
+
+// Each retained procedure may be followed by a later one after pruning.
+// Follow the immediate continuation bits to find the final packet of
+// every ABI section and check the actual terminal with the public matcher.
+Ж tcArmRuntimeSectionEnds{
+ ტ arch ε ["linux-arm64","darwin-arm64"]{
+  table←waTable(arch)
+  n←λtable
+  ✔ waLookup(table,0)>0&&waLookup(table,901003)>0
+  k←0
+  sections←0
+  ტ k+1<n ¶ 0<=k&&k<=n ▼ n-k{
+   ✔ table[k]==126
+   limit←k+16<n?k+16:n
+   colon←φtable[k:limit]":"
+   ✔ colon>=2
+   at←k+colon+1
+   p←at
+   last← -1
+   ტ p<n&&table[p]!=126 ▼ n-p{
+    last←p
+    // A high continuation digit is W..Z, a..z, '_' or '-'.
+    p←p+4
+    ტ p<=n&&(table[p-1]>=87||table[p-1]==45) ▼ n+1-p{p←p+1}
+   }
+   ✔ last>=at&&p<n
+   h←waDigit(table[last])×4096+waDigit(table[last+1])×64+waDigit(table[last+2])
+   arg←waSigned(table,last+3)
+   term←Instruction(h/4096,(h/256)%16,(h/16)%16,h%16,arg.value)
+   ✔ arg.end==p&&waMatch(table,last,term)==p&&waEnd(term,arch)
+   k←p
+   sections←sections+1
+  }
+  ✔ k==n-1&&table[k]==126&&sections>=90
+ }
+}
+
+// Use the digit decoder directly on the x86-64 table and verify that
+// every section ID resolves to its first byte.
+Ж tcAmd64RuntimeSectionEnds{
+ arch←"linux-amd64"
+ table←waTable(arch)
+ n←λtable
+ ✔ waLookup(table,0)>0&&waLookup(table,901003)>0
+ k←0
+ sections←0
+ ტ k+1<n ▼ n-k{
+  ✔ table[k]==126
+  limit←k+16<n?k+16:n
+  colon←φtable[k:limit]":"
+  ✔ colon>=2
+  key←№table[k+1:k+colon]-1
+  p←k+colon+1
+  ✔ key>=0&&waLookup(table,key)==p
+  last← -1
+  ტ p<n&&table[p]!=126 ▼ n-p{
+   last←p
+   digit←p+3
+   ტ digit<n&&waDigit(table[digit])>=32 ▼ n-digit{digit←digit+1}
+   ✔ digit<n&&waDigit(table[digit])>=0&&digit<=p+15
+   p←digit+1
+  }
+  ✔ last>k&&p<n
+  h←waDigit(table[last])×4096+waDigit(table[last+1])×64+waDigit(table[last+2])
+  arg←waSigned(table,last+3)
+  term←Instruction(h/4096,(h/256)%16,(h/16)%16,h%16,arg.value)
+  ✔ arg.end==p&&waMatch(table,last,term)==p&&waEnd(term,arch)
+  k←p
+  sections←sections+1
+ }
+ ✔ k==n-1&&table[k]==126&&sections>=90
+}

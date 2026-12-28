@@ -1,0 +1,168 @@
+Ђ "asmcore.en"
+
+// Volatile word registers map to rdi,rsi,rbx,r10,r8,r9,r12,r13. Context is
+// r15 and the stack is rsp. rax,rcx,rdx,r11 are private temporaries.
+☆ asmXR(r){r==0?7:r==1?6:r==2?3:r==3?10:r==4?8:r==5?9:r==6?12:r==7?13:r==8?15:4}
+☆ asmXMod(reg,rm){0xc0|((reg&7)<<3)|(rm&7)}
+☆ asmXRex(reg,rm){0x48|((reg>>3)<<2)|(rm>>3)}
+
+asmXRegOp(op,dst,src)ß
+ §λ●==3
+{asmByte(asmXRex(src,dst))+asmByte(op)+asmByte(asmXMod(src,dst))}
+asmXMov(dst,src)ß §λ●==3{asmXRegOp(0x89,dst,src)}
+
+asmXLit(dst,x)ß
+ §λ●==5||λ●==6||λ●==7||λ●==10
+{
+ △ 0<=x&&x<=4294967295{
+  → (dst>=8?"\x41":"")+asmByte(0xb8|(dst&7))+asmWord(x)
+ }
+ △ -2147483648<=x&&x<0{
+  → asmByte(asmXRex(0,dst))+"\xc7"+asmByte(asmXMod(0,dst))+asmWord(x)
+ }
+ asmByte(asmXRex(0,dst))+asmByte(0xb8|(dst&7))+ლx 8
+}
+
+asmXSlot(op,a,β,off)ß
+ § 3<=λ●&&λ●<=10
+{
+ size←op==14?"\x66":""
+ rex←asmXRex(a,β)&(op==8||op==12?-1:~8)
+ code←op==8||op==9?"\x8b":op==10?"\x0f\xb7":op==11?"\x0f\xb6":op==15?"\x88":"\x89"
+ mode←off==0&&(β&7)!=5?0:-128<=off&&off<=127?1:2
+ modrm←(mode<<6)|((a&7)<<3)|(β&7)
+ sib←(β&7)==4?"\x24":""
+ displacement←mode==0?"":mode==1?asmByte(off):asmWord(off)
+ size+asmByte(rex)+code+asmByte(modrm)+sib+displacement
+}
+
+asmXMemory(x Instruction)ß
+ § 3<=λ●&&λ●<=23
+{
+ a←asmXR(x.a)
+ β←asmXR(x.β)
+ △ asmFits32(x.imm){→ asmXSlot(x.op,a,β,x.imm)}
+ asmXLit(0,x.imm)+asmXRegOp(1,0,β)+asmXSlot(x.op,a,0,0)
+}
+
+asmXSet(dst,condition,ordered β)ß
+ § 6<=λ●&&λ●<=12
+{
+ setcc←"\x0f"+asmByte(0x90|condition)+"\xc0"
+ parity←ordered?"\x0f\x9b\xc2\x20\xd0":""
+ prefix←dst>=8?"\x44":""
+ setcc+parity+prefix+"\x0f\xb6"+asmByte(asmXMod(dst,0))
+}
+
+asmXAlu(op,a,β,c)ß
+ § 3<=λ●&&λ●<=10
+{
+ alias←a==c&&a!=β
+ reverse←alias&&op!=17
+ dst←alias&&op==17?0:a
+ left←reverse?c:β
+ right←reverse?β:c
+ prefix←dst==left?"":asmXMov(dst,left)
+ suffix←dst==a?"":asmXMov(a,dst)
+ opcode←op==16?1:op==17?0x29:op==21?0x21:op==22?9:0x31
+ middle←op==18?asmByte(asmXRex(dst,right))+"\x0f\xaf"+asmByte(asmXMod(dst,right)):
+  asmXRegOp(opcode,dst,right)
+ prefix+middle+suffix
+}
+
+// IDIV would trap for the signed minimum divided by -1. The separate
+// negation path wraps correctly and sets the remainder to zero.
+asmXDiv(op,a,β,c)ß
+ §λ●==24
+{
+ check←asmByte(asmXRex(0,c))+"\x83"+asmByte(asmXMod(7,c))+"\xff\x75\x07"
+ negate←"\x48\xf7\xd8\x31\xd2\xeb\x05"
+ divide←"\x48\x99"+asmByte(asmXRex(0,c))+"\xf7"+asmByte(asmXMod(7,c))
+ asmXMov(0,β)+check+negate+divide+asmXMov(a,op==19?0:2)
+}
+☆ asmXCond(op){op==27?4:op==28?5:op==29?12:op==30?14:op==31?15:op==32?13:2}
+
+asmXInteger(x Instruction)ß
+ † 16<=x.op&&x.op<=33
+ § 3<=λ●&&λ●<=24
+{
+ op←x.op
+ a←asmXR(x.a)
+ β←asmXR(x.β)
+ c←asmXR(x.c)
+ △ op==19||op==20{→ asmXDiv(op,a,β,c)}
+ △ op<=23{→ asmXAlu(op,a,β,c)}
+ △ op<=26{
+  field←op==24?4:op==25?7:5
+  first←asmXMov(1,c)+(a==β?"":asmXMov(a,β))
+  → first+asmByte(asmXRex(0,a))+"\xd3"+asmByte(asmXMod(field,a))
+ }
+ asmXRegOp(0x39,β,c)+asmXSet(a,asmXCond(op),□)
+}
+
+asmXFloat(x Instruction)ß
+ † 40<=x.op&&x.op<=48
+ § 10<=λ●&&λ●<=26
+{
+ op←x.op
+ a←asmXR(x.a)
+ β←asmXR(x.β)
+ c←asmXR(x.c)
+ left←"\x66"+asmByte(asmXRex(0,β))+"\x0f\x6e"+asmByte(asmXMod(0,β))
+ output←"\x66"+asmByte(asmXRex(0,a))+"\x0f\x7e"+asmByte(asmXMod(0,a))
+ △ op==47{→ "\xf2"+asmByte(asmXRex(0,β))+"\x0f\x2a"+asmByte(asmXMod(0,β))+output}
+ △ op==48{→ left+"\xf2"+asmByte(asmXRex(a,0))+"\x0f\x2c"+asmByte(asmXMod(a,0))}
+ pair←left+"\x66"+asmByte(asmXRex(1,c))+"\x0f\x6e"+asmByte(asmXMod(1,c))
+ △ op>=44{
+  → pair+"\x66\x0f\x2e\xc8"+asmXSet(a,op==44?4:op==45?7:3,op==44)
+ }
+ arithmetic←op==40?0x58:op==41?0x5c:op==42?0x59:0x5e
+ pair+"\xf2\x0f"+asmByte(arithmetic)+"\xc1"+output
+}
+
+// RIP-relative immediates are measured from the byte after the instruction.
+asmXReference(x Instruction,delta)ß
+ §λ●==asmRefWidth(x.op,■)
+{
+ a←asmXR(x.a)
+ △ x.op==6||x.op==7{
+  → asmByte(asmXRex(a,0))+"\x8d"+asmByte(((a&7)<<3)|5)+asmWord(delta)
+ }
+ △ x.op==35||x.op==36{
+  → asmXRegOp(0x85,a,a)+(x.op==35?"\x0f\x84":"\x0f\x85")+asmWord(delta)
+ }
+ (x.op==37?"\xe8":"\xe9")+asmWord(delta)
+}
+
+asmX86(x Instruction)ß
+ † 0<x.op&&x.op<=48
+ § 1<=λ●&&λ●<=26
+ §¬asmRef(x.op)||λ●==asmRefWidth(x.op,■)
+{
+ op←x.op
+ a←asmXR(x.a)
+ △ op==1{
+  → asmXMov(11,4)+"\x48\x83\xe4\xf0\x41\x53\x41\x57"+
+   (x.imm==0?"":"\x48\x81\xec"+asmWord(x.imm))
+ }
+ △ op==2{→ (x.imm==0?"":"\x48\x81\xc4"+asmWord(x.imm))+"\x41\x5f\x5c"}
+ △ op==3{→ "\xc3"}
+ △ op==4{→ asmXLit(a,x.imm)}
+ △ op==5{→ asmXMov(a,asmXR(x.β))}
+ △ asmRef(op){→ asmXReference(x,0)}
+ △ op<=15{→ asmXMemory(x)}
+ △ op<=33{→ asmXInteger(x)}
+ △ op==38{→ (a>=8?"\x41":"")+"\xff"+asmByte(asmXMod(2,a))}
+ △ op==39{→ asmXMov(2,3)+asmXLit(0,x.imm)+"\x0f\x05"+asmXMov(7,0)}
+ asmXFloat(x)
+}
+
+Ж amdEncoding{
+ ✔ asmX86(Instruction(3,0,0,0,0))=="\xc3"
+ ✔ asmXMov(11,4)=="\x49\x89\xe3"
+ ✔ asmXReference(Instruction(37,0,0,0,0),-5)=="\xe8\xfb\xff\xff\xff"
+ ✔ asmXMemory(Instruction(8,0,9,0,0))=="\x48\x8b\x3c\x24"
+ ✔ asmXMemory(Instruction(15,1,7,0,0))=="\x41\x88\x75\x00"
+ ✔ asmXInteger(Instruction(16,0,0,1,0))=="\x48\x01\xf7"
+ ✔ asmXFloat(Instruction(47,2,3,0,0))=="\xf2\x49\x0f\x2a\xc2\x66\x48\x0f\x7e\xc3"
+}

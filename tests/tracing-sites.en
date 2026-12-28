@@ -1,0 +1,51 @@
+// Executed twice by tracing.en. Only the native path uses arg, print,
+// async workers and actor dispatch. The test-only callee must stay unmarked.
+Mail{to,from,tag,value}
+Turn{state,action,out []Mail}
+ActorReport{status,workers,rounds,delivered,sent,dropped,restarts,pending,states []ი}
+
+☆ closedOnly()β{■}
+☆ andRhs()β{■}
+☆ orRhs()β{□}
+☆ worker(on β){on?19:23}
+☆ scale(x){x==2?1:0}
+☆ handle(me,state,m Mail,count)Turn{
+ Turn(m.value==2?13:17,0,Ψ(║(Mail),Mail(me,me,0,m.value)))
+}
+
+Ξ increments(n) † n>=0 § ●>=0&&●<n{
+ ი←0
+ ტ ი<n ¶ ი>=0&&ი<=n ▼ n-ი{↓ ი;ი←ი+1}
+}
+Ξ forward(n) † n>=0 § ●>=0&&●<n{
+ ტ x ε increments(n){↓ x}
+}
+
+// Exiting the function from the body is *not* a false loop guard.
+takeOne() § ●==0{
+ ტ x ε "Q"{★(x);→ 0}
+ 0
+}
+
+►() § ●==0{
+ on←გ(1)=="go"
+ n←on?2:0
+ pending←◇ worker(on)
+ value←◆ pending
+ ★(value)
+ ★(on&&andRhs())
+ ★(on||orRhs())
+ △ on{★("go")}▽{★("stop")}
+ ტ x ε forward(n){★(x)}
+ ტ c ε გ(2){★(c)}
+ takeOne()
+ ★(※(☴(scale,Ψ(║(ი),n))))
+ states←Ψ(Ψ(║(ი),0),0)
+ inbox←Ψ(Ψ(║(Mail),Mail(0,-1,0,n)),Mail(1,-1,0,n))
+ r←ქ(states,inbox,2,2,1,handle)
+ ★(r.status)
+ ★(r.delivered)
+ ★(※(r.states))
+}
+
+Ж hidden{✔ closedOnly()&&worker(■)==19}

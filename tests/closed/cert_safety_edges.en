@@ -1,0 +1,46 @@
+// Local guards that must still reject inconsistent annotations or a
+// broken caller, even when the normal producer cannot emit that shape.
+Ж tcIndependentProducerGuards{
+ input←CSInput(2,0,"",frontThree(-2,4,9))
+ ✔ cdRelation(input,1,0,CDState(0,0,3))
+ ✔ cdRelation(input,3,1,CDState(8,8,2))
+ ✔¬cdRelation(input,4,1,CDState(16,8,2))
+ t←bootParse("☆ make(n)[]ი{↑n}☆ caller(n)[]ი{make(n)}")
+ c←bootCheck(t)
+ ✔ c.ok
+ make←checkGlobal(t,"make")
+ call←checkGlobal(t,"caller")
+ produce←checkArg(checkChild(t,checkChild(t,t.nodes[make],3),0),0)
+ useID←checkArg(checkChild(t,checkChild(t,t.nodes[call],3),0),0)
+ ✔ certOutsideFrom(t,c,║(ი),useID,64,make)==""
+ ✔ certOutsideFrom(t,c,║(ი),useID,64,call)=="depends on excluded routine make"
+ ✔ cqInvoke(t,║(ი),Ψ║(Instruction)cbSymbol(1),0,useID,0)== -1
+ z←certStart(ძ1000000║(ი)║(ß)"")
+ z.annotations←c.types
+ ✔ cdObserve(t,z,produce,"n",■).error=="backend proof term limit"
+}
+
+Ж tcIndependentConstructorGuards{
+ t←bootParse("P{x}☆ make(n)P{P(n)}☆ xs(v []ი,x)[]ი{Ψv x}☆ single(n)[]ი{Ψ║(ი)n}")
+ c←bootCheck(t)
+ ✔ c.ok
+ ids←║(ი)
+ ტ name ε ["make","xs","single"]{
+  id←checkGlobal(t,name)
+  ids←Ψids checkArg(checkChild(t,checkChild(t,t.nodes[id],3),0),0)
+ }
+ normal←certStart(║(ß))
+ normal.annotations←c.types
+ ✔ cgBuild(t,normal,ids[0],Ψ║(ß)"n").error==""
+ altered←t
+ ctor←t.nodes[ids[0]]
+ ctor.args←frontOne(ids[2])
+ altered.nodes←Δt.nodes ids[0]ctor
+ p←cgPlan(altered,c.types,ids[0])
+ ✔ cgGood(p)&&cgSlotType(altered,ids[0],p,0)==""
+ ✔ cgBuild(altered,normal,ids[0],Ψ║(ß)"n").error=="wrong constructor field type"
+ ✔ cvAction(t,c.types,ids[1])==39
+ normal.annotations←Δc.types ids[1]"[]"
+ args←ΨΨ║(ß)"$[]:v""x"
+ ✔ cvObserve(t,normal,ids[1],args,□).error=="wrong vector argument layout"
+}

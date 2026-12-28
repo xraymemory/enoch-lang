@@ -1,0 +1,77 @@
+Ђ "certseqshape.en"
+
+// Modes 1..5 have an explicit callback. Modes 6 and 7 use this larger
+// loop only when a reduction contains a non-intrinsic transformation.
+☆ cqMode(n Node){
+ n.kind!="call"?0:
+ n.text=="map"&&λn.args==2?1:n.text=="filter"&&λn.args==2?2:
+ n.text=="fold"&&λn.args==3?3:n.text=="scan"&&λn.args==3?4:
+ n.text=="zipWith"&&λn.args==3?5:
+ csReduction(n)?(n.text=="sum"?6:7):0
+}
+☆ cqNamed(n Node)β{1<=cqMode(n)&&cqMode(n)<=5}
+☆ cqFolds(mode)β{mode==3||mode==6||mode==7}
+☆ cqSeeded(mode)β{mode==3||mode==4}
+☆ cqBuiltIn(t Syntax,n Node)β{
+ checkChild(t,n,0).text=="square"||checkChild(t,n,0).text=="cube"
+}
+☆ cqMarker(label,n)β{
+ 1000031<=label&&label<1000031+32×n&&(label-1000031)%32==0
+}
+☆ cqEffect(◎)β{-11147483647<=◎&&◎<= -9000000000}
+☆ cqEvent(id){-9000000000-id}
+☆ cqID(event){-9000000000-event}
+
+cqCheckedCall(t Syntax,bindings []ი,n Node)
+ §●== -1||0<=●&&●<λt.nodes&&t.nodes[●].kind=="spec"
+{
+ ref←checkArg(n,0)
+ callback←checkNode(t,ref)
+ △ callback.kind!="id"||ref<0||ref>=λbindings{→ -1}
+ ◎←bindings[ref]
+ △◎<0||◎>=λt.nodes||t.nodes[◎].kind!="spec"||
+  checkGlobal(t,callback.text)!=◎{→ -1}
+ ◎
+}
+
+cqKernel(t Syntax,n Node)β
+ §¬●||1<=cqMode(n)&&cqMode(n)<=7
+{
+ mode←cqMode(n)
+ △ mode<=0||mode>7{→□}
+ △ mode<6{→ cdKind(t,n)==0}
+ csFoldPlan(t,n).source<0
+}
+
+CQStream{mode,source,second,range β,stages []ი}
+☆ cqNone()CQStream{CQStream(0,-1,-1,□,║(ი))}
+
+// Match grammar, never optimizer metadata. A pure map or filter inside a
+// fold is visited from the source outward. The initial value of fold/scan
+// precedes the collection. zipWith evaluates its two inputs left to right.
+cqPlan(t Syntax,n Node)CQStream
+ §●.mode==0||1<=●.mode&&●.mode<=7&&
+  0<=●.source&&●.source<λt.nodes&&λ●.stages<=λt.nodes
+{
+ mode←cqMode(n)
+ △¬cqKernel(t,n)||mode<1||mode>7{→ cqNone()}
+ second←mode==5?checkArg(n,2):cqSeeded(mode)?checkArg(n,1):-1
+ cur←checkArg(n,mode==5?1:λn.args-1)
+ stages←║(ი)
+ ტ cur>=0&&cur<λt.nodes
+  ¶λstages<=λt.nodes
+  ▼ cur{
+  item←t.nodes[cur]
+  △¬cqFolds(mode)||cqMode(item)!=1&&cqMode(item)!=2{
+   range←cqFolds(mode)&&csRange(item)
+   source←range?checkArg(item,0):cur
+   △ source<0||source>=λt.nodes{→ cqNone()}
+   → CQStream(mode,source,second,range,Яstages)
+  }
+  child←checkArg(item,1)
+  △ child<0||child>=cur||λstages>=λt.nodes{→ cqNone()}
+  stages←Ψstages cur
+  cur←child
+ }
+ cqNone()
+}

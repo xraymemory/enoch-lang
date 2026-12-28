@@ -1,0 +1,294 @@
+Ђ "std/platform/compresshuffman"
+
+DzInflated{ok β,next,data ß,error ß}
+☆ dzInflateFail(why ß)DzInflated{DzInflated(□,0,"",why)}
+☆ dzWindowSize(n)β{256<=n&&n<=32768}
+☆ dzPairNext(word){word/33554432}
+☆ dzPairLength(word){word/65536%512}
+☆ dzPairDistance(word){word%65536}
+☆ dzPairValid(word,start,end)β{
+ word>=0&&start<dzPairNext(word)&&dzPairNext(word)<=end&&
+ 3<=dzPairLength(word)&&dzPairLength(word)<=258&&1<=dzPairDistance(word)&&dzPairDistance(word)<=32768
+}
+
+○ dzPairEncode(next,length,distance)
+ † 0<=next&&next<=17179869176&&3<=length&&length<=258&&1<=distance&&distance<=32768
+ § ●>=0&&dzPairNext(●)==next&&dzPairLength(●)==length&&dzPairDistance(●)==distance
+{
+ high←next×512+length
+ packed←high×65536+distance
+ ✔ packed/65536==high&&high%512==length
+ packed
+}
+
+○ dzReadPair(data ß,bit,symbol,fixed β,tree DzTree)
+ † 0<=bit&&bit<=8×λ(data)
+ § ●== -1||dzPairValid(●,bit,8×λ(data))
+{
+ △ symbol<257||symbol>285{→ -1}
+ k←symbol-257
+ extra←dzLenExtra(k)
+ count←codecBits(data,bit,extra)
+ △ count<0{→ -1}
+ length←dzLenBase(k)+count
+ △ length<3||length>258{→ -1}
+ at←bit+extra
+ token←fixed?dzFixedSymbol(data,at,■):dzSymbol(tree,data,at)
+ △ token<0{→ -1}
+ pos←at+token%16
+ index←token/16
+ △ index<0||index>=30{→ -1}
+ width←dzDistExtra(index)
+ more←codecBits(data,pos,width)
+ △ more<0{→ -1}
+ distance←dzDistBase(index)+more
+ △ distance<1||distance>32768{→ -1}
+ △ pos+width<=bit||pos+width>8×λ(data){→ -1}
+ dzPairEncode(pos+width,length,distance)
+}
+
+// A bounded piece keeps temporary byte descriptors local to this call.
+// The private result starts with the next bit position and a completion
+// byte. An empty string is an error. Any nonempty result has all nine
+// bytes of metadata, even when the end-of-block code comes first.
+○ dzPiece(data ß,bit,fixed β,tables DzTables,history ß,window,limit)ß
+ † 0<=bit&&bit<=8×λ(data)&&dzWindowSize(window)&&λ(history)<=window
+ † 0<=limit&&limit<=codecLimit()
+ § ●==""||9<=λ(●)&&λ(●)<=9+limit&&λ(●)<=9+8449
+{
+ pos←bit
+ out←║(ß)
+ done←□
+ ტ ¬done&&λ(out)<8192&&pos<8×λ(data)
+  ¶ bit<=pos&&pos<=8×λ(data)&&λ(out)<=limit&&λ(out)<=8449
+  ▼ 8×λ(data)-pos{
+  token←fixed?dzFixedSymbol(data,pos,□):dzSymbol(tables.lit,data,pos)
+  △ token<0{→ ""}
+  symbol←token/16
+  pos←pos+token%16
+  △ symbol<256{
+   △ λ(out)>=limit||symbol<0{→ ""}
+   out←Ψ(out,ბ(symbol))
+  }▽ △ symbol==256{done←■}
+  ▽{
+   pair←dzReadPair(data,pos,symbol,fixed,tables.dist)
+   △ pair<0{→ ""}
+   length←dzPairLength(pair)
+   distance←dzPairDistance(pair)
+   △ distance>window||distance>λ(history)+λ(out)||length>limit-λ(out){→ ""}
+   pos←dzPairNext(pair)
+   start←λ(out)
+   j←0
+   // Each read precedes its write. Distances smaller than the length
+   // naturally read bytes that were produced earlier in the same match.
+   ტ j<length ¶ 0<=j&&j<=length&&λ(out)==start+j ▼ length-j{
+    k←λ(out)-distance
+    △ k<0{out←Ψ(out,ბ(history[λ(history)+k]))}
+    ▽{out←Ψ(out,out[k])}
+    j←j+1
+   }
+  }
+ }
+ △ ¬done&&pos>=8×λ(data){→ ""}
+ bytes←ჯ(out,"")
+ △ λ(bytes)!=λ(out){→ ""}
+ ლ(pos,8)+ბ(done?1:0)+bytes
+}
+
+○ dzWindow(previous ß,piece ß,window)ß
+ † dzWindowSize(window)&&λ(previous)<=window
+ § λ(●)<=window
+ § λ(piece)>=window?●==piece[λ(piece)-window:λ(piece)]:λ(●)>=λ(piece)
+{
+ △ λ(piece)>=window{→ piece[λ(piece)-window:λ(piece)]}
+ skip←λ(previous)+λ(piece)>window?λ(previous)+λ(piece)-window:0
+ previous[skip:λ(previous)]+piece
+}
+
+○ dzStored(data ß,bit,limit)ß
+ † 0<=bit&&bit<=8×λ(data)&&0<=limit&&limit<=codecLimit()
+ § ●==""||8<=λ(●)&&λ(●)<=8+limit
+{
+ at←(bit+7)/8
+ △ at+4>λ(data){→ ""}
+ length←ყ(data,at,2)
+ check←ყ(data,at+2,2)
+ △ length+check!=65535||length>limit||at+4+length>λ(data){→ ""}
+ end←at+4+length
+ ლ(8×end,8)+data[at+4:end]
+}
+
+// Only canonical code metadata survives between pieces. Release all table
+// scratch when the current compressed block completes.
+○ dzBlock(data ß,bit,kind,initial ß,window,limit)ß
+ † 0<=bit&&bit<=8×λ(data)&&0<=limit&&limit<=codecLimit()
+ † dzWindowSize(window)&&λ(initial)<=window
+ § ●==""||8<=λ(●)&&λ(●)<=8+limit
+{
+ △ kind==0{→ dzStored(data,bit,limit)}
+ △ kind!=1&&kind!=2{→ ""}
+ fixed←kind==1
+ tables←fixed?dzNoTables():dzDynamic(data,bit)
+ △ ¬fixed&&¬tables.ok{→ ""}
+ pos←fixed?bit:tables.next
+ history←initial
+ parts←║(ß)
+ produced←0
+ done←□
+ ტ ¬done&&pos<8×λ(data)
+  ¶ bit<=pos&&pos<=8×λ(data)&&0<=produced&&produced<=limit
+  ¶ λ(history)<=window&&λ(parts)<=produced+1
+  ▼ 8×λ(data)-pos{
+  raw←dzPiece(data,pos,fixed,tables,history,window,limit-produced)
+  △ λ(raw)<9{→ ""}
+  after←ყ(raw,0,8)
+  △ after<=pos||after>8×λ(data){→ ""}
+  pos←after
+  done←raw[8]==1
+  part←raw[9:λ(raw)]
+  △ λ(part)>0{
+   produced←produced+λ(part)
+   parts←Ψ(parts,part)
+   △ ¬done{history←dzWindow(history,part,window)}
+  }
+ }
+ △ ¬done{→ ""}
+ output←ჯ(parts,"")
+ △ λ(output)!=produced{→ ""}
+ ლ(pos,8)+output
+}
+
+// DEFLATE does not impose a minimum block length. Retaining a separate
+// full history for every one-byte block can exhaust the arena long before
+// reaching the output cap. Group up to 256 blocks per level. String return
+// releases the group's transient windows and tables. Keep the common case
+// of one large block and the final-block flag independent of the grouping.
+○ dzBatch(data ß,bit,initial ß,window,limit,depth)ß
+ † 0<=bit&&bit<=8×λ(data)&&0<=limit&&limit<=codecLimit()
+ † dzWindowSize(window)&&λ(initial)<=window&&0<=depth&&depth<=1
+ § ●==""||9<=λ(●)&&λ(●)<=9+limit
+ ▼ depth
+{
+ pos←bit
+ history←initial
+ parts←║(ß)
+ produced←0
+ final←□
+ count←0
+ ტ ¬final&&pos<8×λ(data)&&produced<8192&&count<256
+  ¶ bit<=pos&&pos<=8×λ(data)&&0<=produced&&produced<=limit
+  ¶ λ(history)<=window&&λ(parts)<=count&&0<=count&&count<=256
+  ▼ 256-count{
+  block←""
+  start←8
+  △ depth==0{
+   header←codecBits(data,pos,3)
+   △ header<0||header>7{→ ""}
+   final←header%2==1
+   block←dzBlock(data,pos+3,header/2,history,window,limit-produced)
+   △ λ(block)<8{→ ""}
+  }▽{
+   block←dzBatch(data,pos,history,window,limit-produced,depth-1)
+   △ λ(block)<9{→ ""}
+   start←9
+   final←block[8]==1
+  }
+  next←ყ(block,0,8)
+  △ next<pos+3||next>8×λ(data){→ ""}
+  pos←next
+  count←count+1
+  △ λ(block)>start{
+   body←block[start:λ(block)]
+   produced←produced+λ(body)
+   parts←Ψ(parts,body)
+   △ ¬final&&produced<8192&&count<256{history←dzWindow(history,body,window)}
+  }
+ }
+ △ pos==bit{→ ""}
+ flat←ჯ(parts,"")
+ △ λ(flat)!=produced{→ ""}
+ ლ(pos,8)+ბ(final?1:0)+flat
+}
+
+○ dzInflate(data ß,offset,dictionary ß,window,limit)DzInflated
+ § ●.ok?●.error==""&&0<=offset&&offset<●.next&&●.next<=λ(data)&&
+  λ(●.data)<=limit&&λ(●.data)<=codecLimit():λ(●.error)>0&&●.data==""&&●.next==0
+{
+ △ offset<0||offset>=λ(data)||limit<0||limit>codecLimit()||¬dzWindowSize(window){
+  → dzInflateFail("invalid DEFLATE input, window or output limit")
+ }
+ pos←offset×8
+ start←λ(dictionary)>window?λ(dictionary)-window:0
+ history←dictionary[start:λ(dictionary)]
+ parts←║(ß)
+ produced←0
+ final←□
+ ტ ¬final&&pos<8×λ(data)
+  ¶ offset×8<=pos&&pos<=8×λ(data)&&0<=produced&&produced<=limit
+  ¶ λ(history)<=window&&λ(parts)<=produced
+  ¶ ¬final||offset×8<pos
+  ▼ 8×λ(data)-pos{
+  block←dzBatch(data,pos,history,window,limit-produced,1)
+  △ λ(block)<9{→ dzInflateFail("malformed DEFLATE block or output limit exceeded")}
+  final←block[8]==1
+  next←ყ(block,0,8)
+  △ next<pos+3||next>8×λ(data){→ dzInflateFail("invalid DEFLATE block boundary")}
+  pos←next
+  body←block[9:λ(block)]
+  △ λ(body)>0{
+   produced←produced+λ(body)
+   parts←Ψ(parts,body)
+   △ ¬final{history←dzWindow(history,body,window)}
+  }
+ }
+ △ ¬final{→ dzInflateFail("missing final DEFLATE block")}
+ flat←ჯ(parts,"")
+ △ λ(flat)!=produced{→ dzInflateFail("output assembly failed")}
+ DzInflated(■,(pos+7)/8,flat,"")
+}
+
+○ deflateUnpackLimit(data ß,limit)Θ
+ § validOutcome(●)&&(¬●.ok||λ(●.data)<=limit)
+{
+ value←dzInflate(data,0,"",32768,limit)
+ △ ¬value.ok{→ codecFailure(value.error)}
+ △ value.next!=λ(data){→ codecFailure("trailing bytes after DEFLATE stream")}
+ codecSuccess(value.data)
+}
+
+○ deflateUnpack(data ß)Θ § validOutcome(●){deflateUnpackLimit(data,codecLimit())}
+
+Ж dzInflateExamples{
+ stored←"\x01\x03\x00\xfc\xffabc"
+ raw←"\xcb\x48\xcd\xc9\xc9\x07\x00"
+ repeated←"\x4b\x4c\x4a\x4e\x44\x42\x00"
+ ✔ deflateUnpack("\x03\x00").ok&&deflateUnpack("\x03\x00").data==""
+ ✔ deflateUnpack(stored).data=="abc"&&deflateUnpack(raw).data=="hello"
+ ✔ deflateUnpack(repeated).data=="abcabcabcabcabc"
+ ✔ ¬deflateUnpackLimit(repeated,14).ok&&deflateUnpackLimit(repeated,15).ok
+ ✔ ¬deflateUnpackLimit(stored,2).ok&&deflateUnpackLimit(stored,3).ok
+ ✔ ¬deflateUnpack(raw+"x").ok
+ ✔ deflateUnpack("\x00\x03\x00\xfc\xffabc"+stored).data=="abcabc"
+ ტ bad ε ["","\x07","\x01","\x01\x01\x00\xff\xffx","\x01\x04\x00\xfb\xffab","\x03","\x03\x02"]{
+  ✔ ¬deflateUnpack(bad).ok
+ }
+}
+
+// Raw stream extracted from a deterministic gzip -n -9 member. BTYPE 2
+// exercises the code-length alphabet and overlapping backreferences.
+Ж dzExternalDynamic{
+ raw←"\xed\x8e\xc1\x09\x03\x31"+
+  "\x0c\x04\x5b\xd9\x02\xc2\xf5\x90\x47\x20\x05\x5c\x03\x42\x96\xcf"+
+  "\x06\x5b\x3a\x6c\xe5\xe1\xee\xa3\x7b\x25\xff\x7c\x03\x8b\x58\x76"+
+  "\xc5\xb0\x7b\xa9\x13\x21\xc2\xec\xd4\x1a\x5c\xa6\xc3\x32\xd2\x52"+
+  "\xea\x95\xf1\x7c\xe5\xdc\x49\xc1\x96\xaa\x1e\xc8\x36\xf0\x50\xe3"+
+  "\xb2\xe1\x8e\xc3\x2c\x21\x49\x54\x32\xc0\xf1\x34\x84\xd2\x45\xf2"+
+  "\x30\xfd\x86\x48\xa4\x9f\xbe\xbe\x82\x4f\x1d\x44\x75\xaa\x7a\x51"+
+  "\x4d\xdb\x8a\x23\x01\x38\x85\x5c\x12\xb8\xd0\x20\x76\x19\x1b\xf6"+
+  "\xff\xc2\x9f\x17\xbe\x01"
+ text←"This is a small test of dynamic Huffman coding for Enoch. A good decoder can read a stream, an empty stream, and a stream containing only one repeated character. "
+ ✔ codecBits(raw,0,3)==5&&λ(text)==162
+ out←deflateUnpack(raw)
+ ✔ out.ok&&out.data==text+text+text
+ ✔ ¬deflateUnpack(raw[0:λ(raw)-1]).ok
+}

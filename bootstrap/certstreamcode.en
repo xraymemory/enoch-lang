@@ -1,0 +1,148 @@
+Ђ "certstreamevent.en"
+Ђ "certpackmachine.en"
+
+// All addresses in this recognizer are checked operands from decoded
+// packets. Source metadata supplies expected callbacks and static element
+// widths but never the values of a machine operand.
+☆ cqRead(ops []Instruction,k,r,▬,off)β{cgMatch(ops,k,8,r,▬,0,off)}
+☆ cqLoad(ops []Instruction,k,r,off)β{cqRead(ops,k,r,9,off)}
+☆ cqPut(ops []Instruction,k,r,off)β{cgWrite(ops,k,r,9,off)}
+☆ cqOp(ops []Instruction,k,op,d,a,β)β{cgMatch(ops,k,op,d,a,β,0)}
+☆ cqLabel(ops []Instruction,k,name)β{cgMatch(ops,k,0,0,0,0,name)}
+☆ cqJump(ops []Instruction,k,op,r,name)β{cgMatch(ops,k,op,r,0,0,name)}
+☆ cqCall(ops []Instruction,k,name)β{cqJump(ops,k,37,0,name)}
+
+// The ordinary checked descriptor access. R1 is the logical index.
+// The guard must dominate the data-pointer load even in a zero-trip loop.
+cqIndex(ops []Instruction,k,bytes β)
+ §●== -1||0<=k&&●==k+(bytes?6:8)&&●<=λops
+{
+ △ k<0||k>=λops||k+(bytes?6:8)>λops{→ -1}
+ △¬cqRead(ops,k,2,0,0)||¬cqOp(ops,k+1,33,3,1,2)||¬cqJump(ops,k+2,35,3,3)||
+  ¬cqRead(ops,k+3,0,0,8){→ -1}
+ at←k+4
+ △¬bytes{
+  △¬cgLiteral(ops,at,7,3)||¬cqOp(ops,at+1,24,1,1,7){→ -1}
+  at←at+2
+ }
+ △¬cqOp(ops,at,16,0,0,1)||¬cgMatch(ops,at+1,bytes?11:8,0,0,0,0){→ -1}
+ at+2
+}
+
+// The named specification must be in the source-selected dependency
+// closure. The checker also validates arithmetic for both unary intrinsics.
+cqInvoke(t Syntax,bindings []ი,ops []Instruction,k,id,args)
+ §●== -1||0<=k&&k<●&&●<=λops
+{
+ △ k<0||k>=λops{→ -1}
+ n←checkNode(t,id)
+ name←checkChild(t,n,0).text
+ △ name=="square"||name=="cube"{
+  △ n.text!="map"||¬cqLoad(ops,k,0,args){→ -1}
+  △ name=="square"{→ k+2<=λops&&cqOp(ops,k+1,18,0,0,0)?k+2:-1}
+  → k+3<=λops&&cqOp(ops,k+1,18,1,0,0)&&cqOp(ops,k+2,18,0,0,1)?k+3:-1
+ }
+ ◎←cqCheckedCall(t,bindings,n)
+ △◎<0||k+4>λops||¬cqOp(ops,k,5,0,9,0)||¬cgLiteral(ops,k+1,7,args)||
+  ¬cgAdd(ops,k+2,0,0)||¬cqCall(ops,k+3,certLabelFor(◎)){→ -1}
+ k+4
+}
+
+cqTransform(t Syntax,bindings []ი,ops []Instruction,k,id,args,skip)
+ §●== -1||0<=k&&k<●&&●<=λops
+{
+ kind←cqMode(checkNode(t,id))
+ △ kind!=1&&kind!=2||k<0||k>=λops||¬cqPut(ops,k,0,args){→ -1}
+ next←cqInvoke(t,bindings,ops,k+1,id,args)
+ △ next<0||kind==1{→ next}
+ △ next+2>λops||¬cqJump(ops,next,35,0,skip)||¬cqLoad(ops,next+1,0,args){→ -1}
+ next+2
+}
+
+// R0 begins with the checked input. If two inputs are zipped, the selected
+// length is the signed minimum of their nonnegative descriptor lengths.
+cqStart(ops []Instruction,k,area,head,p CQStream,bytes β)
+ §●== -1||0<=k&&k<●&&●<=λops
+{
+ △ k<0||k>=λops||¬cqLoad(ops,k,0,area){→ -1}
+ at←k+1
+ △ p.range{
+  △¬cgLiteral(ops,at,7,2147483648)||¬cqOp(ops,at+1,33,1,0,7)||
+   ¬cqJump(ops,at+2,35,1,3){→ -1}
+  at←at+3
+ }▽{
+  △¬cqRead(ops,at,0,0,0){→ -1}
+  at←at+1
+ }
+ △ p.mode==5{
+  △¬cqLoad(ops,at,1,area+8)||¬cqRead(ops,at+1,1,1,0)||¬cqOp(ops,at+2,32,2,1,0)||
+   ¬cqJump(ops,at+3,36,2,head+3)||¬cqOp(ops,at+4,5,0,1,0)||¬cqLabel(ops,at+5,head+3){→ -1}
+  at←at+6
+ }
+ △¬cqPut(ops,at,0,area+16){→ -1}
+ at←at+1
+ △ p.mode==6||p.mode==7{
+  △¬cgLiteral(ops,at,0,p.mode==6?0:1)||¬cqPut(ops,at+1,0,area+8){→ -1}
+  at←at+2
+ }
+ △¬cqFolds(p.mode){
+  △ p.mode==2{
+   △¬cgLiteral(ops,at,0,0){→ -1}
+   at←at+1
+  }
+  △¬cqCall(ops,at,30)||¬cqPut(ops,at+1,0,area+32){→ -1}
+  at←at+2
+ }
+ △¬cgLiteral(ops,at,0,0)||¬cqPut(ops,at+1,0,area+24)||¬cqLabel(ops,at+2,head)||
+  ¬cqLoad(ops,at+3,1,area+24)||¬cqLoad(ops,at+4,2,area+16)||¬cqOp(ops,at+5,32,3,1,2)||
+  ¬cqJump(ops,at+6,36,3,head+2){→ -1}
+ at←at+7
+ △ p.range{→ at+1<=λops&&cqOp(ops,at,5,0,1,0)?at+1:-1}
+ △¬cqLoad(ops,at,0,area){→ -1}
+ cqIndex(ops,at+1,bytes)
+}
+
+cqCombine(t Syntax,st CertState,ops []Instruction,k,area,id,p CQStream)
+ §●== -1||0<=k&&k<●&&●<=λops
+{
+ △ k<0||k>=λops{→ -1}
+ args←area+40
+ △ p.mode==6||p.mode==7{
+  △ k+3>λops||¬cqLoad(ops,k,1,area+8)||¬cqOp(ops,k+1,p.mode==6?16:18,0,1,0)||
+   ¬cqPut(ops,k+2,0,area+8){→ -1}
+  → k+3
+ }
+ △ p.mode==1||p.mode==2{→ cqTransform(t,st.sourceSlots,ops,k,id,args,certLabelFor(id)+1)}
+ △ cqSeeded(p.mode){
+  △¬cqPut(ops,k,0,args+8)||¬cqLoad(ops,k+1,0,area+8)||¬cqPut(ops,k+2,0,args){→ -1}
+  next←cqInvoke(t,st.sourceSlots,ops,k+3,id,args)
+  △ next<0||next>=λops||¬cqPut(ops,next,0,area+8){→ -1}
+  → next+1
+ }
+ △ p.mode!=5||¬cqPut(ops,k,0,args)||¬cqLoad(ops,k+1,0,area+8)||¬cqLoad(ops,k+2,1,area+24){→ -1}
+ next←cqIndex(ops,k+3,checkData(st.annotations,p.second)=="s")
+ △ next<0||¬cqPut(ops,next,0,args+8){→ -1}
+ cqInvoke(t,st.sourceSlots,ops,next+1,id,args)
+}
+
+cqFinish(ops []Instruction,k,area,head,mode)
+ §●== -1||0<=k&&k<●&&●<=λops
+{
+ △ k<0||k>=λops{→ -1}
+ at←k
+ △ mode==2{
+  △¬cqOp(ops,at,5,1,0,0)||¬cqLoad(ops,at+1,0,area+32)||
+   ¬cqCall(ops,at+2,39)||¬cqPut(ops,at+3,0,area+32){→ -1}
+  at←at+4
+ }▽△¬cqFolds(mode){
+  △¬cqLoad(ops,at,1,area+32)||¬cqRead(ops,at+1,1,1,8)||¬cqLoad(ops,at+2,2,area+24)||
+   ¬cgLiteral(ops,at+3,7,3)||¬cqOp(ops,at+4,24,2,2,7)||¬cqOp(ops,at+5,16,1,1,2)||
+   ¬cgWrite(ops,at+6,0,1,0){→ -1}
+  at←at+7
+ }
+ △ at+8>λops||¬cqLabel(ops,at,head+1)||¬cqLoad(ops,at+1,0,area+24)||
+  ¬cgLiteral(ops,at+2,7,1)||¬cgAdd(ops,at+3,0,0)||¬cqPut(ops,at+4,0,area+24)||
+  ¬cqJump(ops,at+5,34,0,head)||¬cqLabel(ops,at+6,head+2)||
+  ¬cqLoad(ops,at+7,0,cqFolds(mode)?area+8:area+32){→ -1}
+ at+8
+}

@@ -1,0 +1,94 @@
+Cell{№,tag ß}
+○ positives(xs []ი)
+ § 0<=●&&●<=λxs
+{
+ count←0
+ ტ k,x ε xs ¶ 0<=count&&count<=k{△ x>0{count←count+1}}
+ count
+}
+○ hasZero(text ß)β
+ §λtext>0||¬●
+{
+ ტ ch ε text{△ ch==0{→■}}
+ □
+}
+○ fixed(a [3]ი)
+ § 0<=●&&●<=3
+{
+ n←0
+ ტ j,x ε a ¶ 0<=n&&n<=j{△ x==j{n←n+1}}
+ n
+}
+○ ready(data []Cell)
+ § 0<=●&&●<=λdata
+{
+ hits←0
+ ტ k,cell ε data ¶ 0<=hits&&hits<=k{
+  △ cell.number==k&&cell.tag=="ok"{hits←hits+1}
+ }
+ hits
+}
+○ nested(lines []ß)β
+ §λlines>0||¬●
+{
+ ტ line ε lines{
+  ტ β ε line{
+   △β==10{→■}
+  }
+ }
+ □
+}
+○ snapshot(values []ი)
+ §●==λvalues
+{
+ input←values
+ n←0
+ ტ j,x ε input ¶ n==j{
+  input←║(ი)
+  n←n+1
+ }
+ n
+}
+○ recycle(values []ი)
+ § 0<=●&&●<=λvalues
+{
+ hits←0
+ ტ j,x ε values ¶ 0<=hits&&hits<=j{
+  v←Cell(x,"ok")
+  △ v.number==j{hits←hits+1}
+ }
+ hits
+}
+○ nestedAlloc(values []ი)
+ § 0<=●&&●<=λvalues
+{
+ hits←0
+ ტ j,x ε values ¶ 0<=hits&&hits<=j{
+  found←□
+  ტ y ε [j,x]{
+   cell←Cell(y,"")
+   △ cell.number==x{found←■}
+  }
+  △ found{hits←hits+1}
+ }
+ hits
+}
+►() §●==0{
+ values←↑8
+ ★positives(values)
+ ★hasZero("hi\x00!")
+ ★fixed([0,1,-1])
+ ★ready(Ψ║(Cell)Cell(0,"ok"))
+ ★nested(ΨΨ║(ß)"a""b\n")
+ ★snapshot(values)
+ ★recycle(values)
+ ★nestedAlloc(values)
+ 0
+}
+Ж collectionIteration{
+ ✔ positives(║(ი))==0&&positives(↑9)==8
+ ✔¬hasZero("")&&hasZero("\x00")
+ ✔¬nested(║(ß))&&nested(Ψ║(ß)"\n")
+ ✔ snapshot(↑5)==5&&recycle(↑7)==7
+ ✔ nestedAlloc(↑7)==7
+}

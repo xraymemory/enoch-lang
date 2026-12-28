@@ -1,0 +1,117 @@
+Ђ "std/platform/decimalround"
+
+○ decimalFromBig(coefficient BigValue,e,negativeZero β)Decimal
+ † bigSane(coefficient)
+ § decimalSane(●)
+ §¬●.ok||coefficient.ok&&●.exponent==e
+ §¬●.ok||●.negative==(λcoefficient.d==0?negativeZero:coefficient.negative)
+ §¬●.ok||λcoefficient.d!=0||●.digits=="0"
+{
+ △¬coefficient.ok||¬decimalExponent(e){→ decimalBad()}
+ △λcoefficient.d==0{→ decimalZero(negativeZero,e)}
+ text←bigRender(bigMagnitude(coefficient)).data
+ △¬decimalDigits(text)||text[0]==48{→ decimalBad()}
+ Decimal(■,coefficient.negative,text,e)
+}
+
+// Scale to an exact integer at the requested quantum before adding. A
+// zero coefficient needs no working space regardless of the alignment.
+○ decimalAtScale(x Decimal,e)BigValue
+ † decimalValid(x)&&decimalExponent(e)&&e<=x.exponent
+ § bigSane(●)
+ § x.digits!="0"||●.ok&&λ●.d==0
+ §¬●.ok||λ●.d==0||●.negative==x.negative
+{
+ △ x.digits=="0"{→ bigZero()}
+ shift←x.exponent-e
+ △ shift+λx.digits>9000{→ bigInvalid()}
+ raw←bigRead(x.digits+decimalZeros(shift))
+ x.negative?bigNegate(raw):raw
+}
+
+○ decimalExactSum(x Decimal,y Decimal,floor β)Decimal
+ § decimalSane(●)
+ §¬●.ok||decimalValid(x)&&decimalValid(y)&&●.exponent==(x.exponent<y.exponent?x.exponent:y.exponent)
+{
+ △¬decimalValid(x)||¬decimalValid(y){→ decimalBad()}
+ e←x.exponent<y.exponent?x.exponent:y.exponent
+ a←decimalAtScale(x,e)
+ β←decimalAtScale(y,e)
+ sign←x.negative==y.negative?x.negative:floor
+ decimalFromBig(bigSum(a,β),e,sign)
+}
+
+○ decimalExactProduct(x Decimal,y Decimal)Decimal
+ § decimalSane(●)
+ §¬●.ok||decimalValid(x)&&decimalValid(y)&&●.exponent==x.exponent+y.exponent
+ §¬●.ok||●.negative==(x.negative!=y.negative)
+{
+ △¬decimalValid(x)||¬decimalValid(y){→ decimalBad()}
+ a←decimalAtScale(x,x.exponent)
+ β←decimalAtScale(y,y.exponent)
+ △¬a.ok||¬β.ok||¬decimalExponent(x.exponent+y.exponent){→ decimalBad()}
+ △λa.d==0||λβ.d==0{→ decimalZero(x.negative!=y.negative,x.exponent+y.exponent)}
+ decimalFromBig(bigProduct(a,β),x.exponent+y.exponent,x.negative!=y.negative)
+}
+
+○ decimalCalculate(x Decimal,y Decimal,op ß,c DecimalContext)DecimalResult
+ § decimalReady(●,c)
+ §¬●.ok||decimalValid(x)&&decimalValid(y)&&(op=="+"||op=="-"||op=="*")
+ §¬●.ok||op!="*"||●.value.negative==(x.negative!=y.negative)
+{
+ △¬decimalValid(x)||¬decimalValid(y)||¬decimalContextOK(c){→ decimalInvalidValue()}
+ △ op=="*"{→ decimalApply(decimalExactProduct(x,y),c,□,0,□)}
+ △ op!="+"&&op!="-"{→ decimalInvalidValue()}
+ right←op=="-"?decimalNegate(y):y
+ decimalApply(decimalExactSum(x,right,c.rounding=="ROUND_FLOOR"),c,□,0,□)
+}
+
+○ decimalAdd(a ß,β ß,c DecimalContext)DecimalResult
+ § decimalReady(●,c)&&(¬●.ok||1<=λa&&λa<=4096&&1<=λβ&&λβ<=4096)
+{decimalCalculate(decimalParse(a),decimalParse(β),"+",c)}
+
+○ decimalSub(a ß,β ß,c DecimalContext)DecimalResult
+ § decimalReady(●,c)&&(¬●.ok||1<=λa&&λa<=4096&&1<=λβ&&λβ<=4096)
+{decimalCalculate(decimalParse(a),decimalParse(β),"-",c)}
+
+○ decimalMul(a ß,β ß,c DecimalContext)DecimalResult
+ § decimalReady(●,c)&&(¬●.ok||1<=λa&&λa<=4096&&1<=λβ&&λβ<=4096)
+ §¬●.ok||●.value.negative==((a[0]==45)!=(β[0]==45))
+{decimalCalculate(decimalParse(a),decimalParse(β),"*",c)}
+
+// The product and the aligned sum are exact. Apply the context once.
+○ decimalFma(a ß,β ß,addend ß,c DecimalContext)DecimalResult
+ § decimalReady(●,c)
+ §¬●.ok||1<=λa&&λa<=4096&&1<=λβ&&λβ<=4096&&1<=λaddend&&λaddend<=4096
+{
+ △¬decimalContextOK(c){→ decimalInvalidValue()}
+ product←decimalExactProduct(decimalParse(a),decimalParse(β))
+ full←decimalExactSum(Π,decimalParse(addend),c.rounding=="ROUND_FLOOR")
+ decimalApply(full,c,□,0,□)
+}
+
+○ decimalScaleBy(text ß,amount,c DecimalContext)DecimalResult
+ § decimalReady(●,c)
+ §¬●.ok||-8192<=amount&&amount<=8192&&1<=λtext&&λtext<=4096
+{
+ x←decimalParse(text)
+ △¬x.ok||amount< -8192||amount>8192{→ decimalInvalidValue()}
+ decimalApply(Decimal(■,x.negative,x.digits,x.exponent+amount),c,□,0,□)
+}
+
+Ж decimalArithmetic{
+ c←decimalDefault()
+ sum←decimalAdd("0.10","0.20",c)
+ ✔ sum.ok&&sum.value.digits=="30"&&sum.value.exponent== -2&&sum.flags==0
+ amount←decimalMul("-1.20","-3.00",c)
+ ✔ amount.value.digits=="36000"&&amount.value.exponent== -4&&¬amount.value.negative
+ ✔ decimalSub("100.00","0.01",c).value.digits=="9999"
+ ✔ decimalAdd("-0.00","-0",c).value.negative
+ ✔¬decimalSub("5","5",c).value.negative
+ ✔ decimalSub("5","5",decimalContext(4,"ROUND_FLOOR")).value.negative
+ ✔ decimalMul("-2.0","0",c).value.negative
+ exact←decimalFma("1.005","1","-1",decimalContext(3,"ROUND_HALF_EVEN"))
+ ✔ exact.ok&&exact.value.digits=="5"&&exact.value.exponent== -3&&exact.flags==0
+ ✔ decimalScaleBy("12.30",-2,c).value.exponent== -4
+ ✔¬decimalAdd("bad","0",c).ok&&¬decimalCalculate(decimalParse("1"),decimalParse("2"),"?",c).ok
+}

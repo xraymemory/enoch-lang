@@ -1,0 +1,166 @@
+Ђ "tokenmerge.en"
+Ђ "../bootstrap/notation.en"
+
+// The cost function is evaluated on the complete UTF-8 candidate. The
+// canonical lexer must reconstruct all original token kinds and values.
+TokenMeasure{valid β,modern β,index RankIndex}
+☆ tokenSourceLimit(){16384}
+
+○ tokenAdmits(original []BootToken,text ß)β
+ § ¬●||λ(text)<=1048576
+{
+ △ λ(text)>1048576{→ □}
+ lex←frontScan(text)
+ lex.ok&&notationSame(original,lex.tokens)
+}
+○ tokenPrice(m TokenMeasure,text ß)
+ § -1<=●&&●<=λ(text)
+{tokenCount(m.index,text,m.modern)}
+
+○ tokenMinify(src ß,original []BootToken)ß
+ § λ(●)<=1048576
+{
+ flat←notationRender(src,original,║(NotationRow),"plain",■)
+ △ ¬flat.ok||λ(flat.data)>1048576{→ ""}
+ head←""
+ △ ა(src,"#!"){
+  j←φ(src,"\n")
+  △ j<0||j>=16384{→ ""}
+  head←src[0:j+1]
+ }
+ text←head+flat.data
+ △ λ(text)>1048576||¬tokenAdmits(original,text){→ ""}
+ text
+}
+
+
+// Pack with glyphs only. Hold the text as gap and word pairs, so an edit can
+// remove a call's distant closing parenthesis without tracking offsets.
+TokenSheet{gaps []ß,words []ß,price}
+☆ tokenSheetOK(d TokenSheet)β{λ(d.gaps)==λ(d.words)&&λ(d.words)<=1000000}
+
+○ tokenSheetText(d TokenSheet)ß
+ † tokenSheetOK(d)
+ § λ(●)<=1048576
+{
+ parts←║(ß)
+ ტ ი,word ε d.words ¶ λ(parts)==2×ი&&tokenSheetOK(d){
+  parts←Ψ(Ψ(parts,ი<λ(d.gaps)?d.gaps[ი]:""),word)
+ }
+ text←ჯ(parts,"")
+ λ(text)<=1048576?text:""
+}
+
+// Accept a cheaper sheet. On equal cost, accept only a preferred layout.
+○ tokenSheetTry(m TokenMeasure,original []BootToken,d TokenSheet,trial TokenSheet,ties β)TokenSheet
+ † tokenSheetOK(d)&&tokenSheetOK(trial)&&λ(trial.words)==λ(d.words)
+ § tokenSheetOK(●)&&λ(●.words)==λ(d.words)
+{
+ text←tokenSheetText(trial)
+ price←tokenPrice(m,text)
+ △ price<0||price>d.price||price==d.price&&¬ties||¬tokenAdmits(original,text){→ d}
+ TokenSheet(trial.gaps,trial.words,price)
+}
+
+○ tokenPrefixGlyph(rows []NotationRow,word ß)β
+ § ¬●||λ(rows)>0
+{
+ ტ row ε rows{△ row.arity>0&&row.spell==word{→ ■}}
+ □
+}
+
+// Remove one argument list: ★(x) becomes ★x and Ψ(a,b) becomes Ψa b. The
+// canonical token check rejects it wherever grouping or arity would change.
+○ tokenUnwrap(d TokenSheet,k,comma ß)TokenSheet
+ † tokenSheetOK(d)&&0<=k&&k<λ(d.words)&&λ(comma)<=1
+ § tokenSheetOK(●)&&λ(●.words)==λ(d.words)
+{
+ n←λ(d.words)
+ words←d.words
+ △ k+1>=n||words[k+1]!="("{→ d}
+ words←Δ(words,k+1,"")
+ depth←1
+ ტ j,w ε d.words ¶ λ(words)==n&&0<=depth&&depth<=j+1{
+  △ j>k+1&&depth>0{
+   △ w=="("||w=="["||w=="{"{depth←depth+1}
+   △ w==","&&depth==1{words←Δ(words,j,comma)}
+   △ w==")"||w=="]"||w=="}"{
+    depth←depth-1
+    △ depth==0{words←Δ(words,j,"")}
+   }
+  }
+ }
+ depth==0?TokenSheet(d.gaps,words,d.price):d
+}
+
+○ tokenSpellPack(m TokenMeasure,flat ß,t []BootToken,rows []NotationRow)ß
+ § λ(●)<=1048576
+{
+ p←notationRender(flat,t,rows,"spell",■)
+ △ ¬p.ok||λ(p.data)>1048576||¬tokenAdmits(t,p.data){→ ""}
+ lex←bootLex(p.data)
+ price←tokenPrice(m,p.data)
+ △ ¬lex.ok||price<0||λ(lex.tokens)>1000000{→ ""}
+ gaps←║(ß)
+ words←║(ß)
+ cursor←0
+ ტ ი,x ε lex.tokens ¶ λ(gaps)==ი&&λ(words)==ი&&0<=cursor&&cursor<=λ(p.data){
+  // Explicit calls leave no synthetic tokens, so spans are in order.
+  △ x.at<cursor||x.end<=x.at||x.end>λ(p.data){→ ""}
+  gaps←Ψ(gaps,p.data[cursor:x.at])
+  words←Ψ(words,p.data[x.at:x.end])
+  cursor←x.end
+ }
+ d←TokenSheet(gaps,words,price)
+ n←λ(words)
+ △ λ(gaps)!=n||n>1000000{→ ""}
+ ტ round ε ↑(2) ¶ tokenSheetOK(d)&&λ(d.words)==n{
+  ტ q ε ↑(n) ¶ tokenSheetOK(d)&&λ(d.words)==n{
+   k←n-1-q
+   △ d.words[k]==";"{
+    d←tokenSheetTry(m,t,d,TokenSheet(d.gaps,Δ(d.words,k,"\n"),d.price),■)
+   }
+   △ tokenPrefixGlyph(rows,d.words[k]){
+    ▬←d
+    ტ comma ε [""," "] ¶ tokenSheetOK(d)&&λ(d.words)==n{
+     △ d.price==▬.price{d←tokenSheetTry(m,t,d,tokenUnwrap(d,k,comma),■)}
+    }
+   }
+   // The first gap may hold a shebang.
+   △ k>0&&λ(d.gaps[k])>0{d←tokenSheetTry(m,t,d,TokenSheet(Δ(d.gaps,k,""),d.words,d.price),□)}
+  }
+ }
+ text←tokenSheetText(d)
+ △ ¬tokenAdmits(t,text){→ ""}
+ text
+}
+
+○ tokenPack(m TokenMeasure,src ß)ß
+ § λ(●)<=1048576
+{
+ △ ¬m.valid||λ(src)==0||λ(src)>tokenSourceLimit(){→ ""}
+ original←bootLex(src)
+ △ ¬original.ok{→ ""}
+ plain←tokenMinify(src,original.tokens)
+ △ plain==""{→ ""}
+ flat←frontScan(plain)
+ △ ¬flat.ok{→ ""}
+ text←tokenSpellPack(m,plain,flat.tokens,notationRows())
+ λ(text)>0&&tokenAdmits(original.tokens,text)&&bootLex(text).ok?text:""
+}
+
+
+Ж packRules{
+ src←"► () § ●==0 { ★(\"unchanged // string\") } // comment\n"
+ lex←bootLex(src)
+ ✔ lex.ok&&tokenAdmits(lex.tokens,src)&&¬tokenAdmits(lex.tokens,"►()§●==0{0}")
+ mini←tokenMinify(src,lex.tokens)
+ ✔ φ(mini,"// comment")<0&&φ(mini,"unchanged // string")>=0
+ gaps←║(ß)
+ words←║(ß)
+ ტ w ε ["Ψ","(","a",",","b",")"]{words←Ψ(words,w);gaps←Ψ(gaps,w=="a"?" ":"")}
+ sheet←TokenSheet(gaps,words,9)
+ ✔ tokenSheetText(sheet)=="Ψ( a,b)"&&tokenSheetText(tokenUnwrap(sheet,0," "))=="Ψ a b"
+ rows←notationRows()
+ ✔ tokenPrefixGlyph(rows,"★")&&¬tokenPrefixGlyph(rows,"§")
+}

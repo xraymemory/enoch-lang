@@ -1,0 +1,62 @@
+Ђ "certcall.en"
+Ђ "certinputshape.en"
+
+☆ ciHeader()ß{
+ "(declare-const process_count W)\n(declare-fun process_arg (W) W)\n"+
+ "(declare-const process_empty W)\n(declare-const process_target W)"
+}
+☆ ciCount()ß{certLengthWord("process_count")}
+☆ ciRawCount()ß{vcTwo("bvadd",ciCount(),certBV(1))}
+
+☆ ciType(op,j)ß{
+ ciScatter(op)?(j==0?"i":j==1||j==2&&op==43?"[]i":j==2?"[]s":op==43?"i":"s"):
+ op==24?(j==0?"[]s":"s"):op==31&&j==0||op==61&&j!=0?"s":"i"
+}
+
+// Treat every nonempty argument as arbitrary bytes supplied by the loader.
+// The exact one-based index guard still has to match. Readers of argc see
+// the same argument count. No assumption concerns the spelling of an input.
+ciEvent(z CertState,op,args []ß,machine β)CertState
+ § certExprState(●)
+ § certFailed(●)||λ●.events==λz.events+1
+{
+ △ z.error!=""{→ z}
+ k←λz.events
+ △¬ciNative(op)&&op!=62||λargs!=ciArity(op)||k>=8192{→ certFault(z,"unknown input operation")}
+ ტ j,v ε args{
+  typ←ciType(op,j)
+  w←certWord(v)
+  △¬certArgument(w.term)||¬certAccepts(w,certLayoutOf(typ)){→ certFault(z,"invalid input argument")}
+ }
+ value←certCallValue(k)
+ △ op==62{value←machine?ciRawCount():ciCount()}
+ △ op==8&&λargs==1{
+  x←args[0]
+  good←machine?vcAnd(certBool(x),vcTwo("bvult",x,ciRawCount())):
+   vcAnd(vcTwo("bvsge",x,certBV(1)),vcTwo("bvsle",x,ciCount()))
+  value←vcIf(good,vcOne("process_arg",x),"process_empty")
+ }
+ △ op==53{value←"process_target"}
+ typ←op==31||op==62?"i":op==9||op==44?"[]s":op==43?"[]i":"s"
+ out←certWith(z,certTag(typ,value))
+ △ out.error!=""{→ out}
+ out.events←Ψz.events CertEvent(-op,z.path,args)
+ out
+}
+
+ciRun(z CertState,op)CertState
+ § certExprState(●)
+ § certFailed(●)||λ●.words==λz.words&&λ●.words>=32&&●.words[0]==●.value
+{
+ △¬ciNative(op)||λz.words<32{→ certFault(z,"invalid input call state")}
+ out←ciEvent(z,op,z.words[0:ciArity(op)],■)
+ △ out.error!=""{→ out}
+ words←z.words
+ ი←1
+ ტ ი<32 ¶ 1<=ი&&ი<=32&&λwords==λz.words ▼ 32-ი{
+  words←Δwords ი""
+  ი←ი+1
+ }
+ out.words←Δwords 0 out.value
+ out
+}

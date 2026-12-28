@@ -1,0 +1,98 @@
+Ђ "std/py/statisticsmoments"
+
+// Exact least squares. Inputs and intermediate sums stay small enough that
+// every cross product has a signed 64-bit mathematical result.
+StatMoments{n,sx,sy,xx,xy,yy}
+StatLine{defined β,slope NumRatio,intercept NumRatio,moments StatMoments}
+StatPearson{defined β,cross,xx,yy,moments StatMoments}
+
+☆ statMomentLimits(m StatMoments)β{
+ 1<=m.n&&m.n<=1000&&
+ -10000000<=m.sx&&m.sx<=10000000&&-10000000<=m.sy&&m.sy<=10000000&&
+ -100000000000<=m.xx&&m.xx<=100000000000&&
+ -100000000000<=m.xy&&m.xy<=100000000000&&
+ -100000000000<=m.yy&&m.yy<=100000000000
+}
+
+statRawTerm(x,y)
+ † -10000<=x&&x<=10000&&-10000<=y&&y<=10000
+ § ●==x×y&&-100000000<=●&&●<=100000000
+{x×y}
+
+statRawDot(a []ი,β []ი)
+ † statMeasurements(a)&&statMeasurements(β)&&λ(a)==λ(β)
+ § -100000000×λ(a)<=●&&●<=100000000×λ(a)
+{
+ t←Ψ(║(ი),0)
+ ტ ი,x ε a
+  ¶ statProducts(a,β,t,ი)
+  ¶ -100000000×ი<=t[ი]&&t[ი]<=100000000×ი{
+  t←Ψ(t,t[ი]+statRawTerm(x,β[ი]))
+ }
+ t[λ(a)]
+}
+
+statRawMoments(a []ი,β []ი)StatMoments
+ † statMeasurements(a)&&statMeasurements(β)&&λ(a)==λ(β)
+ § ●.n==λ(a)&&statMomentLimits(●)
+{
+ n←λ(a)
+ StatMoments(n,statTotals(a)[n],statTotals(β)[n],
+  statRawDot(a,a),statRawDot(a,β),statRawDot(β,β))
+}
+
+☆ statSxx(m StatMoments){m.n×m.xx-m.sx×m.sx}
+☆ statSxy(m StatMoments){m.n×m.xy-m.sx×m.sy}
+☆ statSyy(m StatMoments){m.n×m.yy-m.sy×m.sy}
+☆ statFitScale(m StatMoments,origin β){origin?m.xx:statSxx(m)}
+☆ statFitSlope(m StatMoments,origin β){origin?m.xy:statSxy(m)}
+☆ statFitIntercept(m StatMoments,origin β){origin?0:m.xx×m.sy-m.sx×m.xy}
+
+statLinearRegression(a []ი,β []ი,origin β)StatLine
+ † statMeasurements(a)&&statMeasurements(β)&&λ(a)==λ(β)&&λ(a)>1
+ § ●.moments.n==λ(a)&&statMomentLimits(●.moments)
+ § ●.defined==(statFitScale(●.moments,origin)>0)
+ § ●.slope.denominator>0&&●.intercept.denominator>0
+ § ¬●.defined||●.slope.denominator==statFitScale(●.moments,origin)&&
+  ●.intercept.denominator==●.slope.denominator&&
+  ●.slope.numerator==statFitSlope(●.moments,origin)&&
+  ●.intercept.numerator==statFitIntercept(●.moments,origin)
+{
+ m←statRawMoments(a,β)
+ scale←statFitScale(m,origin)
+ △ scale<=0{→ StatLine(□,NumRatio(0,1),NumRatio(0,1),m)}
+ slope←NumRatio(statFitSlope(m,origin),scale)
+ intercept←NumRatio(statFitIntercept(m,origin),scale)
+ StatLine(■,slope,intercept,m)
+}
+
+// The exact irrational value is cross / sqrt(xx*yy). Keep the factors
+// separate so evaluating the certificate never overflows a product.
+statCorrelation(a []ი,β []ი)StatPearson
+ † statMeasurements(a)&&statMeasurements(β)&&λ(a)==λ(β)&&λ(a)>1
+ § ●.moments.n==λ(a)&&statMomentLimits(●.moments)
+ § ●.defined==(●.xx>0&&●.yy>0)
+ § ●.cross==statSxy(●.moments)&&●.xx==statSxx(●.moments)&&●.yy==statSyy(●.moments)
+{
+ m←statRawMoments(a,β)
+ xx←statSxx(m)
+ yy←statSyy(m)
+ StatPearson(xx>0&&yy>0,statSxy(m),xx,yy,m)
+}
+
+Ж statLines{
+ x←Ψ(Ψ(Ψ(║(ი),1),2),3)
+ y←Ψ(Ψ(Ψ(║(ი),5),7),9)
+ line←statLinearRegression(x,y,□)
+ ✔ line.defined
+ ✔ line.slope.numerator==2×line.slope.denominator
+ ✔ line.intercept.numerator==3×line.intercept.denominator
+ origin←statLinearRegression(x,y,■)
+ ✔ origin.slope.numerator==46&&origin.slope.denominator==14
+ ✔ origin.intercept.numerator==0
+ corr←statCorrelation(x,y)
+ ✔ corr.defined&&corr.cross==12&&corr.xx==6&&corr.yy==24
+ flat←Ψ(Ψ(Ψ(║(ი),1),1),1)
+ ✔ ¬statLinearRegression(flat,y,□).defined
+ ✔ ¬statCorrelation(x,flat).defined
+}

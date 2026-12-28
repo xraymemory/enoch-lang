@@ -1,0 +1,283 @@
+Ђ "certgenshape.en"
+Ђ "certjobshape.en"
+Ђ "certactorshape.en"
+Ђ "certmatchshape.en"
+Ђ "certinputshape.en"
+Ђ "certisoshape.en"
+Ђ "certeffectshape.en"
+Ђ "certfillshape.en"
+Ђ "certstringshape.en"
+Ђ "certfieldshape.en"
+Ђ "certstreamshape.en"
+Ђ "certseqshape.en"
+Ђ "certpackshape.en"
+Ђ "certshape.en"
+Ђ "certcore.en"
+
+// One independent equation per write keeps the replay linear in the
+// size of expressions. No caller name, quoted source, premise or IR claim
+// goes into a solver term. Labels and arguments are decimal ordinals.
+CertCut{label,slots []ი,initial []ß,updated []ß,fresh []ß,enter ß,repeatPath ß}
+CertEvent{◎,when ß,args []ß}
+CertState{lines []ß,names []ß,words []ß,path ß,answer ß,returned ß,value ß,error ß,
+ slots []ი,sourceSlots []ი,cuts []CertCut,challenge ß,events []CertEvent,types []ß,annotations []ß,literals []ი,resultLayout ß,abstractDivision β,slotCounts []ი,area,generator β,nativeWords,taskSlots}
+☆ certPhase(label)ß{vcEqual("phase",certBV(label))}
+☆ certLabelFor(id){1000000+32×id}
+☆ certIndex(xs []ი,k){0<=k&&k<λxs?xs[k]:-1}
+CertCoverage{total,eligible}
+
+☆ certBV(n)ß{
+ n<0?"(bvnot (_ bv"+ς-(n+1)+" 64))":"(_ bv"+ςn+" 64)"
+}
+☆ certArg(j)ß{"a"+ςj}
+☆ ctByteName(op ß)β{op=="starts"||op=="ends"||op=="find"||op=="unlittle"||op=="print"}
+☆ certScalar(t ß)β{t=="i"||t=="b"}
+// The expression and dependency checks establish that reference results
+// are immutable. The declared layout must survive through the last join.
+☆ certOutputWord(t ß)β{certWordType(t)}
+☆ certLayoutOf(t ß)ß{certScalarType(t)?"":t}
+☆ certZero(x ß)ß{vcEqual(x,certBV(0))}
+☆ certBool(x ß)ß{vcNot(certZero(x))}
+☆ certBit(p ß)ß{vcIf(p,certBV(1),certBV(0))}
+☆ certTypedWord(typ ß,x ß)ß{typ=="b"?vcTwo("bvand",x,certBV(1)):certTag(typ,x)}
+☆ certInput(t Syntax,params Node,j)ß{
+ certTypedWord(checkParameterType(t,params,j),certArg(j))
+}
+☆ certStart(lines []ß)CertState{
+ CertState(lines,║(ß),║(ß),"(= phase (_ bv0 64))",certBV(0),"false","","",║(ი),║(ი),║(CertCut),"false",║(CertEvent),║(ß),║(ß),║(ი),"",□,║(ი),0,□,0,0)
+}
+☆ certFailed(st CertState)β{λst.error>0}
+☆ certLive(st CertState)β{certFailed(st)||λst.path>0}
+
+certFault(st CertState,message ß)CertState
+ § certFailed(●)
+{
+ out←st
+ out.error←message==""?"invalid backend proof":message
+ out
+}
+
+certWith(st CertState,value ß)CertState
+ § certLive(●)
+ § certFailed(●)||●.value==value&&λ●.value>0&&●.path==st.path
+{
+ △ st.error!=""{→ st}
+ △λst.path==0||λvalue==0||λvalue>1048576{→ certFault(st,"undefined symbolic word")}
+ out←st
+ out.value←value
+ out
+}
+
+certDef(st CertState,term ß,predicate β)CertState
+ § certLive(●)
+ § certFailed(●)||λ●.lines==λst.lines+1&&λ●.value>0&&●.path==st.path
+{
+ △ st.error!=""{→ st}
+ △ st.path==""{→ certFault(st,"missing symbolic path")}
+ △λterm==0||λterm>1048576||λst.lines>=1000000{→ certFault(st,"backend proof term limit")}
+ name←"v"+ςλst.lines
+ row←vc5("(define-fun ",name,predicate?" () Bool ":" () W ",term,")")
+ △λrow==0{→ certFault(st,"backend proof row limit")}
+ out←st
+ out.lines←Ψst.lines row
+ out.value←name
+ out
+}
+
+certPath(st CertState,condition ß)CertState
+ § certLive(●)
+{
+ △ st.error!=""{→ st}
+ △λcondition==0{→ certFault(st,"missing control condition")}
+ out←st
+ △ condition=="false"||condition=="true"{out.path←condition;→ out}
+ word←st.value
+ out←certDef(st,condition,■)
+ △ out.error!=""{→ out}
+ out.path←out.value
+ out.value←word
+ out
+}
+
+certAssign(st CertState,index,value ß)CertState
+ § certFailed(●)||●.path==st.path&&λ●.words==λst.words&&0<=index&&index<λ●.words&&●.words[index]==value
+{
+ △ st.error!=""{→ st}
+ △ index<0||index>=λst.words||value==""{→ certFault(st,"invalid proof destination")}
+ out←st
+ out.words←Δst.words index value
+ out
+}
+
+☆ certUnion(a ß,β ß)ß{
+ a=="false"?β:β=="false"||a==β?a:vcTwo("or",a,β)
+}
+
+// Project exactly one initialized field. The same immutable memory is
+// available to both sides of the proof. Reads of offsets outside the static
+// layout, pointer arithmetic and writes to these objects are unsupported.
+certProject(t Syntax,st CertState,▬ß,index)CertState
+ § certExprState(●)
+{
+ ref←certWord(▬)
+ △ ref.layout==""||ref.term==""{→ certFault(st,"expected an object reference")}
+ typ←certProjectionType(t,ref.layout,index)
+ △¬certWordType(typ){→ certFault(st,"invalid word projection")}
+ △ index==0&&checkVec(ref.layout)&&ref.term=="empty_vector"{→ certWith(st,certBV(0))}
+ cell←vcTwo("memory_word",ref.term,certBV(index))
+ △ cell==""{→ certFault(st,"invalid memory address")}
+ z←certDef(st,certExtent(ref.layout)?certLengthWord(cell):typ=="b"?vcTwo("bvand",cell,certBV(1)):cell,□)
+ △ z.error!=""{→ z}
+ certWith(z,certTag(typ,z.value))
+}
+
+certSelect(st CertState,cond ß,a ß,β ß)CertState
+ § certExprState(●)
+{
+ x←certWord(a)
+ y←certWord(β)
+ △¬certCompatible(x,y)||x.term==""||y.term==""{→ certFault(st,"incompatible word layouts")}
+ z←certDef(st,vcIf(cond,x.term,y.term),□)
+ △ z.error!=""{→ z}
+ // An untyped zero-vector descriptor can meet its typed spelling
+ // after a short-circuit expression or bounded predicate. Preserve
+ // its identity. Otherwise a later length query on the new SSA name
+ // would lose the known zero extent at this exact address.
+ layout←certEmptyShape(x)?y.layout:x.layout
+ same←x.term=="empty_vector"&&y.term==x.term&&checkVec(layout)
+ certWith(z,certTag(layout,same?x.term:z.value))
+}
+
+Ж certEmptyIdentity{
+ z←certStart(║(ß))
+ untyped←certEmptyRef()
+ typed←certTag("[]i","empty_vector")
+ ტ swap ε [■,□]{
+  v←certSelect(z,"pick",swap?typed:untyped,swap?untyped:typed)
+  ✔ v.error==""&&v.value==typed
+  other←certTag("[]i","different")
+  mixed←certSelect(z,"pick",swap?other:typed,swap?typed:other)
+  ✔ mixed.error==""&&mixed.value!=typed&&mixed.value!=other
+ }
+ ✔ certFailed(certSelect(z,"pick",typed,certTag("[]s","empty_vector")))
+}
+
+// At a join, keep only slots in scope before the fork. Machine registers
+// that might be undefined cannot subsequently be used for computation.
+certMerge(st CertState,left []ß,lp ß,right []ß,rp ß,count)CertState
+ § certFailed(●)||λ●.words==count&&λ●.path>0
+{
+ △ count<0||count>λleft||count>λright||lp==""||rp==""{
+  → certFault(st,"incomplete symbolic join")
+ }
+ z←certPath(st,certUnion(lp,rp))
+ △ z.error!=""{→ z}
+ values←║(ß)
+ ი←0
+ ტ ი<count ¶ 0<=ი&&ი<=count&&λvalues==ი&&λz.path>0 ▼ count-ი{
+  a←left[ი]
+  β←right[ი]
+  v←a
+  △ lp=="false"{v←β}
+  ▽△ rp!="false"&&a!=β{
+   △ a==""||β==""||a=="@"||β=="@"||აa"$*"||აa"$+"||¬certCompatible(certWord(a),certWord(β)){v←""}
+   ▽{
+    z←certSelect(z,lp,a,β)
+    △ z.error!=""{→ z}
+    v←z.value
+   }
+  }
+  values←Ψvalues v
+  ი←ი+1
+ }
+ z.words←values
+ z
+}
+
+// The eligibility decision depends only on the checked source, never on
+// machine bytes or which cases the decoder happened to accept.
+certSyntax(t Syntax,c Checked,id,depth)β
+ † 0<=depth&&depth<=1024
+ §¬●||0<=id&&id<λt.nodes&&depth>0
+ ▼ depth
+{
+ △ depth==0||id<0||id>=λt.nodes{→□}
+ n←t.nodes[id]
+ k←n.kind
+ △ cdaSite(t,n){→ certSyntax(t,c,checkArg(n,1),depth-1)}
+ △ cfpFormat(t,n,c.types){→ certSyntax(t,c,checkArg(n,0),depth-1)}
+ △ cadSite(n){
+  △ cadReceiver(t,n)<0||¬checkActorABI(t)||checkData(c.types,id)!="ActorReport"{→□}
+  ტ j,arg ε n.args{△ j<5&&¬certSyntax(t,c,გ,depth-1){→□}}
+  →■
+ }
+ △ cfillNode(n){→ certSyntax(t,c,checkArg(n,0),depth-1)}
+ △ cfillHost(n,checkData(c.types,id))||cwOperation(t,n,checkData(c.types,id))>0{
+  ტ arg ε n.args{△¬certSyntax(t,c,გ,depth-1){→□}}
+  →■
+ }
+ △ ciOperation(t,n)>0{
+  ტ arg ε ciInputs(t,n){△¬certSyntax(t,c,გ,depth-1){→□}}
+  →■
+ }
+ △ csEmpty(t,n){→■}
+ △ cqnBinder(n){
+  ტ j,child ε n.args{△ j!=0&&¬certSyntax(t,c,child,depth-1){→□}}
+  →■
+ }
+ △ csReduction(n){→ certSyntax(t,c,checkArg(n,0),depth-1)}
+ △ cdKind(t,n)>0{→ certSyntax(t,c,cdInput(t,n),depth-1)}
+ △ k=="array"&&¬checkArray(checkData(c.types,id)){→□}
+ △ cqNamed(n){
+  △¬certWordType(checkData(c.types,id))||cqCheckedCall(t,c.bindings,n)<0{→□}
+  ტ j,child ε n.args{△ j>0&&¬certSyntax(t,c,child,depth-1){→□}}
+  →■
+ }
+ △ cgEmpty(n){→ checkVec(checkData(c.types,id))}
+ △ cvAction(t,c.types,id)>0||cfreshKind(t,c.types,id)>0{
+  ტ arg ε n.args{△¬certSyntax(t,c,გ,depth-1){→□}}
+  →■
+ }
+ △ cgPush(n){
+  items←cgItems(t,id)
+  △λitems==0{→□}
+  ტ child ε items{△¬certSyntax(t,c,child,depth-1){→□}}
+  →■
+ }
+ △ k=="assign"&&checkChild(t,n,0).kind!="id"&&¬cfWritable(t,c.types,checkArg(n,0)){→□}
+ △ k=="each"{
+  source←checkArg(n,0)
+  layout←checkData(c.types,source)
+  generated←cgoRoutine(t,c.bindings,source)>=0
+  △ generated?λn.args!=3||¬certWordType(layout):
+   ¬certExtent(layout)||¬certWordType(checkElement(layout)){→□}
+ }
+ △ k=="for"||k=="each"{
+  → certSyntax(t,c,checkArg(n,0),depth-1)&&certSyntax(t,c,checkArg(n,2),depth-1)
+ }
+ flow←k=="yield"||k=="assign"||k=="block"||k=="if"||k=="assert"||k=="expr"||k=="return"
+ △¬flow{
+  △¬certWordType(checkData(c.types,id)){→□}
+  operand←checkData(c.types,checkArg(n,0))
+  △ k=="binary"&&¬certScalarType(operand)&&¬(operand=="s"&&(n.text=="=="||n.text=="!=")){→□}
+  △ k=="s"&&checkData(c.patterns,id)!=""{→□}
+  △¬(k=="i"||k=="f64"||k=="s"||k=="b"||k=="id"||k=="array"||k=="get"||k=="index"||k=="?:"||k=="binary"||
+      k=="unary"&&(n.text=="-"||n.text=="~"||n.text=="!"||cjAsync(n)||cjJoin(n))||
+      k=="call"&&(n.text=="square"||n.text=="cube"||n.text=="len"||cxScopeNode(n)||cfpBuiltin(n.text)||ctByteName(n.text)||checkPrimitiveRecord(n.text)||checkGlobal(t,n.text)>=0)){→□}
+ }
+ ტ child ε n.args{△¬certSyntax(t,c,child,depth-1){→□}}
+ ■
+}
+
+certCandidate(t Syntax,c Checked,id)β
+ §¬●||0<=id&&id<λt.nodes
+{
+ △ id<0||id>=λt.nodes{→□}
+ f←t.nodes[id]
+ △ f.kind!="fn"&&f.kind!="spec"&&f.kind!="gen"||¬certOutputWord(checkReturn(t,f)){→□}
+ params←checkParams(t,f)
+ ტ ი,argId ε params.args{△¬certWordType(checkParameterType(t,params,ი)){→□}}
+ certSyntax(t,c,checkArg(f,3),1024)
+}
+
+☆ certExprState(z CertState)β{certFailed(z)||λz.value>0&&λz.path>0}

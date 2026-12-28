@@ -1,0 +1,18 @@
+Ђ "mix.en"
+
+// argv: output path, lanes, steps, signed seed. One independent result per lane.
+►() § 0<=●&&●<=2{
+ n←№გ2 0
+ steps←№გ3-1
+ seed←№გ4 0
+ △ n<1||n>8388608||steps<0||steps>1024{→ 2}
+ out←║(ß)
+ ტ λout<n ¶λout<=n ▼ n-λout{
+  lane←λout
+  x←seed+lane×2862933555777941757
+  y←(~seed)^(lane× -7046029254386353131)
+  out←ΨoutლmixWords(x,y,steps)8
+ }
+ saved←სგ1ჯout""384
+ saved.ok?0:1
+}

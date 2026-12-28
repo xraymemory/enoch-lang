@@ -1,0 +1,258 @@
+// Run from the repository root: build/check ./bin/enochc
+// The caller creates build/proof-check. No shell, host compiler or interpreter.
+☆ appPath()ß{"build/proof-check/app.en"}
+☆ libPath()ß{"build/proof-check/lib.en"}
+☆ imagePath()ß{"build/proof-check/app"}
+☆ proofPath()ß{"build/proof-check/app.smt2"}
+
+☆ one(a ß)[]ß{Ψ(║(ß),a)}
+☆ two(a ß,β ß)[]ß{Ψ(one(a),β)}
+☆ outputArgs(action ß,source ß,dest ß)[]ß{Ψ(Ψ(two(action,source),"-o"),dest)}
+☆ exact(o Θ,want ß)β{o.ok&&o.error==""&&o.data==want}
+☆ rejected(o Θ)β{¬o.ok&&o.data==""&&λ(o.error)>0}
+
+Ж responseOracle{
+ ✔ exact(Θ(■,"ok\n",""),"ok\n")
+ ✔ ¬exact(Θ(■,"ok\n",""),"ok")
+ ✔ ¬exact(Θ(□,"","failed"),"")
+ ✔ rejected(Θ(□,"","failed"))
+ ✔ ¬rejected(Θ(□,"unexpected output","failed"))
+ ✔ ¬rejected(Θ(■,"",""))
+}
+
+fail(stage ß,which ß) § ●==1{
+ ★("FAILED native integration")
+ ★(stage)
+ ★(which)
+ 1
+}
+
+// Confirm that a later rejection is really about the new fixture, not a
+// previous (also invalid) source left over from another case.
+fixture(path ß,text ß) § ●==0||●==1{
+ △ ¬ს(path,text,384).ok||¬exact(რ(path),text){→ fail("write and read back",path)}
+ 0
+}
+
+// Require a fresh build. A stale executable with matching stdout is not a pass.
+program(cc ß,src ß,args []ß,want ß) § ●==0||●==1{
+ △ fixture(imagePath(),"unbuilt")!=0{→ 1}
+ built←ც(cc,outputArgs("build",src,imagePath()))
+ △ ¬exact(built,""){→ fail("build",src)}
+ run←ც(imagePath(),args)
+ △ ¬exact(run,want){
+  ★("expected:");★(want)
+  ★("actual:");★(run.ok?run.data:run.error)
+  → fail("execute",src)
+ }
+ 0
+}
+
+Example{source ß,want ß}
+examples(cc ß) § ●==0||●==1{
+ ტ item ε [
+  Example("examples/hello.en","Hello, world!\n"),
+  Example("examples/contracts.en","9\n"),
+  Example("examples/arrays.en","42\n"),
+  Example("examples/search.en","1\n"),
+  Example("examples/transfer.en","325\n"),
+  Example("examples/recursion.en","false\n"),
+  Example("examples/compose.en","55\n"),
+  Example("examples/vectors.en","3\n"),
+  Example("examples/parallel.en","2975050\n"),
+  Example("examples/float.en","4.25\n"),
+  Example("examples/text.en","こんにちは\n"),
+  Example("examples/alchemy.en","42\n"),
+  Example("examples/spells.ens","42\n"),
+  Example("examples/celestial.ens","55\n"),
+  Example("tests/packed.en","1\n2\n3\n4\n5\n6\nok\n")]{
+  △ program(cc,item.source,║(ß),item.want)!=0{→ 1}
+ }
+ △ program(cc,"examples/args.ens",one("-27"),"-54\n")!=0{→ 1}
+ △ program(cc,"examples/pattern.en",one("01234-6789"),"true\n")!=0{→ 1}
+ △ ¬exact(ც(imagePath(),one("12345-")),"false\n"){→ fail("regex","trailing hyphen")}
+ ★("ok native arithmetic, collections, tasks, scripts, regex and aggregate snapshots")
+ 0
+}
+
+actorExamples(cc ß) § ●==0||●==1{
+ dispatch←"status=0 workers=3 rounds=3\ndelivered=9 sent=6 dropped=1 restarts=1 pending=0\nbatches=1 balance=20 audit=1100020\n"
+ △ program(cc,"examples/actors/dispatch.en",║(ß),dispatch)!=0{→ 1}
+ // Overflow exits nonzero. A later valid run must still succeed.
+ △ ¬rejected(ც(imagePath(),Ψ(two("2","4"),"1"))){→ fail("dispatch","capacity")}
+ △ ¬exact(ც(imagePath(),║(ß)),dispatch){→ fail("dispatch","recovery")}
+ ring←"status=0 workers=2 rounds=3\ndelivered=12 sent=8 pending=0\nfirst=3 total=12\n"
+ △ program(cc,"examples/actors/ring.en",Ψ(two("4","3"),"2"),ring)!=0{→ 1}
+ △ program(cc,"examples/actors/router.en",one("4"),"14\n20\n36\n")!=0{→ 1}
+ △ ¬exact(ც(imagePath(),one("1")),"14\n20\n36\n"){→ fail("router","one worker")}
+ ★("ok native dispatch, ring and macro router")
+ 0
+}
+
+// The queue has one envelope (1,-1,0,1), initially two zero states. After
+// three deliveries mirror has [0,44], walk [2,2]. Funnel starts from the
+// first report rather than the zero vector; varied consumes from the second.
+☆ batchReport(w,x,y)ß{
+ "2\n"+ς(w)+"\n3\n3\n3\n0\n0\n1\n2\n"+ς(x)+"\n"+ς(y)+"\n"
+}
+☆ batchOutput(w)ß{
+ batchReport(w,0,44)+batchReport(w,2,2)+batchReport(w,1048,-5762)+
+ "0\n"+ς(w)+"\n1\n1\n0\n0\n0\n0\n2\n2\n10\n"+batchReport(1,0,44)+"0\n0\n1\n-1\n0\n1\n"
+}
+
+batchCases(cc ß) § ●==0||●==1{
+ args←one("1")
+ ტ j,v ε [1,3,2,1,0,0,1,-1,0,1] ¶ λ(args)==j+1{args←Ψ(args,ς(v))}
+ △ program(cc,"tests/actor-fixtures/batches.en",args,batchOutput(1))!=0{→ 1}
+ ტ w ε [2,4,5]{
+  run←ც(imagePath(),Δ(args,0,ς(w)))
+  △ ¬exact(run,batchOutput(w)){→ fail("batch workers",ς(w))}
+ }
+ ★("ok single replies, retained actor states, immutable inbox and fallback")
+ 0
+}
+
+// Both suites pass their closed tests. Only the second visits both arms.
+coverageCases(cc ß) § ●==0||●==1{
+ positive←"☆ pick(x){x>0?x:0}Ж pos{✔ pick(2)==2}"
+ △ fixture(appPath(),positive)!=0{→ 1}
+ tested←ც(cc,two("test",appPath()))
+ △ ¬tested.ok||¬ჰ(tested.data,"and 1 closed tests\n")||¬rejected(ც(cc,two("coverage",appPath()))){
+  → fail("coverage","missed false branch")
+ }
+ △ fixture(appPath(),positive+"Ж neg{✔ pick(-3)==0}")!=0{→ 1}
+ △ ¬exact(ც(cc,two("coverage",appPath())),"coverage: functions 1/1, branches 2/2\n"){
+  → fail("coverage","complete branch pair")
+ }
+ ★("ok strict closed-test branch coverage")
+ 0
+}
+
+// A rejected build or proof must preserve both earlier artifacts, not just
+// return a failure code. capture never exposes diagnostics on child failure.
+refuse(cc ß,label ß) § ●==0||●==1{
+ image←რ(imagePath())
+ proof←რ(proofPath())
+ △ ¬image.ok||¬proof.ok||λ(image.data)==0||λ(proof.data)==0{→ fail("read prior outputs",label)}
+ △ ¬rejected(ც(cc,outputArgs("verify",appPath(),proofPath()))){→ fail("accepted verification",label)}
+ △ ¬rejected(ც(cc,outputArgs("build",appPath(),imagePath()))){→ fail("accepted build",label)}
+ △ ¬exact(რ(imagePath()),image.data)||¬exact(რ(proofPath()),proof.data){→ fail("modified output",label)}
+ 0
+}
+
+// The actor ABI alone suffices; even a dead call with no initial messages
+// requires a protocol valid for every possible recipient and incoming mail.
+☆ actorSource(reply ß)ß{
+ λ(reply)>128?"":
+ "Mail{to,from,tag,value}\nTurn{state,action,out []Mail}\n"+
+ "ActorReport{status,workers,rounds,delivered,sent,dropped,restarts,pending,states []ი}\n"+
+ "☆ relay(me,x,m Mail,n)Turn{Turn(x,0,Ψ(║(Mail),"+reply+"))}\n"+
+ "►()§●==0{△□{ქ║(ი)║(Mail)1 1 1 relay}0}"
+}
+
+Fault{name ß,code ß,obligation ß,replies ß}
+// Demand the actual VC and replay the raw request before checking rejection.
+// A parse failure, missing solver or timeout cannot stand in for a counterexample.
+negativeProofs(cc ß) § ●==0||●==1{
+ ტ f ε [
+  Fault("false post","►()§●==1{0}","function postcondition","sat\n"),
+  Fault("zero divisor","►()§●==0{1/0;0}","nonzero divisor","sat\nunsat\n"),
+  Fault("shift mask","►()§●==0{✔ 1<<64==0;0}","explicit assertion","sat\nunsat\n"),
+  Fault("array write","►()§●==0{a←[1,2];a[2]←0;0}","assignment index","sat\nunsat\n"),
+  Fault("signed wrap","f(x)§●>x{x+1}►()§●==0{0}","function postcondition","sat\nsat\nunsat\n"),
+  Fault("empty domain","f(x)† x>=0† x<0§●==x{x}►()§●==0{0}","consistent input domain","unsat\nunsat\nunsat\n"),
+  Fault("closed test","►()§●==0{0}Ж bad{✔□}","function postcondition","unsat\n"),
+  Fault("bad sender",actorSource("Mail(me,m.from,1,0)"),"actor sender must be self","unsat\nunsat\nunsat\nunsat\nunsat\nunsat\nsat\n"),
+  Fault("destination",actorSource("Mail(n,me,1,0)"),"actor destination in range","unsat\nunsat\nunsat\nunsat\nunsat\nsat\nunsat\n")]{
+  △ fixture(appPath(),f.code)!=0{→ 1}
+  raw←ც(cc,two("smt",appPath()))
+  △ ¬raw.ok||φ(raw.data,f.obligation)<0{→ fail("missing proof obligation",f.name)}
+  replies←ზ(raw.data)
+  △ ¬exact(replies,f.replies){★(replies.data);→ fail("unexpected solver replies",f.name)}
+  △ refuse(cc,f.name)!=0{→ 1}
+ }
+ ტ code ε ["►(){0}","►()§■{0}","►()§●==0{",
+  "○►()§●==0{★1}", "►()§●==0{0}Ж bad{★2}",
+  "○►()§●==0{µ();0}","○►()§●==0{ც\"\"║(ß);0}",
+  "►()§●==0{ტ□{}0}"]{
+  △ fixture(appPath(),code)!=0{→ 1}
+  △ ¬rejected(ც(cc,two("smt",appPath()))){→ fail("checker accepted invalid input",code)}
+  △ refuse(cc,code)!=0{→ 1}
+ }
+ ★("ok proof counterexamples, unsafe receivers, missing contracts and effects")
+ 0
+}
+
+moduleCases(cc ß) § ●==0||●==1{
+ src←"Ђ \"lib.en\"\n►()§●==0{★twice(21);★გ1;★გ2}"
+ lib←"☆ twice(x){x+x}Ж ok{✔ twice(3)==6}"
+ △ fixture(appPath(),src)!=0||fixture(libPath(),lib)!=0{→ 1}
+ args←two("a b;$x","")
+ △ program(cc,appPath(),args,"42\na b;$x\n\n")!=0{→ 1}
+ report←ც(cc,outputArgs("verify",appPath(),proofPath()))
+ △ ¬report.ok||¬ჰ(report.data,"and 1 closed tests\n"){→ fail("verify","imported test")}
+ proof←რ(proofPath())
+ △ ¬proof.ok||¬exact(ზ(proof.data),"unsat\n")||¬exact(ც(cc,two("smt",appPath())),proof.data+"\n"){
+  → fail("verified replay","module graph")
+ }
+ ტ path ε [appPath(),libPath()]{
+  before←რ(path)
+  △ ¬before.ok||¬rejected(ც(cc,outputArgs("build",appPath(),path)))||¬exact(რ(path),before.data){
+   → fail("overwriting source",path)
+  }
+ }
+ ტ bad ε [lib+"unused()§●==1{0}",lib+"Ж late{✔□}","Ђ \"app.en\""]{
+  △ fixture(libPath(),bad)!=0||refuse(cc,bad)!=0{→ 1}
+ }
+ △ fixture(libPath(),lib)!=0||¬ც(cc,two("check",appPath())).ok{→ fail("restore","module graph")}
+ △ ¬exact(ც(imagePath(),args),"42\na b;$x\n\n"){→ fail("previous image","module graph")}
+ ★("ok imported proofs, independent SMT replay and output protection")
+ 0
+}
+
+macroCases(cc ß) § ●==0||●==1{
+ // A valid library can construct bad syntax as data. Reject it when returned,
+ // and prove the expanded caller separately, even for a simple identity macro.
+ lib←"Node{kindß,textß,at,args []ი}\nSyntax{okβ,errorß,nodes []Node,root}\n"+
+  "☆ keep(x Syntax)Syntax{x}\n"+
+  "☆ poison()Syntax{Syntax(■,\"\",Ψ║(Node)Node(\"id\",\"x;print(7)\",0,║(ი)),0)}\n"
+ header←"მ \"lib.en\"\n►()§ ●==0{★("
+ src←header+"keep¬(42))}"
+ △ fixture(libPath(),lib)!=0||fixture(appPath(),src)!=0{→ 1}
+ △ program(cc,appPath(),║(ß),"42\n")!=0{→ 1}
+ report←ც(cc,outputArgs("verify",appPath(),proofPath()))
+ proof←რ(proofPath())
+ △ ¬report.ok||¬ა(report.data,"macro library: verified ")||φ(report.data,"\nverified ")<0||
+  ¬proof.ok||φ(proof.data,"; function keep\n")<0||φ(proof.data,"(reset)\n")<0||
+  φ(proof.data,"; function main\n")<0||¬exact(ზ(proof.data),"unsat\nunsat\n"){
+  → fail("macro proof contexts",appPath())
+ }
+ expanded←ც(cc,two("expand",appPath()))
+ △ ¬expanded.ok||φ(expanded.data,"keep!")>=0||φ(expanded.data,"macro ")>=0{
+  → fail("macro expansion",appPath())
+ }
+ △ fixture(appPath(),expanded.data)!=0||program(cc,appPath(),║(ß),"42\n")!=0{→ 1}
+ ტ bad ε [header+"keep¬())}",header+"poison!())}",header+"keep¬(1/0))}"]{
+  △ fixture(appPath(),bad)!=0||refuse(cc,bad)!=0{→ 1}
+  △ ¬rejected(ც(cc,two("expand",appPath()))){→ fail("accepted expansion",bad)}
+ }
+ △ fixture(appPath(),src)!=0{→ 1}
+ ტ badLib ε [lib+"Ж hidden{✔□}",lib+"unused()§●==1{0}"]{
+  △ fixture(libPath(),badLib)!=0||refuse(cc,badLib)!=0{→ 1}
+ }
+ △ fixture(libPath(),lib)!=0||¬ც(cc,two("check",appPath())).ok{→ fail("restore","macro library")}
+ ★("ok independent macro and caller proofs, expansion round trip and rejection")
+ 0
+}
+
+►() § ●==0||●==1{
+ cc←გ(1)
+ version←ც(cc,one("--version"))
+ △ ¬version.ok||¬ა(version.data,"enochc ")||¬ჰ(version.data," (Enoch)\n"){
+  → fail("expected path to Enoch compiler",cc)
+ }
+ △ ¬rejected(ც(cc,one("--version\x00bad"))){→ fail("accepted embedded NUL",cc)}
+ △ moduleCases(cc)!=0||negativeProofs(cc)!=0||coverageCases(cc)!=0{→ 1}
+ △ macroCases(cc)!=0||batchCases(cc)!=0||examples(cc)!=0||actorExamples(cc)!=0{→ 1}
+ 0
+}

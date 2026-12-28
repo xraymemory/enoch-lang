@@ -1,0 +1,262 @@
+Ђ "coverage_batch.en"
+
+// Exercise rejection paths using a private directory and real traces.
+// Invalid bytes here must never become published coverage evidence.
+☆ guardArgs(op ß,src ß)[]ß{Ψ(Ψ(║(ß),op),src)}
+☆ guardTriple(op ß,src ß,out ß)[]ß{Ψ(guardArgs(op,src),out)}
+☆ guardReject(run Θ)β{¬run.ok&&run.data==""&&run.error!=""}
+☆ guardSame(run Θ,value ß)β{run.ok&&run.data==value&&run.error==""}
+guardError(stage ß) § ●==1{★(stage);1}
+
+guardBatch(cov ß,dir ß,src ß,fragment ß,data ß,regular ß,extra ß)
+ † λ(dir)<=2000&&λ(regular)<=2010&&λ(extra)<=2014
+ § ●==0||●==1
+{
+ other←dir+"/another.en"
+ a←dir+"/first-trace"
+ β←dir+"/second-trace"
+ △ ¬ს(other,data,384).ok{→ guardError("cannot create duplicate-name shard")}
+ digest←covInputID(data)
+ args←guardTriple("trace-batch",src,a)
+ args←Ψ(Ψ(Ψ(args,fragment),digest),"50000000")
+ args←Ψ(Ψ(Ψ(Ψ(args,β),other),digest),"50000001")
+ △ ¬guardSame(ც(cov,args),""){→ guardError("batch trace rejected independent declarations")}
+ ტ suffix ε ["",".id"]{
+  △ λ(suffix)>3{→ 1}
+  old←რ(regular+suffix)
+  larger←რ(extra+suffix)
+  △ ¬old.ok||¬larger.ok||¬guardSame(რ(a+suffix),old.data)||¬guardSame(რ(β+suffix),larger.data){
+   → guardError("different batch and single traces")
+  }
+ }
+ // A batch cannot overwrite its source or silently mix two paths.
+ ტ ი,replacement ε [src,fragment,covInputID("changed"),"49999999","300000001"]{
+  slot←[2,7,4,5,9][ი]
+  △ ¬guardReject(ც(cov,Δ(args,slot,replacement))){→ guardError("malformed batch accepted")}
+ }
+ △ ¬guardReject(ც(cov,Δ(args,6,a)))||¬guardReject(ც(cov,args[0:9])){
+  → guardError("duplicate or truncated batch accepted")
+ }
+ △ ¬ს(other,"Ж different{✔■}",384).ok||¬guardReject(ც(cov,args)){
+  → guardError("stale batch content accepted")
+ }
+ ★("ok identical individual and batch traces, duplicate names, conflicting paths and stale digests")
+ 0
+}
+
+guardFinite(cov ß,tool ß,dir ß)
+ † λ(dir)<=2000
+ § ●==0||●==1
+{
+ src←dir+"/finite.en"
+ mask←dir+"/finite.hits"
+ prefix←dir+"/finite-audit"
+ body←"☆ choose(pβ){p?7:0}☆ impossible(pβ)β{p&&¬p?□:■}"+
+  "☆ word(xß){x==\"A\"&&x!=\"A\"?0:1}☆ contains(xß)β{x==\"A\"||x==\"B\"}"+
+  "small(x)† 1<=x&&x<4§●==x{△ x<0{→ 0}x}"+
+  "☆ hidden()ß{◎()}☆ alsoHidden()ß{hidden()}☆ open(x){x+1}"+
+  "Ж t{✔ choose(■)==7&&impossible(■)&&contains(\"A\")&&small(2)==2}"
+ △ ¬ს(src,body,384).ok||¬guardSame(ც(cov,guardTriple("trace",src,mask)),""){
+  → guardError("cannot prepare finite fixture")
+ }
+ args←guardArgs(src,prefix)
+ △ ¬ც(tool,Ψ(args,mask)).ok{→ guardError("finite survey failed")}
+ rows←რ(prefix+".tsv")
+ domains←რ(prefix+".domains.tsv")
+ trials←რ(prefix+".cases.tsv")
+ △ ¬rows.ok||¬domains.ok||¬trials.ok{→ guardError("missing finite diagnostics")}
+ ტ expected ε ["\tfinite-absent\t","\tpartition-absent\t","\twitness\t"]{
+  △ φ(rows.data,expected)<0{→ guardError("incomplete finite classification")}
+ }
+ ტ expected ε ["small\tfinite\t3\t3","contains\tpartition\t3\t3","open\topen-domain",
+   "hidden\ttarget-dependent","alsoHidden\ttarget-dependent"]{
+  △ φ(domains.data,expected)<0{→ guardError("incorrect finite domains")}
+ }
+ △ φ(trials.data,"choose\t0\tb=0\t")<0{→ guardError("missing finite witness")}
+ script←რ(prefix+".bounds.smt2")
+ transcript←რ(prefix+".bounds.expected")
+ △ ¬script.ok||¬transcript.ok||λ(script.data)==0||¬guardSame(ზ(script.data),transcript.data){
+  → guardError("unrepeatable module bounds")
+ }
+ tight←Ψ(Ψ(args,"--cases"),"1")
+ △ ¬ც(tool,Ψ(tight,mask)).ok||φ(რ(prefix+".domains.tsv").data,"small\tcase-limit")<0{
+  → guardError("finite enumeration ignored case cap")
+ }
+ △ ¬guardReject(ც(tool,Ψ(Δ(tight,3,"0"),mask))){→ guardError("accepted zero case limit")}
+ ★("ok exhaustive inputs, finite comparison classes, explicit caps and independent replay")
+ 0
+}
+
+// Reach the same two branches with different channels. Losing the ordinary
+// observation must fail even when the combined gap file remains empty.
+guardTransaction(gate ß,runner ß,args []ß,source ß,dir ß)
+ † λ(args)==5&&λ(dir)<=2000
+ § ●==0||●==1
+{
+ path←dir+"/guard.gate"
+ extra←dir+"/machhash.en"
+ ordinary←args[4]
+ △ ¬ს(extra,"Ж supplemental{✔ pick(7)==2}",384).ok{→ 1}
+ △ ¬ც(runner,Ψ(args,extra)).ok{→ guardError("gate fixture failed")}
+ create←Ψ(guardTriple("create",source,dir),path)
+ check←Ψ(guardTriple("check",source,dir),path)
+ update←Ψ(guardTriple("advance",source,dir),path)
+ △ ¬ც(gate,create).ok||¬ც(gate,check).ok{→ guardError("expected fresh gate directory")}
+ original←რ(path)
+ △ ¬original.ok||λ(original.data)==0||¬guardReject(ც(gate,create)){
+  → guardError("gate did not protect existing baseline")
+ }
+ △ ¬ც(runner,Ψ(args[0:4],extra)).ok||¬guardSame(რ(dir+"/combined.tsv"),""){
+  → guardError("expected complete union")
+ }
+ △ ¬guardReject(ც(gate,update))||¬guardSame(რ(path),original.data){
+  → guardError("ordinary regression masked by extended union")
+ }
+ △ ¬ც(runner,args).ok||¬guardReject(ც(gate,update))||¬guardSame(რ(path),original.data){
+  → guardError("missing channel silently removed")
+ }
+ △ ¬ც(runner,Ψ(args,extra)).ok||¬ც(gate,update).ok||¬guardSame(რ(path),original.data){
+  → guardError("equal rerun failed")
+ }
+ △ ¬ს(dir+"/combined.tsv","stale",384).ok||¬guardReject(ც(gate,check)){
+  → guardError("accepted stale gap report")
+ }
+ △ ¬ს(dir+"/combined.tsv","",384).ok||¬ც(gate,check).ok{→ guardError("restored gate failed")}
+ △ ¬guardSame(რ(ordinary),"Ж no{✔ pick(7)==2}"){→ guardError("gate overwrote test fragment")}
+ ★("ok coverage transaction, protected channels and rollback")
+ 0
+}
+
+guardEvidence(cc ß,cov ß,runner ß,dir ß,finiteTool ß,pathTool ß,driver ß)
+ † λ(dir)<=2000
+ § ●==0||●==1
+{
+ src←dir+"/finite.en"
+ prefix←dir+"/account"
+ campaign←Ψ(Ψ(guardArgs(cc,cov),src),dir)
+ △ ¬ც(runner,campaign).ok{→ guardError("cannot prepare evidence manifest")}
+ invocation←Ψ(Ψ(guardTriple(src,pathTool,finiteTool),prefix),"--run")
+ requested←Ψ(invocation,dir)
+ recorded←ც(driver,requested)
+ summary←რ(prefix+".summary.txt")
+ data←რ(prefix+".tsv")
+ △ ¬recorded.ok||¬summary.ok||¬data.ok||
+  φ(summary.data,"path-and-domain\t0\t3\n")<0||φ(data.data,"\twitness\t")<0||
+  φ(data.data,"\tpartition-absent\t")<0||φ(data.data,"\tfinite-absent\t")<0{
+  → guardError("missing or misclassified evidence")
+ }
+ script←რ(prefix+".path.smt2")
+ expected←რ(prefix+".path.expected")
+ △ ¬script.ok||¬expected.ok||λ(script.data)==0||¬guardSame(ზ(script.data),expected.data){
+  → guardError("path evidence replay failed")
+ }
+ closed←dir+"/closed.tsv"
+ before←რ(closed)
+ △ ¬before.ok||¬ს(closed,"stale",384).ok||¬guardReject(ც(driver,requested))||
+  ¬guardSame(რ(prefix+".summary.txt"),summary.data)||¬ს(closed,before.data,384).ok{
+  → guardError("evidence driver accepted stale gaps or changed a completed report")
+ }
+ conflict←Δ(requested,3,dir+"/closed")
+ △ ¬guardReject(ც(driver,conflict))||¬guardSame(რ(closed),before.data){
+  → guardError("evidence driver did not protect the campaign")
+ }
+ ★("ok disjoint evidence, path replay, stale gaps and protected campaign")
+ 0
+}
+
+►() § ●==0||●==1{
+ cc←გ(1)
+ cov←გ(2)
+ runner←გ(3)
+ dir←გ(4)
+ △ ღ()<4||ღ()>8||ღ()==7||λ(dir)==0||λ(dir)>2000{
+  → guardError("usage coverage-check COMPILER COV RUNNER PRIVATE_EXISTING_DIR [GATE [FINITE [REACH EVIDENCE]]]")
+ }
+ src←dir+"/guard.en"
+ other←dir+"/other.en"
+ shard←dir+"/fragment.en"
+ ▬←dir+"/base-map"
+ added←dir+"/added-map"
+ extra←dir+"/extended-map"
+ bad←dir+"/bad-map"
+ first←"☆ pick(x){x==0?1:2}Ж yes{✔ pick(0)==1}"
+ second←"☆ pick(x){x==0?1:3}Ж yes{✔ pick(0)==1}"
+ negative←"Ж no{✔ pick(7)==2}"
+ △ ¬ს(src,first,384).ok||¬ს(other,second,384).ok||¬ს(shard,negative,384).ok{
+  → guardError("cannot create coverage fixtures")
+ }
+ △ ¬ც(cc,guardArgs("verify",src)).ok||¬ც(cc,guardArgs("verify",other)).ok{
+  → guardError("unverified coverage fixtures")
+ }
+ trace←guardTriple("trace",src,▬)
+ addedArgs←Ψ(guardTriple("trace",src,added),shard)
+ supplemental←Ψ(guardTriple("trace",src,extra),shard)
+ △ ¬guardSame(ც(cov,trace),"")||¬guardSame(ც(cov,addedArgs),""){
+  → guardError("cannot trace fixtures")
+ }
+ △ ¬guardSame(ც(cov,Ψ(Ψ(supplemental,"--fuel"),"50000001")),""){
+  → guardError("explicit larger budget failed")
+ }
+ △ guardBatch(cov,dir,src,shard,negative,added,extra)!=0{→ 1}
+ report←guardTriple("report",src,▬)
+ complete←Ψ(report,added)
+ expected←"closed coverage: functions 1/1, branches 2/2\n"
+ △ ¬guardReject(ც(cov,report))||¬guardSame(ც(cov,complete),expected){
+  → guardError("ordinary branch accounting")
+ }
+ △ ¬guardReject(ც(cov,Ψ(Ψ(report,"--extended"),extra))){
+  → guardError("supplemental hits masked a strict miss")
+ }
+ △ ¬guardReject(ც(cov,Ψ(complete,extra)))||
+  ¬guardReject(ც(cov,Ψ(Ψ(complete,"--native"),added)))||
+  ¬guardReject(ც(cov,Ψ(Ψ(complete,"--world"),added))){
+  → guardError("channel mismatch was accepted")
+ }
+ △ ¬guardReject(ც(cov,Ψ(guardTriple("report",other,▬),"--audit"))){
+  → guardError("same-sized changed source was accepted")
+ }
+ raw←რ(▬)
+ paired←რ(added+".id")
+ real←რ(▬+".id")
+ △ ¬raw.ok||¬paired.ok||¬real.ok||λ(raw.data)==0{→ guardError("missing fixture maps")}
+ △ ¬ს(bad,raw.data,384).ok||¬ს(bad+".id",paired.data,384).ok{→ 1}
+ corrupt←Ψ(guardTriple("report",src,bad),"--audit")
+ △ ¬guardReject(ც(cov,corrupt)){→ guardError("accepted mismatched identity")}
+ △ ¬ს(bad+".id",real.data,384).ok{→ 1}
+ △ ¬ც(cov,corrupt).ok{→ guardError("rejected intact map and sidecar")}
+ △ ¬ს(bad,raw.data[0:λ(raw.data)-1],384).ok||¬guardReject(ც(cov,corrupt)){
+  → guardError("accepted truncated bitmap")
+ }
+ △ ¬ს(bad,"\x02"+raw.data[1:λ(raw.data)],384).ok||¬guardReject(ც(cov,corrupt)){
+  → guardError("accepted non-Boolean map")
+ }
+ △ ¬ს(bad,"\x01"+raw.data[1:λ(raw.data)],384).ok||¬guardReject(ც(cov,corrupt)){
+  → guardError("accepted hit outside executable sites")
+ }
+ ტ budget ε ["0","50000000","300000001","oops"]{
+  △ ¬guardReject(ც(cov,Ψ(Ψ(supplemental,"--fuel"),budget))){
+   → guardError("accepted invalid budget")
+  }
+ }
+ ტ item ε ["","// missing test","Ж broken{","☆ helper(x){x}","Ђ \"guard.en\"",
+              "Ж bad{✔□}","Ж bad{★42}","Ж bad{✔ pick(7)==3}"]{
+  △ ¬ს(shard,item,384).ok||¬guardReject(ც(cov,addedArgs)){
+   → guardError("accepted malformed or failing test shard")
+  }
+ }
+ △ ¬ს(shard,negative,384).ok{→ 1}
+ args←Ψ(Ψ(Ψ(guardArgs(cc,cov),src),dir),shard)
+ △ ¬ც(runner,Ψ(args,"--strict")).ok{→ guardError("complete runner fixture failed")}
+ △ ღ()>=5&&guardTransaction(გ(5),runner,args,src,dir)!=0{→ 1}
+ △ ღ()>=6&&guardFinite(cov,გ(6),dir)!=0{→ 1}
+ △ ღ()==8&&guardEvidence(cc,cov,runner,dir,გ(6),გ(7),გ(8))!=0{→ 1}
+ △ ¬guardReject(ც(runner,Ψ(args,shard))){→ guardError("accepted duplicate shard")}
+ △ ¬guardSame(რ(dir+"/summary.txt"),"incomplete\n"){→ guardError("failed run left a stale summary")}
+ △ ¬ს(shard,"Ж no{✔□}",384).ok||¬guardReject(ც(runner,args)){
+  → guardError("accepted stale evidence after test change")
+ }
+ △ ¬guardSame(რ(dir+"/manifest.tsv"),"incomplete\n"){→ guardError("failed run left a stale manifest")}
+ △ ¬guardSame(რ(src),first)||¬guardSame(რ(other),second){→ guardError("source overwritten")}
+ ★("ok closed totals, larger budgets, channel checks, changed trees, corrupted maps and stale shards")
+ 0
+}

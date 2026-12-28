@@ -1,0 +1,133 @@
+Ђ "std/platform/digestwords"
+
+// AES encryption for GCM (FIPS 197). Two 64-bit words hold the 16 state
+// bytes in column order. Byte operations use masks so a lane never carries
+// into its neighbor. The substitution step has no data-indexed lookup table.
+☆ aesLow(){0x0101010101010101}
+☆ aesSeven(){0x7f7f7f7f7f7f7f7f}
+☆ aesXtime(x){((x&aesSeven())<<1)^(((x>>7)&aesLow())×27)}
+☆ aesRotate(x){((x&aesSeven())<<1)|((x>>7)&aesLow())}
+☆ aesTerm(x,y,shift){x&(((y>>shift)&aesLow())×255)}
+☆ aesTwice(x){aesXtime(aesXtime(x))}
+☆ aesFour(x){aesTwice(aesTwice(x))}
+☆ aesProduct4(x,y,k){
+ aesTerm(x,y,k)^aesTerm(aesXtime(x),y,k+1)^aesTerm(aesTwice(x),y,k+2)^aesTerm(aesXtime(aesTwice(x)),y,k+3)
+}
+
+○ aesMultiply(x,y)
+ § ●==(aesProduct4(x,y,0)^aesProduct4(aesFour(x),y,4))
+ § x!=0||●==0
+{
+ a←aesXtime(x)
+ β←aesXtime(a)
+ c←aesXtime(β)
+ d←aesXtime(c)
+ e←aesXtime(d)
+ f←aesXtime(e)
+ g←aesXtime(f)
+ low←aesTerm(x,y,0)^aesTerm(a,y,1)^aesTerm(β,y,2)^aesTerm(c,y,3)
+ high←aesTerm(d,y,4)^aesTerm(e,y,5)^aesTerm(f,y,6)^aesTerm(g,y,7)
+ low^high
+}
+
+// Inversion uses only the zero law in its loop invariant. The separate
+// product above retains the full eight-term definition.
+○ aesFactor(x,y)
+ § x!=0||●==0
+{aesMultiply(x,y)}
+
+☆ aesAffine(x){
+ x^aesRotate(x)^aesRotate(aesRotate(x))^aesRotate(aesRotate(aesRotate(x)))^
+ aesRotate(aesRotate(aesRotate(aesRotate(x))))^0x6363636363636363
+}
+○ aesTransform(x)
+ § ●==aesAffine(x)
+ § x!=0||●==0x6363636363636363
+{aesAffine(x)}
+○ aesSubBytes(x)
+ § x!=0||●==0x6363636363636363
+{
+ // Multiply x^2, x^4, ..., x^128 in seven fixed steps.
+ power←x
+ inverse←0
+ ი←0
+ ტ ი<7 ¶ 0<=ი&&ი<=7 ¶ x!=0||power==0&&inverse==0 ▼ 7-ი{
+  power←aesFactor(power,power)
+  inverse←ი==0?power:aesFactor(inverse,power)
+  ი←ი+1
+ }
+ aesTransform(inverse)
+}
+
+☆ aesRotateColumn(x){((x>>8)&0x00ffffff00ffffff)|((x&0x000000ff000000ff)<<24)}
+☆ aesMixColumns(x){
+ aesXtime(x^aesRotateColumn(x))^aesRotateColumn(x)^aesRotateColumn(aesRotateColumn(x))^
+ aesRotateColumn(aesRotateColumn(aesRotateColumn(x)))
+}
+☆ aesRows(a,β){
+ (a&255)|((a>>32)&0xff00)|(β&0xff0000)|((β>>32)&0xff000000)|
+ (((a>>32)&255)|(β&0xff00)|((β>>32)&0xff0000)|(a&0xff000000))<<32
+}
+☆ aesKeySize(n)β{n==16||n==24||n==32}
+☆ aesSchedule(words []ი)β{λ(words)==44||λ(words)==52||λ(words)==60}
+
+○ aesKeys(key ß)[]ი
+ † aesKeySize(λ(key))
+ § aesSchedule(●)&&λ(●)==λ(key)+28
+{
+ n←λ(key)/4
+ out←║(ი)
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n&&λ(out)==ი ▼ n-ი{
+  out←Ψ(out,ყ(key,4×ი,4))
+  ი←ი+1
+ }
+ end←λ(key)+28
+ round←1
+ ტ ი<end ¶ n<=ი&&ი<=end&&λ(out)==ი ▼ end-ი{
+  temp←out[ი-1]
+  △ ი%n==0{
+   temp←(aesSubBytes(aesRotateColumn(temp))&0xffffffff)^round
+   round←aesXtime(round)&255
+  }▽ △ n==8&&ი%n==4{temp←aesSubBytes(temp)&0xffffffff}
+  out←Ψ(out,(out[ი-n]^temp)&0xffffffff)
+  ი←ი+1
+ }
+ out
+}
+
+☆ aesKeyPair(w []ი,ი){
+ ი<0||ი>=λ(w)-1?0:(w[ი]&0xffffffff)|(w[ი+1]<<32)
+}
+○ aesBlock(keys []ი,block ß)ß
+ † aesSchedule(keys)&&λ(block)==16
+ § λ(●)==16
+{
+ lo←ყ(block,0,8)^aesKeyPair(keys,0)
+ hi←ყ(block,8,8)^aesKeyPair(keys,2)
+ ი←4
+ ტ ი<λ(keys)
+  ¶ 4<=ი&&ი<=λ(keys)&&ი%4==0
+  ▼ λ(keys)-ი{
+  a←aesSubBytes(lo)
+  β←aesSubBytes(hi)
+  left←aesRows(a,β)
+  right←aesRows(β,a)
+  △ ი+4<λ(keys){
+   left←aesMixColumns(left)
+   right←aesMixColumns(right)
+  }
+  lo←left^aesKeyPair(keys,ი)
+  hi←right^aesKeyPair(keys,ი+2)
+  ი←ი+4
+ }
+ ლ(lo,8)+ლ(hi,8)
+}
+
+Ж aesByteExamples{
+ ✔ aesXtime(0x57)==0xae&&aesXtime(0xae)==0x47
+ ✔ aesMultiply(0x57,0x13)==0xfe&&aesMultiply(0x5757,0x1313)==0xfefe
+ ✔ aesSubBytes(0x53)==0x63636363636363ed
+ ✔ aesRotateColumn(0x0706050403020100)==0x0407060500030201
+ ✔ aesRows(0x0706050403020100,0x0f0e0d0c0b0a0908)==0x030e09040f0a0500
+}

@@ -1,0 +1,99 @@
+Ђ "certstartup.en"
+Ђ "certtextlaws.en"
+Ђ "certdecimal.en"
+
+// Local labels are reconstructed from actual branch destinations. Each
+// read offset, width, pointer increment, countdown and return is checked
+// against the independently proved byte-loop model.
+☆ ctByte(r,▬)Instruction{Instruction(11,r,▬,0,0)}
+☆ ctLocalValid(▬)β{▬>=60&&▬<999900}
+☆ ctReturn(ops []Instruction,k,▬,size)β{
+ cbMatch(ops,k,cbSymbol(▬))&&cbMatch(ops,k+1,ctFrame(2,size))&&cbMatch(ops,k+2,ctFrame(3,0))
+}
+
+ctEqualCode(ops []Instruction,k)β
+ §¬●||0<=k&&k+37<λops
+{
+ △ k<0||k+37>=λops{→□}
+ ▬←cbAt(ops,k+2).imm-1
+ △¬ctLocalValid(▬){→□}
+ ტ ი,x ε [
+  cbSymbol(18),ctFrame(1,0),cbSymbol(▬+1),cbConst(7,8),cbALU(29,3,2,7),cbJumpTo(36,3,▬+2),
+  cbLoad(3,0,0),cbLoad(4,1,0),cbALU(28,3,3,4),cbJumpTo(36,3,▬+3),
+  cbConst(7,8),cbALU(16,0,0,7),cbConst(7,8),cbALU(16,1,1,7),cbConst(7,-8),
+  cbALU(16,2,2,7),cbJumpTo(34,0,▬+1),
+  cbSymbol(▬+2),cbJumpTo(35,2,▬+4),ctByte(3,0),ctByte(4,1),
+  cbALU(28,3,3,4),cbJumpTo(36,3,▬+3),cbConst(7,1),cbALU(16,0,0,7),
+  cbConst(7,1),cbALU(16,1,1,7),cbConst(7,-1),cbALU(16,2,2,7),cbJumpTo(34,0,▬+2),
+  cbSymbol(▬+4),cbConst(0,1),cbJumpTo(34,0,▬),
+  cbSymbol(▬+3),cbConst(0,0),cbJumpTo(34,0,▬)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ ctReturn(ops,k+36,▬,0)
+}
+
+// eqS checks equal lengths. Prefix and suffix compare the shorter region
+// only after proving it is present. Suffix moves the first pointer by n-m.
+ctViewCode(ops []Instruction,k,op)β
+ §¬●||0<=k&&k+15<λops&&(op==16||op==17||op==51)
+{
+ △ k<0||k+15>=λops||op!=16&&op!=17&&op!=51{→□}
+ ▬←cbAt(ops,k+5).imm-1
+ △¬ctLocalValid(▬){→□}
+ ტ ი,x ε [cbSymbol(op),ctFrame(1,0),cbLoad(2,1,0),cbLoad(3,0,0),
+  cbALU(op==17?28:29,4,3,2),cbJumpTo(36,4,▬+1),cbLoad(0,0,8),cbLoad(1,1,8)]{
+  △¬cbMatch(ops,k+ი,x){→□}
+ }
+ p←k+8
+ △ op==16{
+  △¬cbMatch(ops,p,cbALU(17,3,3,2))||¬cbMatch(ops,p+1,cbALU(16,0,0,3)){→□}
+  p←p+2
+ }
+ ტ ი,x ε [ctRuntimeCall(18),cbJumpTo(34,0,▬),cbSymbol(▬+1),cbConst(0,0),cbJumpTo(34,0,▬)]{
+  △¬cbMatch(ops,p+ი,x){→□}
+ }
+ ctReturn(ops,p+5,▬,0)
+}
+
+ctFindCode(ops []Instruction,k)β
+ §¬●||0<=k&&k+40<λops
+{
+ △ k<0||k+40>=λops{→□}
+ ▬←cbAt(ops,k+7).imm-1
+ △¬ctLocalValid(▬){→□}
+ ტ ი,x ε [
+  cbSymbol(19),ctFrame(1,0),cbLoad(2,1,0),cbLoad(3,0,0),cbLoad(0,0,8),cbLoad(1,1,8),
+  cbALU(5,4,0,0),cbJumpTo(35,2,▬+1),cbALU(29,5,3,2),cbJumpTo(36,5,▬+2),
+  cbALU(17,3,3,2),cbALU(16,3,3,0),
+  cbSymbol(▬+3),cbALU(33,5,3,4),cbJumpTo(36,5,▬+2),
+  ctByte(5,4),ctByte(6,1),cbALU(28,5,5,6),cbJumpTo(36,5,▬+4),cbConst(5,1),
+  cbSymbol(▬+5),cbALU(27,6,5,2),cbJumpTo(36,6,▬+1),
+  cbALU(16,6,4,5),ctByte(6,6),cbALU(16,7,1,5),ctByte(7,7),
+  cbALU(28,6,6,7),cbJumpTo(36,6,▬+4),cbConst(7,1),cbALU(16,5,5,7),cbJumpTo(34,0,▬+5),
+  cbSymbol(▬+4),cbConst(7,1),cbALU(16,4,4,7),cbJumpTo(34,0,▬+3),
+  cbSymbol(▬+1),cbALU(17,0,4,0),cbJumpTo(34,0,▬),
+  cbSymbol(▬+2),cbConst(0,-1),cbJumpTo(34,0,▬)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ ctReturn(ops,k+42,▬,0)
+}
+
+ctUnlittleCode(ops []Instruction,k)β
+ §¬●||0<=k&&k+34<λops
+{
+ △ k<0||k+34>=λops||¬cbMatch(ops,k,cbSymbol(56))||¬cbMatch(ops,k+1,ctFrame(1,0)){→□}
+ ▬←cbAt(ops,k+4).imm-1
+ △¬ctLocalValid(▬){→□}
+ ტ j,width ε [1,2,4,8]{
+  ტ ი,x ε [cbConst(7,width),cbALU(27,5,2,7),cbJumpTo(36,5,▬+1)]{
+   △¬cbMatch(ops,k+2+3×j+ი,x){→□}
+  }
+ }
+ ტ ი,x ε [
+  cbJumpTo(34,0,▬+2),cbSymbol(▬+1),cbLoad(3,0,0),cbALU(17,3,3,2),cbConst(7,0),
+  cbALU(29,4,3,7),cbJumpTo(36,4,▬+2),cbALU(33,4,3,1),cbJumpTo(36,4,▬+2),
+  cbLoad(0,0,8),cbALU(16,1,0,1),cbConst(0,0),cbSymbol(▬+3),cbConst(7,-1),
+  cbALU(16,2,2,7),cbALU(16,3,1,2),ctByte(4,3),cbConst(7,8),cbALU(24,0,0,7),
+  cbALU(22,0,0,4),cbJumpTo(36,2,▬+3),cbJumpTo(34,0,▬),cbSymbol(▬+2),
+  cbConst(0,0),cbJumpTo(34,0,▬)
+ ]{△¬cbMatch(ops,k+14+ი,x){→□}}
+ ctReturn(ops,k+39,▬,0)
+}

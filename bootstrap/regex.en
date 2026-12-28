@@ -1,0 +1,208 @@
+Ђ "regexparse.en"
+
+// A state is the sorted string of byte-sized program counters reached
+// after epsilon closure. The extra pc at len(ops) is accepting. Empty is
+// the dead state, which always has its own row, reachable or not.
+☆ rxFail(why ß)Θ{Θ(□,"",why)}
+☆ rxTable(table ß)β{0<λ(table)&&λ(table)%513==0&&λ(table)<=1024×513}
+☆ rxCompiled(r Θ)β{
+ r.ok?rxTable(r.data)&&r.error=="":r.data==""&&λ(r.error)>0
+}
+
+rxClose(ops []RxOp,points []ი)Θ
+ † λ(ops)<=255&&λ(points)<=256
+ § ●.ok?λ(●.data)<=256&&●.error=="":●.data==""&&λ(●.error)>0
+{
+ △ λ(points)==0{→ Θ(■,"","")}
+ queue←points
+ seen←""
+ ids←║(ი)
+ values←║(ß)
+ ი←0
+ // Each distinct pc enqueues at most two successors, including when an
+ // empty alternative or a nullable repetition introduces an epsilon cycle.
+ ტ ი<λ(queue)
+  ¶ 0<=ი&&ი<=λ(queue)&&λ(queue)<=256+2×λ(seen)&&λ(seen)<=256
+  ¶ λ(values)==λ(ids)&&λ(ids)<=λ(seen)
+  ▼ 768-ი{
+  pc←queue[ი]
+  △ pc<0||pc>λ(ops){→ rxFail("invalid pattern jump")}
+  ch←ბ(pc)
+  △ φ(seen,ch)<0{
+   △ λ(seen)==256{→ rxFail("pattern closure too large")}
+   seen←seen+ch
+   △ pc==λ(ops)||λ(ops[pc].pairs)>0{
+    ids←Ψ(ids,pc)
+    values←Ψ(values,ch)
+   }▽{
+    op←ops[pc]
+    queue←Ψ(queue,pc+op.offset)
+    △ op.split{queue←Ψ(queue,pc+1)}
+   }
+  }
+  ი←ი+1
+ }
+ key←ჯ(ძ(λ(ops)+1,ids,values,""),"")
+ △ λ(key)!=λ(ids){→ rxFail("invalid pattern closure")}
+ Θ(■,key,"")
+}
+
+rxAccepts(pairs ß,neg β,c)β
+ § ●==(neg!=Э(k,0,λ(pairs)/2,pairs[2×k]<=c&&c<=pairs[2×k+1]))
+{
+ ი←0
+ ტ ი<λ(pairs)/2
+  ¶ 0<=ი&&ი<=λ(pairs)/2
+  ¶ ∀(k,0,ი,pairs[2×k]>c||pairs[2×k+1]<c)
+  ▼ λ(pairs)/2-ი{
+  △ pairs[2×ი]<=c&&c<=pairs[2×ი+1]{→ ¬neg}
+  ი←ი+1
+ }
+ neg
+}
+
+rxMove(ops []RxOp,state ß,c)Θ
+ † λ(ops)<=255&&λ(state)<=256
+ § ●.ok?λ(●.data)<=256&&●.error=="":●.data==""&&λ(●.error)>0
+{
+ next←║(ი)
+ ტ ი,pc ε state ¶ λ(next)<=ი{
+  △ pc<λ(ops){
+   op←ops[pc]
+   △ rxAccepts(op.pairs,op.neg,c){next←Ψ(next,pc+1)}
+  }
+ }
+ rxClose(ops,next)
+}
+
+// A byte predicate can change only at a low endpoint or just after a high
+// one. Split there and compute only one transition per interval, including
+// for negated classes. Cuts are exclusive ends, in increasing order.
+RxAlphabet{cuts []ი,cost}
+rxAlphabet(ops []RxOp)RxAlphabet
+ † λ(ops)<=255
+ § λ(●.cuts)<=256&&1<=●.cost&&●.cost<=131000
+{
+ keys←║(ი)
+ marks←║(ი)
+ ტ k,op ε ops ¶ λ(keys)==λ(marks)&&λ(keys)<=512×k{
+  △ λ(op.pairs)>512||λ(op.pairs)%2!=0{→ RxAlphabet(║(ი),1)}
+  ტ j,c ε op.pairs ¶ λ(keys)==λ(marks)&&λ(keys)<=512×k+j{
+   keys←Ψ(keys,j%2==0?c:c+1)
+   marks←Ψ(marks,1)
+  }
+ }
+ cuts←║(ი)
+ edges←წ(257,keys,marks,0)
+ ტ ი,edge ε edges ¶ λ(cuts)<=ი&&(ი==0||λ(cuts)<ი){
+  △ ი>0&&(edge!=0||ი==256){cuts←Ψ(cuts,ი)}
+ }
+ RxAlphabet(cuts,λ(ops)+λ(keys)+1)
+}
+
+rxIndex(states []ß,key ß)
+ § 0<=●&&●<=λ(states)
+ § ●==λ(states)||states[●]==key
+{
+ ტ ი,state ε states{△ state==key{→ ი}}
+ λ(states)
+}
+
+rxDFA(ops []RxOp)Θ
+ † λ(ops)<=255
+ § rxCompiled(●)
+{
+ alphabet←rxAlphabet(ops)
+ △ λ(alphabet.cuts)==0{→ rxFail("invalid pattern alphabet")}
+ start←rxClose(ops,Ψ(║(ი),0))
+ △ ¬start.ok{→ start}
+ states←Ψ(Ψ(║(ß),start.data),"")
+ rows←║(ß)
+ work←0
+ id←0
+ ტ id<λ(states)
+  ¶ 0<=id&&id<=λ(states)&&2<=λ(states)&&λ(states)<=1024&&λ(rows)==id
+  ¶ 0<=work&&work<=2000000
+  ▼ 1024-id{
+  state←states[id]
+  △ λ(state)>256{→ rxFail("invalid pattern state")}
+  flag←φ(state,ბ(λ(ops)))>=0?"\x01":"\x00"
+  parts←Ψ(║(ß),flag)
+  low←0
+  ტ j,high ε alphabet.cuts
+   ¶ λ(parts)==j+1&&0<=low&&low<=256
+   ¶ id<λ(states)&&2<=λ(states)&&λ(states)<=1024
+   ¶ 0<=work&&work<=2000000{
+   △ high<=low||high>256{→ rxFail("invalid pattern interval")}
+   work←work+alphabet.cost+λ(states)
+   △ work>2000000{→ rxFail("byte automaton too complex")}
+   moved←rxMove(ops,state,low)
+   △ ¬moved.ok{→ moved}
+   dest←rxIndex(states,moved.data)
+   △ dest==λ(states){
+    △ dest>=1024{→ rxFail("pattern exceeds 1024 states")}
+    states←Ψ(states,moved.data)
+   }
+   run←ჯ(ძ(high-low,║(ი),║(ß),ლ(dest,2)),"")
+   parts←Ψ(parts,run)
+   low←high
+  }
+  row←ჯ(parts,"")
+  △ λ(row)!=513{→ rxFail("invalid pattern row")}
+  rows←Ψ(rows,row)
+  id←id+1
+ }
+ table←ჯ(rows,"")
+ △ λ(table)!=λ(rows)×513{→ rxFail("invalid pattern table")}
+ Θ(■,table,"")
+}
+
+○ bootRegex(pattern ß)Θ
+ § ●.ok?0<λ(●.data)&&λ(●.data)%513==0&&λ(●.data)<=1024×513&&●.error=="":
+  ●.data==""&&λ(●.error)>0
+{
+ △ λ(pattern)>8192{→ rxFail("pattern exceeds 8192 bytes")}
+ parsed←rxParse(pattern,0,128)
+ △ λ(parsed.error)>0{→ rxFail(parsed.error)}
+ △ parsed.next!=λ(pattern){→ rxFail("unexpected closing pattern group")}
+ rxDFA(parsed.ops)
+}
+
+// Full-string matching only. The source is never needed at runtime.
+// A malformed size or an out-of-range destination fails closed.
+○ bootMatch(table ß,text ß)β
+ § ¬●||rxTable(table)
+ § λ(text)!=0||●==(rxTable(table)&&table[0]==1)
+{
+ △ ¬rxTable(table){→ □}
+ row←0
+ ტ ი,c ε text ¶ 0<=row&&row<=λ(table)-513&&(ი>0||row==0){
+  row←513×ყ(table,row+1+2×c,2)
+  △ row+513>λ(table){→ □}
+ }
+ table[row]==1
+}
+
+Ж regexPostal{
+ d←bootRegex("[0-9]{5}(-[0-9]{4})?")
+ ✔ d.ok&&rxTable(d.data)
+ ✔ bootMatch(d.data,"12345")&&bootMatch(d.data,"12345-6789")
+ ✔ ¬bootMatch(d.data,"1234A")&&¬bootMatch(d.data,"12345-")
+ ✔ ¬bootMatch(d.data,"x12345")&&¬bootMatch(d.data,"12345-67890")
+}
+
+Ж regexBytes{
+ d←bootRegex("[^a-z]+\\x00.{1,2}")
+ ✔ d.ok&&bootMatch(d.data,"!\x00\xff")
+ ✔ bootMatch(d.data,"!!\x00\x00Z")&&¬bootMatch(d.data,"!\x00\n")
+ ✔ ¬bootMatch(d.data,"aa\x00x")&&¬bootMatch(d.data,"!\x00xyz")
+ cycle←bootRegex("(a?|b)*")
+ ✔ cycle.ok&&bootMatch(cycle.data,"")&&bootMatch(cycle.data,"abba")
+ ✔ ¬bootMatch(cycle.data,"abc")&&¬bootMatch("","")
+}
+
+Ж regexRejected{
+ ✔ ¬bootRegex("[z-a]").ok&&¬bootRegex("[[:digit:]]").ok
+ ✔ ¬bootRegex("(?i:a)").ok&&¬bootRegex("(a").ok&&¬bootRegex("\\b").ok
+ ✔ ¬bootRegex("x{3,2}").ok&&¬bootRegex("x{256}").ok&&¬bootRegex("x**").ok
+}

@@ -1,0 +1,76 @@
+Ђ "std/result"
+
+// The runtime reads the exact number requested from the OS random device.
+// No fallback generator, shared seed or deterministic time value is used.
+randomBytes(count)Θ
+ § validOutcome(●)
+ § ¬●.ok||0<=count&&count<=33554432&&λ(●.data)==count
+{
+ △ count<0||count>33554432{→ failure("invalid random byte count")}
+ △ count==0{→ success("")}
+ r←█("os.random","","",count)
+ △ r.ok&&λ(r.data)!=count{→ failure("short random read")}
+ r
+}
+
+// Dropping the first 2^63 mod n values makes each residue have the same
+// number of representatives. cap attempts so external failure stays explicit.
+☆ randomThreshold(n){n>0?((9223372036854775807%n)+1)%n:0}
+randomBelow(limit)Θ
+ § validOutcome(●)
+ § ¬●.ok||limit>0&&λ(●.data)>0&&λ(●.data)<=20
+{
+ △ limit<=0{→ failure("positive random bound required")}
+ skip←randomThreshold(limit)
+ ტ attempt ε ↑(128){
+  r←randomBytes(8)
+  △ ¬r.ok{→ r}
+  x←ყ(r.data,0,8)&9223372036854775807
+  △ x>=skip{→ success(ς(x%limit))}
+ }
+ failure("random rejection limit")
+}
+
+☆ entropyDigit(v)ß{
+ v<0||v>15?"":ბ(v<10?48+v:87+v)
+}
+
+○ entropyHex(raw ß)ß
+ † λ(raw)<=1024
+ § λ(●)==2×λ(raw)
+{
+ text←""
+ ტ ი,β ε raw ¶ λ(text)==2×ი{
+  text←text+entropyDigit(β/16)+entropyDigit(β%16)
+ }
+ text
+}
+
+☆ uuidShape(ß ß)β{λ(ß)==36&&ß[8]==45&&ß[13]==45&&ß[18]==45&&ß[23]==45&&ß[14]==52&&(ß[19]==56||ß[19]==57||ß[19]==97||ß[19]==98)}
+
+○ uuidText(raw ß)ß
+ † λ(raw)==16
+ § λ(●)==36
+{
+ a←raw[0:6]+ბ(64+raw[6]%16)+raw[7:8]+ბ(128+raw[8]%64)+raw[9:16]
+ x←entropyHex(a)
+ text←x[0:8]+"-"+x[8:12]+"-"+x[12:16]+"-"+x[16:20]+"-"+x[20:32]
+ text
+}
+
+uuid4()Θ
+ § validOutcome(●)&&(¬●.ok||uuidShape(●.data))
+{
+ r←randomBytes(16)
+ △ ¬r.ok{→ r}
+ x←uuidText(r.data)
+ uuidShape(x)?success(x):failure("invalid UUID layout")
+}
+
+Ж randomFormats{
+ ✔ randomThreshold(1)==0&&randomThreshold(10)==8
+ ✔ randomThreshold(9223372036854775807)==1
+ ✔ entropyHex("\x00\x01\xff")=="0001ff"
+ ✔ uuidText(ლ(0,8)+ლ(0,8))=="00000000-0000-4000-8000-000000000000"
+ ✔ uuidText(ლ(-1,8)+ლ(-1,8))=="ffffffff-ffff-4fff-bfff-ffffffffffff"
+}

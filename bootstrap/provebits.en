@@ -1,0 +1,432 @@
+Ђ "provebase.en"
+Ђ "retrygroups.en"
+
+// A second encoding for proofs about bits. The ordinary one stores every
+// integer as a mathematical Int, so each bit operation converts its operands
+// to 64 bits and the answer back. A chain of them can defeat the solver.
+//
+// Here an integer zN also has a twin zNw, its 64 bits, and operations on bits
+// read the twins. Three identities justify every step:
+//   bits(signed(w)) = w
+//   bits(wrap(a+b)) = bits(a)+bits(b), and the same for - and *
+//   a = b exactly when bits(a) = bits(b), and signed order is the order on
+//   Int, when a and b both lie in the 64-bit range.
+// The third applies only where the range is evident from the term. Anything
+// else keeps its Int form. The pass changes neither queries nor their order,
+// and runs only on sections that the ordinary encoding left unknown.
+
+// A term as flat tokens. Subterms are ranges, found by counting parentheses.
+bitTokens(line ß)[]ß
+ § λ●<=λline
+{
+ out←║(ß)
+ start←0
+ quoted←□
+ ტ k,c ε line ¶ 0<=start&&start<=k&&λout<=k{
+  △ quoted{△ c==34{quoted←□}}
+  ▽△ c==34{quoted←■}
+  ▽△ c==32||c==40||c==41{
+   △ start<k&&λout<k{out←Ψ(out,line[start:k])}
+   start←k
+   △ c!=32{△ λout<=k{out←Ψ(out,line[k:k+1])}}
+   start←k+1
+  }
+ }
+ start==λline&&¬quoted?out:║(ß)
+}
+
+☆ bitAt(t []ß,k)ß{0<=k&&k<λt?t[k]:""}
+bitEnd(t []ß,k)
+ § k<=●
+{
+ △ k<0||k>=λt{→ k}
+ level←0
+ at←k
+ ტ at<λt ¶ k<=at&&at<=λt&&0<=level&&level<=at-k ▼ λt-at{
+  △ t[at]=="("{level←level+1}
+  ▽△ t[at]==")"{△ level>0{level←level-1}}
+  at←at+1
+  △ level==0{→ at}
+ }
+ at
+}
+☆ bitCopy(t []ß,lo,hi)ß{0<=lo&&lo<=hi&&hi<=λt?ჯ(t[lo:hi]," "):""}
+
+// Twins by digits, counted from the first one in the section. An entry holds
+// the digits of arguments plus one, or 0 for a value that has no twin.
+BitMap{origin,arity []ი}
+bitNumber(name ß)
+ § -1<=●
+{
+ △ λname<2||λname>12||name[0]!=122||¬Щ "z[0-9]+" name{→ -1}
+ n←№(name[1:λname],-1)
+ n<0?-1:n
+}
+bitTwin(m BitMap,name ß)
+ § -1<=●
+{
+ n←bitNumber(name)
+ △ n<m.origin||m.origin<0{→ -1}
+ k←n-m.origin
+ △ k<0||k>=λm.arity{→ -1}
+ m.arity[k]<=0?-1:m.arity[k]-1
+}
+bitRemember(m BitMap,name ß,args)BitMap
+ § λ●.arity>=λm.arity
+{
+ n←bitNumber(name)
+ △ n<0||args<0||args>256{→ m}
+ out←m
+ △ out.origin<0{out.origin←n}
+ k←n-out.origin
+ △ k<λout.arity||k>=1048576{→ m}
+ list←out.arity
+ ტ λlist<k ¶ λlist<=k ▼ k-λlist{list←Ψ(list,0)}
+ out.arity←Ψ(list,args+1)
+ out
+}
+
+☆ bitMath(op ß)ß{op=="+"?"bvadd":op=="-"?"bvsub":op=="*"?"bvmul":""}
+☆ bitOrder(op ß)ß{op=="<"?"bvslt":op=="<="?"bvsle":op==">"?"bvsgt":op==">="?"bvsge":op=="="||op=="distinct"?op:""}
+☆ bitSort()ß{"(_ BitVec 64)"}
+bitLiteral(word ß)ß
+ § ●==""||λword>0
+{
+ △ λword==0||λword>19||¬Щ "[0-9]+" word{→ ""}
+ n←№(word,-1)
+ n<0?"":"(_ bv"+ςn+" 64)"
+}
+
+// mode 0 gives the 64 bits of an Int term, mode 1 rewrites a term that is
+// already bits, and mode 2 keeps the sort of any other term. The names in q
+// are quantified variables that have become bit vectors. An exact term is
+// known to lie in the 64-bit range. No text means the term is not supported.
+BitWord{text ß,exact β}
+// Exact, unless building the text failed.
+○ bitExact(text ß)BitWord § ¬●.exact||●.text!=""{BitWord(text,text!="")}
+☆ bitNone()BitWord{BitWord("",□)}
+☆ bitInts(){0}
+☆ bitWords(){1}
+☆ bitKeep(){2}
+bitTerm(m BitMap,t []ß,k,q []ß,mode,depth)BitWord
+ † 0<=depth&&depth<=48
+ § ¬●.exact||●.text!=""
+ ▼ depth
+{
+ △ depth==0||k<0||k>=λt{→ bitNone()}
+ word←t[k]
+ bound←Э(j,0,λq,q[j]==word)
+ △ word!="("{
+  △ word==")"{→ bitNone()}
+  △ mode==bitWords(){→ bound?bitNone():BitWord(word,□)}
+  △ mode==bitKeep(){→ BitWord(bound?vcOne("signed",word):word,□)}
+  △ bound{→ bitExact(word)}
+  digits←bitLiteral(word)
+  △ digits!=""{→ BitWord(digits,■)}
+  △ bitTwin(m,word)==0{→ bitExact(vc2(word,"w"))}
+  → BitWord(vcOne("bits",word),□)
+ }
+ end←bitEnd(t,k)
+ △ end>λt||end<k+3{→ bitNone()}
+ op←bitAt(t,k+1)
+ a←k+2
+ △ op=="("{a←bitEnd(t,k+1)}
+ △ a<k+2||a>=end{→ bitNone()}
+ β←bitEnd(t,a)
+ △ β<=a||β>=end{β←end-1}
+ c←bitEnd(t,β)
+ △ c<β||c>=end{c←end-1}
+ last←end-1
+ one←β==last
+ two←β<last&&c==last
+ raw←bitCopy(t,k,end)
+ △ op=="_"{→ mode==bitInts()?bitNone():BitWord(raw,□)}
+
+ △ op=="signed"&&one&&mode!=bitWords(){
+  x←bitTerm(m,t,a,q,bitWords(),depth-1).text
+  △ x==""{→ bitNone()}
+  → mode==bitInts()?BitWord(x,■):BitWord(vcOne("signed",x),□)
+ }
+ △ op=="bits"&&one&&mode!=bitInts(){→ BitWord(bitTerm(m,t,a,q,bitInts(),depth-1).text,□)}
+
+ // A lifted definition whose arguments are exactly quantified variables.
+ args←0
+ plain←op!="("&&op!=""
+ at←a
+ ტ at<last ¶ a<=at&&0<=args&&args<=at-a ▼ last-at{
+  △ ¬Э(j,0,λq,q[j]==bitAt(t,at)){plain←□}
+  args←args+1
+  at←at+1
+ }
+ △ plain&&args>0&&mode!=bitWords()&&bitTwin(m,op)==args{
+  x←vcOne(vc2(op,"w"),bitCopy(t,a,last))
+  △ x==""{→ bitNone()}
+  → mode==bitInts()?BitWord(x,■):BitWord(vcOne("signed",x),□)
+ }
+
+ △ mode==bitInts(){
+  △ op=="-"&&one{
+   x←bitLiteral(bitAt(t,a))
+   △ x!=""{→ bitExact(vcOne("bvneg",x))}
+  }
+  △ op=="ite"&&¬two&&bitEnd(t,c)==last&&c<last{
+   p←bitTerm(m,t,a,q,bitKeep(),depth-1)
+   x←bitTerm(m,t,β,q,bitInts(),depth-1)
+   y←bitTerm(m,t,c,q,bitInts(),depth-1)
+   △ p.text==""||x.text==""||y.text==""{→ bitNone()}
+   z←vcThree("ite",p.text,x.text,y.text)
+   → BitWord(z,z!=""&&x.exact&&y.exact)
+  }
+  △ op=="wrap"&&one&&bitAt(t,a)=="("{
+   sign←bitMath(bitAt(t,a+1))
+   x0←a+2
+   y0←bitEnd(t,x0)
+   △ sign!=""&&y0>x0&&y0<β&&bitEnd(t,y0)==β-1{
+    x←bitTerm(m,t,x0,q,bitInts(),depth-1).text
+    y←bitTerm(m,t,y0,q,bitInts(),depth-1).text
+    △ x==""||y==""{→ bitNone()}
+    → bitExact(vcTwo(sign,x,y))
+   }
+  }
+  x←bitTerm(m,t,k,q,bitKeep(),depth-1).text
+  → x==""?bitNone():BitWord(vcOne("bits",x),□)
+ }
+
+ △ mode==bitKeep()&&two&&bitOrder(op)!=""{
+  x←bitTerm(m,t,a,q,bitInts(),depth-1)
+  y←bitTerm(m,t,β,q,bitInts(),depth-1)
+  △ x.exact&&y.exact{→ BitWord(vcTwo(bitOrder(op),x.text,y.text),□)}
+ }
+ △ op=="let"||op=="forall"||op=="exists"{
+  △ λq>0{→ bitNone()}
+  // (forall ((v Int)) (=> (and (<= lo v) (< v hi)) body)) and the matching
+  // exists. The guard puts v in range, so v may be a bit vector instead.
+  △ op=="let"||¬two||c!=last{→ BitWord(raw,□)}
+  name←bitAt(t,a+2)
+  shape←op=="forall"?"=>":"and"
+  △ bitNumber(name)>=0||bitCopy(t,a,β)!="( ( "+(λname<=64?name:"")+" Int ) )"||
+    bitCopy(t,β,β+6)!="( "+shape+" ( and ( <="{→ BitWord(raw,□)}
+  lo←β+6
+  mid←bitEnd(t,lo)
+  high←mid+5
+  stop←bitEnd(t,high)
+  △ mid>=λt-8||bitAt(t,mid)!=name||bitCopy(t,mid+1,mid+4)!=") ( <"||
+    bitAt(t,mid+4)!=name||stop>=λt-2||bitCopy(t,stop,stop+2)!=") )"{→ BitWord(raw,□)}
+  first←bitTerm(m,t,lo,q,bitInts(),depth-1)
+  limit←bitTerm(m,t,high,q,bitInts(),depth-1)
+  △ ¬first.exact||¬limit.exact{→ BitWord(raw,□)}
+  body←bitTerm(m,t,β,Ψ(q,name),bitKeep(),depth-1).text
+  △ body==""{→ BitWord(raw,□)}
+  → BitWord(vcTwo(op,vc5("((",name," ",bitSort(),"))"),body),□)
+ }
+
+ text←vc2("(",bitCopy(t,k+1,a))
+ at←a
+ ტ at<last ¶ a<=at ▼ last-at{
+  x←bitTerm(m,t,at,q,mode,depth-1).text
+  △ x==""||text==""{→ bitNone()}
+  text←vc3(text," ",x)
+  next←bitEnd(t,at)
+  △ next<=at{→ bitNone()}
+  at←next
+ }
+ BitWord(vc2(text,")"),□)
+}
+
+BitStep{map BitMap,lines []ß}
+☆ bitSame(m BitMap,line ß)BitStep{BitStep(m,Ψ(║(ß),line))}
+
+// Rewrite one line, given the next one. An unsupported line stays as it is.
+bitLine(m BitMap,line ß,next ß)BitStep
+ § 1<=λ●.lines&&λ●.lines<=2
+{
+ same←bitSame(m,line)
+ △ λline>65536||¬ა(line,"(define-fun z")&&¬ა(line,"(declare-const z")&&¬ა(line,"(assert "){→ same}
+ t←bitTokens(line)
+ none←║(ß)
+ △ λt<4{→ same}
+ △ t[1]=="assert"{
+  x←bitTerm(m,t,2,none,bitKeep(),48).text
+  → x==""?same:bitSame(m,vcOne("assert",x))
+ }
+ name←t[2]
+ twin←vc2(name,"w")
+ △ bitNumber(name)<0||twin==""{→ same}
+ △ t[1]=="declare-const"{
+  // Only a value that the next line keeps in the 64-bit range.
+  △ λt!=5||t[3]!="Int"||next!="(assert (inI "+(λname<=16?name:"")+"))"{→ same}
+  a←vcTwo("declare-const",twin,bitSort())
+  β←vc5("(define-fun ",name," () Int (signed ",twin,"))")
+  → BitStep(bitRemember(m,name,0),Ψ(Ψ(║(ß),a),β))
+ }
+ // (define-fun zN ((q Int) ...) Sort body)
+ q←none
+ formals←""
+ at←4
+ ტ at<λt&&bitAt(t,at)=="(" ¶ 4<=at ▼ λt-at{
+  △ bitAt(t,at+2)!="Int"||bitAt(t,at+3)!=")"||bitNumber(bitAt(t,at+1))>=0||λq>=256{→ same}
+  q←Ψ(q,bitAt(t,at+1))
+  formals←vc5(formals,"(",bitAt(t,at+1)," ",vc2(bitSort(),")"))
+  at←at+4
+ }
+ △ bitAt(t,at)!=")"||bitEnd(t,at+2)!=λt-1{→ same}
+ sort←bitAt(t,at+1)
+ △ sort=="Int"{
+  w←bitTerm(m,t,at+2,q,bitInts(),48)
+  △ ¬w.exact{
+   △ λq>0{→ same}
+   x←bitTerm(m,t,at+2,q,bitKeep(),48).text
+   → x==""?same:bitSame(m,vc5("(define-fun ",name," () Int ",x,")"))
+  }
+  a←vc5("(define-fun ",twin," (",formals,vc5(") ",bitSort()," ",w.text,")"))
+  β←λq>0?line:vc5("(define-fun ",name," () Int (signed ",twin,"))")
+  → BitStep(bitRemember(m,name,λq),Ψ(Ψ(║(ß),a),β))
+ }
+ △ λq>0||sort=="("{→ same}
+ x←bitTerm(m,t,at+2,q,bitKeep(),48).text
+ x==""?same:bitSame(m,vc5("(define-fun ",name," () ",sort,vc3(" ",x,")")))
+}
+
+bitLines(part ß)[]ß
+ § λ●<=λpart+1
+{
+ out←║(ß)
+ △ λpart>1073741823{→ out}
+ start←0
+ ტ k,c ε part ¶ 0<=start&&start<=k&&λout<=k{
+  △ c==10{
+   out←Ψ(out,part[start:k])
+   start←k+1
+  }
+ }
+ Ψ(out,part[start:λpart])
+}
+
+// Rewrite one section. Everything before the marker is the shared prelude.
+bitSection(part ß)ß
+ § λpart>0||●==""
+{
+ △ λpart==0||λpart>1000000000{→ ""}
+ lines←bitLines(part)
+ out←║(ß)
+ m←BitMap(-1,║(ი))
+ inside←□
+ ტ k,line ε lines ¶ λout<=2×k{
+  △ inside{
+   made←bitLine(m,line,bitAt(lines,k+1))
+   m←made.map
+   out←Ψ(out,made.lines[0])
+   △ λmade.lines==2{out←Ψ(out,made.lines[1])}
+  }▽{
+   inside←ა(line,"; function ")||ა(line,"; actor receiver ")
+   out←Ψ(out,line=="(set-option :timeout 5000)"?"(set-option :timeout 10000)":line)
+  }
+ }
+ text←ჯ(out,"\n")
+ inside&&vcQueries(text)==vcQueries(part)?text:""
+}
+
+// Split after each separator. The parts join back into the script.
+bitParts(script ß)[]ß
+ § λ●<=λscript
+{
+ gap←"\n(reset)\n"
+ out←║(ß)
+ at←0
+ ტ at<λscript ¶ 0<=at&&at<=λscript&&λout<=at ▼ λscript-at{
+  k←φ(script[at:λscript],gap)
+  end←k<0?λscript:at+k+λgap
+  △ end<=at||end>λscript{→ ║(ß)}
+  out←Ψ(out,script[at:end])
+  at←end
+ }
+ out
+}
+
+// Rewrite every section that has an unknown answer and works on bits.
+// The other sections stay byte for byte the same.
+bitGroups(script ß,answers []ß)VCRetryGroups
+ § ●.full==""||vcRecoverable(●,λ(answers))
+{
+ △ λscript==0||¬ჰ(script,"(exit)")||λanswers==0{→ vcNoRetry()}
+ flags←║(β)
+ full←║(ß)
+ pending←║(ß)
+ ტ part ε bitParts(script) ¶ λflags<=λanswers&&λpending<=λfull&&λfull<=2000000000{
+  start←λflags
+  count←vcQueries(part)
+  △ start+count>λanswers||λfull>=2000000000{→ vcNoRetry()}
+  retry←Э(j,start,start+count,answers[j]=="unknown\n")&&φ(part,"(bits ")>=0
+  text←part
+  △ retry{
+   text←bitSection(part)
+   △ text==""{
+    text←part
+    retry←□
+   }▽{pending←Ψ(pending,text)}
+  }
+  full←Ψ(full,text)
+  ტ j,u ε ↑count ¶ λflags==start+j{△ λflags<λanswers{flags←Ψ(flags,retry)}}
+ }
+ △ λflags!=λanswers||λpending==0{→ vcNoRetry()}
+ whole←ჯ(full,"")
+ subset←ჯ(pending,"")
+ △ λwhole==0||λsubset==0||λsubset>2147483630{→ vcNoRetry()}
+ △ ¬ჰ(subset,"(exit)"){subset←subset+"(exit)"}
+ plan←VCRetryGroups(whole,subset,flags)
+ vcRecoverable(plan,λanswers)?plan:vcNoRetry()
+}
+
+// Keep a rewritten section only if the solver settled all of it. Otherwise
+// go back to the first script and its answers, for the ordinary retries.
+BitChoice{script ß,answer ß}
+bitChoose(old ß,new ß,before []ß,after []ß)BitChoice
+ § λbefore==λafter||●.script==""
+{
+ none←BitChoice("","")
+ a←bitParts(old)
+ β←bitParts(new)
+ △ λa!=λβ||λbefore!=λafter||λa==0{→ none}
+ parts←║(ß)
+ lines←║(ß)
+ ტ k,part ε a ¶ λparts==k&&λlines<=λbefore{
+  start←λlines
+  count←vcQueries(part)
+  △ start+count>λafter||vcQueries(β[k])!=count{→ none}
+  solved←∀(j,start,start+count,after[j]!="unknown\n")
+  parts←Ψ(parts,solved?β[k]:part)
+  ტ j,u ε ↑count ¶ λlines==start+j{
+   △ λlines<λbefore{lines←Ψ(lines,solved?after[λlines]:before[λlines])}
+  }
+ }
+ λlines==λbefore?BitChoice(ჯ(parts,""),ჯ(lines,"")):none
+}
+
+Ж bitEncoding{
+ head←"(set-option :timeout 5000)\n(define-fun bits ((x Int)) Int x)\n; function f\n"
+ ask←"(assert (not z4))\n; expect unsat: x\n(check-sat)\n(exit)"
+ old←head+"(declare-const z1 Int)\n(assert (inI z1))\n(define-fun z2 () Int (wrap (+ z1 (- 1))))\n(define-fun z3 () Int (signed (bvand (bits z1) (bits z2))))\n(define-fun z4 () Bool (= z3 (ite (< z2 z1) z1 z2)))\n"+ask
+ new←bitSection(old)
+ ✔ ა(new,"(set-option :timeout 10000)\n(define-fun bits ((x Int)) Int x)\n")
+ ✔ φ(new,"(declare-const z1w (_ BitVec 64))\n(define-fun z1 () Int (signed z1w))\n(assert (inI z1))\n")>0
+ ✔ φ(new,"(define-fun z2w () (_ BitVec 64) (bvadd z1w (bvneg (_ bv1 64))))\n")>0
+ ✔ φ(new,"(define-fun z3w () (_ BitVec 64) (bvand z1w z2w))\n")>0
+ ✔ φ(new,"(define-fun z4 () Bool (= z3w (ite (bvslt z2w z1w) z1w z2w)))\n")>0
+ ✔ ჰ(new,ask)&&bitSection("no function")==""
+ // A length has no known range, so its comparison and its variable stay Int.
+ far←bitLine(BitMap(-1,║(ი)),"(define-fun z9 () Bool (= (vlen z8) z7))","")
+ ✔ λfar.lines==1&&far.lines[0]=="(define-fun z9 () Bool (= (vlen z8) z7))"
+ loose←bitLine(BitMap(-1,║(ი)),"(declare-const z7 Int)","(assert true)")
+ ✔ λloose.lines==1&&loose.lines[0]=="(declare-const z7 Int)"
+ each←bitLine(BitMap(-1,║(ი)),"(define-fun z9 () Bool (forall ((q0 Int)) (=> (and (<= 0 q0) (< q0 64)) (= q0 1))))","")
+ ✔ each.lines[0]=="(define-fun z9 () Bool (forall ((q0 (_ BitVec 64))) (=> (and (bvsle (_ bv0 64) q0) (bvslt q0 (_ bv64 64))) (= q0 (_ bv1 64)))))"
+ wide←"(define-fun z9 () Bool (forall ((q0 Int)) (=> (and (<= 0 q0) (< q0 (vlen z8))) (= q0 1))))"
+ kept←bitLine(BitMap(-1,║(ი)),wide,"")
+ ✔ λkept.lines==1&&ჯ(bitTokens(kept.lines[0])," ")==ჯ(bitTokens(wide)," ")
+ w←ΨΨ║(ß)"sat\n" "unknown\n"
+ g←bitGroups(old+"",Ψ║(ß)"unknown\n")
+ ✔ g.full==new&&g.subset==new&&λg.selected==1
+ ✔ bitGroups(old,w).full==""
+ ✔ bitChoose(old,new,Ψ║(ß)"unknown\n",Ψ║(ß)"unsat\n").script==new
+ ✔ bitChoose(old,new,Ψ║(ß)"unknown\n",Ψ║(ß)"unknown\n").script==old
+}

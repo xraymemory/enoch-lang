@@ -1,0 +1,71 @@
+Ђ "std/platform/xmlrpc"
+
+○ xmlRpcFixture()XmlRpcValue
+ § xmlRpcHeader(●)
+ §¬●.ok||xmlRpcRoot(●).kind=="struct"
+{
+ numbers←ΨΨ║(XmlRpcValue)xmlRpcInt(-2147483648)xmlRpcDouble(1.125)
+ numbers←Ψnumbers xmlRpcInt(2147483647)
+ numbers←Ψnumbers xmlRpcDouble(5e-324)
+ keys←ΨΨ║(ß)"label & note""samples"
+ keys←ΨΨΨkeys"source""time""active"
+ fields←ΨΨ║(XmlRpcValue)xmlRpcString("A < B & café")xmlRpcArray(numbers)
+ fields←Ψfields xmlRpcBytes("\x00\xff\xfe猫\x01")
+ fields←Ψfields xmlRpcDate("20240229T23:59:59")
+ fields←Ψfields xmlRpcBool(■)
+ xmlRpcStruct(keys,fields)
+}
+
+►() §●==0||●==1{
+ sample←xmlRpcFixture()
+ △¬xmlRpcValid(sample){★"invalid fixture";→ 1}
+ params←ΨΨ║(XmlRpcValue)sample xmlRpcString("tail")
+ bytes←xmlRpcCall("catalog.import/entry",params)
+ △¬bytes.ok{★bytes.error;→ 1}
+ call←xmlRpcDecode(bytes.data)
+ △¬call.ok||call.kind!="call"||call.method!="catalog.import/entry"||λcall.values!=2{
+  ★"call shape mismatch";→ 1
+ }
+ record←call.values[0]
+ values←xmlRpcMember(record,record.root,"samples")
+ tail←xmlRpcRoot(call.values[1])
+ △ tail.text!="tail"||values<0||xmlRpcNodeAt(record,values).kind!="array"{
+  ★"parameter order mismatch";→ 1
+ }
+ first←xmlRpcNodeAt(record,xmlRpcChild(record,values,0))
+ second←xmlRpcNodeAt(record,xmlRpcChild(record,values,1))
+ last←xmlRpcNodeAt(record,xmlRpcChild(record,values,3))
+ △ first.word!= -2147483648||second.value!=1.125||last.value!=5e-324{★"typed numeric mismatch";→ 1}
+ data←xmlRpcNodeAt(record,xmlRpcMember(record,record.root,"source"))
+ △ data.kind!="base64"||data.text!="\x00\xff\xfe猫\x01"{★"binary payload mismatch";→ 1}
+ △ xmlRpcEncode(call).data!=bytes.data{★"canonical method replay mismatch";→ 1}
+ response←xmlRpcResponse(record)
+ △¬response.ok||xmlRpcEncode(xmlRpcDecode(response.data)).data!=response.data{
+  ★"response replay mismatch";→ 1
+ }
+ fault←xmlRpcFault(-1234,"invalid <query> & parameters")
+ decoded←xmlRpcDecode(fault.data)
+ △¬decoded.ok||decoded.kind!="fault"||decoded.faultCode!= -1234||decoded.faultString!="invalid <query> & parameters"{
+  ★"fault mismatch";→ 1
+ }
+ ტ body ε ["<int>2147483648</int>","<int>01.2</int>","<dateTime.iso8601>20230229T12:34:56</dateTime.iso8601>",
+  "<boolean>yes</boolean>","<double>NaN</double>","<double>1e+2</double>","<base64>AB==</base64>",
+  "<array><value>missing data</value></array>","<struct><member><name>k</name></member></struct>",
+  "<struct><member><name>k</name><value>1</value></member><member><name>k</name><value>2</value></member></struct>",
+  "<nil/>","<string xmlns='uri'>x</string>","value<int>7</int>","<string>x</string><boolean>1</boolean>"]{
+  △ xmlRpcDecodeValue("<value>"+body+"</value>").ok{★"accepted invalid value";→ 1}
+ }
+ ტ raw ε ["<!DOCTYPE methodCall [<!ENTITY x SYSTEM 'file:///tmp/entity'>]><methodCall><methodName>&x;</methodName></methodCall>",
+  "<methodCall><methodName>a b</methodName></methodCall>","<methodResponse><params/></methodResponse>",
+  "<methodResponse><params><param><value>1</value></param><param><value>2</value></param></params></methodResponse>",
+  "<methodResponse><fault><value>oops</value></fault></methodResponse>","<methodCall><params/></methodCall>"]{
+  △ xmlRpcDecode(raw).ok{★"accepted invalid message";→ 1}
+ }
+ nested←"<value>leaf</value>"
+ ტ j,unused ε ↑32 ¶λnested<=32+64×j{
+  nested←"<value><array><data>"+nested+"</data></array></value>"
+  △ j==30&&¬xmlRpcDecodeValue(nested).ok{★"rejected 32-level XML-RPC value";→ 1}
+ }
+ △¬xmlValid(nested)||xmlRpcDecodeValue(nested).ok{★"XML-RPC nesting limit bypass";→ 1}
+ ★"ok: nested XML-RPC call, response, fault, eight types, 20 rejection cases and the depth boundary"
+}

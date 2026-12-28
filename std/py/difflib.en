@@ -1,0 +1,119 @@
+Ђ "std/py/difflibbase"
+Ђ "std/py/difflibdistance"
+Ђ "std/py/textjoin"
+
+// Unified ranges are one-based except empty ranges, which identify the
+// preceding line. Inputs are half-open zero-based source ranges.
+diffUnifiedRange(first,stop)ß
+ † 0<=first&&first<=stop&&stop<=1024
+ § λ(●)<=41
+ § ●==(first==stop?ς(first)+",0":stop==first+1?ς(stop):ς(first+1)+","+ς(stop-first))
+{
+ △ first==stop{→ ς(first)+",0"}
+ △ stop==first+1{→ ς(stop)}
+ ς(first+1)+","+ς(stop-first)
+}
+
+diffPrefix(lines []ß,first,stop,mark ß)TextResult
+ † 0<=first&&first<=stop&&stop<=λ(lines)&&λ(mark)==1
+ § ●.ok||●.value==""
+ § first!=stop||●.ok&&●.value==""
+{
+ △ first==stop{→ TextResult(■,"")}
+ parts←║(ß)
+ ი←first
+ ტ ი<stop ¶ λ(parts)==ი-first&&first<=ი&&ი<=stop ▼ stop-ი{
+  △ λ(lines[ი])==2147483647{→ TextResult(□,"")}
+  parts←Ψ(parts,mark+lines[ი])
+  ი←ი+1
+ }
+ textJoin(parts,"")
+}
+
+diffOpcodeText(a []ß,β []ß,op DiffOpcode)TextResult
+ † diffOpcodeValid(op,λ(a),λ(β))
+ § ●.ok||●.value==""
+{
+ △ op.tag=="equal"{→ diffPrefix(a,op.i1,op.i2," ")}
+ left←diffPrefix(a,op.i1,op.i2,"-")
+ right←diffPrefix(β,op.j1,op.j2,"+")
+ △ ¬left.ok||¬right.ok||λ(left.value)+λ(right.value)>2147483647{→ TextResult(□,"")}
+ TextResult(■,left.value+right.value)
+}
+
+// first and last select the inclusive span of changes in a single hunk.
+// Equal blocks inside the span are emitted completely.
+diffHunk(a []ß,β []ß,ops []DiffOpcode,first,last,context)TextResult
+ † λ(a)<=1024&&λ(β)<=1024&&0<=context&&context<=1024
+ † 0<=first&&first<=last&&last<λ(ops)&&λ(ops)<=2050
+ † ∀(j,0,λ(ops),diffOpcodeValid(ops[j],λ(a),λ(β)))
+ § ●.ok||●.value==""
+{
+ fail←TextResult(□,"")
+ left←ops[first]
+ right←ops[last]
+ lo←diffMax(0,left.i1-context)
+ hi←diffMin(λ(a),right.i2+context)
+ start←diffMax(0,left.j1-context)
+ stop←diffMin(λ(β),right.j2+context)
+ △ hi<lo||stop<start{→ fail}
+ header←"@@ -"+diffUnifiedRange(lo,hi)+" +"+diffUnifiedRange(start,stop)+" @@\n"
+ before←diffPrefix(a,lo,left.i1," ")
+ after←diffPrefix(a,right.i2,hi," ")
+ △ ¬before.ok||¬after.ok{→ fail}
+ pieces←Ψ(Ψ(║(ß),header),before.value)
+ k←first
+ ტ k<=last
+  ¶ first<=k&&k<=last+1&&λ(pieces)==2+k-first
+  ▼ last+1-k{
+  fragment←diffOpcodeText(a,β,ops[k])
+  △ ¬fragment.ok{→ fail}
+  pieces←Ψ(pieces,fragment.value)
+  k←k+1
+ }
+ textJoin(Ψ(pieces,after.value),"")
+}
+
+// Keep the original line endings in a and b. Header and range lines use LF.
+diffUnified(a []ß,β []ß,fromName ß,toName ß,context)TextResult
+ † λ(a)<=1024&&λ(β)<=1024&&0<=context&&context<=1024
+ § ●.ok||●.value==""
+ § ¬●.ok||λ(●.value)==0||λ(●.value)>=10+λ(fromName)+λ(toName)
+ § λ(a)+λ(β)!=0||●.ok&&●.value==""
+{
+ △ λ(a)+λ(β)==0{→ TextResult(■,"")}
+ fail←TextResult(□,"")
+ ops←diffOpcodes(a,β)
+ n←λ(ops)
+ parts←║(ß)
+ ი←0
+ ტ ი<n ¶ λ(parts)<=ი&&ი<=n ▼ n-ი{
+  △ ops[ი].tag=="equal"{ი←ი+1}▽{
+   last←ი
+   j←ი+1
+   ტ j<n&&(ops[j].tag!="equal"||ops[j].i2-ops[j].i1<=2×context)
+    ¶ ი<=last&&last<j&&j<=n
+    ▼ n-j{
+    △ ops[j].tag!="equal"{last←j}
+    j←j+1
+   }
+   hunk←diffHunk(a,β,ops,ი,last,context)
+   △ ¬hunk.ok{→ fail}
+   parts←Ψ(parts,hunk.value)
+   ი←j
+  }
+ }
+ △ λ(parts)==0{→ TextResult(■,"")}
+ body←textJoin(parts,"")
+ △ ¬body.ok||λ(body.value)+λ(fromName)+λ(toName)+10>2147483647{→ fail}
+ TextResult(■,"--- "+fromName+"\n+++ "+toName+"\n"+body.value)
+}
+
+Ж diffUnifiedCases{
+ old←Ψ(Ψ(Ψ(║(ß),"one\n"),"two\n"),"three\n")
+ new←Δ(old,1,"second\n")
+ ✔ diffUnified(old,new,"a","b",1).value=="--- a\n+++ b\n@@ -1,3 +1,3 @@\n one\n-two\n+second\n three\n"
+ ✔ diffUnified(old,old,"a","b",3).value==""
+ ✔ diffUnified(║(ß),Ψ(║(ß),"x\n"),"a","b",0).value=="--- a\n+++ b\n@@ -0,0 +1 @@\n+x\n"
+ ✔ diffUnified(Ψ(║(ß),"x"),║(ß),"a","b",0).value=="--- a\n+++ b\n@@ -1 +0,0 @@\n-x"
+}

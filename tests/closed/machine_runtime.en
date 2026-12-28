@@ -1,0 +1,78 @@
+Ж tcRepeatedByteLowering{
+ src←"☆ repeat(n,xß,sepß)ß{ჯძn║(ი)║(ß)x sep}"+
+  "☆ sparse(n,keys []ი,vals []ß,xß)ß{ჯძn keys vals x x}"+
+  "☆ alias(n,vals []ß,xß)ß{ჯძn║(ი)vals x x}"+
+  "Ж t{✔ repeat(3,\"ab\",\"-\")==\"ab-ab-ab\"}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok&&bootTests(t,c).ok
+ ტ name ε ["repeat","sparse","alias"]{
+  ref←checkGlobal(t,name)
+  stmt←checkChild(t,checkChild(t,t.nodes[ref],3),0)
+  call←checkChild(t,stmt,0)
+  ✔ call.text=="join"&&irRepeating(t,checkChild(t,call,0))==(name=="repeat")
+  emitted←irFunction(t,c,ref,║(ი),║(ი),IR(║(Instruction),""),"linux-amd64")
+  ✔ emitted.error==""
+  label←systemCallLabel(name=="repeat"?"repeatBytes":"join")
+  ✔ label>0&&Э(ი,0,λ(emitted.ops),emitted.ops[ი].op==37&&emitted.ops[ი].imm==label)
+ }
+ ✔ ¬irEmptyVector(Node("call","vec",0,║(ი)))&&¬irEmptyVector(Node("id","vec",0,frontOne(0)))
+ ✔ ¬irEmptyVector(Node("call","str",0,frontOne(0)))
+ ✔ ¬irRepeating(t,Node("call","scatterS",0,║(ი)))
+ ✔ ¬irRepeating(t,Node("call","scatterI",0,║(ი)))&&¬irRepeating(t,t.nodes[t.root])
+ ✔ repeatExtent(3,2,1)==8&&repeatExtent(1,4,9)==4
+ ✔ retainBytes(0)==24&&retainBytes(7)==32&&retainBytes(8)==32&&retainBytes(9)==40
+ ✔ retainHere(2,4,2)&&¬retainHere(2,4,1)&&¬retainHere(2,4,4)
+ ✔ retainLayout(32,128,8)==64&&retainForward(0,1,16,0,8)
+}
+
+Ж tcCertQueryChecks{
+ ✔ certRequestShape(certInvalidRequest("rejected"))
+ ✔ ¬certRequestShape(certInvalidRequest(""))
+ ✔ ¬certRequestShape(CertRequest(Θ(■,"",""),-1))
+ ✔ ¬certRequestShape(CertRequest(Θ(■,"",""),100001))
+ ✔ ¬certRequestShape(CertRequest(Θ(■,"",""),1))
+ ✔ ¬certRequestShape(CertRequest(Θ(■,"x",""),0))
+ ✔ certRequestShape(CertRequest(Θ(■,"x",""),1))
+ ✔ certChallenges(║(ß))==""&&certChallenges(Ψ(║(ß),""))==""
+ ✔ certChallenges(ძ(100001,║(ი),║(ß),"x"))==""
+ ✔ certChallenges(Ψ(║(ß),ჯ(ძ(257,║(ი),║(ß),"x"),"")))==""
+ ✔ certReplyStatus(Θ(■,"sat\n",""),certAnswers(0))==3
+ ✔ certReplyStatus(Θ(■,"unsat\nunsat\n",""),certAnswers(1))==3
+ ✔ certReplyStatus(Θ(■,"unknown\nsat\n",""),certAnswers(1))==3
+ ✔ certReplyStatus(Θ(■,"sat\nunknown\n",""),certAnswers(1))==1
+ ✔ certReplyStatus(Θ(■,"sat\nsat\n",""),certAnswers(1))==2
+ ✔ certReplyStatus(Θ(■,"sat\nunsat\n",""),certAnswers(1))==0
+}
+
+Ж tcPrivateLivenessChecks{
+ ✔ cbNoHints().error!=""
+ bad←cbShellError("missing")
+ ✔ cbHints(║(Instruction),bad).error!=""
+ h←BatchCutHints("",frontOne(39),frontOne(3),8,frontTwo(10,20))
+ ✔ cbPersistent(13,h)=="batch_from"&&cbPersistent(14,h)==certBV(10)&&cbPersistent(15,h)==certBV(20)
+ ✔ cbPersistent(16,h)==""&&cbField(56)==""
+ ✔ cbLiveAt(h,0,0)&&cbLiveAt(h,0,1)&&¬cbLiveAt(h,0,2)
+ ✔ cbMask(-1)==0&&cbMask(32)==0
+ ✔ cbRegister(-1)== -1&&cbRegister(12)== -1&&cbRegister(8)==10
+ z←certStart(║(ß))
+ ✔ cbHealthy(z)
+ ✔ certFailed(cbBind(z,"","v","i",0))&&certFailed(cbBind(z,"x","","i",1))
+ ✔ certFailed(cbTrim(z,-1))&&certFailed(cbTrim(z,1))
+ ✔ certFailed(cbMismatch(z,"","x","y"))&&certFailed(cbMismatch(z,"p","","y"))
+ ✔ certFailed(cbMismatch(z,"p","x",""))
+ a←cbBind(z,"seen","v1","i",1)
+ β←cbBind(a,"second","v2","i",1)
+ ✔ cbFirstSlot(β.slots,1,1)==0&&cbFirstSlot(β.slots,0,1)== -1
+ ✔ cbName(β,0,"seen")==0&&cbName(β,1,"seen")== -1
+ ✔ cbName(β,-1,"second")== -1&&cbName(β,2,"second")== -1
+ alias←cbAliases(β,h,0,β.slots,β.words,β.path)
+ ✔ alias.error==""&&alias.challenge!="false"
+ cut←cbCutStart(β,h)
+ ✔ cut.error==""&&λ(cut.cuts)==1&&cut.words[0]==cut.words[1]
+ ✔ certFailed(cbCutStart(cut,h))
+ ✔ certFailed(cbAliases(β,h,0,β.slots,║(ß),β.path))
+ ✔ certFailed(cbMachineStart(║(ß),BatchCutHints("",║(ი),║(ი),-1,Ψ(h.pool,77))))
+ ✔ certFailed(cbCommit(a,a,cbNullCopy()))
+ ✔ certFailed(cbMachine(frontInvalid("invalid"),║(Instruction),║(AsmSymbol),║(ი),cbNullCopy(),h,z))
+}

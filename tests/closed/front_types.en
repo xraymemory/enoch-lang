@@ -1,0 +1,139 @@
+Ж tcTypeLayoutBounds{
+ known←║(CheckWidth)
+ ტ invalid ε ["","[","[]","[3]","[0]ი","[-1]ი","[65537]ი","[65536][16]ი","[22000][]ი"]{
+  ✔ checkWidth(known,invalid)== -1
+ }
+ ✔ checkWidth(known,"[][]i")==24&&checkWidth(known,"[2][][]s")==48
+ ✔ checkWidth(known,"Frame")==32&&checkWidth(known,"Outcome")==40
+ ✔ checkWidth(known,"Pending")==0
+ ტ bad ε [-1,524289]{✔ checkWidth(Ψknown CheckWidth("R",bad),"R")== -1}
+ ტ input ε ["Huge{a [65536]ი,β}","Bad{a [65536]ß}","Cycle{p Cycle}","Edge{a Other}Other{n Edge}"]{
+  t←bootParse(input)
+  ✔ t.ok&&checkLayouts(t,║(CheckNote))!=""
+ }
+ small←bootParse("Outer{values [3]Inner}Inner{textß,value}")
+ ✔ checkLayouts(small,║(CheckNote))==""
+ ✔ checkLayouts(small,Ψ║(CheckNote)CheckNote(0,"[]Missing",-1,0))!=""
+ ✔ checkLayouts(small,Ψ║(CheckNote)CheckNote(0,"[3]Inner",-1,0))==""
+}
+
+Ж tcFixedArrayRules{
+ node←Node("array","",0,║(ი))
+ tree←bootParse("")
+ pair←ΨΨ║(ß)"i""i"
+ ✔ checkArrayType(tree,node,pair)=="[2]i"
+ ✔ checkArrayType(tree,node,║(ß))==""
+ ✔ checkArrayType(tree,node,Δpair 1"s")==""
+ ✔ checkArrayType(tree,node,ძ65537║(ი)║(ß)"i")==""
+ repeated←Node("repeat","",0,frontTwo(0,0))
+ ✔ checkArrayType(tree,repeated,Ψ║(ß)"i")==""
+ ✔ checkArrayType(tree,repeated,pair)==""
+ ტ raw ε ["0","65537","bad","-1","1","65536"]{
+  t←Syntax(■,"",Ψ║(Node)Node("i",raw,0,║(ი)),0)
+  shape←checkArrayType(t,repeated,pair)
+  ✔ shape==(raw=="1"||raw=="65536"?"["+raw+"]i":"")
+ }
+ ტ expression ε ["[1,false]","[1;0]","[2;70000]","[true;false]","[1;1+1]"]{
+  t←evalUnit(expression).tree
+  ✔¬t.ok||¬bootCheck(t).ok
+ }
+ ტ op ε ["==","!="]{✔ checkBinary(op,"Box","Box")==""}
+ ტ op ε ["<",">","<=",">="]{✔ checkBinary(op,"s","s")==""}
+ ტ op ε ["&&","||"]{✔ checkBinary(op,"i","i")==""}
+ ტ op ε ["+","-","*","/"]{✔ checkBinary(op,"b","b")==""}
+ ტ op ε ["%","&","|","^","<<",">>"]{✔ checkBinary(op,"f64","f64")==""}
+ ✔ checkBinary("?","i","i")==""&&checkBinary("+","i","s")==""
+}
+
+Ж tcAnnotationRoles{
+ t←bootParse("Pair{x,y} f(a,β)§●==a{a}Ж yes{✔■}")
+ ref←checkGlobal(t,"f")
+ fn←t.nodes[ref]
+ st←checkEmpty(║(CheckNote))
+ notes←║(CheckNote)
+ ✔ bootCheck(t).ok
+ ✔ checkFields(t,t.root,st).error!=""
+ params←checkChild(t,fn,0)
+ ტ sample ε [Node("other","a",0,║(ი)),Node("field","a",0,║(ი)),Node("field","a",0,frontOne(-1))]{
+  broken←t
+  broken.nodes←Δt.nodes params.args[0]sample
+  ✔ checkFields(broken,fn.args[0],st).error!=""
+ }
+ ტ bad ε ["R{}","R{x,x}","f(x,x)§●==x{x}","f(x Unknown)§●==0{0}"]{
+  invalid←bootParse(bad)
+  ✔ invalid.ok&&¬bootCheck(invalid).ok
+ }
+ ტ node ε [Node("fn","",0,fn.args),Node("spec","else",0,fn.args),Node("fn","print",0,fn.args),
+   Node("test","f",0,fn.args),Node("fn","f",0,fn.args[0:3]),Node("spec","f",0,fn.args)]{
+  changed←t
+  changed.nodes←Δt.nodes ref node
+  ✔ checkDeclaration(changed,ref,notes).error!=""
+ }
+ ტ malformed ε [Node("id","x",0,║(ი)),Node("type","Unknown",0,║(ი))]{
+  changed←t
+  changed.nodes←Δt.nodes fn.args[1]malformed
+  ✔ checkDeclaration(changed,ref,notes).error!=""
+ }
+ testID←checkGlobal(t,"yes")
+ changed←t
+ changed.nodes←Δt.nodes t.nodes[testID].args[1]Node("type","s",0,║(ი))
+ ✔ checkDeclaration(changed,testID,notes).error!=""
+ ctx←CheckContext(t,ref,"i","fn",0)
+ ✔ checkClauses(ctx,st,fn.args[0],□).error!=""
+ ✔ checkAssignment(ctx,st,fn.args[1]).error!=""
+ clause←checkArg(checkChild(t,fn,2),0)
+ ტ n ε [Node("inv","",0,frontOne(0)),Node("post","",0,║(ი))]{
+  changed.nodes←Δt.nodes clause n
+  ✔ checkClauses(CheckContext(changed,ref,"i","fn",0),st,fn.args[2],□).error!=""
+ }
+}
+
+Ж tcTraceEffects{
+ t←bootParse("☆ id(x){x}")
+ index←frontOne(0)
+ empty←║(CheckEdge)
+ ტ ref ε [-1,1]{
+  invalid←CheckRoutine(5,Ψempty CheckEdge(ref,□,□),□,□,□,□)
+  ✔ checkSummary(invalid,index,frontOne(0))== -2
+  ✔ checkEffects(t,Ψ║(CheckRoutine)invalid)!=""
+ }
+ ▬←CheckRoutine(1,Ψempty CheckEdge(0,□,□),□,□,□,■)
+ ტ pos ε [-1,1]{✔ checkSummary(▬,frontOne(pos),frontOne(0))== -2}
+ ✔ checkSummary(▬,index,frontOne(2))== -4
+ ✔ checkSummary(▬,index,frontOne(3))==3
+ ▬.calls←Ψempty CheckEdge(0,□,■)
+ ✔ checkSummary(▬,index,frontOne(3))== -5
+ ▬.calls←Ψempty CheckEdge(1,■,□)
+ ▬.prints←■
+ ✔ checkSummary(▬,index,frontOne(0))== -3
+ ▬.calls←Ψempty CheckEdge(1,□,■)
+ ✔ checkSummary(▬,index,frontOne(0))== -5
+ ტ invalid ε ["f()§●==0▼■{0}","f()§●==0♪║(ი){0}",
+  "Ξ g()§●==1♪ 1{↓ 1}","f()§●==0{x←1;x←□;0}",
+  "f()§●==0{x←1;x←unknown;0}","f()§●==0{ß←\"one\";ß[0]←0;0}",
+  "f()§●==0{v←Ψ║(ი)1;v[0]←0;0}",
+  "report()§●==0{★7}►()§●==0♪ 7{report()}",
+  "report()§●==0♪ 7{★7}►()§●==0♪ 7{ტ xε [1]{report()}0}"]{
+  t←bootParse(invalid)
+  ✔ t.ok&&¬bootCheck(t).ok
+ }
+}
+
+Ж tcMathBindingTypes{
+ ტ source ε [
+  "○ rkSignBit(xф)β§●==(x<0.0){x<0.0}☆ useSign(xф)β{ћ(\"math.signBit\",x)}",
+  "○ rkMaxReal(x ф,y ф)ф § ≈(●,x>y?x:y){x>y?x:y}☆ larger(a ф,β ф)ф{ћ(\"math.maxReal\",a,β)}"]{
+  t←bootParse(source)
+  ✔ t.ok&&bootCheck(t).ok
+ }
+ ტ bad ε [
+  "○ rkAbs(xф)ф§≈●x{ћ(\"math.abs\",x)}",
+  "○ rkAbs(xф)ф§≈●x{x}☆ f(xф)ф{ћ(\"math.abs\",x,x)}",
+  "○ rkAbs(xф,yф)ф§≈●x{x}☆ f(xф)ф{ћ(\"math.abs\",x)}",
+  "○ rkAbs(xф)β§●{■}☆ f(xф)ф{ћ(\"math.abs\",x)}",
+  "○ rkAbs(x)ф§≈●0.0{0.0}☆ f(xф)ф{ћ(\"math.abs\",x)}",
+  "☆ f(xф)ф{ћ(\"unknown\",x)}"]{
+  t←bootParse(bad)
+  ✔ t.ok&&¬bootCheck(t).ok
+ }
+}

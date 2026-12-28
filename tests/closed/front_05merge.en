@@ -1,0 +1,90 @@
+Ж tcFrontMergeRelocation{
+ a←bootParse("R{value}☆ val(x R){x.value}")
+ β←bootParse("Ђ \"dep.en\"\n☆ twice(x){val(R(x))×2}")
+ merged←bootMerge(a,β)
+ ✔ a.ok&&β.ok&&merged.ok&&frontEdges(merged.nodes)&&bootCheck(merged).ok
+ ✔¬bootCheck(β).ok&&bootCheck(a).ok
+ ▬←λa.nodes
+ ✔ merged.root==▬+λβ.nodes&&λmerged.nodes==merged.root+1
+ ✔λmerged.nodes[merged.root].args==4&&λa.nodes[a.root].args==2
+ ✔ checkGlobal(merged,"val")==checkGlobal(a,"val")
+ ✔ checkGlobal(merged,"twice")==▬+checkGlobal(β,"twice")
+ ტ ი,old ε β.nodes{
+  moved←merged.nodes[▬+ი]
+  ✔ moved.at==old.at&&moved.text==old.text&&moved.kind==old.kind&&λmoved.args==λold.args
+  ტ j,child ε old.args{✔ moved.args[j]==▬+child}
+ }
+ extra←bootMerge(merged,bootParse("☆ val(){0}"))
+ ✔ extra.ok&&bootCheck(extra).error=="val: duplicate or reserved declaration at byte 4"
+ empty←bootParse("")
+ ✔ bootCheck(bootMerge(empty,empty)).ok&&bootCheck(bootMerge(merged,empty)).ok
+}
+
+Ж tcFrontMergeInvalidTrees{
+ empty←bootParse("")
+ ✔¬frontHasRoot(frontInvalid("syntax"))
+ ✔¬frontHasRoot(Syntax(■,"",empty.nodes,-1))&&¬frontHasRoot(Syntax(■,"",empty.nodes,1))
+ atom←Ψ║(Node)Node("id","x",0,║(ი))
+ notModule←Syntax(■,"",atom,0)
+ ✔¬frontHasRoot(notModule)&&bootMerge(empty,notModule).error=="missing module root"
+ ✔ bootMerge(frontInvalid("syntax"),empty).error=="missing module root"
+ ✔ bootCheck(frontInvalid("syntax")).error=="syntax"&&bootCheck(frontInvalid("")).error=="invalid syntax tree"
+ ტ child ε [-1,1,2]{
+  nodes←Ψatom Node("module","",0,frontOne(child))
+  malformed←Syntax(■,"",nodes,1)
+  ✔ frontHasRoot(malformed)&&¬frontEdges(nodes)
+  ✔ bootMerge(empty,malformed).error=="invalid syntax edge"&&bootMerge(malformed,empty).error=="invalid syntax edge"
+  ✔ bootCheck(malformed).error=="invalid syntax tree"&&checkGlobal(malformed,"x")== -1
+ }
+ ✔ bootCheck(Syntax(■,"",Ψatom Node("module","",0,frontOne(0)),1)).error=="x: expected a declaration at byte 0"
+}
+
+Ж tcFrontQuotationForms{
+ form←bootParse("f(){«»«add(1,2)}")
+ ✔ form.ok&&frontEdges(form.nodes)
+ body←checkChild(form,checkNode(form,checkGlobal(form,"f")),3)
+ generated←checkChild(form,checkChild(form,body,0),0)
+ ✔ generated.kind=="call"&&generated.text=="syntaxSplice"&&λgenerated.args==1
+ syntax←checkChild(form,generated,0)
+ ✔ syntax.text=="Syntax"&&checkChild(form,syntax,3).text=="2"
+ atom←bootParse("f(){«zero()}")
+ body2←checkChild(atom,checkNode(atom,checkGlobal(atom,"f")),3)
+ value←checkChild(atom,checkChild(atom,body2,0),0)
+ ✔ atom.ok&&value.text=="syntaxAtom"&&λvalue.args==3
+ ✔ checkChild(atom,value,0).text=="call"&&checkChild(atom,value,1).text=="zero"
+ ✔აbootParse("f(){««x}").error"use »(«(...)) for a nested template"
+ ✔აbootParse("f(){«(1+foo¬())}").error"cannot generate a macro invocation"
+ ✔აbootParse("f(){«»»x}").error"splice outside quote"
+ ✔აbootParse("f(){«(»())}").error"quote and splice require one expression"
+}
+
+Ж tcFrontTemplateEdges{
+ before←║(Node)
+ atom←Node("i","7",9,║(ი))
+ src←Ψbefore atom
+ ✔¬frontQuoteMake(before,atom,0,"Node").ok
+ ✔¬frontQuoteMake(before,Node("s","x",-1,║(ი)),-1,"Node").ok
+ ✔ frontQuoteNode(src,-1,before,■,1).error=="invalid template index at byte 0"
+ ✔ frontQuoteNode(src,1,before,□,1).error=="invalid template index at byte 0"
+ ✔ frontQuoteNode(src,0,before,□,0).error=="template nesting limit at byte 9"
+ ტ child ε [-1,1]{
+  broken←Ψsrc Node("unary","-",8,frontOne(child))
+  ✔ frontQuoteFirst(broken,1)== -1
+  ✔ frontQuoteNode(broken,1,before,■,2).error=="invalid template edge at byte 8"
+  ✔ frontQuoteNode(broken,1,before,□,2).error=="invalid syntax edge at byte 8"
+  ✔ frontQuoteStatic(broken,0,1,before).error=="invalid static template edge at byte 8"
+  invalidCall←Ψsrc Node("call","quote",4,frontOne(child))
+  ✔ frontQuoteNode(invalidCall,1,before,□,2).error=="quote and splice require one expression at byte 4"
+ }
+ bad←Ψbefore Node("i","7",-1,║(ი))
+ ✔ frontQuoteStatic(bad,0,0,before).error=="invalid template node at byte -1"
+ outside←Ψsrc Node("unary","-",8,frontOne(0))
+ ✔ frontQuoteStatic(outside,1,1,before).error=="invalid static template edge at byte 8"
+}
+
+Ж tcFrontStaticTemplateWindow{
+ chain←Ψ║(Node)Node("id","x",0,║(ი))
+ ტ k,op ε ["-";64]{chain←Ψchain Node("unary",op,k+1,frontOne(k))}
+ ✔ frontQuoteFirst(chain,0)==0&&frontQuoteFirst(chain,63)==0&&frontQuoteFirst(chain,64)== -1
+ ✔ frontQuoteFirst(Ψchain Node("id","next",66,║(ი)),65)==65
+}

@@ -1,0 +1,65 @@
+// A small whole-program proof for immutable byte strings and observable output.
+○ requestCode(line ß)
+ §●==(¬აline"GET "?405:¬ჰline"\r\n"||φline"\x00">=0?400:200)
+{
+ △¬აline"GET "{→ 405}
+ △¬ჰline"\r\n"{→ 400}
+ △φline"\x00">=0{→ 400}
+ 200
+}
+
+○ occurrences(text ß,value)
+ § 0<=●&&●<=λtext
+{
+ total←0
+ ი←0
+ ტ ი<λtext
+  ¶ 0<=total&&total<=ი&&ი<=λtext
+  ▼λtext-ი{
+  △ text[ი]==value{total←total+1}
+  ი←ი+1
+ }
+ total
+}
+
+// A literal in a register-only loop exercises the checked pool offset
+// proposal at an induction cutpoint.
+○ prefixBytes(n)
+ † 0<=n&&n<=1000
+ §●==3×n
+{
+ k←0
+ total←0
+ ტ k<n ¶ 0<=k&&k<=n ¶ total==k×3 ▼ n-k{
+  total←total+λ"GET"
+  k←k+1
+ }
+ total
+}
+
+☆ exactRoute(line ß)β{line=="GET / HTTP/1.1\r\n"&&line!=""}
+☆ smallWord(payload ß,k){ყpayload k 2}
+
+reportRequest(line ß) §●==0{
+ ★requestCode(line)
+ ★exactRoute(line)
+ ★occurrences(line,32)
+ 0
+}
+
+►() §●==0{
+ ★"route"
+ reportRequest("GET / HTTP/1.1\r\n")
+ ★smallWord("\x34\x12",0)
+ ★-9223372036854775808
+ 0
+}
+
+Ж requestExamples{
+ ✔ requestCode("POST /\r\n")==405
+ ✔ requestCode("GET \x00\r\n")==400
+ ✔ requestCode("GET / HTTP/1.1\r\n")==200
+ ✔ occurrences("a\x00a",97)==2
+ ✔ prefixBytes(5)==15
+ ✔ smallWord("\x34\x12",0)==4660&&smallWord("\x34\x12",1)==0
+}

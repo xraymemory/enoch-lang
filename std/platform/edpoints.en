@@ -1,0 +1,106 @@
+Ђ "std/platform/edfield"
+
+// RFC 8032 sections 5.1.3 and 5.1.4. A point packs X, Y, Z, T in that
+// order, each as 32 little-endian bytes. Use fixed lengths throughout.
+☆ edD()ß{"\xa3\x78\x59\x13\xca\x4d\xeb\x75\xab\xd8\x41\x41\x4d\x0a\x70\x00\x98\xe8\x79\x77\x79\x40\xc7\x8c\x73\xfe\x6f\x2b\xee\x6c\x03\x52"}
+☆ edDoubleD()ß{"\x59\xf1\xb2\x26\x94\x9b\xd6\xeb\x56\xb1\x83\x82\x9a\x14\xe0\x00\x30\xd1\xf3\xee\xf2\x80\x8e\x19\xe7\xfc\xdf\x56\xdc\xd9\x06\x24"}
+☆ edBaseX()ß{"\x1a\xd5\x25\x8f\x60\x2d\x56\xc9\xb2\xa7\x25\x95\x60\xc7\x2c\x69\x5c\xdc\xd6\xfd\x31\xe2\xa4\xc0\xfe\x53\x6e\xcd\xd3\x36\x69\x21"}
+☆ edBaseY()ß{"Xfffffffffffffffffffffffffffffff"}
+☆ edRootMinusOne()ß{"\xb0\xa0\x0e\x4a\x27\x1b\xee\xc4\x78\xe4\x2f\xad\x06\x18\x43\x2f\xa7\xd7\xfb\x3d\x99\x00\x4d\x2b\x0b\xdf\xc1\x4f\x80\x24\x83\x2b"}
+☆ edOrigin()ß{edZero()+edOne()+edOne()+edZero()}
+☆ edOrder()ß{"\xed\xd3\xf5\x5c\x1a\x63\x12\x58\xd6\x9c\xf7\xa2\xde\xf9\xde\x14\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x10"}
+
+○ edAffine(x ß,y ß)ß
+ † λ(x)==32&&λ(y)==32
+ § λ(●)==128
+{x+y+edOne()+edTimes(x,y)}
+
+○ edGenerator()ß § λ(●)==128{edAffine(edBaseX(),edBaseY())}
+
+○ edPointSum(p ß,q ß)ß
+ † λ(p)==128&&λ(q)==128
+ § λ(●)==128
+{
+ x←p[0:32]
+ y←p[32:64]
+ u←q[0:32]
+ v←q[32:64]
+ a←edTimes(edMinus(y,x),edMinus(v,u))
+ β←edTimes(edPlus(y,x),edPlus(v,u))
+ c←edTimes(edTimes(p[96:128],q[96:128]),edDoubleD())
+ zz←edTimes(p[64:96],q[64:96])
+ d←edPlus(zz,zz)
+ e←edMinus(β,a)
+ f←edMinus(d,c)
+ g←edPlus(d,c)
+ h←edPlus(β,a)
+ edTimes(e,f)+edTimes(g,h)+edTimes(f,g)+edTimes(e,h)
+}
+
+○ edPickPoint(a ß,β ß,bit)ß
+ † λ(a)==128&&λ(β)==128
+ § λ(●)==128
+{
+ resultBytes←""
+ ტ ი,k ε ↑(16) ¶ λ(resultBytes)==8×ი{
+  resultBytes←resultBytes+edPick8(a,β,k×8,bit)
+ }
+ resultBytes
+}
+
+○ edScalarPoint(p ß,scalar ß)ß
+ † λ(p)==128&&λ(scalar)==32
+ § λ(●)==128
+{
+ acc←edOrigin()
+ ი←256
+ ტ ი>0 ¶ 0<=ი&&ი<=256&&λ(acc)==128 ▼ ი{
+  ი←ი-1
+  doubled←edPointSum(acc,acc)
+  added←edPointSum(doubled,p)
+  acc←edPickPoint(doubled,added,(scalar[ი/8]>>(ი%8))&1)
+ }
+ acc
+}
+
+○ edEncodePoint(point ß)ß
+ † λ(point)==128
+ § λ(●)==32
+{
+ inverse←edPower(point[64:96],■)
+ x←edTimes(point[0:32],inverse)
+ y←edTimes(point[32:64],inverse)
+ y[0:31]+ბ((y[31]&127)+128×(x[0]&1))
+}
+
+○ edDecodePoint(raw ß)ß
+ § ●==""||λ(●)==128&&λ(raw)==32
+{
+ △ λ(raw)!=32{→ ""}
+ signBit←raw[31]/128
+ y←raw[0:31]+ბ(raw[31]%128)
+ △ edCanonical(y,0)!=y{→ ""}
+ ySquared←edTimes(y,y)
+ u←edMinus(ySquared,edOne())
+ v←edPlus(edTimes(edD(),ySquared),edOne())
+ v2←edTimes(v,v)
+ v3←edTimes(v2,v)
+ v7←edTimes(edTimes(v3,v3),v)
+ x←edTimes(edTimes(u,v3),edPower(edTimes(u,v7),□))
+ check←edTimes(v,edTimes(x,x))
+ △ check!=u{
+  △ check!=edMinus(edZero(),u){→ ""}
+  x←edTimes(x,edRootMinusOne())
+ }
+ △ x==edZero()&&signBit!=0{→ ""}
+ △ x[0]%2!=signBit{x←edMinus(edZero(),x)}
+ edAffine(x,y)
+}
+
+Ж edConstants{
+ ✔ λ(edD())==32&&edDoubleD()==edPlus(edD(),edD())
+ ✔ λ(edOrder())==32&&λ(edBaseX())==32&&λ(edBaseY())==32
+ ✔ λ(edOrigin())==128&&edChoose(edD(),edOne(),1)==edOne()
+ ✔ edTimes(edRootMinusOne(),edRootMinusOne())==edMinus(edZero(),edOne())
+ ✔ edDecodePoint("bad")==""
+}

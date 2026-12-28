@@ -1,0 +1,45 @@
+// The kernel supplies the actual executable path, including after a
+// symlinked invocation. Keep logical standard-module names stable across
+// installations. A repository build retains its working-directory layout.
+○ installRoot(image ß)ß
+ §λ●<=4095
+ §●==""||λ●<λimage&&ა●"/"&&ჰ●"/libexec/enoch"
+{
+ △λimage<20||λimage>4095||image[0]!=47||φimage"\x00">=0{→ ""}
+ slash←0
+ ტ ი,c ε image ¶ 0<=slash&&slash<=ი{△ c==47{slash←ი}}
+ △ slash<18||slash+1>=λimage||image[slash-4:slash]!="/bin"{→ ""}
+ root←image[0:slash-4]
+ აroot"/"&&ჰroot"/libexec/enoch"?root:""
+}
+
+installHome()ß
+ §λ●<=4095
+ §●==""||ა●"/"&&ჰ●"/libexec/enoch"
+{
+ location←█"os.executable"""""0
+ location.ok?installRoot(location.data):""
+}
+
+installFile(relative ß)ß
+ §λ●<=4095
+ §●==""||●==relative||ა●"/"&&ჰ●relative
+{
+ △λrelative==0||λrelative>4095||აrelative"/"||φrelative"\x00">=0||
+    φrelative"../">=0||ჰrelative".."{→ ""}
+ ▬←installHome()
+ △▬==""{→ relative}
+ △λ▬+1+λrelative>4095{→ ""}
+ absolute←▬+"/"+relative
+ აabsolute"/"&&ჰabsolute relative?absolute:""
+}
+
+Ж installPaths{
+ ✔ installRoot("/opt/homebrew/Cellar/enoch/0.2/libexec/enoch/bin/enochc")=="/opt/homebrew/Cellar/enoch/0.2/libexec/enoch"
+ ✔ installRoot("/space dir/猫/libexec/enoch/bin/enoch-live")=="/space dir/猫/libexec/enoch"
+ ✔ installRoot("/libexec/enoch/bin/c")=="/libexec/enoch"
+ ტ path ε ["","bin/enochc","/","./libexec/enoch/bin/enoch","/repo/bin/enochc","/tmp/libexec/enoch/bin/",
+   "/x/libexec/enoch/bins/other","/tmp/libexec/enoch/bin/sub/enochc","/tmp/\x00/libexec/enoch/bin/x"]{
+  ✔ installRoot(path)==""
+ }
+}

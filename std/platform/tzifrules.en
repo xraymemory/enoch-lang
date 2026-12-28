@@ -1,0 +1,187 @@
+Ђ "std/platform/clockzone"
+Ђ "std/py/datetime"
+
+// POSIX names are local abbreviations. The input offset is added to
+// local time to obtain UTC, so negate it once at the parser boundary.
+TZName{ok β,text ß,next}
+TZNumber{ok β,value,next}
+TZRule{kind ß,month,week,day,seconds,basis ß}
+TZRules{ok β,standard ß,offset,summer ß,alternate,begin TZRule,finish TZRule}
+ZoneType{ok β,offset,dst β,name ß}
+☆ tzNoName()TZName{TZName(□,"",0)}
+☆ tzNoNumber()TZNumber{TZNumber(□,0,0)}
+☆ tzNoRule()TZRule{TZRule("",0,0,0,0,"")}
+☆ tzNoRules()TZRules{TZRules(□,"",0,"",0,tzNoRule(),tzNoRule())}
+☆ tzNoType()ZoneType{ZoneType(□,0,□,"")}
+☆ tzUnix(ß)β{ -62135596800<=ß&&ß<=253402300799}
+☆ tzLetter(c)β{65<=c&&c<=90||97<=c&&c<=122}
+☆ tzSign(c)β{c==43||c==45}
+☆ tzAbbrByte(c)β{tzLetter(c)||dateDigit(c)||tzSign(c)}
+☆ tzTypeOK(t ZoneType)β{
+ t.ok&&zoneOffsetValid(t.offset)&&0<λt.name&&λt.name<=64&&t.name!="-00"
+}
+☆ tzRuleOK(rule TZRule)β{
+ -604799<=rule.seconds&&rule.seconds<=604799&&
+ (rule.basis=="w"||rule.basis=="s"||rule.basis=="u")&&
+ (rule.kind=="M"?1<=rule.month&&rule.month<=12&&1<=rule.week&&rule.week<=5&&0<=rule.day&&rule.day<=6:
+ rule.kind=="J"?1<=rule.day&&rule.day<=365:rule.kind=="n"&&0<=rule.day&&rule.day<=365)
+}
+☆ tzRulesOK(r TZRules)β{
+ r.ok&&3<=λr.standard&&λr.standard<=64&&zoneOffsetValid(r.offset)&&
+ (r.summer==""||3<=λr.summer&&λr.summer<=64&&zoneOffsetValid(r.alternate)&&
+  tzRuleOK(r.begin)&&tzRuleOK(r.finish))
+}
+
+○ tzName(text ß,start)TZName
+ † 0<=start&&start<=λtext
+ §¬●.ok||start<●.next&&●.next<=λtext&&3<=λ●.text&&λ●.text<=64
+{
+ n←λtext
+ △ start==n{→ tzNoName()}
+ quoted←text[start]==60
+ ი←start+(quoted?1:0)
+ first←ი
+ ტ ი<n&&(quoted?tzAbbrByte(text[ი]):tzLetter(text[ი]))
+  ¶ first<=ი&&ი<=n ▼ n-ი{ი←ი+1}
+ △ი-first<3||ი-first>64||quoted&&(ი>=n||text[ი]!=62){→ tzNoName()}
+ TZName(■,text[first:ი],ი+(quoted?1:0))
+}
+
+○ tzDigits(text ß,start)
+ † 0<=start&&start<=λtext
+ § start<=●&&●<=λtext&&●<=start+3
+ §●==λtext||●==start+3||¬dateDigit(text[●])
+{
+ ი←start
+ ტ ი<λtext&&ი-start<3&&dateDigit(text[ი])
+  ¶ start<=ი&&ი<=λtext&&ი<=start+3 ▼λtext-ი{ი←ი+1}
+ ი
+}
+
+○ tzUnsigned(text ß,start)TZNumber
+ † 0<=start&&start<=λtext
+ §¬●.ok||0<=●.value&&●.value<=999&&start<●.next&&●.next<=λtext&&●.next<=start+3
+{
+ end←tzDigits(text,start)
+ △ end==start{→ tzNoNumber()}
+ value←№text[start:end]-1
+ △ value<0||value>999{→ tzNoNumber()}
+ TZNumber(■,value,end)
+}
+
+○ tzSpan(text ß,start,extended β,signed β)TZNumber
+ † 0<=start&&start<=λtext
+ §¬●.ok||start<●.next&&●.next<=λtext&& -604799<=●.value&&●.value<=604799
+ §¬●.ok||extended||-89999<=●.value&&●.value<=89999
+ §¬●.ok||signed||●.value>=0
+{
+ n←λtext
+ △ start==n{→ tzNoNumber()}
+ mark←tzSign(text[start])
+ △ mark&&¬signed{→ tzNoNumber()}
+ token←tzUnsigned(text,start+(mark?1:0))
+ △¬token.ok||token.value>(extended?167:24){→ tzNoNumber()}
+ seconds←token.value×3600
+ ი←token.next
+ △ი<n&&text[ი]==58{
+  △ი+3>n{→ tzNoNumber()}
+  minute←dateDecimal(text,ი+1,2)
+  △ minute<0||minute>=60{→ tzNoNumber()}
+  seconds←seconds+minute×60
+  ი←ი+3
+  △ი<n&&text[ი]==58{
+   △ი+3>n{→ tzNoNumber()}
+   second←dateDecimal(text,ი+1,2)
+   △ second<0||second>=60{→ tzNoNumber()}
+   seconds←seconds+second
+   ი←ი+3
+  }
+ }
+ TZNumber(■,text[start]==45?-seconds:seconds,ი)
+}
+
+○ tzParseRule(text ß,extended β)TZRule
+ §●.kind==""||tzRuleOK(●)&&1<=λtext&&λtext<=64
+{
+ n←λtext
+ △ n==0||n>64{→ tzNoRule()}
+ month←0
+ week←0
+ kind←text[0]==77?"M":text[0]==74?"J":"n"
+ ი←kind=="n"?0:1
+ △ kind=="M"{
+  m←tzUnsigned(text,ი)
+  △¬m.ok||m.next>=n||text[m.next]!=46{→ tzNoRule()}
+  w←tzUnsigned(text,m.next+1)
+  △¬w.ok||w.next>=n||text[w.next]!=46{→ tzNoRule()}
+  month←m.value
+  week←w.value
+  ი←w.next+1
+ }
+ day←tzUnsigned(text,ი)
+ △¬day.ok{→ tzNoRule()}
+ ი←day.next
+ time←7200
+ basis←"w"
+ △ი<n{
+  △ text[ი]!=47{→ tzNoRule()}
+  span←tzSpan(text,ი+1,extended,extended)
+  △¬span.ok{→ tzNoRule()}
+  time←span.value
+  ი←span.next
+  △ი<n&&extended{
+   unit←text[ი]
+   △ unit==115{basis←"s"}
+   ▽△ unit==117||unit==103||unit==122{basis←"u"}
+   ▽△ unit!=119{→ tzNoRule()}
+   ი←ი+1
+  }
+ }
+ rule←TZRule(kind,month,week,day.value,time,basis)
+ ი==n&&tzRuleOK(rule)?rule:tzNoRule()
+}
+
+○ tzParseRules(text ß,extended β)TZRules
+ §¬●.ok||tzRulesOK(●)&&4<=λtext&&λtext<=1024
+{
+ n←λtext
+ △ n<4||n>1024{→ tzNoRules()}
+ standard←tzName(text,0)
+ △¬standard.ok{→ tzNoRules()}
+ offset←tzSpan(text,standard.next,□,■)
+ △¬offset.ok{→ tzNoRules()}
+ west← -offset.value
+ △¬zoneOffsetValid(west){→ tzNoRules()}
+ △ offset.next==n{→ TZRules(■,standard.text,west,"",west,tzNoRule(),tzNoRule())}
+ summer←tzName(text,offset.next)
+ △¬summer.ok||summer.next==n{→ tzNoRules()}
+ ი←summer.next
+ alternate←west+3600
+ △ text[ი]!=44{
+  dst←tzSpan(text,ი,□,■)
+  △¬dst.ok||dst.next>=n{→ tzNoRules()}
+  alternate← -dst.value
+  ი←dst.next
+ }
+ △ text[ი]!=44||¬zoneOffsetValid(alternate){→ tzNoRules()}
+ comma←φtext[ი+1:n]","
+ △ comma<1{→ tzNoRules()}
+ first←tzParseRule(text[ი+1:ი+1+comma],extended)
+ last←tzParseRule(text[ი+2+comma:n],extended)
+ rules←TZRules(■,standard.text,west,summer.text,alternate,first,last)
+ tzRulesOK(rules)?rules:tzNoRules()
+}
+
+Ж tzRuleSyntax{
+ a←tzParseRules("EST5EDT,M3.2.0,M11.1.0",□)
+ ✔ a.ok&&a.offset== -18000&&a.alternate== -14400&&a.begin.seconds==7200
+ β←tzParseRules("<+1030>-10:30<+11>-11,M10.1.0,M4.1.0",■)
+ ✔β.ok&&β.offset==37800&&β.alternate==39600&&β.summer=="+11"
+ fixed←tzParseRules("<+0545>-5:45",□)
+ ✔ fixed.ok&&fixed.offset==20700&&fixed.summer==""
+ ✔ tzParseRules("AAA0BBB,J60/-1:30s,300/26u",■).begin.seconds== -5400
+ ✔¬tzParseRules("AAA0BBB,J60/-1:30s,300/26u",□).ok
+ ტ bad ε ["A0","AB1","<>1","<ABC","AAA25","AAA0:61","AAA0BBB","AAA0BBB,J0,12","AAA0BBB,M2.6.0,M9.2.1","AAA0BBB,M3.1.0/168,M10.1.0"]{
+  ✔¬tzParseRules(bad,■).ok
+ }
+}

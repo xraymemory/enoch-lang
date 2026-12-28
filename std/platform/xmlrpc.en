@@ -1,0 +1,117 @@
+Ђ "std/platform/xmlrpcdecode"
+
+// A protocol fault is a successful decode with kind "fault". A malformed
+// document has ok=false and no parameters or partial return value.
+☆ xmlRpcMessageOK(m XmlRpcMessage)β{
+ ¬m.ok?0<λ(m.error)&&λ(m.error)<=4096&&λ(m.values)==0&&m.kind=="":
+ m.error==""&&λ(m.values)<=256&&∀(j,0,λ(m.values),m.values[j].ok&&xmlRpcHeader(m.values[j]))&&
+ (m.kind=="call"&&xmlRpcMethod(m.method)||m.kind=="response"&&m.method==""&&λ(m.values)==1||
+  m.kind=="fault"&&m.method==""&&λ(m.values)==0&&xmlRpcWord(m.faultCode)&&λ(m.faultString)<=8388608)
+}
+☆ xmlRpcMessageError(why ß)XmlRpcMessage{
+ XmlRpcMessage(□,λ(why)==0||λ(why)>4096?"invalid XML-RPC envelope":why,"","",║(XmlRpcValue),0,"")
+}
+
+○ xmlRpcReadParams(t XmlTree,id,method ß,reply β)XmlRpcMessage
+ † reply?method=="":xmlRpcMethod(method)
+ § xmlRpcMessageOK(●)
+ § ¬●.ok||●.method==method&&●.kind==(reply?"response":"call")
+{
+ △ ¬xmlElementNamed(t,id,"","params"){→ xmlRpcMessageError("expected XML-RPC params")}
+ params←xmlRpcElements(t,id)
+ △ ¬params.ok||reply&&λ(params.ids)!=1{→ xmlRpcMessageError("invalid XML-RPC parameter count")}
+ values←║(XmlRpcValue)
+ total←0
+ ტ j,param ε params.ids
+  ¶ λ(values)==j&&0<=total&&total<=4096
+  ¶ ∀(k,0,j,values[k].ok&&xmlRpcHeader(values[k])){
+  △ ¬xmlElementNamed(t,param,"","param"){→ xmlRpcMessageError("expected XML-RPC param")}
+  terms←xmlRpcElements(t,param)
+  △ ¬terms.ok||λ(terms.ids)!=1{→ xmlRpcMessageError("expected one XML-RPC parameter value")}
+  value←xmlRpcReadValue(t,terms.ids[0],32)
+  △ ¬value.ok{→ xmlRpcMessageError(value.error)}
+  total←total+λ(value.nodes)
+  △ total>4096{→ xmlRpcMessageError("XML-RPC node limit")}
+  values←Ψ(values,value)
+ }
+ XmlRpcMessage(■,"",reply?"response":"call",method,values,0,"")
+}
+
+○ xmlRpcReadFault(t XmlTree,id)XmlRpcMessage
+ § xmlRpcMessageOK(●)&&(¬●.ok||●.kind=="fault")
+{
+ fields←xmlRpcElements(t,id)
+ △ ¬fields.ok||λ(fields.ids)!=1||¬xmlElementNamed(t,id,"","fault"){
+  → xmlRpcMessageError("invalid XML-RPC fault")
+ }
+ body←xmlRpcReadValue(t,fields.ids[0],32)
+ △ ¬body.ok||xmlRpcRoot(body).kind!="struct"||λ(xmlRpcRoot(body).keys)!=2{
+  → xmlRpcMessageError("fault requires a two-member struct")
+ }
+ code←xmlRpcNodeAt(body,xmlRpcMember(body,body.root,"faultCode"))
+ text←xmlRpcNodeAt(body,xmlRpcMember(body,body.root,"faultString"))
+ △ code.kind!="int"||¬xmlRpcWord(code.word)||text.kind!="string"||λ(text.text)>8388608{
+  → xmlRpcMessageError("invalid faultCode or faultString")
+ }
+ XmlRpcMessage(■,"","fault","",║(XmlRpcValue),code.word,text.text)
+}
+
+○ xmlRpcDecode(raw ß)XmlRpcMessage
+ § xmlRpcMessageOK(●)
+ § ¬●.ok||λ(raw)<=16777216
+{
+ t←xmlRpcDocument(raw)
+ △ ¬t.ok{→ xmlRpcMessageError(t.error)}
+ root←xmlRpcElements(t,t.root)
+ △ ¬root.ok{→ xmlRpcMessageError("invalid XML-RPC envelope contents")}
+ ids←root.ids
+ △ xmlElementNamed(t,t.root,"","methodCall"){
+  △ λ(ids)<1||λ(ids)>2||¬xmlElementNamed(t,ids[0],"","methodName"){
+   → xmlRpcMessageError("expected XML-RPC methodName followed by optional params")
+  }
+  name←xmlRpcLeafText(t,ids[0])
+  △ ¬name.ok||¬xmlRpcMethod(name.data){→ xmlRpcMessageError("invalid XML-RPC method name")}
+  △ λ(ids)==1{→ XmlRpcMessage(■,"","call",name.data,║(XmlRpcValue),0,"")}
+  → xmlRpcReadParams(t,ids[1],name.data,□)
+ }
+ △ ¬xmlElementNamed(t,t.root,"","methodResponse")||λ(ids)!=1{→ xmlRpcMessageError("expected XML-RPC call or response")}
+ △ xmlElementNamed(t,ids[0],"","fault"){→ xmlRpcReadFault(t,ids[0])}
+ xmlRpcReadParams(t,ids[0],"",■)
+}
+
+○ xmlRpcEncode(message XmlRpcMessage)Θ
+ § xmlRpcResult(●)
+ § ¬●.ok||message.ok&&xmlRpcMessageOK(message)
+{
+ △ ¬message.ok||¬xmlRpcMessageOK(message){→ failure("invalid XML-RPC message")}
+ △ message.kind=="call"{→ xmlRpcCall(message.method,message.values)}
+ △ message.kind=="response"{→ xmlRpcResponse(message.values[0])}
+ xmlRpcFault(message.faultCode,message.faultString)
+}
+
+Ж xmlRpcCallCases{
+ raw←"<?xml version='1.0'?><methodCall><methodName>lookup.name</methodName><params>"+
+  "<param><value><i4>41</i4></value></param></params></methodCall>"
+ call←xmlRpcDecode(raw)
+ ✔ call.ok&&call.kind=="call"&&call.method=="lookup.name"&&λ(call.values)==1
+ ✔ xmlRpcRoot(call.values[0]).word==41&&xmlRpcEncode(call).ok
+ ✔ xmlRpcDecode("<methodCall><methodName>ping</methodName></methodCall>").ok
+ ✔ ¬xmlRpcDecode("<methodCall><methodName>bad name</methodName></methodCall>").ok
+ ✔ ¬xmlRpcDecode("<methodResponse><params/></methodResponse>").ok
+}
+
+Ж xmlRpcFaultCases{
+ fault←xmlRpcDecode(xmlRpcFault(-7,"bad <input>").data)
+ ✔ fault.ok&&fault.kind=="fault"&&fault.faultCode== -7&&fault.faultString=="bad <input>"
+ ✔ xmlRpcEncode(fault).ok
+ ✔ ¬xmlRpcDecode("<methodResponse><fault><value>oops</value></fault></methodResponse>").ok
+ ✔ ¬xmlRpcEncode(xmlRpcMessageError("bad")).ok
+}
+
+Ж xmlRpcReturnCases{
+ encoded←xmlRpcResponse(xmlRpcString("snow 雪 & tea"))
+ reply←xmlRpcDecode(encoded.data)
+ ✔ encoded.ok&&reply.ok&&reply.kind=="response"&&λ(reply.values)==1
+ ✔ xmlRpcRoot(reply.values[0]).text=="snow 雪 & tea"
+ ✔ xmlRpcEncode(reply).data==encoded.data
+}

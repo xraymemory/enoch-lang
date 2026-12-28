@@ -1,0 +1,9 @@
+Ђ"std/liveabi"
+☆ migrate(old LiveState)LiveReply{LiveReply(old.version==0||old.version==1||old.version==2,LiveState(2,old.version==2?old.value:old.value×10))
+}
+☆▷(x LiveState)LiveReply{LiveReply(x.version==2,LiveState(2,x.value+5))
+}
+Ж strideStep{moved←migrate(LiveState(1,7))
+✔ moved.ok&&moved.state.version==2&&moved.state.value==70
+✔▷(moved.state).state.value==75
+✔ migrate(moved.state).state.value==70;}

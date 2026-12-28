@@ -1,0 +1,7 @@
+Σ Eq(A){eq(A,A)β}
+☆ eq_i(a,β)β{a==β}
+☆ eq_s(aß,βß)β{a!=β}
+Γ[T:Eq]copyValue(x T)T § T::eq(●,x){x}
+►()§ ●==0{copyValue::[ი](1)
+copyValue::[ß]("hello")
+0;}

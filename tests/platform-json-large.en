@@ -1,0 +1,57 @@
+Ђ "std/py/json"
+
+// Exercise the same parser at the size limit and with thousands of
+// escaped runs. All sizes and decoded contents are checked at run time.
+jsonLargeLiteral(size)
+ † 2<=size&&size<=16777216
+ § ●==0||●==1
+{
+ body←ჯ(ძ(size-2,║(ი),║(ß),"x"),"")
+ △ λ(body)!=size-2{→ 1}
+ text←"\""+body+"\""
+ parsed←jsonLoads(text)
+ △ ¬parsed.ok||parsed.kind!="string"||λ(parsed.raw)!=size{→ 1}
+ △ jsonAsString(parsed,"")!=body{→ 1}
+ △ jsonLoads(text[0:size-1]).ok{→ 1}
+ 0
+}
+
+jsonLargeEscapes(n)
+ † 1<=n&&n<=65536
+ § ●==0||●==1
+{
+ raw←ჯ(ძ(n,║(ი),║(ß),"\\n\\u732b\\ud83d\\udc08X"),"")
+ expect←ჯ(ძ(n,║(ი),║(ß),"\n猫🐈X"),"")
+ △ λ(raw)!=21×n||λ(expect)!=9×n{→ 1}
+ doc←"{\"a\":\""+raw+"\",\"n\":7}"
+ got←jsonGet(doc,"a")
+ △ ¬got.ok||λ(got.raw)>16777216||jsonAsString(got,"")!=expect{→ 1}
+ △ jsonAsInt(jsonGet(doc,"n"),0)!=7{→ 1}
+ △ jsonLoads("\""+raw+"\\u00gg\"").ok{→ 1}
+ 0
+}
+
+jsonLargeRecords(n)
+ † 1<=n&&n<=131072
+ § ●==0||●==1
+{
+ parts←ჯ(ძ(n,║(ი),║(ß),"{\"name\":\"a\",\"value\":4}"),",")
+ △ λ(parts)!=23×n-1{→ 1}
+ text←"["+parts+"]"
+ △ ¬jsonLoads(text).ok{→ 1}
+ last←jsonAt(text,n-1)
+ △ ¬last.ok||last.kind!="object"||λ(last.raw)!=22{→ 1}
+ △ jsonAsInt(jsonGet(last.raw,"value"),-1)!=4{→ 1}
+ △ jsonLoads("["+parts+",]").ok{→ 1}
+ 0
+}
+
+►() § ●==0||●==1{
+ △ გ(1)=="string"{→ jsonLargeLiteral(16777216)}
+ △ გ(1)=="escape"{→ jsonLargeEscapes(65536)}
+ △ გ(1)=="array"{→ jsonLargeRecords(131072)}
+ △ jsonLargeLiteral(65537)!=0{→ 1}
+ △ jsonLargeEscapes(2048)!=0{→ 1}
+ △ jsonLargeRecords(4096)!=0{→ 1}
+ ★("ok large JSON strings, surrogate pairs, framing, selection and malformed tails")
+}

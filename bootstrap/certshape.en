@@ -1,0 +1,79 @@
+Ђ "provebase.en"
+
+// Checker tags exist only in the symbolic evaluator. A pointer carries its
+// source layout across register copies and frame spills. The raw word below
+// the tag remains arbitrary, independently of every other argument.
+CertWord{layout ß,term ß}
+☆ certScalarType(typ ß)β{typ=="i"||typ=="b"||typ=="f64"}
+☆ certWordType(typ ß)β{typ!=""}
+☆ cfpBuiltin(name ß)β{
+ name=="real"||name=="integer"||name=="isNan"||name=="finite"||name=="sameReal"
+}
+☆ cfpFormat(t Syntax,n Node,types []ß)β{
+ n.kind=="call"&&(n.text=="print"||n.text=="str")&&checkData(types,checkArg(n,0))=="f64"
+}
+// Length words and bool values are canonical in the value ABI.
+☆ certLengthWord(x ß)ß{vcTwo("bvand",x,"(_ bv2147483647 64)")}
+☆ certExtent(typ ß)β{typ=="s"||checkArray(typ)}
+☆ certTag(typ ß,term ß)ß{
+ typ==""||certScalarType(typ)?term:vc4("$",typ,":",term)
+}
+
+// CTX+72 is one immutable zero-length, zero-owner descriptor for all
+// element types. It has no element whose layout could be observed. Only
+// this distinguished address may be instantiated as any vector type.
+☆ certEmptyRef()ß{"$[]?:empty_vector"}
+☆ certEmptyShape(x CertWord)β{x.layout=="[]?"&&x.term=="empty_vector"}
+☆ certAccepts(x CertWord,layout ß)β{
+ x.layout==layout||certEmptyShape(x)&&checkVec(layout)
+}
+☆ certCompatible(x CertWord,y CertWord)β{certAccepts(x,y.layout)||certAccepts(y,x.layout)}
+
+certWord(x ß)CertWord
+ §¬აx"$"?●.layout==""&&●.term==x:
+  ●.term==""||λ●.layout>0&&●.term!=x
+{
+ △¬აx"$"{→ CertWord("",x)}
+ k←φx":"
+ △ k<=1||k>=λx-1{→ CertWord("","")}
+ CertWord(x[1:k],x[k+1:λx])
+}
+
+certOrdinal(t Syntax,typ ß,field ß)
+ §●>= -1
+{
+ △ typ=="Frame"{→ field=="used"?0:field=="out"?1:field=="close"?2:-1}
+ △ typ=="Outcome"{→ field=="ok"?0:field=="data"?1:field=="error"?2:-1}
+ record←checkNode(t,checkGlobal(t,typ))
+ △ record.kind!="record"{→ -1}
+ ტ ი,id ε record.args{△ checkNode(t,id).text==field{→ი}}
+ -1
+}
+
+// This side sees a physical word index only. Do not use the lexical
+// checker's field offset annotation to reconstruct the expected source.
+certProjectionType(t Syntax,typ ß,index)ß
+ § index>=0||●==""
+{
+ △ index<0{→ ""}
+ △ certExtent(typ){→ index==0?"i":""}
+ △ typ=="Frame"{→ index==0?"i":index==1?"s":index==2?"b":""}
+ △ typ=="Outcome"{→ index==0?"b":index==1||index==2?"s":""}
+ record←checkNode(t,checkGlobal(t,typ))
+ △ record.kind!="record"||index>=λrecord.args{→ ""}
+ checkChild(t,checkChild(t,record,index),0).text
+}
+
+Ж wordProjection{
+ r←certWord(certTag("Frame","v3"))
+ ✔ r.layout=="Frame"&&r.term=="v3"
+ ✔ certWord("v1").layout==""&&certWord(certTag("i","v2")).term=="v2"
+ ✔ certWord("$not_a_valid_tag").term==""
+ t←bootParse("Pair{left,rightβ}")
+ ✔ certOrdinal(t,"Pair","right")==1&&certOrdinal(t,"Pair","left")==0
+ ✔ certOrdinal(t,"Outcome","ok")==0&&certOrdinal(t,"Frame","close")==2
+ ✔ certOrdinal(t,"s","size")== -1&&certOrdinal(t,"Pair","unknown")== -1
+ ✔ certProjectionType(t,"Pair",1)=="b"&&certProjectionType(t,"Pair",2)==""
+ ✔ certProjectionType(t,"Outcome",1)=="s"&&certProjectionType(t,"Frame",2)=="b"
+ ✔ certProjectionType(t,"[]i",0)=="i"&&certProjectionType(t,"s",1)==""
+}

@@ -1,0 +1,173 @@
+Ђ "certstreamstorage.en"
+Ђ "certstringcode.en"
+
+// The decoded formatter must use three disjoint parts of its frame.
+// Digits occupy [0,800), output [800,864), and scalar slots [864,912).
+☆ cfmStoreByte(r,▬)Instruction{Instruction(15,r,▬,0,0)}
+
+// Split the argument word. Exponent 2047 selects NaN or infinity.
+// A zero exponent selects the subnormal scaling, including both zeros.
+// Terminal table slots are independently bound to their actual bytes.
+cfmClassCode(ops []Instruction,k,β)β
+ §¬●||0<=k&&k+52<λops
+{
+ △ k<0||k>=λops||k+52>=λops{→□}
+ ტ ი,x ε [
+  cbSymbol(96),ctFrame(1,912),cbConst(7,0),cbALU(29,1,0,7),cbStore(1,9,864),
+  cbConst(7,52),cbALU(26,1,0,7),cbConst(7,2047),cbALU(21,1,1,7),
+  cbConst(7,4503599627370495),cbALU(21,2,0,7),
+  cbConst(7,2047),cbALU(28,3,1,7),cbJumpTo(36,3,β+3),cbJumpTo(35,2,β+8),
+  cbLoad(0,8,40),cbConst(7,168),cbALU(16,0,0,7),cbJumpTo(34,0,β+7),
+  cbSymbol(β+8),cbLoad(3,9,864),cbJumpTo(36,3,β+9),
+  cbLoad(0,8,40),cbConst(7,192),cbALU(16,0,0,7),cbJumpTo(34,0,β+7),
+  cbSymbol(β+9),cbLoad(0,8,40),cbConst(7,216),cbALU(16,0,0,7),cbJumpTo(34,0,β+7),
+  cbSymbol(β+3),cbJumpTo(35,1,β+1),cbConst(7,-1075),cbALU(16,1,1,7),
+  cbConst(7,4503599627370496),cbALU(22,2,2,7),cbJumpTo(34,0,β+2),
+  cbSymbol(β+1),cbConst(1,-1074),
+  cbSymbol(β+2),cbJumpTo(36,2,β+4),cbLoad(3,9,864),cbJumpTo(36,3,β+10),
+  cbLoad(0,8,40),cbConst(7,240),cbALU(16,0,0,7),cbJumpTo(34,0,β+7),
+  cbSymbol(β+10),cbLoad(0,8,40),cbConst(7,264),cbALU(16,0,0,7),cbJumpTo(34,0,β+7)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ ■
+}
+
+// Negative exponents use powers of five and a decimal shift. Form the
+// coefficient in reverse decimal order and multiply one digit at a time.
+cfmScaleCode(ops []Instruction,k,β)β
+ §¬●||0<=k&&k+57<λops
+{
+ △ k<0||k>=λops||k+57>=λops{→□}
+ ტ ი,x ε [
+  cbSymbol(β+4),cbConst(7,0),cbALU(32,3,1,7),cbJumpTo(36,3,β+5),
+  cbConst(3,0),cbALU(17,1,3,1),cbStore(1,9,880),cbConst(3,5),cbJumpTo(34,0,β+6),
+  cbSymbol(β+5),cbConst(3,0),cbStore(3,9,880),cbConst(3,2),
+  cbSymbol(β+6),cbStore(3,9,888),cbStore(1,9,872),cbALU(5,3,9,0),cbConst(0,0),
+  cbSymbol(β+11),cbConst(7,10),cbALU(20,4,2,7),cfmStoreByte(4,3),
+  cbConst(7,1),cbALU(16,3,3,7),cbConst(7,1),cbALU(16,0,0,7),
+  cbConst(7,10),cbALU(19,2,2,7),cbJumpTo(36,2,β+11),cbLoad(1,9,888),
+  cbSymbol(β+12),cbLoad(2,9,872),cbJumpTo(35,2,β+15),cbConst(7,-1),cbALU(16,2,2,7),
+  cbStore(2,9,872),cbALU(5,3,9,0),cbALU(16,4,0,3),cbConst(5,0),
+  cbSymbol(β+13),ctByte(6,3),cbALU(18,6,6,1),cbALU(16,6,6,5),
+  cbConst(7,10),cbALU(19,5,6,7),cbConst(7,10),cbALU(20,6,6,7),cfmStoreByte(6,3),
+  cbConst(7,1),cbALU(16,3,3,7),cbALU(28,2,3,4),cbJumpTo(36,2,β+13),
+  cbJumpTo(35,5,β+14),cfmStoreByte(5,3),cbConst(7,1),cbALU(16,0,0,7),
+  cbSymbol(β+14),cbJumpTo(34,0,β+12)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ ■
+}
+
+// Read at most seventeen leading digits. The subsequent byte is the guard.
+// On an exact five inspect every lower digit and the low bit of the prefix.
+// A carry beyond seventeen digits increments the exponent before trimming.
+cfmRoundCode(ops []Instruction,k,β)β
+ §¬●||0<=k&&k+63<λops
+{
+ △ k<0||k>=λops||k+63>=λops{→□}
+ ტ ი,x ε [
+  cbSymbol(β+15),cbLoad(1,9,880),cbALU(17,1,0,1),cbConst(7,-1),cbALU(16,1,1,7),
+  cbStore(1,9,896),cbALU(5,2,9,0),cbALU(16,3,2,0),cbConst(4,0),cbConst(5,17),
+  cbSymbol(β+16),cbConst(7,-1),cbALU(16,3,3,7),ctByte(6,3),
+  cbConst(7,10),cbALU(18,4,4,7),cbALU(16,4,4,6),cbALU(27,6,2,3),cbJumpTo(36,6,β+18),
+  cbConst(7,-1),cbALU(16,5,5,7),cbJumpTo(36,5,β+16),
+  cbConst(7,-1),cbALU(16,3,3,7),ctByte(6,3),
+  cbConst(7,5),cbALU(31,5,6,7),cbJumpTo(36,5,β+19),
+  cbConst(7,5),cbALU(29,5,6,7),cbJumpTo(36,5,β+18),
+  cbSymbol(β+20),cbALU(27,6,2,3),cbJumpTo(36,6,β+21),
+  cbConst(7,-1),cbALU(16,3,3,7),ctByte(6,3),cbJumpTo(36,6,β+19),cbJumpTo(34,0,β+20),
+  cbSymbol(β+21),cbConst(7,1),cbALU(21,6,4,7),cbJumpTo(35,6,β+18),
+  cbSymbol(β+19),cbConst(7,1),cbALU(16,4,4,7),cbConst(7,100000000000000000),
+  cbALU(29,6,4,7),cbJumpTo(36,6,β+18),cbLoad(6,9,896),cbConst(7,1),
+  cbALU(16,6,6,7),cbStore(6,9,896),cbConst(4,1),
+  cbSymbol(β+18),cbConst(7,10),cbALU(20,6,4,7),cbJumpTo(36,6,β+17),
+  cbConst(7,10),cbALU(19,4,4,7),cbJumpTo(34,0,β+18),
+  cbSymbol(β+17),cbALU(5,0,4,0),ctRuntimeCall(52)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ ■
+}
+
+// Emit the optional sign, determine the decimal point position, and
+// copy significant digits. The ordinary form may need leading/trailing
+// zeros. Scientific notation always has one digit before the point.
+cfmWriteCode(ops []Instruction,k,β)β
+ §¬●||0<=k&&k+78<λops
+{
+ △ k<0||k>=λops||k+78>=λops{→□}
+ ტ ი,x ε [
+  cbLoad(1,0,0),cbLoad(2,0,8),cbALU(5,0,9,0),cbConst(7,800),cbALU(16,0,0,7),
+  cbLoad(3,9,864),cbJumpTo(35,3,β+22),cbConst(6,45),cfmStoreByte(6,0),
+  cbConst(7,1),cbALU(16,0,0,7),cbSymbol(β+22),cbLoad(3,9,896),
+  cbConst(7,-4),cbALU(29,4,3,7),cbJumpTo(36,4,β+23),
+  cbConst(7,17),cbALU(32,4,3,7),cbJumpTo(36,4,β+23),
+  cbConst(5,0),cbConst(7,1),cbALU(16,3,3,7),cbConst(7,0),cbALU(31,4,3,7),
+  cbJumpTo(36,4,β+24),cbConst(6,48),cfmStoreByte(6,0),cbConst(7,1),cbALU(16,0,0,7),
+  cbConst(6,46),cfmStoreByte(6,0),cbConst(7,1),cbALU(16,0,0,7),
+  cbSymbol(β+25),cbJumpTo(35,3,β+26),cbConst(6,48),cfmStoreByte(6,0),
+  cbConst(7,1),cbALU(16,0,0,7),cbConst(7,1),cbALU(16,3,3,7),cbJumpTo(34,0,β+25),
+  cbSymbol(β+26),cbConst(3,-1),cbJumpTo(34,0,β+24),
+  cbSymbol(β+23),cbConst(3,1),cbConst(5,1),cbSymbol(β+24),cbConst(4,0),
+  cbSymbol(β+28),cbALU(29,6,4,1),cbJumpTo(36,6,β+29),cbALU(32,6,4,3),
+  cbJumpTo(36,6,β+27),cbConst(6,48),cfmStoreByte(6,0),cbConst(7,1),cbALU(16,0,0,7),
+  cbConst(7,1),cbALU(16,4,4,7),cbJumpTo(34,0,β+28),
+  cbSymbol(β+29),cbALU(28,6,3,4),cbJumpTo(36,6,β+30),
+  cbConst(6,46),cfmStoreByte(6,0),cbConst(7,1),cbALU(16,0,0,7),
+  cbSymbol(β+30),ctByte(6,2),cfmStoreByte(6,0),cbConst(7,1),cbALU(16,0,0,7),
+  cbConst(7,1),cbALU(16,2,2,7),cbConst(7,1),cbALU(16,4,4,7),cbJumpTo(34,0,β+28)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ ■
+}
+
+// The exponent has an explicit sign and two or three digits. Before
+// the temporary frame goes away, the output is copied into fresh space.
+cfmEndCode(ops []Instruction,k,β)β
+ §¬●||0<=k&&k+69<λops
+{
+ △ k<0||k>=λops||k+69>=λops{→□}
+ ტ ი,x ε [
+  cbSymbol(β+27),cbJumpTo(35,5,β+31),cbConst(6,101),cfmStoreByte(6,0),
+  cbConst(7,1),cbALU(16,0,0,7),cbLoad(3,9,896),cbConst(7,0),
+  cbALU(32,4,3,7),cbJumpTo(36,4,β+32),
+  cbConst(6,45),cfmStoreByte(6,0),cbConst(7,1),cbALU(16,0,0,7),
+  cbConst(4,0),cbALU(17,3,4,3),cbJumpTo(34,0,β+33),
+  cbSymbol(β+32),cbConst(6,43),cfmStoreByte(6,0),cbConst(7,1),cbALU(16,0,0,7),
+  cbSymbol(β+33),cbConst(7,100),cbALU(29,4,3,7),cbJumpTo(36,4,β+34),
+  cbConst(7,100),cbALU(19,4,3,7),cbConst(7,48),cbALU(16,4,4,7),
+  cfmStoreByte(4,0),cbConst(7,1),cbALU(16,0,0,7),
+  cbSymbol(β+34),cbConst(7,100),cbALU(20,3,3,7),cbConst(7,10),cbALU(19,4,3,7),
+  cbConst(7,48),cbALU(16,4,4,7),cfmStoreByte(4,0),cbConst(7,1),cbALU(16,0,0,7),
+  cbConst(7,10),cbALU(20,3,3,7),cbConst(7,48),cbALU(16,3,3,7),
+  cfmStoreByte(3,0),cbConst(7,1),cbALU(16,0,0,7),
+  cbSymbol(β+31),cbALU(5,1,9,0),cbConst(7,800),cbALU(16,1,1,7),cbALU(17,2,0,1),
+  cbStore(2,9,864),cbALU(5,0,2,0),ctRuntimeCall(45),cbStore(0,9,872),cbLoad(0,0,8),
+  cbALU(5,1,9,0),cbConst(7,800),cbALU(16,1,1,7),cbLoad(2,9,864),
+  ctRuntimeCall(14),cbLoad(0,9,872),cbSymbol(β+7),cbSymbol(β),ctFrame(2,912),ctFrame(3,0)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ ■
+}
+
+cfmPrintCode(ops []Instruction,k)β
+ §¬●||0<=k&&k+5<λops
+{
+ △ k<0||k>=λops||k+5>=λops{→□}
+ ტ ი,x ε [
+  cbSymbol(36),ctFrame(1,0),ctRuntimeCall(96),ctRuntimeCall(38),ctFrame(2,0),ctFrame(3,0)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ ■
+}
+
+cfmRuntime(ops []Instruction,labels []AsmSymbol,index []ი,printing β)ß
+ §λ●<=96
+{
+ k←certPosition(labels,index,96)
+ △ k<0||k+323>=λops{→ "missing binary64 formatter"}
+ β←ops[k+321].imm
+ △¬ctLocalValid(β)||¬cfmClassCode(ops,k,β){→ "invalid binary64 classification"}
+ △¬cfmScaleCode(ops,k+53,β){→ "invalid decimal scaling loop"}
+ △¬cfmRoundCode(ops,k+111,β){→ "invalid decimal rounding"}
+ △¬cfmWriteCode(ops,k+175,β){→ "invalid decimal output"}
+ △¬cfmEndCode(ops,k+254,β){→ "invalid exponent or result copy"}
+ △¬ctIntegerCode(ops,certPosition(labels,index,52),certPosition(labels,index,57))||
+  ¬cfreshScratch(ops,certPosition(labels,index,45))||
+  ¬cqCopyCode(ops,certPosition(labels,index,14)){→ "invalid format storage or digit output"}
+ △ printing&&¬cfmPrintCode(ops,certPosition(labels,index,36)){→ "invalid printF runtime"}
+ ""
+}

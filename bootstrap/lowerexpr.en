@@ -1,0 +1,384 @@
+Ђ "lowerseq.en"
+Ђ "lowerasync.en"
+Ђ "loweraggregate.en"
+Ђ "lowerisolate.en"
+Ђ "decimal.en"
+
+// Only values in [-2^63, 2^63) have a defined signed truncation.
+// Magnitudes below 2^63 are admissible, plus the minimum itself. Test
+// integer bits so both signed zeros and subnormals pass, and both NaNs
+// and infinities fail before any target-specific overflow conversion.
+irCheckedInteger(input IR)IR
+ § irStep(input,●)
+{
+ a←irConst(input,21,1,0,9223372036854775807)
+ a←irConst(a,33,1,1,0x43e0000000000000)
+ a←irConst(a,27,2,0,-0x3c20000000000000)
+ a←irOp(a,22,1,1,2)
+ a←irJump(a,35,1,3)
+ irOp(a,48,0,0,0)
+}
+
+// The argument block is adjacent words in the caller's own frame. A callee
+// copies its parameters before evaluating user code. Scalar return register 0.
+irInvoke(k Lower,id,area,input IR)IR
+ § irStep(input,●)
+{
+ node←checkNode(k.tree,id)
+ name←node.text
+ n←λnode.args
+ targetId←irNth(k.checked.bindings,id)
+ △ targetId>=0{
+  △ irKind(k,targetId)=="gen"{→ irNewGenerator(k,node,targetId,area,input)}
+  // A numeric host overload is an ordinary checked Enoch kernel. Its
+  // first source operand is a literal binding name, not a kernel argument.
+  a←irPtr(input,0,name=="host"?area+8:area)
+  → irCall(a,irLabel(targetId))
+ }
+ △ name=="osCall"{
+  key←checkChild(k.tree,node,0)
+  △ n!=4||key.kind!="s"||¬osPublic(key.text){→ irBad(input,"invalid OS operation")}
+  args←irGet(irGet(irGet(input,0,area+8),1,area+16),2,area+24)
+  → irRuntime(args,key.text)
+ }
+ △ n>6{→ irBad(input,"too many primitive operands")}
+ a←input
+ ტ j,argId ε node.args ¶ irStep(input,a){
+  △¬(name=="serve"&&j==3||name=="actors"&&j==5){a←irGet(a,j,area+8×j)}
+ }
+ △ (name=="capture"||name=="host")&&n==4{→ irCall(a,904000)}
+ △ (name=="capture"||name=="host")&&n==5{→ irCall(a,904061)}
+ △ (name=="capture"||name=="host")&&n==6{→ irCall(a,904065)}
+ // Old and extended exchanges may share one linked transport routine.
+ △ name=="exchange"&&n==4{→ irRuntime(irI(irI(a,4,0),5,0),name)}
+ △ name=="len"{→ ir(a,8,0,0,0,0)}
+ △ name=="str"{
+  typ←irType(k,checkArg(node,0))
+  △ typ=="s"{→ a}
+  → irRuntime(a,typ=="b"?"boolStr":typ=="f64"?"strF":"str")
+ }
+ △ name=="matches"{
+  table←checkData(k.checked.patterns,checkArg(node,0))
+  △λtable<513||λtable%513!=0{→ irBad(a,"missing automaton")}
+  → irMatch(a,irLabel(id))
+ }
+ △ name=="argc"{
+  a←ir(a,8,0,8,0,16)
+  → irConst(a,17,0,0,1)
+ }
+ △ name=="print"{
+  t←irType(k,checkArg(node,0))
+  → irRuntime(a,t=="b"?"printB":t=="i"?"printI":t=="f64"?"printF":"printS")
+ }
+ △ name=="square"||name=="cube"{→ irPower(name,a)}
+ △ name=="real"{→ irOp(a,47,0,0,0)}
+ △ name=="integer"{→ irCheckedInteger(a)}
+ △ name=="finite"{
+  a←irConst(a,21,0,0,0x7ff0000000000000)
+  → irConst(a,28,0,0,0x7ff0000000000000)
+ }
+ △ name=="isNan"{→ irConst(irOp(a,44,0,0,0),23,0,0,1)}
+ △ name=="sameReal"{
+  // Bit equality distinguishes signed zeros. All NaNs compare alike.
+  a←irOp(a,27,2,0,1)
+  a←irOp(a,44,0,0,0)
+  a←irOp(a,44,1,1,1)
+  a←irOp(a,22,0,0,1)
+  a←irConst(a,23,0,0,1)
+  → irOp(a,22,0,0,2)
+ }
+ △ name=="serve"||name=="actors"{
+  arg←name=="serve"?3:5
+  ref←irNth(k.checked.bindings,checkArg(node,arg))
+  △ ref<0{→ irBad(a,"missing runtime callback")}
+  a←ir(a,7,გ,0,0,irLabel(ref))
+  // The original receiver is always present. ARM workers additionally
+  // accept an optional allocation-free leaf for a whole epoch slice.
+  △ name=="actors"&&k.platform!="linux-amd64"{
+   △¬irTracing(k)&&irNth(k.batches,ref)==ref{a←ir(a,7,6,0,0,irLabel(ref)+24)}
+   ▽{a←irI(a,6,0)}
+  }
+ }
+ irRuntime(a,name)
+}
+
+// R0 points at the checked table, R1 at the subject. One unsigned byte
+// selects a 16-bit destination per state. Validate the destination before
+// the next read, including the final acceptance flag. No regex runtime.
+irMatch(input IR,label)IR
+ § irStep(input,●)
+{
+ a←ir(input,8,6,0,0,0)
+ a←ir(a,8,0,0,0,8)
+ a←ir(a,8,2,1,0,0)
+ a←ir(a,8,1,1,0,8)
+ a←irI(a,3,0)
+ a←irHere(a,label)
+ a←irOp(a,16,4,0,3)
+ a←irJump(a,35,2,label+1)
+ a←ir(a,11,5,1,0,0)
+ a←irConst(a,24,5,5,1)
+ a←irOp(a,16,4,4,5)
+ a←ir(a,10,3,4,0,1)
+ a←irConst(a,18,3,3,513)
+ a←irOp(a,33,5,3,6)
+ a←irJump(a,35,5,3)
+ a←irConst(a,17,2,2,1)
+ a←irConst(a,16,1,1,1)
+ a←irJump(a,34,0,label)
+ a←irHere(a,label+1)
+ a←ir(a,11,0,4,0,0)
+ irConst(a,27,0,0,1)
+}
+
+irArithmetic(input IR,op ß,typ ß)IR
+ § irStep(input,●)
+{
+ a←input
+ △ typ=="s"{
+  △ op=="+"{→ irRuntime(a,"cat")}
+  a←irRuntime(a,"eqS")
+  △ op=="!="{a←irConst(a,23,0,0,1)}
+  → a
+ }
+ △ typ=="f64"{
+  // Dropping the sign bit catches either zero divisor. Swap operands for
+  // ordered greater-than comparisons; negating <= would admit NaNs.
+  △ op=="/"{a←irJump(irConst(a,24,2,1,1),35,2,3)}
+  △ op==">"||op==">="{→ irOp(a,op==">"?45:46,0,1,0)}
+  inst←op=="+"?40:op=="-"?41:op=="*"?42:op=="/"?43:op=="<"?45:op=="<="?46:44
+  a←irOp(a,inst,0,0,1)
+  △ op=="!="{a←irConst(a,23,0,0,1)}
+  → a
+ }
+ inst←irBinary(op)
+ △ inst<0{→ irBad(a,"unknown arithmetic operator")}
+ △ op=="/"||op=="%"{a←irJump(a,35,1,3)}
+ irOp(a,inst,0,0,1)
+}
+
+irRepeat(input IR,count,label,area)IR
+ § irStep(input,●)
+{
+ △ count<1||count>65536{→ irBad(input,"invalid repeat length")}
+ a←irI(input,0,count)
+ a←irRuntime(a,"newV")
+ a←ir(a,8,1,0,0,8)
+ a←irGet(a,2,area)
+ a←irI(a,3,count)
+ a←irHere(a,label)
+ a←ir(a,12,2,1,0,0)
+ a←irConst(a,16,1,1,8)
+ a←irConst(a,17,3,3,1)
+ irJump(a,36,3,label)
+}
+
+// join(scatterS(n,vec(i),vec(s),value),separator) has a single-use
+// vector. Skip only the two empty constructors. The three potentially
+// effectful operands are still evaluated once, in source order.
+☆ irEmptyVector(n Node)β{n.kind=="call"&&n.text=="vec"&&λn.args==1}
+☆ irRepeating(t Syntax,n Node)β{
+ n.kind=="call"&&n.text=="scatterS"&&λn.args==4&&
+ irEmptyVector(checkChild(t,n,1))&&irEmptyVector(checkChild(t,n,2))
+}
+
+// Each subtree may use area and higher offsets. Parents keep their already
+// evaluated operands strictly below the next child's temporary region.
+irExpression(k Lower,id,area,input IR,depth)IR
+ † 0<=depth&&depth<=512
+ § irStep(input,●)
+ ▼ depth
+{
+ △ input.error!=""{→ input}
+ △ depth==0{→ irBad(input,"expression nesting limit")}
+ t←k.tree
+ node←checkNode(t,id)
+ kind←node.kind
+ op←node.text
+ a←input
+ x←checkArg(node,0)
+ y←checkArg(node,1)
+ z←checkArg(node,2)
+ n←λnode.args
+ label←irLabel(id)
+ △ irSimple(t,id){→ irDirect(k,id,0,a)}
+ △ kind=="call"&&op=="isolate"&&n==1{
+  typ←irType(k,id)
+  ▬←isoTag(id)
+  a←isoEntry(irHere(a,▬+4),area,typ)
+  a←irExpression(k,x,area+isoFrame(),irHere(a,▬+5),depth-1)
+  a←isoComplete(t,id,area,typ,irHere(a,▬+6))
+  → irHere(a,▬+7)
+ }
+ △ kind=="f64"{
+  literal←bootFloat(op)
+  △¬literal.ok{→ irBad(a,"invalid binary64 literal")}
+  → irI(a,0,literal.bits)
+ }
+ △ kind=="get"{
+  offset←irSlot(k,id)
+  △ offset<0{→ irBad(a,"missing field offset")}
+  a←irExpression(k,x,area,a,depth-1)
+  → ir(a,8,0,0,0,offset)
+ }
+ △ kind=="unary"{
+  a←irExpression(k,x,area,a,depth-1)
+  △ op=="await"{
+   boundary←irTaskMark(id)
+   a←irJoin(k,id,area,irHere(a,boundary+2))
+   → irHere(a,boundary+3)
+  }
+  △ op=="!"{→ irConst(a,23,0,0,1)}
+  △ op=="~"{→ irConst(a,23,0,0,-1)}
+  △ op=="-"{
+   △ irType(k,x)=="f64"{→ irConst(a,23,0,0,-9223372036854775808)}
+   → irOp(irI(a,1,0),17,0,1,0)
+  }
+  → irBad(a,"unknown unary operator")
+ }
+ △ kind=="?:"{
+  a←irExpression(k,x,area,a,depth-1)
+  a←irObserve(k,a,id,0,□)
+  a←irJump(a,35,0,label)
+  a←irExpression(k,y,area,a,depth-1)
+  a←irJump(a,34,0,label+1)
+  a←irHere(a,label)
+  a←irExpression(k,z,area,a,depth-1)
+  → irHere(a,label+1)
+ }
+ △ kind=="binary"&&(op=="&&"||op=="||"){
+  a←irExpression(k,x,area,a,depth-1)
+  a←irObserve(k,a,id,0,□)
+  a←irJump(a,op=="&&"?35:36,0,label)
+  a←irExpression(k,y,area,a,depth-1)
+  → irHere(a,label)
+ }
+ △ kind=="call"&&(op=="all"||op=="any"){
+  // A literal empty interval cannot evaluate its predicate. The binder
+  // has already been checked, including generated enum match names.
+  lo←checkNode(t,y)
+  hi←checkNode(t,z)
+  △ lo.kind=="i"&&hi.kind=="i"&&irLiteralNumber(lo.text)>=irLiteralNumber(hi.text){
+   → irI(a,0,op=="all"?1:0)
+  }
+  slot←irSlot(k,x)
+  a←irExpression(k,y,area,a,depth-1)
+  a←irWrite(k,a,0,slot)
+  a←irExpression(k,z,area,a,depth-1)
+  a←irPut(a,0,area)
+  a←irI(a,0,op=="all"?1:0)
+  a←irPut(a,0,area+8)
+  a←irHere(a,label)
+  a←irRead(k,a,1,slot)
+  a←irGet(a,2,area)
+  a←irOp(a,32,3,1,2)
+  a←irJump(a,36,3,label+1)
+  a←irExpression(k,checkArg(node,3),area+16,a,depth-1)
+  a←irGet(a,1,area+8)
+  a←irOp(a,op=="all"?21:22,0,0,1)
+  a←irPut(a,0,area+8)
+  a←irRead(k,a,0,slot)
+  a←irConst(a,16,0,0,1)
+  a←irWrite(k,a,0,slot)
+  a←irJump(a,34,0,label)
+  a←irHere(a,label+1)
+  → irGet(a,0,area+8)
+ }
+ △ kind=="binary"||kind=="index"{
+  a←irExpression(k,x,area,a,depth-1)
+  △ irSimple(t,y){a←irDirect(k,y,1,a)}▽{
+   a←irPut(a,0,area)
+   a←irExpression(k,y,area+8,a,depth-1)
+   a←irM(a,1,0)
+   a←irGet(a,0,area)
+  }
+  △ kind=="index"{→ irIndex(a,irType(k,x)=="s")}
+  → irArithmetic(a,op,irType(k,x))
+ }
+ △ kind=="call"&&op=="join"&&irRepeating(t,checkNode(t,x)){
+  repeated←checkNode(t,x)
+  a←irExpression(k,checkArg(repeated,0),area+16,a,depth-1)
+  a←irPut(a,0,area)
+  a←irExpression(k,checkArg(repeated,3),area+16,a,depth-1)
+  a←irPut(a,0,area+8)
+  a←irExpression(k,y,area+16,a,depth-1)
+  a←irM(a,2,0)
+  a←irGet(irGet(a,1,area+8),0,area)
+  → irRuntime(a,"repeatBytes")
+ }
+ △ kind=="call"&&op=="push"{
+  items←irVectorItems(t,id)
+  △λitems>0{
+   ტ j,ignored ε items ¶ irStep(input,a){
+    child←items[λitems-1-j]
+    a←irExpression(k,child,area+λitems×8,a,depth-1)
+    a←irPut(a,0,area+j×8)
+   }
+   → irArray(a,area,λitems)
+  }
+ }
+ △ kind=="call"&&(op=="Frame"||op=="Outcome"||irKind(k,irNth(k.checked.bindings,id))=="record"){
+  // Keep all observable evaluations in order. A total, immutable read can
+  // instead go straight to its field at materialization, without a spill.
+  extra←0
+  ტ j,field ε node.args ¶ 0<=extra&&extra<=j ¶ irStep(input,a){
+   member←irOperand(t,field)
+   △ irSingleton(t,field){extra←extra+1}
+   △¬irSimple(t,member){
+    a←irExpression(k,member,area+8×n,a,depth-1)
+    a←irPut(a,0,area+8×j)
+   }
+  }
+  → irMaterialize(k,node,area,extra,a)
+ }
+ △ kind=="call"&&irSequenceName(op){
+  stream←irStream(t,node)
+  △ stream.source<0{→ irBad(a,"missing sequence input")}
+  collect←irCollectKind(t,node)
+  △ 1<=collect&&collect<=4{
+   △ id<0||id>=λt.nodes{→ irBad(a,"missing collection node")}
+   range←irRangeInput(t,node)
+   operand←range&&op!="indices"?checkArg(checkNode(t,stream.source),0):stream.source
+   a←irExpression(k,operand,area,a,depth-1)
+   → irCollect(a,id,area,collect,range,irType(k,operand)=="s")
+  }
+  powers←irIntrinsicStages(t,stream.stages)
+  △ (op=="sum"||op=="product")&&λpowers==λstream.stages{
+   △ id<0||id>=λt.nodes{→ irBad(a,"missing reduction node")}
+   a←irExpression(k,stream.source,area,a,depth-1)
+   → irReductionBody(a,id,op=="product",irType(k,stream.source)=="s",stream.range,powers)
+  }
+  △ op=="fold"||op=="scan"{
+   a←irExpression(k,y,area,a,depth-1)
+   a←irPut(a,0,area+8)
+  }
+  a←irExpression(k,stream.source,area+16,a,depth-1)
+  a←irPut(a,0,area)
+  △ op=="zipWith"{
+   a←irExpression(k,z,area+16,a,depth-1)
+   a←irPut(a,0,area+8)
+  }
+  → irSequence(k,id,stream,area,a)
+ }
+ △ kind=="repeat"{
+  // Only the fill expression runs. The other child is a static count.
+  a←irExpression(k,x,area,a,depth-1)
+  a←irPut(a,0,area)
+  → irRepeat(a,irLiteralNumber(checkNode(t,y).text),label,area)
+ }
+ ტ j,child ε node.args ¶ irStep(input,a){
+  △¬(kind=="call"&&(op=="serve"&&j==3||op=="actors"&&j==5)){
+   a←irExpression(k,child,area+n×8,a,depth-1)
+   a←irPut(a,0,area+j×8)
+  }
+ }
+ △ kind=="call"{→ irInvoke(k,id,area,a)}
+ △ kind=="array"{→ irArray(a,area,n)}
+ a←irGet(a,0,area)
+ a←irGet(a,1,area+8)
+ △ kind=="slice"{
+  a←irGet(a,2,area+16)
+  → irRuntime(a,irType(k,x)=="s"?"slice":"sliceV")
+ }
+ irBad(a,"unsupported expression")
+}

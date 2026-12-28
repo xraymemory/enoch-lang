@@ -1,0 +1,71 @@
+Ж tcQuotedStatementForms{
+ ტ source ε [
+  "☆ body()Syntax{quote {x←1;✔ x>0}}",
+  "body()Syntax§●.ok{→ quote {x←2;✔ x>0}}",
+  "body()Syntax§●.ok{β←quote {x←1;✔ x>0};β}",
+  "☆ body(x Syntax)Syntax{quote {v←»x;✔ v==v}}",
+  "☆ body()Syntax{quote {v←║(ი);w←☴²v;✔λw==0}}",
+  "☆ body()Syntax{quote {✔ ∀(ი,0,3,ი<3);✔ Э(j,0,2,j==0)}}",
+  "☆ body()Syntax{quote {ტ k,xε [1,2]¶ k<=2{✔ x>k}}}"
+ ]{
+  t←bootParse(source)
+  ✔ t.ok&&¬metaPending(t)
+  ✔ Э(k,0,λ(t.nodes),t.nodes[k].kind=="s"&&t.nodes[k].text=="bound")
+  ✔ Э(k,0,λ(t.nodes),t.nodes[k].kind=="call"&&t.nodes[k].text=="syntaxForm")
+ }
+ ტ malformed ε ["quote {","return quote {","x←quote {","△■{}▽{"]{
+  tokens←bootLex(malformed).tokens
+  ✔ ¬frontStatement(tokens,0,║(Node),16).ok
+ }
+ privateKey←Node("id","x",4,║(ი))
+ quoted←frontQuoteMode(Ψ(║(Node),privateKey),0,║(Node),■,■,32)
+ named←frontQuoteMode(Ψ(║(Node),privateKey),0,║(Node),■,□,32)
+ ✔ quoted.ok&&quoted.nodes[0].text=="bound"&&named.ok&&named.nodes[0].text=="id"
+ resultID←Node("id","result",7,║(ი))
+ exception←frontQuoteMode(Ψ(║(Node),resultID),0,║(Node),■,■,32)
+ ✔ exception.ok&&exception.nodes[0].text=="id"
+}
+
+Ж tcGeneratedBindingsBudget{
+ empty←metaEmptyNames()
+ refs←Я([MetaName("x",1);8192])
+ crowded←MetaNames(■,refs,║(ß))
+ excess←MetaNames(■,Ψ(refs,MetaName("y",2)),║(ß))
+ scopes←MetaNames(■,║(MetaName),ძ(8192,║(ი),║(ß),"k"))
+ tooMany←MetaNames(■,║(MetaName),Ψ(scopes.binders,"z"))
+ name←Node("id","x",1,║(ი))
+ t←Syntax(■,"",Ψ(║(Node),name),0)
+ outside←Node("","",0,║(ი))
+ ტ prior ε [metaBadNames(),crowded,excess,tooMany]{
+  ✔ ¬metaInspect(t,0,outside,-1,║(ß),prior,12).valid
+ }
+ ✔ ¬metaInspect(t,0,outside,-1,║(ß),empty,0).valid
+ expr←evalUnit("∀(ი,0,2,ი<2)")
+ ✔ ¬metaInspect(expr.tree,expr.id,outside,-1,Ψ(║(ß),"i"),empty,64).valid
+ ✔ ¬metaInspect(expr.tree,expr.id,outside,-1,ძ(256,║(ი),║(ß),"x"),empty,64).valid
+ ✔ ¬metaInspect(expr.tree,expr.id,outside,-1,║(ß),scopes,64).valid
+ ✔ ¬metaInspect(expr.tree,expr.id,outside,-1,║(ß),empty,1).valid
+ ✔ ¬metaHygiene(metaBadNames(),empty,║(ß))&&¬metaHygiene(empty,metaBadNames(),║(ß))
+ ✔ ¬metaHygiene(crowded,scopes,║(ß))
+ outer←Ψ(║(ß),"x")
+ ✔ ¬metaHygiene(crowded,crowded,outer)&&¬declReads(crowded,crowded,■)
+ given←MetaNames(■,Ψ(Ψ(║(MetaName),MetaName("y",3)),MetaName("x",4)),║(ß))
+ ✔ metaHygiene(given,given,outer)
+ ✔ ¬metaHygiene(given,MetaNames(■,Ψ(║(MetaName),MetaName("x",5)),║(ß)),outer)
+ ✔ metaHygiene(given,MetaNames(■,Ψ(║(MetaName),MetaName("z",3)),║(ß)),outer)
+ long←ჯ(ძ(128,║(ი),║(ß),"_"),"")
+ ✔ declAvoid("","x")==""&&declAvoid(long+"x","y")==""&&declAvoid(long,long)==""
+ ✔ declPrefix(t,refs,"")==""&&declPrefix(t,refs,long+"x")==""
+ ✔ ¬declFresh(t,refs,"x","x")&&¬declFresh(t,refs,"x","y")
+}
+
+Ж tcMacroEffectSignatures{
+ blank←frontInvalid("no operands")
+ ტ ი,op ε ["host","capture","meshSocket","exchange","pauseMillis"]{
+  n←[2,2,5,4,1][ი]
+  call←Node("call",op,0,წ(n,║(ი),║(ი),0))
+  ✔ metaCall(blank,call)
+  ✔ ¬metaCall(blank,Node("call",op,0,║(ი)))
+  △ op=="host"{✔ metaCall(blank,Node("call",op,0,frontThree(1,2,3)))}
+ }
+}

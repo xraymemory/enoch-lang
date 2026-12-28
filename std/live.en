@@ -1,0 +1,44 @@
+Ђ "std/livesyntax"
+
+// A separate proof/evaluation request, never a shell, source file, -e
+// program or previously built image. The compiler accepts a single closed,
+// pure scalar expression. Success returns its bytes, not a typed value.
+evalWith(cc ß,source ß)Θ
+ § validOutcome(●)
+ §¬●.ok||λ●.data<33554432
+{
+ △λcc>2048||φcc"/"<0||φcc"\x00">=0{→ failure("expected an explicit compiler path")}
+ △λsource==0||λsource>65536||φsource"\x00">=0{→ failure("expected 1..65536 source bytes without NUL")}
+ run←ცccΨΨ║(ß)"eval"source
+ n←λrun.data
+ △¬run.ok||n==0||run.data[n-1]!=10{→ failure("compiler or expression evaluation failed")}
+ // Remove the protocol LF only; a string result can end in LF itself.
+ success(run.data[0:n-1])
+}
+eval(source ß)Θ § validOutcome(●){evalWith("bin/enochc",source)}
+evalSyntaxWith(cc ß,t Syntax)Θ § validOutcome(●){
+ expression←liveRender(t)
+ expression.ok?evalWith(cc,expression.data):expression
+}
+evalSyntax(t Syntax)Θ § validOutcome(●){evalSyntaxWith("bin/enochc",t)}
+
+// Full EnochScript input is a separate API for trusted callers. It can use
+// effects and must declare ordinary contracts. It goes through a new in-memory
+// parse, verification, native translation and execution at each invocation.
+// The result preserves every output byte including trailing newlines.
+evalScriptWith(cc ß,program ß,args []ß)Θ
+ § validOutcome(●)
+ §¬●.ok||λ●.data<=33554432
+{
+ △λcc>2048||φcc"/"<0||φcc"\x00">=0{→ failure("expected an explicit compiler path")}
+ △λprogram==0||λprogram>65536||φprogram"\x00">=0{→ failure("expected a script of 1..65536 bytes without NUL")}
+ △λargs>4096{→ failure("too many script arguments")}
+ cmd←ΨΨ║(ß)"-e"program
+ ტ ი,x ε args ¶λcmd==ი+2{
+  △φx"\x00">=0{→ failure("script argument contains NUL")}
+  cmd←Ψcmd x
+ }
+ ცcc cmd
+}
+
+evalScript(program ß,args []ß)Θ § validOutcome(●){evalScriptWith("bin/enochc",program,args)}

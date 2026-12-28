@@ -1,0 +1,78 @@
+Ђ "frontlex.en"
+
+NotationRow{english ß,spell ß,alchemy ß,arity}
+
+// Decode the lexer's table, not a second copy of the vocabulary. Each row
+// starts with one four-byte alchemical glyph and an optional short glyph.
+// Operators without a short form keep their ASCII spelling; new primitives
+// with just one glyph use it in both notations.
+○ notationRows()[]NotationRow
+ § λ(●)<=λ(frontSpellTable())
+{
+ table←frontSpellTable()
+ n←λ(table)
+ out←║(NotationRow)
+ ი←0
+ ტ ი<n ¶ λ(out)<=ი&&ი<=n ▼ n-ი{
+  △ ი+4>=n{→ ║(NotationRow)}
+  glyph←table[ი:ი+4]
+  start←ი+4
+  j←start
+  ტ j<n&&table[j]>=128 ¶ start<=j&&j<=n ▼ n-j{j←j+1}
+  △ j+1>=n||j-start>4{→ ║(NotationRow)}
+  arity←table[j]-48
+  rest←table[j+1:n]
+  size←φ(rest," ")
+  △ size<=0||size>32||arity<0||arity>6{→ ║(NotationRow)}
+  word←rest[0:size]
+  short←table[start:j]
+  △ λ(short)==0{short←frontLetter(rest[0])?glyph:word}
+  out←Ψ(out,NotationRow(word,short,glyph,arity))
+  ი←j+size+2
+ }
+ out
+}
+
+// Only table spellings, never arbitrary source text, are published as JSON.
+// Future rows with control, quote or backslash bytes must not break framing.
+○ notationField(x ß)β
+ § ¬●||0<λ(x)&&λ(x)<=32
+{
+ △ λ(x)==0||λ(x)>32{→ □}
+ ტ c ε x{△ c<32||c==34||c==92{→ □}}
+ ■
+}
+
+○ notationLine(row NotationRow,json β)ß
+ § λ(●)<=180
+{
+ a←row.english
+ β←row.spell
+ c←row.alchemy
+ △ ¬notationField(a)||¬notationField(β)||¬notationField(c)||row.arity<0||row.arity>6{→ ""}
+ △ json{→ "{\"Name\":\""+a+"\",\"Spell\":\""+β+"\",\"Alchemy\":\""+c+"\",\"Arity\":"+ς(row.arity)+"}"}
+ a+"\t"+β+"\t"+c+"\t"+ς(row.arity)
+}
+
+○ notationTable(json β)ß
+ § λ(●)<=1048576
+ § λ(●)==0||λ(●)>=3
+{
+ rows←notationRows()
+ lines←║(ß)
+ ტ ი,row ε rows ¶ λ(lines)==ი{
+  line←notationLine(row,json)
+  △ λ(line)==0{→ ""}
+  lines←Ψ(lines,line)
+ }
+ body←ჯ(lines,json?",":"\n")
+ △ λ(body)==0||λ(body)>1048500{→ ""}
+ json?"["+body+"]":"Name\tSpell\tAlchemy\tArity\n"+body
+}
+
+Ж notationCatalog{
+ table←notationTable(■)
+ ✔ ა(table,"[{\"Name\":\"main\"")&&ჰ(table,"}]")
+ ✔ φ(table,"\"Alchemy\":\"🝦\",\"Arity\":2")>=0&&φ(table,"\"Alchemy\":\"🝧\",\"Arity\":0")>=0
+ ✔ notationLine(NotationRow("bad\"","x","y",0),■)==""
+}

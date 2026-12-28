@@ -1,0 +1,109 @@
+Ђ "certgate.en"
+
+// Each selected function adds one mismatch assertion. A reset discards
+// its definitions and learned clauses. The runtime and actor obligations
+// stay together in the last group. Group sizes and polarity are derived
+// from the source-selected functions, independently of the SMT text.
+☆ certWidth(){24}
+☆ certBreaks(n){n<=0?0:(n-1)/certWidth()}
+☆ certBoundary(ი,eligible)β{
+ ი>=0&&ი%(certWidth()+1)==0&&ი/(certWidth()+1)<=certBreaks(eligible)
+}
+☆ certWanted(ი,eligible)ß{certBoundary(ი,eligible)?"sat\n":"unsat\n"}
+
+certTranscript(total,eligible)[]ß
+ † 0<=eligible&&eligible<=total&&total<=100000
+ § λ(●)==total+1+certBreaks(eligible)
+ § ∀(k,0,λ(●),●[k]==certWanted(k,eligible))
+{
+ n←total+1+certBreaks(eligible)
+ answers←║(ß)
+ ი←0
+ ტ ი<n
+  ¶ 0<=ი&&ი<=n&&λ(answers)==ი
+  ¶ ∀(k,0,λ(answers),answers[k]==certWanted(k,eligible))
+  ▼ n-ი{
+  answers←Ψ(answers,certWanted(ი,eligible))
+  ი←ი+1
+ }
+ answers
+}
+
+// A nonfinal group ends in (reset) inside the combined transcript.
+// A fresh solver process instead consumes exactly this one group. End
+// the submission with (exit), retaining every byte of every query.
+// Appending an exit after a reset would create a headerless retry group.
+certInvocation(raw ß,last β)ß
+ § λ(●)<=λ(raw)&&λ(●)<=33554432
+ § ●==""||last&&●==raw||
+  ¬last&&λ(raw)>=9&&λ(●)+1==λ(raw)&&
+  ●==raw[0:λ(raw)-8]+"(exit)\n"
+{
+ n←λ(raw)
+ △ n>33554432{→ ""}
+ △ last{→ ჰ(raw,"(exit)\n")?raw:""}
+ △ n<9||¬ჰ(raw,"\n(reset)\n"){→ ""}
+ raw[0:n-8]+"(exit)\n"
+}
+
+certGroupText(header ß,lines []ß,flags []ß,last β)ß
+ § λ(●)<=33554432
+{
+ △ header==""||λ(header)>33554432||λ(lines)==0||λ(flags)==0{→ ""}
+ body←ჯ(lines,"\n")
+ checks←certChallenges(flags)
+ end←λ(checks)
+ △ body==""||end<7||¬ჰ(checks,"(exit)\n"){→ ""}
+ tail←last?checks:checks[0:end-7]+"(reset)\n"
+ △ λ(header)+λ(body)+λ(tail)+2>33554432{→ ""}
+ header+"\n"+body+"\n"+tail
+}
+
+// The cuts give exclusive line offsets after each full group of source
+// witnesses. Every body line after the common prelude and every flag must
+// belong to exactly one adjacent half-open range. A bad cut is fatal.
+certSegments(lines []ß,flags []ß,cuts []ი,eligible)ß
+ § λ(●)<=33554432
+ § ●==""||0<=eligible&&eligible<=λ(flags)&&λ(flags)<=100000&&
+  λ(cuts)==eligible/certWidth()&&λ(lines)>=2
+{
+ △ λ(lines)<2||λ(flags)<1||λ(flags)>100000||eligible<0||eligible>λ(flags)||
+  λ(cuts)!=eligible/certWidth(){→ ""}
+ groups←certBreaks(eligible)+1
+ lo←0
+ start←1
+ parts←║(ß)
+ ტ k ε ↑(groups)
+  ¶ 0<=lo&&lo<=λ(flags)&&1<=start&&start<=λ(lines)&&λ(parts)<=100000{
+  last←k+1==groups
+  △ ¬last&&(k<0||k>=λ(cuts)){→ ""}
+  end←last?λ(lines):cuts[k]
+  hi←last?λ(flags):lo+certWidth()
+  △ end<=start||end>λ(lines)||hi<=lo||hi>λ(flags)||λ(parts)>=100000{→ ""}
+  piece←certGroupText(lines[0],lines[start:end],flags[lo:hi],last)
+  △ piece==""{→ ""}
+  parts←Ψ(parts,piece)
+  start←end
+  lo←hi
+ }
+ △ lo!=λ(flags)||start!=λ(lines)||λ(parts)!=groups{→ ""}
+ script←ჯ(parts,"")
+ λ(script)>33554432?"":script
+}
+
+Ж machinePartitions{
+ ✔ certBreaks(0)==0&&certBreaks(24)==0&&certBreaks(25)==1&&certBreaks(48)==1
+ ✔ certBreaks(49)==2
+ ✔ certBoundary(0,25)&&certBoundary(25,25)&&¬certBoundary(50,25)
+ ✔ ¬certBoundary(25,24)&&¬certBoundary(1,1)
+ expected←certTranscript(60,49)
+ ✔ λ(expected)==63&&expected[25]=="sat\n"&&expected[50]=="sat\n"&&expected[62]=="unsat\n"
+ rows←Ψ(Ψ(Ψ(║(ß),"header"),"first"),"second")
+ flags←ძ(25,║(ი),║(ß),"v")
+ cuts←Ψ(║(ი),2)
+ out←certSegments(rows,flags,cuts,25)
+ ✔ ა(out,"header\nfirst\n; expect sat")&&φ(out,"(reset)\nheader\nsecond\n; expect sat")>0&&ჰ(out,"(exit)\n")
+ ✔ certSegments(rows,flags,║(ი),25)==""&&certSegments(rows,flags,Ψ(║(ი),3),25)==""
+ ✔ certSegments(rows,flags,Ψ(║(ი),1),25)==""&&certSegments(rows,flags,cuts,26)==""
+ ✔ certSegments(rows,Δ(flags,24,"bad)"),cuts,25)==""
+}

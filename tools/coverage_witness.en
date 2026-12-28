@@ -1,0 +1,418 @@
+Ђ "coverage_pair.en"
+
+// Run the independently built reader and writer in separate native trace
+// domains. Optional effect guards and the two solver-free readers
+// each produce a separate map for the measured source tree.
+// No bitmap from these programs contributes to the compiler's own report.
+☆ witnessDir(path ß)β{covPrivate(path)&&λ(path)<=3300}
+☆ witnessBase(dir ß)ß{witnessDir(dir)?dir+"/standalone-":""}
+☆ witnessTriple(source ß,image ß,file ß)[]ß{Ψ(nativeTwo(source,image),file)}
+☆ witnessTarget(k)ß{
+ k==0?"linux-amd64":k==1?"linux-arm64":k==2?"darwin-arm64":◎()
+}
+☆ witnessRole(role ß)β{role=="audit"||role=="witness"||role=="effects"||role=="proof"||role=="entry"}
+☆ witnessOptions(args []ß,k)[]ß{
+ λ(args)>8?║(ß):k==0?Ψ(Ψ(args,"--target"),"linux-amd64"):
+ k==1?Ψ(Ψ(Ψ(args,"--target"),"linux-arm64"),"--keep-all"):
+ k==2?Ψ(Ψ(Ψ(args,"--target"),"darwin-arm64"),"--exact"):
+ Ψ(Ψ(args,"--exact"),"--keep-all")
+}
+☆ witnessFixture()ß{
+ "○ delta(x,y)§●==x+y{x+y}☆ dormant(n){n-1}►()§●==0♪ 42{★delta(39,3);0}"+
+ "Ж examples{✔ delta(-1,1)==0&&delta(41,1)==42}"
+}
+
+witnessInputs(cc ß,▬ ß)
+ † λ(▬)<=3400
+ § ●==0||●==1
+{
+ files←["sample","other","syntax","types","unproved","failed","library","plugin","bad-macro"]
+ text←[witnessFixture(),"►()§●==0{★7;0}","►(",
+  "►()§●==0{unknown;0}","►()§●==0{1}",
+  "►()§●==0{0}Ж fail{✔□}","☆ extra(x){x+2}",
+  "ҩ \"missing-plugin.en\"\n►()§●==0{0}",
+  "►()§●==0{expand(bad,1)}"]
+ ტ ი,name ε files{
+  △ λ(name)>64||¬nativeFile(▬+name+".en",text[ი]){→ nativeError("cannot create source fixture")}
+ }
+ △ ¬nativeFile(▬+"invalid.bin","not an image"){→ 1}
+ △ ¬nativeFile(▬+"wrong.en","○ delta(x,y)§●==x-y{x-y}►()§●==0{0}")||
+    ¬nativeFile(▬+"bad.goal","var t0\ninvalid goal\n")||
+    ¬nativeFile(▬+"open.goal","var t0\nvar t1\ngoal t0 = t1\n")||
+    ¬nativeFile(▬+"short.proof","truncated\n")||
+    ¬nativeFile(▬+"wronglast.proof","q : t0 = t0 by refl\n")||
+    ¬nativeFile(▬+"bad.proof","bad : t0 = t1 by missing\n"){→ 1}
+ ტ k ε ↑(4){
+  dest←▬+ς(k)+".bin"
+  △ ¬nativeFile(dest,nativeMarker()){→ 1}
+  command←witnessOptions(nativeBuildArgs("build",▬+"sample.en",dest),k)
+  response←ც(cc,command)
+  binary←რ(dest)
+  △ ¬nativeOK(response,"")||¬binary.ok||λ(binary.data)<256{
+   ★(ჯ(command," "))
+   → nativeError("fixture compilation failed")
+  }
+ }
+ 0
+}
+
+witnessWriterCases(▬ ß)[]NativeTrial
+ † λ(▬)<=3400
+ § 8<=λ(●)&&λ(●)<=48
+{
+ src←▬+"sample.en"
+ image←▬+"0.bin"
+ bad←▬+"rejected.ewt"
+ trial←witnessTriple(src,image,bad)
+ none←║(NativeTrial)
+ trials←Ψ(none,nativeRefusal(║(ß)))
+ trials←Ψ(trials,nativeRefusal(nativeTwo(src,image)))
+ trials←Ψ(trials,nativeRefusal(witnessTriple(src,image,▬+"bad.txt")))
+ trials←Ψ(trials,nativeRefusal(witnessTriple(src,src,bad)))
+ trials←Ψ(trials,nativeRefusal(witnessTriple("",image,bad)))
+ trials←Ψ(trials,nativeRefusal(Ψ(trial,"--unknown")))
+ trials←Ψ(trials,nativeRefusal(Ψ(trial,"--target")))
+ trials←Ψ(trials,nativeRefusal(Ψ(Ψ(trial,"--target"),"other")))
+ trials←Ψ(trials,nativeRefusal(Ψ(Ψ(trial,"--exact"),"--exact")))
+ trials←Ψ(trials,nativeRefusal(Ψ(Ψ(trial,"--keep-all"),"--keep-all")))
+ trials←Ψ(trials,nativeRefusal(Ψ(Ψ(witnessOptions(trial,0),"--target"),"linux-amd64")))
+ trials←Ψ(trials,nativeRefusal(Ψ(Ψ(Ψ(witnessOptions(trial,1),"--exact"),"--exact"),"extra")))
+ trials←Ψ(trials,nativeRefusal(witnessTriple(src,src+"/missing",bad)))
+ trials←Ψ(trials,nativeProduct(witnessOptions(witnessTriple(src,▬+"invalid.bin",bad),0),□,bad))
+ trials←Ψ(trials,nativeProduct(witnessOptions(trial,1),□,bad))
+ trials←Ψ(trials,nativeProduct(Ψ(witnessOptions(trial,0),"--keep-all"),□,bad))
+ ტ j,name ε ["other","syntax","types","unproved","failed","library","plugin","bad-macro"]
+  ¶ λ(trials)==16+j{
+  △ λ(name)>64{→ trials}
+  command←witnessOptions(witnessTriple(▬+name+".en",image,bad),0)
+  trials←Ψ(trials,nativeProduct(command,□,bad))
+ }
+ trials←Ψ(trials,nativeRefusal(witnessOptions(witnessTriple(src,image,src+"/unwritable.ewt"),0)))
+ ტ k,digit ε ↑(4) ¶ λ(trials)==25+k{
+  dest←▬+ς(k)+".ewt"
+  args←witnessOptions(witnessTriple(src,▬+ς(k)+".bin",dest),k)
+  trials←Ψ(trials,NativeTrial(args,■,"checked ",dest,"",0,□))
+ }
+ trials
+}
+
+// The file seal covers the envelope. Recompute it after changing one
+// proposal so rejection also exercises the independent semantic checks.
+// The programs under test only inspect these files.
+witnessChange(input ß,at,n,insert ß)ß
+ § λ(●)<=33554432
+{
+ △ λ(input)<141||λ(input)>33554432||at<0||n<0||at>λ(input)-n||
+    λ(insert)>33554432-λ(input)+n{→ ""}
+ changed←input[0:at]+insert+input[at+n:λ(input)]
+ △ λ(changed)<128{→ ""}
+ head←changed[0:96]
+ body←changed[128:λ(changed)]
+ head+sha256Bytes(head+body)+body
+}
+
+witnessCandidates(▬ ß)
+ † λ(▬)<=3400
+ § ●==0||●==1
+{
+ readback←რ(▬+"0.ewt")
+ file←readback.data
+ △ ¬readback.ok||λ(file)<141||λ(file)>33554431{→ nativeError("missing reference witness")}
+ trials←["short","!"+file[1:λ(file)],file[0:96]+ბ(file[96]^1)+file[97:λ(file)],
+  witnessChange(file,8,1,ბ(0)),witnessChange(file,9,1,ბ(4)),witnessChange(file,10,1,ბ(1)),
+  witnessChange(file,16,4,ლ(0,4)),witnessChange(file,20,4,ლ(33554432,4)),
+  witnessChange(file,24,4,ლ(33554432,4)),witnessChange(file,28,4,ლ(100001,4)),
+  witnessChange(file,32,1,ბ(file[32]^1)),witnessChange(file,64,1,ბ(file[64]^1)),
+  witnessChange(file,128,1,ბ(255)),witnessChange(file,132,1,ბ(27)),
+  witnessChange(file,λ(file),0,"x"),witnessChange(file,128,1,ბ(4))]
+ ტ ი,v ε trials{
+  △ v==""||v==file||¬nativeFile(▬+"bad"+ς(ი)+".ewt",v){→ nativeError("cannot prepare mutation")}
+ }
+ 0
+}
+
+witnessReaderCases(▬ ß)[]NativeTrial
+ † λ(▬)<=3400
+ § 3<=λ(●)&&λ(●)<=48
+{
+ src←▬+"sample.en"
+ image←▬+"0.bin"
+ file←▬+"0.ewt"
+ normal←witnessTriple(src,image,file)
+ out←Ψ(║(NativeTrial),nativeRefusal(║(ß)))
+ out←Ψ(out,nativeRefusal(nativeTwo(src,file)))
+ out←Ψ(out,nativeRefusal(Ψ(normal,"--extra")))
+ out←Ψ(out,nativeRefusal(witnessTriple(src,image,src+"/missing")))
+ out←Ψ(out,nativeRefusal(witnessTriple(src,src+"/missing",file)))
+ out←Ψ(out,nativeRefusal(witnessTriple(src,▬+"1.bin",file)))
+ ტ ი,name ε ["other","syntax","types","unproved","failed","library","plugin","bad-macro"]
+  ¶ λ(out)==6+ი{
+  △ λ(name)>64{→ out}
+  out←Ψ(out,nativeRefusal(witnessTriple(▬+name+".en",image,file)))
+ }
+ ტ k,digit ε ↑(16) ¶ λ(out)==14+k{
+  out←Ψ(out,nativeRefusal(witnessTriple(src,image,▬+"bad"+ς(k)+".ewt")))
+ }
+ ტ k,digit ε ↑(4) ¶ λ(out)==30+k{
+  args←witnessTriple(src,▬+ς(k)+".bin",▬+ς(k)+".ewt")
+  out←Ψ(out,nativeSuccess(args,"checked "+witnessTarget(k)+(k==0||k==2?" linked image\n":" complete inventory\n")))
+ }
+ out
+}
+
+☆ witnessEquation(op ß,src ß,name ß,output ß)[]ß{Ψ(witnessTriple(op,src,name),output)}
+☆ witnessLeaf(op ß,src ß,name ß,image ß,file ß,proof ß)[]ß{
+ Ψ(Ψ(Ψ(witnessTriple(op,src,name),image),file),proof)
+}
+
+// Read back every actual derivation. A wrong statement, different
+// executable, malformed packet or mismatched proof must be refused.
+witnessProofCases(▬ ß)[]NativeTrial
+ † λ(▬)<=3400
+ § 1<=λ(●)&&λ(●)<=48
+{
+ src←▬+"sample.en"
+ file←▬+"0.ewt"
+ image←▬+"0.bin"
+ goal←▬+"source.goal"
+ derivation←▬+"raw.proof"
+ direct←▬+"source.proof"
+ bad←▬+"bad.proof"
+ out←Ψ(║(NativeTrial),nativeRefusal(║(ß)))
+ out←Ψ(out,nativeRefusal(nativeOne("prove")))
+ out←Ψ(out,nativeRefusal(witnessTriple("wrong",src,goal)))
+ out←Ψ(out,nativeRefusal(witnessEquation("extract",src,"delta",bad)))
+ out←Ψ(out,nativeRefusal(witnessEquation("extract",src,"dormant",goal)))
+ out←Ψ(out,nativeRefusal(witnessEquation("extract",▬+"types.en","delta",goal)))
+ out←Ψ(out,nativeRefusal(witnessTriple("derive",▬+"bad.goal",derivation)))
+ out←Ψ(out,nativeRefusal(witnessTriple("derive",▬+"open.goal",derivation)))
+ out←Ψ(out,nativeProduct(witnessEquation("extract",src,"delta",goal),■,goal))
+ out←Ψ(out,nativeProduct(witnessTriple("derive",goal,derivation),■,derivation))
+ out←Ψ(out,nativeSuccess(nativeTwo(goal,derivation),"checked "))
+ out←Ψ(out,nativeRefusal(nativeTwo(goal,bad)))
+ out←Ψ(out,nativeDiagnostic(nativeTwo(goal,▬+"short.proof"),"proof:1: expected name"))
+ out←Ψ(out,nativeDiagnostic(nativeTwo(goal,▬+"wronglast.proof"),"proof: last step must prove the stated goal"))
+ out←Ψ(out,nativeDiagnostic(witnessEquation("extract",src,"delta",src+"/out.goal"),"proof: cannot save output"))
+ out←Ψ(out,nativeRefusal(nativeTwo(goal,src+"/missing")))
+ out←Ψ(out,nativeProduct(witnessEquation("prove",src,"delta",direct),■,direct))
+ out←Ψ(out,nativeSuccess(witnessEquation("replay",src,"delta",direct),"checked "))
+ out←Ψ(out,nativeRefusal(witnessEquation("replay",▬+"wrong.en","delta",direct)))
+ out←Ψ(out,nativeRefusal(witnessEquation("replay",src,"delta",derivation)))
+ out←Ψ(out,nativeRefusal(witnessLeaf("prove-image",src,"!",image,file,bad)))
+ out←Ψ(out,nativeRefusal(witnessLeaf("prove-image",src,"delta",image,file,goal)))
+ out←Ψ(out,nativeRefusal(witnessLeaf("prove-image",src,"dormant",image,file,bad)))
+ out←Ψ(out,nativeRefusal(witnessLeaf("prove-image",▬+"syntax.en","delta",image,file,bad)))
+ out←Ψ(out,nativeRefusal(witnessLeaf("replay-image",src,"delta",src+"/missing",file,bad)))
+ out←Ψ(out,nativeRefusal(witnessLeaf("replay-image",src,"delta",image,▬+"bad0.ewt",bad)))
+ out←Ψ(out,nativeRefusal(witnessLeaf("replay-image",src,"delta",image,▬+"bad12.ewt",bad)))
+ out←Ψ(out,nativeRefusal(witnessLeaf("replay-image",src,"delta",▬+"1.bin",file,bad)))
+ out←Ψ(out,nativeRefusal(witnessLeaf("replay-image",▬+"wrong.en","delta",image,file,bad)))
+ out←Ψ(out,nativeRefusal(witnessLeaf("replay-image",src,"delta",image,file,src+"/missing")))
+ out←Ψ(out,nativeDiagnostic(witnessLeaf("replay-image",src,"delta",image,src+"/missing",bad),"machine: cannot read image or witness"))
+ out←Ψ(out,nativeDiagnostic(witnessLeaf("prove-image",src,"delta",image,file,""),"machine: expected a separate .proof destination"))
+ out←Ψ(out,nativeDiagnostic(witnessLeaf("prove-image",src,"delta",image,file,src+"/out.proof"),"proof: cannot save output"))
+ ტ ი,k ε ↑(4) ¶ λ(out)==33+3×ი{
+  path←▬+ς(k)
+  proof←path+".proof"
+  emit←witnessLeaf("prove-image",src,"delta",path+".bin",path+".ewt",proof)
+  verify←witnessLeaf("replay-image",src,"delta",path+".bin",path+".ewt",proof)
+  out←Ψ(out,nativeProduct(emit,■,proof))
+  out←Ψ(out,nativeSuccess(verify,"checked "+witnessTarget(k)+" delta "))
+  out←Ψ(out,nativeRefusal(Δ(verify,5,direct)))
+ }
+ out
+}
+
+// Closed image replay gets four executable examples in addition to the
+// cross-target sample. Build these with the same link and target options
+// as their subsequent writer commands, then compare stdout as raw bytes.
+☆ witnessExample(k)ß{
+ k==0?"examples/closed/count.en":k==1?"examples/closed/arithmetic.en":
+ k==2?"examples/closed/loop.en":"examples/closed/spell.en"
+}
+☆ witnessStdout(k)ß{
+ k==0?"55\ntrue\nA\x00B\n":k==1?"42\ntrue\n-9223372036854775808\n-2\n5\n":
+ k==2?"8192\n":"55\n"
+}
+☆ witnessEntrySummary(k)ß{
+ k==0?"7, 3 print events":k==1?"0, 5 print events":"0, 1 print events"
+}
+☆ witnessExpect(args []ß,path ß)[]ß{λ(args)>8?║(ß):Ψ(Ψ(args,"--expect"),path)}
+
+witnessEntryInputs(cc ß,▬ ß)
+ † λ(▬)<=3400
+ § ●==0||●==1
+{
+ △ ¬nativeFile(▬+"stdout.bin","42\n")||¬nativeFile(▬+"incorrect.bin","42"){→ 1}
+ burst←"►()§●==0{ი←0;ტი<4097¶ 0<=ი&&ი<=4097▼ 4097-ი{★ი;ი←ი+1}0}"
+ △ ¬nativeFile(▬+"burst.en",burst){→ 1}
+ ტ k ε ↑(4){
+  path←▬+"entry"+ς(k)
+  dest←path+".bin"
+  △ ¬nativeFile(path+".out",witnessStdout(k))||¬nativeFile(dest,nativeMarker()){→ 1}
+  command←witnessOptions(nativeBuildArgs("build",witnessExample(k),dest),k)
+  response←ც(cc,command)
+  binary←რ(dest)
+  △ ¬nativeOK(response,"")||¬binary.ok||λ(binary.data)<256{
+   ★(ჯ(command," "))
+   → nativeError("closed fixture compilation failed")
+  }
+ }
+ 0
+}
+
+witnessSupplement(▬ ß,writer β,entry β)[]NativeTrial
+ † λ(▬)<=3400
+ § 1<=λ(●)&&λ(●)<=48
+{
+ cases←writer?witnessWriterCases(▬):witnessReaderCases(▬)
+ △ ¬entry||λ(cases)>44{→ cases}
+ ტ k ε ↑(4) ¶ 1<=λ(cases)&&λ(cases)<=48{
+  △ λ(cases)>=48{→ cases}
+  path←▬+"entry"+ς(k)
+  args←witnessTriple(witnessExample(k),path+".bin",path+".ewt")
+  cases←Ψ(cases,writer?nativeProduct(witnessOptions(args,k),■,path+".ewt"):
+   nativeSuccess(args,"checked "+witnessTarget(k)+(k==0||k==2?" linked image\n":" complete inventory\n")))
+ }
+ cases
+}
+
+witnessEntryCases(▬ ß)[]NativeTrial
+ † λ(▬)<=3400
+ § 1<=λ(●)&&λ(●)<=48
+{
+ source←▬+"sample.en"
+ image←▬+"0.bin"
+ file←▬+"0.ewt"
+ normal←witnessTriple(source,image,file)
+ missing←source+"/missing"
+ out←Ψ(║(NativeTrial),nativeRefusal(║(ß)))
+ out←Ψ(out,nativeRefusal(nativeTwo(source,image)))
+ out←Ψ(out,nativeRefusal(Ψ(normal,"--expect")))
+ out←Ψ(out,nativeRefusal(Ψ(Ψ(normal,"--other"),file)))
+ out←Ψ(out,nativeDiagnostic(witnessTriple(source,image,missing),"cannot read witness"))
+ out←Ψ(out,nativeDiagnostic(witnessTriple(source,missing,file),"cannot read executable"))
+ out←Ψ(out,nativeRefusal(witnessTriple(missing,image,file)))
+ out←Ψ(out,nativeRefusal(witnessTriple(source,▬+"1.bin",file)))
+ out←Ψ(out,nativeRefusal(witnessTriple(source,▬+"invalid.bin",file)))
+ out←Ψ(out,nativeDiagnostic(witnessExpect(normal,missing),"cannot read expected output"))
+ out←Ψ(out,nativeDiagnostic(witnessExpect(normal,▬+"incorrect.bin"),"expected stdout differs from source"))
+ out←Ψ(out,nativeDiagnostic(witnessTriple(▬+"burst.en",image,file),"unsupported effect or output limit"))
+ ტ j,name ε ["other","syntax","types","unproved","failed","library","plugin","bad-macro","wrong"]
+  ¶ λ(out)==12+j{
+  △ λ(name)>64{→ out}
+  out←Ψ(out,nativeRefusal(witnessTriple(▬+name+".en",image,file)))
+ }
+ ტ k,q ε ↑(15) ¶ λ(out)==21+k{
+  out←Ψ(out,nativeRefusal(witnessTriple(source,image,▬+"bad"+ς(q)+".ewt")))
+ }
+ ტ k,q ε ↑(4) ¶ λ(out)==36+3×k{
+  path←▬+ς(q)
+  prefix←"checked closed entry "+witnessTarget(q)+"\nexit "
+  args←witnessTriple(source,path+".bin",path+".ewt")
+  out←Ψ(out,nativeSuccess(args,prefix+"0, 1 print events, 3 bytes, "))
+  out←Ψ(out,nativeSuccess(witnessExpect(args,▬+"stdout.bin"),prefix+"0, 1 print events, 3 bytes, "))
+  extra←▬+"entry"+ς(q)
+  real←witnessTriple(witnessExample(q),extra+".bin",extra+".ewt")
+  out←Ψ(out,nativeSuccess(witnessExpect(ð,extra+".out"),prefix+witnessEntrySummary(q)))
+ }
+ out
+}
+
+witnessSafe(path ß,▬ ß)β
+ † λ(▬)<=3400
+ § ¬●||covPrivate(path)
+{
+ △ ¬covPrivate(path)||ა(path,▬){→ □}
+ loaded←bootLoad(path)
+ △ ¬loaded.tree.ok{→ □}
+ ტ file ε loaded.files{△ ა(file,▬){→ □}}
+ ■
+}
+
+witnessPair(cc ß,source ß,dir ß,role ß,examples []NativeTrial)
+ † witnessDir(dir)&&witnessRole(role)&&1<=λ(examples)&&λ(examples)<=48
+ § ●==0||●==1
+{
+ ▬←witnessBase(dir)
+ stem←▬+role
+ work←stem+".work"
+ map←stem+".hits"
+ plain←stem+".normal"
+ observed←stem+".trace"
+ log←stem+".log"
+ loaded←bootLoad(source)
+ t←loaded.tree
+ △ ¬t.ok{→ nativeError(t.error)}
+ domain←covDomain(t)
+ mainID←checkGlobal(t,"main")
+ △ domain.error!=""||mainID<0||λ(observed)>3990{→ nativeError("invalid trace domain")}
+ △ ¬nativeFile(log,"incomplete\n")||¬covPendingStart(domain,work){→ 1}
+ △ ¬nativeCompile(cc,source,plain,"build")||¬nativeCompile(cc,source,observed,"trace"){
+  ★(source)
+  → nativeError("could not build native reference and traced subject")
+ }
+ session←NativeSession(plain,observed,work,domain,3×mainID)
+ rows←Ψ(║(ß),"trial\texpected\tcommand")
+ ტ k,trial ε examples ¶ λ(rows)==k+1{
+  △ nativeTrial(session,trial)!=0{
+   ★(role)
+   ★(k)
+   ★(ჯ(trial.args," "))
+   → nativeError("native pair failed")
+  }
+  args←ჯ(trial.args," ")
+  △ λ(args)>65536{→ 1}
+  rows←Ψ(rows,ς(k)+(trial.success?"\taccept\t":"\trefuse\t")+args)
+ }
+ final←bootLoad(source)
+ △ ¬final.tree.ok||covTreeID(final.tree)!=domain.treeID{→ nativeError("changed subject")}
+ △ ¬covPendingFinish(domain,work,☴,"native"){→ nativeError("cannot publish native results")}
+ report←ჯ(rows,"\n")
+ △ λ(report)==0||λ(report)>33554431||¬nativeFile(log,report+"\n"){→ nativeError("cannot publish trial log")}
+ ★(role+" native scenarios")
+ ★(λ(examples))
+ 0
+}
+
+►() § ●==0||●==1{
+ △ ღ()<4||ღ()>7{
+  → nativeError("usage coverage-witness COMPILER WRITER.en READER.en PRIVATE_EXISTING_DIR [GUARDS.en [PROOF.en [ENTRY.en]]]")
+ }
+ cc←moduleClean(გ(1))
+ writer←moduleClean(გ(2))
+ reader←moduleClean(გ(3))
+ dir←moduleClean(გ(4))
+ △ ¬witnessDir(dir){→ nativeError("invalid work directory")}
+ ▬←witnessBase(dir)
+ △ ¬covPrivate(cc)||λ(▬)>3400||ა(cc,▬)||¬witnessSafe(writer,▬)||¬witnessSafe(reader,▬){
+  → nativeError("unsafe or unreadable input")
+ }
+ guards←ღ()>=5?moduleClean(გ(5)):""
+ proof←ღ()>=6?moduleClean(გ(6)):""
+ entry←ღ()==7?moduleClean(გ(7)):""
+ △ ღ()>=5&&¬witnessSafe(guards,▬){→ nativeError("unsafe or unreadable effect guards")}
+ △ ღ()>=6&&¬witnessSafe(proof,▬){→ nativeError("unsafe or unreadable proof reader")}
+ △ ღ()==7&&¬witnessSafe(entry,▬){→ nativeError("unsafe or unreadable closed entry reader")}
+ △ witnessInputs(cc,▬)!=0{→ 1}
+ △ entry!=""&&witnessEntryInputs(cc,▬)!=0{→ 1}
+ △ witnessPair(cc,writer,dir,"witness",witnessSupplement(▬,■,entry!=""))!=0{→ 1}
+ △ witnessCandidates(▬)!=0{→ 1}
+ △ witnessPair(cc,reader,dir,"audit",witnessSupplement(▬,□,entry!=""))!=0{→ 1}
+ △ proof!=""&&witnessPair(cc,proof,dir,"proof",witnessProofCases(▬))!=0{→ 1}
+ △ entry!=""&&witnessPair(cc,entry,dir,"entry",witnessEntryCases(▬))!=0{→ 1}
+ △ guards!=""{
+  expected←"ok task, numeric, repeat, external request, callback, OS ABI and embedded data mutations on three targets\n"
+  → witnessPair(cc,guards,dir,"effects",Ψ(║(NativeTrial),nativeSuccess(║(ß),expected)))
+ }
+ 0
+}
+
+Ж witnessTraceInterface{
+ ✔ λ(witnessWriterCases("build/tmp-"))==29&&λ(witnessReaderCases("build/tmp-"))==34
+ ✔ λ(witnessProofCases("build/tmp-"))==45
+ ✔ ¬witnessRole("closed")&&witnessRole("effects")&&witnessRole("entry")
+ ✔ λ(witnessSupplement("build/tmp-",■,■))==33&&λ(witnessSupplement("build/tmp-",□,■))==38
+ ✔ λ(witnessEntryCases("build/tmp-"))==48
+ ✔ witnessChange("short",0,1,"x")==""
+}

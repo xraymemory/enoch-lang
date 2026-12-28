@@ -1,0 +1,219 @@
+Ђ "wiretext.en"
+Ђ "../std/platform/process.en"
+Ђ "../std/platform/io.en"
+
+// A Model Context Protocol server on standard input and output. Each request
+// is one line of JSON. Each tool runs enoch-quest or enochc from the directory
+// that holds this program, with explicit arguments and no shell. The server
+// adds no authority: it can read and write what its user can.
+MCPParam{name ß,required β,about ß}
+MCPTool{name ß,about ß,params []MCPParam}
+MCPRun{ok β,text ß}
+
+☆ mcpFile()MCPParam{MCPParam("file",■,"Path of the program, relative to the server's directory")}
+☆ mcpQuest()MCPParam{MCPParam("quest",■,"Name of the quest")}
+☆ mcpWho(required β)MCPParam{MCPParam("agent",required,"Your name: letters, digits, _ or -")}
+☆ mcpHub(required β)MCPParam{MCPParam("hub",required,"Address of a running enoch-hub, such as 10.0.0.5:7707. Use it when agents are on different machines")}
+☆ mcpReply()MCPParam{MCPParam("body",■,"The function body only, as one { ... } block")}
+
+○ mcpList(a MCPParam,n,x MCPParam,y MCPParam,z MCPParam,w MCPParam)[]MCPParam
+ § λ(●)<=5
+{
+ out←Ψ(║(MCPParam),a)
+ △ n>1{out←Ψ(out,x)}
+ △ n>2{out←Ψ(out,y)}
+ △ n>3{out←Ψ(out,z)}
+ △ n>4{out←Ψ(out,w)}
+ out
+}
+
+○ mcpTools()[]MCPTool
+ § λ(●)==13
+{
+ f←mcpFile()
+ q←mcpQuest()
+ out←║(MCPTool)
+ out←Ψ(out,MCPTool("enoch_check","Prove a program and run its tests. Reports every failure as JSON, with inputs that break the claim. Quests may still be open.",mcpList(f,2,MCPParam("since",□,"An earlier version that passed. Only what changed is proved again"),f,f,f)))
+ out←Ψ(out,MCPTool("enoch_wraps","Find arithmetic that can leave the 64-bit range and wrap, with example inputs.",mcpList(f,1,f,f,f,f)))
+ out←Ψ(out,MCPTool("quest_list","List the open quests and todos of a program, with their contracts.",mcpList(f,1,f,f,f,f)))
+ out←Ψ(out,MCPTool("quest_next","Claim the unclaimed quest that most other code waits on.",mcpList(f,3,mcpWho(■),mcpHub(□),f,f)))
+ out←Ψ(out,MCPTool("quest_claim","Claim one quest, so that no other agent takes it.",mcpList(f,4,q,mcpWho(■),mcpHub(□),f)))
+ out←Ψ(out,MCPTool("quest_release","Give up a claim.",mcpList(f,4,q,mcpWho(■),mcpHub(□),f)))
+ out←Ψ(out,MCPTool("quest_brief","Get the context needed to fill one quest: its contract and what the contract depends on. Read this instead of the whole program.",mcpList(f,2,q,f,f,f)))
+ out←Ψ(out,MCPTool("quest_fill","Prove a body against its contract and write it into the program. A body that does not prove changes nothing.",mcpList(f,4,q,mcpReply(),mcpWho(□),f)))
+ out←Ψ(out,MCPTool("quest_offer","Prove a body and publish it through the hub for the planner to gather.",mcpList(f,5,q,mcpReply(),mcpWho(■),mcpHub(■))))
+ out←Ψ(out,MCPTool("quest_board","Show who has claimed and answered each quest on the hub.",mcpList(f,2,mcpHub(■),f,f,f)))
+ out←Ψ(out,MCPTool("quest_gather","Fetch the published answers, prove them again and write the good ones into the program.",mcpList(f,2,mcpHub(■),f,f,f)))
+ out←Ψ(out,MCPTool("quest_trick","Try lazy bodies against a contract. If one passes, the contract may be too weak.",mcpList(f,2,q,f,f,f)))
+ Ψ(out,MCPTool("quest_pact","List the contracts that differ between two versions of a program.",mcpList(MCPParam("old",■,"Earlier version"),2,MCPParam("file",■,"New version"),f,f,f)))
+}
+
+○ mcpCatalog()ß
+ § λ(●)<=134217728
+{
+ rows←║(ß)
+ ტ k,t ε mcpTools() ¶ λ(rows)==k{
+  fields←║(ß)
+  needs←║(ß)
+  ტ j,p ε t.params ¶ λ(fields)==j&&λ(needs)<=j{
+   fields←Ψ(fields,wireThree(wireText(p.name),":{\"type\":\"string\",\"description\":",wireThree(wireText(p.about),"}","")))
+   △ p.required{needs←Ψ(needs,wireText(p.name))}
+  }
+  head←wireThree("{\"name\":",wireText(t.name),wireThree(",\"description\":",wireText(t.about),",\"inputSchema\":{\"type\":\"object\",\"properties\":{"))
+  rows←Ψ(rows,wireThree(head,ჯ(fields,","),wireThree("},\"required\":[",ჯ(needs,","),"],\"additionalProperties\":false}}")))
+ }
+ wireThree("{\"tools\":[",ჯ(rows,","),"]}")
+}
+
+// Programs sit next to this one, whether it was started by path or link.
+mcpBeside(name ß)ß
+ § λ(●)<=4200
+{
+ self←█("os.executable","","",0)
+ path←self.data
+ △ ¬self.ok||λ(path)==0||λ(path)>4095||λ(name)>64{→ ""}
+ at←0
+ ტ k,c ε path ¶ 0<=at&&at<=k{△ c==47{at←k+1}}
+ at<=λ(path)?path[0:at]+name:""
+}
+
+mcpRun(name ß,args []ß)MCPRun
+ § λ(●.text)<=33554432
+{
+ tool←mcpBeside(name)
+ △ tool==""||λ(args)>100{→ MCPRun(□,"cannot find the Enoch tools")}
+ cmd←Ψ(║(ß),tool)
+ ტ k,x ε args ¶ λ(cmd)==k+1{cmd←Ψ(cmd,x)}
+ r←runReported(cmd,"",600000,■)
+ △ ¬r.completed{→ MCPRun(□,"the tool did not finish")}
+ MCPRun(r.ok,r.output)
+}
+
+mcpBody(data ß)ß
+ § λ(●)<=100
+{
+ mark←█("os.random","","",16)
+ △ ¬mark.ok||λ(mark.data)!=16{→ ""}
+ path←"/tmp/enoch-"+digestHex(mark.data)+".body"
+ █("fs.create",path,data,384).ok?path:""
+}
+
+mcpCall(name ß,input ß)MCPRun
+ † λ(input)<=16777216
+ § λ(●.text)<=33554432
+{
+ found←□
+ ტ t ε mcpTools(){
+  △ t.name==name{
+   found←■
+   ტ p ε t.params{
+    text←wireField(input,p.name)
+    △ p.required&&text==""{→ MCPRun(□,"missing argument: "+(λ(p.name)<100?p.name:""))}
+    △ text!=""&&p.name!="body"&&text[0]==45{→ MCPRun(□,"an argument cannot start with -")}
+   }
+  }
+ }
+ △ ¬found{→ MCPRun(□,"unknown tool")}
+ file←wireField(input,"file")
+ ¿←wireField(input,"quest")
+ agent←wireField(input,"agent")
+ hub←wireField(input,"hub")
+ since←wireField(input,"since")
+ one←Ψ(║(ß),file)
+ op←name=="enoch_check"?"check":name=="enoch_wraps"?"wraps":λ(name)>6?name[6:λ(name)]:""
+ args←Ψ(║(ß),op)
+ △ op=="pact"{→ mcpRun("enoch-quest",Ψ(Ψ(args,wireField(input,"old")),file))}
+ args←Ψ(args,file)
+ △ op=="check"&&since!=""{args←Ψ(Ψ(args,"--since"),since)}
+ path←""
+ △ op=="fill"||op=="offer"{
+  path←mcpBody(wireField(input,"body"))
+  △ path==""||λ(¿)>1000{→ MCPRun(□,"cannot stage the body")}
+  args←Ψ(args,¿+"="+path)
+  △ op=="fill"{args←Ψ(args,"--in-place");△ agent!=""{args←Ψ(Ψ(args,"--by"),agent)}}▽{args←Ψ(args,agent)}
+ }▽ △ op=="gather"{args←Ψ(args,"--in-place")}
+ ▽ △ op=="next"{args←Ψ(args,agent)}
+ ▽ △ op=="claim"||op=="release"{args←Ψ(Ψ(args,¿),agent)}
+ ▽ △ op=="brief"||op=="trick"{args←Ψ(args,¿)}
+ △ hub!=""{
+  // The key stays with the server. A model never needs to see it.
+  key←█"os.env" "ENOCH_TEAM" "" 0
+  △ ¬key.ok||key.data==""{→ MCPRun(□,"set ENOCH_TEAM to the team key file before starting enoch-mcp")}
+  args←ΨΨΨΨargs "--hub" hub "--team" (key.data)
+ }
+ r←mcpRun("enoch-quest",args)
+ △ path!=""{█("fs.unlink",path,"",0)}
+ r
+}
+
+☆ mcpGuide()ß{
+ "Enoch programs are proved against contracts. To work on one: quest_next to claim a quest, quest_brief to read only what it needs, then quest_fill with the body. When a proof fails, use the counterexample in the reply. Never weaken a contract to make a proof pass."
+}
+
+mcpAnswer(line ß)ß
+ § λ(●)<=134217728
+{
+ bad←"{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Parse error\"}}"
+ △ λ(line)>16777216{→ bad}
+ whole←jsonLoads(line)
+ △ ¬whole.ok||whole.kind!="object"{→ bad}
+ id←jsonGet(line,"id")
+ method←wireField(line,"method")
+ // A message without an id is a notification and gets no reply.
+ △ ¬id.ok||method==""{→ ""}
+ head←wireThree("{\"jsonrpc\":\"2.0\",\"id\":",id.raw,",\"result\":")
+ params←jsonGet(line,"params")
+ input←params.ok&&λ(params.raw)<=16777216?params.raw:"{}"
+ △ method=="ping"{→ wireThree(head,"{}}","")}
+ △ method=="tools/list"{→ wireThree(head,mcpCatalog(),"}")}
+ △ method=="initialize"{
+  asked←wireField(input,"protocolVersion")
+  version←asked=="2024-11-05"||asked=="2025-03-26"||asked=="2025-06-18"?asked:"2025-06-18"
+  about←"{\"protocolVersion\":\""+version+"\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"enoch\",\"version\":\"0.6.0\"},\"instructions\":"
+  → wireThree(head,about,wireThree(wireText(mcpGuide()),"}}",""))
+ }
+ △ method=="tools/call"{
+  given←jsonGet(input,"arguments")
+  r←mcpCall(wireField(input,"name"),given.ok&&λ(given.raw)<=16777216?given.raw:"{}")
+  text←r.text==""?(r.ok?"done":"failed without output"):r.text
+  body←wireThree("{\"content\":[{\"type\":\"text\",\"text\":",wireText(text),r.ok?"}],\"isError\":false}":"}],\"isError\":true}")
+  → wireThree(head,body,"}")
+ }
+ wireThree("{\"jsonrpc\":\"2.0\",\"id\":",id.raw,",\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}")
+}
+
+►() § ●==0||●==1{
+ △ ღ()>0{
+  ★("enoch-mcp speaks the Model Context Protocol on standard input and output.")
+  ★("Start it from the directory of your program, for example: claude mcp add enoch -- enoch-mcp")
+  → გ(1)=="--help"?0:1
+ }
+ open←■
+ left←9223372036854775807
+ ტ open&&left>0 ¶ left>=0 ▼ left{
+  parts←║(ß)
+  size←0
+  more←■
+  room←300
+  ტ more&&room>0 ¶ λ(parts)<=300-room&&0<=room&&room<=300&&0<=size&&size<=19660800 ▼ room{
+   r←readLine()
+   △ ¬r.ok||r.data==""{open←□;more←□}▽{
+    △ ჰ(r.data,"\n"){more←□}
+    △ size<=19595264{size←size+λ(r.data);parts←Ψ(parts,r.data)}
+   }
+   room←room-1
+  }
+  line←ჯ(parts,"")
+  △ ჭ(line)!=""&&ჭ(line)!="\n"{
+   reply←¤(mcpAnswer(line))
+   △ reply!=""{★(reply)}
+  }
+  left←left-1
+ }
+ 0
+}
+
+Ж mcpProtocol{
+ list←mcpCatalog()
+ ✔ jsonLoads(list).ok&&φ(list,"\"quest_brief\"")>0
+}

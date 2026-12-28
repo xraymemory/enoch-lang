@@ -1,0 +1,55 @@
+// Every concrete implementation must establish a genuine equivalence
+// relation, including when a key represents only part of a larger record.
+Σ Equatable(A){
+ same(A,A)β
+ უ reflexive(x){A::same(x,x)}
+ უ symmetric(x,y){A::same(x,y)==A::same(y,x)}
+ უ transitive(x,y,z){¬A::same(x,y)||¬A::same(y,z)||A::same(x,z)}
+}
+
+☆ same_i(x,y)β{x==y}
+☆ same_b(x β,y β)β{x==y}
+☆ same_s(x ß,y ß)β{x==y}
+☆ same_f64(x ф,y ф)β{≈(x,y)}
+
+Γ[T:Equatable] ☆ seqHas(items []T,value T)β{
+ Э(ი,0,λ(items),T::same(items[ი],value))
+}
+
+Γ[T:Equatable] ☆ seqEqual(left []T,right []T)β{
+ λ(left)==λ(right)&&∀(ი,0,λ(left),T::same(left[ი],right[ი]))
+}
+
+Γ[T:Equatable] ☆ seqUnique(items []T)β{
+ ∀(ი,0,λ(items),∀(j,0,ი,¬T::same(items[j],items[ი])))
+}
+
+// Move the final item into the removed slot. A missing index leaves the
+// sequence unchanged. The expression is transparent to all callers.
+Γ[T] ☆ seqSwapErase(items []T,index)[]T{
+ index<0||index>=λ(items)?items:index==λ(items)-1?items[0:index]:
+ Δ(items[0:λ(items)-1],index,items[λ(items)-1])
+}
+
+Γ[T:Equatable] ○ seqIndex(items []T,value T)
+ § -1<=●&&●<λ(items)
+ § ●<0||T::same(items[●],value)
+ § ∀(ი,0,●<0?λ(items):●,¬T::same(items[ი],value))
+ § (●>=0)==seqHas::[T](items,value)
+{
+ ტ ი,item ε items ¶ ∀(j,0,ი,¬T::same(items[j],value)){
+  △ T::same(item,value){→ ი}
+ }
+ -1
+}
+
+Ж equalityCases{
+ xs←Ψ(Ψ(Ψ(║(ß),"a"),"b"),"a")
+ ✔ ¬seqUnique::[ß](xs)&&seqIndex::[ß](xs,"a")==0&&seqIndex::[ß](xs,"z")== -1
+ ✔ seqEqual::[ß](xs,xs)&&¬seqEqual::[ß](xs,xs[0:2])
+ ✔ seqHas::[ი](Ψ(║(ი),-1),-1)&&¬seqHas::[β](║(β),■)
+ ✔ seqHas::[β](Ψ(║(β),□),□)&&¬seqHas::[β](Ψ(║(β),□),■)
+ ✔ ¬seqHas::[ф](Ψ(║(ф),-0.0),0.0)
+ ✔ seqSwapErase::[ß](xs,1)[1]=="a"&&λ(seqSwapErase::[ß](xs,2))==2
+ ✔ λ(seqSwapErase::[ß](xs,-1))==3&&λ(seqSwapErase::[ß](xs,3))==3
+}

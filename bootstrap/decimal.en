@@ -1,0 +1,163 @@
+Ђ "checkfloat.en"
+
+// Unsigned decimal tokens only. A leading minus is a separate unary
+// expression and also supplies the sign bit for a rounded zero.
+FloatBits{ok β,bits}
+☆ decimalUnit(n){
+ n==0?1:n==1?10:n==2?100:n==3?1000:n==4?10000:n==5?100000:
+ n==6?1000000:n==7?10000000:n==8?100000000:1000000000
+}
+
+// Little-endian base 10^9 limbs. Multiply by 2^step or by 5^(-step);
+// in the latter case the caller moves the decimal point left by -step.
+// Both factors fit in one limb, so every product plus carry fits in i.
+decimalScale(d []ი,▷)[]ი
+ † λ(d)<=255&& -12<=▷&&▷<=29
+ § λ(●)==0||λ(●)==λ(d)||λ(●)==λ(d)+1
+ § ∀(j,0,λ(●),0<=●[j]&&●[j]<1000000000)
+{
+ factor←1
+ △ ▷<0{
+  j←0
+  ტ j< -▷ ¶ 0<=j&&j<= -▷ ▼ -▷-j{factor←factor×5;j←j+1}
+ }▽{factor←1<<▷}
+ out←║(ი)
+ carry←0
+ ტ j,x ε d
+  ¶ λ(out)==j&&0<=carry&&carry<1000000000
+  ¶ ∀(k,0,j,0<=out[k]&&out[k]<1000000000){
+  v←x×factor+carry
+  △ v<0||v>=1000000000000000000{→ ║(ი)}
+  out←Ψ(out,v%1000000000)
+  carry←v/1000000000
+ }
+ △ carry!=0{out←Ψ(out,carry)}
+ out
+}
+
+// The scaled significand has a guard bit. Digits below the units place,
+// discarded low bits, and the unretained input suffix form one sticky bit.
+decimalRound(d []ი,exponent,scale,tail β)FloatBits
+ § ¬●.ok||0<=●.bits&&●.bits<0x7ff0000000000000
+{
+ fail←FloatBits(□,0)
+ △ exponent< -2000||exponent>9||scale< -1024||scale>1075{→ fail}
+ lost←tail
+ whole←0
+ j←λ(d)
+ ტ j>0 ¶ 0<=j&&j<=λ(d) ▼ j{
+  j←j-1
+  shift←exponent+9×j
+  limb←d[j]
+  △ shift>=0{whole←whole×1000000000+limb}
+  ▽ △ shift<= -9{lost←lost||limb!=0}
+  ▽{
+   unit←decimalUnit(-shift)
+   whole←whole×(1000000000/unit)+limb/unit
+   lost←lost||limb%unit!=0
+  }
+ }
+ △ exponent>0{whole←whole×decimalUnit(exponent)}
+ △ whole<0{→ fail}
+ places←scale
+ ტ whole>=0x40000000000000 ¶ whole>=0 ▼ whole{
+  lost←lost||whole%2!=0
+  whole←whole/2
+  places←places-1
+ }
+ mantissa←whole/2
+ △ whole%2!=0&&(lost||mantissa%2!=0){mantissa←mantissa+1}
+ // At scale 1075 this is the subnormal encoding directly. Otherwise the
+ // implicit bit contributes one exponent unit. A carry rounds into the
+ // next binade, including at the minimum normal and overflow boundaries.
+ △ places< -970||places>1075{→ fail}
+ bits←(1075-places)×0x10000000000000+mantissa
+ △ bits<0||bits>=0x7ff0000000000000{→ fail}
+ FloatBits(■,bits)
+}
+
+// All binary64 rounding boundaries are dyadics m*2^e with m<2^54 and
+// e>=-1075. Even m*5^1075 has fewer than 810 digits. Beyond that prefix
+// a nonzero suffix can only distinguish an exact midpoint from just above.
+bootFloat(text ß)FloatBits
+ § ¬●.ok||0<=●.bits&&●.bits<0x7ff0000000000000
+{
+ fail←FloatBits(□,0)
+ n←λ(text)
+ △ n<3||¬frontDigit(text[0]){→ fail}
+ token←frontReadNumber(text,0)
+ △ token.kind!="float"||token.next!=n{→ fail}
+ ი←0
+ fractional←□
+ power←0
+ kept←0
+ prefix←║(ი)
+ limb←0
+ tail←□
+ ტ ი<n&&text[ი]!=69&&text[ი]!=101
+  ¶ 0<=ი&&ი<=n&& -ი<=power&&power<=ი
+  ¶ 0<=kept&&kept<=810&&λ(prefix)<=90
+  ▼ n-ი{
+  c←text[ი]
+  △ c==46{fractional←■}
+  ▽ △ kept==0&&c==48{
+   △ fractional{power←power-1}
+  }▽{
+   △ ¬fractional{power←power+1}
+   △ kept<810{
+    limb←10×limb+c-48
+    kept←kept+1
+    △ kept%9==0{
+     △ λ(prefix)==90{→ fail}
+     prefix←Ψ(prefix,limb)
+     limb←0
+    }
+   }▽ △ c!=48{tail←■}
+  }
+  ი←ი+1
+ }
+ △ kept==0{→ FloatBits(■,0)}
+ △ ი<n{power←power+checkExponent(text,ი+1)}
+ △ power>309{→ fail}
+ △ power< -323{→ FloatBits(■,0)}
+ △ kept%9!=0{prefix←Ψ(prefix,limb×decimalUnit(9-kept%9))}
+ digits←║(ი)
+ j←λ(prefix)
+ ტ j>0 ¶ 0<=j&&j<=λ(prefix)&&λ(digits)==λ(prefix)-j ▼ j{
+  j←j-1
+  digits←Ψ(digits,prefix[j])
+ }
+ // 3.322 approximates log2(10) to better than 0.0001. Over this range
+ // the scaled value lies between 2^54 and 2^61 unless capped to preserve
+ // subnormal precision. Only this choice of working scale is approximate.
+ scale←56-(power-1)×3322/1000
+ △ scale>1075{scale←1075}
+ exponent←power-9×λ(prefix)+(scale<0?scale:0)
+ // At most 90 input limbs and one carry per step. Even the longest
+ // conversion takes at most 81 steps (967/12 or 1075/29, rounded up).
+ remaining←scale
+ ტ remaining!=0
+  ¶ -1024<=remaining&&remaining<=1075
+  ▼ remaining<0?-remaining:remaining{
+  ▷←remaining>29?29:remaining< -12?-12:remaining
+  △ λ(digits)>255{→ fail}
+  digits←decimalScale(digits,▷)
+  △ λ(digits)==0{→ fail}
+  remaining←remaining-▷
+ }
+ decimalRound(digits,exponent,scale,tail)
+}
+
+Ж decimalBits{
+ ✔ bootFloat("8.5").bits==0x4021000000000000
+ ✔ bootFloat("1e20").bits==0x4415af1d78b58c40
+ ✔ bootFloat("9007199254740993.0").bits==0x4340000000000000
+ ✔ bootFloat("9007199254740995.0").bits==0x4340000000000002
+ ✔ bootFloat("0e999999999999").ok&&¬bootFloat("1e999999999999").ok
+ tiny←bootFloat("1e-999999999999")
+ ✔ tiny.ok&&tiny.bits==0
+ half←Ψ(║(ი),1)
+ tied←decimalRound(half,0,1075,□)
+ ✔ tied.ok&&tied.bits==0&&decimalRound(half,0,1075,■).bits==1
+ ✔ ¬bootFloat("1e+").ok&&¬bootFloat("1.0.").ok
+}

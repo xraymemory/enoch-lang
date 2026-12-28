@@ -1,0 +1,139 @@
+Ђ "std/order"
+Ђ "std/option"
+
+Γ[T] Heap{items []T}
+Γ[T] HeapTake{item Option::[T],rest Heap::[T]}
+Γ[T] ☆ heapNew()Heap::[T]{Heap::[T](║(T))}
+Γ[T] ☆ heapTop(h Heap::[T])Option::[T]{optionAt::[T](h.items,0)}
+
+☆ priorityParent(child){(child-1)/2}
+Γ[T:Ordered] ☆ heapOK(h Heap::[T])β{
+ ∀(j,1,λ(h.items),¬T::less(h.items[j],h.items[priorityParent(j)]))
+}
+
+// During an upward sift only the edge entering p may be unordered. During
+// a downward sift only edges leaving p may be unordered. In either case
+// the children of p still respect their grandparent's priority.
+Γ[T:Ordered] ☆ priorityPath(items []T,p,rising β)β{
+ 0<=p&&p<λ(items)&&
+ ∀(j,1,λ(items),(rising?j==p:priorityParent(j)==p)||¬T::less(items[j],items[priorityParent(j)]))&&
+ (p==0||∀(j,1,λ(items),priorityParent(j)!=p||¬T::less(items[j],items[priorityParent(p)])))
+}
+
+Γ[T:Ordered] ○ heapInsert(h Heap::[T],value T)Heap::[T]
+ † heapOK::[T](h)&&λ(h.items)<2147483647
+ § heapOK::[T](●)&&λ(●.items)==λ(h.items)+1
+ § Э(j,0,λ(●.items),¬T::less(●.items[j],value)&&¬T::less(value,●.items[j]))
+{
+ a←Ψ(h.items,value)
+ p←λ(h.items)
+ ტ p>0&&T::less(a[p],a[priorityParent(p)])
+  ¶ λ(a)==λ(h.items)+1&&priorityPath::[T](a,p,■)
+  ¶ ¬T::less(a[p],value)&&¬T::less(value,a[p])
+  ▼ p{
+  parent←priorityParent(p)
+  a←Δ(Δ(a,p,a[parent]),parent,a[p])
+  p←parent
+ }
+ ✔ ∀(j,1,λ(a),¬T::less(a[j],a[priorityParent(j)]))
+ Heap::[T](a)
+}
+
+Γ[T:Ordered] ○ priorityChild(a []T,p)
+ † 0<=p&&p<λ(a)&&2×p+1<λ(a)
+ § 0<=●&&●<λ(a)&&(●==2×p+1||●==2×p+2)
+ § ¬T::less(a[2×p+1],a[●])
+ § 2×p+2>=λ(a)||¬T::less(a[2×p+2],a[●])
+ § T::less(a[●],a[p])||¬T::less(a[2×p+1],a[p])&&
+  (2×p+2>=λ(a)||¬T::less(a[2×p+2],a[p]))
+{
+ left←2×p+1
+ right←left+1
+ right<λ(a)&&T::less(a[right],a[left])?right:left
+}
+
+// Bound the proof at one descent. The two selected indices exchange
+// priorities and all unrelated slots keep their former priority.
+Γ[T:Ordered] ○ priorityStep(a []T,p,c)[]T
+ † priorityPath::[T](a,p,□)&&0<=c&&c<λ(a)&&(c==2×p+1||c==2×p+2)
+ † T::less(a[c],a[p])&&¬T::less(a[2×p+1],a[c])
+ † 2×p+2>=λ(a)||¬T::less(a[2×p+2],a[c])
+ § λ(●)==λ(a)&&priorityPath::[T](●,c,□)
+{
+ ✔ priorityParent(c)==p
+ ✔ ∀(j,1,λ(a),priorityParent(j)!=p||j==2×p+1||j==2×p+2)
+ next←Δ(Δ(a,p,a[c]),c,a[p])
+ ✔ ∀(j,1,λ(next),priorityParent(j)!=c||¬T::less(next[j],next[p]))
+ next
+}
+
+Γ[T:Ordered] ○ priorityDone(a []T,p)β
+ † priorityPath::[T](a,p,□)
+ † 2×p+1>=λ(a)||¬T::less(a[2×p+1],a[p])
+ † 2×p+2>=λ(a)||¬T::less(a[2×p+2],a[p])
+ § ●&&heapOK::[T](Heap::[T](a))
+{
+ ✔ ∀(j,1,λ(a),priorityParent(j)!=p||j==2×p+1||j==2×p+2)
+ heapOK::[T](Heap::[T](a))
+}
+
+Γ[T:Ordered] ○ priorityRest(a []T)Heap::[T]
+ † λ(a)>0&&heapOK::[T](Heap::[T](a))
+ § heapOK::[T](●)&&λ(●.items)==λ(a)-1
+{
+ n←λ(a)-1
+ △ n==0{→ heapNew::[T]()}
+ items←Δ(a[0:n],0,a[n])
+ p←0
+ ტ 2×p+1<n
+  ¶ λ(items)==n&&priorityPath::[T](items,p,□)
+  ▼ n-p{
+  child←priorityChild::[T](items,p)
+  △ ¬T::less(items[child],items[p]){
+   ✔ priorityDone::[T](items,p)
+   → Heap::[T](items)
+  }
+  items←priorityStep::[T](items,p,child)
+  p←child
+ }
+ ✔ priorityDone::[T](items,p)
+ Heap::[T](items)
+}
+
+Γ[T:Ordered] ○ heapExtract(h Heap::[T])HeapTake::[T]
+ † heapOK::[T](h)
+ § heapOK::[T](●.rest)&&λ(●.rest.items)==(λ(h.items)==0?0:λ(h.items)-1)
+ § Option::[T]::isSome(●.item)==(λ(h.items)>0)
+ § λ(h.items)==0||¬T::less(optionOr::[T](●.item,h.items[0]),h.items[0])
+ § λ(h.items)==0||∀(j,0,λ(h.items),¬T::less(h.items[j],optionOr::[T](●.item,h.items[0])))
+{
+ a←h.items
+ △ λ(a)==0{→ HeapTake::[T](Option::[T]::None(),h)}
+ // Induction along the array establishes the global root minimum from
+ // the local parent-child inequalities.
+ ტ ი,unused ε a ¶ ∀(k,0,ი,¬T::less(a[k],a[0])){}
+ HeapTake::[T](Option::[T]::Some(a[0]),priorityRest::[T](a))
+}
+
+Γ[T:Ordered] ○ heapFrom(items []T)Heap::[T]
+ § heapOK::[T](●)&&λ(●.items)==λ(items)
+{
+ h←heapNew::[T]()
+ ტ ი,x ε items ¶ heapOK::[T](h)&&λ(h.items)==ი{h←heapInsert::[T](h,x)}
+ h
+}
+
+Ж typedHeap{
+ input←Ψ(Ψ(Ψ(Ψ(Ψ(║(ი),3),1),5),1),2)
+ h←heapFrom::[ი](input)
+ ✔ heapOK::[ი](h)&&optionOr::[ი](heapTop::[ი](h),0)==1
+ original←h
+ ტ expected ε [1,1,2,3,5]{
+  popped←heapExtract::[ი](h)
+  ✔ Option::[ი]::isSome(popped.item)&&optionOr::[ი](popped.item,-1)==expected
+  h←popped.rest
+  ✔ heapOK::[ი](h)
+ }
+ ✔ λ(h.items)==0&&Option::[ი]::isNone(heapExtract::[ი](h).item)&&λ(original.items)==5
+ ✔ ¬heapOK::[ი](Heap::[ი](Ψ(Ψ(║(ი),5),1)))
+}

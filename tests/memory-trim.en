@@ -1,0 +1,31 @@
+Ђ "std/platform/memory"
+SampleSave{key,view ß}
+○ trimSource(n)SampleSave
+ † 0<=n&&n<=127
+ §●.key==n&&λ●.view<=128
+{
+ text←ჯძ8192║(ი)║(ß)ბn""
+ SampleSave(n,λtext<128?"":text[0:128])
+}
+►() § 0<=●&&●<=8{
+ first←memoryTrim()
+ △¬first.ok||first.releasedBytes!=0{→ 1}
+ live←║(SampleSave)
+ ტ j,n ε ↑128 ¶λlive==j{
+  △ n<0||n>=128{→ 2}
+  live←Ψlive¤trimSource(n)
+ }
+ before←memoryUsage()
+ trimmed←memoryTrim()
+ after←memoryUsage()
+ repeated←memoryTrim()
+ △¬before.ok||¬trimmed.ok||¬after.ok||¬repeated.ok{→ 3}
+ △ before.cachedHeapBytes==0||before.cachedHeapBytes>65536||before.activeHeapBytes>1048576{→ 4}
+ △ trimmed.releasedBytes!=before.cachedHeapBytes||after.cachedHeapBytes!=0||repeated.releasedBytes!=0{→ 5}
+ ტ ი,v ε live{
+  △ v.key!=ი||λv.view!=128||v.view[0]!=ი||v.view[127]!=ი{→ 6}
+ }
+ △λlive!=128{→ 7}
+ ★trimmed.releasedBytes
+ ★"ok released cached storage twice and verified 128 live views"
+}

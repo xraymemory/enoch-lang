@@ -1,0 +1,69 @@
+Ђ "std/platform/unicode"
+
+// Audit every interval boundary, case record and simple-fold orbit in the
+// generated data. The public operations consume no external files.
+►() § ●==0||●==1{
+ categories←ucdCategories()
+ cases←ucdCaseRows()
+ keys←ucdPropertyKeys()
+ ranges←ucdPropertyRanges()
+ △ λ(categories)!=4144×4||λ(cases)!=2996×16||λ(ranges)!=12061×8{→ 1}
+ ტ j,unused ε ↑(λ(categories)/4){
+  begin←unicodeBoundary(categories,j)
+  stop←j+1==λ(categories)/4?1114112:unicodeBoundary(categories,j+1)
+  expected←ყ(categories,j×4,4)/2097152
+  △ ¬unicodeCode(begin)||stop<=begin||stop>1114112||expected<0||expected>=30||
+    unicodeClass(begin)!=expected||unicodeClass(stop-1)!=expected{
+   ★("bad category interval "+ς(j));→ 1
+  }
+ }
+ ტ j,unused ε ↑(λ(cases)/16){
+  code←unicodeCaseKey(cases,j)
+  △ ¬utf8Scalar(code)||unicodeCaseSlot(cases,code)!=j{★("bad case index");→ 1}
+  △ runeUpper(runeUpper(code))!=runeUpper(code)||runeLower(runeLower(code))!=runeLower(code)||
+    runeTitle(runeTitle(code))!=runeTitle(code){★("case map is not idempotent");→ 1}
+  key←unicodeCaseMap(code,4)
+  next←runeFold(code)
+  steps←1
+  ტ next!=code&&steps<8 ¶ 1<=steps&&steps<=8 ▼ 8-steps{
+   △ unicodeCaseMap(next,4)!=key{★("fold key changed");→ 1}
+   next←runeFold(next)
+   steps←steps+1
+  }
+  △ next!=code{★("fold orbit did not close");→ 1}
+ }
+ ი←0
+ cursor←0
+ count←0
+ ტ ი<λ(keys)
+  ¶ 0<=ი&&ი<=λ(keys)&&0<=cursor&&cursor<=λ(ranges)/8&&0<=count&&count<=ი
+  ▼ λ(keys)-ი{
+  △ ი+4>λ(keys)||keys[ი:ი+4]!="\xff\xff\xff\xff"{→ 1}
+  start←ი+4
+  width←φ(keys[start:λ(keys)],"\xff")
+  △ width<=0||width>64||start+width+9>λ(keys){→ 1}
+  name←keys[start:start+width]
+  offset←start+width+1
+  lo←ყ(keys,offset,4)
+  hi←ყ(keys,offset+4,4)
+  △ ¬unicodeTableName(name)||lo!=cursor||hi<=lo||hi>λ(ranges)/8{→ 1}
+  previous← -1
+  j←lo
+  ტ j<hi ¶ lo<=j&&j<=hi ▼ hi-j{
+   pair←unicodeRangeWord(ranges,j)
+   a←pair%2097152
+   β←pair/2097152
+   △ a<=previous||a>β||¬unicodeCode(a)||¬unicodeCode(β)||
+     ¬unicodeProperty(a,name)||¬unicodeProperty(β,name){
+    ★("bad Unicode property "+name);→ 1
+   }
+   previous←β
+   j←j+1
+  }
+  cursor←hi
+  count←count+1
+  ი←offset+8
+ }
+ △ cursor!=λ(ranges)/8{→ 1}
+ ★("ok: Unicode "+unicodeVersion()+", "+ς(count)+" scripts and properties, 12061 intervals, 4144 category runs and 2996 case rows")
+}

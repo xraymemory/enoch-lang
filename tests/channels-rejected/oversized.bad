@@ -1,0 +1,6 @@
+Ђ "std/channelscore"
+►() §●==0{
+ bad←Channel::[ი](0,□,Ψ║(ი)42)
+ channelStep::[ი](bad,Option::[ი]::None(),cancelNone())
+ 0
+}

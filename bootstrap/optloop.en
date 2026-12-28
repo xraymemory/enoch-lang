@@ -1,0 +1,99 @@
+Ђ "optflow.en"
+
+// Find the sole explicit incoming edge to a header and require a local
+// exit immediately after that jump. The fall-through path is the other
+// entry. Reject any secondary back edge (including a conditional one).
+optLatch(body []Instruction,head,done)
+ §●== -1||0<=●&&●+1<λbody&&body[●].op==34&&body[●].imm==head&&
+  body[●+1].op==0&&body[●+1].imm==done
+{
+ pos← -1
+ ტ j,x ε body ¶ pos== -1||0<=pos&&pos<j&&body[pos].op==34&&body[pos].imm==head{
+  △ optEdge(x.op)&&x.op!=0&&x.imm==head{
+   △ x.op!=34||pos>=0{→ -1}
+   pos←j
+  }
+ }
+ △ pos<0||pos+1>=λbody||body[pos+1].op!=0||body[pos+1].imm!=done{→ -1}
+ pos
+}
+
+☆ optInverse(op){op<=28?55-op:61-op}
+
+// A fused branch has a shorter reach than the portable conditional.
+// Only target labels in this bounded leaf. An external trap keeps its
+// original test. Never discard a comparison still used along either edge.
+optLocal(body []Instruction,label)
+ §●== -1||0<=●&&●<λbody&&body[●].op==0&&body[●].imm==label
+{
+ ტ ი,x ε body{△ x.op==0&&x.imm==label{→ი}}
+ -1
+}
+
+optGuard(body []Instruction,cmp Instruction,jump Instruction,live)Instruction
+ §●.op== -1||●.op==56&&●.a==cmp.β&&●.c==cmp.c&&●.imm==jump.imm&&
+  27<=●.β&&●.β<=32&&●.β==(jump.op==36?cmp.op:optInverse(cmp.op))
+{
+ △ 27<=cmp.op&&cmp.op<=32&&(jump.op==35||jump.op==36)&&cmp.a==jump.a&&
+  (live&optBit(cmp.a))==0&&optLocal(body,jump.imm)>=0{
+  → Instruction(56,cmp.β,jump.op==36?cmp.op:optInverse(cmp.op),cmp.c,jump.imm)
+ }
+ Instruction(-1,0,0,0,0)
+}
+
+//    head: compare/branch done; ...; jump head; done:
+// -> compare/branch done; head: ...; inverse compare/branch head; done:
+// Both compares read exactly the same inputs at the same program point,
+// including the zero-trip case. No extra incoming edge can miss the test.
+optTurn(body []Instruction,k,end)[]Instruction
+ † k>=1&&k<end&&end<λbody
+ §λ●==λbody
+{
+ jump←body[k]
+ head←body[k-1]
+ out←║(Instruction)
+ ტ ი,x ε body ¶λout==ი{
+  △ი==k-1{out←Ψout jump}
+  ▽△ი==k{out←Ψout head}
+  ▽△ი==end{out←Ψout Instruction(56,jump.a,optInverse(jump.β),jump.c,head.imm)}
+  ▽{out←Ψout x}
+ }
+ out
+}
+
+// One innermost candidate per function bounds the scan.
+optRotate(body []Instruction)[]Instruction
+ §λ●==λbody
+{
+ k←λbody
+ ტ k>1 ¶ 0<=k&&k<=λbody ▼ k{
+  k←k-1
+  jump←body[k]
+  head←body[k-1]
+  △ jump.op==56&&head.op==0{
+   end←optLatch(body,head.imm,jump.imm)
+   △ end>k{→ optTurn(body,k,end)}
+   → body
+  }
+ }
+ body
+}
+
+Ж loopRotation{
+ cmp←Instruction(29,0,1,2,0)
+ jump←Instruction(35,0,0,0,11)
+ done←Instruction(0,0,0,0,11)
+ labels←Ψ║(Instruction)done
+ ✔ optGuard(labels,cmp,jump,1).op== -1
+ ✔ optGuard(║(Instruction),cmp,jump,0).op== -1
+ a←Ψ║(Instruction)Instruction(0,0,0,0,10)
+ a←Ψa optGuard(labels,cmp,jump,0)
+ a←Ψa Instruction(51,1,1,0,1)
+ a←Ψa Instruction(34,0,0,0,10)
+ a←Ψa done
+ turned←optRotate(a)
+ ✔λturned==5&&turned[0].op==56&&turned[0].β==32&&turned[0].imm==11
+ ✔ turned[1].op==0&&turned[1].imm==10&&turned[3].β==29&&turned[3].imm==10
+ extra←Ψa Instruction(56,2,31,1,10)
+ ✔ optLatch(extra,10,11)== -1&&optRotate(extra)[0].op==0
+}

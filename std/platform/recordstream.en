@@ -1,0 +1,96 @@
+Ђ "std/platform/recordwire"
+
+WireBatch{ok β,error ß,rows []WireRow,pending ß}
+☆ wireBatchError(message ß)WireBatch{WireBatch(□,message,║(WireRow),"")}
+☆ wireBatchStatus(x WireBatch)β{
+ x.ok?x.error==""&&λx.rows<=4096&&λx.pending<=1048586&&∀ი0λx.rows x.rows[ი].ok:
+ x.error!=""&&λx.rows==0&&x.pending==""
+}
+
+○ wireFrame(fields []WireField,values []WireValue)Θ
+ § validOutcome(●)&&(¬●.ok||2<=λ●.data&&λ●.data<=1048586)
+ §¬●.ok||1<=λfields&&λfields==λvalues&&λvalues<=128
+{
+ row←wirePack(fields,values)
+ △¬row.ok{→ row}
+ success(textUvarint(λrow.data)+row.data)
+}
+
+○ wirePackStream(fields []WireField,items [][]WireValue)Θ
+ § validOutcome(●)&&(¬●.ok||2×λitems<=λ●.data&&λ●.data<=4194304)
+ §¬●.ok||λitems<=4096&&λitems×λfields<=65536
+{
+ △¬wireSchema(fields)||λitems>4096||λitems×λfields>65536{→ failure("invalid stream limits or schema")}
+ pieces←║(ß)
+ size←0
+ ტ j,values ε items
+  ¶λpieces==j&&2×j<=size&&size<=4194304{
+  frame←¤wireFrame(fields,values)
+  △¬frame.ok{→ frame}
+  size←size+λframe.data
+  △ size>4194304{→ failure("record stream exceeds 4 MiB")}
+  pieces←Ψpieces frame.data
+ }
+ text←ჯpieces""
+ △λtext!=size{→ failure("stream assembly failed")}
+ success(text)
+}
+
+// A nonfinal incomplete frame remains in pending, including its prefix.
+// Once the announced payload is complete, a short field is malformed.
+// No partially accepted rows escape a failed call.
+○ wireFeed(fields []WireField,pending ß,chunk ß,final β)WireBatch
+ § wireBatchStatus(●)
+ §¬●.ok||λ●.rows×λfields<=65536&&λ●.pending<=λpending+λchunk
+ §¬final||●.pending==""
+{
+ △¬wireSchema(fields)||λpending>1048586||λpending+λchunk>4194304{
+  → wireBatchError("invalid stream input or schema")
+ }
+ data←pending+chunk
+ rows←║(WireRow)
+ n←λdata
+ ი←0
+ ტ ი<n
+  ¶ 0<=ი&&ი<=n&&λrows<=4096
+  ¶λrows×λfields<=65536
+  ¶∀k 0λrows rows[k].ok
+  ▼ n-ი{
+  size←varintRead(data,ი,□)
+  △¬size.ok&&¬size.need{→ wireBatchError(size.error)}
+  △ size.ok&&(size.value<=0||size.value>1048576){→ wireBatchError("invalid frame length")}
+  △ size.need||size.value>n-ი-size.width{
+   △ final||n-ი>1048586{→ wireBatchError("truncated record frame")}
+   → WireBatch(■,"",rows,data[ი:n])
+  }
+  △λrows==4096{→ wireBatchError("stream row limit")}
+  start←ი+size.width
+  stop←start+size.value
+  row←¤wireUnpack(fields,data[start:stop])
+  △¬row.ok{→ wireBatchError("invalid framed record")}
+  rows←Ψrows row
+  △λrows×λfields>65536{→ wireBatchError("stream cell limit")}
+  ი←stop
+ }
+ WireBatch(■,"",rows,"")
+}
+
+○ wireUnpackStream(fields []WireField,data ß)WireBatch
+ § wireBatchStatus(●)&&●.pending==""
+ §¬●.ok||λ●.rows×λfields<=65536
+{wireFeed(fields,"",data,■)}
+
+Ж wireIncrementalCases{
+ fields←Ψ║(WireField)wireText("tag",20)
+ a←Ψ║(WireValue)wireS("one")
+ β←Ψ║(WireValue)wireS("two")
+ stream←wirePackStream(fields,ΨΨ║([]WireValue)a β)
+ ✔ stream.ok&&stream.data=="\x04\x03one\x04\x03two"
+ left←wireFeed(fields,"",stream.data[0:7],□)
+ ✔ left.ok&&λleft.rows==1&&left.pending=="\x04\x03"
+ right←wireFeed(fields,left.pending,stream.data[7:10],■)
+ ✔ right.ok&&λright.rows==1&&right.rows[0].items[0].data=="two"&&right.pending==""
+ ✔¬wireUnpackStream(fields,stream.data[0:7]).ok
+ ✔¬wireUnpackStream(fields,"\x80\x00").ok&&¬wireUnpackStream(fields,"\x01\x03").ok
+ ✔¬wireUnpackStream(fields,"\x00").ok
+}

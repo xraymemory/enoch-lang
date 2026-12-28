@@ -1,0 +1,117 @@
+// These are the compiler's decoded instruction records. The closed tests
+// never submit a syscall or run the resulting thread code.
+Ж tcThreadLaunchReplay{
+ t←bootParse("○ work(x)§●==x+1{x+1}○ run(x)§●==x+1{p←◇ work(x);◆ p}")
+ c←bootCheck(t)
+ ✔ c.ok&&ctrTaskSafe(t,c)
+ id←checkGlobal(t,"run")
+ fn←t.nodes[id]
+ body←checkChild(t,fn,3)
+ launch←checkArg(checkChild(t,body,0),1)
+ finish←checkArg(checkChild(t,body,1),0)
+ z←certSource(t,c,fn,║(ß))
+ ✔ z.error==""&&λ(z.events)==2&&ctrNode(z.events[0].◎)==launch&&ctrNode(z.events[1].◎)==finish
+ ✔ ¬ctrThread("darwin-arm64",□,"i")&&¬ctrThread("linux-arm64",□,"s")
+ ტ arch ε ["linux-amd64"]{
+  arm←arch=="linux-arm64"
+  ✔ ctrThread(arch,□,"i")&&¬ctrThread(arch,■,"i")
+  raw←sysEntry(arch)
+  ops←║(Instruction)
+  at←0
+  ტ k,x ε raw{
+   △ x==59{
+    ops←Ψ(ops,sysInstruction(arch,raw[at:k],sysLocalBase()))
+    at←k+1
+   }
+  }
+  ✔ cjPlatform(ops)==arch
+  ◎←checkGlobal(t,"work")
+  callee←irFunction(t,c,◎,║(ი),║(ი),IR(ops,""),arch)
+  code←irFunction(t,c,id,║(ი),║(ი),callee,arch)
+  ✔ code.error==""
+  ops←code.ops
+  labels←║(AsmSymbol)
+  ტ k,x ε ops{△ x.op==0{labels←Ψ(labels,AsmSymbol(x.imm,k))}}
+  labels←asmSort(labels)
+  index←║(ი)
+  ტ item ε labels{index←Ψ(index,item.pc)}
+  start←certPosition(labels,index,irLabel(id))
+  stop←certPosition(labels,index,irLabel(id)+1)
+  enter←certPosition(labels,index,cjBase(launch))
+  ready←certPosition(labels,index,cjBase(launch)+1)
+  wait←certPosition(labels,index,cjBase(finish)+2)
+  done←certPosition(labels,index,cjBase(finish)+3)
+  ✔ enter>start&&ready==enter+166&&wait>ready&&done==wait+57&&done<stop
+  ✔ ops[enter+8].imm==irThreadSize()
+  replay←certMachineWithSlots(t,fn,ops,labels,index,start,stop,z.lines,□,z.cuts,certNoMap(),
+   certLiteralIDs(t),c.types,c.bindings,c.slots,z.events)
+  ✔ replay.error==""&&λ(replay.events)==2
+  ტ j,event ε replay.events{✔ event.◎==z.events[j].◎}
+  st←certStart(║(ß))
+  st.nativeWords←ops[start+1].imm/8-2
+  st.taskSlots←c.slots[id]
+  st.sourceSlots←c.bindings
+  st.annotations←c.types
+  st.words←ძ(32+st.nativeWords,║(ი),║(ß),"old")
+  a←ctrRun(t,st,ops,labels,index,enter,stop,□)
+  ✔ a.state.error==""&&a.next==ready+1
+  β←ctrRun(t,a.state,ops,labels,index,wait,stop,□)
+  ✔ β.state.error==""&&β.next==done+1&&β.state.value==certCallValue(0)
+  ✔ ctrLaunch(t,certPath(st,"false"),ops,labels,index,enter,ready,launch,arm).value==certBV(0)
+  ✔ ctrJoin(t,certPath(st,"false"),ops,wait,done,finish,arm).value==certBV(0)
+  ✔ ctrRun(t,st,ops,labels,index,enter,stop,■).state.error=="invalid task launch extent"
+  // The stack optimiser proposes a shorter reservation for this leaf.
+  // Without a linked allocator the independent reader must reject it.
+  proposal←irFitThreads(t,c,code)
+  ✔ proposal.error==""&&proposal.ops[enter+8].imm==393216
+  ✔ ctrLaunch(t,st,proposal.ops,labels,index,enter,ready,launch,arm).error=="unproved Linux thread stack depth"
+ }
+}
+
+Ж tcThreadPacketMutations{
+ t←bootParse("○ work(x)§●==x{x}○ run(x)§●==x{p←◇ work(x);◆ p}")
+ c←bootCheck(t)
+ id←checkGlobal(t,"run")
+ f←t.nodes[id]
+ body←checkChild(t,f,3)
+ launch←checkArg(checkChild(t,body,0),1)
+ finish←checkArg(checkChild(t,body,1),0)
+ code←irFunction(t,c,id,║(ი),║(ი),IR(║(Instruction),""),"linux-arm64")
+ ✔ code.error==""
+ ops←code.ops
+ k←cbTarget(ops,cjBase(launch))+1
+ wait←cbTarget(ops,cjBase(finish)+2)+1
+ label←certLabelFor(launch)
+ ◎←certLabelFor(checkGlobal(t,"work"))
+ area←ops[k+36].imm
+ saved←area+8
+ flag←ops[wait].imm
+ spill←ops[wait+2].imm
+ ✔ ctrPage(ops,k,■,label,saved,irThreadSize())
+ ✔ ctrCapture(ops,k+32,■,area,saved)
+ ✔ ctrClone(ops,k+68,■,label,flag,saved)
+ ✔ ctrChild(ops,k+111,■,label,◎)
+ ✔ ctrSlow(ops,k+146,■,label,◎,flag,area,saved)
+ ✔ ctrWait(ops,wait,■,certLabelFor(finish),flag,spill)
+ ტ j ε ↑(165){
+  bad←Δ(ops,k+j,cbConst(2,99999))
+  △ j<32{✔ ¬ctrPage(bad,k,■,label,saved,irThreadSize())}
+  ▽ △ j<68{✔ ¬ctrCapture(bad,k+32,■,area,saved)}
+  ▽ △ j<111{✔ ¬ctrClone(bad,k+68,■,label,flag,saved)}
+  ▽ △ j<146{✔ ¬ctrChild(bad,k+111,■,label,◎)}
+  ▽{✔ ¬ctrSlow(bad,k+146,■,label,◎,flag,area,saved)}
+ }
+ ტ j ε ↑(56){
+  bad←Δ(ops,wait+j,cbConst(2,99999))
+  ✔ ¬ctrWait(bad,wait,■,certLabelFor(finish),flag,spill)
+ }
+ ტ ი ε [-1,λ(ops)]{
+  ✔ ¬ctrPage(ops,ი,■,label,saved,irThreadSize())
+  ✔ ¬ctrCapture(ops,ი,■,area,saved)
+  ✔ ¬ctrClone(ops,ი,■,label,flag,saved)
+  ✔ ¬ctrChild(ops,ი,■,label,◎)
+  ✔ ¬ctrSlow(ops,ი,■,label,◎,flag,area,saved)
+  ✔ ¬ctrWait(ops,ი,■,certLabelFor(finish),flag,spill)
+ }
+ ✔ ¬ctrCapture(ops,k+32,■,-1,saved)&&¬ctrCapture(ops,k+32,■,saved+1,saved)&&¬ctrCapture(ops,k+32,■,area,65537)
+}

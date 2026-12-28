@@ -1,0 +1,50 @@
+Ђ "evidencesource.en"
+Ђ "evidencepacket.en"
+
+EVHints{ok β,proposals []CertMapHint}
+☆ evNoHints()EVHints{EVHints(□,║(CertMapHint))}
+evReadMaps(file ß,h EVHeader,t Syntax)EVHints
+ † evWithin(h,λ(file))
+ § ¬●.ok||λ(●.proposals)==h.maps&&
+ ∀(k,0,λ(●.proposals),certMapLimit(●.proposals[k].locations))
+{
+ out←║(CertMapHint)
+ ids←║(ი)
+ k←evPast(h.count)
+ △ k<0||k>λ(file)||λ(t.nodes)>1000000||h.maps>λ(t.nodes){→ evNoHints()}
+ j←0
+ ტ j<h.maps
+  ¶ 0<=j&&j<=h.maps&&0<=k&&k<=λ(file)&&λ(out)==j&&λ(ids)==j
+  ¶ ∀(ი,0,j,certMapLimit(out[ი].locations))
+  ▼ h.maps-j{
+  △ k>λ(file)-6{→ evNoHints()}
+  id←ყ(file,k,4)
+  n←file[k+4]
+  p←file[k+5]
+  △ id<0||id>=λ(t.nodes)||n>14||p>12||k+6+8×(n+p)>λ(file){→ evNoHints()}
+  f←t.nodes[id]
+  △ f.kind!="fn"&&f.kind!="spec"{→ evNoHints()}
+  names←║(ი)
+  pool←║(ი)
+  ტ a,ი ε ↑(n) ¶ λ(names)==a{names←Ψ(names,ყ(file,k+6+8×ი,8))}
+  ტ a,ი ε ↑(p) ¶ λ(pool)==a{pool←Ψ(pool,ყ(file,k+6+8×(n+ი),8))}
+  map←CertLocations(names,pool)
+  △ ¬certMapLimit(map){→ evNoHints()}
+  ids←Ψ(ids,id)
+  out←Ψ(out,CertMapHint(id,map))
+  k←k+6+8×(n+p)
+  j←j+1
+ }
+ △ k!=λ(file){→ evNoHints()}
+ seen←წ(λ(t.nodes),ids,↑(λ(ids)),-1)
+ ტ ი,id ε ids{△ certIndex(seen,id)!=ი{→ evNoHints()}}
+ EVHints(■,out)
+}
+Ж evFormatBounds{
+ blank←evBadHeader()
+ ✔ ¬evWithin(blank,0)&&¬evHeader("").ok
+ ✔ evPlatform(evPlatformID("linux-arm64"))=="linux-arm64"
+ ✔ evPlatform(evPlatformID("untrusted"))==""
+ ✔ evInstruction("",0).op== -1
+ ✔ evInstruction("\x04\x01\x00\x00\x08"+ლ(-9223372036854775808,8),0).imm== -9223372036854775808
+}

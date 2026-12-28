@@ -1,0 +1,101 @@
+// Observe an arbitrary byte of the kernel path. Failure exposes no path.
+// A valid name has a unique first terminator immediately after the input.
+☆ izValidName(name ß)β{
+ λ(name)>0&&λ(name)<=4095&&∀(j,0,λ(name),name[j]!=0)
+}
+IZPath{ok β,prefix,byteAt}
+○ izPathTrace(name ß,watch)IZPath
+ † 0<=watch&&watch<=λ(name)
+ § ●.ok==izValidName(name)
+ § ●.ok?(●.prefix==λ(name)&&●.byteAt==(watch<λ(name)?name[watch]:0)):
+  (●.byteAt== -1&&●.prefix>=0&&●.prefix<=λ(name))
+ § λ(name)==0||λ(name)>4095?●.prefix==0:■
+ § ¬●.ok&&0<λ(name)&&λ(name)<=4095?
+  ●.prefix<λ(name)&&name[●.prefix]==0&&∀(k,0,●.prefix,name[k]!=0):■
+{
+ △ λ(name)==0||λ(name)>4095{→ IZPath(□,0,-1)}
+ seen← -1
+ ტ j,c ε name
+  ¶ ∀(k,0,j,name[k]!=0)
+  ¶ seen==(watch<j?name[watch]:-1){
+  △ c==0{→ IZPath(□,j,-1)}
+  △ watch==j{seen←c}
+ }
+ IZPath(■,λ(name),watch==λ(name)?0:seen)
+}
+
+// The prefix and suffix are checked on the actual call path. Positive
+// decimal PID bytes cannot introduce embedded terminators or separators.
+○ izNamePart(▬ ß,digits ß,suffix ß)ß
+ † izValidName(▬)&&izValidName(suffix)&&λ(suffix)<=10
+ † ∀(k,0,λ(suffix),suffix[k]!=47)
+ † 0<λ(digits)&&λ(digits)<=20&&∀(ი,0,λ(digits),48<=digits[ი]&&digits[ი]<=57)
+ § λ(●)==λ(▬)+λ(digits)+λ(suffix)&&λ(●)<=4125&&λ(●)>λ(▬)
+ § ●==▬+digits+suffix&&●!=▬
+ § ∀(ი,0,λ(●),●[ი]!=0)
+ § ∀(k,0,λ(▬),●[k]==▬[k])
+ § ∀(k,λ(▬),λ(●),●[k]!=47)
+ § izValidName(●)==(λ(●)<=4095)
+{▬+digits+suffix}
+
+// Temporary creation has already combined validity of the derived name
+// and the result of exclusive open. Failure before that point cannot
+// issue a close or unlink of a descriptor owned by another invocation.
+IZReturns{path β,opened,wrote,chmod,closed,renamed}
+IZPublish{ok β,events []ი,value ß}
+☆ izMode(n)β{0<=n&&n<512}
+☆ izCreated(mode,r IZReturns)β{izMode(mode)&&r.path&&r.opened>=0}
+☆ izReady(mode,r IZReturns)β{
+ izCreated(mode,r)&&r.wrote==0&&r.chmod>=0&&r.closed>=0
+}
+
+// Event numbers 1 through 6 denote create, write, set mode, close,
+// rename and unlink. 'value' models the destination contents under
+// ordinary rename semantics and a stable external directory.
+○ izPublication(mode,r IZReturns,old ß,new ß)IZPublish
+ § ●.ok==(izReady(mode,r)&&r.renamed>=0)
+ § ●.value==(●.ok?new:old)
+ § λ(●.events)==(¬izMode(mode)||¬r.path?0:r.opened<0?1:r.wrote!=0?4:
+  r.chmod<0||r.closed<0||r.renamed>=0?5:6)
+ § ¬izReady(mode,r)||λ(●.events)>=5&&●.events[4]==5
+ § (λ(●.events)>0)==(izMode(mode)&&r.path)
+ § (λ(●.events)>1)==izCreated(mode,r)
+ § λ(●.events)==0||●.events[0]==1
+ § ¬izCreated(mode,r)||λ(●.events)>=4&&●.events[1]==2&&
+  (r.wrote==0?●.events[2]==3&&●.events[3]==4:●.events[2]==4)
+ § Э(k,0,λ(●.events),●.events[k]==5)==izReady(mode,r)
+ § Э(k,0,λ(●.events),●.events[k]==6)==(izCreated(mode,r)&&¬●.ok)
+ § ●.ok?λ(●.events)==5&&●.events[4]==5:■
+ § ¬●.ok&&izCreated(mode,r)?●.events[λ(●.events)-1]==6:■
+{
+ log←║(ი)
+ △ ¬izMode(mode)||¬r.path{→ IZPublish(□,log,old)}
+ log←Ψ(log,1)
+ △ r.opened<0{→ IZPublish(□,log,old)}
+ log←Ψ(log,2)
+ △ r.wrote==0{log←Ψ(log,3)}
+ log←Ψ(log,4)
+ △ r.wrote==0&&r.chmod>=0&&r.closed>=0{
+  log←Ψ(log,5)
+  △ r.renamed>=0{→ IZPublish(■,log,new)}
+ }
+ IZPublish(□,Ψ(log,6),old)
+}
+
+Ж izPathSamples{
+ ✔ izPathTrace("x\xff",1).byteAt==255&&izPathTrace("x\xff",2).byteAt==0
+ ✔ ¬izPathTrace("",0).ok&&izPathTrace("x\x00name",1).prefix==1
+ ✔ izNamePart("/tmp/file","421",".enoch.tmp")=="/tmp/file421.enoch.tmp"
+}
+Ж izPublishSamples{
+ r←IZReturns(■,0,0,0,0,0)
+ write←izPublication(493,r,"prev","next")
+ ✔ write.ok&&write.value=="next"&&λ(write.events)==5
+ ✔ λ(izPublication(512,r,"old","new").events)==0
+ ✔ λ(izPublication(0,IZReturns(■,-1,0,0,0,0),"old","new").events)==1
+ ✔ λ(izPublication(511,IZReturns(■,3,-1,0,0,0),"old","new").events)==4
+ ✔ λ(izPublication(511,IZReturns(■,3,0,-1,0,0),"old","new").events)==5
+ ✔ ¬izPublication(511,IZReturns(■,3,0,0,-1,0),"old","new").ok
+ fail←izPublication(0,IZReturns(■,1,0,0,0,-1),"original","new")
+ ✔ ¬fail.ok&&fail.value=="original"&&λ(fail.events)==6
+}

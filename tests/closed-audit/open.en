@@ -1,0 +1,35 @@
+// Test the boundary shared by the universal audit and the single-entry
+// checker. An intact transport header never authorizes an invalid image.
+Ж tcEvidenceOpenIdentity{
+ t←bootParse("►()§●==0{0}")
+ c←bootCheck(t)
+ stamp←evStamp(t)
+ a←EVSource("",t,c,stamp,1,1,1,0)
+ file←ჯძ141║(ი)║(ß)"\x00"""
+ h←EVHeader(■,"linux-amd64",■,□,1,1,0,0,stamp,sha256Bytes(""))
+ ✔ evSourceOK(a)&&evWithin(h,λfile)
+ ✔ evNotOpen("").error=="invalid executable"
+ ✔ evNotOpen("bad").error=="bad"
+ ✔ evOpen(t,c,"",file,h,"").error=="source identity mismatch"
+ ✔ evOpen(t,c,stamp,file,h,"!").error=="image identity mismatch"
+ opened←evOpen(t,c,stamp,file,h,"")
+ ✔¬evOpened(opened,h)&&opened.error=="bad physical section lengths"
+ request←evChallenges(a,file,h,"")
+ ✔ certRequestShape(request)&&¬request.proof.ok&&request.proof.error==opened.error
+ // Check that the descriptor shape binds both the label and map domains.
+ p←EVPlan(■,Ψ║(Instruction)cbSymbol(1),Ψ║(ß)"",Ψ║(AsmSymbol)AsmSymbol(1,0))
+ shape←EVOpened("",p,frontOne(0),║(CertMapHint))
+ ✔ evOpened(shape,h)
+ bad←shape
+ bad.index←║(ი)
+ ✔¬evOpened(bad,h)
+ bad←shape
+ bad.plan←evNoPlan()
+ ✔¬evOpened(bad,h)
+ bad←shape
+ bad.error←"refused"
+ ✔¬evOpened(bad,h)
+ withMap←h
+ withMap.maps←1
+ ✔¬evOpened(shape,withMap)
+}

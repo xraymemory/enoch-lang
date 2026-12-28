@@ -1,0 +1,124 @@
+Ђ "std/platform/mathelementary"
+
+// Real Bessel functions of orders zero and one. The series for Y contains
+// the same terms as J weighted by harmonic numbers. Compensated additions
+// reduce cancellation before the switch to the large-argument expansion.
+// See DLMF 10.2.2 and 10.8.1.
+○ mathBesselSeries(x ф,one β,second β)ф
+ § x>0.0||ø(●)
+{
+ △ ¬(x>0.0){→ rkNaN()}
+ q← -x×x×0.25
+ term←1.0
+ sum←1.0
+ err←0.0
+ harmonic←0.0
+ weighted←one?1.0:0.0
+ residual←0.0
+ order←one?1:0
+ k←1
+ ტ k<=56 ¶ 1<=k&&k<=57 ▼ 57-k{
+  term←rkRatio(term×q,ð(k×(k+order)))
+  corrected←term-err
+  updated←sum+corrected
+  err←(updated-sum)-corrected
+  sum←updated
+  △ second{
+   harmonic←harmonic+rkRatio(1.0,ð(k))
+   weight←2.0×harmonic+(one?rkRatio(1.0,ð(k+1)):0.0)
+   correction←weight×term-residual
+   total←weighted+correction
+   residual←(total-weighted)-correction
+   weighted←total
+  }
+  k←k+1
+ }
+ leading←one?x×0.5:1.0
+ first←leading×sum
+ △ ¬second{→ first}
+ scale←0.6366197723675814
+ ▬←scale×(rkLog(x)-0.11593151565841245)×first
+ ▬-0.3183098861837907×leading×weighted-(one?rkRatio(scale,x):0.0)
+}
+
+// DLMF 10.17.1–4. Compute the phase from sin(x) and cos(x), since
+// subtracting pi/4 from a huge x could leave the argument unchanged.
+○ mathBesselTail(x ф,one β,second β)ф
+ § x>0.0||ø(●)
+ § x!=rkInfinity()||●==0.0
+{
+ △ ¬(x>0.0){→ rkNaN()}
+ △ x==rkInfinity(){→ 0.0}
+ mu←one?4.0:0.0
+ even←1.0
+ odd←0.0
+ term←1.0
+ k←1
+ ტ k<=40&&term!=0.0 ¶ 1<=k&&k<=41 ▼ 41-k{
+  a←ð(2×k-1)
+  next←term×rkRatio(mu-a×a,8.0×ð(k)×x)
+  △ rkAbs(next)>rkAbs(term){term←0.0}
+  ▽{
+   term←next
+   signed←k%4>=2?-term:term
+   △ k%2==0{even←even+signed}▽{odd←odd+signed}
+  }
+  k←k+1
+ }
+ ß←rkSin(x)
+ c←rkCos(x)
+ sine←one?-(ß+c):ß-c
+ cosine←one?ß-c:ß+c
+ scale←rkRatio(0.5641895835477563,rkSqrt(x))
+ scale×(second?sine×even+cosine×odd:cosine×even-sine×odd)
+}
+
+○ mathBessel(x ф,one β,second β)ф
+ § ¬ø(x)&&(¬second||x>=0.0)||ø(●)
+ § x!=0.0||≈(●,second?-rkInfinity():one?x:1.0)
+ § x!=rkInfinity()||●==0.0
+{
+ △ ø(x)||second&&x<0.0{→ rkNaN()}
+ △ x==0.0{→ second?-rkInfinity():one?x:1.0}
+ △ ¬Ф(x){→ 0.0}
+ a←rkAbs(x)
+ y←a<12.0?mathBesselSeries(a,one,second):mathBesselTail(a,one,second)
+ one&&x<0.0?-y:y
+}
+
+○ j0(x ф)ф
+ § ¬ø(x)||ø(●)
+ § x!=0.0||●==1.0
+ § x!=rkInfinity()||●==0.0
+{mathBessel(x,□,□)}
+
+○ j1(x ф)ф
+ § ¬ø(x)||ø(●)
+ § x!=0.0||≈(●,x)
+ § x!=rkInfinity()||●==0.0
+{mathBessel(x,■,□)}
+
+○ y0(x ф)ф
+ § x>=0.0||ø(●)
+ § x!=0.0||●== -rkInfinity()
+ § x!=rkInfinity()||●==0.0
+{mathBessel(x,□,■)}
+
+○ y1(x ф)ф
+ § x>=0.0||ø(●)
+ § x!=0.0||●== -rkInfinity()
+ § x!=rkInfinity()||●==0.0
+{mathBessel(x,■,■)}
+
+Ж mathBesselCases{
+ ✔ j0(0.0)==1.0&&≈(j1(-0.0),-0.0)
+ ✔ ø(y0(-1.0))&&ø(y1(-1.0))&&y1(0.0)== -rkInfinity()
+ ✔ abs(j0(1.0)-0.7651976865579666)<2e-15
+ ✔ abs(j1(1.0)-0.4400505857449335)<2e-15
+ ✔ abs(y0(1.0)-0.08825696421567696)<2e-15
+ ✔ abs(y1(1.0)+0.7812128213002887)<2e-15
+ ✔ abs(j0(20.0)-0.16702466434058315)<1e-14
+ ✔ abs(j1(20.0)-0.06683312417585005)<1e-14
+ ✔ abs(y0(20.0)-0.06264059680938383)<1e-14
+ ✔ abs(y1(20.0)+0.1655116143625213)<1e-14
+}

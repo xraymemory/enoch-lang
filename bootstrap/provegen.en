@@ -1,0 +1,57 @@
+Ђ "proveexpr.en"
+
+// A producer's arguments are frozen at entry. The consumer may change the
+// very locals used to compute them; it never re-evaluates those expressions.
+VCProducer{state VCState,args []VCSlot}
+vcProducer(ctx VCContext,state VCState,id)VCProducer
+ §λ●.state.error>0||λ●.args==λcheckNode(ctx.tree,id).args
+{
+ tree←ctx.tree
+ call←checkNode(tree,id)
+ producer←VCContext(tree,ctx.checked,vcBinding(ctx,id))
+ args←║(VCSlot)
+ z←state
+ ტ ი,child ε call.args ¶λargs==ი{
+  z←vcExpr(ctx,z,child,0,256)
+  △λz.error>0{→ VCProducer(z,args)}
+  args←Ψargs VCSlot(vcType(ctx,child),z.value)
+ }
+ z.vars←args
+ z.answer←""
+ clauses←vcContracts(producer)
+ ტ clause ε clauses.args{
+  node←checkNode(tree,clause)
+  △ node.kind=="pre"{
+   z←vcExpr(producer,z,checkArg(node,0),1,256)
+   z←vcAssert(z,z.value,call.at,"generator precondition",□)
+  }
+ }
+ z.vars←state.vars
+ z.answer←state.answer
+ VCProducer(z,args)
+}
+
+// At each arbitrary loop head the producer may be exhausted. Assume a
+// yielded value's summary only on the branch where there is such a value.
+vcYielded(ctx VCContext,state VCState,id,args []VCSlot)VCState
+ § vcValued(●)
+{
+ tree←ctx.tree
+ producer←VCContext(tree,ctx.checked,vcBinding(ctx,id))
+ call←checkNode(tree,id)
+ z←vcFresh(tree,state,vcType(ctx,id),call.at)
+ z.vars←args
+ z.answer←z.value
+ item←z.answer
+ clauses←vcContracts(producer)
+ ტ clause ε clauses.args{
+  node←checkNode(tree,clause)
+  △ node.kind=="post"{
+   z←vcExpr(producer,z,checkArg(node,0),2,256)
+   z←vcAssume(z,z.value)
+  }
+ }
+ z.vars←state.vars
+ z.answer←state.answer
+ vcValue(z,item)
+}

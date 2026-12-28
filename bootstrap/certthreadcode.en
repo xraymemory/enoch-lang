@@ -1,0 +1,135 @@
+Ђ "certjobcode.en"
+
+// Decode only the two supported Linux raw syscall layouts. All sizes
+// and offsets in this reader are independent of the code emitter.
+☆ ctrLinux(arch ß)β{arch=="linux-amd64"||arch=="linux-arm64"}
+☆ ctrSys(arm β,amd64,aarch64)Instruction{Instruction(39,0,0,0,arm?aarch64:amd64)}
+☆ ctrAcquire(arm β,r,address)Instruction{Instruction(arm?60:8,r,address,0,0)}
+☆ ctrRelease(arm β,r,address)Instruction{Instruction(arm?61:12,r,address,0,0)}
+☆ ctrLoadTID()Instruction{Instruction(9,2,1,0,128)}
+
+// A single zero-filled anonymous mapping. Test failure before storing
+// through its address. The entire 128 KiB guard has PROT_NONE.
+ctrPage(ops []Instruction,k,arm β,label,saved,total)β
+ §¬●||0<=k&&k<=λops-32
+{
+ △ k<0||k>λops-32{→□}
+ ტ j,x ε [
+  cxLoad(0,8,56),cxEdge(36,0,label),cxLoad(0,8,64),cxNumber(7,8),
+  cxMath(32,1,0,7),cxEdge(36,1,label),
+  cxNumber(0,0),cxNumber(1,total),cxStore(1,9,saved+8),cxNumber(2,0),cxNumber(3,34),cxNumber(4,-1),cxNumber(5,0),
+  ctrSys(arm,9,222),cxNumber(7,0),cxMath(29,1,0,7),cxEdge(36,1,label),
+  cxStore(0,9,saved),cxEdge(35,0,label+2),
+  cxNumber(1,131072),cxNumber(2,3),ctrSys(arm,10,226),cxEdge(36,0,label+2),
+  cxLoad(0,9,saved),cxNumber(7,262144),cxMath(16,0,0,7),cxLoad(1,9,saved+8),
+  cxNumber(7,262144),cxMath(17,1,1,7),cxNumber(2,3),
+  ctrSys(arm,10,226),cxEdge(36,0,label+2)
+ ]{△¬cxSame(ops,k+j,x){→□}}
+ ■
+}
+
+// Captured values occupy exactly the source call's ordered argument
+// words. No later native spill can change the copied arguments. The
+// parent context is accessed only for its immutable descriptor tables.
+ctrCapture(ops []Instruction,k,arm β,area,saved)β
+ §¬●||0<=k&&k<=λops-36&&0<=area&&area<=saved&&saved<=65536
+{
+ △ k<0||k>λops-36||area<0||saved<area||saved>65536{→□}
+ ტ j,x ε [
+  cxLoad(0,9,saved),cxNumber(7,1280),cxMath(16,0,0,7),cxMath(5,1,9,0),
+  cxNumber(7,area),cxMath(16,1,1,7),cxNumber(2,saved-area),cxCall(14),
+  cxLoad(6,9,saved),cxNumber(7,288),cxMath(16,0,6,7),cxStore(0,6,0),cxStore(0,6,120),
+  cxNumber(7,1280),cxMath(16,0,6,7),cxStore(0,6,8),
+  cxLoad(0,8,40),cxStore(0,6,40),cxLoad(0,8,48),cxStore(0,6,48),
+  cxNumber(0,1),cxStore(0,6,56),cxNumber(0,8),cxStore(0,6,64),
+  cxNumber(0,1),cxStore(0,6,128),cxNumber(0,-1074005465),cxStore(0,6,152),
+  cxNumber(0,20000000),cxStore(0,6,184),
+  cxLoad(0,9,saved+8),cxStore(0,6,200),cxNumber(7,192),cxMath(16,1,6,7),cxNumber(0,1),ctrRelease(arm,0,1)
+ ]{△¬cxSame(ops,k+j,x){→□}}
+ ■
+}
+
+// Both TID pointers designate the same aligned low word and the unused
+// TLS argument is zero. Linux arm64 swaps that argument with child_tid.
+// Restore the caller's mask even on a failed clone before dropping storage.
+ctrClone(ops []Instruction,k,arm β,label,flag,saved)β
+ §¬●||0<=k&&k<=λops-43
+{
+ △ k<0||k>λops-43{→□}
+ ტ j,x ε [
+  cxLoad(6,9,saved),cxNumber(0,0),cxNumber(7,152),cxMath(16,1,6,7),
+  cxNumber(7,160),cxMath(16,2,6,7),cxNumber(3,8),ctrSys(arm,14,135),cxEdge(36,0,label+2),
+  cxLoad(6,9,saved),cxLoad(1,6,200),cxNumber(7,16),cxMath(17,1,1,7),cxMath(16,1,6,1),cxStore(6,1,8),
+  cxNumber(7,128),cxMath(16,2,6,7),cxMath(5,arm?4:3,2,0),cxNumber(arm?3:4,0),
+  cxNumber(0,0x350f00),ctrSys(arm,56,220),cxEdge(35,0,label+1),
+  cxLoad(6,9,saved),cxStore(0,6,168),cxNumber(0,2),cxNumber(7,160),cxMath(16,1,6,7),
+  cxNumber(2,0),cxNumber(3,8),ctrSys(arm,14,135),cxEdge(36,0,label+4),
+  cxLoad(0,9,saved),cxLoad(1,0,168),cxNumber(7,0),cxMath(29,1,1,7),cxEdge(36,1,label+2),
+  cxLoad(2,8,64),cxNumber(7,1),cxMath(16,2,2,7),cxStore(2,8,64),
+  cxNumber(2,1),cxStore(2,9,flag),cxEdge(34,0,label+3)
+ ]{△¬cxSame(ops,k+j,x){→□}}
+ ■
+}
+
+☆ ctrFatal(ops []Instruction,k,arm β,label)β{
+ cxSame(ops,k,cxLabel(label+4))&&cxSame(ops,k+1,cxNumber(0,70))&&
+ cxSame(ops,k+2,ctrSys(arm,231,94))&&cxSame(ops,k+3,cxEdge(34,0,3))
+}
+
+// The child receives its context from its own stack, acquires the
+// publication, and calls the validated target using only job storage.
+// A successful worker restores the arena root and releases the spare
+// before publishing success and exiting only this thread.
+ctrChild(ops []Instruction,k,arm β,label,callee)β
+ §¬●||0<=k&&k<=λops-35
+{
+ △ k<0||k>λops-35{→□}
+ ტ j,x ε [
+  cxLabel(label+1),cxLoad(8,9,8),cxNumber(7,192),cxMath(16,1,8,7),
+  ctrAcquire(arm,0,1),cxEdge(35,0,label+4),
+  cxNumber(7,1280),cxMath(16,0,8,7),cxCall(callee),cxStore(0,8,144),
+  cxNumber(7,288),cxMath(16,0,8,7),cxStore(0,8,0),cxNumber(0,0),cxCall(7),
+  cxLoad(0,8,272),cxEdge(35,0,label+5),cxLoad(1,8,280),cxNumber(7,32),
+  cxMath(17,0,0,7),cxMath(17,1,1,0),ctrSys(arm,11,215),cxEdge(36,0,label+4),
+  cxLabel(label+5),cxNumber(7,136),cxMath(16,1,8,7),cxNumber(0,1),ctrRelease(arm,0,1),
+  cxNumber(0,0),ctrSys(arm,60,93),cxEdge(34,0,label+4)
+ ]{△¬cxSame(ops,k+j,x){→□}}
+ ctrFatal(ops,k+31,arm,label)
+}
+
+ctrSlow(ops []Instruction,k,arm β,label,callee,flag,area,saved)β
+ §¬●||0<=k&&k<=λops-19
+{
+ △ k<0||k>λops-19{→□}
+ ტ j,x ε [
+  cxLabel(label+2),cxLoad(0,9,saved),cxLoad(1,9,saved+8),
+  ctrSys(arm,11,215),cxEdge(36,0,label+4),cxLabel(label)
+ ]{△¬cxSame(ops,k+j,x){→□}}
+ cjInline(ops,k+6,callee,area,saved)&&cxSame(ops,k+16,cxNumber(2,0))&&
+ cxSame(ops,k+17,cxStore(2,9,flag))&&cxSame(ops,k+18,cxLabel(label+3))
+}
+
+// A futex return never grants permission to free a mapping. Only a new
+// load observing kernel completion can reach the acquire and release.
+ctrWait(ops []Instruction,k,arm β,label,flag,area)β
+ §¬●||0<=k&&k<=λops-56
+{
+ △ k<0||k>λops-56{→□}
+ ტ j,x ε [
+  cxLoad(1,9,flag),cxEdge(35,1,label),cxStore(0,9,area),
+  cxLabel(label+1),cxLoad(1,9,area),ctrLoadTID(),cxEdge(35,2,label+2),
+  cxNumber(7,128),cxMath(16,0,1,7),cxNumber(7,176),cxMath(16,3,1,7),
+  cxNumber(1,0),cxNumber(4,0),cxNumber(5,0),ctrSys(arm,202,98),cxEdge(35,0,label+1),
+  cxNumber(7,-11),cxMath(27,1,0,7),cxEdge(36,1,label+1),
+  cxNumber(7,-4),cxMath(27,1,0,7),cxEdge(36,1,label+1),
+  cxNumber(7,-110),cxMath(27,1,0,7),cxEdge(36,1,label+1),
+  cxLoad(0,9,area),cxNumber(7,176),cxMath(16,0,0,7),cxNumber(1,0),
+  ctrSys(arm,35,101),cxEdge(34,0,label+1),
+  cxLabel(label+2),cxNumber(7,136),cxMath(16,3,1,7),ctrAcquire(arm,2,3),
+  cxStore(2,9,flag),cxLoad(2,1,144),cxStore(2,9,area),
+  cxMath(5,0,1,0),cxLoad(1,0,200),ctrSys(arm,11,215),cxEdge(36,0,label+4),
+  cxLoad(1,9,flag),cxEdge(35,1,label+4),cxLoad(1,8,64),cxEdge(35,1,label+4),
+  cxNumber(7,1),cxMath(17,1,1,7),cxStore(1,8,64),cxLoad(0,9,area),cxEdge(34,0,label)
+ ]{△¬cxSame(ops,k+j,x){→□}}
+ ctrFatal(ops,k+51,arm,label)&&cxSame(ops,k+55,cxLabel(label))
+}

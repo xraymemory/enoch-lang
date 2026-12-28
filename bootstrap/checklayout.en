@@ -1,0 +1,97 @@
+Ђ "checkbase.en"
+
+CheckWidth{name ß,bytes}
+
+// Compute the by-value size of a type. A vector has a fixed-size header,
+// but the size and dependency graph of its elements still need validation.
+// Return 0 for a pending record dependency, -1 for a malformed/oversize type.
+checkWidth(known []CheckWidth,typ ß)
+ § -1<=●&&●<=524288
+{
+ n←λtyp
+ ი←0
+ stride←1
+ outer←0
+ ტ ი<n&&typ[ი]==91
+  ¶ 0<=ი&&ი<=n&&1<=stride&&stride<=524288&&0<=outer&&outer<=524288
+  ▼ n-ი{
+  part←typ[ი:n]
+  k←φpart"]"
+  △ k<1{→ -1}
+  △ k==1{
+   △ stride×24>524288{→ -1}
+   △ outer==0{outer←stride×24}
+   stride←1
+  }▽{
+   count←frontCount(part[1:k])
+   △ count==0{→ -1}
+   stride←stride×count
+   △ stride>524288{→ -1}
+  }
+  ი←ი+k+1
+ }
+ △ი==n{→ -1}
+ ▬←typ[ი:n]
+ size←0
+ △ checkCore(▬){size←▬=="s"?16:8}
+ ▽△▬=="Frame"{size←32}
+ ▽△▬=="Outcome"{size←40}
+ ▽{
+  ტ entry ε known{△ entry.name==▬{size←entry.bytes}}
+ }
+ △ size==0{→ 0}
+ △ size<0||size>524288||stride×size>524288{→ -1}
+ outer>0?outer:stride×size
+}
+
+checkRecordWidth(t Syntax,record Node,known []CheckWidth)
+ § -1<=●&&●<=524288
+{
+ size←0
+ ტ id ε record.args ¶ 0<=size&&size<=524288{
+  field←checkNode(t,id)
+  width←checkWidth(known,checkChild(t,field,0).text)
+  △ width<=0{→ width}
+  size←size+width
+  △ size>524288{→ -1}
+ }
+ size
+}
+
+checkLayouts(t Syntax,notes []CheckNote)ß
+ §λ●<=128
+{
+ known←║(CheckWidth)
+ records←║(ი)
+ root←checkNode(t,t.root)
+ ტ j,id ε root.args ¶λrecords<=j{
+  △ checkNode(t,id).kind=="record"{records←Ψrecords id}
+ }
+ ტ λrecords>0 ▼λrecords{
+  pending←║(ი)
+  ტ j,id ε records ¶λpending<=j{
+   record←checkNode(t,id)
+   size←checkRecordWidth(t,record,known)
+   △ size<0{→ "invalid record size at byte "+ςrecord.at}
+   △ size==0{pending←Ψpending id}▽{
+    △λknown==2147483647{→ "too many records"}
+    known←Ψknown CheckWidth(record.text,size)
+   }
+  }
+  △λpending>=λrecords{→ "recursive or unknown record type"}
+  records←pending
+ }
+ // Covers inferred array literals and vec's element type as well as signatures.
+ ტ note ε notes{
+  △ checkArray(note.typ)&&checkWidth(known,note.typ)<=0{
+   → "invalid or oversized array type at byte "+ςcheckNode(t,note.node).at
+  }
+ }
+ ""
+}
+
+Ж checkWidthCases{
+ known←║(CheckWidth)
+ ✔ checkWidth(known,"[65536]i")==524288&&checkWidth(known,"[65536]s")== -1
+ ✔ checkWidth(known,"[2][][65536]i")==48&&checkWidth(known,"[][65536]s")== -1
+}

@@ -1,0 +1,184 @@
+Ђ "std/platform/mathbasic"
+Ђ "std/platform/bigratio"
+
+// The magnitude of a finite number is m*2^e. At the bottom binade m is
+// measured in units of the smallest subnormal, including its trailing bits.
+MathBinary{m,e}
+
+○ mathBinary(x ф)MathBinary
+ § 0<=●.m&&●.m<9007199254740992&& -1074<=●.e&&●.e<=971
+ § Ф(x)&&x!=0.0||●.m==0
+{
+ zero←MathBinary(0,-1074)
+ △ x==0.0||¬Ф(x){→ zero}
+ p←rkParts(rkAbs(x))
+ e←p.e-52
+ m←rkWhole(p.m×4503599627370496.0)
+ △ e< -1074{
+  m←rkWhole(rkScale(p.m,p.e+1074))
+  e← -1074
+ }
+ △ m<1||m>=9007199254740992||e>971{→ zero}
+ MathBinary(m,e)
+}
+
+// Repeated exact factors remain below the 10^9 radix. A step consumes at
+// most 29 binary places or 12 powers of five.
+○ mathTimesPower(value BigValue,places,five β)BigValue
+ † bigSane(value)&&0<=places&&places<=65536
+ § bigSane(●)&&¬●.negative
+ § ¬●.ok||value.ok
+ § places!=0||bigSame(●.d,value.d)
+{
+ △ ¬value.ok{→ bigInvalid()}
+ out←bigMagnitude(value)
+ △ places==0{→ out}
+ left←places
+ width←five?12:29
+ factor←five?244140625:536870912
+ ტ left>=width
+  ¶ 0<=left&&left<=places&&bigSane(out)&&out.ok&&¬out.negative
+  ▼ left{
+  △ λ(out.d)>=2048{→ bigInvalid()}
+  out←bigTimesWord(out,factor)
+  left←left-width
+ }
+ △ left>0{
+  △ λ(out.d)>=2048{→ bigInvalid()}
+  n←1
+  ტ left>0 ¶ 0<=left&&left<=29&&bigLimb(n) ▼ left{
+   n←n×(five?5:2)
+   △ n>=1000000000{→ bigInvalid()}
+   left←left-1
+  }
+  out←bigTimesWord(out,n)
+ }
+ out
+}
+
+○ mathNearestInteger(n BigValue,d BigValue)BigValue
+ † bigSane(n)&&bigSane(d)&&¬n.negative&&¬d.negative
+ § bigSane(●)&&¬●.negative
+ § ¬●.ok||n.ok&&d.ok&&λ(d.d)>0
+{
+ △ ¬n.ok||¬d.ok||λ(d.d)==0{→ bigInvalid()}
+ △ λ(d.d)==1&&d.d[0]==1{→ n}
+ pair←bigDivide(n,d)
+ △ ¬pair.ok||λ(pair.remainder.d)>=2048{→ bigInvalid()}
+ twice←bigTimesWord(pair.remainder,2)
+ order←bigWordCompare(twice.d,d.d)
+ q←pair.quotient
+ △ order>0||order==0&&bigAt(q.d,0)%2!=0{→ bigLinear(q,bigOne(),□)}
+ q
+}
+
+// Normalize a positive integer ratio by exact powers of two. The initial
+// estimate is floor(log2(10^9)*limb_difference) rounded toward zero.
+// Comparisons and integer doubling correct it before any rounding occurs.
+○ mathRatioFloat(n BigValue,d BigValue,power)ф
+ † bigSane(n)&&bigSane(d)&& -8192<=power&&power<=8192
+ § n.ok&&d.ok&&λ(d.d)>0||ø(●)
+ § ¬n.ok||¬d.ok||λ(d.d)==0||λ(n.d)>0||≈(●,0.0)
+{
+ △ ¬n.ok||¬d.ok||λ(d.d)==0{→ rkNaN()}
+ △ λ(n.d)==0{→ 0.0}
+ estimate←(λ(n.d)-λ(d.d))×2989735/100000
+ initial←estimate+power
+ △ initial>1100{→ rkInfinity()}
+ △ initial< -1200{→ 0.0}
+ a←bigMagnitude(n)
+ β←bigMagnitude(d)
+ △ estimate<0{a←mathTimesPower(a,-estimate,□)}
+ ▽ △ estimate>0{β←mathTimesPower(β,estimate,□)}
+ △ ¬a.ok||¬β.ok{→ rkNaN()}
+ e←initial
+ ტ bigWordCompare(a.d,β.d)<0
+  ¶ initial-64<=e&&e<=initial&&bigSane(a)&&a.ok&&¬a.negative
+  ▼ e-initial+64{
+  △ e==initial-64||λ(a.d)>=2048{→ rkNaN()}
+  a←bigTimesWord(a,2)
+  e←e-1
+ }
+ △ λ(β.d)>=2048{→ rkNaN()}
+ twice←bigTimesWord(β,2)
+ ტ bigWordCompare(a.d,twice.d)>=0
+  ¶ initial-64<=e&&e<=initial+64&&bigSane(β)&&β.ok&&¬β.negative
+  ¶ bigSane(twice)&&twice.ok&&¬twice.negative
+  ▼ initial+64-e{
+  △ e==initial+64||λ(twice.d)>=2048{→ rkNaN()}
+  β←twice
+  twice←bigTimesWord(β,2)
+  e←e+1
+ }
+ △ e>1023{→ rkInfinity()}
+ △ e< -1075{→ 0.0}
+ shift←e< -1022?e+1074:52
+ △ shift<0{β←twice}▽{a←mathTimesPower(a,shift,□)}
+ whole←mathNearestInteger(a,β)
+ △ ¬whole.ok||λ(whole.d)>2{→ rkNaN()}
+ m←bigAt(whole.d,0)+bigAt(whole.d,1)×1000000000
+ △ m<0||m>9007199254740992{→ rkNaN()}
+ rkScale(ð(m),e-shift)
+}
+
+○ parseReal(x ß,fallback ф)ф
+ § λ(x)>0&&λ(x)<=4096||≈(●,fallback)
+ § x!="0"||≈(●,0.0)
+ § x!="-0"||≈(●,-0.0)
+{
+ △ x=="0"{→ 0.0}
+ △ x=="-0"{→ -0.0}
+ △ λ(x)==0||λ(x)>4096||φ(x,"/")>=0{→ fallback}
+ △ λ(x)<=9{
+  special←ц(x)
+  △ special=="nan"{→ rkNaN()}
+  △ special=="inf"||special=="+inf"||special=="infinity"||special=="+infinity"{→ rkInfinity()}
+  △ special=="-inf"||special=="-infinity"{→ -rkInfinity()}
+ }
+ value←bigReadRatio(x)
+ △ ¬value.n.ok{→ fallback}
+ rounded←mathRatioFloat(value.n,value.d,0)
+ △ ¬Ф(rounded){→ fallback}
+ x[0]==45?-rounded:rounded
+}
+
+// Align exact dyadics, multiply their integers, add with signs, then round
+// just once. This also handles cancellation after an overflowing product.
+○ fma(x ф,y ф,z ф)ф
+ § ¬Ф(x)||¬Ф(y)||Ф(z)||≈(●,z)
+ § ¬Ф(x)||¬Ф(y)||¬Ф(z)||x!=0.0&&y!=0.0||≈(●,x×y+z)
+{
+ △ ¬Ф(x)||¬Ф(y){→ x×y+z}
+ △ ¬Ф(z){→ z}
+ △ x==0.0||y==0.0{→ x×y+z}
+ △ z==0.0{→ x×y}
+ a←mathBinary(x)
+ β←mathBinary(y)
+ c←mathBinary(z)
+ ▬←a.e+β.e<c.e?a.e+β.e:c.e
+ raw←bigProduct(bigRead(ς(a.m)),bigRead(ς(β.m)))
+ product←mathTimesPower(raw,a.e+β.e-▬,□)
+ term←mathTimesPower(bigRead(ς(c.m)),c.e-▬,□)
+ △ rkNegative(x)!=rkNegative(y){product←bigNegate(product)}
+ △ rkNegative(z){term←bigNegate(term)}
+ exact←bigSum(Π,term)
+ rounded←mathRatioFloat(exact,bigOne(),▬)
+ exact.negative?-rounded:rounded
+}
+
+Ж mathExactRatios{
+ ✔ parseReal("1.25",-1.0)==1.25&&parseReal("1e-6",0.0)==1e-6
+ ✔ parseReal(".1",-1.0)==0.1&&parseReal("1/3",-1.0)== -1.0
+ ✔ parseReal("9007199254740993",0.0)==9007199254740992.0
+ ✔ parseReal("9007199254740995",0.0)==9007199254740996.0
+ ✔ ø(parseReal("NaN",1.0))
+}
+
+
+
+
+Ж mathFused{
+ ✔ fma(1.0000000074505806,0.9999999925494194,-1.0)== -5.551115123125783e-17
+ ✔ fma(1e308,2.0,-1e308)==1e308
+ ✔ fma(2.0,3.0,-6.0)==0.0&&ø(fma(0.0,rkInfinity(),1.0))
+}

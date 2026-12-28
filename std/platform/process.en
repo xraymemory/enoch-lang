@@ -1,0 +1,68 @@
+Ђ "std/result"
+
+// completed establishes a terminal wait status and a complete output
+// capture. Only a normal exit with status zero sets ok. Exit status 127
+// also covers the native child's failure to start the requested image.
+ProcessReport{ok β,completed β,exited β,code,signal,status,output ß,error ß}
+☆ processUnavailable(why ß)ProcessReport{
+ ProcessReport(□,□,□,-1,0,-1,"",0<λ(why)&&λ(why)<=4096?why:"process failed")
+}
+☆ processTerminal(status)β{
+ 0<=status&&status<=65535&&(status%256==0||1<=status%128&&status%128<=126)
+}
+☆ processReportOK(p ProcessReport)β{
+ λ(p.output)<=33554428&&λ(p.error)<=4096&&p.ok==(p.error=="")&&
+ (p.completed?
+   processTerminal(p.status)&&p.ok==(p.status==0)&&p.exited==(p.status%256==0)&&p.signal==p.status%128&&
+   (p.exited?0<=p.code&&p.code<=255&&p.code==p.status/256&&p.signal==0:
+    p.code== -1&&1<=p.signal&&p.signal<=126):
+   ¬p.ok&&¬p.exited&&p.status== -1&&p.code== -1&&p.signal==0&&p.output=="")
+}
+
+○ processDecode(raw Θ)ProcessReport
+ § processReportOK(●)
+ § ●.completed==(raw.ok&&4<=λ(raw.data)&&λ(raw.data)<=33554432&&processTerminal(ყ(raw.data,0,4)))
+ § ¬●.completed||●.status==ყ(raw.data,0,4)&&●.output==raw.data[4:λ(raw.data)]
+{
+ △ ¬raw.ok{→ processUnavailable(raw.error)}
+ n←λ(raw.data)
+ △ n<4||n>33554432{→ processUnavailable("invalid process reply length")}
+ word←ყ(raw.data,0,4)
+ △ ¬processTerminal(word){→ processUnavailable("invalid child wait status")}
+ text←raw.data[4:n]
+ △ word%256==0{
+  code←word/256
+  → ProcessReport(word==0,■,■,code,0,word,text,word==0?"":"exit "+ς(code))
+ }
+ signal←word%128
+ ProcessReport(□,■,□,-1,signal,word,text,"signal "+ς(signal))
+}
+
+runReported(ჟ []ß,input ß,timeoutMs,merge β)ProcessReport
+ § processReportOK(●)
+ § ¬●.completed||λ(ჟ)>0&&λ(input)<=33554432&&1<=timeoutMs&&timeoutMs<=600000
+{
+ △ λ(ჟ)==0||λ(ჟ[0])>4095||φ(ჟ[0],"/")<0||φ(ჟ[0],"\x00")>=0{
+  → processUnavailable("expected an explicit executable path")
+ }
+ △ λ(input)>33554432||timeoutMs<1||timeoutMs>600000{→ processUnavailable("invalid process limits")}
+ reply←ც(ჟ[0],ჟ[1:λ(ჟ)],input,timeoutMs,merge,■)
+ processDecode(reply)
+}
+
+Ж processStatusModel{
+ ok←processDecode(success(ლ(0,4)+"\x00\xff"))
+ ✔ ok.ok&&ok.completed&&ok.exited&&ok.code==0&&ok.output=="\x00\xff"
+ ტ k ε [1,2,3,42,126,127,255]{
+  a←processDecode(success(ლ(k×256,4)+"oops"))
+  ✔ a.completed&&¬a.ok&&a.exited&&a.code==k&&a.signal==0&&a.output=="oops"
+ }
+ ტ k ε [1,9,15,139]{
+  sig←processDecode(success(ლ(k,4)))
+  ✔ sig.completed&&¬sig.exited&&¬sig.ok&&sig.signal==k%128&&sig.code== -1
+ }
+ ტ k ε [127,128,255,65535,65536,-1]{
+  ✔ ¬processDecode(success(ლ(k,4))).completed
+ }
+ ✔ ¬processDecode(success("abc")).completed&&¬processDecode(failure("timeout")).completed
+}

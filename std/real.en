@@ -1,0 +1,24 @@
+// These closed numeric bindings resolve to proved Enoch definitions.
+Ђ "std/realkernel"
+
+☆ abs(x ф)ф{ћ("math.abs",x)}
+☆ copySign(x ф,y ф)ф{ћ("math.copySign",x,y)}
+☆ maxReal(x ф,y ф)ф{ћ("math.maxReal",x,y)}
+☆ signBit(x ф)β{ћ("math.signBit",x)}
+☆ sqrt(x ф)ф{ћ("math.sqrt",x)}
+☆ hypot(x ф,y ф)ф{ћ("math.hypot",x,y)}
+☆ atan2(x ф,y ф)ф{ћ("math.atan2",x,y)}
+☆ sin(x ф)ф{ћ("math.sin",x)}
+☆ cos(x ф)ф{ћ("math.cos",x)}
+☆ exp(x ф)ф{ћ("math.exp",x)}
+☆ log(x ф)ф{ћ("math.log",x)}
+☆ log10(x ф)ф{ћ("math.log10",x)}
+☆ sinh(x ф)ф{ћ("math.sinh",x)}
+☆ cosh(x ф)ф{ћ("math.cosh",x)}
+
+Ж realBindings{
+ ✔≈sqrt(9.0)3.0&&øsqrt(-4.0)
+ ✔≈hypot(3.0,4.0)5.0
+ ✔ sin(0.0)==0.0&&cos(0.0)==1.0
+ ✔ signBit(-0.0)&&≈copySign(0.0,-1.0)-0.0
+}

@@ -1,0 +1,115 @@
+Ђ "certisaamdmem.en"
+Ђ "certisareg.en"
+Ђ "certisabytes.en"
+
+// The snapshot used for the actual memory access includes any address
+// preparation. Address and source come from that snapshot, before the
+// operation can overwrite a destination aliased with its base.
+ISALocation{valid β,address,width,slot,reading β,registers []ი}
+☆ isaAbsent(before []ი)ISALocation{ISALocation(□,0,0,0,□,before)}
+☆ isaBank(arm β,regs []ი,d,▬)β{
+ λ(regs)==(arm?32:16)&&certWordReg(d,arm)&&(▬==9||certWordReg(▬,arm))
+}
+☆ isaPhysical(arm β,r){arm?caReg(r):isaXPhys(r)}
+☆ isaSlotEffect(arm β,before []ი,d,▬,op,off,event ISALocation)β{
+ λ(event.registers)==λ(before)&&
+ 0<=isaPhysical(arm,▬)&&isaPhysical(arm,▬)<λ(before)&&
+ event.slot==isaPhysical(arm,d)&&0<=event.slot&&event.slot<λ(before)&&
+ event.address==before[isaPhysical(arm,▬)]+off&&event.width==isaWidth(op)&&event.reading==isaLoad(op)&&
+ event.registers[event.slot]==before[event.slot]&&event.registers[isaPhysical(arm,▬)]==before[isaPhysical(arm,▬)]
+}
+
+○ isaArmLocation(v ß,op,d,▬,off,before []ი)ISALocation
+ † isaBank(■,before,d,▬)&&isaSingle(op)
+ § λ(●.registers)==λ(before)
+ § ¬●.valid||isaSlotEffect(■,before,d,▬,op,off,●)
+ § ¬●.valid||∀(k,0,32,●.registers[k]==(k==9&&λ(v)>4?off:before[k]))
+{
+ △ ¬isaArmMemory(v,op,d,▬,off){→ isaAbsent(before)}
+ w←isaLastWord(v)
+ ◎←isaArmRegister(d)
+ old←isaArmRegister(▬)
+ ✔ w%32==◎&&isaSN(w)==old
+ bank←before
+ delta←isaSlotOffset(w)
+ △ λ(v)>4{
+  bank←Δ(bank,9,isaArmImmediate(v,λ(v)-4))
+  delta←bank[9]
+ }
+ at←bank[isaSN(w)]+delta
+ ISALocation(■,at,isaLane(w/1073741824),w%32,(w/4194304)%4==1,bank)
+}
+
+○ isaXLocation(v ß,op,d,▬,off,before []ი)ISALocation
+ † isaBank(□,before,d,▬)&&isaSingle(op)
+ § λ(●.registers)==λ(before)
+ § ¬●.valid||isaSlotEffect(□,before,d,▬,op,off,●)
+ § ¬●.valid||∀(k,0,16,●.registers[k]==(k==0&&¬isaNearOffset(off)?●.address:before[k]))
+{
+ △ ¬isaXMemory(v,op,d,▬,off){→ isaAbsent(before)}
+ ◎←isaXRegister(d)
+ old←isaXRegister(▬)
+ head←isaXHead(v,off)
+ bank←before
+ △ ¬isaNearOffset(off){
+  rex←isaByteAt(v,head-3)
+  mode←isaByteAt(v,head-1)
+  input←(mode/8)%8+8×((rex/4)%2)
+  ✔ input==old
+  bank←Δ(bank,0,isaXOffsetValue(v))
+  bank←Δ(bank,0,bank[0]+bank[input])
+ }
+ chosen←isaXValueField(v,head,op)
+ ✔ chosen==◎
+ pointer←isaXBaseField(v,head,op)
+ at←bank[pointer]+isaDispX(v,isaModeX(v,head,op))
+ ISALocation(■,at,isaXMemWidth(v,head),chosen,isaXMemReads(v,head),bank)
+}
+
+☆ isaLocationReady(▷ ISALocation)β{
+ ▷.valid&&isaBytes(▷.width)&&0<=▷.slot&&▷.slot<λ(▷.registers)&&
+ 0<=▷.address&&▷.address<=9223372036854775807-▷.width
+}
+☆ isaTouches(▷ ISALocation,watch)β{▷.address<=watch&&watch<▷.address+▷.width}
+ISAMemoryResult{registers []ი,payload [8]ი,observed}
+
+// An arbitrary observed memory byte is either inside the written prefix
+// or unchanged. A load leaves all memory untouched, and the only register
+// changed after address preparation is the actual physical destination.
+○ isaMemoryStep(▷ ISALocation,input [8]ი,watch,old)ISAMemoryResult
+ † isaLocationReady(▷)&&isaMemoryBytes(input)&&0<=watch&&0<=old&&old<=255
+ § λ(●.registers)==λ(▷.registers)&&isaMemoryBytes(●.payload)
+ § 0<=●.observed&&●.observed<=255
+ § ●.observed==(▷.reading||¬isaTouches(▷,watch)?old:●.payload[watch-▷.address])
+ § ∀(k,0,λ(▷.registers),●.registers[k]==(▷.reading&&k==▷.slot?
+  isaLoadValue(input,▷.width):▷.registers[k]))
+ § ▷.reading||isaLoadValue(●.payload,8)==▷.registers[▷.slot]
+ § ▷.reading||isaLoadValue(●.payload,▷.width)==isaFragment(▷.registers[▷.slot],▷.width)
+ § ¬▷.reading||▷.width==8||0<=●.registers[▷.slot]&&●.registers[▷.slot]<isaByteBound(▷.width)
+{
+ △ ▷.reading{
+  loaded←isaReadBytes(input,▷.width)
+  → ISAMemoryResult(Δ(▷.registers,▷.slot,loaded),input,old)
+ }
+ bytes←isaOctets(▷.registers[▷.slot])
+ value←old
+ △ isaTouches(▷,watch){value←bytes[watch-▷.address]}
+ ISAMemoryResult(▷.registers,bytes,value)
+}
+
+Ж isaPhysicalMemory{
+ arm←Δ(↑(32),1,200)
+ same←isaArmLocation(ლ(0x39400421,4),11,1,1,1,arm)
+ ✔ same.valid&&same.address==201&&same.slot==1
+ read←isaMemoryStep(same,isaOctets(-1),201,255)
+ ✔ read.registers[1]==255&&read.observed==255
+ amd←Δ(↑(16),4,1024)
+ high←"\xb8"+ლ(2147483648,4)+"\x48\x01\xe0\x48\x8b\x38"
+ big←isaXLocation(high,8,0,9,2147483648,amd)
+ ✔ big.valid&&big.address==2147484672&&big.registers[0]==big.address
+ write←isaXLocation("\x66\x40\x89\x3e",14,0,1,0,Δ(amd,7,0x12345678))
+ ✔ write.valid&&write.address==6&&write.width==2
+ ✔ isaMemoryStep(write,isaOctets(0),6,0).observed==120
+ ✔ isaMemoryStep(write,isaOctets(0),7,0).observed==86
+ ✔ isaMemoryStep(write,isaOctets(0),8,45).observed==45
+}

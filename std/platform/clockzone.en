@@ -1,0 +1,132 @@
+Ђ "std/result"
+
+// TZif v1 and v2+ (64-bit second block). Bound every read by the region
+// it names. Do not extrapolate a seasonal rule past the explicit table.
+ZoneIndex{ok β,first,utc,types,chars,transitions,kinds,end,width}
+ZoneData{ok β,times []ი,choices []ი,offsets []ი,seasonal β}
+ZoneOffset{ok β,seconds}
+☆ zoneEmpty()ZoneData{ZoneData(□,║(ი),║(ი),║(ი),□)}
+☆ zoneInvalid()ZoneIndex{ZoneIndex(□,0,0,0,0,0,0,0,0)}
+☆ zoneWord(raw ß,j){
+ j<0||j>λ(raw)-4? -1:
+ raw[j]×16777216+raw[j+1]×65536+raw[j+2]×256+raw[j+3]
+}
+○ zoneCount(raw ß,j)
+ † 0<=j&&j<=λ(raw)-4
+ § 0<=●&&●<=4294967295
+{zoneWord(raw,j)}
+☆ zoneSigned(x){x>=2147483648?x-4294967296:x}
+☆ zoneTime(raw ß,j,width){
+ width==4?zoneSigned(zoneWord(raw,j)):(zoneWord(raw,j)<<32)|zoneWord(raw,j+4)
+}
+☆ zoneStructure(z ZoneIndex,n)β{
+ z.ok&&0<=z.first&&0<=z.transitions&&z.transitions<=200000&&1<=z.kinds&&z.kinds<=256&&
+ (z.width==4||z.width==8)&&z.first<=n&&z.utc==z.first+z.transitions×z.width&&
+ z.types==z.utc+z.transitions&&z.chars==z.types+6×z.kinds&&z.chars<z.end&&z.end<=n
+}
+☆ zoneDataValid(z ZoneData)β{
+ z.ok&&λ(z.times)==λ(z.choices)&&λ(z.times)<=200000&&λ(z.offsets)>=1&&λ(z.offsets)<=256
+}
+☆ zoneOffsetValid(x) β{ -89999<=x&&x<=93599}
+
+○ zoneIndex(raw ß,start,width)ZoneIndex
+ § ¬●.ok||zoneStructure(●,λ(raw))
+{
+ △ start<0||start>λ(raw)-44||width!=4&&width!=8{→ zoneInvalid()}
+ △ raw[start:start+4]!="TZif"{→ zoneInvalid()}
+ flags←zoneCount(raw,start+20)
+ local←zoneCount(raw,start+24)
+ leaps←zoneCount(raw,start+28)
+ count←zoneCount(raw,start+32)
+ kinds←zoneCount(raw,start+36)
+ chars←zoneCount(raw,start+40)
+ △ kinds<1||kinds>256||chars<1||chars>1048576||leaps<0||leaps>200000||count<0||count>200000||
+  (flags!=0&&flags!=kinds)||(local!=0&&local!=kinds){→ zoneInvalid()}
+ a←start+44
+ refs←a+count×width
+ types←refs+count
+ names←types+6×kinds
+ end←names+chars+leaps×(width+4)+flags+local
+ index←ZoneIndex(■,a,refs,types,names,count,kinds,end,width)
+ zoneStructure(index,λ(raw))?index:zoneInvalid()
+}
+
+○ zoneTable(raw ß)ZoneData
+ § ¬●.ok||zoneDataValid(●)
+{
+ △ λ(raw)<44||λ(raw)>4194304{→ zoneEmpty()}
+ v←raw[4]
+ △ v!=0&&v!=50&&v!=51&&v!=52{→ zoneEmpty()}
+ z←zoneIndex(raw,0,4)
+ △ ¬z.ok{→ zoneEmpty()}
+ △ v!=0{
+  △ z.end>λ(raw)-44||raw[z.end+4]!=v{→ zoneEmpty()}
+  z←zoneIndex(raw,z.end,8)
+ }
+ △ ¬zoneStructure(z,λ(raw)){→ zoneEmpty()}
+ offsets←║(ი)
+ ტ ი,k ε ↑(z.kinds) ¶ λ(offsets)==ი{
+  at←z.types+6×ი
+  △ at<0||at>λ(raw)-6||raw[at+4]>1{→ zoneEmpty()}
+  offset←zoneSigned(zoneWord(raw,at))
+  △ ¬zoneOffsetValid(offset)||z.chars+raw[at+5]>=z.end{→ zoneEmpty()}
+  offsets←Ψ(offsets,offset)
+ }
+ times←║(ი)
+ choices←║(ი)
+ ტ ი,k ε ↑(z.transitions) ¶ λ(times)==ი&&λ(choices)==ი{
+  instant←zoneTime(raw,z.first+ი×z.width,z.width)
+  at←z.utc+ი
+  △ at<0||at>=λ(raw){→ zoneEmpty()}
+  kind←raw[at]
+  △ kind>=λ(offsets)||ი>0&&instant<=times[ი-1]{→ zoneEmpty()}
+  times←Ψ(times,instant)
+  choices←Ψ(choices,kind)
+ }
+ tail←raw[z.end:λ(raw)]
+ △ v!=0&&(λ(tail)<2||tail[0]!=10||tail[λ(tail)-1]!=10){→ zoneEmpty()}
+ ZoneData(■,times,choices,offsets,φ(tail,",")>=0)
+}
+
+○ zoneAt(z ZoneData,seconds)ZoneOffset
+ § ¬●.ok||zoneOffsetValid(●.seconds)
+{
+ bad←ZoneOffset(□,0)
+ △ ¬zoneDataValid(z){→ bad}
+ n←λ(z.times)
+ △ z.seasonal&&(n==0||seconds>z.times[n-1]){→ bad}
+ lo←0
+ hi←n
+ ტ lo<hi ¶ 0<=lo&&lo<=hi&&hi<=n ▼ hi-lo{
+  k←(lo+hi)/2
+  △ z.times[k]<=seconds{lo←k+1}▽{hi←k}
+ }
+ index←lo==0?0:z.choices[lo-1]
+ △ index<0||index>=λ(z.offsets){→ bad}
+ offset←z.offsets[index]
+ zoneOffsetValid(offset)?ZoneOffset(■,offset):bad
+}
+
+☆ fixedZone(offset)ZoneData{ZoneData(■,║(ი),║(ი),Ψ(║(ი),offset),□)}
+☆ zoneName(name ß)β{
+ 0<λ(name)&&λ(name)<=255&&¬ა(name,"/")&&¬ჰ(name,"/")&&
+ Щ("[A-Za-z0-9_+/-]+",name)&&φ(name,"//")<0
+}
+loadZone(name ß)ZoneData
+ § ¬●.ok||zoneDataValid(●)
+{
+ △ name=="UTC"||name=="GMT"||name=="Z"{→ fixedZone(0)}
+ △ ¬zoneName(name){→ zoneEmpty()}
+ r←რ("/usr/share/zoneinfo/"+name)
+ r.ok?zoneTable(r.data):zoneEmpty()
+}
+
+Ж zoneOffsets{
+ z←ZoneData(■,Ψ(Ψ(║(ი),100),200),Ψ(Ψ(║(ი),1),0),Ψ(Ψ(║(ი),3600),7200),■)
+ ✔ zoneAt(z,99).seconds==3600&&zoneAt(z,100).seconds==7200&&zoneAt(z,200).seconds==3600
+ ✔ ¬zoneAt(z,201).ok&&¬zoneAt(zoneEmpty(),97).ok
+ ✔ zoneTime("\xff\xff\xff\xfe",0,4)== -2
+ ✔ zoneTime(ლ(-1,8),0,8)== -1
+ ✔ ¬zoneName("../etc")&&¬zoneName("/UTC")&&zoneName("America/New_York")
+ ✔ ¬zoneTable("TZif").ok
+}

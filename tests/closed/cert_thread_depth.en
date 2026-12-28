@@ -1,0 +1,113 @@
+// Compare the proposed stack reservation against the verifier's own
+// decoded call graph. Work and depth limits must not imply a small stack.
+Ж tcThreadReservation{
+ ops←║(Instruction)
+ ტ x ε [
+  cbSymbol(7),ctFrame(1,0),cxCall(59),ctFrame(2,0),ctFrame(3,0),
+  cbSymbol(59),ctFrame(1,96),ctFrame(2,96),ctFrame(3,0),
+  cbSymbol(1000000),ctFrame(1,65536),cxCall(1000032),cxCall(1000064),ctFrame(2,65536),ctFrame(3,0),
+  cbSymbol(1000032),ctFrame(1,48),ctFrame(2,48),ctFrame(3,0),
+  cbSymbol(1000064),ctFrame(1,16),ctFrame(2,16),ctFrame(3,0)
+ ]{ops←Ψ(ops,x)}
+ ids←║(AsmSymbol)
+ refs←║(ი)
+ ტ j,x ε ops{△ x.op==0{ids←Ψ(ids,AsmSymbol(x.imm,j));refs←Ψ(refs,j)}}
+ ◎←1000000
+ empty←║(ი)
+ ✔ irThreadEntry(ops,◎)==9&&irThreadExit(ops,9)==13
+ proposed←irThreadCost(ops,◎,empty,512,128)
+ ✔ irThreadCostOK(proposed,512)&&irThreadCostOK(irThreadUnknown(),0)
+ ტ bad ε [IRThreadCost(-1,1),IRThreadCost(31,0),IRThreadCost(8388609,0),IRThreadCost(64,-1),IRThreadCost(64,512)]{
+  ✔ ¬irThreadCostOK(bad,512)
+ }
+ ✔ proposed.bytes==65536+32+48+32&&proposed.left==509
+ total←irThreadExtent(proposed.bytes)
+ ✔ total==458752&&ctrStackFits(ops,ids,refs,◎,total)
+ ✔ ¬ctrStackFits(ops,ids,refs,◎,total-65536)
+ ✔ ¬ctrStackFits(ops,ids,refs,◎,total-1)
+ ✔ ¬ctrMapping(393217)&&ctrMapping(458752)
+ ✔ ctrCheckedDepth(ops,ids,refs,◎,proposed.bytes,3,2).ok
+ ✔ ¬ctrCheckedDepth(ops,ids,refs,◎,proposed.bytes-1,3,2).ok
+ ✔ ¬ctrCheckedDepth(ops,ids,refs,◎,proposed.bytes,2,2).ok
+ ✔ ¬ctrCheckedDepth(ops,ids,refs,◎,proposed.bytes,3,1).ok
+ ✔ ¬ctrCheckedDepth(ops,ids,refs,◎,proposed.bytes,3,0).ok
+ ✔ ¬ctrCheckedDepth(ops,ids,refs,◎,proposed.bytes,0,2).ok
+ ✔ irThreadCost(ops,◎,empty,0,3).bytes== -1&&irThreadCost(ops,◎,empty,9,0).bytes== -1
+ ✔ irThreadCost(ops,◎,frontOne(◎),9,3).bytes== -1
+ ✔ irThreadCost(ops,◎,წ(128,empty,empty,-1),9,3).bytes== -1
+ ტ at ε [-1,λ(ops)-2,λ(ops)]{✔ irThreadExit(ops,at)== -1}
+ ✔ irThreadEntry(ops,-1)== -1&&irThreadEntry(Ψ(ops,cbSymbol(42)),42)== -1
+ ✔ irThreadExit(Ψ(Ψ(║(Instruction),cbSymbol(0)),ctFrame(1,0)),0)== -1
+ ტ x ε [ctFrame(1,16),ctFrame(2,0),ctFrame(3,0),ctFrame(38,0),cxCall(◎),
+  cxCall(555),cbJumpTo(35,0,555),cbJumpTo(56,0,7)]{
+  bad←Δ(ops,11,x)
+  ✔ irThreadCost(bad,◎,empty,9,3).bytes== -1
+  ✔ ¬ctrCheckedDepth(bad,ids,refs,◎,8388608,9,3).ok
+ }
+ ტ n ε [-16,65552,32]{
+  bad←Δ(ops,10,ctFrame(1,n))
+  ✔ irThreadCost(bad,◎,empty,9,3).bytes== -1
+  ✔ ¬ctrCheckedDepth(bad,ids,refs,◎,8388608,9,3).ok
+ }
+ ✔ ¬ctrCheckedDepth(Δ(ops,10,ctFrame(1,17)),ids,refs,◎,8388608,9,3).ok
+ ტ p ε [9,10,13,14]{
+  broken←Δ(ops,p,cbConst(0,7))
+  ✔ ¬ctrCheckedDepth(broken,ids,refs,◎,8388608,9,3).ok
+  ✔ irThreadCost(broken,◎,empty,9,3).bytes== -1
+ }
+ ✔ ¬ctrCheckedDepth(ops,ids,Δ(refs,2,0),◎,8388608,9,3).ok
+ ✔ ¬ctrCheckedDepth(ops,ids,Δ(refs,2,λ(ops)-1),◎,8388608,9,3).ok
+ ✔ ¬ctrCheckedDepth(ops[0:14],ids,refs,◎,8388608,9,3).ok
+ ✔ ctrStackFits(║(Instruction),║(AsmSymbol),empty,◎,8650752)
+ ✔ irThreadExtent(8323072)==8650752&&irThreadExtent(8323073)==8650752
+}
+
+Ж tcThreadBranchBoundaries{
+ code←║(Instruction)
+ ტ x ε [cbSymbol(7),ctFrame(1,16),cbJumpTo(35,0,11),cbJumpTo(36,0,3),cbJumpTo(34,0,4),
+  cbSymbol(11),cbJumpTo(56,1,11),ctFrame(2,16),ctFrame(3,0)]{code←Ψ(code,x)}
+ labels←Ψ(Ψ(║(AsmSymbol),AsmSymbol(7,0)),AsmSymbol(11,5))
+ index←frontTwo(0,5)
+ ✔ irThreadCost(code,7,║(ი),1,1).bytes==48
+ ✔ ctrCheckedDepth(code,labels,index,7,48,1,1).ok
+ ტ k ε [0,2,6,9]{✔ ¬ctrCheckedDepth(code,labels,frontTwo(0,k),7,48,1,1).ok}
+ ✔ ¬ctrCheckedDepth(Δ(code,5,cbSymbol(12)),labels,index,7,48,1,1).ok
+ ✔ ¬ctrCheckedDepth(code[0:7],labels,index,7,48,1,1).ok
+ ✔ ¬ctrCheckedDepth(code[0:8],labels,index,7,48,1,1).ok
+ ✔ ¬ctrCheckedDepth(Δ(code,4,ctFrame(2,16)),labels,index,7,48,1,1).ok
+ far←Δ(Δ(code,3,ctFrame(2,16)),4,ctFrame(3,0))
+ ✔ ¬ctrCheckedDepth(far,labels,index,7,48,1,1).ok
+ ტ op ε [34,35,36,56]{✔ ctrStackLink(op)}
+ ტ op ε [1,33,37,57]{✔ ¬ctrStackLink(op)}
+}
+
+Ж tcThreadSafetyClosure{
+ t←bootParse("○ plus(x)§●==x+1{x+1}○ caller(x)§●==x+1{p←◇ plus(x);◆ p}"+
+  "Ξ list()§●==0{↓ 0}☆ twice(x){2×x}"+
+  "impure()§●==0{რ\"path\";0}argCount()§●>=0{ღ()}"+
+  "f(xs []ი)§●==0{ტ itemε xs{item}0}g(n)§●==0{ტ n<0▼ 1{→ 0}0}")
+ c←bootCheck(t)
+ ✔ c.ok&&ctrTaskSafe(t,c)
+ allowed←ctrSafeSet(t,c)
+ ტ key ε ["plus","caller","list","twice","f","g"]{✔ certIncluded(allowed,checkGlobal(t,key))}
+ ტ key ε ["impure","argCount"]{✔ ¬certIncluded(allowed,checkGlobal(t,key))}
+ ✔ ¬ctrLocalOnly(t,c,t.root,0)&&¬ctrLocalOnly(t,c,-1,12)&&¬ctrLocalOnly(t,c,λ(t.nodes),12)
+ ✔ ¬ctrTaskSafe(frontInvalid("not checked"),c)&&¬ctrTaskSafe(t,checkRejected("missing"))
+ id←checkGlobal(t,"caller")
+ launch←checkArg(checkChild(t,checkChild(t,t.nodes[id],3),0),1)
+ ✔ cjAsync(t.nodes[launch])
+ ტ name ε ["list","twice","impure"]{
+  broken←c
+  broken.bindings←Δ(c.bindings,launch,checkGlobal(t,name))
+  ✔ ¬ctrTaskSafe(t,broken)
+ }
+ ტ ი,op ε [0,1,2,3,4]{
+  choice←ctrChoose(□,0,ი>0,ი>1,ი>2,ი>3)
+  ✔ choice.live==(op==4)&&choice.discard==(op>=1&&op<4)&&choice.restore==(op>=3)
+ }
+ both←Ψ(Ψ(║(β),■),□)
+ ✔ ctrDrain(both,□).spare==0&&ctrDrain(║(β),□).freed==0
+ ✔ ctrSnapshot(frontTwo(4,8),0,1,-1).parent==4&&¬ctrPageSize(8192)
+ ✔ ¬ctrAppendUse(□,□,1,1,3)
+ ✔ φ(ctrReplay(),"thread_bad")>0
+}

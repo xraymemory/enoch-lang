@@ -1,0 +1,83 @@
+Ђ "certisocopy.en"
+Ђ "certstringcode.en"
+Ђ "certpackproof.en"
+
+// Verify the code reached by calls 94 and 95 in the decoded text. A
+// memory region begins after its 32-byte header. The reserve ABI consumes
+// the size in r0 and reconciles the current allocation cursor.
+☆ cxRFrame(op,n)Instruction{Instruction(op,0,0,0,n)}
+cxRuntimeEntry(ops []Instruction,k)β
+ §¬●||k>=0&&k<=λops-58
+{
+ △ k<0||k>λops-58{→□}
+ ▬←ops[k+13].imm-1
+ △¬ctLocalValid(▬){→□}
+ ტ ი,x ε [
+  cxLabel(94),cxRFrame(1,16),cxStore(0,9,0),cxNumber(0,0),cxCall(59),cxLoad(4,9,0),
+  cxLoad(1,8,120),cxLoad(2,8,8),cxStore(1,4,16),cxStore(2,4,24),cxStore(0,4,32),
+  cxLoad(3,4,0),cxNumber(0,0),cxLabel(▬+1),cxMath(27,5,1,3),cxEdge(36,5,▬+2),
+  cxEdge(35,1,3),cxMath(17,5,2,1),cxNumber(7,32),cxMath(16,5,5,7),cxMath(16,0,0,5),
+  cxLoad(2,1,-24),cxLoad(1,1,-32),cxEdge(34,0,▬+1),
+  cxLabel(▬+2),cxLoad(5,4,8),cxMath(28,5,5,2),cxEdge(36,5,3),cxLoad(6,4,56),
+  cxMath(33,5,6,3),cxEdge(36,5,3),cxMath(33,5,2,6),cxEdge(36,5,3),
+  cxMath(28,5,6,2),cxNumber(7,0),cxMath(28,1,0,7),cxMath(21,5,5,1),cxNumber(7,32768),
+  cxMath(33,1,0,7),cxMath(33,5,5,1),cxEdge(36,5,▬+3),
+  cxNumber(7,1),cxMath(26,0,0,7),cxStore(0,4,48),cxStore(3,8,120),cxStore(2,8,8),
+  cxStore(6,8,0),cxNumber(0,1),cxEdge(34,0,▬),cxLabel(▬+3),cxMath(17,5,2,6),
+  cxLoad(1,8,0),cxMath(17,1,1,5),cxStore(1,8,0),cxNumber(0,0),cxLabel(▬),cxRFrame(2,16),cxRFrame(3,0)
+ ]{△¬cxSame(ops,k+ი,x){→□}}
+ ■
+}
+
+cxRuntimeFinish(arch ß,ops []Instruction,k)β
+ §¬●||k>=0&&k<=λops-75
+{
+ △ k<0||k>λops-75{→□}
+ ▬←ops[k+11].imm-1
+ △¬ctLocalValid(▬){→□}
+ release←cxRFrame(39,arch=="darwin-arm64"?73:arch=="linux-amd64"?11:215)
+ ტ ი,x ε [
+  cxLabel(95),cxRFrame(1,48),cxStore(0,9,0),cxLoad(2,1,0),cxStore(2,9,24),cxEdge(35,0,▬+1),
+  cxLoad(2,1,16),cxStore(2,9,8),cxLoad(2,1,24),cxStore(2,9,16),cxEdge(34,0,▬+2),
+  cxLabel(▬+1),cxLoad(2,8,120),cxStore(2,9,8),cxLoad(2,8,8),cxStore(2,9,16),
+  cxLoad(2,1,16),cxStore(2,8,120),cxLoad(2,1,24),cxStore(2,8,8),
+  cxLoad(2,1,32),cxStore(2,8,0),cxLoad(2,1,40),cxStore(2,9,0),
+  cxLabel(▬+2),cxLoad(2,9,8),cxLoad(3,9,24),cxMath(27,3,2,3),cxEdge(36,3,▬),
+  cxEdge(35,2,3),cxLoad(3,2,-32),cxStore(3,9,32),cxLoad(3,2,-24),cxStore(3,9,40),
+  cxLoad(0,2,-16),cxEdge(35,0,▬+3),cxLoad(1,2,-8),cxNumber(7,-32),
+  cxMath(16,0,0,7),cxMath(17,1,1,0),release,cxEdge(36,0,4),
+  cxLabel(▬+3),cxLoad(0,9,8),cxLoad(1,9,16),cxNumber(7,-32),
+  cxMath(16,0,0,7),cxMath(17,1,1,0),cxNumber(7,65536),cxMath(33,2,7,1),cxEdge(36,2,▬+4),
+  cxLoad(3,8,120),cxLoad(2,3,-16),cxEdge(36,2,▬+4),cxLoad(2,9,8),cxNumber(7,0),
+  cxStore(7,2,-16),cxStore(7,2,-8),cxStore(2,3,-16),cxLoad(2,9,16),cxStore(2,3,-8),
+  cxEdge(34,0,▬+5),cxLabel(▬+4),release,cxEdge(36,0,4),cxLabel(▬+5),
+  cxLoad(2,9,32),cxStore(2,9,8),cxLoad(2,9,40),cxStore(2,9,16),cxEdge(34,0,▬+2),
+  cxLabel(▬),cxLoad(0,9,0),cxRFrame(2,48),cxRFrame(3,0)
+ ]{△¬cxSame(ops,k+ი,x){→□}}
+ ■
+}
+
+// No instruction outside a copy can jump or materialize an address into it.
+// A graph that uses the small immutable copy path needs the actual copy
+// routine. Whenever both runtime entries are present, validate the pair.
+cxRuntime(arch ß,t Syntax,ops []Instruction,labels []AsmSymbol,index []ი)β
+ §¬●||λops>0
+{
+ △λops==0{→□}
+ first←certPosition(labels,index,94)
+ last←certPosition(labels,index,95)
+ △ first>=0||last>=0{
+  △¬cxRuntimeEntry(ops,first)||¬cxRuntimeFinish(arch,ops,last)||¬cgAllocator(ops,labels,index){→□}
+ }
+ ტ pos,x ε ops{
+  △ certRef(x.op)&&x.imm>=cxBase(0){
+   id←cxMarkerID(x.imm)
+   △¬cxScopeNode(checkNode(t,id))||x.op==7||x.op==37{→□}
+   lo←certPosition(labels,index,cxBase(id)+6)
+   hi←certPosition(labels,index,cxBase(id)+7)
+   △ lo<0||pos<=lo||pos>=hi||hi>=λops{→□}
+  }
+ }
+ copy←certPosition(labels,index,14)
+ copy<0||cqCopyCode(ops,copy)
+}

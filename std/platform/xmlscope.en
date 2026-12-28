@@ -1,0 +1,134 @@
+Ђ "std/platform/xmltokens"
+
+XmlBinding{prefix ß,uri ß}
+XmlLayer{name XmlName,before,empty β}
+XmlScope{stack []XmlLayer,bindings []XmlBinding,seen β}
+XmlEvent{kind ß,name XmlName,attributes []XmlAttribute,text ß,depth,at,end,empty β}
+XmlChange{scope XmlScope,event XmlEvent}
+
+☆ xmlInitialScope()XmlScope{XmlScope(║(XmlLayer),║(XmlBinding),□)}
+☆ xmlScopeBounded(c XmlScope)β{λc.stack<=128&&λc.bindings<=1024}
+☆ xmlEventBounded(e XmlEvent)β{
+ 0<=e.depth&&e.depth<=128&&0<=e.at&&e.at<=e.end&&e.end<=2147483647&&λe.attributes<=256&&
+ (e.kind!="error"||0<λe.text&&λe.text<=4096)
+}
+☆ xmlChanged(x XmlChange,depth)β{
+ xmlScopeBounded(x.scope)&&xmlEventBounded(x.event)&&λx.scope.stack<=depth+1
+}
+☆ xmlSimple(kind ß,text ß,depth,at,end)XmlEvent{XmlEvent(kind,xmlNone(),║(XmlAttribute),text,depth,at,end,□)}
+☆ xmlPending(c XmlScope)β{λc.stack>0&&c.stack[λc.stack-1].empty}
+☆ xmlProblem(c XmlScope,at,why ß)XmlChange{
+ XmlChange(c,xmlSimple("error",why==""||λwhy>4096?"XML error":why,λc.stack,at,at))
+}
+☆ xmlIsNamespace(name XmlName)β{
+ name.prefix=="xmlns"||name.prefix==""&&name.local=="xmlns"
+}
+☆ xmlNamespace(prefix ß,uri ß)XmlAttribute{
+ XmlAttribute(prefix==""?XmlName("","xmlns",xmlBindingURI()):XmlName("xmlns",prefix,xmlBindingURI()),uri)
+}
+☆ xmlPlainAttribute(name ß,value ß)XmlAttribute{XmlAttribute(xmlLocal(name),value)}
+
+○ xmlNamespaceAllowed(prefix ß,uri ß)β
+ §¬●||prefix!="xmlns"&&uri!=xmlBindingURI()
+ §¬●||prefix==""||uri!=""
+ §¬●||(prefix=="xml")== (uri==xmlBuiltinURI())
+{
+ △ prefix=="xmlns"||uri==xmlBindingURI(){→□}
+ △ prefix!=""&&uri==""{→□}
+ △ (prefix=="xml")!=(uri==xmlBuiltinURI()){→□}
+ ტ c ε uri{△ c<=32||c==127{→□}}
+ ■
+}
+
+// Unprefixed attributes never inherit the default element namespace.
+// The xml prefix is implicitly bound. Namespace declarations are retained
+// as attributes in the XMLNS namespace for lossless scope reconstruction.
+○ xmlResolve(bindings []XmlBinding,name XmlName,attr β)XmlName
+ §●.local==""||xmlSameQName(●,name)
+ §¬attr||name.prefix!=""||name.local=="xmlns"||●.uri==""
+ § name.prefix!="xml"||●.uri==xmlBuiltinURI()
+{
+ △ name.prefix=="xml"{→ XmlName(name.prefix,name.local,xmlBuiltinURI())}
+ △ attr&&xmlIsNamespace(name){→ XmlName(name.prefix,name.local,xmlBindingURI())}
+ △ name.prefix=="xmlns"{→ xmlNone()}
+ △ attr&&name.prefix==""{→ xmlLocal(name.local)}
+ ი←λbindings
+ ტ ი>0 ¶ 0<=ი&&ი<=λbindings ▼ი{
+  ი←ი-1
+  △ bindings[ი].prefix==name.prefix{→ XmlName(name.prefix,name.local,bindings[ი].uri)}
+ }
+ name.prefix==""?xmlLocal(name.local):xmlNone()
+}
+
+○ xmlOpenScope(c XmlScope,tag XmlTag,at,end)XmlChange
+ † xmlScopeBounded(c)&&0<=at&&at<=end&&end<=2147483647
+ § xmlChanged(●,λc.stack)
+ §●.event.kind=="error"||●.event.kind=="start"&&
+  λ●.scope.stack==λc.stack+1&&●.scope.seen&&●.event.depth==λc.stack
+{
+ depth←λc.stack
+ △ depth==128||xmlPending(c){→ xmlProblem(c,at,"XML depth or pending empty element")}
+ △ depth==0&&c.seen{→ xmlProblem(c,at,"multiple XML roots")}
+ △ tag.error!=""||¬xmlNameOK(tag.name)||λtag.attributes>256{→ xmlProblem(c,at,"invalid XML tag")}
+ bindings←c.bindings
+ ტ attr ε tag.attributes ¶λbindings<=1024{
+  △ xmlIsNamespace(attr.name){
+   prefix←attr.name.prefix==""?"":attr.name.local
+   △¬xmlNamespaceAllowed(prefix,attr.value){→ xmlProblem(c,at,"invalid XML namespace declaration")}
+   △λbindings==1024{→ xmlProblem(c,at,"XML namespace limit")}
+   bindings←Ψbindings XmlBinding(prefix,attr.value)
+  }
+ }
+ name←xmlResolve(bindings,tag.name,□)
+ △ name.local==""{→ xmlProblem(c,at,"unbound XML element prefix")}
+ attrs←║(XmlAttribute)
+ ტ j,attr ε tag.attributes ¶λattrs==j{
+  field←xmlResolve(bindings,attr.name,■)
+  △ field.local==""{→ xmlProblem(c,at,"unbound XML attribute prefix")}
+  ტ previous ε attrs{
+   △ xmlSameName(previous.name,field){→ xmlProblem(c,at,"duplicate expanded XML attribute")}
+  }
+  attrs←Ψattrs XmlAttribute(field,attr.value)
+ }
+ layer←XmlLayer(name,λc.bindings,tag.empty)
+ next←XmlScope(Ψc.stack layer,bindings,■)
+ XmlChange(next,XmlEvent("start",name,attrs,"",depth,at,end,tag.empty))
+}
+
+○ xmlCloseScope(c XmlScope,name XmlName,synthetic β,at,end)XmlChange
+ † xmlScopeBounded(c)&&0<=at&&at<=end&&end<=2147483647
+ § xmlChanged(●,λc.stack)
+ §●.event.kind=="error"||●.event.kind=="end"&&
+  λ●.scope.stack+1==λc.stack&&●.event.depth==λ●.scope.stack
+{
+ n←λc.stack
+ △ n==0{→ xmlProblem(c,at,"unexpected XML closing tag")}
+ current←c.stack[n-1]
+ △ current.empty!=synthetic||¬synthetic&&(name.local==""||¬xmlSameQName(current.name,name)){
+  → xmlProblem(c,at,"mismatched XML closing tag")
+ }
+ △ current.before<0||current.before>λc.bindings{→ xmlProblem(c,at,"invalid namespace frame")}
+ next←XmlScope(c.stack[0:n-1],c.bindings[0:current.before],c.seen)
+ XmlChange(next,XmlEvent("end",current.name,║(XmlAttribute),"",n-1,at,end,synthetic))
+}
+
+Ж xmlNamespaces{
+ start←xmlInitialScope()
+ tag←xmlStartTag("<p:root p:item='1' item='2' xmlns:p='urn:p' xmlns='urn:default'>")
+ a←xmlOpenScope(start,tag,0,8)
+ ✔ a.event.kind=="start"&&a.event.name.uri=="urn:p"&&λa.event.attributes==4
+ ✔ a.event.attributes[0].name.uri=="urn:p"&&a.event.attributes[1].name.uri==""
+ ✔ a.event.attributes[2].name.uri==xmlBindingURI()
+ β←xmlOpenScope(a.scope,xmlStartTag("<child xmlns:p='urn:inside'/>"),8,16)
+ ✔β.event.name.uri=="urn:default"&&β.event.empty
+ ✔ xmlResolve(β.scope.bindings,XmlName("p","key",""),□).uri=="urn:inside"
+ pop←xmlCloseScope(β.scope,xmlNone(),■,16,16)
+ ✔ pop.event.kind=="end"&&pop.event.empty
+ ✔ xmlResolve(pop.scope.bindings,XmlName("p","key",""),□).uri=="urn:p"
+ ✔ xmlCloseScope(pop.scope,a.event.name,□,16,32).event.kind=="end"
+ ტ raw ε ["<p:bad/>","<r p:k='0'/>","<r xmlns:p=''/>","<r xmlns:xml='other'/>","<xmlns:x/>",
+  "<r xmlns='http://www.w3.org/XML/1998/namespace'/>","<r xmlns:xmlns='u'/>",
+  "<r xmlns:a='u' xmlns:b='u' a:x='1' b:x='2'/>"]{
+  ✔ xmlOpenScope(start,xmlStartTag(raw),0,λraw).event.kind=="error"
+ }
+}

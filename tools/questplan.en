@@ -1,0 +1,292 @@
+Ђ "../bootstrap/inspectjson.en"
+Ђ "../bootstrap/load.en"
+Ђ "../std/result.en"
+
+// Divide a program between agents at its contracts. A quest is a declaration
+// with a contract and no body. Callers are proved against the contract alone,
+// so separate agents can fill separate quests without seeing each other's work.
+//
+// Work on the loader's own token stream, so a quest can sit in any file of the
+// program. The compiler refuses every quest. Nothing here writes an executable.
+QuestDecl{word ß,name ß,unit,lo,body,hi,open β,later β}
+QuestPlan{ok β,error ß,files []ß,uses [][]ß,tokens []BootToken,decls []QuestDecl}
+QuestFill{name ß,text ß,tokens []BootToken}
+
+☆ questBad(why ß)QuestPlan{QuestPlan(□,why==""?"cannot read the program":why,║(ß),║([]ß),║(BootToken),║(QuestDecl))}
+☆ questDeclOK(d QuestDecl,n)β{0<=d.lo&&d.lo<d.hi&&d.hi<=n&&d.lo<=d.body&&d.body<=d.hi}
+☆ questModifier(x ß)β{
+ x=="pure"||x=="spec"||x=="gen"||x=="test"||x=="generic"||x=="enum"||x=="trait"||x=="refine"||x=="lemma"
+}
+☆ questClause(x ß)β{x=="pre"||x=="post"||x=="dec"||x=="emits"||x=="where"||x=="ensures"||x=="induct"||x=="quest"||x=="todo"}
+☆ questOpen(x ß)β{x=="("||x=="["||x=="{"}
+☆ questClose(x ß)β{x==")"||x=="]"||x=="}"}
+// Offsets inside a submitted body carry this mark until they are reported.
+☆ questMark(){1099511627776}
+
+// Join three texts, or return "" when the result would be unreasonable.
+○ questCat(a ß,x ß,z ß)ß
+ § λ(●)==0||λ(●)==λ(a)+λ(x)+λ(z)
+ § λ(●)<=805306368
+{
+ △ λ(a)>268435456||λ(x)>268435456||λ(z)>268435456{→ ""}
+ a+x+z
+}
+
+// Remove surrounding white space, including line breaks.
+○ questStrip(x ß)ß
+ § λ(●)<=λ(x)
+{
+ a←0
+ ტ a<λ(x)&&(x[a]==32||x[a]==9||x[a]==10||x[a]==13) ¶ 0<=a&&a<=λ(x) ▼ λ(x)-a{a←a+1}
+ z←λ(x)
+ ტ z>a&&(x[z-1]==32||x[z-1]==9||x[z-1]==10||x[z-1]==13) ¶ a<=z&&z<=λ(x) ▼ z{z←z-1}
+ x[a:z]
+}
+
+○ questSkip(t []BootToken,at,stop)
+ § ●>=at
+ § at>stop||●<=stop
+{
+ ი←at
+ ტ ი>=0&&ი<λ(t)&&ი<stop&&t[ი].kind==";" ¶ ი>=at&&(at>stop||ი<=stop) ▼ λ(t)-ი{ი←ი+1}
+ ი
+}
+
+// The end of a balanced group that starts at i, or i when there is none.
+○ questGroup(t []BootToken,at,stop)
+ § ●>=at
+ § at>stop||●<=stop
+{
+ △ at<0||at>=λ(t)||at>=stop||t[at].kind!="("{→ at}
+ depth←0
+ ი←at
+ ტ ი<λ(t)&&ი<stop ¶ at<=ი&&ი<=stop ▼ λ(t)-ი{
+  △ questOpen(t[ი].kind){depth←depth+1}
+  △ questClose(t[ი].kind){depth←depth-1}
+  ი←ი+1
+  △ depth<=0{→ ი}
+ }
+ at
+}
+
+// Find the end of one declaration from its delimiters. A brace inside a
+// contract, such as a match, is followed by an operator or another clause.
+questDecl(t []BootToken,start,stop,unit)QuestDecl
+ † 0<=start&&start<stop&&stop<=λ(t)
+ § questDeclOK(●,stop)&&●.lo==start
+{
+ word←frontWord(t,start)
+ △ word=="post"||word=="emits"{→ QuestDecl("script","main",unit,start,start,stop,□,□)}
+ △ word=="use"||word=="macro"||word=="plugin"||word=="derive"&&frontKind(t,start+1)=="name"||word=="refine"{
+  ი←start+1
+  ტ ი<stop&&t[ი].kind!=";" ¶ start<ი&&ი<=stop ▼ stop-ი{ი←ი+1}
+  → QuestDecl(word,frontWord(t,start+1),unit,start,ი,ი,□,□)
+ }
+ name←""
+ depth←0
+ brace←start
+ ი←start
+ ტ ი<stop ¶ start<=ი&&ი<=stop&&start<=brace&&brace<=ი ▼ stop-ი{
+  x←t[ი]
+  △ depth==0&&name==""&&x.kind=="name"&&¬questModifier(x.text){name←x.text}
+  △ depth==0&&ი>start&&x.kind=="name"&&x.text=="quest"&&name!=""&&name!="quest"{
+   → QuestDecl(word,name,unit,start,ი,questGroup(t,ი+1,stop),■,□)
+  }
+  △ depth==0&&ი>start&&x.kind=="name"&&x.text=="todo"&&name!=""&&name!="todo"{
+   j←ი
+   ტ j<stop&&t[j].kind!=";" ¶ ი<=j&&j<=stop ▼ stop-j{j←j+1}
+   → QuestDecl(word,name,unit,start,ი,j<=ი?ი+1:j,■,■)
+  }
+  △ x.kind=="{"&&depth==0{brace←ი}
+  △ questOpen(x.kind){depth←depth+1}
+  △ questClose(x.kind){depth←depth-1}
+  ი←ი+1
+  △ x.kind=="}"&&depth==0{
+   k←questSkip(t,ი,stop)
+   △ k<0||k>=stop||t[k].kind=="name"&&¬questClause(t[k].text){→ QuestDecl(word,name,unit,start,brace,ი,□,□)}
+  }
+ }
+ QuestDecl(word,name,unit,start,brace,stop,□,□)
+}
+
+questLoad(file ß)QuestPlan
+ § ●.ok||λ(●.error)>0
+{
+ path←moduleClean(file)
+ △ path==""{→ questBad("invalid source path")}
+ input←moduleVisit(ModuleInput("",║(ß),║([]ß),║(BootToken)),path,□,║(ß),256,"")
+ △ input.error!=""{→ questBad(input.error)}
+ t←input.tokens
+ decls←║(QuestDecl)
+ start←0
+ unit←0
+ ტ stop,x ε t ¶ 0<=start&&start<=stop&&0<=unit&&unit<=stop&&λ(decls)<=start{
+  △ moduleEdge(x){
+   ი←questSkip(t,start,stop)
+   ტ ი<stop ¶ start<=ი&&ი<=stop&&λ(decls)<=ი ▼ stop-ი{
+    d←questDecl(t,ი,stop,unit)
+    △ d.open&&d.word=="spec"{→ questBad(questCat(d.name,": a spec is a definition, so it cannot be a quest. Use pure with a contract",""))}
+    △ d.open&&(d.name==""||d.word=="enum"||d.word=="trait"){→ questBad("this declaration cannot be a quest")}
+    decls←Ψ(decls,d)
+    ი←questSkip(t,d.hi,stop)
+   }
+   start←stop+1
+   unit←unit+1
+  }
+ }
+ △ λ(decls)>1000000{→ questBad("too many declarations")}
+ QuestPlan(■,"",input.files,input.uses,t,decls)
+}
+
+○ questFind(p QuestPlan,name ß)
+ § -1<=●&&●<λ(p.decls)
+{
+ ტ k,d ε p.decls{△ d.name==name&&d.word!="use"&&d.word!="macro"&&d.word!="plugin"{→ k}}
+ -1
+}
+
+○ questHas(p QuestPlan,lo,hi,word ß)β
+ § ¬●||λ(p.tokens)>0
+{
+ ტ k,x ε p.tokens{△ lo<=k&&k<hi&&x.kind=="name"&&x.text==word{→ ■}}
+ □
+}
+○ questIs(p QuestPlan,d QuestDecl,word ß)β
+ § ¬●||λ(p.tokens)>0
+{
+ ტ k,x ε p.tokens{
+  △ d.lo<=k&&k<d.body{
+   △ x.kind=="name"&&x.text==d.name{→ □}
+   △ x.kind=="name"&&x.text==word{→ ■}
+  }
+ }
+ □
+}
+
+// The first name of each comma-separated item in the first group opened by
+// the given delimiter: parameters after "(", or type variables after "[".
+○ questItems(p QuestPlan,d QuestDecl,opener ß)ß
+ § λ(●)<=1048576
+{
+ out←║(ß)
+ depth←0
+ fresh←□
+ seen←opener=="["
+ ტ k,x ε p.tokens ¶ λ(out)<=k{
+  △ d.lo<=k&&k<d.body&&depth>=0{
+   △ x.kind=="name"&&x.text==d.name&&depth==0{seen←■;△ opener=="["{depth← -1}}
+   ▽ △ questOpen(x.kind)&&seen{depth←depth+1;△ depth==1&&x.kind==opener{fresh←■}}
+   ▽ △ questClose(x.kind)&&seen{depth←depth-1;△ depth==0{depth← -1}}
+   ▽ △ depth==1&&x.kind==","{fresh←■}
+   ▽ △ depth==1&&fresh&&x.kind=="name"{out←Ψ(out,x.text);fresh←□}
+  }
+ }
+ text←ჯ(out,",")
+ λ(text)<=1048576?text:""
+}
+
+// Stand in for an open body with something that type checks. A function calls
+// itself, and its missing descent is why no ordinary build could pass. These
+// bodies are never proved, tested or emitted.
+○ questStub(p QuestPlan,d QuestDecl)ß
+ § λ(●)<=1073741824
+{
+ △ d.word=="test"||d.word=="lemma"||questIs(p,d,"gen"){→ "{}"}
+ △ d.name=="main"{→ "{0}"}
+ types←d.word=="generic"?questCat("::[",questItems(p,d,"["),"]"):""
+ rank←questHas(p,d.lo,d.body,"dec")?"{":"▼ 0{"
+ text←questCat(questCat(rank,d.name,types),questCat("(",questItems(p,d,"("),")"),"}")
+ λ(text)<=1073741824?text:""
+}
+
+○ questFilled(fills []QuestFill,name ß)
+ § -1<=●&&●<λ(fills)
+{
+ ტ k,f ε fills{△ f.name==name{→ k}}
+ -1
+}
+
+// A todo is proved with its placeholder, so only quests are left out.
+○ questRemaining(p QuestPlan,fills []QuestFill)[]ß
+ § λ(●)<=λ(p.decls)
+{
+ out←║(ß)
+ ტ k,d ε p.decls ¶ λ(out)<=k{△ d.open&&¬d.later&&questFilled(fills,d.name)<0{out←Ψ(out,d.name)}}
+ out
+}
+
+// Substitute every open body at the token level and parse the whole program.
+questModules(p QuestPlan,fills []QuestFill)Modules
+ § moduleResult(●)
+{
+ out←║(BootToken)
+ at←0
+ ტ k,d ε p.decls ¶ 0<=at&&at<=λ(p.tokens)&&λ(out)<=1000000000{
+  △ d.open{
+   △ d.body<at||d.hi<d.body||d.hi>λ(p.tokens){→ moduleFailure("invalid quest span")}
+   ტ x ε p.tokens[at:d.body] ¶ λ(out)<=1000000000{△ λ(out)<1000000000{out←Ψ(out,x)}}
+   f←questFilled(fills,d.name)
+   lexed←f>=0?BootLex(■,"",fills[f].tokens):d.later?BootLex(■,"",p.tokens[d.body:d.hi]):frontScan(questStub(p,d))
+   △ ¬lexed.ok{→ moduleFailure(lexed.error)}
+   ტ x ε lexed.tokens ¶ λ(out)<=1000000000{△ λ(out)<1000000000{out←Ψ(out,x)}}
+   at←d.hi
+  }
+ }
+ ტ x ε p.tokens[at:λ(p.tokens)] ¶ λ(out)<=1000000000{△ λ(out)<1000000000{out←Ψ(out,x)}}
+ △ λ(out)>=1000000000||λ(p.files)!=λ(p.uses)||λ(p.files)>4096{→ moduleFailure("program too large")}
+ moduleParse(ModuleInput("",p.files,p.uses,out))
+}
+
+// A reply must be exactly one balanced block, with an induct prefix allowed
+// for a lemma. It cannot close early and append a declaration, or touch the
+// contract above it.
+○ questBlock(t []BootToken,თ β)β
+ § ¬●||λ(t)>0
+{
+ depth←0
+ closed←□
+ begun←□
+ ტ k,x ε t{
+  △ closed&&x.kind!=";"{→ □}
+  △ ¬begun&&x.kind!="{"&&¬(თ&&(k==0&&x.kind=="name"&&x.text=="induct"||k==1&&x.kind=="name")){→ □}
+  △ x.kind=="{"{begun←■}
+  △ questOpen(x.kind){depth←depth+1}
+  △ questClose(x.kind){depth←depth-1;△ depth==0{closed←■}}
+ }
+ closed&&λ(t)>0
+}
+
+questBody(name ß,text ß,თ β)QuestFill
+ § ●.name==""||●.name==name
+{
+ bad←QuestFill("",text,║(BootToken))
+ lexed←bootLex(text)
+ △ ¬lexed.ok||λ(text)>1048576||¬questBlock(lexed.tokens,თ){→ bad}
+ out←║(BootToken)
+ ტ k,x ε lexed.tokens ¶ λ(out)<=k{
+  △ x.at<0||x.end<x.at||x.end>λ(text){→ bad}
+  // Trailing separators belong to the surrounding file.
+  △ x.kind!=";"||k+1<λ(lexed.tokens){out←Ψ(out,BootToken(x.kind,x.text,x.at+questMark(),x.end+questMark(),x.arity))}
+ }
+ QuestFill(name,text,out)
+}
+
+// Canonical bytes for hashing. Spelling, layout and comments do not matter.
+○ questCanon(t []BootToken,lo,hi)ß
+ § λ(●)<=268435456
+{
+ △ λ(t)>1000000000{→ ""}
+ out←║(ß)
+ ტ k,x ε t ¶ λ(out)<=2×k{
+  △ lo<=k&&k<hi&&x.kind!=";"&&λ(x.text)<=8388608{out←Ψ(Ψ(out,ς(λ(x.text))+":"),x.text)}
+ }
+ text←ჯ(out,"")
+ λ(text)<=268435456?text:""
+}
+
+Ж questBlocks{
+ ტ src ε ["{x+1}","{△ x{→ 1}\n0}\n"]{lex←bootLex(src);✔ lex.ok&&questBlock(lex.tokens,□)}
+ ტ src ε ["{x}}","{x}☆ evil()β{■}","x+1","{x","ნ n{▬{}▷{}}"]{lex←bootLex(src);✔ ¬questBlock(lex.tokens,□)}
+ lex←bootLex("ნ n{▬{}▷{}}")
+ ✔ questBlock(lex.tokens,■)
+}

@@ -1,0 +1,37 @@
+Ђ "std/result"
+Ђ "std/platform/lines"
+
+// readLine returns at the first LF, EOF, or after 65536 bytes, including
+// a consumed line ending. At end of file the next read succeeds with "".
+readLine()Θ
+ § validOutcome(●)
+ §¬●.ok||λ●.data<=65536
+{
+ r←█"io.line"""""0
+ λr.data>65536?failure("line fragment too large"):r
+}
+// Read exactly count bytes, or fewer only at end of input.
+readBytes(count)Θ
+ § validOutcome(●)
+ § ¬●.ok||λ●.data<=count
+{
+ △ count<1||count>33554432{→ failure("invalid read size")}
+ parts←║(ß)
+ size←0
+ more←■
+ ტ more&&size<count ¶ 0<=size&&size<=count&&λparts<=size ▼ (more?1:0)+count-size{
+  left←count-size<65536?count-size:65536
+  r←█"io.line" "" "" left
+  △ ¬r.ok{→ r}
+  n←λr.data
+  △ n>left{→ failure("read past the requested size")}
+  △ n==0{more←□}▽{
+   parts←Ψparts r.data
+   size←size+n
+  }
+ }
+ text←ჯparts ""
+ λtext<=count?success(text):failure("read assembly failed")
+}
+readStdin()Θ § validOutcome(●){█"io.readStdin"""""0}
+writeStderr(data ß)Θ § validOutcome(●){█"io.writeStderr"data""0}

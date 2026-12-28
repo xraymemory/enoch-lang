@@ -1,0 +1,67 @@
+Ђ "reducebase.en"
+Ђ "decimal.en"
+
+// Reconstruct the already-rounded token using exact powers of two. A
+// normal significand is representable exactly; for subnormals the final
+// result is still an integral multiple of the least positive binary64.
+reduceFloatLiteral(st ReduceState,text ß,at)ReduceState
+ §●.fuel==st.fuel&&¬●.done
+ §λ●.error>0||●.value.tag==7
+{
+ parsed←bootFloat(text)
+ △¬parsed.ok{→ reduceFault(st,at,"invalid binary64 literal")}
+ exponent←parsed.bits/0x10000000000000
+ mantissa←parsed.bits%0x10000000000000
+ △ exponent!=0{mantissa←mantissa+0x10000000000000}
+ power←exponent==0?-1074:exponent-1075
+ △ power< -1074||power>971{→ reduceFault(st,at,"binary64 exponent out of range")}
+ x←ðmantissa
+ ტ power>0 ¶ -1074<=power&&power<=971 ▼ power{
+  x←x×ð2
+  power←power-1
+ }
+ ტ power<0 ¶ -1074<=power&&power<=0 ▼ -power{
+  x←x/ð2
+  power←power+1
+ }
+ reduceWith(st,reduceFloat(x))
+}
+
+reduceFloatOp(st ReduceState,op ß,x ф,y ф,at)ReduceState
+ §●.fuel==st.fuel&&¬●.done
+ §λ●.error>0||●.value.tag==2||●.value.tag==7
+{
+ △ op=="=="{→ reduceWith(st,reduceBool(x==y))}
+ △ op=="!="{→ reduceWith(st,reduceBool(x!=y))}
+ △ op=="<"{→ reduceWith(st,reduceBool(x<y))}
+ △ op=="<="{→ reduceWith(st,reduceBool(x<=y))}
+ △ op==">"{→ reduceWith(st,reduceBool(x>y))}
+ △ op==">="{→ reduceWith(st,reduceBool(x>=y))}
+ △ op=="+"{→ reduceWith(st,reduceFloat(x+y))}
+ △ op=="-"{→ reduceWith(st,reduceFloat(x-y))}
+ △ op=="*"{→ reduceWith(st,reduceFloat(x×y))}
+ △ op=="/"{
+  △ y==ð0{→ reduceFault(st,at,"binary64 division by zero")}
+  → reduceWith(st,reduceFloat(x/y))
+ }
+ reduceFault(st,at,"invalid binary64 operation")
+}
+
+reduceFloatBuiltin(st ReduceState,op ß,args []ReduceValue,at)ReduceState
+ †λargs>0&&args[0].tag==7
+ §●.fuel==st.fuel&&¬●.done
+ §λ●.error>0||●.value.tag==1||●.value.tag==2
+{
+ x←args[0].fp
+ △λargs==2&&op=="sameReal"&&args[1].tag==7{→ reduceWith(st,reduceBool(≈x args[1].fp))}
+ △λargs==1{
+  △ op=="isNan"{→ reduceWith(st,reduceBool(øx))}
+  △ op=="finite"{→ reduceWith(st,reduceBool(Фx))}
+  △ op=="integer"{
+   lo←ð-9223372036854775808
+   △¬(lo<=x&&x< -lo){→ reduceFault(st,at,"binary64 outside integer range")}
+   → reduceWith(st,reduceInt(Цx))
+  }
+ }
+ reduceFault(st,at,"invalid binary64 builtin")
+}

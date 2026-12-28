@@ -1,0 +1,151 @@
+Ђ "std/platform/jsonrpcreply"
+
+RPCInput{ok β,batch β,legacy β,requests []RPCRequest,code}
+RPCReplies{ok β,batch β,items []RPCResponse,error ß}
+
+☆ rpcInputOK(frame RPCInput)β{
+ frame.ok?frame.code==0&&1<=λ(frame.requests)&&λ(frame.requests)<=64&&
+  (frame.batch?¬frame.legacy:λ(frame.requests)==1)&&
+  ∀(ი,0,λ(frame.requests),¬frame.requests[ი].ok||frame.requests[ი].legacy==frame.legacy):
+ ¬frame.batch&&λ(frame.requests)==0&&(frame.code== -32700||frame.code== -32600)
+}
+☆ rpcBadInput(legacy β,code)RPCInput{RPCInput(□,□,legacy,║(RPCRequest),code)}
+☆ rpcNeedsReply(r RPCRequest)β{r.ok&&¬rpcNotification(r)}
+☆ rpcIDSeen(calls []RPCRequest,id RPCID)β{
+ Э(k,0,λ(calls),rpcNeedsReply(calls[k])&&rpcSameID(calls[k].id,id))
+}
+☆ rpcAllNotices(frame RPCInput)β{
+ frame.ok&&∀(k,0,λ(frame.requests),rpcNotification(frame.requests[k]))
+}
+☆ rpcRepliesOK(r RPCReplies)β{
+ r.ok?r.error==""&&λ(r.items)<=64&&(r.batch||λ(r.items)<=1)&&∀(k,0,λ(r.items),r.items[k].ok):
+ r.error!=""&&λ(r.items)==0
+}
+☆ rpcNoReplies(message ß)RPCReplies{RPCReplies(□,□,║(RPCResponse),message)}
+
+// A syntactically valid batch preserves its invalid members as individual
+// invalid requests. Duplicate call IDs instead reject the whole batch
+// because correlation would be ambiguous.
+○ rpcParseMode(raw ß,legacy β)RPCInput
+ § rpcInputOK(●)&&●.legacy==legacy
+ § ¬●.ok||1<=λ(raw)&&λ(raw)<=8192
+{
+ △ λ(raw)==0||λ(raw)>8192{→ rpcBadInput(legacy,-32700)}
+ parsed←jsonLoads(raw)
+ △ ¬parsed.ok{→ rpcBadInput(legacy,-32700)}
+ △ parsed.kind=="object"{
+  one←rpcReadRequestMode(parsed.raw,legacy)
+  △ ¬one.ok{→ rpcBadInput(legacy,-32600)}
+  → RPCInput(■,□,legacy,Ψ(║(RPCRequest),one),0)
+ }
+ △ parsed.kind!="array"||legacy{→ rpcBadInput(legacy,-32600)}
+ requests←║(RPCRequest)
+ ტ item ε jsonElements(parsed.raw)
+  ¶ λ(requests)<=64&&∀(k,0,λ(requests),¬requests[k].ok||¬requests[k].legacy){
+  △ λ(requests)==64{→ rpcBadInput(□,-32600)}
+  r←rpcReadRequest(item.raw)
+  △ rpcNeedsReply(r)&&rpcIDSeen(requests,r.id){→ rpcBadInput(□,-32600)}
+  requests←Ψ(requests,r)
+ }
+ △ λ(requests)==0{→ rpcBadInput(□,-32600)}
+ RPCInput(■,■,□,requests,0)
+}
+
+○ rpcParse(raw ß)RPCInput
+ § rpcInputOK(●)&&¬●.legacy
+ § ¬●.ok||1<=λ(raw)&&λ(raw)<=8192
+{rpcParseMode(raw,□)}
+
+○ rpcArrayText(parts []ß)Θ
+ § validOutcome(●)&&(¬●.ok||1<=λ(parts)&&λ(parts)<=64&&2<=λ(●.data)&&λ(●.data)<=8192)
+{
+ △ λ(parts)==0||λ(parts)>64{→ failure("RPC batch count")}
+ size←1
+ ტ part ε parts ¶ 1<=size&&size<=8192{
+  size←size+λ(part)+1
+  △ size>8192{→ failure("RPC batch size")}
+ }
+ joined←ჯ(parts,",")
+ △ λ(joined)+2!=size{→ failure("RPC batch length mismatch")}
+ success("["+joined+"]")
+}
+
+○ rpcEncodeBatch(calls []RPCRequest)Θ
+ § validOutcome(●)&&(¬●.ok||1<=λ(calls)&&λ(calls)<=64&&2<=λ(●.data)&&λ(●.data)<=8192)
+{
+ △ λ(calls)==0||λ(calls)>64{→ failure("RPC batch count")}
+ parts←║(ß)
+ ტ ი,call ε calls ¶ λ(parts)==ი{
+  △ call.legacy||¬call.ok{→ failure("invalid RPC batch request")}
+  △ rpcNeedsReply(call)&&rpcIDSeen(calls[0:ი],call.id){→ failure("duplicate RPC id")}
+  wire←rpcEncodeRequest(call)
+  △ ¬wire.ok{→ wire}
+  parts←Ψ(parts,wire.data)
+ }
+ rpcArrayText(parts)
+}
+
+// Supply one answer per valid, non-notification call in input order.
+// Invalid entries get protocol errors automatically. Notifications never
+// consume an answer or produce bytes, even when their method is unknown.
+○ rpcRespond(frame RPCInput,answers []RPCResponse)Θ
+ § validOutcome(●)&&(¬●.ok||λ(●.data)<=8192)
+ § ¬●.ok||●.data!=""||rpcAllNotices(frame)&&λ(answers)==0
+ § ¬●.ok||¬rpcAllNotices(frame)||●.data==""
+{
+ △ ¬rpcInputOK(frame)||λ(answers)>64{→ failure("invalid RPC dispatch state")}
+ △ ¬frame.ok{
+  △ frame.legacy||λ(answers)!=0{→ failure("rejected RPC request")}
+  → rpcEncodeResponse(rpcFaultMode(rpcNullID(),frame.code,rpcMessage(frame.code),"",□))
+ }
+ △ rpcAllNotices(frame){
+  △ λ(answers)!=0{→ failure("unexpected notification answer")}
+  → success("")
+ }
+ parts←║(ß)
+ next←0
+ ტ ი,request ε frame.requests
+  ¶ λ(parts)<=ი&&0<=next&&next<=λ(answers){
+  △ ¬rpcNotification(request){
+   reply←rpcInvalidResponse()
+   △ ¬request.ok{
+    △ frame.legacy{→ failure("invalid legacy call")}
+    reply←rpcFaultMode(rpcNullID(),-32600,rpcMessage(-32600),"",□)
+   }▽{
+    △ next==λ(answers){→ failure("missing RPC answer")}
+    reply←answers[next]
+    △ ¬reply.ok||reply.legacy!=request.legacy||¬rpcSameID(reply.id,request.id){→ failure("unmatched RPC answer")}
+    next←next+1
+   }
+   text←rpcEncodeResponse(reply)
+   △ ¬text.ok{→ text}
+   parts←Ψ(parts,text.data)
+  }
+ }
+ △ next!=λ(answers)||λ(parts)==0{→ failure("unexpected RPC answer count")}
+ △ frame.batch{→ rpcArrayText(parts)}
+ △ λ(parts)!=1||λ(parts[0])<2||λ(parts[0])>8192{→ failure("invalid single response")}
+ success(parts[0])
+}
+
+Ж rpcBatchPlanning{
+ first←rpcRequest("ping","[]",rpcIntID(1))
+ note←rpcNotice("record","[1]")
+ batch←rpcEncodeBatch(Ψ(Ψ(║(RPCRequest),first),note))
+ plan←rpcParse(batch.data)
+ ✔ plan.ok&&plan.batch&&λ(plan.requests)==2&&¬rpcAllNotices(plan)
+ ✔ ¬rpcEncodeBatch(Ψ(Ψ(║(RPCRequest),first),first)).ok
+ ✔ ¬rpcParse("[]").ok&&rpcParse("[").code== -32700&&rpcParse("null").code== -32600
+}
+Ж rpcNotificationSilence{
+ only←rpcParse("[{\"jsonrpc\":\"2.0\",\"method\":\"record\"}]")
+ out←rpcRespond(only,║(RPCResponse))
+ ✔ rpcAllNotices(only)&&out.ok&&out.data==""
+ ✔ ¬rpcRespond(only,Ψ(║(RPCResponse),rpcInvalidResponse())).ok
+}
+Ж rpcFramingErrors{
+ parse←rpcRespond(rpcParse("{"),║(RPCResponse))
+ ✔ parse.ok&&rpcReadResponse(parse.data).error.code== -32700
+ invalid←rpcRespond(rpcParse("[]"),║(RPCResponse))
+ ✔ invalid.ok&&rpcReadResponse(invalid.data).error.code== -32600
+}

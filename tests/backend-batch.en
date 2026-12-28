@@ -1,0 +1,202 @@
+Ђ "../bootstrap/cert.en"
+Ђ "../bootstrap/lower.en"
+Ђ "../bootstrap/load.en"
+
+batchAdmit(arch ß,t Syntax,c Checked,product NativeProduct,trace β)Θ
+ § certStatus(●)
+{
+ △¬product.image.ok{→ certErr(λproduct.image.error>0?product.image.error:"missing test image")}
+ certBackendTrace(arch,t,c,product.ops,product.layout,product.labels,product.text,product.data,product.image.data,trace)
+}
+
+
+// Relink each changed program and check all executable bytes before testing
+// the semantic or structural failure. None of these images are executed.
+BatchExample{arch ß,t Syntax,c Checked,artifact NativeProduct,traced β}
+
+batchMutation(ex BatchExample,pc,x Instruction,second,reason ß)β
+ §¬●||0<=pc&&pc<λex.artifact.ops
+{
+ a←ex.artifact
+ △ pc<0||pc>=λa.ops{→□}
+ prev←a.ops[pc]
+ △ cbOp(x,prev.op,prev.a,prev.β,prev.c,prev.imm){→□}
+ code←Δa.ops pc x
+ △ second>=0{
+  △ second>=λcode||second==pc{→□}
+  code←Δcode second x
+ }
+ fresh←irProduct(ex.arch,IR(code,""),a.data)
+ △¬fresh.image.ok||fresh.text==a.text{→□}
+ packet←certInspect(ex.arch,code,fresh.layout,fresh.labels,fresh.text,fresh.data,fresh.image.data)
+ △¬packet.ok{★packet.error;→□}
+ reply←batchAdmit(ex.arch,ex.t,ex.c,fresh,ex.traced)
+ △ reason==""{→ reply.ok}
+ △ reply.ok||φreply.error reason<0{
+  ★reason
+  ★reply.error
+  →□
+ }
+ ■
+}
+
+batchMutants(ex BatchExample)ß
+ §●==""||λ●<=128
+{
+ code←ex.artifact.ops
+ ref←checkGlobal(ex.t,"receive")
+ label←certLabelFor(ref)
+ lane←cbTarget(code,5)
+ dispatch← -1
+ ტ j,x ε code ¶ -1<=dispatch&&dispatch<j{
+  △ x.op==37&&x.imm==6{dispatch←j}
+ }
+ △ dispatch<2{→ "missing dispatch"}
+ offset←ex.arch=="linux-amd64"?1:2
+ △¬batchMutation(ex,dispatch-offset,Instruction(7,5,0,0,5),-1,"wrong ordinary actor target"){
+  → "ordinary target substitution escaped"
+ }
+ △ ex.arch=="linux-amd64"{→ ""}
+ △ ex.traced{
+  △¬batchMutation(ex,dispatch-1,Instruction(7,6,0,0,label),-1,"nonzero fallback actor target"){
+   → "fallback target substitution escaped"
+  }
+  → ""
+ }
+ △¬batchMutation(ex,dispatch-1,Instruction(7,6,0,0,label),-1,"batch target substitution"){
+  → "specialized target substitution escaped"
+ }
+ △ lane<0||¬batchMutation(ex,lane+16,Instruction(18,1,1,1,0),-1,"bad actor lane descriptor builder"){
+  → "bad ownership formula escaped"
+ }
+ gate←cbTarget(code,6)
+ ▬←cbAt(code,gate+33).imm-3
+ choose←cbTarget(code,▬+11)
+ advance←cbTarget(code,▬+31)
+ schedule←"bad actor scheduler"
+ △ gate<0||choose<0||advance<0{→ "missing scheduler labels"}
+ △¬batchMutation(ex,gate+84,cbConst(7,551),-1,schedule){→ "short mapping escaped"}
+ △¬batchMutation(ex,choose+4,cbConst(7,5),-1,schedule){→ "unsupported worker count escaped"}
+ △¬batchMutation(ex,choose+30,cbStore(4,1,0),-1,schedule){→ "malformed inbox copy escaped"}
+ △¬batchMutation(ex,choose+46,cbLoad(2,9,176),-1,schedule){→ "wrong bank selection escaped"}
+ △¬batchMutation(ex,advance+18,cbALU(17,1,1,2),-1,schedule){→ "wrong bank advance escaped"}
+ △¬batchMutation(ex,advance+23,cbALU(16,1,1,2),-1,schedule){→ "wrong accounting escaped"}
+ start←cbTarget(code,label+24)
+ // The instruction immediately before the first specialization transfers
+ // startup control to main. The independent startup validator sees it first.
+ badJump←cbJumpTo(34,0,1000000000000+16384×ref+10)
+ △¬batchMutation(ex,start-1,badJump,-1,"invalid transfer to main"){
+  → "replacement of program entry escaped"
+ }
+ // Mutate user code following a dispatch to isolate private-lane exclusion.
+ △¬batchMutation(ex,dispatch+1,badJump,-1,"invalid private actor entry"){
+  → "unrelated branch into batch escaped"
+ }
+ copies←cbShell(code,start,ref)
+ △ copies.error!=""{→ "invalid batch shell"}
+ full←copies.full
+ part←copies.lane
+ △ full.first<0||part.first<0||full.stop<full.first||part.stop<part.first{→ "invalid copies"}
+ delta←part.first-full.first
+ mix← -1
+ add← -1
+ choice← -1
+ ტ j,x ε code ¶ -1<=mix&&mix<j&& -1<=add&&add<j&& -1<=choice&&choice<j{
+  △ full.first<=j&&j<full.stop{
+   △ (x.op==50||x.op==54||x.op==4)&&x.imm==21{mix←j}
+   △ x.op==16&&x.β!=x.c{add←j}
+   △ x.op==62{choice←j}
+  }
+ }
+ △ mix<0||add<0{→ "missing mix arithmetic"}
+ plus←code[add]
+ △¬batchMutation(ex,add,Instruction(16,plus.a,plus.c,plus.β,0),add+delta,""){
+  → "valid commutation rejected"
+ }
+ altered←code[mix]
+ altered.imm←22
+ △¬batchMutation(ex,mix,altered,-1,"batch copies disagree"){→ "single-copy corruption escaped"}
+ wrong←"counterexample to machine equivalence"
+ △¬batchMutation(ex,mix,altered,mix+delta,wrong){→ "changed recurrence escaped"}
+ △ choice<0{→ "missing conditional select"}
+ selectWord←code[choice]
+ condition←selectWord.imm&63
+ selectWord.imm←selectWord.imm+optInverse(condition)-condition
+ △¬batchMutation(ex,choice,selectWord,choice+delta,wrong){→ "wrong select polarity escaped"}
+ △¬batchMutation(ex,full.store,Instruction(12,27,28,0,8),-1,wrong){→ "bad state commit escaped"}
+ last←part.after-6
+ reply←cbAt(code,last)
+ △ reply.op==64{reply.c←27}▽{reply.a←27}
+ △¬batchMutation(ex,last,reply,-1,wrong){→ "bad reply commit escaped"}
+ owner←cbAt(code,part.first-4)
+ △¬batchMutation(ex,part.first-4,Instruction(56,27,30,25,owner.imm),-1,"invalid lane batch"){
+  → "off-by-one lane escaped"
+ }
+ △¬batchMutation(ex,part.store+1,Instruction(16,0,20,21,0),-1,"invalid lane batch"){
+  → "wrong destination bank escaped"
+ }
+ select←cbAt(code,full.first-8)
+ △¬batchMutation(ex,full.first-8,Instruction(36,25,0,0,select.imm),-1,"unrecognized batch descriptor"){
+  → "missing delta guard escaped"
+ }
+ ""
+}
+
+batchCase(arch ß,file ß,trace β,expected,mutate β)
+ §●==0||●==1
+{
+ t←bootLoad(file).tree
+ △¬t.ok{★t.error;→ 1}
+ c←bootCheck(t)
+ △¬c.ok{★c.error;→ 1}
+ product←bootProduct(arch,t,c,trace?"unused.trace":"")
+ proof←batchAdmit(arch,t,c,Π,trace)
+ △¬proof.ok{★file;★arch;★proof.error;→ 1}
+ △ (φproof.data"; checked ARM batch">=0)!=(expected>0){
+  ★file;★"wrong batch proof scope";→ 1
+ }
+ △ expected>0{
+  △φproof.data"(define-fun q_bad () Bool"<0{→ 1}
+  occurrences←0
+  ტ j,v ε proof.data{
+   △ v==59&&j+19<=λproof.data&&proof.data[j:j+19]=="; checked ARM batch"{occurrences←occurrences+1}
+  }
+  △ occurrences!=expected{★"duplicate or omitted batch proof";→ 1}
+ }
+ △ mutate{
+  err←batchMutants(BatchExample(arch,t,c,Π,trace))
+  △ err!=""{★arch;★file;★err;→ 1}
+ }
+ 0
+}
+
+// This specialization can be a direct permutation of the input registers.
+// Its emitted scalar body is permitted to have zero instructions.
+batchBare(arch ß)β
+ §¬●||certTarget(arch)
+{
+ t←bootParse("Mail{to,from,tag,value}Turn{state,action,out []Mail}"+
+  "ActorReport{status,workers,rounds,delivered,sent,dropped,restarts,pending,states []ი}"+
+  "☆ carry(me,state,m Mail,n)Turn{Turn(me,0,Ψ║(Mail)Mail(me,me,n,me))}"+
+  "►()§●==0{ქ║(ი)║(Mail)2 4 1 carry;0}")
+ c←bootCheck(t)
+ △¬c.ok||¬t.ok||¬certTarget(arch){→□}
+ product←bootProduct(arch,t,c,"")
+ proof←batchAdmit(arch,t,c,Π,□)
+ △¬proof.ok{★proof.error;→□}
+ (φproof.data"; checked ARM batch">=0)==(arch!="linux-amd64")
+}
+
+►() §●==0||●==1{
+ input←"bench/versus/actors.en"
+ ტ arch ε ["darwin-arm64","linux-arm64","linux-amd64"]{
+  arm←arch!="linux-amd64"
+  △¬batchBare(arch){★"bare receiver";→ 1}
+  △ batchCase(arch,input,□,arm?1:0,■)!=0{→ 1}
+  △ batchCase(arch,input,■,0,■)!=0{→ 1}
+  △ batchCase(arch,"examples/actors/dispatch.en",□,0,□)!=0{→ 1}
+  △ batchCase(arch,"tests/actor-fixtures/batches.en",□,arm?3:0,□)!=0{→ 1}
+  ★arch
+ }
+ 0
+}

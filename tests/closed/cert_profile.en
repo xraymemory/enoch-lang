@@ -1,0 +1,179 @@
+Ж tcCertificateAggregateProfiles{
+ source←"P{code,words []ß} V{head P,rows []P}☆ choose(ββ,x P,y P)P{β?x:y} "+
+  "☆ see(v V,k)P{0<=k&&k<λv.rows?v.rows[k]:v.head} "+
+  "☆ caller(v V,k)P{choose(k==0,v.head,see(v,k))}☆ words(v V,k)[]ß{caller(v,k).words} "+
+  "☆ element(v V,k)ß{λwords(v,k)>0?words(v,k)[0]:\"\"} "+
+  "☆ vectorId(a []ი)[]ი{a}☆ arrayId(a [2]ი)[2]ი{a}☆ oldFrame(f▓)▓{f}"+
+  "☆ oldOutcome(oΘ)Θ{o}☆ unused(x P){42}"
+ t←bootParse(source)
+ c←bootCheck(t)
+ ✔ c.ok
+ scope←certCallScope(t,c)
+ profile←certProfile(t,c,scope)
+ ✔ profile.scalar==0&&profile.immutable==9&&profile.runtime==1
+ ტ name ε ["choose","see","caller","words","element","vectorId","arrayId","oldFrame","oldOutcome","unused"]{
+  id←checkGlobal(t,name)
+  f←checkNode(t,id)
+  ✔ certIncluded(scope,id)&&certReason(t,c,scope,id)==""
+  ✔ certCallSignature(t,f)
+  proof←certSource(t,c,f,║(ß))
+  ✔ proof.error==""&&proof.resultLayout==certLayoutOf(checkReturn(t,f))
+ }
+ scalar←certStart(║(ß))
+ scalar.value←certTag("P","payload")
+ ✔ certReturn(scalar).error=="invalid source result layout"
+ scalar.resultLayout←"P"
+ ✔ certReturn(scalar).error==""
+ scalar.value←"@"
+ ✔ certReturn(scalar).error=="invalid source result layout"
+ ✔ certBrief("short")=="short"&&certBrief(ჯ(ძ(97,║(ი),║(ß),"a"),""))=="(long name)"
+}
+
+Ж tcCertificateExplanations{
+ src←"Ξ stream()§●==0{↓ 0}☆ copy(xф)ф{x}☆ fp(yф)β{Фy} "+
+  "☆ two(leftß,rightß)ß{left+right}☆ cap(aß)ß{a[0:0]} "+
+  "☆ why(n){n+x()}☆ relay(x){why(x)} "+
+  "acc(x []ი)§●==0{ტ kε stream(){k}0}☆ x(){0}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ // The declaration exists but the checked call no longer targets it.
+ ტ k,n ε t.nodes{△ n.kind=="call"&&n.text=="x"{c.bindings←Δ(c.bindings,k,-1)}}
+ scope←certCallScope(t,c)
+ ტ name ε ["two","cap"]{
+  fn←checkGlobal(t,name)
+  ✔ certIncluded(scope,fn)&&certReason(t,c,scope,fn)==""
+  ✔ certRoutineLevel(t,c,certLevels(t,c,scope),fn)==4
+ }
+ ✔ certIncluded(scope,checkGlobal(t,"copy"))&&certIncluded(scope,checkGlobal(t,"fp"))
+ ✔ certIncluded(scope,checkGlobal(t,"stream"))&&certIncluded(scope,checkGlobal(t,"acc"))
+ names←["why","relay"]
+ messages←["non-direct call x","depends on excluded routine why"]
+ ტ ი,key ε names{
+  id←checkGlobal(t,key)
+  ✔ id>=0&&¬certIncluded(scope,id)
+  ✔ certReason(t,c,scope,id)==messages[ი]
+ }
+ ✔ certReason(t,c,scope,t.root)=="not an ordinary routine"
+ ✔ certReason(t,c,║(ი),checkGlobal(t,"x"))=="unsupported source form or dependency"
+ ტ id ε [-1,λ(t.nodes)]{
+  ✔ certOutside(t,c,scope,id,4)=="expression depth or malformed node"
+  ✔ certUse(t,c,scope,id,□,4)==3
+ }
+ ✔ certOutside(t,c,scope,t.root,0)!=""&&certUse(t,c,scope,t.root,■,0)==3
+}
+
+Ж tcCertificateExpressionReasons{
+ entry←bootParse("☆ id(x){x}☆ forward(a){id(a)}")
+ types←bootCheck(entry)
+ ✔ types.ok
+ scope←certCallScope(entry,types)
+ ტ ი,n ε entry.nodes{
+  △ n.kind=="call"{
+   altered←types
+   altered.bindings←Δ(types.bindings,ი,-1)
+   ✔ certOutside(entry,altered,scope,ი,16)=="non-direct call id"
+  }
+ }
+ tree←Syntax(■,"",Ψ(Ψ(║(Node),Node("s","bytes",0,║(ი))),Node("binary","+",0,frontOne(0))),1)
+ c←checkRejected("no data")
+ c.types←Ψ(Ψ(║(ß),"f64"),"b")
+ none←║(ი)
+ ✔ certOutside(tree,c,none,1,4)==""
+ ✔ certOutside(tree,c,none,0,4)==""
+ c.types←Δ(c.types,0,"[]s")
+ ✔ certOutside(tree,c,none,1,4)=="non-scalar binary operand"
+ c.patterns←Ψ(║(ß),"pattern")
+ ✔ certOutside(tree,c,none,0,4)=="compiled pattern payload"
+ ტ k,key ε ["call","assign","array","slice","unary"]{
+  tree.nodes←Δ(tree.nodes,1,Node(key,"invalid",0,frontOne(0)))
+  want←["primitive outside fragment invalid","field or element update","invalid array layout","slice construction","unsupported unary operation"]
+  ✔ certOutside(tree,c,none,1,4)==want[k]
+ }
+}
+
+Ж tcCertificateCallsAndMasks{
+ src←"Box{v}☆ boxed(n)Box{Box(n)}☆ held(xß)β{აx\"b\"} "+
+  "☆ call(xß)β{held(x)}☆ equal(xß,yß)β{x==y} "+
+  "advance(n)† n>=0§●==n{ი←0;ტი<n¶ 0<=ი&&ი<=n▼ n-ი{ი←ი+1}ი}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ scope←certCallScope(t,c)
+ empty←certLevels(t,c,║(ი))
+ ✔ ∀(k,0,λ(t.nodes),empty[k]==0)
+ ტ name ε ["call","equal","advance"]{
+  id←checkGlobal(t,name)
+  body←checkArg(checkNode(t,id),3)
+  ✔ certOutside(t,c,scope,body,32)==""
+  tier←certUse(t,c,certLevels(t,c,scope),body,□,32)
+  ✔ tier==(name=="advance"?1:3)
+ }
+ box←checkGlobal(t,"boxed")
+ ტ ი,n ε t.nodes{
+  △ n.kind=="call"&&n.text=="Box"{
+   ✔ certOutside(t,c,scope,ი,32)==""
+   ✔ certUse(t,c,certLevels(t,c,scope),ი,□,32)==4
+  }
+ }
+ damaged←t
+ z←t.nodes[box]
+ damaged.nodes←Δ(t.nodes,checkArg(z,3),Node("i","0",0,║(ი)))
+ c.types←Δ(c.types,checkArg(z,3),"i")
+ ✔ certRoutineLevel(damaged,c,║(ი),box)==2
+ ✔ certReturn(certFault(certStart(║(ß)),"previous")).error=="previous"
+}
+
+Ж tcCertificateRetainedWords{
+ t←bootParse("☆ x(){17}☆ word(v▓)▓{v}")
+ c←bootCheck(t)
+ ✔ c.ok
+ x←checkGlobal(t,"x")
+ v←checkGlobal(t,"word")
+ p←checkParams(t,t.nodes[x])
+ z←certStart(║(ß))
+ z.words←ძ(34,║(ი),║(ß),"")
+ ✔ certMachineStep(t,p,z,cbConst(8,0)).error=="write to the context register"
+ ✔ certMachineStep(t,p,z,cbLoad(1,8,48)).error=="missing literal table"
+ z.literals←frontOne(7)
+ ✔ certMachineStep(t,p,z,cbLoad(1,8,48)).words[1]==certTableWord()
+ prefix←Ψ(Ψ(║(Instruction),cbSymbol(11)),ctFrame(1,16))
+ ტ ი,word ε [cbConst(0,17),cbConst(1,17),ctRuntimeCall(56)]{
+  ops←Ψ(Ψ(Ψ(Ψ(prefix,word),cbSymbol(12)),ctFrame(2,16)),ctFrame(3,0))
+  leaf←certMachine(t,t.nodes[x],ops,║(AsmSymbol),║(ი),0,3,║(ß),□,║(CertCut),certNoMap())
+  △ ი==0{✔ leaf.error==""}
+  △ ი==1{✔ leaf.error=="invalid machine result layout"}
+  △ ი==2{✔ leaf.error=="missing primitive call frame"}
+  △ ი==0{
+   invalid←certMachine(t,t.nodes[v],ops,║(AsmSymbol),║(ი),0,3,║(ß),□,║(CertCut),certNoMap())
+   ✔ invalid.error=="invalid machine result layout"
+   ops←Δ(ops,2,cbLoad(0,0,0))
+   valid←certMachine(t,t.nodes[v],ops,║(AsmSymbol),║(ი),0,3,║(ß),□,║(CertCut),certNoMap())
+   ✔ valid.error==""&&valid.value==certArg(0)
+  }
+ }
+}
+
+Ж tcLoopMarkCalls{
+ t←bootParse("☆ pair(x,y){x+y}☆ first(x){x}")
+ pair←checkGlobal(t,"pair")
+ one←checkGlobal(t,"first")
+ ✔ bootCheck(t).ok&&pair>=0&&one>=0
+ words←║(Instruction)
+ ტ j ε ↑(14){words←Ψ(words,cbConst(1,0))}
+ words←Δ(words,4,cbALU(5,0,9,0))
+ words←Δ(words,5,cbConst(7,0))
+ words←Δ(words,6,cbALU(16,0,0,7))
+ mark←CertMark(2,9,33)
+ labels←║(AsmSymbol)
+ index←║(ი)
+ first←Δ(words,7,ctRuntimeCall(irLabel(one)))
+ second←Δ(words,7,ctRuntimeCall(irLabel(pair)))
+ ✔ cmIsolated(t,first,labels,index,0,13,mark)
+ ✔ ¬cmIsolated(t,second,labels,index,0,13,mark)
+ ✔ cmIsolated(t,Δ(second,5,cbConst(7,16)),labels,index,0,13,mark)
+ turn←Ψ(║(CertTurn),CertTurn(0,2,9,□))
+ ✔ cmCheck(t,second,labels,index,1,13,34,turn,║(CertCut)).error==""
+ invalid←Ψ(║(CertTurn),CertTurn(0,1,9,□))
+ ✔ cmCheck(t,second,labels,index,0,13,34,invalid,║(CertCut)).error==""
+}

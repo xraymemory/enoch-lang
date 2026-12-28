@@ -1,0 +1,199 @@
+Ђ "std/result"
+Ђ "std/platform/unicodeclasses"
+Ђ "std/platform/unicodecut"
+
+☆ quoteDigit(n){n<10?48+n:87+n}
+☆ quoteValue(c){48<=c&&c<=57?c-48:65<=c&&c<=70?c-55:97<=c&&c<=102?c-87:-1}
+
+○ quotePair(x)ß
+ † 0<=x&&x<=255
+ § λ(●)==2&&∀(j,0,2,0<=quoteValue(●[j])&&quoteValue(●[j])<=15)
+ § quoteValue(●[0])×16+quoteValue(●[1])==x
+{ბ(quoteDigit(x/16))+ბ(quoteDigit(x%16))}
+
+○ quoteASCIIByte(c)ß
+ † 0<=c&&c<=255
+ § 1<=λ(●)&&λ(●)<=4
+ § c<32||c>=127||c==34||c==92||●==ბ(c)
+{
+ △ c==34{→ "\\\""}
+ △ c==92{→ "\\\\"}
+ △ c==7{→ "\\a"}
+ △ c==8{→ "\\b"}
+ △ c==9{→ "\\t"}
+ △ c==10{→ "\\n"}
+ △ c==11{→ "\\v"}
+ △ c==12{→ "\\f"}
+ △ c==13{→ "\\r"}
+ △ c<32||c>=127{→ "\\x"+quotePair(c)}
+ ბ(c)
+}
+
+○ quoteScalar(code,ascii β)ß
+ † utf8Scalar(code)
+ § utf8Width(code)<=λ(●)&&λ(●)<=4×utf8Width(code)
+ § ¬ascii||code<128||λ(●)==(code<65536?6:10)
+{
+ △ code<128{→ quoteASCIIByte(code)}
+ △ ¬ascii&&unicodePrint(code){→ utf8EncodeRune(code)}
+ suffix←quotePair(code/256%256)+quotePair(code%256)
+ △ code<65536{→ "\\u"+suffix}
+ "\\U00"+quotePair(code/65536)+suffix
+}
+
+○ quoteRange(text ß,lo,hi,ascii β)ß
+ † 0<=lo&&lo<=hi&&hi<=λ(text)&&hi-lo<=536870911
+ § hi-lo<=λ(●)&&λ(●)<=4×(hi-lo)
+ ▼ hi-lo
+{
+ △ hi-lo>32{
+  cut←unicodeCut(text,lo,hi)
+  → quoteRange(text,lo,cut,ascii)+quoteRange(text,cut,hi,ascii)
+ }
+ out←""
+ k←lo
+ ტ k<hi
+  ¶ lo<=k&&k<=hi&&k-lo<=λ(out)&&λ(out)<=4×(k-lo)
+  ▼ hi-k{
+  r←utf8At(text,k)
+  △ ¬r.ok||k+r.width>hi{
+   out←out+quoteASCIIByte(text[k])
+   k←k+1
+  }▽{
+   out←out+quoteScalar(r.code,ascii)
+   k←k+r.width
+  }
+ }
+ out
+}
+
+○ goQuote(text ß)ß
+ † λ(text)<=536870911
+ § λ(text)+2<=λ(●)&&λ(●)<=4×λ(text)+2
+ § ∀(ი,0,λ(●),ი>0&&ი<λ(●)-1||●[ი]==34)
+{"\""+quoteRange(text,0,λ(text),□)+"\""}
+
+○ quoteASCII(text ß)ß
+ † λ(text)<=536870911
+ § λ(text)+2<=λ(●)&&λ(●)<=4×λ(text)+2
+ § ∀(ი,0,λ(●),ი>0&&ი<λ(●)-1||●[ი]==34)
+{"\""+quoteRange(text,0,λ(text),■)+"\""}
+
+// Decoding consumes an entire quoted literal. A hexadecimal byte escape or
+// three-digit octal escape denotes one raw byte, even for values above 127.
+// Unicode escapes instead denote one scalar and contribute its UTF-8 bytes.
+QuoteUnit{width,value ß}
+☆ quoteBad()QuoteUnit{QuoteUnit(0,"")}
+☆ quoteControl(c){
+ c==97?7:c==98?8:c==116?9:c==110?10:c==118?11:c==102?12:c==114?13:-1
+}
+☆ quoteUnitOK(u QuoteUnit,remaining)β{
+ u.width==0&&u.value==""||1<=u.width&&u.width<=remaining&&λ(u.value)<=u.width
+}
+
+○ quoteNumeric(text ß,start,end,▬,count)
+ † 0<=start&&start<=end&&end<=λ(text)
+ † ▬==8||▬==16
+ † 2<=count&&count<=8
+ § ●== -1||0<=●&&●<=4294967295
+{
+ △ start+count>end{→ -1}
+ value←0
+ j←0
+ ტ j<count
+  ¶ 0<=j&&j<=count&&0<=value&&value<=4294967295
+  ▼ count-j{
+  digit←quoteValue(text[start+j])
+  △ digit<0||digit>=▬{→ -1}
+  value←value×▬+digit
+  △ value>4294967295{→ -1}
+  j←j+1
+ }
+ value
+}
+
+○ quoteUnit(text ß,k,end,delimiter)QuoteUnit
+ † 0<=k&&k<end&&end<=λ(text)
+ † delimiter==34||delimiter==39||delimiter==96
+ § quoteUnitOK(●,end-k)
+{
+ c←text[k]
+ △ c==delimiter{→ quoteBad()}
+ △ delimiter==96{→ QuoteUnit(1,c==13?"":ბ(c))}
+ △ c==10{→ quoteBad()}
+ △ c!=92{
+  r←utf8At(text,k)
+  △ ¬r.ok||k+r.width>end{→ quoteBad()}
+  → QuoteUnit(r.width,text[k:k+r.width])
+ }
+ △ k+1>=end{→ quoteBad()}
+ esc←text[k+1]
+ △ esc==92||esc==delimiter{→ QuoteUnit(2,ბ(esc))}
+ simple←quoteControl(esc)
+ △ simple>=0{→ QuoteUnit(2,ბ(simple))}
+ octal←48<=esc&&esc<=55
+ △ ¬octal&&esc!=120&&esc!=117&&esc!=85{→ quoteBad()}
+ n←octal?3:esc==120?2:esc==117?4:8
+ offset←octal?1:2
+ △ k+offset+n>end{→ quoteBad()}
+ v←quoteNumeric(text,k+offset,end,octal?8:16,n)
+ △ v<0{→ quoteBad()}
+ △ octal||esc==120{
+  △ v>255{→ quoteBad()}
+  → QuoteUnit(n+offset,ბ(v))
+ }
+ △ ¬utf8Scalar(v){→ quoteBad()}
+ QuoteUnit(n+offset,utf8EncodeRune(v))
+}
+
+○ goUnquote(text ß)Θ
+ § validOutcome(●)
+ § ¬●.ok||2<=λ(text)&&λ(●.data)<=λ(text)-2&&text[0]==text[λ(text)-1]
+{
+ n←λ(text)
+ △ n<2||n>33554434{→ failure("invalid quoted literal length")}
+ delimiter←text[0]
+ △ delimiter!=34&&delimiter!=39&&delimiter!=96||text[n-1]!=delimiter{
+  → failure("expected matching quote delimiters")
+ }
+ k←1
+ count←0
+ width←0
+ parts←║(ß)
+ chunk←""
+ ტ k<n-1
+  ¶ 1<=k&&k<=n-1&&0<=count&&count<k&&0<=width&&width<k
+  ¶ λ(parts)<k&&λ(chunk)<256
+  ▼ n-1-k{
+  unit←quoteUnit(text,k,n-1,delimiter)
+  △ unit.width==0{→ failure("invalid escape or quoted character")}
+  k←k+unit.width
+  width←width+λ(unit.value)
+  count←count+1
+  chunk←chunk+unit.value
+  △ λ(chunk)>=256{parts←Ψ(parts,chunk);chunk←""}
+ }
+ △ delimiter==39&&count!=1{→ failure("a rune literal requires one character")}
+ out←ჯ(Ψ(parts,chunk),"")
+ λ(out)==width?success(out):failure("quoted literal assembly failed")
+}
+
+Ж quoteCases{
+ ტ x ε ["","printable","café","日本語 🐈","\x00\"\x7f\\","\x80\xff\xdf","\xed\xa0\x80",
+           "abcde123456789🐈0123456789猫xyz0123456789"]{
+  g←goUnquote(goQuote(x))
+  a←goUnquote(quoteASCII(x))
+  ✔ g.ok&&g.data==x&&a.ok&&a.data==x
+ }
+ ✔ goQuote("\x07\x08\t\n\x0b\x0c\r")=="\"\\a\\b\\t\\n\\v\\f\\r\""
+ ✔ goQuote("é\u00a0🐈")=="\"é\\u00a0🐈\""
+ ✔ quoteASCII("é🐈")=="\"\\u00e9\\U0001f408\""
+ ✔ goUnquote("'猫'").data=="猫"&&goUnquote("'\\377'").data=="\xff"
+ ✔ goUnquote("\x60a\\b\r\nc\x60").data=="a\\b\nc"
+ ✔ goUnquote("\"\\u00ff\\xFF\"").data=="ÿ\xff"
+ ✔ goUnquote("'\\''").data=="'"
+ ტ bad ε ["","'","''","'ab'","'\\400'","'\\08'","'\\uD800'","'\\U00110000'","'\\xg1'","'\\q'",
+             "\"\\'\"","'\\\"'","\"x\ny\"","\"\\\"","\x60a\x60b\x60","'a\"","'\xff'"]{
+  ✔ ¬goUnquote(bad).ok
+ }
+}

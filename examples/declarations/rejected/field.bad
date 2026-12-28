@@ -1,0 +1,5 @@
+მ"../badops.en"
+Box{value}
+►()§ ●==0{victim←Box(7)
+ჩ changeField¬(victim)
+0}

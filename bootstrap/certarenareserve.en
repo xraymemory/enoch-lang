@@ -1,0 +1,114 @@
+Ђ "certarenaalloc.en"
+
+// The source policy doubles the preceding mapping up to 64 KiB.
+// An individual request can be larger and includes a fresh header.
+// Compute the candidate length by interpreting the actual ALU packets,
+// independently of this policy, then compare both arms of each selection.
+hrGrow(ops []Instruction,input HRBlock,β,arch ß)HRBlock
+ § hrGood(●)
+{
+ a←hrFixed(ops,input,0,β+5)
+ a←hrLive(a,"","","","","","","","")
+ a←hrLoad(ops,a,"heap_ctx",8,"heap_limit")
+ a←hrLoad(ops,a,"heap_ctx",120,"heap_start")
+ a←hrMath(ops,a,6)
+ prior←hrAddress(vcTwo("bvsub","heap_limit","heap_start"),32)
+ twice←vcTwo("bvadd",prior,prior)
+ cap←certBV(65536)
+ grows←hrBefore(cap,twice)
+ a←hrReg(a,1,twice)
+ a←hrBranch(ops,a,β+6,vcNot(grows))
+ a←hrReg(hrMath(ops,a,1),1,cap)
+ a←hrFixed(ops,a,0,β+6)
+ capped←vcIf(grows,cap,twice)
+ a←hrLive(a,"",capped,"","","","","","")
+ a←hrLoad(ops,a,"heap_sp",0,"heap_need")
+ a←hrMath(ops,a,3)
+ extent←hrAddress("heap_need",32)
+ more←hrBefore(capped,extent)
+ a←hrReg(a,1,capped)
+ a←hrBranch(ops,a,β+7,vcNot(more))
+ a←hrReg(hrMath(ops,a,1),1,extent)
+ a←hrFixed(ops,a,0,β+7)
+ total←vcIf(more,extent,capped)
+ a←hrLive(a,"",total,"","","","","","")
+ a←hrMath(ops,a,4)
+ size←hrAlign(total,arch=="darwin-arm64"?16384:4096)
+ a←hrStore(ops,a,"heap_sp",56,size)
+ a←hrMath(ops,a,5)
+ flags←certBV(arch=="darwin-arm64"?4098:34)
+ args←ΨΨΨ║(ß)hrZero()size certBV(3)
+ args←ΨΨΨargs flags certBV(-1)hrZero()
+ a←hrSys(ops,a,ctMmap(arch),args,"heap_mapping")
+ a←hrMath(ops,a,2)
+ a←hrBranch(ops,a,4,vcTwo("bvslt","heap_mapping",hrZero()))
+ a←hrBranch(ops,a,4,certZero("heap_mapping"))
+ a←hrLoad(ops,a,"heap_sp",56,size)
+ a←hrMath(ops,a,3)
+ a←hrReg(a,3,hrAddress("heap_mapping",32))
+ hrReg(a,4,hrEnd("heap_mapping",size))
+}
+
+// Both successful growth and reuse must establish the incoming pair.
+// Promotion overwrites all four header words before publishing the new
+// bounds, even if the old spare carried stale labels or addresses.
+hrPromote(ops []Instruction,input HRBlock,β)HRBlock
+ § hrGood(●)
+{
+ a←hrFixed(ops,input,0,β+8)
+ a←hrLive(a,"","","","heap_fresh","heap_fresh_end","","","")
+ a←hrLoad(ops,a,"heap_ctx",120,"heap_start")
+ a←hrLoad(ops,a,"heap_ctx",8,"heap_limit")
+ a←hrStore(ops,a,"heap_fresh",-32,"heap_start")
+ a←hrStore(ops,a,"heap_fresh",-24,"heap_limit")
+ a←hrMath(ops,a,1)
+ a←hrStore(ops,a,"heap_fresh",-16,hrZero())
+ a←hrStore(ops,a,"heap_fresh",-8,hrZero())
+ a←hrStore(ops,a,"heap_ctx",120,"heap_fresh")
+ a←hrStore(ops,a,"heap_ctx",8,"heap_fresh_end")
+ a←hrStore(ops,a,"heap_ctx",0,"heap_fresh")
+ a←hrMath(ops,a,1)
+ a←hrReg(a,0,"heap_fresh")
+ a←hrFixed(ops,a,0,β)
+ a←hrLive(a,"heap_answer","","","","","","","")
+ a←hrLoad(ops,a,"heap_sp",8,"heap_a")
+ a←hrLoad(ops,a,"heap_sp",16,"heap_b")
+ a←hrLoad(ops,a,"heap_sp",24,"heap_c")
+ a←hrLoad(ops,a,"heap_sp",32,"heap_d")
+ a←hrLoad(ops,a,"heap_sp",0,"heap_need")
+ a←hrFixed(ops,a,2,96)
+ a←hrFixed(ops,a,3,0)
+ a←hrSaved(hrReg(a,0,"heap_answer"))
+ hrReg(a,6,"heap_need")
+}
+
+// A branch or code address outside this region must not bypass reserve's
+// argument saves, its size check or the private back edge.
+hrClosed(ops []Instruction,lo,hi,root,▬,n)β
+ §¬●||0<=lo&&lo<hi&&hi<=λops
+{
+ △ lo<0||lo>=hi||hi>λops||▬<60||▬>=999900||n<1||n>64{→□}
+ ტ ი,x ε ops{
+  △ certRef(x.op){
+   △ x.imm==root&&x.op!=37{→□}
+   △ x.imm>=▬&&x.imm<▬+n&&(ი<lo||ი>=hi||x.op==7||x.op==37){→□}
+  }
+ }
+ ■
+}
+
+hrReserve(ops []Instruction,k,arch ß)HRBlock
+ § hrGood(●)
+ §●.error!=""||●.pc==k+136
+{
+ △¬certTarget(arch)||k<0||k>λops-136{→ hrFault(hrStart(k),"missing reserve implementation")}
+ β←ops[k+10].imm-1
+ △¬ctLocalValid(β){→ hrFault(hrStart(k),"invalid reserve label")}
+ a←hrInspect(ops,k,β,arch)
+ a←hrRewind(ops,a,β,arch)
+ a←hrGrow(ops,a,β,arch)
+ a←hrPromote(ops,a,β)
+ △ a.pc!=k+136&&a.error==""{→ hrFault(a,"incomplete reserve transition")}
+ △¬hrClosed(ops,k,k+136,59,β,9){→ hrFault(a,"unexpected branch into reserve")}
+ a
+}

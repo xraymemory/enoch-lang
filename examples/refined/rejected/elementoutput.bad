@@ -1,0 +1,4 @@
+√ Positive(x ი)←x>0
+○ invalid()[2]Positive{[1,0]}
+►()§ ●==0{invalid()
+0}

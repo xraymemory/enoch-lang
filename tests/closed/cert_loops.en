@@ -1,0 +1,149 @@
+// Count upward from zero. Check the cut recorded by the source interpreter
+// and replay it against bytes produced by the two code generators.
+Ж tcCertLoopReplay{
+ t←bootParse("count(n)† n>=0§●==n{k←0;ტ k<n¶ 0<=k&&k<=n▼ n-k{k←k+1}k}")
+ c←bootCheck(t)
+ ✔ c.ok
+ fn←checkGlobal(t,"count")
+ f←t.nodes[fn]
+ ✔ certEligible(t,c,fn)
+ source←certSource(t,c,f,║(ß))
+ ✔ source.error==""&&λsource.cuts==1&&source.path=="false"
+ cut←source.cuts[0]
+ ✔λcut.initial==2&&λcut.updated==2&&λcut.fresh==2
+ ✔ cut.slots[0]==0&&cut.slots[1]==1&&cut.initial[1]==certBV(0)
+ ✔ cut.updated[0]==cut.fresh[0]&&cut.updated[1]!=cut.fresh[1]
+ ✔ cut.enter==certPhase(0)&&cut.repeatPath!=""
+ ტ arch ε ["linux-arm64","linux-amd64"]{
+  arm←arch=="linux-arm64"
+  mapping←certLocations(t,c,fn,arm)
+  ✔ certMapLimit(mapping)
+  ტ traced ε [■,□]{
+   policy←traced?frontOne(-2):║(ი)
+   lowered←irFunction(t,c,fn,║(ი),policy,IR(║(Instruction),""),arch)
+   ✔ lowered.error==""
+   ops←lowered.ops
+   layout←asmLayout(arch,ops)
+   ✔ layout.ok
+   labels←asmSort(layout.labels)
+   binary←encodeNative(arch,ops,imageDisplacement(arch,layout.size))
+   ✔ binary.ok
+   decoded←certPackets(arch,ops,layout.pieces,labels,binary.data,0)
+   ✔ decoded.ok
+   index←decoded.opAt
+   stop←certPosition(labels,index,irLabel(fn)+1)
+   turns←certTurns(source.cuts,ops,labels,index,2,stop)
+   ✔ turns.error==""&&λturns.turns==1
+   entry←turns.turns[0]
+   ✔ entry.cut==0&&entry.head<entry.latch
+   ✔ certTurnAt(turns.turns,entry.head)==0&&certTurnAt(turns.turns,entry.latch)==0
+   ✔ certTurnAt(turns.turns,entry.head-1)==(entry.rotated?0:-1)
+   ✔ certTurnAt(turns.turns,stop)== -1
+   query←certScriptTrace(arch,t,c,ops,labels,index,traced)
+   ✔ query.ok&&φquery.data"(declare-const phase W)">=0
+   ✔φquery.data certPhase(cut.label)>=0
+   ✔φquery.data"(distinct ">=0&&ჰquery.data"(pop 1)\n(exit)\n"
+   ✔φquery.data"(check-sat-using (then ">=0&&φquery.data"ackermannize_bv qfbv))">=0
+  }
+ }
+ ✔λcertLocations(t,c,-1,■).names==0
+}
+
+Ж tcCertLoopBoundaries{
+ args←║(ß)
+ cut←CertCut(11,║(ი),args,args,args,"p","q")
+ cuts←Ψ║(CertCut)cut
+ labels←ΨΨ║(AsmSymbol)AsmSymbol(11,4)AsmSymbol(12,12)
+ index←frontTwo(1,4)
+ ops←Ψ║(Instruction)Instruction(56,2,32,3,12)
+ ops←Ψops Instruction(0,0,0,0,11)
+ ops←Ψops Instruction(16,2,2,1,0)
+ ops←Ψops Instruction(56,2,29,3,11)
+ ops←Ψops Instruction(0,0,0,0,12)
+ ops←Ψops Instruction(3,0,0,0,0)
+ rotated←certTurns(cuts,ops,labels,index,0,5)
+ ✔ rotated.error==""&&rotated.turns[0].rotated
+ ✔ certTurns(cuts,ops,labels,index,1,5).error=="missing rotated entry"
+ direct←Δops 3 Instruction(34,0,0,0,11)
+ normal←certTurns(cuts,direct,labels,index,0,5)
+ ✔ normal.error==""&&¬normal.turns[0].rotated
+ ტ ი,other ε [28,27,32,31,30,29]{
+  ✔ certOpposite(27+ი,other)&&¬certOpposite(27+ი,27+ი)
+ }
+ ✔¬certOpposite(33,34)
+ ტ x ε [Instruction(34,2,32,3,12),Instruction(56,2,32,3,11),
+   Instruction(56,1,32,3,12),Instruction(56,2,32,4,12),Instruction(56,2,31,3,12)]{
+  ✔ certTurns(cuts,Δops 0 x,labels,index,0,5).error=="rotated guard differs from entry"
+ }
+ ტ op ε [34,35,36,56]{
+  changes←Δops 2 Instruction(op,1,27,1,11)
+  ✔ certTurns(cuts,changes,labels,index,0,5).error=="unexpected secondary loop entry"
+ }
+ ტ ი,x ε [Instruction(0,0,0,0,14),Instruction(16,1,1,1,11)]{
+  ✔ certTurns(cuts,Δops 1 x,labels,index,0,5).error=="missing loop boundaries"
+  ✔ certTurns(cuts,Δops 4 x,labels,index,0,5).error=="missing loop boundaries"
+  problem←ი==0?"wrong loop target":"missing loop latch"
+  ✔ certTurns(cuts,Δops 3 x,labels,index,0,5).error==problem
+ }
+ ტ at ε [frontTwo(-1,4),frontTwo(5,4),frontTwo(1,2),frontTwo(1,5)]{
+  ✔ certTurns(cuts,ops,labels,at,0,5).error=="missing loop boundaries"
+ }
+}
+
+Ж tcCertLoopCorrespondence{
+ z←certStart(║(ß))
+ z.words←ძ34║(ი)║(ß)"r"
+ z.words←Δz.words 32"old"
+ initial←Ψ║(ß)"a"
+ next←Ψ║(ß)"b"
+ fresh←Ψ║(ß)"f"
+ cut←CertCut(23,frontOne(0),initial,next,fresh,"initial","again")
+ m←CertLocations(წ10 frontTwo(0,8)frontTwo(10,50)-1,frontOne(42))
+ ✔ certBound(m,cut,initial,0)=="a"&&certBound(m,cut,next,32)=="b"
+ ✔ certBound(m,cut,fresh,10)==certBV(42)
+ ტ no ε [-1,7,8,9,11,15,16,33]{✔ certBound(m,cut,initial,no)==""}
+ ✔ certBound(CertLocations(frontOne(51),frontOne(1)),cut,fresh,0)==""
+ ✔¬certMapLimit(CertLocations(წ15║(ი)║(ი)0,║(ი)))
+ ✔¬certMapLimit(CertLocations(║(ი),წ13║(ი)║(ი)0))
+ first←certLinkState(z,m,cut,■,34)
+ ✔ first.error==""&&first.path!="false"&&first.challenge!="false"
+ ✔ first.words[0]=="f"&&first.words[32]=="f"&&first.words[10]==certBV(42)
+ latch←certLinkState(first,m,cut,□,34)
+ ✔ latch.error==""&&latch.path=="false"&&latch.challenge!=first.challenge
+ unreachable←certPath(z,"false")
+ ✔ certLinkState(unreachable,m,cut,□,34).error==""
+ off←certFault(z,"already failed")
+ ✔ certLinkState(off,m,cut,■,34).error==off.error
+ ✔ certLinkState(z,m,cut,■,33).error=="invalid loop state width"
+ ტ wrong ε [CertCut(23,║(ი),initial,next,fresh,"a","b"),
+  CertCut(23,frontOne(0),║(ß),next,fresh,"a","b"),
+  CertCut(23,frontOne(0),initial,║(ß),fresh,"a","b")]{
+  ✔ certLinkState(z,m,wrong,■,34).error=="invalid loop state width"
+ }
+ cut.enter←""
+ ✔ certLinkState(z,m,cut,■,34).error=="invalid loop transition"
+ ტ bad ε ["","@","$s:o","$s:"]{
+  z.words←Δz.words 0 bad
+  fail←certLinkState(z,m,cut,□,34)
+  ✔ fail.error==(bad==""||bad=="@"?"uninitialized loop correspondence":"loop slot layout mismatch")
+ }
+ ✔ certHavoc(z,-1).error=="loop state limit"
+ ✔ certHavoc(z,100001).error=="loop state limit"
+}
+
+Ж tcCertLoopProposals{
+ body←Ψ║(Instruction)Instruction(8,0,0,0,0)
+ ტ n ε "abcdefgh"{
+  body←Ψbody Instruction(4,1,0,0,n)
+  body←Ψbody Instruction(18,0,0,1,0)
+ }
+ body←Ψbody Instruction(34,0,0,0,10)
+ proposed←certProposal(body,10,■)
+ ✔ certMapLimit(proposed)&&λproposed.names>0&&λproposed.pool==8
+ ✔ proposed.pool[0]==97&&proposed.pool[7]==104
+ ✔λcertProposal(body,10,□).pool==0
+ ტ x ε [Instruction(37,0,0,0,5),Instruction(4,100,0,0,7)]{
+  rejected←certProposal(Ψbody x,10,■)
+  ✔λrejected.pool==0&&λrejected.names==0
+ }
+}

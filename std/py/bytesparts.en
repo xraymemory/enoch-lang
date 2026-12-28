@@ -1,0 +1,232 @@
+Ђ "std/py/bytestrim"
+Ђ "std/py/textjoin"
+
+// Python nonempty-separator split. keep preserves the separator in all but
+// the final field, supplying Go SplitAfter semantics.
+textParts(x ß,sep ß,maxsplit,keep β)[]ß
+ † λ(sep)>0&&λ(x)<2147483647
+ § 1<=λ(●)&&λ(●)<=λ(x)+1
+ § maxsplit<0||λ(●)-1<=maxsplit
+ § ∀(j,0,λ(●),λ(●[j])<=λ(x))
+ § maxsplit!=0||●[0]==x
+{
+ △ maxsplit==0{→ Ψ(║(ß),x)}
+ out←║(ß)
+ n←λ(x)
+ ი←0
+ ტ ი<n&&(maxsplit<0||λ(out)<maxsplit)
+  ¶ λ(out)<=ი&&ი<=n
+  ¶ maxsplit<0||λ(out)<=maxsplit
+  ¶ ∀(j,0,λ(out),λ(out[j])<=n)
+  ▼ n-ი{
+  k←φ(x[ი:n],sep)
+  △ k<0{→ Ψ(out,x[ი:n])}
+  stop←ი+k
+  next←stop+λ(sep)
+  out←Ψ(out,x[ი:keep?next:stop])
+  ი←next
+ }
+ Ψ(out,x[ი:n])
+}
+
+textSplit(x ß,sep ß,maxsplit)[]ß
+ † λ(sep)>0&&λ(x)<2147483647
+ § 1<=λ(●)&&λ(●)<=λ(x)+1
+ § maxsplit<0||λ(●)-1<=maxsplit
+ § ∀(j,0,λ(●),λ(●[j])<=λ(x))
+ § maxsplit!=0||●[0]==x
+{textParts(x,sep,maxsplit,□)}
+
+textSplitAfter(x ß,sep ß,maxsplit)[]ß
+ † λ(sep)>0&&λ(x)<2147483647
+ § 1<=λ(●)&&λ(●)<=λ(x)+1
+ § maxsplit<0||λ(●)-1<=maxsplit
+ § ∀(j,0,λ(●),λ(●[j])<=λ(x))
+ § maxsplit!=0||●[0]==x
+{textParts(x,sep,maxsplit,■)}
+
+textReverseParts(v []ß)[]ß
+ § λ(●)==λ(v)
+ § ∀(j,0,λ(v),●[j]==v[λ(v)-j-1])
+{
+ out←║(ß)
+ ტ ი,value ε v
+  ¶ λ(out)==ი
+  ¶ ∀(j,0,ი,out[j]==v[λ(v)-j-1]){
+  out←Ψ(out,v[λ(v)-ი-1])
+ }
+ out
+}
+
+textRSplit(x ß,sep ß,maxsplit)[]ß
+ † λ(sep)>0&&λ(x)<2147483647
+ § 1<=λ(●)&&λ(●)<=λ(x)+1
+ § maxsplit<0||λ(●)-1<=maxsplit
+ § maxsplit!=0||●[0]==x
+{
+ △ maxsplit==0{→ Ψ(║(ß),x)}
+ out←║(ß)
+ n←λ(x)
+ ი←n
+ ტ ი>0&&(maxsplit<0||λ(out)<maxsplit)
+  ¶ 0<=ი&&λ(out)<=n-ი
+  ¶ maxsplit<0||λ(out)<=maxsplit
+  ▼ ი{
+  k←textRFind(x[0:ი],sep)
+  △ k<0{→ textReverseParts(Ψ(out,x[0:ი]))}
+  out←Ψ(out,x[k+λ(sep):ი])
+  ი←k
+ }
+ textReverseParts(Ψ(out,x[0:ი]))
+}
+
+// Lazy splitting with no vector-size restriction. After the last separator
+// an empty suffix is a real field.
+Ξ textSplitSeq(x ß,sep ß,keep β)ß
+ † λ(sep)>0
+ § λ(●)<=λ(x)
+{
+ n←λ(x)
+ ი←0
+ ტ ი<n ¶ ი>=0&&ი<=n ▼ n-ი{
+  k←φ(x[ი:n],sep)
+  △ k<0{↓ x[ი:n];→}
+  stop←ი+k
+  next←stop+λ(sep)
+  ↓ x[ი:keep?next:stop]
+  ი←next
+ }
+ ↓ x[ი:n]
+}
+
+textWordsBy(x ß,delimiters ß,maxsplit)[]ß
+ § λ(●)<=λ(x)
+ § maxsplit<0||λ(●)-1<=maxsplit
+ § ∀(j,0,λ(●),λ(●[j])>0&&λ(●[j])<=λ(x))
+{
+ n←λ(x)
+ out←║(ß)
+ ი←0
+ ტ ი<n
+  ¶ λ(out)<=ი&&ი<=n
+  ¶ maxsplit<0||λ(out)<=maxsplit
+  ¶ ∀(j,0,λ(out),λ(out[j])>0&&λ(out[j])<=n)
+  ▼ n-ი{
+  △ textMember(x,delimiters,ი){ი←ი+1}▽{
+   △ maxsplit==λ(out){→ Ψ(out,x[ი:n])}
+   begin←ი
+   ი←ი+1
+   ტ ი<n&&¬textMember(x,delimiters,ი) ¶ begin<ი&&ი<=n ▼ n-ი{ი←ი+1}
+   out←Ψ(out,x[begin:ი])
+  }
+ }
+ out
+}
+
+textWords(x ß,maxsplit)[]ß
+ § λ(●)<=λ(x)
+ § maxsplit<0||λ(●)-1<=maxsplit
+ § ∀(j,0,λ(●),λ(●[j])>0&&λ(●[j])<=λ(x))
+{textWordsBy(x,textWhitespace(),maxsplit)}
+
+textRWords(x ß,maxsplit)[]ß
+ § λ(●)<=λ(x)
+ § maxsplit<0||λ(●)-1<=maxsplit
+{
+ n←λ(x)
+ out←║(ß)
+ ი←n
+ ტ ი>0
+  ¶ ი>=0&&λ(out)<=n-ი
+  ¶ maxsplit<0||λ(out)<=maxsplit
+  ▼ ი{
+  △ textSpaceByte(x[ი-1]){ი←ი-1}▽{
+   △ maxsplit==λ(out){→ textReverseParts(Ψ(out,x[0:ი]))}
+   end←ი
+   ი←ი-1
+   ტ ი>0&&¬textSpaceByte(x[ი-1]) ¶ 0<=ი&&ი<end ▼ ი{ი←ი-1}
+   out←Ψ(out,x[ი:end])
+  }
+ }
+ textReverseParts(out)
+}
+
+Ξ textFieldsSeq(x ß,delimiters ß)ß
+ § λ(●)>0&&λ(●)<=λ(x)
+{
+ n←λ(x)
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n ▼ n-ი{
+  △ textMember(x,delimiters,ი){ი←ი+1}▽{
+   begin←ი
+   ი←ი+1
+   ტ ი<n&&¬textMember(x,delimiters,ი) ¶ begin<ი&&ი<=n ▼ n-ი{ი←ი+1}
+   ↓ x[begin:ი]
+  }
+ }
+}
+
+// Go Lines splits on LF only, retaining it. Python bytes.splitlines treats
+// lone CR and CRLF as line endings too and makes retention optional.
+Ξ textLines(x ß)ß
+ § λ(●)>0&&λ(●)<=λ(x)
+{
+ n←λ(x)
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n ▼ n-ი{
+  k←φ(x[ი:n],"\n")
+  stop←k<0?n:ი+k+1
+  ↓ x[ი:stop]
+  ი←stop
+ }
+}
+
+textSplitLines(x ß,keep β)[]ß
+ § λ(●)<=λ(x)
+ § (λ(●)==0)==(λ(x)==0)
+ § ∀(j,0,λ(●),λ(●[j])<=λ(x))
+{
+ n←λ(x)
+ ი←0
+ out←║(ß)
+ ტ ი<n
+  ¶ λ(out)<=ი&&ი<=n
+  ¶ (λ(out)==0)==(ი==0)
+  ¶ ∀(j,0,λ(out),λ(out[j])<=n)
+  ▼ n-ი{
+  start←ი
+  ტ ი<n&&x[ი]!=13&&x[ი]!=10 ¶ start<=ი&&ი<=n ▼ n-ი{ი←ი+1}
+  stop←ი
+  △ ი<n{
+   △ x[ი]==13&&ი+1<n&&x[ი+1]==10{ი←ი+2}▽{ი←ი+1}
+  }
+  out←Ψ(out,x[start:keep?ი:stop])
+ }
+ out
+}
+
+Ж textPartsCases{
+ a←textSplit(",a,,b,",",",-1)
+ ✔ λ(a)==5&&a[0]==""&&a[1]=="a"&&a[2]==""&&a[4]==""
+ ✔ textJoin(a,",").value==",a,,b,"
+ ✔ textJoin(║(ß),",").ok
+ ✔ textSplit("aaa","aa",-1)[1]=="a"
+ ✔ textRSplit("aaa","aa",-1)[0]=="a"
+ ✔ textRSplit("a-b-c","-",1)[0]=="a-b"
+ ✔ textSplit("a-b-c","-",1)[1]=="b-c"
+ ✔ textSplitAfter("a.b.c",".",1)[0]=="a."
+ ✔ λ(textSplit("",":",2))==1
+ ✔ λ(textWords("\n \t",-1))==0
+ ✔ textWords(" a  b \t",0)[0]=="a  b \t"
+ ✔ textWords(" a  b \t",1)[1]=="b \t"
+ ✔ textRWords("  a  b  ",0)[0]=="  a  b"
+ ✔ textRWords("  a  b  ",1)[0]=="  a"
+ ✔ textWordsBy("1,,2:3",",:",-1)[1]=="2"
+ lines←textSplitLines("\r\na\rb\n",□)
+ ✔ λ(lines)==3&&lines[0]==""&&lines[1]=="a"&&lines[2]=="b"
+ ✔ textSplitLines("x\r\n",■)[0]=="x\r\n"
+ ✔ λ(textSplitLines("",■))==0
+ n←0
+ ტ field ε textSplitSeq("a,,b,",",",■){n←n+λ(field)}
+ ✔ n==5
+}

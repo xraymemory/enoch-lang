@@ -1,0 +1,552 @@
+Ђ "../bootstrap/certreport.en"
+Ђ "../bootstrap/load.en"
+Ђ "../bootstrap/cert.en"
+Ђ "../bootstrap/lower.en"
+
+// Every control is freshly assembled, relocated and sealed. Only the
+// genuine program is eligible for acceptance. No candidate is executed.
+TextImage{arch ß,t Syntax,c Checked,product NativeProduct,traced β}
+
+☆ textFixture()ß{
+ "☆ alpha(){λ\"A\\x00B\"}☆ beta(){λ\"blue\"} "+
+ "☆ bytes(aß,βß)β{a==β}☆ unequal(aß,βß)β{a!=β} "+
+ "☆ ranged(aß,βß)β{აaβ&&ჰaβ} "+
+ "☆ whereAt(aß,βß){φaβ}☆ readWord(aß,off,width){ყa off width} "+
+ "☆ literalBranch(x β){λ(x?\"a\":\"略\")} ☆ indexAt(k){k==0?0:\"a\\x00b\"[1]} "+
+ "☆ yes(xß)β{x==\"yes\"}☆ ask(vβ)β{yes(v?\"yes\":\"no\")} "+
+ "say(x,y)§●==0{★x;★y} "+
+ "show(ßß,ββ)§●==0{△β{★ß}▽{★β}0} "+
+ "trace(n)† 0<=n&&n<=10§●==0{k←0;ტ k<n¶ 0<=k&&k<=n▼ n-k{★k;k←k+1}0} "+
+ "►()§●==0{★\"hello\"}"
+}
+
+textProof(ex TextImage,p NativeProduct)Θ
+ § certStatus(●)
+{
+ △ ¬p.image.ok{→ certErr("failed to relink")}
+ certBackendTrace(ex.arch,ex.t,ex.c,p.ops,p.layout,p.labels,p.text,p.data,p.image.data,ex.traced)
+}
+
+textReject(ex TextImage,code []Instruction,data ß,expected ß)β
+ § ¬●||λ(expected)>0
+{
+ fresh←irProduct(ex.arch,IR(code,""),data)
+ △ ¬fresh.image.ok||fresh.image.data==ex.product.image.data||λ(expected)==0{→ □}
+ decoded←certInspect(ex.arch,code,fresh.layout,fresh.labels,fresh.text,data,fresh.image.data)
+ △ ¬decoded.ok{★(decoded.error);→ □}
+ actual←textProof(ex,fresh)
+ △ actual.ok||φ(actual.error,expected)<0{
+  ★(expected)
+  ★(actual.error)
+  → □
+ }
+ ■
+}
+
+textChange(ex TextImage,pc,replacement Instruction,expected ß)β
+ § ¬●||0<=pc&&pc<λ(ex.product.ops)
+{
+ p←ex.product
+ △ pc<0||pc>=λ(p.ops){→ □}
+ textReject(ex,Δ(p.ops,pc,replacement),p.data,expected)
+}
+
+textByte(ex TextImage,at)β
+ § ¬●||0<=at&&at<λ(ex.product.data)
+{
+ raw←ex.product.data
+ △ at<0||at>=λ(raw){→ □}
+ changed←raw[0:at]+ლ(raw[at]^1,1)+raw[at+1:λ(raw)]
+ textReject(ex,ex.product.ops,changed,"literal payload")
+}
+
+// Keep the instruction packet well formed while changing one memory
+// width, cursor step, early exit, or actual output byte effect.
+textRuntimeMutations(ex TextImage)β
+ § ¬●||λ(ex.product.ops)>0
+{
+ ops←ex.product.ops
+ △ λ(ops)==0{→ □}
+ equal←cbTarget(ops,18)
+ startsAt←cbTarget(ops,51)
+ findAt←cbTarget(ops,19)
+ unpack←cbTarget(ops,56)
+ printer←cbTarget(ops,38)
+ decimal←cbTarget(ops,52)
+ output←cbTarget(ops,58)
+ △ ¬textChange(ex,equal+6,ctByte(3,0),"invalid equal runtime"){→ □}
+ △ ¬textChange(ex,equal+14,cbConst(7,-7),"invalid equal runtime"){→ □}
+ △ ¬textChange(ex,equal+27,cbConst(7,-2),"invalid equal runtime"){→ □}
+ △ ¬textChange(ex,startsAt+4,cbALU(30,4,3,2),"invalid comparison wrapper"){→ □}
+ △ ¬textChange(ex,findAt+33,cbConst(7,2),"invalid find runtime"){→ □}
+ △ ¬textChange(ex,unpack+31,cbConst(7,7),"invalid unlittle runtime"){→ □}
+ △ ¬textChange(ex,decimal+18,cbConst(5,49),"invalid decimal formatter"){→ □}
+ △ ¬textChange(ex,printer+4,cbConst(0,2),"invalid printS runtime"){→ □}
+ △ ¬textChange(ex,printer+7,ctDataPtr(1,57),"invalid printS runtime"){→ □}
+ △ ¬textChange(ex,output+21,cbALU(16,2,2,0),"invalid output transport"){→ □}
+ ■
+}
+
+// An unrelated but valid descriptor, a retargeted wrapper and a changed
+// argument of print must each yield a semantic counterexample. say returns
+// zero regardless of its arguments, so final-value equality is insufficient.
+textSemanticMutations(ex TextImage)β
+ § ¬●||λ(ex.product.ops)>0
+{
+ ops←ex.product.ops
+ △ λ(ops)==0{→ □}
+ lit←certLabelFor(checkGlobal(ex.t,"beta"))
+ call←certLabelFor(checkGlobal(ex.t,"bytes"))
+ say←certLabelFor(checkGlobal(ex.t,"say"))
+ phase←0
+ literal← -1
+ same← -1
+ useX← -1
+ ტ j,x ε ops
+  ¶ -1<=literal&&literal<j&& -1<=same&&same<j&& -1<=useX&&useX<j{
+  △ x.op==0{phase←x.imm}
+  △ phase==lit&&(x.op==4||x.op==51)&&x.imm==24{literal←j}
+  △ phase==call&&x.op==37&&x.imm==17{same←j}
+  △ phase==say&&x.op==8&&x.a==0&&x.β==9&&x.imm==0&&useX<0{useX←j}
+ }
+ △ literal<0||same<0||useX<0{★("missing text control");→ □}
+ word←ops[literal]
+ word.imm←0
+ wrong←"counterexample to machine equivalence"
+ △ ¬textChange(ex,literal,word,wrong){→ □}
+ word.imm←8
+ △ ¬textChange(ex,literal,word,"invalid literal table offset"){→ □}
+ △ ¬textChange(ex,same,ctRuntimeCall(51),wrong){→ □}
+ textChange(ex,useX,cbLoad(0,9,8),wrong)
+}
+
+// One mutation entirely bypasses the checked wrapper. The second
+// retains that call with both operands and corrupts its returned bit.
+textSkipped(ex TextImage)β
+ § ¬●||λ(ex.product.ops)>0
+{
+ ops←ex.product.ops
+ △ λ(ops)==0{→ □}
+ label←certLabelFor(checkGlobal(ex.t,"unequal"))
+ low←cbTarget(ops,label)
+ high←cbTarget(ops,label+1)
+ ტ j,x ε ops{
+  △ low<j&&j+2<high&&j+2<λ(ops)&&x.op==37&&x.imm==17{
+   invert←ops[j+2]
+   △ invert.op!=23{→ □}
+   invert.op←21
+   bad←"counterexample to machine equivalence"
+   △ ¬textChange(ex,j,cbConst(0,1),bad){→ □}
+   → textChange(ex,j+2,invert,bad)
+  }
+ }
+ □
+}
+
+textCase(arch ß,traced β)β
+ § ¬●||asmTarget(arch)
+{
+ △ ¬asmTarget(arch){→ □}
+ t←bootParse(textFixture())
+ △ ¬t.ok{★(t.error);→ □}
+ c←bootCheck(t)
+ △ ¬c.ok{★(c.error);→ □}
+ scope←certCoverage(t,c)
+ △ scope.total!=15||scope.eligible!=scope.total{★(scope.eligible);★(scope.total);→ □}
+ p←bootProduct(arch,t,c,traced?"private.trace":"")
+ △ ¬p.image.ok{★(p.image.error);→ □}
+ ex←TextImage(arch,t,c,p,traced)
+ original←textProof(ex,p)
+ △ ¬original.ok{★(original.error);→ □}
+ △ φ(original.data,"(assert text_bad)")<0||φ(original.data,"(literal_ref ")<0{→ □}
+ ops←p.ops
+ first←ctNativeEnd(ops,cbTarget(ops,2),p.data)
+ △ first<0||¬textByte(ex,first)||¬textByte(ex,first+8)||¬textByte(ex,first+9){→ □}
+ k←cbTarget(ops,1)
+ △ ¬textChange(ex,k+20,cbStore(1,0,16),"invalid program literal descriptor"){→ □}
+ △ ¬textChange(ex,k+23,cbConst(7,16),"invalid program literal descriptor"){→ □}
+ △ λ(p.data)>=2147483647||¬textReject(ex,ops,p.data+"X","invalid transfer to main"){→ □}
+ △ φ(original.data,"(define-fun text_compare")<0||¬textSkipped(ex){→ □}
+ △ ¬textSemanticMutations(ex){→ □}
+ traced||textRuntimeMutations(ex)
+}
+
+// A malformed reference in a string-valued body excludes its callers.
+Ж borrowScope{
+ t←bootParse("☆ idText(aß)ß{a}☆ fresh(aß)ß{a+\"!\"}"+
+  "☆ indirect(aß)ß{fresh(a)}☆ view(aß)ß{a[0:λa]}"+
+  "☆ formatInt(x)ß{ςx}☆ excluded(x)ß{formatInt(x)}☆ wrapper(x)ß{excluded(x)}")
+ c←bootCheck(t)
+ ✔ t.ok&&c.ok
+ ✔ certIncluded(certCallScope(t,c),checkGlobal(t,"excluded"))
+ // Damage only the resolved callee annotation. Eligibility must also
+ // disappear for callers, even through constructed values and callbacks.
+ ტ j,node ε t.nodes{
+  △ node.kind=="call"&&node.text=="formatInt"{c.bindings←Δ(c.bindings,j,-1)}
+ }
+ chosen←certCallScope(t,c)
+ ტ name ε ["idText","fresh","indirect","view"]{✔ certIncluded(chosen,checkGlobal(t,name))}
+ ტ name ε ["excluded","wrapper"]{✔ ¬certIncluded(chosen,checkGlobal(t,name))}
+}
+
+borrowCase(arch ß,traced β)β
+ § ¬●||asmTarget(arch)
+{
+ △ ¬asmTarget(arch){→ □}
+ t←bootLoad("tests/backend-borrowed.en").tree
+ △ ¬t.ok{★(t.error);→ □}
+ c←bootCheck(t)
+ △ ¬c.ok{★(c.error);→ □}
+ coverage←certCoverage(t,c)
+ △ coverage.eligible!=12||coverage.total!=12{→ □}
+ p←bootProduct(arch,t,c,traced?"private.trace":"")
+ △ ¬p.image.ok{★(p.image.error);→ □}
+ ex←TextImage(arch,t,c,p,traced)
+ proof←textProof(ex,p)
+ △ ¬proof.ok{★(proof.error);→ □}
+ code←p.ops
+ keep←cbTarget(code,60)
+ △ keep<0||¬textChange(ex,keep+45,cbStore(3,8,0),"invalid borrowed return path"){→ □}
+ △ ¬textChange(ex,keep+46,cbLoad(0,9,24),"invalid borrowed return path"){→ □}
+ close←cbTarget(code,certLabelFor(checkGlobal(t,"relay"))+1)
+ △ close<0||¬textChange(ex,close+2,ctRuntimeCall(7),"invalid or oversized leaf frame"){→ □}
+ choose←certLabelFor(checkGlobal(t,"choose"))
+ begin←cbTarget(code,choose)
+ end←cbTarget(code,choose+1)
+ loop←certLabelFor(checkGlobal(t,"eachRead"))
+ enter←cbTarget(code,loop)
+ stop←cbTarget(code,loop+1)
+ △ begin<0||end<begin||enter<0||stop<enter{→ □}
+ branch← -1
+ open← -1
+ ტ j,x ε code ¶ -1<=branch&&branch<j&& -1<=open&&open<j{
+  △ begin<j&&j<end&&(x.op==35||x.op==36){branch←j}
+  △ enter+3<j&&j<stop&&certRegionMove(x,8,8,0){open←j}
+ }
+ △ branch<0||open<0||open+2>=λ(code){→ □}
+ flip←code[branch]
+ flip.op←71-flip.op
+ △ ¬textChange(ex,branch,flip,"counterexample to machine equivalence"){→ □}
+ head←code[open+2]
+ △ head.op!=0{→ □}
+ done←cbTarget(code,head.imm+1)
+ offset←code[open+1].imm
+ △ done<=open+5||done>=stop||¬cmPair(code,done-3,offset)||¬cmPair(code,done+1,offset){→ □}
+ bad←"invalid loop arena checkpoint"
+ △ ¬textChange(ex,open+1,cbStore(6,9,offset+8),bad){→ □}
+ △ ¬textChange(ex,done-3,cbLoad(6,9,offset+8),bad){→ □}
+ △ ¬textChange(ex,done+2,cbStore(6,8,8),bad){→ □}
+ // A matching triple is still invalid if it overwrites a live argument.
+ altered←Δ(code,open+1,cbStore(6,9,0))
+ altered←Δ(altered,done-3,cbLoad(6,9,0))
+ △ done+1>=λ(altered){→ □}
+ altered←Δ(altered,done+1,cbLoad(6,9,0))
+ textReject(ex,altered,p.data,bad)
+}
+
+freshLoopMutations(ex TextImage,name ß,each β)β
+ § ¬●||λ(ex.product.ops)>=8
+{
+ code←ex.product.ops
+ △ λ(code)<8{→ □}
+ f←checkNode(ex.t,checkGlobal(ex.t,name))
+ source←checkChild(ex.t,f,3)
+ id← -1
+ ტ child ε source.args{△ checkNode(ex.t,child).kind==(each?"each":"for"){id←child}}
+ △ id<0{→ □}
+ head←cbTarget(code,certLabelFor(id))
+ end←cbTarget(code,certLabelFor(id)+1)
+ △ head<2||end<0||end+4>=λ(code){→ □}
+ k←end-1-(each?8:4)
+ △ k<=head||k+3>=λ(code){→ □}
+ mark←code[head-1].imm
+ slot←code[k].imm
+ △ ¬cmKeepAt(code,k,mark,slot){→ □}
+ △ ¬textChange(ex,k+1,cbLoad(6,9,mark+8),"invalid loop arena checkpoint"){→ □}
+ △ ¬textChange(ex,k+2,ctRuntimeCall(7),"invalid loop arena checkpoint"){→ □}
+ △ each{→ ■}
+ △ slot==0||¬cmKeepAt(code,end+1,mark,slot){→ □}
+ // A complete alternative checkpoint protects the input prefix instead
+ // of the updated binding. Both have type s, so the escape scan matters.
+ wrong←Δ(code,k,cbLoad(0,9,0))
+ wrong←Δ(wrong,k+3,cbStore(0,9,0))
+ wrong←Δ(wrong,end+1,cbLoad(0,9,0))
+ wrong←Δ(wrong,end+4,cbStore(0,9,0))
+ textReject(ex,wrong,ex.product.data,"reference may survive loop rewind")
+}
+
+freshRuntimeMutations(ex TextImage)β
+ § ¬●||λ(ex.product.ops)>0
+{
+ code←ex.product.ops
+ △ λ(code)==0{→ □}
+ retain←cbTarget(code,60)
+ △ retain<0{→ □}
+ moved←"invalid retained string relocation"
+ △ ¬textChange(ex,retain+65,cbConst(7,30),moved){→ □}
+ △ ¬textChange(ex,retain+103,cbConst(7,1),moved){→ □}
+ △ ¬textChange(ex,retain+119,cbConst(7,-24),moved){→ □}
+ △ ¬textChange(ex,retain+131,cbStore(2,0,-16),moved){→ □}
+ △ ¬textChange(ex,cbTarget(code,13)+15,cbConst(7,2147483646),"invalid concatenation"){→ □}
+ △ ¬textChange(ex,cbTarget(code,48)+5,cbALU(33,4,1,2),"invalid byte slice"){→ □}
+ △ ¬textChange(ex,cbTarget(code,12)+2,cbConst(7,255),"invalid byte guard"){→ □}
+ △ ¬textChange(ex,cbTarget(code,25)+11,cbConst(7,7),"invalid little-endian output"){→ □}
+ △ ¬textChange(ex,cbTarget(code,26)+14,cbConst(7,25),"invalid ASCII lowercase"){→ □}
+ textChange(ex,cbTarget(code,55)+7,cbConst(7,10),"invalid byte trimming")
+}
+
+freshCase(arch ß,traced β)β
+ § ¬●||asmTarget(arch)
+{
+ △ ¬asmTarget(arch){→ □}
+ t←bootLoad("tests/backend-strings.en").tree
+ △ ¬t.ok{★(t.error);→ □}
+ c←bootCheck(t)
+ △ ¬c.ok{★(c.error);→ □}
+ n←certCoverage(t,c)
+ △ n.total!=13||n.eligible!=n.total{→ □}
+ product←bootProduct(arch,t,c,traced?"private.trace":"")
+ ex←TextImage(arch,t,c,Π,traced)
+ proof←textProof(ex,product)
+ △ ¬proof.ok||φ(proof.data,"(assert made_bad)")<0{★(proof.error);→ □}
+ △ φ(proof.data,"(define-fun heap_return_bad () Bool (or ")<0{★("missing return transitions");→ □}
+ △ ¬freshLoopMutations(ex,"keepPrefix",□)||¬freshLoopMutations(ex,"echoBytes",■){→ □}
+ △ ¬traced&&¬freshRuntimeMutations(ex){→ □}
+ code←product.ops
+ label←certLabelFor(checkGlobal(t,"catText"))
+ begin←cbTarget(code,label)
+ stop←cbTarget(code,label+1)
+ ტ j,x ε code{
+  △ begin<j&&j<stop&&j>0&&x.op==37&&x.imm==13{
+   △ ¬cbMatch(code,j-1,cbLoad(1,9,8)){→ □}
+   → textChange(ex,j-1,cbLoad(1,9,0),"counterexample to machine equivalence")
+  }
+ }
+ □
+}
+
+// Process arguments are one-based. The loader supplies raw argc including
+// argv[0]. Even an application which uses only argc must subtract one.
+inputChanges(ex TextImage)β
+ § ¬●||λ(ex.product.ops)>0
+{
+ p←ex.product
+ ops←p.ops
+ △ λ(ops)==0{→ □}
+ k←cbTarget(ops,8)
+ △ k<0||k+5>=λ(ops){→ □}
+ broken←"invalid argument lookup or terminator scan"
+ △ ¬textChange(ex,k+2,cbJumpTo(36,0,ops[k+2].imm),broken){→ □}
+ △ ¬textChange(ex,k+4,cbALU(29,2,0,1),broken){→ □}
+ △ ¬textChange(ex,cbTarget(ops,15)+6,cbConst(7,2),broken){→ □}
+ △ ¬textChange(ex,cbTarget(ops,9)+21,cbStore(0,1,0),"invalid argv materialization"){→ □}
+ △ ¬textChange(ex,cbTarget(ops,53)+3,cbConst(7,432),"wrong target slot"){→ □}
+ raw←p.data
+ at←ctNativeEnd(ops,cbTarget(ops,2),raw)-2
+ △ at<0||at>=λ(raw){→ □}
+ bad←raw[0:at]+ლ(raw[at]^1,1)+raw[at+1:λ(raw)]
+ △ ¬textReject(ex,ops,bad,"embedded target disagrees with image"){→ □}
+ num←cbTarget(ops,31)
+ △ ¬textChange(ex,num+23,cbConst(7,-922337203685477581),"invalid decimal parser"){→ □}
+ △ ¬textChange(ex,num+29,cbConst(7,8),"invalid decimal parser"){→ □}
+ △ ¬textChange(ex,num+48,cbALU(5,0,2,0),"invalid decimal parser"){→ □}
+ joinAt←cbTarget(ops,24)
+ △ ¬textChange(ex,joinAt+10,cbALU(16,0,0,1),"invalid join"){→ □}
+ △ joinAt<0||joinAt+40>=λ(ops){→ □}
+ △ ¬textChange(ex,joinAt+40,cbJumpTo(36,2,ops[joinAt+40].imm),"invalid join"){→ □}
+ repeat←cbTarget(ops,61)
+ △ ¬textChange(ex,repeat+15,cbALU(18,3,3,4),"invalid repeated join"){→ □}
+ △ ¬textChange(ex,repeat+41,cbALU(33,4,2,3),"invalid repeated join"){→ □}
+ ■
+}
+
+inputCase(arch ß,traced β)β
+ § ¬●||asmTarget(arch)
+{
+ △ ¬asmTarget(arch){→ □}
+ t←bootLoad("tests/backend-arguments.en").tree
+ △ ¬t.ok{★(t.error);→ □}
+ c←bootCheck(t)
+ △ ¬c.ok{★(c.error);→ □}
+ coverage←certCoverage(t,c)
+ △ coverage.total!=7||coverage.eligible!=7||¬ciEnvironmentUsed(t,certCallScope(t,c)){→ □}
+ p←bootProduct(arch,t,c,traced?"private.trace":"")
+ ex←TextImage(arch,t,c,p,traced)
+ proof←textProof(ex,p)
+ △ ¬proof.ok||φ(proof.data,"(assert input_bad)")<0{★(proof.error);→ □}
+ △ ¬traced&&¬inputChanges(ex){→ □}
+ label←certLabelFor(checkGlobal(t,"countArgs"))
+ low←cbTarget(p.ops,label)
+ high←cbTarget(p.ops,label+1)
+ ტ j,x ε p.ops{
+  △ low<j&&j<high&&(x.op==17||x.op==52){
+   // ARM may fold subtraction into an immediate, x86 uses a register.
+   ▷←x
+   ▷.op←x.op-1
+   → textChange(ex,j,▷,"counterexample to machine equivalence")
+  }
+ }
+ □
+}
+
+scatterCase(arch ß,traced β)β
+ § ¬●||asmTarget(arch)
+{
+ △ ¬asmTarget(arch){→ □}
+ t←bootLoad("tests/backend-scatter.en").tree
+ △ ¬t.ok{★(t.error);→ □}
+ c←bootCheck(t)
+ △ ¬c.ok{★(c.error);→ □}
+ n←certCoverage(t,c)
+ △ n.total!=3||n.eligible!=3||ciEnvironmentUsed(t,certCallScope(t,c)){→ □}
+ p←bootProduct(arch,t,c,traced?"private.trace":"")
+ ex←TextImage(arch,t,c,p,traced)
+ proof←textProof(ex,p)
+ △ ¬proof.ok||φ(proof.data,"scatter_good")<0||φ(proof.data,"(assert collect_bad)")<0{
+  ★(proof.error)
+  → □
+ }
+ ops←p.ops
+ intAt←cbTarget(ops,43)
+ strAt←cbTarget(ops,44)
+ bad←"invalid integer scatter"
+ △ ¬traced{
+  △ ¬textChange(ex,intAt+5,cbConst(7,2147483647),bad){→ □}
+  △ ¬textChange(ex,intAt+16,cbStore(3,2,8),bad){→ □}
+  △ ¬textChange(ex,intAt+27,cbALU(32,5,3,4),bad){→ □}
+  △ ¬textChange(ex,intAt+37,cbALU(29,6,5,4),bad){→ □}
+  △ ¬textChange(ex,strAt+39,cbConst(7,2),"invalid string scatter"){→ □}
+  △ ¬textChange(ex,strAt+44,cbStore(5,6,0),"invalid string scatter"){→ □}
+  △ ¬textChange(ex,strAt+48,cbConst(7,16),"invalid string scatter"){→ □}
+ }
+ label←certLabelFor(checkGlobal(t,"placeWords"))
+ lo←cbTarget(ops,label)
+ hi←cbTarget(ops,label+1)
+ ტ j,x ε ops{
+  △ lo<j&&j<hi&&j>0&&x.op==37&&x.imm==43{
+   → textChange(ex,j-1,cbConst(3,0),"counterexample to machine equivalence")
+  }
+ }
+ □
+}
+
+patternSite(ex TextImage,name ß)
+ § ●== -1||0<=●&&●<λ(ex.product.ops)
+{
+ ops←ex.product.ops
+ label←certLabelFor(checkGlobal(ex.t,name))
+ low←cbTarget(ops,label)
+ high←cbTarget(ops,label+1)
+ ტ j,x ε ops{
+  △ low<j&&j<high&&x.op==0&&cdaLabel(ex.t,x.imm){→ j}
+ }
+ -1
+}
+
+// Forge a mutually consistent annotation, data table and executable.
+// Matching the data table to the compiler's own proposed bytes would
+// accept this substitution. The independent Thompson simulation must fail.
+patternTableChange(ex TextImage,flip β)β
+ § ¬●||λ(ex.c.patterns)>0
+{
+ h←patternSite(ex,"idMatch")
+ △ h<0||h>=λ(ex.product.ops){→ □}
+ id←(ex.product.ops[h].imm-1000000)/32
+ slot←checkArg(checkNode(ex.t,id),0)
+ △ slot<0||slot>=λ(ex.c.patterns){→ □}
+ table←ex.c.patterns[slot]
+ △ λ(table)<1026{→ □}
+ raw←flip?ბ(table[0]^1)+table[1:λ(table)]:table[0:131]+ლ(0,2)+table[133:λ(table)]
+ △ raw==table{→ □}
+ forged←ex.c
+ forged.patterns←Δ(forged.patterns,slot,raw)
+ w←bootProduct(ex.arch,ex.t,forged,"")
+ △ ¬w.image.ok||w.image.data==ex.product.image.data{→ □}
+ check←certInspect(ex.arch,w.ops,w.layout,w.labels,w.text,w.data,w.image.data)
+ △ ¬check.ok||ctImage(ex.arch,ex.t,forged,w.ops,w.labels,check.opAt,w.data,□)!=""{→ □}
+ revised←TextImage(ex.arch,ex.t,forged,w,□)
+ answer←textProof(revised,w)
+ ¬answer.ok&&answer.error=="invalid source automaton"
+}
+
+patternChanges(ex TextImage)β
+ § ¬●||λ(ex.product.ops)>0
+{
+ ops←ex.product.ops
+ h←patternSite(ex,"idMatch")
+ △ h<7||h+12>=λ(ops){→ □}
+ d←cbTarget(ops,ops[h].imm+1)
+ △ d<=h+10||d+3>=λ(ops){→ □}
+ bad←"invalid automaton transition"
+ △ ¬textChange(ex,h+1,cbALU(16,4,0,2),bad){→ □}
+ △ ¬textChange(ex,h+2,cbJumpTo(36,2,ops[h].imm+1),bad){→ □}
+ △ ¬textChange(ex,h+3,cbLoad(5,1,0),bad){→ □}
+ read← -1
+ compare← -1
+ table← -1
+ ტ j,x ε ops ¶ -1<=read&&read<j&& -1<=compare&&compare<j&& -1<=table&&table<j{
+  △ h<j&&j<d&&x.op==10{read←j}
+  △ d<j&&j<=d+3&&x.op==27{compare←j}
+  △ h-16<j&&j<h&&x.op==8&&x.β==8&&x.imm==48{table←j}
+ }
+ △ read<0||compare<0||table<0||table+1>=λ(ops){→ □}
+ △ ¬textChange(ex,რ,Instruction(10,3,4,0,0),bad){→ □}
+ △ ¬textChange(ex,d+1,Instruction(11,0,4,0,1),bad){→ □}
+ flip←ops[compare]
+ flip.op←28
+ △ ¬textChange(ex,compare,flip,"counterexample to machine equivalence"){→ □}
+ other←ops[table+1]
+ △ other.op!=4&&other.op!=51{→ □}
+ other.imm←24
+ △ ¬textChange(ex,table+1,other,"wrong automaton descriptor"){→ □}
+ ■
+}
+
+patternCase(arch ß,traced β)β
+ § ¬●||asmTarget(arch)
+{
+ △ ¬asmTarget(arch){→ □}
+ t←bootLoad("tests/backend-patterns.en").tree
+ △ ¬t.ok{★(t.error);→ □}
+ c←bootCheck(t)
+ △ ¬c.ok{★(c.error);→ □}
+ n←certCoverage(t,c)
+ △ n.total!=9||n.eligible!=9{→ □}
+ p←bootProduct(arch,t,c,traced?"private.trace":"")
+ ex←TextImage(arch,t,c,p,traced)
+ proof←textProof(ex,p)
+ △ ¬proof.ok||φ(proof.data,"(assert match_bad)")<0{★(proof.error);→ □}
+ △ ¬patternChanges(ex){→ □}
+ △ ¬traced&&(¬patternTableChange(ex,■)||¬patternTableChange(ex,□)){→ □}
+ begin←cbTarget(p.ops,certLabelFor(checkGlobal(t,"secondMatch")))
+ h←patternSite(ex,"secondMatch")
+ ტ j,x ε p.ops{
+  △ begin<j&&j<h&&x.op==8&&x.a==1&&x.β==0&&x.imm==8{
+   → textChange(ex,j,cbLoad(1,0,0),"counterexample to machine equivalence")
+  }
+ }
+ □
+}
+
+widePattern(pattern ß,other ß)β
+ § ¬●||λ(pattern)<=8192&&pattern!=other
+{
+ △ pattern==other{→ □}
+ made←bootRegex(pattern)
+ △ ¬made.ok||¬cdaEquivalent(pattern,made.data){→ □}
+ cdaHas(cdaOne(255),255)&&¬cdaEquivalent(other,made.data)
+}
+
+►() § ●==0||●==1{
+ △ ¬widePattern("x{255}","y{255}"){★("wide pattern");→ 1}
+ ტ arch ε ["darwin-arm64","linux-arm64","linux-amd64"]{
+  △ ¬textCase(arch,□)||¬textCase(arch,■){★(arch);→ 1}
+  △ ¬borrowCase(arch,□)||¬borrowCase(arch,■){★("borrowed returns");★(arch);→ 1}
+  △ ¬freshCase(arch,□)||¬freshCase(arch,■){★("byte creation");★(arch);→ 1}
+  △ ¬inputCase(arch,□)||¬inputCase(arch,■){★("arguments and join");★(arch);→ 1}
+  △ ¬scatterCase(arch,□)||¬scatterCase(arch,■){★("scatter");★(arch);→ 1}
+  △ ¬patternCase(arch,□)||¬patternCase(arch,■){★("pattern");★(arch);→ 1}
+  ★(arch)
+ }
+ 0
+}

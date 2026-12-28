@@ -1,0 +1,34 @@
+Ђ "std/py/json"
+
+☆ docTwo(a ß,β ß)[]ß{Ψ(Ψ(║(ß),a),β)}
+docCases(tool ß,cc ß)
+ § 0<=●&&●<=12
+{
+ spell←ც(tool,docTwo("²","--json"))
+ △ ¬spell.ok||λ(spell.data)>16777216{→ 1}
+ hits←jsonGet(spell.data,"hits")
+ △ ¬hits.ok||λ(hits.raw)>16777216{→ 2}
+ single←jsonAt(hits.raw,0)
+ △ ¬single.ok||φ(single.raw,"square ² 🜣 1")<0||jsonAt(hits.raw,1).ok{→ 3}
+ △ jsonAsBool(jsonGet(spell.data,"verified"),■){→ 4}
+ summary←ც(tool,docTwo("--module","std/collections"))
+ △ ¬summary.ok||φ(summary.data,"Ђ \"std/collections\"")<0||φ(summary.data,"std/maps")<0{→ 5}
+ Γ←ც(tool,docTwo("mapGet","--exact"))
+ △ ¬Γ.ok||φ(Γ.data,"Γ[K:Equatable,V]○ mapGet(")<0{→ 6}
+ △ ც(tool,docTwo("jsonLoads","--no-verify")).ok{→ 7}
+ △ ც(tool,docTwo("missingDictionaryTerm","--exact")).ok{→ 8}
+ flags←Ψ(Ψ(Ψ(docTwo("jsonLoads","--verified"),"--compiler"),cc),"--json")
+ report←ც(tool,flags)
+ △ ¬report.ok||λ(report.data)>16777216||¬jsonAsBool(jsonGet(report.data,"verified"),□){→ 9}
+ decl←jsonGet(report.data,"declaration")
+ △ ¬decl.ok||φ(decl.raw,"\"contracts\":[")<0||φ(decl.raw,"16777216")<0{→ 10}
+ △ ც(tool,Ψ(Ψ(flags,"--module"),"std/textorder")).ok{→ 11}
+ △ ც(tool,Ψ(Ψ(flags,"--compiler"),"missing/testing-compiler")).ok{→ 12}
+ 0
+}
+
+►() § 0<=●&&●<=12{
+ n←docCases(გ(1),გ(2))
+ △ n!=0{★(n);→ n}
+ ★("ok primitive and module lookup, generic signatures and verified declaration selection")
+}

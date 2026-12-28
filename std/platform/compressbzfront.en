@@ -1,0 +1,121 @@
+Ђ "std/platform/compressbwt"
+Ђ "std/platform/compressbztable"
+
+BzeSymbols{alphabet ß,values []ი}
+☆ bzeNoSymbols()BzeSymbols{BzeSymbols("",║(ი))}
+☆ bzeSymbolOK(syms BzeSymbols)β{
+ 1<=λ(syms.alphabet)&&λ(syms.alphabet)<=256&&
+ 2<=λ(syms.values)&&λ(syms.values)<=bzeColumnSize()+1&&
+ syms.values[λ(syms.values)-1]==λ(syms.alphabet)+1&&
+ ∀(j,0,λ(syms.values)-1,0<=syms.values[j]&&syms.values[j]<=λ(syms.alphabet))
+}
+
+// Symbols 0 and 1 encode a run of repetitions of the first letter.
+// The low digit contributes either one or two, then the scale doubles.
+○ bzeRunDigit(n)
+ † n>0&&n<=bzeColumnSize()
+ § 0<=●&&●<=1&&n==●+1+2×((n-1)/2)
+{(n-1)%2}
+
+○ bzeFlushZeros(prefix []ი,n)[]ი
+ † 0<=n&&λ(prefix)+n<=bzeColumnSize()&&n<=bzeColumnSize()
+ § λ(prefix)<=λ(●)&&λ(●)<=λ(prefix)+n
+ § (λ(●)==λ(prefix))==(n==0)
+ § ∀(ი,λ(prefix),λ(●),0<=●[ი]&&●[ი]<=1)
+{
+ out←prefix
+ left←n
+ ტ left>0
+  ¶ 0<=left&&left<=n&&λ(prefix)<=λ(out)&&λ(out)+left<=λ(prefix)+n
+  ¶ (left==n)==(λ(out)==λ(prefix))
+  ¶ ∀(ი,λ(prefix),λ(out),0<=out[ი]&&out[ი]<=1)
+  ▼ left{
+  out←Ψ(out,bzeRunDigit(left))
+  left←(left-1)/2
+ }
+ out
+}
+
+○ bzeAlphabet(column ß)ß
+ † λ(column)<=bzeColumnSize()
+ § λ(●)<=256
+{
+ used←წ(256,bzeRanks(column),↑(λ(column)),-1)
+ alphabet←""
+ ტ ი,index ε used ¶ λ(alphabet)<=ი{
+  △ index>=0{alphabet←alphabet+ბ(ი)}
+ }
+ alphabet
+}
+
+○ bzeFront(column ß)BzeSymbols
+ † λ(column)<=bzeColumnSize()
+ § λ(●.alphabet)==0||bzeSymbolOK(●)&&λ(●.values)<=λ(column)+1
+{
+ alphabet←bzeAlphabet(column)
+ △ λ(alphabet)==0{→ bzeNoSymbols()}
+ order←alphabet
+ pending←0
+ tokens←║(ი)
+ ტ j,c ε column
+  ¶ λ(order)==λ(alphabet)&&0<=pending&&pending<=j&&λ(tokens)+pending<=j{
+  △ c==order[0]{pending←pending+1}
+  ▽{
+   k←φ(order,ბ(c))
+   △ k<=0||k>=λ(order){→ bzeNoSymbols()}
+   tokens←bzeFlushZeros(tokens,pending)
+   tokens←Ψ(tokens,k+1)
+   order←bzMoveFront(order,k)
+   pending←0
+  }
+ }
+ tokens←bzeFlushZeros(tokens,pending)
+ values←BzeSymbols(alphabet,Ψ(tokens,λ(alphabet)+1))
+ bzeSymbolOK(values)?values:bzeNoSymbols()
+}
+
+// Sort indices once and run-count each distinct symbol. An absent symbol
+// still receives a code so that a complete Huffman tree can be emitted.
+○ bzeWeights(symbols BzeSymbols)[]ი
+ † bzeSymbolOK(symbols)
+ § λ(●)==0||λ(●)==λ(symbols.alphabet)+2&&∀(j,0,λ(●),1<=●[j]&&●[j]<=λ(symbols.values))
+{
+ size←λ(symbols.alphabet)+2
+ codes←symbols.values
+ order←¤(bzeStable(codes))
+ △ λ(order)!=λ(codes){→ ║(ი)}
+ tags←║(ი)
+ amount←║(ი)
+ at←0
+ ტ at<λ(order)
+  ¶ 0<=at&&at<=λ(order)&&λ(tags)==λ(amount)&&λ(tags)<=at
+  ▼ λ(order)-at{
+  x←order[at]
+  △ x<0||x>=λ(codes){→ ║(ი)}
+  current←codes[x]
+  △ current<0||current>=size{→ ║(ი)}
+  end←at+1
+  ტ end<λ(order)&&0<=order[end]&&order[end]<λ(codes)&&codes[order[end]]==current
+   ¶ at<end&&end<=λ(order)
+   ▼ λ(order)-end{end←end+1}
+  tags←Ψ(tags,current)
+  amount←Ψ(amount,end-at)
+  at←end
+ }
+ values←წ(size,tags,amount,1)
+ △ ¬∀(j,0,λ(values),1<=values[j]&&values[j]<=λ(codes)){→ ║(ი)}
+ values
+}
+
+Ж bzeRunCodes{
+ r←bzeFlushZeros(║(ი),6)
+ ✔ λ(r)==2&&r[0]==1&&r[1]==1
+ ✔ bzeAlphabet("zzzAAaa!")=="!Aaz"
+ symbols←bzeFront("nnbaaa")
+ ✔ bzeSymbolOK(symbols)&&symbols.alphabet=="abn"
+ ✔ λ(symbols.values)==6&&symbols.values[0]==3&&symbols.values[1]==0
+ ✔ symbols.values[2]==3&&symbols.values[3]==3&&symbols.values[4]==1&&symbols.values[5]==4
+ weights←bzeWeights(symbols)
+ ✔ λ(weights)==5&&weights[0]==1&&weights[1]==1&&weights[2]==1&&weights[3]==3&&weights[4]==1
+ ✔ λ(bzeFront("").alphabet)==0
+}

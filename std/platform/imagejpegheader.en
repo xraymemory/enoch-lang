@@ -1,0 +1,222 @@
+Ђ "std/platform/imagejpegmath"
+
+JpegHuffman{counts ß,symbols ß,first []ი,▬ []ი}
+JpegTables{ok β,quant []ß,huffman []JpegHuffman}
+JpegPlane{slot,id,across,down,quant,dc,ac}
+JpegFrame{ok β,width,height,across,down,components []JpegPlane}
+JpegLayout{ok β,error ß,frame JpegFrame,tables JpegTables,offset,restart,rgb β}
+
+☆ jpegEmptyTree()JpegHuffman{JpegHuffman("","",║(ი),║(ი))}
+☆ jpegEmptyTables()JpegTables{JpegTables(□,║(ß),║(JpegHuffman))}
+☆ jpegEmptyFrame()JpegFrame{JpegFrame(□,0,0,0,0,║(JpegPlane))}
+☆ jpegBad(why ß)JpegLayout{
+ JpegLayout(□,λ(why)==0?"invalid JPEG":why,jpegEmptyFrame(),jpegEmptyTables(),0,0,□)
+}
+☆ jpegTreeOK(t JpegHuffman)β{
+ λ(t.counts)==16&&0<λ(t.symbols)&&λ(t.symbols)<=256&&λ(t.first)==16&&λ(t.▬)==16
+}
+☆ jpegTablesOK(t JpegTables)β{t.ok&&λ(t.quant)==4&&λ(t.huffman)==8}
+☆ jpegFrameOK(f JpegFrame)β{
+ f.ok&&imageSized(f.width,f.height)&&1<=f.across&&f.across<=4&&1<=f.down&&f.down<=4&&
+ (λ(f.components)==1||λ(f.components)==3)
+}
+☆ jpegPlaneOK(p JpegPlane)β{
+ 0<=p.slot&&p.slot<=2&&1<=p.across&&p.across<=4&&1<=p.down&&p.down<=4&&
+ 0<=p.quant&&p.quant<4&&0<=p.dc&&p.dc<4&&4<=p.ac&&p.ac<8
+}
+☆ jpegLayoutOK(p JpegLayout,n)β{
+ p.ok?jpegTablesOK(p.tables)&&jpegFrameOK(p.frame)&&2<p.offset&&p.offset<n&&mediaU16(p.restart)&&p.error=="":
+ λ(p.error)>0
+}
+
+// Build canonical Huffman code intervals for lengths 1 through 16.
+// An overfull tree or an all-ones code conflicts with JPEG pad bits.
+○ jpegTree(counts ß,symbols ß,ac β)JpegHuffman
+ § λ(●.counts)==0||jpegTreeOK(●)
+{
+ bad←jpegEmptyTree()
+ △ λ(counts)!=16||λ(symbols)<1||λ(symbols)>256{→ bad}
+ first←║(ი)
+ ▬←║(ი)
+ code←0
+ offset←0
+ ტ k,n ε counts
+  ¶ λ(first)==k&&λ(▬)==k&&0<=code&&code<=131072&&0<=offset&&offset<=256{
+  limit←1<<(k+1)
+  △ code+n>=limit||code+n>=65536||offset+n>λ(symbols){→ bad}
+  first←Ψ(first,code)
+  ▬←Ψ(▬,offset)
+  code←(code+n)×2
+  offset←offset+n
+ }
+ △ offset!=λ(symbols){→ bad}
+ ტ v ε symbols{
+  △ ¬ac&&v>11{→ bad}
+  △ ac&&(v%16>10||v%16==0&&v!=0&&v!=240){→ bad}
+ }
+ JpegHuffman(counts,symbols,first,▬)
+}
+
+○ jpegReadTables(t JpegTables,body ß,quantizer β)JpegTables
+ † jpegTablesOK(t)&&λ(body)<=65533
+ § ¬●.ok||jpegTablesOK(●)
+{
+ bad←jpegEmptyTables()
+ n←λ(body)
+ △ n==0{→ bad}
+ q←t.quant
+ h←t.huffman
+ ი←0
+ ტ ი<n
+  ¶ 0<=ი&&ი<=n&&λ(q)==4&&λ(h)==8
+  ▼ n-ი{
+  address←body[ი]
+  ი←ი+1
+  △ quantizer{
+   △ address>3||ი+64>n{→ bad}
+   data←body[ი:ი+64]
+   △ Э(k,0,64,data[k]==0){→ bad}
+   q←Δ(q,address,data)
+   ი←ი+64
+  }▽{
+   △ ი+16>n||address%16>3||address/16>1{→ bad}
+   counts←body[ი:ი+16]
+   total←0
+   ტ k,v ε counts ¶ 0<=total&&total<=255×k{total←total+v}
+   start←ი+16
+   △ total<1||total>256||start+total>n{→ bad}
+   ac←address/16==1
+   tree←jpegTree(counts,body[start:start+total],ac)
+   △ ¬jpegTreeOK(tree){→ bad}
+   h←Δ(h,address%16+(ac?4:0),tree)
+   ი←start+total
+  }
+ }
+ JpegTables(■,q,h)
+}
+
+○ jpegReadFrame(body ß)JpegFrame
+ § ¬●.ok||jpegFrameOK(●)
+{
+ bad←jpegEmptyFrame()
+ △ λ(body)<6||body[0]!=8{→ bad}
+ count←body[5]
+ h←mediaReadBE16(body,1)
+ w←mediaReadBE16(body,3)
+ △ ¬imageSized(w,h)||count!=1&&count!=3||λ(body)!=6+count×3{→ bad}
+ components←║(JpegPlane)
+ across←1
+ down←1
+ blocks←0
+ ტ j,unused ε ↑(count)
+  ¶ λ(components)==j&&1<=across&&across<=4&&1<=down&&down<=4&&0<=blocks&&blocks<=10{
+  ი←6+3×j
+  id←body[ი]
+  a←body[ი+1]/16
+  d←body[ი+1]%16
+  q←body[ი+2]
+  △ a<1||a>4||d<1||d>4||q>3||Э(k,0,j,components[k].id==id){→ bad}
+  △ count==1{a←1;d←1}
+  △ a>across{across←a}
+  △ d>down{down←d}
+  blocks←blocks+a×d
+  △ blocks>10{→ bad}
+  components←Ψ(components,JpegPlane(j,id,a,d,q,0,4))
+ }
+ JpegFrame(■,w,h,across,down,components)
+}
+
+// The single sequential scan must name every frame component exactly once.
+// Keep its entropy order distinct from the output color-plane order.
+○ jpegReadScan(frame JpegFrame,tables JpegTables,body ß)JpegFrame
+ † jpegFrameOK(frame)&&jpegTablesOK(tables)
+ § ¬●.ok||jpegFrameOK(●)
+{
+ bad←jpegEmptyFrame()
+ count←λ(frame.components)
+ n←λ(body)
+ △ n!=4+2×count||body[0]!=count||body[n-3]!=0||body[n-2]!=63||body[n-1]!=0{→ bad}
+ planes←║(JpegPlane)
+ ტ j,unused ε ↑(count) ¶ λ(planes)==j{
+  id←body[1+2×j]
+  selectors←body[2+2×j]
+  △ Э(k,0,j,planes[k].id==id){→ bad}
+  slot← -1
+  ტ k,p ε frame.components ¶ -1<=slot&&slot<count{
+   △ p.id==id{slot←k}
+  }
+  △ slot<0{→ bad}
+  p←frame.components[slot]
+  p.dc←selectors/16
+  p.ac←4+selectors%16
+  △ ¬jpegPlaneOK(p)||λ(tables.quant[p.quant])!=64||
+   ¬jpegTreeOK(tables.huffman[p.dc])||¬jpegTreeOK(tables.huffman[p.ac]){→ bad}
+  planes←Ψ(planes,p)
+ }
+ JpegFrame(■,frame.width,frame.height,frame.across,frame.down,planes)
+}
+
+○ jpegLayout(raw ß)JpegLayout
+ § jpegLayoutOK(●,λ(raw))
+ § ¬●.ok||4<=λ(raw)&&λ(raw)<=33554432
+{
+ n←λ(raw)
+ △ n<4||n>33554432||raw[0]!=255||raw[1]!=216{→ jpegBad("invalid JPEG start or size")}
+ tables←JpegTables(■,Я(["";4]),Я([jpegEmptyTree();8]))
+ frame←jpegEmptyFrame()
+ restart←0
+ transform← -1
+ count←0
+ ი←2
+ ტ ი<n
+  ¶ 2<=ი&&ი<=n&&jpegTablesOK(tables)&&(¬frame.ok||jpegFrameOK(frame))
+  ¶ mediaU16(restart)&&0<=count&&count<=4096
+  ▼ n-ი{
+  △ raw[ი]!=255||count>=4096{→ jpegBad("expected JPEG marker or header limit")}
+  count←count+1
+  mark←ი
+  ტ mark<n&&raw[mark]==255 ¶ ი<=mark&&mark<=n ▼ n-mark{mark←mark+1}
+  △ mark+3>n{→ jpegBad("truncated JPEG marker")}
+  kind←raw[mark]
+  size←mediaReadBE16(raw,mark+1)
+  end←mark+1+size
+  △ size<2||end>n{→ jpegBad("invalid JPEG segment length")}
+  body←raw[mark+3:end]
+  △ kind==192{
+   △ frame.ok{→ jpegBad("multiple JPEG frames")}
+   frame←jpegReadFrame(body)
+   △ ¬frame.ok{→ jpegBad("invalid 8-bit sequential JPEG frame")}
+  }▽ △ kind==196||kind==219{
+   tables←jpegReadTables(tables,body,kind==219)
+   △ ¬tables.ok{→ jpegBad("invalid JPEG quantization or Huffman table")}
+  }▽ △ kind==221{
+   △ λ(body)!=2{→ jpegBad("invalid JPEG restart interval")}
+   restart←mediaReadBE16(body,0)
+  }▽ △ kind==218{
+   △ ¬frame.ok||end==n{→ jpegBad("missing JPEG frame or entropy stream")}
+   scan←jpegReadScan(frame,tables,body)
+   △ ¬scan.ok{→ jpegBad("unsupported JPEG scan or missing table")}
+   planes←frame.components
+   rgbOrder←λ(planes)==3&&planes[0].id==82&&planes[1].id==71&&planes[2].id==66
+   → JpegLayout(■,"",ω,tables,end,restart,transform==0||transform<0&&rgbOrder)
+  }▽ △ kind==238&&ა(body,"Adobe"){
+   △ λ(body)<12||body[11]>1{→ jpegBad("unsupported Adobe JPEG color transform")}
+   transform←body[11]
+  }▽ △ kind!=254&&(kind<224||kind>239){
+   → jpegBad("only baseline Huffman JPEG is supported")
+  }
+  ი←end
+ }
+ jpegBad("missing JPEG scan")
+}
+
+Ж jpegHeaderCases{
+ frame←jpegReadFrame("\x08\x00\x20\x00\x40\x03\x01\x22\x00\x02\x11\x01\x03\x11\x01")
+ ✔ frame.ok&&frame.width==64&&frame.height==32&&frame.across==2&&frame.down==2
+ ✔ ¬jpegReadFrame("\x08\x00\x00\x00\x40\x01\x01\x11\x00").ok
+ ✔ ¬jpegLayout("\xff\xd8\xff\xd9").ok&&¬jpegLayout("\xff\xd8\xff\xc2\x00\x02").ok
+ count←"\x01"+imageRepeat("\x00",15)
+ ✔ jpegTreeOK(jpegTree(count,"\x00",□))
+ ✔ ¬jpegTreeOK(jpegTree(count,"\x0c",□))
+ ✔ ¬jpegTreeOK(jpegTree("\x02"+imageRepeat("\x00",15),"\x00\x01",□))
+}

@@ -1,0 +1,145 @@
+Ђ "std/meshstate"
+
+MeshSite{worker,address ß,port}
+MeshNet{sites []MeshSite,timeout}
+MeshDelivery{actors []MeshCell,ok β,remote β,restarts,failures}
+MeshStep{actors []MeshCell,ok β,remote β,restarts,failures,out []MeshMail}
+MeshCounts{committed,remote,restarts,failures}
+
+// The application selects a route once at spawn. Sending is identical for
+// local and remote actors. Unknown worker IDs fail closed, not to localhost.
+meshCall(net MeshNet,j MeshJob)MeshAnswer
+ § ¬●.ok||1<=j.mail.op.kind&&j.mail.op.kind<=5&&●.state==meshValue(j.state,j.mail.op)
+{
+ △ j.worker==0{→ meshExecute(j.state,j.mail.op)}
+ ტ site ε net.sites{
+  △ site.worker==j.worker{
+   response←ხ(site.address,site.port,meshPacket(j),net.timeout)
+   → meshCheck(j,response)
+  }
+ }
+ MeshAnswer(□,j.state)
+}
+
+// Keep one immutable snapshot across attempts. Failures can change routing,
+// budget and liveness but never the state or version used as input.
+meshDeliver(net MeshNet,epoch,index,a []MeshCell,m MeshMail)MeshDelivery
+ † 0<=m.to.slot&&m.to.slot<λ(a)&&¬a[m.to.slot].stopped&&a[m.to.slot].version<9223372036854775807
+ § λ(●.actors)==λ(a)&&0<=●.restarts&&●.restarts<=8
+ § ●.failures==●.restarts+(●.ok?0:1)&&(¬●.remote||●.ok)
+ § ∀(k,0,λ(a),●.actors[k].state==(k==m.to.slot&&●.ok?meshValue(a[k].state,m.op):a[k].state))
+ § ∀(k,0,λ(a),●.actors[k].version==a[k].version+(k==m.to.slot&&●.ok?1:0))
+ § ●.actors[m.to.slot].stopped==(¬●.ok||m.op.kind==5)
+{
+ id←m.to.slot
+ snapshot←a[id]
+ cells←a
+ tried←0
+ ტ tried<=8
+  ¶ 0<=tried&&tried<=8&&λ(cells)==λ(a)&&¬cells[id].stopped
+  ¶ ∀(k,0,λ(a),cells[k].state==a[k].state&&cells[k].version==a[k].version)
+  ▼ 9-tried{
+  worker←cells[id].policy.live
+  job←MeshJob(worker,epoch,index,snapshot.version,snapshot.state,m)
+  answer←meshCall(net,job)
+  △ answer.ok{
+   write←meshCommit(cells,id,snapshot.version,answer.state,m.op.kind==5)
+   ✔ write.ok
+   → MeshDelivery(write.ქ,■,worker!=0,tried,tried)
+  }
+  retry←meshRecover(cells,id,tried)
+  cells←retry.actors
+  △ retry.sponsor<0{→ MeshDelivery(cells,□,□,tried,tried+1)}
+  tried←tried+1
+ }
+ MeshDelivery(a,□,□,0,1)
+}
+
+// A committed transfer or fork emits one add to the *next* epoch. The
+// coordinator alone creates slots and messages. A worker cannot choose
+// another actor's state, a sender, a destination, a route, or a program.
+meshStep(net MeshNet,node,epoch,index,a []MeshCell,m MeshMail)MeshStep
+ † λ(a)<=4096
+ § λ(a)<=λ(●.actors)&&λ(●.actors)<=4096&&λ(●.actors)<=λ(a)+1
+ § λ(●.out)<=(●.ok?1:0)&&(¬●.remote||●.ok)
+ § 0<=●.restarts&&●.restarts<=8&&●.restarts<=●.failures&&●.failures<=●.restarts+(●.ok?0:1)
+ § λ(●.out)==0||●.out[0].from==m.to.slot&&meshValidMail(node,λ(●.actors),●.out[0])
+{
+ id←m.to.slot
+ n←λ(a)
+ out←║(MeshMail)
+ △ ¬meshValidMail(node,n,m)||¬meshActive(a,id)||a[id].version==9223372036854775807||m.op.kind==4&&n==4096{
+  → MeshStep(a,□,□,0,0,out)
+ }
+ turn←meshDeliver(net,epoch,index,a,m)
+ cells←turn.actors
+ △ turn.ok&&m.op.kind==3{
+  out←Ψ(out,MeshMail(m.op.dest,id,meshAdd(m.op.value)))
+ }
+ △ turn.ok&&m.op.kind==4{
+  p←cells[id].policy
+  child←MeshCell(id,0,0,□,MeshPolicy(p.live,p.spare,p.retries,0))
+  cells←Ψ(cells,child)
+  out←Ψ(out,MeshMail(PID(node,n),id,meshAdd(m.op.value)))
+ }
+ MeshStep(cells,turn.ok,turn.remote,turn.restarts,turn.failures,out)
+}
+
+☆ meshCounts(n,sent,c MeshCounts)β{
+ 0<=n&&n<=4096&&0<=c.committed&&c.committed<=n&&0<=sent&&sent<=c.committed&&
+ 0<=c.remote&&c.remote<=c.committed&&0<=c.restarts&&c.restarts<=8×n&&
+ c.restarts<=c.failures&&c.failures<=c.restarts+n-c.committed
+}
+
+○ meshCharge(epoch,pending,r MeshStats,sent,c MeshCounts)MeshStats
+ † meshBooks(epoch,pending,r)&&epoch<1000000&&meshCounts(pending,sent,c)
+ § meshBooks(epoch+1,sent,●)&&●.posted==r.posted&&●.sent==r.sent+sent
+ § ●.committed==r.committed+c.committed&&●.dropped==r.dropped+pending-c.committed
+ § ●.restarts==r.restarts+c.restarts&&●.failures==r.failures+c.failures&&●.remote==r.remote+c.remote
+{
+ MeshStats(r.posted,r.sent+sent,r.committed+c.committed,r.dropped+pending-c.committed,
+  r.restarts+c.restarts,r.failures+c.failures,r.remote+c.remote)
+}
+
+// Traverse the snapshot in global FIFO order. No attempted or accepted
+// output enters the current snapshot. One full epoch or a quiescent no-op.
+meshTick(m Mesh,net MeshNet)Mesh
+ † meshReady(m)&&m.epoch<1000000
+ § meshReady(●)&&●.node==m.node&&●.epoch==m.epoch+(λ(m.inbox)>0?1:0)
+ § λ(m.actors)<=λ(●.actors)&&λ(●.inbox)<=λ(m.inbox)
+ § ●.stats.posted==m.stats.posted&&●.stats.sent==m.stats.sent+λ(●.inbox)
+ § ●.stats.committed+●.stats.dropped==m.stats.committed+m.stats.dropped+λ(m.inbox)
+{
+ △ λ(m.inbox)==0{→ m}
+ a←m.actors
+ next←║(MeshMail)
+ c←MeshCounts(0,0,0,0)
+ ტ k,mail ε m.inbox
+  ¶ λ(m.actors)<=λ(a)&&λ(a)<=4096&&meshCounts(k,λ(next),c){
+  t←meshStep(net,m.node,m.epoch,k,a,mail)
+  a←t.actors
+  c.restarts←c.restarts+t.restarts
+  c.failures←c.failures+t.failures
+  △ t.ok{c.committed←c.committed+1}
+  △ t.remote{c.remote←c.remote+1}
+  △ λ(t.out)>0{next←Ψ(next,t.out[0])}
+ }
+ r←meshCharge(m.epoch,λ(m.inbox),m.stats,λ(next),c)
+ Mesh(m.node,m.epoch+1,a,next,r)
+}
+
+meshRun(m Mesh,net MeshNet,limit)Mesh
+ † meshReady(m)&&0<=limit&&limit<=1000000-m.epoch
+ § meshReady(●)&&●.node==m.node&&m.epoch<=●.epoch&&●.epoch<=m.epoch+limit
+ § λ(●.inbox)==0||●.epoch==m.epoch+limit
+ § λ(●.actors)>=λ(m.actors)&&●.stats.posted==m.stats.posted
+{
+ current←m
+ ტ λ(current.inbox)>0&&current.epoch<m.epoch+limit
+  ¶ meshReady(current)&&current.node==m.node&&m.epoch<=current.epoch&&current.epoch<=m.epoch+limit
+  ¶ λ(current.actors)>=λ(m.actors)&&current.stats.posted==m.stats.posted
+  ▼ m.epoch+limit-current.epoch{
+  current←meshTick(current,net)
+ }
+ current
+}

@@ -1,0 +1,391 @@
+Ђ "coverage_options.en"
+Ђ "coverage_registry.en"
+
+// A diagnostic follows an observed miss, never the reverse. Re-run both
+// evidence producers from validated closed maps, replay each SMT transcript
+// and retain the original coverage status of every site. No bitmap is written.
+EvidenceSet{error ß,closed []ი,extended []ი,world []ი,native []ი}
+EvidenceRun{error ß,lines []ß,proof ß}
+EvidenceRows{error ß,table ß,tallies []ი,functions,branches}
+☆ evidenceNoSet(why ß)EvidenceSet{EvidenceSet(why,║(ი),║(ი),║(ი),║(ი))}
+☆ evidenceNoRun(why ß)EvidenceRun{EvidenceRun(why,║(ß),"")}
+☆ evidenceNoRows(why ß)EvidenceRows{EvidenceRows(why,"",║(ი),0,0)}
+☆ evidenceMissing()ß{"incomplete\n"}
+☆ evidenceModes(){11}
+☆ evidenceObserved(m EvidenceSet,k)β{
+ coverageSeen(m.extended,k)||coverageSeen(m.world,k)||coverageSeen(m.native,k)
+}
+☆ evidenceLabel(ი)ß{
+ ი==0?"supplementary":ი==1?"path-and-domain":ი==2?"path-only":ი==3?"domain-only":
+ ი==4?"witness":ი==5?"external":ი==6?"entry":ი==7?"unentered":
+ ი==8?"sat-model":ი==9?"unknown":"unresolved"
+}
+
+// Contradictory evidence fails the audit. A purely symbolic model can
+// overapproximate execution, so it does not contradict exhaustive absence.
+evidenceClass(observed β,path ß,bound ß)
+ § -1<=●&&●<evidenceModes()
+ § ¬observed||●<=0
+ § ●!=0||observed
+{
+ pathProof←path=="proved-infeasible"
+ domain←bound=="finite-absent"||bound=="partition-absent"
+ △ ¬pathProof&&path!="entry"&&path!="external"&&path!="unentered"&&path!="sat-model"&&
+  path!="unknown"&&path!="unresolved"{→ -1}
+ △ (path=="external")!=(bound=="external")||(path=="entry")!=(bound=="entry"){→ -1}
+ △ pathProof&&(observed||bound=="witness")||domain&&(observed||path=="unentered"){→ -1}
+ △ observed{→ 0}
+ △ pathProof{→ domain?1:2}
+ △ domain{→ 3}
+ △ bound=="witness"{→ 4}
+ △ path=="external"{→ 5}
+ △ path=="entry"{→ 6}
+ △ path=="unentered"{→ 7}
+ △ path=="sat-model"{→ 8}
+ △ path=="unknown"{→ 9}
+ path=="unresolved"?10:-1
+}
+
+evidenceLines(data ß)[]ß
+ § λ(●)<=λ(data)
+{
+ lines←║(ß)
+ start←0
+ ტ ი,x ε data ¶ 0<=start&&start<=ი&&λ(lines)<=ი{
+  △ x==10{lines←Ψ(lines,data[start:ი]);start←ი+1}
+ }
+ start==λ(data)?lines:║(ß)
+}
+
+evidenceRead(domain CovDomain,o CovOptions)EvidenceSet
+ † λ(domain.treeID)==32
+ § ●.error!=""||λ(●.closed)==λ(domain.legal)&&λ(●.extended)==λ(domain.legal)&&
+  λ(●.world)==λ(domain.legal)&&λ(●.native)==λ(domain.legal)
+{
+ n←λ(domain.legal)
+ c←covCollect(domain,o.closed,"closed")
+ △ c.error!=""{→ evidenceNoSet(c.error)}
+ e←covCollect(domain,o.extended,"extended")
+ △ e.error!=""{→ evidenceNoSet(e.error)}
+ w←covCollect(domain,o.world,"world")
+ △ w.error!=""{→ evidenceNoSet(w.error)}
+ a←covCollect(domain,o.native,"native")
+ △ a.error!=""{→ evidenceNoSet(a.error)}
+ EvidenceSet("",წ(n,c.keys,c.keys,-1),წ(n,e.keys,e.keys,-1),
+  წ(n,w.keys,w.keys,-1),წ(n,a.keys,a.keys,-1))
+}
+
+evidenceSame(a EvidenceSet,β EvidenceSet)β
+ § ¬●||λ(a.closed)==λ(β.closed)
+{
+ n←λ(a.closed)
+ △ a.error!=""||β.error!=""||λ(β.closed)!=n{→ □}
+ ∀(k,0,n,coverageSeen(a.closed,k)==coverageSeen(β.closed,k)&&
+  coverageSeen(a.extended,k)==coverageSeen(β.extended,k)&&
+  coverageSeen(a.world,k)==coverageSeen(β.world,k)&&
+  coverageSeen(a.native,k)==coverageSeen(β.native,k))
+}
+
+// Every archived path probe is a separate UNSAT query. Require the full
+// interleaved transcript, including the declaring routine's original checks.
+evidenceReplay(script ß,reply ß,path β)β
+ § ¬●||λ(script)>0||λ(reply)==0
+{
+ △ λ(script)==0{→ λ(reply)==0}
+ △ λ(reply)==0||¬ჰ(reply,"\n"){→ □}
+ replay←ზ(script)
+ △ ¬replay.ok||replay.data!=reply{→ □}
+ answers←evidenceLines(reply)
+ cursor←0
+ pending←□
+ start←0
+ ტ ი,ch ε script ¶ 0<=start&&start<=ი&&0<=cursor&&cursor<=λ(answers){
+  △ ch==10||ი+1==λ(script){
+   line←script[start:ch==10?ი:ი+1]
+   △ path&&ა(line,"; reachability probe for coverage key "){
+    △ pending{→ □}
+    pending←■
+   }
+   △ line=="(check-sat)"{
+    △ cursor>=λ(answers)||pending&&answers[cursor]!="unsat"{→ □}
+    cursor←cursor+1
+    pending←□
+   }
+   start←ი+1
+  }
+ }
+ ¬pending&&cursor==λ(answers)
+}
+
+evidenceExecute(executable ß,source ß,prefix ß,closed []ß,path β)EvidenceRun
+ † 0<λ(prefix)&&λ(prefix)<=3900&&λ(closed)<=1024
+ § ●.error!=""||λ(●.lines)<=33554432
+{
+ ▬←prefix+(path?".path":".finite")
+ smt←▬+(path?"":".bounds")
+ ტ file ε [▬+".tsv",smt+".smt2",smt+".expected"]{
+  △ ¬ს(file,evidenceMissing(),384).ok{→ evidenceNoRun("cannot start evidence output")}
+ }
+ args←Ψ(Ψ(║(ß),source),▬)
+ △ ¬path{args←Ψ(Ψ(args,"--cases"),"256")}
+ ტ j,item ε closed ¶ λ(args)<=4+j{args←Ψ(args,item)}
+ child←ც(executable,args)
+ △ ¬child.ok||¬ა(child.data,path?"probe answers: ":"finite-domain audit examined "){
+  ★(executable)
+  ★(ჯ(args," "))
+  → evidenceNoRun("evidence producer failed")
+ }
+ report←რ(▬+".tsv")
+ request←რ(smt+".smt2")
+ expected←რ(smt+".expected")
+ △ ¬report.ok||¬request.ok||¬expected.ok||report.data==evidenceMissing(){
+  → evidenceNoRun("incomplete evidence report")
+ }
+ △ ¬evidenceReplay(request.data,expected.data,path){→ evidenceNoRun("evidence transcript failed replay")}
+ △ ¬path&&(¬რ(▬+".cases.tsv").ok||¬რ(▬+".domains.tsv").ok){→ evidenceNoRun("missing enumerations")}
+ △ λ(report.data)>33554432||λ(report.data)>0&&¬ჰ(report.data,"\n"){→ evidenceNoRun("invalid evidence table")}
+ EvidenceRun("",evidenceLines(report.data),request.data)
+}
+
+evidenceBound(tail ß)ß
+ § λ(●)<=128
+{
+ split←φ(tail,"\t")
+ △ split<1||split>128{→ ""}
+ code←tail[0:split]
+ value←tail[split+1:λ(tail)]
+ △ code=="witness"{
+  idx←№(value,-1)
+  → 0<=idx&&idx<256&&ς(idx)==value?code:""
+ }
+ △ value!="-1"{→ ""}
+ ტ status ε ["entry","external","finite-absent","partition-absent","target-dependent","needs-consumer",
+  "arity-limit","open-domain","case-limit","invalid-product","unsupported-bound","unproved-bound","invalid-tuple",
+  "invalid-argument","reduction-failed","incomplete-mask","no-admitted-input"]{
+  △ code==status{→ code}
+ }
+ ""
+}
+
+evidenceClassify(sites []CoverageSite,m EvidenceSet,path EvidenceRun,finite EvidenceRun)EvidenceRows
+ † λ(sites)<=1000000
+ § ●.error!=""||λ(●.tallies)==2×evidenceModes()&&0<=●.functions&&0<=●.branches&&
+  ●.functions+●.branches<=2×λ(sites)&&λ(●.table)<=33554432
+{
+ △ λ(path.lines)!=λ(finite.lines){→ evidenceNoRows("diagnostic row counts disagree")}
+ totals←წ(2×evidenceModes(),║(ი),║(ი),0)
+ output←║(ß)
+ size←0
+ functions←0
+ branches←0
+ ტ j,site ε sites
+  ¶ λ(totals)==2×evidenceModes()&&λ(output)<=2×j&&0<=size&&size<=33554432
+  ¶ 0<=functions&&0<=branches&&functions+branches==λ(output){
+  △ λ(site.name)>4096||λ(site.kind)>64||site.id<0||site.id>=1000000{→ evidenceNoRows("invalid source site")}
+  start←site.kind=="function"?0:1
+  stop←start==0?1:3
+  k←start
+  ტ k<stop
+   ¶ start<=k&&k<=stop&&λ(totals)==2×evidenceModes()&&λ(output)<=2×j+k-start&&0<=size&&size<=33554432
+   ¶ 0<=functions&&0<=branches&&functions+branches==λ(output)
+   ▼ stop-k{
+   key←3×site.id+k
+   △ ¬coverageSeen(m.closed,key){
+    idx←λ(output)
+    △ idx>=λ(path.lines){→ evidenceNoRows("missing diagnostic row")}
+    a←path.lines[idx]
+    β←finite.lines[idx]
+    edge←k==0?"unentered":k==1?"true":"false"
+    head←site.name+"\t"+ς(site.at)+"\t"+site.kind+"\t"+edge+"\t"+ς(key)+"\t"
+    △ ¬ა(a,head)||¬ა(β,head)||λ(a)<λ(head)||λ(β)<λ(head)||λ(a)>4500||λ(β)>4500{
+     → evidenceNoRows("wrong diagnostic key or source span")
+    }
+    status←a[λ(head):λ(a)]
+    details←β[λ(head):λ(β)]
+    bound←evidenceBound(details)
+    △ bound==""||λ(details)>160||λ(status)>64{→ evidenceNoRows("invalid diagnostic label")}
+    observed←evidenceObserved(m,key)
+    class←evidenceClass(observed,status,bound)
+    △ class<0{→ evidenceNoRows("contradictory evidence at slot "+ς(key))}
+    △ status=="proved-infeasible"&&φ(path.proof,"; reachability probe for coverage key "+ς(key)+"\n")<0{
+     → evidenceNoRows("missing path proof for slot "+ς(key))
+    }
+    △ (bound=="finite-absent"||bound=="partition-absent"||bound=="witness")&&λ(finite.proof)==0{
+     → evidenceNoRows("missing finite-domain proof")
+    }
+    e←coverageSeen(m.extended,key)?"1":"0"
+    w←coverageSeen(m.world,key)?"1":"0"
+    v←coverageSeen(m.native,key)?"1":"0"
+    line←a+"\t"+details+"\t"+e+"\t"+w+"\t"+v+"\t"+evidenceLabel(class)+"\n"
+    △ size+λ(line)>33554432{→ evidenceNoRows("evidence output too large")}
+    output←Ψ(output,line)
+    size←size+λ(line)
+    bucket←2×class+(k==0?0:1)
+    △ totals[bucket]<0||totals[bucket]>=2000000{→ evidenceNoRows("invalid evidence counter")}
+    totals←Δ(totals,bucket,totals[bucket]+1)
+    △ k==0{functions←functions+1}▽{branches←branches+1}
+   }
+   k←k+1
+  }
+ }
+ table←ჯ(output,"")
+ △ λ(table)!=size||λ(output)!=λ(path.lines){→ evidenceNoRows("inconsistent evidence lengths")}
+ EvidenceRows("",table,totals,functions,branches)
+}
+
+evidenceSummary(report EvidenceRows)ß
+ † λ(report.tallies)==2×evidenceModes()
+ § λ(●)<=4096
+{
+ rows←Ψ(║(ß),"Strict misses by evidence\tFunctions\tBranch outcomes")
+ a←0
+ β←0
+ ტ ი ε ↑(evidenceModes()) ¶ λ(rows)<=12&&0<=a&&a<=22000000&&0<=β&&β<=22000000{
+  △ ი<0||ი>=evidenceModes()||λ(rows)>=12{→ ""}
+  x←report.tallies[2×ი]
+  y←report.tallies[2×ი+1]
+  △ x<0||y<0||x>2000000||y>2000000||a+x>22000000||β+y>22000000{→ ""}
+  a←a+x
+  β←β+y
+  rows←Ψ(rows,evidenceLabel(ი)+"\t"+ς(x)+"\t"+ς(y))
+ }
+ △ a!=report.functions||β!=report.branches{→ ""}
+ rows←Ψ(rows,"Strict misses\t"+ς(a)+"\t"+ς(β))
+ rows←Ψ(rows,"Combined misses\t"+ς(a-report.tallies[0])+"\t"+ς(β-report.tallies[1]))
+ text←ჯ(rows,"\n")
+ λ(text)==0||λ(text)>4095?"":text+"\n"
+}
+
+// gateRead reconstructs the ordinary and combined reports from their
+// sidecars. Return only the exact manifest after this check, so the
+// intermediate maps can be released before the next solver invocation.
+evidenceManifest(domain CovDomain,source ß,dir ß)ß
+ † λ(domain.treeID)==32&&gateFile(dir)
+ § λ(●)<=8388608
+{
+ path←dir+"/manifest.tsv"
+ before←რ(path)
+ △ ¬before.ok||λ(before.data)>8388608{→ ""}
+ checked←gateRead(domain,source,dir)
+ △ checked.error!=""||¬gateEquals(რ(path),before.data){→ ""}
+ before.data
+}
+
+evidenceOptions(manifest ß)CovOptions
+ § λ(●.closed)<=1024
+{
+ rows←gateRows(manifest)
+ △ λ(rows)==0{→ covBadOptions("invalid campaign manifest")}
+ options←covBadOptions("")
+ ტ ი,row ε rows ¶ covPathCount(options)==ი{
+  △ row.kind=="closed"{options.closed←Ψ(options.closed,row.path)}
+  ▽ △ row.kind=="extended"{options.extended←Ψ(options.extended,row.path)}
+  ▽ △ row.kind=="world"{options.world←Ψ(options.world,row.path)}
+  ▽{options.native←Ψ(options.native,row.path)}
+ }
+ △ λ(options.closed)==0{→ covBadOptions("missing closed campaign maps")}
+ options
+}
+
+►() § ●==0||●==1{
+ args←ჟ()
+ △ λ(args)<5||λ(args)>2054{
+  → covFail("usage coverage_evidence SOURCE REACH FINITE PREFIX --run CAMPAIGN_DIR or explicit map arguments")
+ }
+ source←moduleClean(args[0])
+ p←moduleClean(args[1])
+ f←moduleClean(args[2])
+ prefix←moduleClean(args[3])
+ △ source==""||p==""||f==""||prefix==""||λ(prefix)>3860{→ covFail("invalid evidence paths")}
+ input←¤(bootLoad(source))
+ △ ¬input.tree.ok{→ covFail(input.tree.error)}
+ domain←¤(covDomain(input.tree))
+ △ domain.error!=""{→ covFail(domain.error)}
+ dir←""
+ manifest←""
+ options←covBadOptions("")
+ △ args[4]=="--run"{
+  △ λ(args)!=6{→ covFail("expected one campaign directory")}
+  dir←moduleClean(args[5])
+  △ ¬gateFile(dir){→ covFail("invalid campaign directory")}
+  manifest←¤(evidenceManifest(domain,source,dir))
+  △ manifest==""{→ covFail("inconsistent or incomplete campaign")}
+  options←evidenceOptions(manifest)
+ }▽{options←covArgs(args[4:λ(args)])}
+ △ options.error!=""{→ covFail(options.error)}
+ △ λ(options.closed)>1024||options.audit||Э(j,0,λ(options.gaps),options.gaps[j]!=""){
+  → covFail("invalid evidence options")
+ }
+ ტ suffix ε [".tsv",".summary.txt",".path.tsv",".path.expected",".path.smt2",".finite.tsv",
+  ".finite.bounds.expected",".finite.bounds.smt2",".finite.cases.tsv",".finite.domains.tsv"]{
+  △ λ(suffix)>40{→ 1}
+  name←prefix+suffix
+  △ dir!=""&&(name==dir+"/manifest.tsv"||name==dir+"/closed.tsv"||name==dir+"/combined.tsv"||name==dir+"/summary.txt"){
+   → covFail("evidence output conflicts with the campaign")
+  }
+  △ p==name||f==name||moduleSeen(input.files,name)||moduleSeen(options.closed,name)||
+   moduleSeen(options.extended,name)||moduleSeen(options.world,name)||moduleSeen(options.native,name){
+   → covFail("evidence output conflicts with an input")
+  }
+ }
+ maps←¤(evidenceRead(domain,options))
+ △ maps.error!=""{→ covFail(maps.error)}
+ △ ¬ს(prefix+".summary.txt",evidenceMissing(),420).ok||¬ს(prefix+".tsv",evidenceMissing(),420).ok{
+  → covFail("cannot start evidence report")
+ }
+ path←¤(evidenceExecute(p,source,prefix,options.closed,■))
+ △ path.error!=""{→ covFail(path.error)}
+ finiteRun←¤(evidenceExecute(f,source,prefix,options.closed,□))
+ △ finiteRun.error!=""{→ covFail(finiteRun.error)}
+ rows←¤(evidenceClassify(domain.sites,maps,path,finiteRun))
+ △ rows.error!=""{→ covFail(rows.error)}
+ summary←evidenceSummary(rows)
+ △ summary==""{→ covFail("inconsistent evidence totals")}
+ current←¤(bootLoad(source))
+ △ ¬current.tree.ok||¤(covTreeID(current.tree))!=domain.treeID||¬evidenceSame(maps,¤(evidenceRead(domain,options))){
+  → covFail("source tree or map set changed during audit")
+ }
+ △ dir!=""&&(¬gateFile(dir)||¤(evidenceManifest(domain,source,dir))!=manifest){
+  → covFail("campaign changed during audit")
+ }
+ △ ¬ს(prefix+".tsv",rows.table,420).ok||¬ს(prefix+".summary.txt",summary,420).ok{
+  → covFail("cannot publish evidence report")
+ }
+ ★(summary[0:λ(summary)-1])
+}
+
+Ж evidenceCrossChecks{
+ ✔ evidenceOptions("incomplete\n").error!=""
+ ✔ evidenceOptions("world\tfake.hits\tx\n").error!=""
+ split←evidenceOptions("closed\tbase.hits\tsrc.en\nworld\tw.hits\tx\nnative\tn.hits\ty\nextended\te.hits\tz\n")
+ ✔ split.error==""&&λ(split.closed)==1&&λ(split.world)==1&&λ(split.native)==1&&λ(split.extended)==1
+ ✔ evidenceClass(■,"external","external")==0
+ ✔ evidenceClass(□,"proved-infeasible","finite-absent")==1
+ ✔ evidenceClass(□,"proved-infeasible","open-domain")==2
+ ✔ evidenceClass(□,"sat-model","partition-absent")==3
+ ✔ evidenceClass(□,"sat-model","witness")==4
+ ✔ evidenceClass(■,"proved-infeasible","open-domain")== -1
+ ✔ evidenceClass(■,"unknown","finite-absent")== -1
+ ✔ evidenceClass(□,"proved-infeasible","witness")== -1
+ ✔ evidenceClass(□,"external","open-domain")== -1&&evidenceClass(■,"bad","external")== -1
+ ✔ evidenceBound("witness\t0")=="witness"&&evidenceBound("witness\t-1")==""
+ ✔ evidenceBound("unknown\t-1")==""&&evidenceBound("open-domain\t0")==""
+ ✔ λ(evidenceLines("row\nrow\n"))==2&&λ(evidenceLines("truncated"))==0
+ none←║(ი)
+ maps←EvidenceSet("",none,none,none,none)
+ site←Ψ(║(CoverageSite),CoverageSite("example","if",5,0))
+ a←"example\t5\tif\ttrue\t1\t"
+ β←"example\t5\tif\tfalse\t2\t"
+ path←EvidenceRun("",Ψ(Ψ(║(ß),a+"sat-model"),β+"proved-infeasible"),"; reachability probe for coverage key 2\n")
+ finiteRun←EvidenceRun("",Ψ(Ψ(║(ß),a+"witness\t1"),β+"finite-absent\t-1"),"bounds")
+ rows←evidenceClassify(site,maps,path,finiteRun)
+ ✔ rows.error==""&&rows.functions==0&&rows.branches==2
+ ✔ ჰ(evidenceSummary(rows),"Combined misses\t0\t2\n")
+ maps.world←frontThree(-1,-1,2)
+ ✔ evidenceClassify(site,maps,path,finiteRun).error!=""
+ maps.world←none
+ path.proof←""
+ ✔ evidenceClassify(site,maps,path,finiteRun).error!=""
+ path.lines←Δ(path.lines,0,β+"sat-model")
+ ✔ evidenceClassify(site,maps,path,finiteRun).error!=""
+}

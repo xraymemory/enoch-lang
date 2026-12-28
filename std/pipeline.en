@@ -1,0 +1,140 @@
+Ђ "std/equal"
+
+// The adapter type chooses a homogeneous transformation. For a mapping to
+// a different type, use the language's map(specFunction,items) directly.
+Σ Transform(A){
+ transform(A)A
+ same(A,A)β
+ უ reflexive(x){A::same(x,x)}
+ უ congruent(x,y){¬A::same(x,y)||A::same(A::transform(x),A::transform(y))}
+}
+
+Σ Selected(A){keep(A)β}
+
+Σ Combine(A){
+ combine(A,A)A
+ same(A,A)β
+ უ reflexive(x){A::same(x,x)}
+ უ associative(x,y,z){A::same(A::combine(A::combine(x,y),z),A::combine(x,A::combine(y,z)))}
+}
+
+// Default adapters are ASCII lowercase, nonempty/nonzero selection,
+// integer maximum and boolean disjunction.
+☆ transform_s(x ß)ß{ц(x)}
+☆ keep_s(x ß)β{λ(x)>0}
+☆ keep_i(x)β{x!=0}
+☆ keep_b(x β)β{x}
+☆ combine_i(x,y){x>y?x:y}
+☆ combine_b(x β,y β)β{x||y}
+
+Γ[T:Transform] ○ mapItems(items []T)[]T
+ § λ(●)==λ(items)
+ § ∀(j,0,λ(items),T::same(●[j],T::transform(items[j])))
+{
+ out←║(T)
+ ტ j,x ε items
+  ¶ λ(out)==j
+  ¶ ∀(k,0,j,T::same(out[k],T::transform(items[k]))){
+  out←Ψ(out,T::transform(x))
+ }
+ out
+}
+
+Γ[T:Selected] Ξ selected(items []T)T
+ § T::keep(●)
+{
+ ტ item ε items{△ T::keep(item){↓ item}}
+}
+
+// Use the positions when the caller needs an exhaustive selection witness,
+// multiple aligned columns, or an element type without a notion of equality.
+Γ[T:Selected] ☆ selectionPrefix(items []T,ids []ი,n)β{
+ 0<=n&&n<=λ(items)&&λ(ids)<=n&&
+ ∀(k,0,λ(ids),0<=ids[k]&&ids[k]<n&&T::keep(items[ids[k]])&&(k==0||ids[k-1]<ids[k]))&&
+ ∀(k,0,λ(ids),∀(ი,k==0?0:ids[k-1]+1,ids[k],¬T::keep(items[ი])))&&
+ ∀(ი,λ(ids)==0?0:ids[λ(ids)-1]+1,n,¬T::keep(items[ი]))
+}
+
+Γ[T:Selected] ☆ selectionOf(items []T,ids []ი)β{
+ selectionPrefix::[T](items,ids,λ(items))
+}
+
+Γ[T:Selected] ○ selectionNext(items []T,ids []ი,index)[]ი
+ † selectionPrefix::[T](items,ids,index)&&index<λ(items)
+ § selectionPrefix::[T](items,●,index+1)
+{
+ △ ¬T::keep(items[index]){→ ids}
+ Ψ(ids,index)
+}
+
+Γ[T:Selected] ○ filterIndices(items []T)[]ი
+ § selectionOf::[T](items,●)
+{
+ ids←║(ი)
+ ტ j,x ε items ¶ selectionPrefix::[T](items,ids,j){
+  ids←selectionNext::[T](items,ids,j)
+ }
+ ids
+}
+
+Γ[T:Selected] ○ filterItems(items []T)[]T
+ § λ(●)<=λ(items)&&∀(j,0,λ(●),T::keep(●[j]))
+{
+ out←║(T)
+ ტ j,x ε items ¶ λ(out)<=j&&∀(k,0,λ(out),T::keep(out[k])){
+  △ T::keep(x){out←Ψ(out,x)}
+ }
+ out
+}
+
+Γ[T:Combine] ○ scanItems(items []T,seed T)[]T
+ § λ(●)==λ(items)
+ § ∀(ი,0,λ(items),T::same(●[ი],T::combine(ი==0?seed:●[ი-1],items[ი])))
+{
+ out←║(T)
+ ტ j,item ε items
+  ¶ λ(out)==j
+  ¶ ∀(ი,0,j,T::same(out[ი],T::combine(ი==0?seed:out[ი-1],items[ი]))){
+  prior←j==0?seed:out[j-1]
+  out←Ψ(out,T::combine(prior,item))
+ }
+ out
+}
+
+Γ[T:Combine] ○ foldItems(items []T,seed T)T
+ § λ(items)!=0||T::same(●,seed)
+ § λ(items)!=1||T::same(●,T::combine(seed,items[0]))
+ § λ(items)<=1||T::same(●,Ω(T::combine,seed,items))
+{
+ △ λ(items)==0{→ seed}
+ △ λ(items)==1{→ T::combine(seed,items[0])}
+ Ω(T::combine,seed,items)
+}
+
+Ж typedPipelines{
+ words←Ψ(Ψ(Ψ(║(ß),"Enoch"),""),"TEA")
+ lowerWords←mapItems::[ß](filterItems::[ß](words))
+ ✔ λ(lowerWords)==2&&lowerWords[0]=="enoch"&&lowerWords[1]=="tea"
+ values←Ψ(Ψ(Ψ(Ψ(║(ი),3),0),2),6)
+ ids←filterIndices::[ი](values)
+ ✔ selectionOf::[ი](values,ids)&&λ(ids)==3&&ids[0]==0&&ids[1]==2&&ids[2]==3
+ ✔ λ(filterIndices::[ß](║(ß)))==0&&¬selectionOf::[ი](values,║(ი))
+ wordIds←filterIndices::[ß](words)
+ ✔ λ(wordIds)==2&&wordIds[0]==0&&wordIds[1]==2
+ ✔ selectionOf::[ი](Ψ(║(ი),0),║(ი))
+ ✔ ¬selectionOf::[ი](values,Ψ(║(ი),-1))&&¬selectionOf::[ი](values,Ψ(║(ი),4))
+ ✔ ¬selectionOf::[ი](values,Ψ(║(ი),1))&&¬selectionOf::[ი](values,Ψ(Ψ(║(ი),0),0))
+ ✔ ¬selectionOf::[ი](values,Ψ(Ψ(║(ი),0),3))
+ ✔ ¬selectionPrefix::[ი](values,ids,-1)&&¬selectionPrefix::[ი](values,ids,5)
+ ✔ ¬selectionPrefix::[ი](values,ids,1)&&¬selectionPrefix::[ი](values,ids,3)
+ high←scanItems::[ი](values,0)
+ ✔ λ(high)==4&&high[0]==3&&high[1]==3&&high[2]==3&&high[3]==6
+ ✔ foldItems::[ი](values,0)==6&&foldItems::[ი](║(ი),9)==9
+ ✔ foldItems::[ი](Ψ(║(ი),3),9)==9
+ ✔ foldItems::[β](Ψ(║(β),■),□)&&λ(filterItems::[β](Ψ(║(β),□)))==0
+ ✔ foldItems::[β](Ψ(Ψ(║(β),□),■),■)&&¬foldItems::[β](║(β),□)
+ ✔ λ(filterItems::[β](Ψ(║(β),■)))==1
+ total←0
+ ტ v ε selected::[ი](values){total←total+v}
+ ✔ total==11
+}

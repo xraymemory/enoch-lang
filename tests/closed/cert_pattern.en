@@ -1,0 +1,154 @@
+Ж tcAutomatonTables{
+ t←bootParse("☆ accepted(inputß)β{Щ\"[ab]+\"input}")
+ c←bootCheck(t)
+ ✔ c.ok
+ fn←checkGlobal(t,"accepted")
+ expr←checkArg(checkChild(t,checkChild(t,t.nodes[fn],3),0),0)
+ literal←checkArg(t.nodes[expr],0)
+ data←c.patterns[literal]
+ ✔ cdaSite(t,t.nodes[expr])&&cdaTables(t,c)
+ ✔ cdaTableSize(data)&&bootMatch(data,"abb")&&¬bootMatch(data,"abc")
+ ✔ ¬cdaTables(t,checkRejected("invalid"))&&¬cdaTables(frontInvalid("bad"),c)
+ bad←c
+ bad.patterns←Δ(c.patterns,literal,ბ(1)+data[1:λ(data)])
+ ✔ ¬cdaTables(t,bad)
+ none←bootParse("☆ f(x){x}")
+ ✔ ¬cdaTables(none,bootCheck(none))
+ ✔ φ(cdaReplay(),"match_bad")>0
+ ✔ ¬cdaEquivalent("(",data)&&¬cdaEquivalent(")",data)
+ ✔ ¬cdaEquivalent(ჯ(ძ(8193,║(ი),║(ß),"x"),""),data)
+ ✔ ¬cdaEquivalent("a",data[0:1027])
+ ✔ ¬cdaTableSize(ჯ(ძ(1025,║(ი),║(ß),data[0:513]),""))
+ ✔ ¬cdaEquivalent("[ab]+",data[0:1]+ლ(65535,2)+data[3:λ(data)])
+ ✔ ¬cdaEquivalent("[ab]+",data[0:1]+ლ(0,2)+data[3:λ(data)])
+ ✔ ¬cdaEquivalent("[ab]+",data[0:1]+ლ(3,2)+data[3:λ(data)]+data[0:513])
+ empty←bootRegex("")
+ ✔ cdaEquivalent("",empty.data)
+ ✔ ¬cdaEquivalent("",empty.data+empty.data[0:513])
+}
+
+Ж tcAutomatonMatrix{
+ ტ pattern ε ["a|b","a*","(ab|c)?","[^a-z]"]{
+  dfa←bootRegex(pattern)
+  ✔ dfa.ok&&cdaEquivalent(pattern,dfa.data)
+ }
+ ✔ cdaAddress(1023,1024,255)==525310
+ ტ j ε [0,63,64,127,128,191,192,255]{
+  a←cdaOne(j)
+  ✔ cdaHas(a,j)&&¬cdaHas(a,j-1)&&¬cdaHas(a,j+1)
+  ✔ ¬cdaSame(a,cdaEmpty())&&cdaSame(cdaMeet(a,a),a)
+ }
+ ✔ cdaSame(cdaOne(-1),cdaEmpty())&&cdaSame(cdaOne(256),cdaEmpty())
+ rows←Ψ(Ψ(║(CDMask),cdaOne(0)),cdaOne(1))
+ ✔ cdaSame(cdaPivot(rows,0,1)[1],rows[1])
+ ტ op ε [RxOp("x",□,0,□),RxOp("",□,-1,□),RxOp("",□,2,■),
+  RxOp(ჯ(ძ(257,║(ი),║(ß),"aa"),""),□,0,□)]{
+  ✔ λ(cdaClosures(Ψ(║(RxOp),op)))==0
+ }
+ closure←cdaClosures(Ψ(Ψ(║(RxOp),RxOp("",□,2,■)),RxOp("aa",□,0,□)))
+ ✔ λ(closure)==3&&cdaHas(closure[0],1)&&cdaHas(closure[0],2)&&¬cdaHas(closure[0],0)
+ ✔ cdaAccept(RxOp("\x00\xff",□,0,□),0)&&cdaAccept(RxOp("\x00\xff",□,0,□),255)
+ ✔ ¬cdaAccept(RxOp("AZ",■,0,□),65)&&cdaAccept(RxOp("AZ",■,0,□),64)
+}
+
+Ж tcAutomatonReplay{
+ src←"☆ word(xß)β{Щ\"ab\"x}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ fn←checkGlobal(t,"word")
+ f←t.nodes[fn]
+ expr←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+ n←t.nodes[expr]
+ literal←certLiteralRef(n.args[0])
+ ✔ c.ok&&certEligible(t,c,fn)
+ ✔ certOutside(t,c,certCallScope(t,c),expr,8)==""
+ srcState←certSource(t,c,f,║(ß))
+ ✔ srcState.error==""&&λ(srcState.events)==1
+ event←srcState.events[0]
+ ✔ cdaEffect(event.◎)&&cdaID(event.◎)==expr&&event.◎==cdaEvent(expr)
+ ✔ event.args[0]==literal&&certWord(event.args[1]).layout=="s"
+ arch←"linux-amd64"
+ pool←irPool(arch,t,c.patterns)
+ code←irFunction(t,c,fn,pool.offsets,frontOne(-2),IR(║(Instruction),""),arch)
+ ops←code.ops
+ ✔ code.error==""&&cdaClosed(t,ops)
+ labels←║(AsmSymbol)
+ ტ j,x ε ops{△ x.op==0{labels←Ψ(labels,AsmSymbol(x.imm,j))}}
+ labels←asmSort(labels)
+ index←║(ი)
+ ტ item ε labels{index←Ψ(index,cbTarget(ops,item.name))}
+ end←cbTarget(ops,irLabel(fn)+1)
+ m←certMachinePool(t,f,ops,labels,index,0,end,srcState.lines,■,srcState.cuts,certNoMap(),
+  certLiteralIDs(t),c.types,c.bindings,srcState.events)
+ ✔ m.error==""&&λ(m.events)==1&&m.events[0].◎==event.◎
+ z←certStart(║(ß))
+ ✔ cdaRecord(t,certFault(z,"prior"),expr,literal,"$s:x").error=="prior"
+ ტ id ε [-1,λ(t.nodes),fn]{✔ cdaRecord(t,z,id,literal,"$s:x").error=="missing byte pattern"}
+ ✔ cdaRecord(t,z,expr,"$s:bad","$s:x").error=="wrong automaton descriptor"
+ ტ term ε ["@","$s:@","$P:v"]{✔ cdaRecord(t,z,expr,literal,term).error=="invalid pattern subject"}
+ ✔ ¬cdaEffect(-42147483648)&&¬cdaEffect(-39999999999)
+ ✔ ¬cdaSite(t,Node("call","matches",0,frontOne(0)))
+ ✔ ¬cdaSite(t,Node("call","matches",0,frontTwo(n.args[1],n.args[0])))
+}
+
+Ж tcAutomatonWalk{
+ t←bootParse("☆ word(xß)β{Щ\".\"x}")
+ fn←checkGlobal(t,"word")
+ expr←checkArg(checkChild(t,checkChild(t,t.nodes[fn],3),0),0)
+ key←certLabelFor(expr)
+ ops←irMatch(IR(║(Instruction),""),key).ops
+ ref←certLiteralRef(t.nodes[expr].args[0])
+ z←certStart(║(ß))
+ args←Ψ(Ψ(║(ß),ref),"$s:input")
+ z.words←ძ(32,frontTwo(0,1),args,"prior")
+ ✔ λ(ops)==26&&cdaStart(t,ops,0,24)&&cdaClosed(t,ops)
+ ok←cdaRun(t,z,ops,0,24)
+ ✔ ok.state.error==""&&ok.next==24&&ok.state.words[0]==ok.state.value&&ok.state.words[7]==""
+ ✔ cdaRun(t,certFault(z,"prior"),ops,0,24).state.error=="prior"
+ ✔ cdaRun(t,certStart(║(ß)),ops,0,24).state.error=="invalid automaton entry"
+ ✔ cdaRun(t,z,ops,1,24).state.error=="invalid automaton entry"
+ ✔ ¬cdaStart(t,ops,-1,24)&&¬cdaStart(t,ops,0,5)&&¬cdaStart(t,ops,0,27)
+ ტ k ε ↑(24){
+  changed←Δ(ops,k,cbConst(5,777))
+  ✔ cdaRun(t,z,changed,0,24).state.error!=""
+ }
+ ტ k ε [6,0,2]{✔ ¬cdaPrelude(ops,0,0,k)}
+ ✔ ¬cdaPrelude(ops,0,6,1)
+ ✔ cdaWalk(z,ops,-1,24,key,■)== -1&&cdaWalk(z,ops,5,5,key,■)== -1
+ ✔ cdaWalk(z,ops,5,27,key,■)== -1&&cdaWalk(z,ops,5,17,key,■)== -1
+ ✔ cdaWalk(z,ops,5,23,key,■)== -1&&cdaWalk(z,ops,5,24,key+1,■)== -1
+ ✔ cdaWalk(z,Δ(ops,9,cbConst(7,2)),5,24,key,■)== -1
+ ტ k ε [10,14]{✔ cdaWalk(z,Δ(ops,k,cbALU(16,4,0,7)),5,24,key,■)== -1}
+ ტ k ε [0,1]{
+  bad←z
+  bad.words←Δ(z.words,k,"@")
+  ✔ cdaRun(t,bad,ops,0,24).state.error!=""
+ }
+ ტ bad ε [cxCall(key),cxCall(key+1),cbJumpTo(34,0,key),cbJumpTo(35,1,key+1),cbJumpTo(35,2,key+1)]{
+  ✔ ¬cdaClosed(t,Δ(ops,0,bad))
+ }
+ // Hoist the stride and row size. A changed register value must fail.
+ promoted←║(Instruction)
+ ტ j,x ε ops{
+  △ j!=9&&j!=13&&j!=17&&j!=19{
+   inst←x
+   △ j==10||j==18||j==20{inst.c←10}
+   △ j==14{inst.c←11}
+   promoted←Ψ(promoted,inst)
+  }
+ }
+ ✔ cdaClosed(t,promoted)
+ ✔ cdaRun(t,z,promoted,0,20).state.error=="invalid automaton transition"
+ z.words←Δ(Δ(z.words,10,certBV(1)),11,certBV(513))
+ ✔ cdaConstant(z,10,1)&&cdaConstant(z,11,513)
+ ტ k ε [6,8,9,16]{✔ ¬cdaConstant(z,k,1)}
+ fast←cdaRun(t,z,promoted,0,20)
+ ✔ fast.state.error==""&&fast.next==20&&fast.state.words[7]=="prior"
+ ტ k ε [12,15,16]{
+  changed←Δ(promoted,k,cbConst(5,777))
+  ✔ cdaRun(t,z,changed,0,20).state.error=="invalid automaton transition"
+ }
+ add←Δ(Δ(promoted,15,Instruction(52,2,2,0,1)),16,Instruction(51,1,1,0,1))
+ ✔ cdaRun(t,z,add,0,20).state.error==""
+ ✔ cdaRun(t,z,Δ(add,16,cbConst(1,0)),0,20).state.error!=""
+}

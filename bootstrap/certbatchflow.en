@@ -1,0 +1,114 @@
+Ђ "certbatchshape.en"
+Ђ "certvalue.en"
+
+// Liveness is only a correspondence proposal. Omitting a needed register
+// leaves a fresh, unconstrained machine input in the resulting proof.
+BatchCutHints{error ß,heads []ი,live []ი,cache,pool []ი}
+☆ cbNoHints()BatchCutHints{BatchCutHints("invalid private batch graph",║(ი),║(ი),-1,║(ი))}
+☆ cbMask(r){r<0||r>=32?0:1<<r}
+☆ cbUses(x Instruction){
+ x.op==4||x.op==0||x.op==34||x.op==8||x.op==63?0:
+ x.op==35||x.op==36?cbMask(x.a):
+ x.op==62?cbMask(x.β)|cbMask(x.c)|cbMask((x.imm>>6)&31)|cbMask(x.imm>>11):
+ x.op==56?cbMask(x.a)|cbMask(x.c):
+ cbMask(x.β)|(cbBinary(x.op)?cbMask(x.c):0)|(x.op==49||x.op==55?cbMask(x.imm):0)
+}
+☆ cbInt(xs []ი,j){j<0||j>=λ(xs)?-1:xs[j]}
+☆ cbResults(x BatchCopy){
+ cbMask(x.guardTo)|cbMask(x.guardFrom)|cbMask(x.state)|
+ cbMask(cbInt(x.mail,0))|cbMask(cbInt(x.mail,1))|cbMask(cbInt(x.mail,2))|cbMask(cbInt(x.mail,3))
+}
+
+cbTarget(ops []Instruction,label)
+ § ●== -1||0<=●&&●<λ(ops)&&cbLabel(ops[●],label)
+{
+ ტ j,x ε ops{△ cbLabel(x,label){→ j}}
+ -1
+}
+
+cbSweep(ops []Instruction,edges []ი,last []ი,outputs)[]ი
+ † λ(last)==λ(ops)&&λ(edges)==λ(ops)
+ § λ(●)==λ(ops)
+{
+ rev←║(ი)
+ k←λ(ops)
+ live←outputs
+ ტ k>0 ¶ 0<=k&&k<=λ(ops)&&λ(rev)==λ(ops)-k ▼ k{
+  k←k-1
+  x←ops[k]
+  △ x.op!=0{
+   △ cbLocal(x.op){
+    dst←edges[k]
+    next←dst>k?cbInt(rev,λ(ops)-1-dst):cbInt(last,dst)
+    live←(x.op==34?0:live)|next|cbUses(x)
+   }▽{
+    live←(live&~cbMask(x.a)&~(x.op==63?cbMask(x.c):0))|cbUses(x)
+   }
+  }
+  rev←Ψ(rev,live)
+ }
+ Я(rev)
+}
+
+// The cached field, if present, is loaded before all internal labels and
+// never written by a later instruction. Its value must match on both edges.
+cbCache(ops []Instruction)
+ § ●== -1||●==8||●==16||●==24
+{
+ △ λ(ops)==0{→ -1}
+ first←ops[0]
+ △ first.β!=20||first.op!=8&&first.op!=63{→ -1}
+ field←first.a==13?first.imm:first.op==63&&first.c==13?first.imm+8:-1
+ △ field!=8&&field!=16&&field!=24{→ -1}
+ ტ ი,x ε ops{△ ი>0&&¬cbLocal(x.op)&&(x.a==13||x.op==63&&x.c==13){→ -1}}
+ field
+}
+
+cbHints(whole []Instruction,shell BatchShell)BatchCutHints
+ § ●.error!=""||λ(●.heads)==λ(●.live)
+{
+ front←shell.full
+ △ front.first<0||front.first>front.stop||front.stop>λ(whole)||front.stop-front.first>1025{→ cbNoHints()}
+ ops←whole[front.first:front.stop]
+ edges←║(ი)
+ ტ j,x ε ops ¶ λ(edges)==j{
+  to← -1
+  △ x.op!=0&&cbLocal(x.op){
+   to←cbTarget(ops,x.imm)
+   △ to<0{→ cbNoHints()}
+  }
+  edges←Ψ(edges,to)
+ }
+ live←წ(λ(ops),║(ი),║(ი),0)
+ limit←64
+ outputs←cbResults(shell.full)|cbResults(shell.lane)
+ ტ limit>0 ¶ 0<=limit&&limit<=64&&λ(live)==λ(ops) ▼ limit{
+  updated←cbSweep(ops,edges,live,outputs)
+  △ ∀(j,0,λ(live),updated[j]==live[j]){
+   ids←║(ი)
+   masks←║(ი)
+   ტ ი,x ε ops ¶ λ(ids)<=ი&&λ(masks)==λ(ids){
+    △ x.op==0&&Э(j,ი+1,λ(edges),edges[j]==ი){
+     ids←Ψ(ids,x.imm)
+     before←cbAt(ops,ი-1)
+     extra←before.op==56&&before.imm==x.imm+1?cbUses(before):0
+     masks←Ψ(masks,live[ი]|extra)
+    }
+   }
+   → BatchCutHints("",ids,masks,cbCache(ops),shell.pool)
+  }
+  live←updated
+  limit←limit-1
+ }
+ cbNoHints()
+}
+
+☆ cbLiveAt(h BatchCutHints,k,r)β{(cbInt(h.live,k)&cbMask(r))!=0}
+☆ cbRegister(rank){rank<0||rank>11?-1:rank<8?rank:rank+2}
+☆ cbField(off)ß{
+ off==0?"batch_me":off==8?"batch_from":off==16?"batch_tag":off==24?"batch_value":""
+}
+☆ cbPersistent(r,h BatchCutHints)ß{
+ r==24?"batch_count":r==27?"batch_me":r==13&&h.cache>=0?cbField(h.cache):
+ 14<=r&&r<14+λ(h.pool)?certBV(h.pool[r-14]):""
+}

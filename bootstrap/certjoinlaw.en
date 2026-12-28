@@ -1,0 +1,112 @@
+// A valid join first reserves the separators, then adds each operand
+// length. The independent write cursor emits a separator only after the
+// first element. The two cursor totals must coincide at completion.
+☆ cjBound(n)β{0<=n&&n<=2147483647}
+☆ cjEnd(n){n<=2147483647?n:0}
+☆ cjRest(n,k){k==0?n-1:n-k}
+☆ cjAhead(n,k,w,planned,written)β{
+ 1<=n&&n<=2147483647&&0<=k&&k<=n&&cjBound(w)&&cjBound(written)&&
+ planned==written+cjRest(n,k)×w&&written<=planned&&planned<=4611686016279904256
+}
+CJPair{planned,written}
+
+○ cjInitial(n,width)CJPair
+ † 1<=n&&n<=2147483647&&cjBound(width)
+ § cjAhead(n,0,width,●.planned,●.written)
+{
+ ✔ 0<=(n-1)×width&&(n-1)×width<=4611686014132420609
+ CJPair((n-1)×width,0)
+}
+
+○ cjStep(n,k,width,pair CJPair,amount)CJPair
+ † cjAhead(n,k,width,pair.planned,pair.written)&&k<n&&cjBound(amount)
+ §●.planned==pair.planned+amount&&●.written==pair.written+(k==0?0:width)+amount
+ § 0<=●.written&&●.written<=●.planned
+ §●.planned<=2147483647?cjAhead(n,k+1,width,●.planned,●.written):cjEnd(●.planned)==0
+{
+ left←cjRest(n,k)
+ ✔ 0<=left&&left<=2147483647
+ ✔ 0<=left×width&&left×width<=4611686014132420609
+ △ k!=0{
+  ✔ left>0
+  ✔ 0<=(left-1)×width&&(left-1)×width<=4611686014132420609
+  ✔ left×width==(left-1)×width+width
+ }
+ CJPair(pair.planned+amount,pair.written+(k==0?0:width)+amount)
+}
+
+○ cjMeasure(parts []ß,separator ß)CJPair
+ § cjBound(●.planned)&&●.written==●.planned
+{
+ n←λparts
+ △ n==0{→ CJPair(0,0)}
+ width←λseparator
+ state←cjInitial(n,width)
+ ტ k,item ε parts ¶ cjAhead(n,k,width,state.planned,state.written){
+  state←cjStep(n,k,width,state,λitem)
+  △ state.planned>2147483647{→ CJPair(0,0)}
+ }
+ state
+}
+
+// Each copy is verified at an arbitrary observation index. Earlier bytes
+// cannot change because the destination begins at the prior cursor.
+CJView{past,value}
+○ cjObserve(piece ß,start,watch,old)CJView
+ † cjBound(start)&&cjBound(watch)&&start+λpiece<=2147483647
+ §●.past==start+λpiece
+ §●.value==(start<=watch&&watch<●.past?piece[watch-start]:old)
+{
+ saved←old
+ k←0
+ ტ k<λpiece
+  ¶ 0<=k&&k<=λpiece
+  ¶ saved==(start<=watch&&watch<start+k?piece[watch-start]:old)
+  ▼λpiece-k{
+  △ start+k==watch{saved←piece[k]}
+  k←k+1
+ }
+ CJView(start+k,saved)
+}
+
+// Repetition starts with one fill and separator. Every following copy is
+// a prefix of the initialized bytes at a whole-period displacement. The
+// final copy is clipped at the end of the last fill.
+CJChunk{bytes,complete}
+○ cjDouble(total,period,used,complete)CJChunk
+ † 0<period&&period<=used&&used<total&&total<=2147483647
+ † 0<complete&&complete<=used&&used==period×complete
+ § 1<=●.bytes&&●.bytes<=used&&used+●.bytes<=total
+ § used+●.bytes==total||used+●.bytes==period×●.complete
+ §●.complete>0&&●.complete<=used+●.bytes
+{
+ remaining←total-used
+ △ remaining<used{→ CJChunk(remaining,complete)}
+ ✔ period×complete<=2147483647
+ CJChunk(used,complete+complete)
+}
+
+○ cjRepeat(total,period)
+ † 0<period&&period<=total&&total<=2147483647
+ §●==total
+{
+ used←period
+ complete←1
+ ტ used<total
+  ¶ period<=used&&used<=total&&0<complete&&complete<=used
+  ¶ used==total||used==period×complete
+  ▼ total-used{
+  chunk←cjDouble(total,period,used,complete)
+  used←used+chunk.bytes
+  complete←chunk.complete
+ }
+ used
+}
+
+Ж cjByteTotals{
+ pieces←ΨΨΨ║(ß)"a""""b"
+ ✔ cjMeasure(pieces,"xy").planned==6&&cjMeasure(║(ß),"x").planned==0
+ ✔ cjObserve("abc",2,3,-1).value==98&&cjObserve("abc",2,1,99).value==99
+ ✔ cjDouble(11,2,4,2).bytes==4&&cjDouble(11,2,8,4).bytes==3
+ ✔ cjRepeat(19,5)==19&&cjRepeat(1,1)==1
+}

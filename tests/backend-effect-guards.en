@@ -1,0 +1,390 @@
+Ђ "../bootstrap/cert.en"
+Ђ "../bootstrap/certreport.en"
+Ђ "../bootstrap/lower.en"
+Ђ "../bootstrap/load.en"
+
+// Each mutation is reassembled with valid relocations and a fresh seal.
+// No changed image is run. The first decoder pass must succeed so that
+// each rejection exercises the effect transcript or runtime ABI reader.
+WorldFixture{arch ß,t Syntax,c Checked,image NativeProduct,traced β}
+
+worldAdmit(f WorldFixture,w NativeProduct)Θ § certStatus(●){
+ △ ¬w.image.ok{→ certErr("no image")}
+ certBackendTrace(f.arch,f.t,f.c,w.ops,w.layout,w.labels,w.text,w.data,w.image.data,f.traced)
+}
+
+worldReject(f WorldFixture,code []Instruction,data ß,reason ß)β
+ § ¬●||λ(reason)>0
+{
+ △ reason==""{→ □}
+ w←irProduct(f.arch,IR(code,""),data)
+ △ ¬w.image.ok||w.image.data==f.image.image.data{★("unchanged or invalid");→ □}
+ first←certInspect(f.arch,w.ops,w.layout,w.labels,w.text,w.data,w.image.data)
+ △ ¬first.ok{★(first.error);→ □}
+ response←worldAdmit(f,w)
+ △ response.ok||φ(response.error,reason)<0{
+  ★(reason)
+  ★(response.error)
+  → □
+ }
+ ■
+}
+worldChange(f WorldFixture,at,x Instruction,reason ß)β
+ § ¬●||0<=at&&at<λ(f.image.ops)
+{
+ △ at<0||at>=λ(f.image.ops){→ □}
+ △ ¬worldReject(f,Δ(f.image.ops,at,x),f.image.data,reason){★(at);→ □}
+ ■
+}
+
+worldSite(f WorldFixture,name ß,label)
+ § ●== -1||0<=●&&●<λ(f.image.ops)
+{
+ first←certLabelFor(checkGlobal(f.t,name))
+ inside←□
+ ტ j,x ε f.image.ops{
+  △ x.op==0&&x.imm==first{inside←■}
+  △ x.op==0&&x.imm==first+1{→ -1}
+  △ inside&&x.op==37&&x.imm==label{→ j}
+ }
+ -1
+}
+
+worldBadCalls(f WorldFixture)β
+ § ¬●||λ(f.image.ops)>0
+{
+ wrong←"counterexample to machine equivalence"
+ ტ method ε ["worldRead","worldConditional","worldIgnored","worldNested"]{
+  at←worldSite(f,method,40)
+  △ ¬worldChange(f,at,ctRuntimeCall(50),wrong){★(method);→ □}
+ }
+ △ ¬worldChange(f,worldSite(f,"worldSolver",50),ctRuntimeCall(40),wrong){→ □}
+ △ ¬worldChange(f,worldSite(f,"worldLine",72),ctRuntimeCall(66),wrong){→ □}
+ code←f.image.ops
+ at←worldSite(f,"worldWrite",42)
+ △ at<3||at>=λ(code)||code[at-2].op!=8{→ □}
+ △ ¬worldChange(f,at-3,cbLoad(0,9,code[at-2].imm),wrong){→ □}
+ callback←worldSite(f,"worldWeb",46)
+ △ callback<1||callback>=λ(code)||code[callback-1].op!=7{→ □}
+ address←certLabelFor(checkGlobal(f.t,"webNext"))
+ △ ¬worldChange(f,callback-1,Instruction(7,3,0,0,address),wrong){→ □}
+ △ ¬worldChange(f,callback-1,cbConst(3,address),"unstamped service address"){→ □}
+ △ ¬worldChange(f,worldSite(f,"worldQuiet",904061),ctRuntimeCall(904000),wrong){→ □}
+ report←worldSite(f,"worldReport",904065)
+ △ report<6||report>=λ(code)||code[report-1].op!=8||code[report-2].op!=8{→ □}
+ △ ¬worldChange(f,report,ctRuntimeCall(904061),wrong){→ □}
+ △ ¬worldChange(f,report-1,cbLoad(5,9,code[report-2].imm),wrong){→ □}
+ // The four-argument request has two implicit zero fields. A changed
+ // default must be caught even though no source node supplies it.
+ get←worldSite(f,"worldGet",901000)
+ △ get<2||get>=λ(code)||code[get-1].op!=4||code[get-2].op!=4{→ □}
+ △ ¬worldChange(f,get-2,cbConst(4,512),wrong){→ □}
+ △ ¬worldChange(f,get-1,cbConst(5,1),wrong){→ □}
+ λ(code)>0
+}
+
+worldBadKernel(f WorldFixture)β
+ § ¬●||λ(f.image.data)>134
+{
+ reason←"external runtime code disagrees with ABI"
+ ops←f.image.ops
+ ტ ◎ ε [40,41,42,46,50,66,72,97,900000,900001,904000,904065,901000,901002]{
+  start←cbTarget(ops,◎)
+  △ start<0||start+1>=λ(ops)||ops[start+1].op!=1{★(◎);→ □}
+  △ ¬worldChange(f,start+1,ctFrame(1,ops[start+1].imm+16),reason){→ □}
+ }
+ // Alter an actual system-call number, independently of the frame.
+ start←cbTarget(ops,66)
+ seen←□
+ ტ j,x ε ops{
+  △ j>start&&x.op==39&&¬seen{
+   change←x
+   change.imm←x.imm+1
+   △ ¬worldChange(f,j,change,reason){→ □}
+   seen←■
+  }
+ }
+ data←f.image.data
+ △ ¬seen||λ(data)<=134{→ □}
+ changed←data[0:134]+"x"+data[135:λ(data)]
+ worldReject(f,ops,changed,"external literal table disagrees with ABI")
+}
+
+// A framed service must pin its per-worker mapping, every client slot,
+// both output paths, and both inline and mapped pending data. Require a
+// fresh physical image for each legal change to an address or bound.
+worldBufferMutations(f WorldFixture)β
+ § ¬●||λ(f.image.ops)>0
+{
+ ops←f.image.ops
+ begin←cbTarget(ops,27)
+ loop←cbTarget(ops,28)
+ end←cbTarget(ops,29)
+ △ begin<0||loop<=begin||end<=loop||end>=λ(ops){→ □}
+ client←0
+ table←0
+ why←"external runtime code disagrees with ABI"
+ ტ k,x ε ops ¶ 0<=client&&client<=k&&0<=table&&table<=k{
+  △ begin<k&&k<end{
+   △ x.op==4&&x.a==7&&(x.imm==16384||x.imm==16||x.imm==72||x.imm==48||x.imm==4096||x.imm==1048577){
+    △ ¬worldChange(f,k,cbConst(7,x.imm+1),why){→ □}
+    △ k<loop{client←client+1}▽{table←table+1}
+   }▽ △ x.op==12&&x.β==4&&x.imm==40{
+    △ ¬worldChange(f,k,cbStore(x.a,x.β,32),why){→ □}
+    △ k<loop{client←client+1}▽{table←table+1}
+   }
+  }
+ }
+ △ client<7||table<7{★(client);★(table);→ □}
+ ■
+}
+
+worldTrial(arch ß,traced β)β
+ § ¬●||asmTarget(arch)
+{
+ △ ¬asmTarget(arch){→ □}
+ t←bootLoad("tests/backend-effects.en").tree
+ △ ¬t.ok{★(t.error);→ □}
+ c←bootCheck(t)
+ △ ¬c.ok{★(c.error);→ □}
+ count←certCoverage(t,c)
+ △ count.eligible!=24||count.total!=count.eligible{★(count.eligible);→ □}
+ w←bootProduct(arch,t,c,traced?"private.trace":"")
+ f←WorldFixture(arch,t,c,w,traced)
+ ok←worldAdmit(f,w)
+ △ ¬ok.ok||φ(ok.data,"(assert world_bad)")<0||φ(ok.data,"(assert web_bad)")<0{★(ok.error);→ □}
+ worldBadCalls(f)&&worldBadKernel(f)&&worldBufferMutations(f)
+}
+
+
+// Re-encode a changed loop, or change one pure numeric binding to a
+// different but type-compatible Enoch function. The decoder must still
+// accept the packets before their semantic checks can reject them.
+worldArrayMutations(f WorldFixture)β
+ § ¬●||λ(f.image.ops)>0
+{
+ code←f.image.ops
+ at←worldSite(f,"filledLarge",30)
+ △ at<1||at+10>=λ(code){→ □}
+ wrong←"wrong repeated array allocation or fill"
+ △ ¬worldChange(f,at-1,cbConst(0,65535),wrong){→ □}
+ △ ¬worldChange(f,at+1,cbLoad(1,0,0),wrong){→ □}
+ △ ¬worldChange(f,at+3,cbConst(3,65535),wrong){→ □}
+ △ ¬worldChange(f,at+5,cbStore(2,1,8),wrong){→ □}
+ △ ¬worldChange(f,at+6,cbConst(7,4),wrong){→ □}
+ △ ¬worldChange(f,at+8,cbConst(7,2),wrong){→ □}
+ △ ¬worldChange(f,at+10,cbJumpTo(35,3,code[at+4].imm),wrong){→ □}
+ ■
+}
+
+worldNumberMutations(f WorldFixture)β
+ § ¬●||λ(f.image.ops)>0
+{
+ pos←worldSite(f,"sqrt",certLabelFor(checkGlobal(f.t,"rkSqrt")))
+ wrong←certLabelFor(checkGlobal(f.t,"rkAbs"))
+ △ pos<4||pos>=λ(f.image.ops){→ □}
+ △ ¬worldChange(f,pos,ctRuntimeCall(wrong),"counterexample to machine equivalence"){→ □}
+ offset←f.image.ops[pos-2]
+ △ offset.op!=4||offset.a!=7||offset.imm<8{→ □}
+ // The name string is not a numeric parameter.
+ worldChange(f,pos-2,cbConst(7,offset.imm-8),"invalid argument layout")
+}
+
+worldSourceTypes(arch ß,traced β,file ß,numeric β)β
+ § ¬●||asmTarget(arch)
+{
+ △ ¬asmTarget(arch){→ □}
+ t←bootLoad(file).tree
+ △ ¬t.ok{★(t.error);→ □}
+ c←bootCheck(t)
+ △ ¬c.ok{★(c.error);→ □}
+ count←certCoverage(t,c)
+ △ count.total<1||count.eligible!=count.total{★(count.eligible);→ □}
+ w←bootProduct(arch,t,c,traced?"private.trace":"")
+ f←WorldFixture(arch,t,c,w,traced)
+ before←worldAdmit(f,w)
+ △ ¬before.ok{★(before.error);→ □}
+ △ numeric{→ worldNumberMutations(f)}
+ △ φ(before.data,"(assert fill_bad)")<0{→ □}
+ worldArrayMutations(f)
+}
+
+// A copied address, wrong process label or lost release can pass byte
+// decoding. Reassemble complete, freshly sealed images for each control.
+jobSite(f WorldFixture,name ß,join β)
+ § ●== -1||●>=0&&●<λ(f.image.ops)
+{
+ begin←certLabelFor(checkGlobal(f.t,name))
+ inside←□
+ ტ ი,x ε f.image.ops{
+  △ x.op==0&&x.imm==begin{inside←■}
+  △ x.op==0&&x.imm==begin+1{→ -1}
+  △ inside&&x.op==0&&cjMarker(x.imm,λ(f.t.nodes))&&cjPhase(x.imm)==(join?2:0){→ ი}
+ }
+ -1
+}
+
+jobMutations(f WorldFixture)β
+ § ¬●||λ(f.image.ops)>0
+{
+ ops←f.image.ops
+ launch←jobSite(f,"launchTwo",□)
+ wait←jobSite(f,"launchTwo",■)
+ inline←jobSite(f,"carryJob",□)
+ △ launch<1||launch+72>=λ(ops)||wait<=launch+72||wait+16>=λ(ops)||inline<1||inline+11>=λ(ops){→ □}
+ wrong←"invalid child process launch"
+ badWait←"invalid task wait or release"
+ △ ¬worldChange(f,launch+4,cbConst(7,9),wrong){→ □}
+ △ ¬worldChange(f,launch+8,cbConst(1,8192),wrong){→ □}
+ △ ¬worldChange(f,launch+10,cbConst(3,2),wrong){→ □}
+ △ ¬worldChange(f,launch+17,cbStore(0,9,0),wrong){→ □}
+ △ ¬worldChange(f,launch+25,cbJumpTo(36,0,ops[launch+25].imm),wrong){→ □}
+ △ ¬worldChange(f,launch+30,cbStore(0,1,8),wrong){→ □}
+ △ ¬worldChange(f,launch+34,cbALU(17,2,2,7),wrong){→ □}
+ △ ¬worldChange(f,launch+37,cbStore(2,9,0),wrong){→ □}
+ △ ¬worldChange(f,launch+47,cbStore(0,1,0),wrong){→ □}
+ △ ¬worldChange(f,launch+53,cbConst(1,8),wrong){→ □}
+ △ ¬worldChange(f,launch+68,cbStore(1,8,56),wrong){→ □}
+ △ ¬worldChange(f,launch+69,cbConst(2,1),wrong){→ □}
+ other←ctRuntimeCall(certLabelFor(checkGlobal(f.t,"differenceJob")))
+ △ ¬worldChange(f,launch+66,other,wrong){→ □}
+ // Both the child and fallback now invoke the same wrong pure function.
+ replaced←Δ(Δ(ops,launch+45,other),launch+66,other)
+ △ ¬worldReject(f,replaced,f.image.data,"counterexample to machine equivalence"){→ □}
+ △ ¬worldChange(f,inline+3,cbConst(1,0),"invalid synchronous launch"){→ □}
+ △ ¬worldChange(f,wait+1,cbLoad(1,9,0),badWait){→ □}
+ △ ¬worldChange(f,wait+2,cbJumpTo(36,1,ops[wait+2].imm),badWait){→ □}
+ △ ¬worldChange(f,wait+4,ctRuntimeCall(7),badWait){→ □}
+ △ ¬worldChange(f,wait+8,cbConst(1,0),badWait){→ □}
+ △ ¬worldChange(f,wait+13,cbLoad(0,9,0),badWait){→ □}
+ △ ¬worldChange(f,wait+16,cbJumpTo(34,0,ops[launch+25].imm),"invalid task flag or control flow"){→ □}
+ at←cbTarget(ops,10)
+ △ at<0||¬worldChange(f,at+2,cbStore(0,9,8),"task runtime code disagrees with ABI"){→ □}
+ ■
+}
+
+// Linux scalar jobs have private stacks and arenas. Mutate only linked
+// packets. Re-decoding and relinking must succeed before each rejection.
+threadMutations(f WorldFixture)β
+ § ¬●||λ(f.image.ops)>0
+{
+ ops←f.image.ops
+ k←jobSite(f,"launchTwo",□)+1
+ w←jobSite(f,"launchTwo",■)+1
+ inline←jobSite(f,"carryJob",□)
+ △ k<2||k+165>=λ(ops)||w<=k+165||w+56>=λ(ops)||inline<0{→ □}
+ △ ¬cxSame(ops,k+7,cxNumber(1,393216)){→ □}
+ △ ¬worldChange(f,k+7,cbConst(1,327680),"unproved Linux thread stack depth"){→ □}
+ page←"invalid Linux thread mapping or guard"
+ △ ¬worldChange(f,k+3,cbConst(7,9),page){→ □}
+ △ ¬worldChange(f,k+9,cbConst(2,3),page){→ □}
+ △ ¬worldChange(f,k+10,cbConst(3,33),page){→ □}
+ △ ¬worldChange(f,k+19,cbConst(1,262144),page){→ □}
+ △ ¬worldChange(f,k+24,cbConst(7,131072),page){→ □}
+ △ ¬worldChange(f,k+28,cbALU(16,1,1,7),page){→ □}
+ capture←"invalid Linux thread argument capture"
+ △ ¬worldChange(f,k+33,cbConst(7,1248),capture){→ □}
+ △ ¬worldChange(f,k+38,cbConst(2,8),capture){→ □}
+ △ ¬worldChange(f,k+43,cbStore(0,6,8),capture){→ □}
+ △ ¬worldChange(f,k+52,cbConst(0,0),capture){→ □}
+ △ ¬worldChange(f,k+54,cbConst(0,0),capture){→ □}
+ △ ¬worldChange(f,k+58,cbConst(0,0),capture){→ □}
+ △ ¬worldChange(f,k+63,cbStore(0,6,192),capture){→ □}
+ arm←f.arch=="linux-arm64"
+ △ ¬worldChange(f,k+67,cbStore(0,1,arm?0:8),capture){→ □}
+ launch←"invalid Linux clone or signal mask"
+ △ ¬worldChange(f,k+74,cbConst(3,4),launch){→ □}
+ △ ¬worldChange(f,k+79,cbConst(7,8),launch){→ □}
+ △ ¬worldChange(f,k+82,cbStore(6,1,0),launch){→ □}
+ △ ¬worldChange(f,k+83,cbConst(7,136),launch){→ □}
+ △ ¬worldChange(f,k+85,cbALU(5,arm?3:4,2,0),launch){→ □}
+ △ ¬worldChange(f,k+87,cbConst(0,0x150f00),launch){→ □}
+ △ ¬worldChange(f,k+89,cbJumpTo(36,0,ops[k+89].imm),launch){→ □}
+ △ ¬worldChange(f,k+92,cbConst(0,0),launch){→ □}
+ △ ¬worldChange(f,k+93,cbConst(7,152),launch){→ □}
+ △ ¬worldChange(f,k+109,cbStore(2,9,0),launch){→ □}
+ child←"invalid Linux thread execution or publication"
+ △ ¬worldChange(f,k+112,cbLoad(8,9,16),child){→ □}
+ △ ¬worldChange(f,k+115,cbLoad(0,1,arm?0:8),child){→ □}
+ △ ¬worldChange(f,k+117,cbConst(7,1288),child){→ □}
+ △ ¬worldChange(f,k+120,cbStore(0,8,136),child){→ □}
+ △ ¬worldChange(f,k+121,cbConst(7,280),child){→ □}
+ △ ¬worldChange(f,k+125,ctRuntimeCall(14),child){→ □}
+ △ ¬worldChange(f,k+126,cbLoad(0,8,280),child){→ □}
+ △ ¬worldChange(f,k+138,cbStore(0,1,arm?0:8),child){→ □}
+ △ ¬worldChange(f,k+140,Instruction(39,0,0,0,arm?94:231),child){→ □}
+ cleanup←"invalid Linux thread cleanup or fallback"
+ △ ¬worldChange(f,k+148,cbLoad(1,9,0),cleanup){→ □}
+ △ ¬worldChange(f,k+162,cbConst(2,1),cleanup){→ □}
+ other←ctRuntimeCall(certLabelFor(checkGlobal(f.t,"differenceJob")))
+ △ ¬worldChange(f,k+159,other,cleanup){→ □}
+ replaced←Δ(Δ(ops,k+119,other),k+159,other)
+ △ ¬worldReject(f,replaced,f.image.data,"counterexample to machine equivalence"){→ □}
+ △ ¬worldChange(f,inline+3,cbConst(1,0),"invalid synchronous launch"){→ □}
+ wait←"invalid task wait or release for Linux thread"
+ △ ¬worldChange(f,w+1,cbJumpTo(36,1,ops[w+1].imm),wait){→ □}
+ △ ¬worldChange(f,w+5,cbLoad(2,1,128),wait){→ □}
+ △ ¬worldChange(f,w+6,cbJumpTo(36,2,ops[w+6].imm),wait){→ □}
+ △ ¬worldChange(f,w+11,cbConst(1,128),wait){→ □}
+ △ ¬worldChange(f,w+15,cbJumpTo(35,0,ops[w+6].imm),wait){→ □}
+ △ ¬worldChange(f,w+19,cbConst(7,4),wait){→ □}
+ △ ¬worldChange(f,w+30,cbJumpTo(34,0,ops[w+6].imm),wait){→ □}
+ △ ¬worldChange(f,w+34,cbLoad(2,3,arm?0:8),wait){→ □}
+ △ ¬worldChange(f,w+36,cbLoad(2,1,136),wait){→ □}
+ △ ¬worldChange(f,w+39,cbLoad(1,0,192),wait){→ □}
+ △ ¬worldChange(f,w+43,cbJumpTo(36,1,ops[w+43].imm),wait){→ □}
+ △ ¬worldChange(f,w+47,cbALU(16,1,1,7),wait){→ □}
+ worldChange(f,w+56+1,cbJumpTo(34,0,ops[k+89].imm),"invalid task flag or control flow")
+}
+
+threadStackTrial(arch ß)β
+ § ¬●||ctrLinux(arch)
+{
+ △ ¬ctrLinux(arch){→ □}
+ t←bootLoad("tests/backend-threads.en").tree
+ △ ¬t.ok{★(t.error);→ □}
+ c←bootCheck(t)
+ △ ¬c.ok{★(c.error);→ □}
+ w←bootProduct(arch,t,c,"")
+ f←WorldFixture(arch,t,c,w,□)
+ proof←worldAdmit(f,w)
+ △ ¬proof.ok{★(proof.error);→ □}
+ start←jobSite(f,"countRec",□)
+ △ start<0||start+8>=λ(w.ops)||w.ops[start+8].imm!=8650752{→ □}
+ △ ¬worldChange(f,start+8,cbConst(1,393216),"unproved Linux thread stack depth"){→ □}
+ append←cbTarget(w.ops,39)
+ △ append<0{→ □}
+ worldChange(f,append+11,cbLoad(4,8,64),"task runtime code disagrees with ABI")
+}
+
+jobTrial(arch ß,traced β)β
+ § ¬●||asmTarget(arch)
+{
+ △ ¬asmTarget(arch){→ □}
+ t←bootLoad("tests/backend-tasks.en").tree
+ △ ¬t.ok{★(t.error);→ □}
+ c←bootCheck(t)
+ △ ¬c.ok{★(c.error);→ □}
+ count←certCoverage(t,c)
+ △ count.total!=21||count.eligible!=count.total{→ □}
+ w←bootProduct(arch,t,c,traced?"private.trace":"")
+ f←WorldFixture(arch,t,c,w,traced)
+ proof←worldAdmit(f,w)
+ △ ¬proof.ok||φ(proof.data,"(assert job_bad)")<0{★(proof.error);→ □}
+ threaded←ctrThread(arch,traced,"i")
+ △ (φ(proof.data,"(assert thread_bad)")>=0)!=threaded{→ □}
+ threaded?threadMutations(f):jobMutations(f)
+}
+
+►() § ●==0||●==1{
+ ტ arch ε ["darwin-arm64","linux-arm64","linux-amd64"]{
+  △ ctrLinux(arch)&&¬threadStackTrial(arch){★("thread stack");★(arch);→ 1}
+  ტ trace ε [□,■]{
+   △ ¬jobTrial(arch,trace){★(arch);→ 1}
+   △ ¬worldSourceTypes(arch,trace,"tests/backend-fill.en",□){★(arch);→ 1}
+   △ ¬worldSourceTypes(arch,trace,"tests/backend-numeric.en",■){★(arch);→ 1}
+  }
+  △ ¬worldTrial(arch,□)||¬worldTrial(arch,■){★(arch);→ 1}
+ }
+ ★("ok task, numeric, repeat, external request, callback, OS ABI and embedded data mutations on three targets")
+}

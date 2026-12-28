@@ -1,0 +1,165 @@
+Ђ "proveknown.en"
+
+vcSize(typ ß,x ß)ß
+ §λ●<=1048608
+{
+ △λx>1048576{→ ""}
+ △ typ=="s"{→ "(size "+x+")"}
+ △ checkVec(typ){→ "(vlen "+x+")"}
+ end←φtyp"]"
+ △ end<=1||¬checkArray(typ){→ ""}
+ n←№typ[1:end]0
+ n>0&&n<=65536?ςn:""
+}
+
+☆ vcElements(typ ß,x ß)ß{checkVec(typ)?vcOne("vdata",x):x}
+☆ vcRange(ი ß,n ß)ß{vcAnd(vcTwo("<=","0",ი),vcTwo("<",ი,n))}
+
+// The length is observable, but uninitialized elements never are. A new
+// symbol for each empty vector avoids inventing a default record value.
+vcVector(state VCState,sort ß)VCState
+ § vcValued(●)
+{
+ △λsort==0{→ vcFault(state,0,"bad vector sort")}
+ x←vcName(λstate.lines)
+ z←vcLine(state,vc5("(declare-const ",x," ",sort,")"))
+ z←vcLine(z,vcOne("assert",vcEqual(vcOne("vlen",x),"0")))
+ vcRemember(vcValue(z,x),║(VCSlot),0)
+}
+
+vcArray(state VCState,n Node,sort ß,values []VCSlot)VCState
+ § vcValued(●)
+{
+ △λvalues==0{→ vcFault(state,n.at,"empty array")}
+ value←vc5("((as const ",sort,") ",values[0].value,")")
+ z←vcDef(state,sort,value)
+ △ n.kind=="array"{
+  ტ ი,item ε values{
+   △ი>0{z←vcDef(z,sort,vcThree("store",z.value,ςი,item.value))}
+  }
+ }
+ vcValue(z,z.value)
+}
+
+vcStore(tree Syntax,state VCState,n Node,values []VCSlot,assume β)VCState
+ § vcValued(●)
+{
+ typ←vcSlotAt(values,0).typ
+ v←vcAt(values,0)
+ size←vcOne("vlen",v)
+ index←vcAt(values,1)
+ value←vcAt(values,2)
+ z←state
+ △ n.text=="push"{
+  z←vcAssert(z,vcTwo("<",size,"2147483647"),n.at,"vector length limit",assume)
+  value←index
+  index←size
+  size←vcTwo("+",size,"1")
+ }▽{
+  z←vcAssert(z,vcRange(index,size),n.at,"vector update index",assume)
+ }
+ data←vcThree("store",vcOne("vdata",v),index,value)
+ z←vcDef(z,vcSort(tree,typ),vcTwo("mkVec",size,data))
+ count←vcCount(state,typ,v)
+ △ count<0{→ z}
+ vcRemember(z,║(VCSlot),n.text=="push"?count+1:count)
+}
+
+// Selection follows a proved index check or the iteration guard.
+vcSelect(tree Syntax,state VCState,typ ß,x ß,ი ß)VCState
+ § vcValued(●)
+{
+ △ typ=="s"{
+  raw←vcGround(state,x)
+  k←№ი-1
+  △ raw.ok&&0<=k&&k<λraw.data&&ი==ςk{→ vcValue(state,ςraw.data[k])}
+  β←vcDef(state,"Int",vcTwo("getByte",x,ი))
+  → vcValue(vcAssume(β,vcThree("<=","0",β.value,"255")),β.value)
+ }
+ elem←checkElement(typ)
+ z←vcDef(state,vcSort(tree,elem),vcTwo("select",vcElements(typ,x),ი))
+ vcWell(z,elem,z.value)
+}
+
+// When a byte sequence is used by a quantified specification the length
+// alone is insufficient: relate every byte of a slice or concatenation.
+vcByteLaw(state VCState,term ß)VCState
+ § vcValued(●)
+{
+ △¬state.laws||state.exact{→ vcValue(state,state.value)}
+ x←state.value
+ guard←vcRange("bi",vcLength(x))
+ უ←vcImplies(guard,vcEqual(vcTwo("getByte",x,"bi"),term))
+ vcValue(vcAssume(state,vcTwo("forall","((bi Int))",უ)),x)
+}
+
+vcAccess(tree Syntax,state VCState,n Node,values []VCSlot,assume β)VCState
+ § vcValued(●)
+{
+ typ←vcSlotAt(values,0).typ
+ x←vcAt(values,0)
+ lo←vcAt(values,1)
+ hi←vcAt(values,2)
+ size←vcSize(typ,x)
+ △λsize==0{→ vcFault(state,n.at,"invalid collection length")}
+ △ n.kind=="index"{
+  z←vcAssert(state,vcRange(lo,size),n.at,"index in bounds",assume)
+  → vcSelect(tree,z,typ,x,lo)
+ }
+ safe←vcAnd(vcThree("<=","0",lo,hi),vcTwo("<=",hi,size))
+ z←vcAssert(state,safe,n.at,"slice in bounds",assume)
+ length←vcTwo("-",hi,lo)
+ △ checkVec(typ){
+  data←vcTwo("lambda","((vi Int))",vcTwo("select",vcOne("vdata",x),vcTwo("+","vi",lo)))
+  → vcDef(z,vcSort(tree,typ),vcTwo("mkVec",length,data))
+ }
+ △ typ!="s"{→ vcFault(z,n.at,"unsupported slice")}
+ raw←vcGround(z,x)
+ a←№lo-1
+ bIndex←№hi-1
+ △ raw.ok&&0<=a&&a<=bIndex&&bIndex<=λraw.data&&lo==ςa&&hi==ςbIndex{
+  → vcLiteral(z,raw.data[a:bIndex])
+ }
+ z←vcDef(z,"Bytes",vcThree("sub",x,lo,hi))
+ β←z.value
+ z←vcAssume(z,vcEqual(vcLength(β),length))
+ z←vcAssume(z,vcImplies(vcAnd(vcEqual(lo,"0"),vcEqual(hi,size)),vcEqual(β,x)))
+ vcByteLaw(z,vcTwo("getByte",x,vcTwo("+",lo,"bi")))
+}
+
+vcCat(state VCState,x ß,y ß,at,assume β)VCState
+ § vcValued(●)
+{
+ a←vcLength(x)
+ size←vcTwo("+",a,vcLength(y))
+ z←vcAssert(state,vcTwo("<=",size,"2147483647"),at,"concatenation length",assume)
+ left←vcGround(z,x)
+ right←vcGround(z,y)
+ △ left.ok&&right.ok&&λleft.data+λright.data<=65536{→ vcLiteral(z,left.data+right.data)}
+ z←vcDef(z,"Bytes",vcTwo("cat",x,y))
+ z←vcAssume(z,vcEqual(vcLength(z.value),size))
+ // The two halves of a concatenation are also equal as byte strings,
+ // not merely pointwise at the indices a particular proof has observed.
+ △¬z.exact{
+  z←vcAssume(z,vcEqual(vcThree("sub",z.value,"0",a),x))
+  z←vcAssume(z,vcEqual(vcThree("sub",z.value,a,size),y))
+ }
+ △¬z.laws||z.exact{→ vcValue(z,z.value)}
+ term←vcIf(vcTwo("<","bi",a),vcTwo("getByte",x,"bi"),vcTwo("getByte",y,vcTwo("-","bi",a)))
+ vcByteLaw(z,term)
+}
+
+// Callee environments initially have only actual parameters. Quantifier
+// binders in a callee's contracts can require additional checker slots.
+vcBind(ctx VCContext,state VCState,id,x ß)VCState
+ §λ●.error>0||0<λ●.bound&&λ●.vars>vcBinding(ctx,id)
+{
+ k←vcBinding(ctx,id)
+ △ k<0||k>=1000000||λstate.bound>=256{→ vcFault(state,0,"invalid binder")}
+ slots←state.vars
+ ტ λslots<=k ¶λslots<=2147483647 ▼ k+1-λslots{slots←Ψslots vcEmpty()}
+ z←state
+ z.vars←Δslots k VCSlot("i",x)
+ z.bound←Ψstate.bound vc3("(",x," Int)")
+ z
+}

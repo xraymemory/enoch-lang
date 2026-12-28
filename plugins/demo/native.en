@@ -1,0 +1,12 @@
+მ "transforms.en"
+ҩ "offline.en"
+
+►() § ●==0 ♪ "HELLO, ENOCH!"{
+ ✔ cents`12`==1200
+ ★(shout`hello, enoch!`)
+}
+
+Ж prices{
+ ✔ cents`09`==900&&cents¬("9")==900
+ ✔ shout`سلام`=="سلام"
+}

@@ -1,0 +1,168 @@
+Ђ "regexparse.en"
+
+// Match the checked Thompson program against every row of the emitted
+// automaton independently of the subset constructor. Each bit denotes a
+// program counter. Position len(ops) is the sole accepting position.
+CDMask{a,β,c,d}
+☆ cdaEmpty()CDMask{CDMask(0,0,0,0)}
+☆ cdaSame(x CDMask,y CDMask)β{x.a==y.a&&x.β==y.β&&x.c==y.c&&x.d==y.d}
+☆ cdaWord(x CDMask,ი){ი<64?x.a:ი<128?x.β:ი<192?x.c:x.d}
+☆ cdaHas(x CDMask,ი)β{
+ 0<=ი&&ი<=255&&(cdaWord(x,ი)&(1<<(ი&63)))!=0
+}
+☆ cdaOne(ი)CDMask{
+ CDMask(0<=ი&&ი<64?1<<ი:0,64<=ი&&ი<128?1<<(ი-64):0,
+  128<=ი&&ი<192?1<<(ი-128):0,192<=ი&&ი<256?1<<(ი-192):0)
+}
+☆ cdaUnion(x CDMask,y CDMask)CDMask{CDMask(x.a|y.a,x.β|y.β,x.c|y.c,x.d|y.d)}
+☆ cdaMeet(x CDMask,y CDMask)CDMask{CDMask(x.a&y.a,x.β&y.β,x.c&y.c,x.d&y.d)}
+
+// Warshall's recurrence. A new path either already existed or can be
+// split at this pivot into two paths that used only earlier pivots.
+// watch occurs only in the proof. The computed row vector is independent
+// of this arbitrary observation index.
+○ cdaPivot(rows []CDMask,k,watch)[]CDMask
+ † λ(rows)<=256&&0<=k&&k<λ(rows)&&0<=watch&&watch<λ(rows)
+ § λ(●)==λ(rows)
+ § cdaSame(●[watch],cdaHas(rows[watch],k)?cdaUnion(rows[watch],rows[k]):rows[watch])
+{
+ pivot←rows[k]
+ old←rows[watch]
+ wanted←cdaHas(old,k)?cdaUnion(old,pivot):old
+ out←║(CDMask)
+ ტ j,row ε rows
+  ¶ λ(out)==j
+  ¶ watch>=j||cdaSame(out[watch],wanted){
+  next←cdaHas(row,k)?cdaUnion(row,pivot):row
+  △ watch==j{✔ cdaSame(row,old);✔ cdaSame(next,wanted)}
+  out←Ψ(out,next)
+ }
+ out
+}
+
+// Direct epsilon edges are the relative jump and the optional fall-through.
+// Consuming states and the accepting state are the only observable members
+// of a closed state. Different epsilon-only paths can share a DFA row.
+○ cdaClosures(ops []RxOp)[]CDMask
+ † λ(ops)<=255
+ § λ(●)==0||λ(●)==λ(ops)+1
+{
+ n←λ(ops)
+ terminal←cdaOne(n)
+ graph←║(CDMask)
+ ტ pc,op ε ops ¶ λ(graph)==pc{
+  △ λ(op.pairs)>512||λ(op.pairs)%2!=0{→ ║(CDMask)}
+  row←cdaOne(pc)
+  △ λ(op.pairs)==0{
+   △ op.offset< -pc||op.offset>n-pc{→ ║(CDMask)}
+   row←cdaUnion(row,cdaOne(pc+op.offset))
+   △ op.split{row←cdaUnion(row,cdaOne(pc+1))}
+  }▽{terminal←cdaUnion(terminal,row)}
+  graph←Ψ(graph,row)
+ }
+ graph←Ψ(graph,cdaOne(n))
+ k←0
+ ტ k<=n ¶ 0<=k&&k<=n+1&&λ(graph)==n+1 ▼ n+1-k{
+  graph←cdaPivot(graph,k,k)
+  k←k+1
+ }
+ visible←║(CDMask)
+ ტ pc,row ε graph ¶ λ(visible)==pc{visible←Ψ(visible,cdaMeet(row,terminal))}
+ visible
+}
+
+// Evaluate all 256 byte columns directly, including LF and NUL. This does
+// not depend on the alphabet intervals chosen by the DFA generator.
+☆ cdaAccept(op RxOp,ch)β{
+ λ(op.pairs)!=0&&(op.neg!=Э(k,0,λ(op.pairs)/2,
+  op.pairs[2×k]<=ch&&ch<=op.pairs[2×k+1]))
+}
+
+○ cdaColumns(ops []RxOp)[]CDMask
+ † λ(ops)<=255
+ § λ(●)==256
+{
+ columns←║(CDMask)
+ c←0
+ ტ c<256 ¶ 0<=c&&c<=256&&λ(columns)==c ▼ 256-c{
+  column←cdaEmpty()
+  ტ pc,op ε ops{
+   △ cdaAccept(op,c){column←cdaUnion(column,cdaOne(pc))}
+  }
+  columns←Ψ(columns,column)
+  c←c+1
+ }
+ columns
+}
+
+○ cdaNext(state CDMask,column CDMask,closures []CDMask)CDMask
+ † 1<=λ(closures)&&λ(closures)<=256
+ § λ(closures)!=1||cdaSame(●,cdaEmpty())
+{
+ enabled←cdaMeet(state,column)
+ next←cdaEmpty()
+ pc←0
+ ტ pc+1<λ(closures)
+  ¶ 0<=pc&&pc<λ(closures)&& (pc!=0||cdaSame(next,cdaEmpty()))
+  ▼ λ(closures)-pc{
+  △ cdaHas(enabled,pc){next←cdaUnion(next,closures[pc+1])}
+  pc←pc+1
+ }
+ next
+}
+
+○ cdaAddress(row,rows,c)
+ † 0<=row&&row<rows&&rows<=1024&&0<=c&&c<=255
+ § ●==513×row+1+2×c
+ § 513×row<●&&●+1<513×(row+1)&&●+1<513×rows
+{513×row+1+2×c}
+
+☆ cdaTableSize(data ß)β{1026<=λ(data)&&λ(data)<=525312&&λ(data)%513==0}
+
+// Row zero starts from the initial epsilon closure. Row one is the
+// explicit empty sink. Every other row must be discovered in order.
+// Matching every acceptance flag and every labelled transition gives
+// equality on every finite byte string by induction over its prefixes.
+○ cdaEquivalent(pattern ß,data ß)β
+ § ¬●||λ(pattern)<=8192&&cdaTableSize(data)
+{
+ △ λ(pattern)>8192||¬cdaTableSize(data){→ □}
+ parsed←rxParse(pattern,0,128)
+ △ parsed.error!=""||parsed.next!=λ(pattern){→ □}
+ n←λ(parsed.ops)
+ closures←cdaClosures(parsed.ops)
+ △ λ(closures)!=n+1{→ □}
+ classes←cdaColumns(parsed.ops)
+ total←λ(data)/513
+ states←Ψ(Ψ(║(CDMask),closures[0]),cdaEmpty())
+ row←0
+ ტ row<total
+  ¶ 0<=row&&row<=total&&2<=λ(states)&&λ(states)<=total
+  ▼ total-row{
+  △ row>=λ(states){→ □}
+  here←states[row]
+  at←513×row
+  △ data[at]!=(cdaHas(here,n)?1:0){→ □}
+  next←cdaEmpty()
+  c←0
+  ტ c<256 ¶ 0<=c&&c<=256&&2<=λ(states)&&λ(states)<=total ▼ 256-c{
+   address←cdaAddress(row,total,c)
+   dest←data[address]+256×data[address+1]
+   △ dest>=total||dest>λ(states){→ □}
+   △ c==0||¬cdaSame(classes[c],classes[c-1]){next←cdaNext(here,classes[c],closures)}
+   △ dest==λ(states){states←Ψ(states,next)}
+   ▽ △ ¬cdaSame(states[dest],next){→ □}
+   c←c+1
+  }
+  row←row+1
+ }
+ λ(states)==total
+}
+
+Ж cdaBitMatrix{
+ state←cdaUnion(cdaOne(0),cdaUnion(cdaOne(63),cdaOne(255)))
+ ✔ cdaHas(state,63)&&¬cdaHas(state,64)&&cdaHas(state,255)
+ ✔ ¬cdaHas(state,-1)&&¬cdaHas(state,256)
+ ✔ cdaSame(cdaMeet(state,cdaOne(63)),cdaOne(63))
+ ✔ ¬cdaEquivalent("x","")&&¬cdaEquivalent("","bad")
+}

@@ -1,0 +1,75 @@
+// Scanner offsets count source bytes, not decoded values or Unicode scalars.
+Ж tcFrontUtf8Boundaries{
+ ✔ frontRune(0)=="\x00"&&frontRune(127)=="\x7f"
+ ✔ frontRune(128)=="\xc2\x80"&&frontRune(2047)=="\xdf\xbf"
+ ✔ frontRune(2048)=="\xe0\xa0\x80"&&frontRune(55295)=="\xed\x9f\xbf"
+ ✔ frontRune(57344)=="\xee\x80\x80"&&frontRune(65535)=="\xef\xbf\xbf"
+ ✔ frontRune(65536)=="\xf0\x90\x80\x80"&&frontRune(1114111)=="\xf4\x8f\xbf\xbf"
+ ✔ frontUTF8Error("\xc2\x80\xe0\xa0\x80\xed\x9f\xbf\xf0\x90\x80\x80\xf4\x8f\xbf\xbf")== -1
+ ტ invalid ε ["\x80","\xc0\xaf","\xf5","\xc2","\xc2\x7f","\xc2\xc0","\xe0\x9f\xbf","\xed\xbf\xbf","\xf0\x8f\xbf\xbf","\xf4\x90\x80\x80"]{
+  ✔ frontUTF8Error("猫"+invalid)==3
+ }
+ ტ broken ε ["\xe1\x80","\xe1\x80\x7f","\xe1\x80\xc0","\xf0\x90\x80","\xf0\x90\x80\x7f","\xf0\x90\x80\xc0"]{
+  ✔ bootLex("//"+broken).error=="invalid UTF-8 at byte 2"
+ }
+ ✔ frontGlyph("\xe1",0).kind=="invalid"&&frontGlyph("▓",0).text=="Frame"
+ ✔ bootLex("a🜴").tokens[1].text=="todo"&&bootLex("🝿").tokens[0].text=="quest"
+}
+
+Ж tcFrontEscapeForms{
+ ß←frontReadString("x\"q\\a\\b\\f\\n\\r\\t\\v\\\"\\\\z\"!",1)
+ ✔ß.ok&&ß.value=="q\x07\x08\x0c\n\r\t\x0b\"\\z"&&ß.next==23
+ decoded←bootLex("\"\\000\\377\\xAF\\u0041\\u00e9\\uE000\\U0001F642\"")
+ ✔ decoded.ok&&λdecoded.tokens==1&&decoded.tokens[0].text=="\x00\xff\xafAé\xee\x80\x80🙂"
+ ტ bad ε ["\\","\\q","\\12","\\08a","\\400","\\xz0","\\uD800","\\udfff","\\U00110000","\\Uffffffff"]{
+  x←frontEscape("abc"+bad,3)
+  ✔¬x.ok&&x.next==3&&x.value==""
+ }
+ ✔ bootLex("\"é\\q\"").error=="bad string or escape at byte 3"
+ ✔ bootLex("\"x\n\"").error=="bad string or escape at byte 2"
+ ✔ bootLex("\"unfinished").error=="bad string or escape at byte 11"
+ ✔ bootLex("tag`raw").error=="unterminated tagged literal at byte 3"
+ ✔ bootLex(" \t\r#bad").error=="unexpected character at byte 3"
+}
+
+Ж tcFrontNumberBoundaries{
+ scan←bootLex("0 0xaF 123.45E+6 7e-2 8E3 9.x")
+ ✔ scan.ok&&λscan.tokens==8
+ ✔ scan.tokens[0].kind=="int"&&scan.tokens[1].text=="0xaF"
+ ✔ scan.tokens[2].kind=="float"&&scan.tokens[2].text=="123.45E+6"
+ ✔ scan.tokens[3].text=="7e-2"&&scan.tokens[4].kind=="float"
+ ✔ scan.tokens[5].text=="9"&&scan.tokens[6].kind=="."&&scan.tokens[7].text=="x"
+ ტ bad ε ["0x","0xg","1e","1Ez","1E-","2.4e+z"]{✔ bootLex("a←"+bad).error=="bad number at byte 4"}
+ ✔ frontCount("0x")==0&&frontCount("0xA?")==0&&frontCount("0x0")==0
+ ✔ frontCount("-1")==0&&frontCount("65537")==0&&frontCount("65536")==65536
+ ✔ frontMinMagnitude("0x0008000000000000000")&&¬frontMinMagnitude("000000000000000000000")
+ min←frontExpr(bootLex("-0x008000000000000000").tokens,0,║(Node),0,4)
+ ✔ min.ok&&min.nodes[0].text=="0x8000000000000000"
+ ✔ frontExpr(bootLex("9223372036854775808").tokens,0,║(Node),0,4).error=="integer out of range at byte 0"
+}
+
+Ж tcFrontSourceSpans{
+ source←"#!runner\n_é猫🙂9\t←\r(1\n+2)\n\n[3\n]\n`tag`\n// no newline"
+ scan←bootLex(source)
+ ✔ scan.ok&&λscan.tokens==14
+ t←scan.tokens
+ ✔ t[0].text=="_é猫🙂9"&&t[0].at==9&&t[0].end==20
+ ✔ t[7].kind==";"&&t[11].kind==";"&&t[12].kind=="tag"&&t[13].kind==";"
+ ✔ frontAt(t,0)==9&&frontAt(t,-1)==t[13].end&&frontAt(t,λt)==t[13].end
+ ✔ frontAt(║(BootToken),0)==0&&frontKind(t,-1)==""&&frontText(t,λt)==""
+ ✔ frontText(t,-1)==""&&frontWord(t,1)==""&&frontWord(t,0)==t[0].text
+ ✔¬frontIdentifier(t,-1)&&¬frontIdentifier(t,1)&&¬frontIdentifier(t,λt)
+ ✔¬frontIdentifier(Ψ║(BootToken)BootToken("name","",0,0,0),0)
+ ✔ frontLexError(2,frontSpellTable()).error=="lexical error"
+ ✔ frontFail(2,frontSpellTable()).error=="invalid syntax at byte 2"
+}
+
+Ж tcFrontOperatorTokens{
+ t←bootLex("== != <= >= && || << >> < > + -× / % ~¬ | & ^").tokens
+ ✔λt==20
+ ტ j,op ε t{✔ frontPair(op.text)==(j<8)}
+ ✔ frontPrec("||")==2&&frontPrec("&&")==3&&frontPrec("|")==4&&frontPrec("^")==5&&frontPrec("&")==6
+ ✔ frontPrec("!=")==7&&frontPrec(">=")==8&&frontPrec(">>")==9&&frontPrec("-")==10&&frontPrec("%")==11
+ ტ name ε ["if","else","for","in","pre","post","inv","dec","assert","return","true","false","async","await","gen","yield","test","pure","spec","use","result","plugin","schema","emits"]{✔ frontKeyword(name)}
+ ✔¬frontKeyword("postfix")&&¬frontKeyword("macro")
+}

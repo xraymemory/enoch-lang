@@ -1,0 +1,307 @@
+Ђ "polyimpl.en"
+
+// One queue entry per distinct monomorphic declaration. Queueing before
+// processing the body makes repeated and recursive uses share one instance.
+PolyResolution{error ß,label ß,next,queue []PolyUse}
+PolyCase{index,variant ß,predicate β}
+
+☆ polyGlobal()PolyUse{polyDefault(polyEmpty(),║(ß),"")}
+☆ polyQualified(t []BootToken,ი)β{frontKind(t,ი+1)==":"&&frontKind(t,ი+2)==":"}
+☆ polyArg(u PolyUse,j)ß{0<=j&&j<λ(u.args)?u.args[j]:""}
+
+polyResolveFail(at,reason ß)PolyResolution
+ § λ(●.error)>0
+{PolyResolution(frontLexError(at,reason).error,"",0,║(PolyUse))}
+
+// Collection arguments need an identifier-safe representation. Keep the
+// exact prefix length so []V_i and [][]i cannot acquire the same spelling.
+polyShapeLabel(typ ß)ß
+ † 0<λ(typ)&&λ(typ)<=1024
+ § λ(●)<=1100
+{
+ parts←║(ß)
+ k←0
+ ტ k<λ(typ)&&(typ[k]==91||typ[k]==93||frontDigit(typ[k]))
+  ¶ 0<=k&&k<=λ(typ)&&λ(parts)==k ▼ λ(typ)-k{
+  c←typ[k]
+  parts←Ψ(parts,c==91?"A":c==93?"Z":ბ(c))
+  k←k+1
+ }
+ prefix←ჯ(parts,"")
+ △ λ(prefix)!=k||k>=λ(typ){→ ""}
+ "v"+ς(k)+"_"+prefix+"_"+ς(λ(typ)-k)+"_"+typ[k:λ(typ)]
+}
+
+// Lengths, not an unescaped separator: (A_B,C) and (A,B_C) are distinct.
+polyLabel(name ß,args []ß)ß
+ § λ(●)<=1024
+{
+ △ ¬polyIdent(name){→ ""}
+ out←"__poly_"+ς(λ(name))+"_"+name
+ ტ x ε args ¶ λ(out)<=1024{
+  △ λ(x)==0||λ(x)>1024{→ ""}
+  △ ა(x,"["){
+   code←polyShapeLabel(x)
+   △ code==""{→ ""}
+   out←out+"_"+code
+  }▽{out←out+"_"+ς(λ(x))+"_"+x}
+  △ λ(out)>1024{→ ""}
+ }
+ out
+}
+
+// A case can be qualified by its owning enum or abbreviated when the name is
+// unique throughout the declaration closure. Ambiguity never picks by order.
+polySelect(defs []PolyDef,owner ß,member ß)PolyCase
+ § -2<=●.index&&●.index<λ(defs)
+ § ●.index<0||0<λ(●.variant)&&λ(●.variant)<=96
+{
+ chosen←PolyCase(-1,"",□)
+ ტ k,d ε defs ¶ -1<=chosen.index&&chosen.index<k&&
+  (chosen.index<0||0<λ(chosen.variant)&&λ(chosen.variant)<=96){
+  △ polyEnum(d)&&(owner==""||d.name==owner){
+   level←0
+   ტ j,x ε d.body ¶ 0<=level&&level<=j&& -1<=chosen.index&&chosen.index<=k&&
+    (chosen.index<0||0<λ(chosen.variant)&&λ(chosen.variant)<=96){
+    △ j>=3&&level==0&&x.kind=="name"&&polyIdent(x.text)&&
+       (x.text==member||"is"+x.text==member){
+     △ chosen.index>=0{→ PolyCase(-2,"",□)}
+     chosen←PolyCase(k,x.text,x.text!=member)
+    }
+    △ x.kind=="("{level←level+1}
+    △ x.kind==")"&&level>0{level←level-1}
+   }
+  }
+ }
+ chosen
+}
+
+polyCaseName(label ß,variant ß,predicate β)ß
+ § λ(●)<=1200
+{
+ △ λ(label)>1024||λ(variant)>96||variant==""{→ ""}
+ (predicate?"is":"")+"__poly_case_"+ς(λ(label))+"_"+label+"_"+variant
+}
+
+polyResolve(t []BootToken,start,defs []PolyDef,scope PolyUse,queue []PolyUse,depth)PolyResolution
+ † 0<=start&&start<=λ(t)&&0<=depth&&depth<=32
+ § λ(●.error)>0||start<●.next&&●.next<=λ(t)&&λ(●.label)>0&&λ(●.queue)<=polyInstanceLimit()
+ ▼ depth
+{
+ at←frontAt(t,start)
+ name←frontWord(t,start)
+ △ depth==0||λ(queue)>polyInstanceLimit(){→ polyResolveFail(at,"generic nesting or instance limit")}
+ △ frontKind(t,start)=="["{
+  prefix←polyCollection(t,start)
+  △ prefix.shape==""{→ polyResolveFail(at,"invalid collection type prefix")}
+  item←polyResolve(t,prefix.next,defs,scope,queue,depth-1)
+  △ λ(item.error)>0{→ item}
+  △ λ(item.label)+λ(prefix.shape)>1024{→ polyResolveFail(at,"collection argument too large")}
+  → PolyResolution("",prefix.shape+item.label,item.next,item.queue)
+ }
+ △ start==λ(t)||¬polyIdent(name){→ polyResolveFail(at,"expected a named type or specialization")}
+ △ ¬polyQualified(t,start){
+  j←polyParam(scope.item.params,name)
+  △ j>=0&&polyValueParam(scope.item.params[j]){→ polyResolveFail(at,"a value parameter cannot be used as a type")}
+  arg←j<0?name:polyArg(scope,j)
+  △ arg==""{→ polyResolveFail(at,"unbound type parameter")}
+  → PolyResolution("",გ,start+1,queue)
+ }
+ △ frontKind(t,start+3)!="["&&start+4<=λ(t){
+  associated←polyProjection(defs,scope,name,frontWord(t,start+3),■)
+  △ associated!=""{→ PolyResolution("",associated,start+4,queue)}
+ }
+ d←polyDef(defs,name)
+ selected←PolyCase(-1,"",□)
+ △ d.name==""{
+  selected←polySelect(defs,"",name)
+  △ selected.index== -2{→ polyResolveFail(at,"ambiguous generic case: qualify it with its enum")}
+  △ selected.index>=0{d←defs[selected.index]}
+ }
+ △ d.name==""||polyTrait(d)||polyNamed(d)||frontKind(t,start+3)!="["||start+4>λ(t){
+  → polyResolveFail(at,"expected a generic name followed by ::[types]")
+ }
+ args←║(ß)
+ choices←║(ß)
+ pending←queue
+ ი←start+4
+ ტ ი<λ(t)&&t[ი].kind!="]"
+  ¶ start<ი&&ი<=λ(t)&&λ(args)<=8&&λ(choices)==λ(args)&&λ(pending)<=polyInstanceLimit() ▼ λ(t)-ი{
+  △ λ(args)>=8{→ polyResolveFail(at,"too many type arguments")}
+  △ λ(args)<λ(d.params)&&polyValueParam(d.params[λ(args)]){
+   value←polyConstant(t,ი)
+   △ value.amount<0{→ polyResolveFail(frontAt(t,ი),"expected a closed natural expression with values in 0..65536")}
+   args←Ψ(args,ς(value.amount))
+   choices←Ψ(choices,"")
+   ი←value.next
+  }▽{
+   child←polyResolve(t,ი,defs,scope,pending,depth-1)
+   △ child.error!=""{→ child}
+   need←λ(args)<λ(d.params)?d.params[λ(args)].need:""
+   picked←polyChoose(t,ი,child.next,child.label,defs,scope,need)
+   △ picked.typ==""{→ polyResolveFail(frontAt(t,ი),"trait implementation does not match receiver and bound")}
+   args←Ψ(args,picked.typ)
+   choices←Ψ(choices,picked.selected)
+   pending←child.queue
+   ი←picked.next
+  }
+  △ frontKind(t,ი)!="]"{
+   △ ი==λ(t)||frontKind(t,ი)!=","||frontKind(t,ი+1)=="]"{→ polyResolveFail(frontAt(t,ი),"expected , or ] in specialization")}
+   ი←ი+1
+  }
+ }
+ △ ი==λ(t)||λ(args)!=λ(d.params){→ polyResolveFail(at,"wrong number of generic arguments or missing ]")}
+ label←polySelectedLabel(polyLabel(d.name,args),choices)
+ △ label==""{→ polyResolveFail(at,"oversized specialization name")}
+ next←ი+1
+ △ polyQualified(t,ი){
+  △ selected.index>=0||¬polyEnum(d)||ი+4>λ(t){→ polyResolveFail(at,"expected an enum specialization before a case")}
+  selected←polySelect(defs,d.name,frontWord(t,ი+3))
+  △ selected.index<0{→ polyResolveFail(at,"unknown or ambiguous generic case")}
+  next←ი+4
+ }
+ emitted←selected.index<0?label:polyCaseName(label,selected.variant,selected.predicate)
+ △ λ(emitted)==0{→ polyResolveFail(at,"invalid specialized case")}
+ ტ useItem ε pending{△ useItem.label==label{→ PolyResolution("",emitted,next,pending)}}
+ △ λ(pending)>=polyInstanceLimit(){→ polyResolveFail(at,"Γ instance limit (512)")}
+ PolyResolution("",emitted,next,Ψ(pending,PolyUse(d,args,label,choices)))
+}
+
+☆ polyName(text ß,at)BootToken{BootToken("name",text,at,at,0)}
+☆ polyPunct(k ß,at)BootToken{BootToken(k,k,at,at,0)}
+☆ polyRename(x BootToken,text ß)BootToken{BootToken("name",text,x.at,x.end,0)}
+☆ polySub(x ß,param ß,arg ß)ß{x==param?arg:x}
+
+// Real spec adapters make the existing checker validate *every* method,
+// including unused ones. They cannot hide preconditions, effects or axioms.
+// spec <unique>(a0 Actual,... )Result{method_Actual(a0,...)}
+polyWitness(at,label ß,arg ß,param ß,m PolyMethod,entry ß)[]BootToken
+ † λ(m.inputs)<=8&&λ(m.name)<=96&&λ(arg)<=1024
+ § λ(●)<=64
+{
+ out←Ψ(Ψ(║(BootToken),polyName("spec",at)),polyName(label,at))
+ out←Ψ(out,polyPunct("(",at))
+ ტ j,x ε m.inputs ¶ λ(out)<=3+3×j{
+  △ j>0{out←Ψ(out,polyPunct(",",at))}
+  out←Ψ(out,polyName("a"+ς(j),at))
+  out←Ψ(out,polyName(polySub(x,param,arg),at))
+ }
+ out←Ψ(out,polyPunct(")",at))
+ out←Ψ(out,polyName(polySub(m.output,param,arg),at))
+ out←Ψ(out,polyPunct("{",at))
+ out←Ψ(out,polyName(entry==""?m.name+"_"+arg:entry,at))
+ out←Ψ(out,polyPunct("(",at))
+ ტ j,x ε m.inputs ¶ λ(out)<=32+2×j{
+  △ j>0{out←Ψ(out,polyPunct(",",at))}
+  out←Ψ(out,polyName("a"+ς(j),at))
+ }
+ Ψ(Ψ(out,polyPunct(")",at)),polyPunct("}",at))
+}
+
+// A concrete law is an ordinary universally checked function. Its return
+// value is true. The original expression is an additional postcondition,
+// never a precondition or an axiom available to the generic caller.
+polyLawInstance(d PolyDef,u PolyUse,j,arg ß,rule PolyLaw)BootLex
+ § ●.ok?●.error==""&&λ(●.tokens)<=2112:λ(●.error)>0
+{
+ at←rule.at
+ △ λ(d.params)!=1||λ(rule.names)>8||λ(rule.names)!=λ(rule.types)||
+  λ(rule.name)>96||λ(rule.body)>2048||λ(u.label)>1024{→ frontLexError(at,"invalid trait law")}
+ param←d.params[0].name
+ label←"__poly_law_"+u.label+"_"+ς(j)+"_"+rule.name
+ out←Ψ(Ψ(║(BootToken),polyName("pure",at)),polyName(label,at))
+ out←Ψ(out,polyPunct("(",at))
+ ტ k,name ε rule.names ¶ λ(out)<=3+3×k{
+  △ k!=0{out←Ψ(out,polyPunct(",",at))}
+  out←Ψ(out,polyName(name,at))
+  out←Ψ(out,polyName(polySub(rule.types[k],param,arg),at))
+ }
+ out←Ψ(out,polyPunct(")",at))
+ out←Ψ(out,polyName("b",at))
+ out←Ψ(out,polyName("post",at))
+ out←Ψ(out,polyName("result",at))
+ out←Ψ(out,polyName("post",at))
+ out←Ψ(out,polyPunct("(",at))
+ predicate←║(BootToken)
+ t←rule.body
+ ი←0
+ ტ ი<λ(t) ¶ λ(predicate)<=ი&&ი<=λ(t) ▼ λ(t)-ი{
+  x←t[ი]
+  word←frontWord(t,ი)
+  △ word=="result"||word=="quote"||word=="splice"{→ frontLexError(x.at,"invalid name in trait law")}
+  next←ი+1
+  △ polyQualified(t,ი){
+   name←frontWord(t,ი+3)
+   △ word!=param||ი+4>=λ(t)||frontKind(t,ი+4)!="("||¬Э(k,0,λ(d.methods),d.methods[k].name==name){
+    → frontLexError(x.at,"trait law calls an undeclared method")
+   }
+   x←polyRename(x,polyMethodLabel(u.label,j,name))
+   next←ი+4
+  }▽ △ word==param&&frontKind(t,ი-1)=="("&&frontWord(t,ი-2)=="vec"{
+   x←polyRename(x,arg)
+  }
+  predicate←Ψ(predicate,x)
+  ი←next
+ }
+ checked←frontExpr(predicate,0,║(Node),0,128)
+ △ ¬checked.ok||checked.next!=λ(predicate){→ frontLexError(at,"a trait law must contain one boolean expression")}
+ ტ expr ε checked.nodes{△ expr.kind=="expand"{→ frontLexError(at,"macros in trait laws are unsupported")}}
+ ტ k,token ε predicate ¶ λ(out)<=33+k{out←Ψ(out,token)}
+ out←Ψ(out,polyPunct(")",at))
+ out←Ψ(out,polyPunct("{",at))
+ out←Ψ(out,polyName("true",at))
+ out←Ψ(out,polyPunct("}",at))
+ BootLex(■,"",out)
+}
+
+polyObligations(defs []PolyDef,u PolyUse,materialized,before []BootToken)BootLex
+ § ●.ok?●.error==""&&λ(●.tokens)<=262144:λ(●.error)>0
+{
+ out←before
+ at←u.item.at
+ △ λ(out)>262144||λ(u.label)>1024{→ frontLexError(at,"generic expansion limit")}
+ ტ j,p ε u.item.params ¶ λ(out)<=262144{
+  arg←polyArg(u,j)
+  △ λ(arg)==0||λ(arg)>1024{→ frontLexError(at,"invalid type argument")}
+  △ polyValueParam(p){
+   amount←polyNatural(arg)
+   △ amount<0||arg!=ς(amount){→ frontLexError(at,"invalid value argument")}
+  }▽ △ p.need!=""{
+   △ ა(გ,"["){→ frontLexError(at,"use a named record for a collection trait implementation")}
+   d←polyDef(defs,p.need)
+   △ ¬polyTrait(d)||λ(d.params)!=1{→ frontLexError(at,"unknown trait constraint")}
+   choice←polyChoice(u,j)
+   △ choice!=""{
+    instance←polyDef(defs,choice)
+    △ ¬polyNamed(instance)||instance.instance.receiver!=arg||instance.instance.constraint!=p.need{
+     → frontLexError(at,"invalid named trait implementation")
+    }
+   }▽{
+   △ λ(d.associated)>0{→ frontLexError(at,"a trait with associated types requires a named implementation")}
+   ტ m ε d.methods ¶ λ(out)<=262144{
+    △ λ(out)>262080||λ(m.inputs)>8||λ(m.name)>96{→ frontLexError(at,"trait expansion limit")}
+    label←polyMethodLabel(u.label,j,m.name)
+    adapter←polyWitness(at,label,გ,d.params[0].name,m,"")
+    ტ k,x ε adapter ¶ λ(out)<=262080+k{out←Ψ(out,x)}
+   }
+   ტ rule ε d.laws ¶ λ(out)<=262144{
+    lawFn←polyLawInstance(d,u,j,გ,rule)
+    △ ¬lawFn.ok{→ lawFn}
+    n←λ(out)
+    △ n+λ(lawFn.tokens)>262144{→ frontLexError(at,"trait law expansion limit")}
+    ტ k,x ε lawFn.tokens ¶ λ(out)==n+k{out←Ψ(out,x)}
+   }
+   }
+  }▽ △ (materialized&(1<<j))==0{
+   // A phantom argument must still be a type. A one-field record gives the
+   // checker that obligation without introducing an executable function.
+   △ λ(out)>262139{→ frontLexError(at,"generic expansion limit")}
+   out←Ψ(out,polyName(u.label+"_type_"+ς(j),at))
+   out←Ψ(out,polyPunct("{",at))
+   out←Ψ(out,polyName("value",at))
+   out←Ψ(out,polyName(გ,at))
+   out←Ψ(out,polyPunct("}",at))
+  }
+ }
+ BootLex(■,"",out)
+}

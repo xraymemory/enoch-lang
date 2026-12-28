@@ -1,0 +1,160 @@
+Ђ "std/platform/dbencode"
+
+DbValueRead{ok β,next,value DbValue}
+DbFieldRead{ok β,next,field DbField}
+DbTableRead{ok β,next,table DbTable,cells}
+DbLoad{ok β,error ß,database Database}
+
+☆ dbValueError()DbValueRead{DbValueRead(□,0,dbMissing())}
+☆ dbFieldError()DbFieldRead{DbFieldRead(□,0,DbField("","",□,□))}
+☆ dbTableError()DbTableRead{DbTableRead(□,0,dbEmptyTable(),0)}
+☆ dbLoadError(reason ß)DbLoad{
+ DbLoad(□,λ(reason)==0||λ(reason)>4096?"invalid ENDB snapshot":reason,dbNew())
+}
+☆ dbLoadShape(r DbLoad)β{
+ dbBounds(r.database)&&(r.ok?r.error=="":0<λ(r.error)&&λ(r.error)<=4096&&λ(r.database.tables)==0)
+}
+
+○ dbDecodeCell(raw ß,at)DbValueRead
+ † 0<=at&&at<=λ(raw)
+ § ¬●.ok||at<●.next&&●.next<=λ(raw)&&dbValueShape(●.value)&&
+  ●.next-at==dbCellSize(●.value)
+{
+ n←λ(raw)
+ △ at==n{→ dbValueError()}
+ tag←raw[at]
+ △ tag==0{→ DbValueRead(■,at+1,dbNull())}
+ △ tag==2{
+  △ at+2>n||raw[at+1]>1{→ dbValueError()}
+  → DbValueRead(■,at+2,dbBoolean(raw[at+1]==1))
+ }
+ △ tag==1||tag==3{
+  △ at+9>n{→ dbValueError()}
+  bits←ყ(raw,at+1,8)
+  △ tag==1{→ DbValueRead(■,at+9,dbInteger(bits))}
+  △ ¬dbRealEncoding(bits){→ dbValueError()}
+  x←dbRealFromBits(bits)
+  △ ¬Ф(x)||dbRealBits(x)!=bits{→ dbValueError()}
+  → DbValueRead(■,at+9,dbReal(x))
+ }
+ △ tag!=4&&tag!=5||at+5>n{→ dbValueError()}
+ size←ყ(raw,at+1,4)
+ △ size<0||size>1048576||at+5+size>n{→ dbValueError()}
+ data←raw[at+5:at+5+size]
+ △ tag==4&&¬utf8Valid(data){→ dbValueError()}
+ DbValueRead(■,at+5+size,tag==4?dbText(data):dbBlob(data))
+}
+
+○ dbDecodeField(raw ß,at)DbFieldRead
+ † 0<=at&&at<=λ(raw)
+ § ¬●.ok||at<●.next&&●.next<=λ(raw)&&dbKind(●.field.kind)&&dbIdentifier(●.field.name)
+{
+ n←λ(raw)
+ △ at==n{→ dbFieldError()}
+ end←at+1+raw[at]
+ △ end+2>n{→ dbFieldError()}
+ name←raw[at+1:end]
+ kind←dbTagName(raw[end])
+ flags←raw[end+1]
+ △ ¬dbIdentifier(name)||¬dbKind(kind)||flags>2{→ dbFieldError()}
+ DbFieldRead(■,end+2,DbField(name,kind,flags==1,flags==2))
+}
+
+// Check every length and count before allocating or advancing. The schema
+// fixes the width of each row, so no row may silently omit a trailing field.
+○ dbDecodeTable(raw ß,at,remaining)DbTableRead
+ † 0<=at&&at<=λ(raw)&&0<=remaining&&remaining<=131072
+ § ¬●.ok||at<●.next&&●.next<=λ(raw)&&dbTableBounds(●.table)
+ § ¬●.ok||0<=●.cells&&●.cells<=remaining&&●.cells==λ(●.table.rows)×λ(●.table.fields)
+{
+ n←λ(raw)
+ △ at==n{→ dbTableError()}
+ end←at+1+raw[at]
+ △ end+5>n{→ dbTableError()}
+ name←raw[at+1:end]
+ width←raw[end]
+ count←ყ(raw,end+1,4)
+ △ ¬dbIdentifier(name)||width==0||width>32||count<0||count>4096{→ dbTableError()}
+ ი←end+5
+ fields←║(DbField)
+ ტ j,unused ε ↑(width)
+  ¶ λ(fields)==j&&at<ი&&ი<=n{
+  field←dbDecodeField(raw,ი)
+  △ ¬field.ok{→ dbTableError()}
+  fields←Ψ(fields,field.field)
+  ი←field.next
+ }
+ budget←dbCellCount(count,width)
+ △ ¬dbSchema(fields)||budget>n-ი||budget>remaining{→ dbTableError()}
+ rows←║(DbRow)
+ ტ j,unused ε ↑(count)
+  ¶ λ(rows)==j&&at<ი&&ი<=n
+  ¶ ∀(k,0,j,λ(rows[k].values)==width){
+  cells←║(DbValue)
+  ტ k,field ε fields
+   ¶ λ(cells)==k&&at<ი&&ი<=n{
+   cell←dbDecodeCell(raw,ი)
+   △ ¬cell.ok||¬dbAccepts(field,cell.value){→ dbTableError()}
+   cells←Ψ(cells,cell.value)
+   ი←cell.next
+  }
+  rows←Ψ(rows,DbRow(cells))
+ }
+ DbTableRead(■,ი,DbTable(name,fields,rows),budget)
+}
+
+// Verify the framing and checksum before interpreting any schema or data.
+// Require a byte-identical re-encoding, which also rechecks type constraints,
+// primary keys, canonical spellings, resource limits, and table uniqueness.
+○ dbDecode(raw ß)DbLoad
+ § dbLoadShape(●)
+ § ¬●.ok||25<=λ(raw)&&λ(raw)<=16777216&&●.database.version==ყ(raw,16,8)
+{
+ n←λ(raw)
+ △ n<25||n>16777216||raw[0:8]!=dbMagic(){→ dbLoadError("invalid ENDB header or size")}
+ △ ყ(raw,8,4)!=n-16{→ dbLoadError("ENDB length mismatch")}
+ △ ყ(raw,12,4)!=crc32IEEEWord(raw[16:n]){→ dbLoadError("ENDB checksum mismatch")}
+ revision←ყ(raw,16,8)
+ count←raw[24]
+ △ revision<0||count>32{→ dbLoadError("invalid ENDB version or table count")}
+ tables←║(DbTable)
+ ი←25
+ remaining←131072
+ ტ j,unused ε ↑(count)
+  ¶ λ(tables)==j&&25<=ი&&ი<=n&&0<=remaining&&remaining<=131072{
+  table←dbDecodeTable(raw,ი,remaining)
+  △ ¬table.ok{→ dbLoadError("malformed ENDB table at byte "+ς(ი))}
+  tables←Ψ(tables,table.table)
+  remaining←remaining-table.cells
+  ი←table.next
+ }
+ △ ი!=n{→ dbLoadError("trailing bytes in ENDB snapshot")}
+ db←Database(revision,tables)
+ canonical←dbEncode(db)
+ △ ¬canonical.ok||canonical.data!=raw{→ dbLoadError("noncanonical or inconsistent ENDB snapshot")}
+ DbLoad(■,"",db)
+}
+
+○ dbSameSnapshot(a Database,β Database)β
+ § ¬●||a.version==β.version&&λ(a.tables)==λ(β.tables)
+{
+ △ a.version!=β.version||λ(a.tables)!=λ(β.tables){→ □}
+ x←dbEncode(a)
+ y←dbEncode(β)
+ x.ok&&y.ok&&x.data==y.data
+}
+
+Ж dbDecodeCases{
+ fields←Ψ(Ψ(║(DbField),dbPrimary("i","integer")),dbColumn("v","blob",□))
+ cells←Ψ(Ψ(║(DbValue),dbInteger(-111)),dbBlob("binary\xff\x00"))
+ table←DbTable("binary",fields,Ψ(║(DbRow),DbRow(cells)))
+ db←Database(4,Ψ(║(DbTable),table))
+ raw←dbEncode(db)
+ decoded←dbDecode(raw.data)
+ ✔ raw.ok&&decoded.ok&&dbSameSnapshot(decoded.database,db)
+ ✔ ¬dbDecode("").ok&&¬dbDecode(raw.data[0:λ(raw.data)-1]).ok&&¬dbDecode(raw.data+"a").ok
+ ✔ ¬dbDecode(raw.data[0:16]+ბ(5)+raw.data[17:λ(raw.data)]).ok
+ ტ bad ε ["\xff","\x01","\x02\x02","\x03\x00\x00\x00\x00\x00\x00\xf0\x7f","\x04\x01\x00\x00\x00\xff","\x05\xff\xff\xff\xff"]{
+  ✔ ¬dbDecodeCell(bad,0).ok
+ }
+}

@@ -1,0 +1,118 @@
+Ђ "memory-values.en"
+
+// Optional large I/O check. Invoke as LIMITS LIMITS PRIVATE_EXISTING_DIR,
+// passing the path to this compiled executable as its first argument.
+// Two output sizes differ by exactly one byte. Both child processes exit
+// successfully. Only the oversized read is supposed to fail.
+☆ memoryCap(){33554432}
+☆ memoryChunk(){32768}
+☆ memoryFailedRead(o Θ)β{¬o.ok&&o.data==""&&o.error!=""}
+
+memoryEmitLimit(extra β)
+ § ●==0
+{
+ row←memoryPayload(memoryChunk()-1)
+ k←0
+ ტ k<1024 ¶ 0<=k&&k<=1024 ▼ 1024-k{
+  ★(row)
+  k←k+1
+ }
+ △ extra{★("")}
+ 0
+}
+
+memoryCapMatches(o Θ)β
+ § ¬●||o.ok&&o.error==""&&λ(o.data)==memoryCap()
+{
+ △ ¬o.ok||o.error!=""||λ(o.data)!=memoryCap(){→ □}
+ row←memoryPayload(memoryChunk()-1)+"\n"
+ offset←0
+ ტ offset<memoryCap()
+   ¶ 0<=offset&&offset<=memoryCap()
+   ¶ offset%memoryChunk()==0
+   ▼ memoryCap()-offset{
+  △ o.data[offset:offset+memoryChunk()]!=row{→ □}
+  offset←offset+memoryChunk()
+ }
+ ■
+}
+
+memoryLimitCapture(self ß,extra β)
+ § ●==0||●==1
+{
+ args←Ψ(Ψ(║(ß),"--emit"),extra?"1":"0")
+ o←ც(self,args)
+ (extra?memoryFailedRead(o):memoryCapMatches(o))?0:1
+}
+
+memoryWriteLimit(path ß,extra β)
+ § ●==0||●==1
+{
+ row←memoryPayload(memoryChunk()-1)+"\n"
+ text←ჯ(ძ(1024,║(ი),║(ß),row),"")
+ △ λ(text)!=memoryCap(){→ 1}
+ ს(path,extra?text+"\x00":text,384).ok?0:1
+}
+
+memoryReadLimit(path ß,extra β)
+ § ●==0||●==1
+{
+ o←რ(path)
+ (extra?memoryFailedRead(o):memoryCapMatches(o))?0:1
+}
+
+// Vary the live prefix by one word per call across a full 16 KiB page.
+// A read can start at the end of this region, fit entirely or move after
+// publishing a partial prefix. The older vector and first read stay live.
+memoryOffsetRead(path ß,expected ß,words)
+ † 0<=words&&words<=2048
+ § ●==0||●==1
+{
+ before←წ(words,║(ი),║(ი),-231)
+ a←რ(path)
+ △ ¬a.ok||a.data!=expected||a.error!=""{→ 1}
+ β←რ(path)
+ △ ¬β.ok||β.data!=expected||β.error!=""||a.data!=expected{→ 1}
+ △ words>0&&(before[0]!= -231||before[words-1]!= -231){→ 1}
+ 0
+}
+
+►() § ●==0||●==1{
+ self←გ(1)
+ directory←გ(2)
+ △ ღ()!=2||λ(self)==0||λ(directory)==0||λ(directory)>2048{→ 1}
+ △ self=="--emit"{
+  △ directory!="0"&&directory!="1"{→ 1}
+  → memoryEmitLimit(directory=="1")
+ }
+ path←directory+"/memory-limit.bin"
+ △ path==self{→ 1}
+ ტ extra ε [□,■,□]{
+  △ memoryWriteLimit(path,extra)!=0{★("write");→ 1}
+  △ memoryReadLimit(path,extra)!=0{★("read");→ 1}
+  △ memoryLimitCapture(self,extra)!=0{★("capture");→ 1}
+ }
+ sample←memoryPayload(1025)
+ △ ¬ს(path,sample,384).ok{→ 1}
+ words←0
+ ტ words<=2048 ¶ 0<=words&&words<=2049 ▼ 2049-words{
+  △ memoryOffsetRead(path,sample,words)!=0{★("offset");★(words);→ 1}
+  words←words+1
+ }
+ △ ¬ს(path,"end",384).ok{→ 1}
+ end←რ(path)
+ △ ¬end.ok||end.data!="end"||end.error!=""{→ 1}
+ ★("ok 32 MiB read and capture, limit plus one rejected, subsequent reads intact")
+ 0
+}
+
+Ж memoryLimitsExamples{
+ ✔ memoryCap()==1024×memoryChunk()
+ ✔ ¬memoryCapMatches(Θ(□,"","failed"))
+ ✔ ¬memoryCapMatches(Θ(■,"","failed"))
+ ✔ ¬memoryCapMatches(Θ(■,"",""))
+ ✔ memoryFailedRead(Θ(□,"","bad"))
+ ✔ ¬memoryFailedRead(Θ(■,"",""))
+ ✔ ¬memoryFailedRead(Θ(□,"data","bad"))
+ ✔ ¬memoryFailedRead(Θ(□,"",""))
+}

@@ -1,0 +1,228 @@
+Ђ "../bootstrap/cert.en"
+Ђ "../bootstrap/load.en"
+Ђ "../bootstrap/lower.en"
+
+// Every mutation is assembled with its own relocations, layout and seal.
+// No altered image is executed. The byte and image checks must succeed
+// before checking whether the recorded memory actions can disagree.
+HRFixture{arch ß,tree Syntax,checked Checked,p NativeProduct,trace β}
+hrCandidate(f HRFixture,w NativeProduct)Θ
+ § certStatus(●)
+{
+ △ ¬w.image.ok{→ certErr("could not link arena fixture")}
+ certBackendTrace(f.arch,f.tree,f.checked,w.ops,w.layout,w.labels,w.text,w.data,w.image.data,f.trace)
+}
+
+hrRelink(f HRFixture,pos,replacement Instruction,reason ß)β
+ § ¬●||0<=pos&&pos<λ(f.p.ops)
+{
+ p←f.p
+ △ pos<0||pos>=λ(p.ops){→ □}
+ ops←Δ(p.ops,pos,replacement)
+ w←irProduct(f.arch,IR(ops,""),p.data)
+ △ ¬w.image.ok||w.image.data==p.image.data{★("malformed or unchanged arena candidate");★(pos);→ □}
+ inspected←certInspect(f.arch,ops,w.layout,w.labels,w.text,w.data,w.image.data)
+ △ ¬inspected.ok{★(inspected.error);→ □}
+ resultCheck←hrCandidate(f,w)
+ △ resultCheck.ok||φ(resultCheck.error,reason)<0{
+  ★(pos)
+  ★(reason)
+  ★(resultCheck.error)
+  → □
+ }
+ ■
+}
+
+// Select an alternate volatile register for the growth cap, comparison
+// and assignment. Its value dies before the system call. This changes
+// real instruction bytes even on destructive two-operand machines.
+hrAliasCase(f HRFixture,k)β
+ § ¬●||0<=k&&k+88<λ(f.p.ops)
+{
+ △ k<0||k>=λ(f.p.ops)||k+88>=λ(f.p.ops){→ □}
+ ops←Δ(f.p.ops,k+85,cbConst(5,65536))
+ ops←Δ(ops,k+86,cbALU(33,2,5,1))
+ ops←Δ(ops,k+88,cbALU(5,1,5,0))
+ w←irProduct(f.arch,IR(ops,""),f.p.data)
+ △ ¬w.image.ok||w.image.data==f.p.image.data{→ □}
+ proof←hrCandidate(f,w)
+ △ ¬proof.ok{★(proof.error);→ □}
+ φ(proof.data,"(assert heap_bad)")>=0
+}
+
+hrCoreMutations(f HRFixture)β
+ § ¬●||λ(f.p.ops)>0
+{
+ code←f.p.ops
+ k←cbTarget(code,59)
+ △ k<0||k+135>=λ(code){→ □}
+ bad←"counterexample to machine equivalence"
+ △ ¬hrAliasCase(f,k){→ □}
+ △ ¬hrRelink(f,k+12,cbLoad(1,8,0),bad){→ □}
+ △ ¬hrRelink(f,k+19,cbALU(17,3,0,2),bad){→ □}
+ △ ¬hrRelink(f,k+26,cbStore(5,1,-8),bad){→ □}
+ △ ¬hrRelink(f,k+28,cbALU(33,5,6,5),bad){→ □}
+ △ ¬hrRelink(f,k+30,cbConst(7,-24),bad){→ □}
+ △ ¬hrRelink(f,k+33,ctFrame(39,ctExit(f.arch)),"invalid allocator control"){→ □}
+ △ ¬hrRelink(f,k+37,cbLoad(3,1,-24),bad){→ □}
+ △ ¬hrRelink(f,k+42,cbStore(4,8,120),bad){→ □}
+ △ ¬hrRelink(f,k+45,cbJumpTo(36,0,code[k+45].imm),bad){→ □}
+ △ ¬hrRelink(f,k+56,cbConst(7,65536),bad){→ □}
+ △ ¬hrRelink(f,k+65,cbJumpTo(36,6,code[k+65].imm+1),"invalid allocator branch"){→ □}
+ △ ¬hrRelink(f,k+68,cbStore(0,3,-8),bad){→ □}
+ △ ¬hrRelink(f,k+74,cbALU(17,1,0,1),bad){→ □}
+ △ ¬hrRelink(f,k+84,cbALU(16,1,1,7),bad){→ □}
+ △ ¬hrRelink(f,k+85,cbConst(7,32768),bad){→ □}
+ △ ¬hrRelink(f,k+91,cbConst(7,24),bad){→ □}
+ △ ¬hrRelink(f,k+97,cbConst(7,2047),bad){→ □}
+ △ ¬hrRelink(f,k+103,cbConst(2,1),bad){→ □}
+ △ ¬hrRelink(f,k+104,cbConst(3,33),bad){→ □}
+ △ ¬hrRelink(f,k+110,cbJumpTo(35,6,4),bad){→ □}
+ △ ¬hrRelink(f,k+114,cbConst(7,24),bad){→ □}
+ △ ¬hrRelink(f,k+119,cbStore(1,3,-16),bad){→ □}
+ △ ¬hrRelink(f,k+122,cbStore(1,3,-16),bad){→ □}
+ △ ¬hrRelink(f,k+124,cbStore(4,8,120),bad){→ □}
+ hrRelink(f,k+126,cbStore(4,8,0),bad)
+}
+
+// An OS request also goes through the complete runtime ABI table. Check
+// that gate and then separately establish a semantic counterexample for
+// the altered trim or I/O operation, independently of the identity check.
+hrObservation(f HRFixture,pos,replacement Instruction,io β)β
+ § ¬●||0<=pos&&pos<λ(f.p.ops)
+{
+ △ ¬hrRelink(f,pos,replacement,"external runtime code disagrees with ABI"){→ □}
+ ops←Δ(f.p.ops,pos,replacement)
+ w←irProduct(f.arch,IR(ops,""),f.p.data)
+ △ ¬w.image.ok{→ □}
+ decoded←certInspect(f.arch,ops,w.layout,w.labels,w.text,w.data,w.image.data)
+ △ ¬decoded.ok{→ □}
+ proof←io?iyProof(f.arch,ops,w.labels,decoded.opAt):hrProof(f.arch,ops,w.labels,decoded.opAt)
+ △ ¬proof.ok||λ(proof.data)==0||λ(proof.data)>4194304{→ □}
+ vars←io?"(declare-const heap_sp W)\n(declare-const heap_ctx W)\n":""
+ goal←io?"io_bad":"heap_bad"
+ query←certHeader()+"(define-sort W () (_ BitVec 64))\n"+vars+proof.data+
+  "\n(check-sat)\n(assert "+goal+")\n(check-sat)\n(exit)\n"
+ answer←ზ(query)
+ answer.ok&&answer.data=="sat\nsat\n"
+}
+
+hrTrimMutation(f HRFixture,pos,replacement Instruction)β
+ § ¬●||0<=pos&&pos<λ(f.p.ops)
+{hrObservation(f,pos,replacement,□)}
+
+// A plain writer has no read or child obligations. The solver itself
+// needs all three. Keep the original ABI gate and also require a real
+// mismatch in the independent register and control-flow observations.
+iyTrial(arch ß,solver β,trace β)β
+ § ¬●||certTarget(arch)
+{
+ △ ¬certTarget(arch){→ □}
+ t←bootLoad(solver?"tests/backend-solver.en":"examples/hello.en").tree
+ △ ¬t.ok{→ □}
+ c←bootCheck(t)
+ △ ¬c.ok{→ □}
+ p←bootProduct(arch,t,c,trace?"private.trace":"")
+ f←HRFixture(arch,t,c,p,trace)
+ accepted←hrCandidate(f,p)
+ △ ¬accepted.ok{★(accepted.error);→ □}
+ △ φ(accepted.data,"(assert io_bad)")<0||φ(accepted.data,"define-fun io_write_bad")<0{→ □}
+ △ (φ(accepted.data,"define-fun io_read_bad")>=0)!=solver{→ □}
+ △ (φ(accepted.data,"define-fun io_solve_bad")>=0)!=solver{→ □}
+ △ ¬solver{→ ■}
+ write←cbTarget(p.ops,58)
+ read←cbTarget(p.ops,41)
+ child←cbTarget(p.ops,50)
+ wait←child+(arch=="linux-arm64"?4:0)
+ △ write<0||read<0||child<0||wait+119>=λ(p.ops){→ □}
+ △ ¬hrObservation(f,wait+68,cbALU(27,6,0,1),■){→ □}
+ △ trace{→ ■}
+ △ ¬hrObservation(f,write+11,cbConst(7,-3),■){→ □}
+ △ ¬hrObservation(f,write+18,cbALU(17,1,1,0),■){→ □}
+ △ ¬hrObservation(f,read+32,cbConst(7,33554431),■){→ □}
+ △ ¬hrObservation(f,read+46,cbConst(7,65535),■){→ □}
+ △ ¬hrObservation(f,read+51,cbConst(7,33554432),■){→ □}
+ △ ¬hrObservation(f,read+67,cbALU(17,0,0,1),■){→ □}
+ △ ¬hrObservation(f,read+77,cbConst(7,2),■){→ □}
+ △ ¬hrObservation(f,read+99,cbStore(4,2,-32),■){→ □}
+ △ ¬hrObservation(f,read+123,cbStore(0,8,8),■){→ □}
+ △ ¬hrObservation(f,wait+71,cbJumpTo(35,0,p.ops[wait+71].imm),■){→ □}
+ △ ¬hrObservation(f,wait+89,cbALU(33,6,1,0),■){→ □}
+ hrObservation(f,wait+119,ctDataPtr(0,137),■)
+}
+
+// The accepted fixture exercises both path conversions, successful
+// publication, failed replacement and an existing scratch name. For
+// each changed packet demand a separate semantic counterexample.
+izTrial(arch ß,trace β)β
+ § ¬●||certTarget(arch)
+{
+ △ ¬certTarget(arch){→ □}
+ t←bootLoad("tests/backend-files.en").tree
+ △ ¬t.ok{★(t.error);→ □}
+ c←bootCheck(t)
+ △ ¬c.ok{★(c.error);→ □}
+ p←bootProduct(arch,t,c,trace?"private.trace":"")
+ f←HRFixture(arch,t,c,p,trace)
+ accepted←hrCandidate(f,p)
+ △ ¬accepted.ok{★(accepted.error);→ □}
+ △ φ(accepted.data,"io_file_bad")<0||φ(accepted.data,"io_solve_bad")>=0{→ □}
+ path←cbTarget(p.ops,34)
+ readAt←cbTarget(p.ops,40)
+ saveAt←cbTarget(p.ops,42)
+ temp←cbTarget(p.ops,54)
+ △ path<0||readAt<0||saveAt<0||temp<0||saveAt+40>=λ(p.ops){→ □}
+ △ ¬hrObservation(f,path+4,cbConst(7,4094),■){→ □}
+ △ trace{→ ■}
+ △ ¬hrObservation(f,path+16,Instruction(15,4,3,0,1),■){→ □}
+ arm←arch=="linux-arm64"
+ △ ¬hrObservation(f,temp+(arm?17:15),cbConst(arm?3:2,320),■){→ □}
+ △ ¬hrObservation(f,readAt+(arm?17:15),cbLoad(0,9,0),■){→ □}
+ △ ¬hrObservation(f,saveAt+5,cbConst(7,511),■){→ □}
+ △ ¬hrObservation(f,saveAt+22,cbLoad(2,1,8),■){→ □}
+ △ ¬hrObservation(f,saveAt+31,cbJumpTo(35,6,p.ops[saveAt+31].imm),■){→ □}
+ hrObservation(f,saveAt+(arm?40:38),cbLoad(arm?3:1,9,40),■)
+}
+
+hrFixtureTrial(arch ß,trim β,trace β)β
+ § ¬●||certTarget(arch)
+{
+ △ ¬certTarget(arch){→ □}
+ t←bootLoad(trim?"tests/memory-trim.en":"tests/backend-storage.en").tree
+ △ ¬t.ok{★(t.error);→ □}
+ c←bootCheck(t)
+ △ ¬c.ok{★(c.error);→ □}
+ p←bootProduct(arch,t,c,trace?"private.trace":"")
+ f←HRFixture(arch,t,c,p,trace)
+ admitted←hrCandidate(f,p)
+ △ ¬admitted.ok||φ(admitted.data,"(assert heap_bad)")<0{★(admitted.error);→ □}
+ △ ¬trim{
+  △ trace{→ hrRelink(f,cbTarget(p.ops,59)+120,cbStore(1,3,-24),"counterexample to machine equivalence")}
+  → hrCoreMutations(f)
+ }
+ ტ tag ε ["enter","exit","trim","measure"]{
+  △ φ(admitted.data,"(define-fun heap_"+tag+"_bad () Bool (or ")<0{★(tag);→ □}
+ }
+ k←cbTarget(p.ops,98)
+ △ k<0||k+40>=λ(p.ops){→ □}
+ △ ¬hrTrimMutation(f,k+8,cbLoad(0,3,-32)){→ □}
+ △ trace{→ ■}
+ △ ¬hrTrimMutation(f,k+11,cbConst(7,-24)){→ □}
+ △ ¬hrTrimMutation(f,k+17,cbJumpTo(35,0,p.ops[k+17].imm)){→ □}
+ △ ¬hrTrimMutation(f,k+20,cbStore(0,3,-32)){→ □}
+ △ ¬hrTrimMutation(f,k+24,cbALU(17,0,0,1)){→ □}
+ hrTrimMutation(f,k+33,cbStore(2,1,8))
+}
+
+►() § ●==0||●==1{
+ ტ arch ε ["darwin-arm64","linux-arm64","linux-amd64"]{
+  ტ traced ε [□,■]{
+   △ ¬izTrial(arch,traced){★("file helpers");★(arch);→ 1}
+   △ ¬iyTrial(arch,□,traced)||¬iyTrial(arch,■,traced){★("I/O");★(arch);→ 1}
+   △ ¬hrFixtureTrial(arch,□,traced){★("reserve");★(arch);→ 1}
+   △ ¬hrFixtureTrial(arch,■,traced){★("trim");★(arch);→ 1}
+  }
+  ★(arch)
+ }
+ ★("ok decoded arena and trim transitions")
+}

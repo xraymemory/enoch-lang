@@ -1,0 +1,31 @@
+Ђ "certactorevent.en"
+Ђ "certjobcode.en"
+
+// The ordinary handler must be materialized in r5 immediately before
+// dispatch. ARM has one more operand. Its exact choice (batch or fallback)
+// and the selected kernel are checked by the independent batch validator.
+cadRun(t Syntax,z CertState,ops []Instruction,pc,stop,traced β)CertPackStep
+ § cgStep(●,pc,stop)
+{
+ △ pc<0||pc>=stop||stop>λops||λz.words<32{→ cgFail(z,"invalid actor call extent")}
+ arch←cjPlatform(ops)
+ arm←arch!="linux-amd64"
+ at←pc+(arm?2:1)
+ ◎←ops[pc].imm
+ handler←(◎-1000000)/32
+ △ arch==""||at>=stop||◎!=certLabelFor(handler)||¬cxSame(ops,pc,Instruction(7,5,0,0,◎))||
+  ¬cxSame(ops,at,cxCall(6)){→ cgFail(z,"invalid actor call packet")}
+ △ arm&&¬cxSame(ops,pc+1,cxNumber(6,0))&&(traced||¬cxSame(ops,pc+1,Instruction(7,6,0,0,◎+24))){
+  → cgFail(z,"invalid actor batch address")
+ }
+ out←cadRecord(t,z,handler,z.words[0:5])
+ △ out.error!=""{→ cgFail(z,out.error)}
+ slots←z.words
+ j←1
+ ტ j<32 ¶ 1<=j&&j<=32&&λslots==λz.words ▼ 32-j{
+  slots←Δslots j""
+  j←j+1
+ }
+ out.words←Δslots 0 out.value
+ CertPackStep(out,at+1)
+}

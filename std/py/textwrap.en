@@ -1,0 +1,323 @@
+Ђ "std/py/string"
+
+// Whitespace-only lines receive no prefix unless includeBlank is true.
+textIndent(x ß,prefix ß,includeBlank β)TextResult
+ § ●.ok||●.value==""
+ § λ(prefix)!=0||●.ok&&●.value==x
+ § λ(x)!=0||●.ok&&●.value==x
+{
+ △ λ(prefix)==0{→ TextResult(■,x)}
+ △ λ(x)==0{→ TextResult(■,x)}
+ parts←║(ß)
+ ტ ი,line ε textStringLines(x,■) ¶ λ(parts)==ი{
+  △ includeBlank||¬textStringIsSpace(line){
+   △ λ(prefix)+λ(line)>2147483647{→ TextResult(□,"")}
+   parts←Ψ(parts,prefix+line)
+  }▽{parts←Ψ(parts,line)}
+ }
+ textJoin(parts,"")
+}
+
+textIndentWidth(line ß)
+ § 0<=●&&●<=λ(line)
+ § ∀(j,0,●,line[j]==9||line[j]==32)
+ § ●==λ(line)||line[●]!=9&&line[●]!=32
+{
+ ი←0
+ ტ ი<λ(line)&&(line[ი]==9||line[ი]==32)
+  ¶ 0<=ი&&ი<=λ(line)
+  ¶ ∀(j,0,ი,line[j]==9||line[j]==32)
+  ▼ λ(line)-ი{ი←ი+1}
+ ი
+}
+
+// Tabs and spaces are distinct. Remove the longest literal indentation
+// common to all nonblank lines and normalize blank lines to empty strings.
+textDedent(x ß)TextResult
+ † λ(x)<2147483647
+ § ●.ok||●.value==""
+ § λ(x)!=0||●.ok&&●.value==""
+{
+ △ λ(x)==0{→ TextResult(■,"")}
+ lines←textSplit(x,"\n",-1)
+ margin←""
+ first←■
+ ტ line ε lines{
+  k←textIndentWidth(line)
+  △ k<λ(line)&&¬textStringIsSpace(line){
+   △ first{margin←line[0:k];first←□}▽{
+    common←textCommonPrefixLength(margin,line[0:k])
+    margin←margin[0:common]
+   }
+  }
+ }
+ out←║(ß)
+ ტ ი,line ε lines ¶ λ(out)==ი{
+  k←textIndentWidth(line)
+  △ k==λ(line)||textStringIsSpace(line){out←Ψ(out,"")}▽{
+   △ λ(margin)>k{→ TextResult(□,"")}
+   out←Ψ(out,line[λ(margin):λ(line)])
+  }
+ }
+ textJoin(out,"\n")
+}
+
+// A glyph here is one decoded code point with its original source bytes.
+// Invalid input bytes count individually. Layout is in code points.
+TextGlyph{code,data ß}
+TextBreak{stop,next}
+TextWrapped{ok β,lines []ß}
+
+textWrapGlyphs(x ß)[]TextGlyph
+ † λ(x)<=268435455
+ § λ(x)<=4×λ(●)&&λ(●)<=8×λ(x)
+{
+ glyphs←║(TextGlyph)
+ ი←0
+ column←0
+ ტ ი<λ(x)
+  ¶ 0<=ი&&ი<=λ(x)&&ი<=4×λ(glyphs)&&λ(glyphs)<=8×ი
+  ¶ 0<=column&&column<8
+  ▼ λ(x)-ი{
+  r←utf8At(x,ი)
+  end←ი+r.width
+  △ r.code==9{
+   before←λ(glyphs)
+   count←8-column
+   j←0
+   ტ j<count ¶ 0<=j&&j<=count&&λ(glyphs)==before+j ▼ count-j{
+    glyphs←Ψ(glyphs,TextGlyph(32," "))
+    j←j+1
+   }
+   column←0
+  }▽{
+   blank←textSpaceByte(r.code)
+   glyph←blank?TextGlyph(32," "):TextGlyph(r.code,x[ი:end])
+   glyphs←Ψ(glyphs,glyph)
+   column←r.code==10||r.code==13||column==7?0:column+1
+  }
+  ი←end
+ }
+ glyphs
+}
+
+☆ textGlyphAt(g []TextGlyph,ი){ი<0||ი>=λ(g)?-1:g[ი].code}
+☆ textWrapLetter(c)β{textAlphaByte(c)||c==95||c>=128}
+☆ textBeforeDash(c)β{
+ textWrapLetter(c)||textDigitByte(c)||c==33||c==34||c==39||c==38||c==46||c==44||c==63
+}
+☆ textSoftBreak(g []TextGlyph,ი)β{
+ textGlyphAt(g,ი)==45&&textWrapLetter(textGlyphAt(g,ი-1))&&
+ (textWrapLetter(textGlyphAt(g,ი-2))||textGlyphAt(g,ი-2)==45&&textWrapLetter(textGlyphAt(g,ი-3)))&&
+ textWrapLetter(textGlyphAt(g,ი+1))&&
+ (textWrapLetter(textGlyphAt(g,ი+2))||textGlyphAt(g,ი+2)==45&&textWrapLetter(textGlyphAt(g,ი+3)))
+}
+
+// Runs of at least two hyphens between words form separate chunks.
+textDashes(g []TextGlyph,start)
+ † 0<=start&&start<λ(g)
+ § start<=●&&●<=λ(g)
+ § ●==start||●>=start+2
+{
+ △ ¬textBeforeDash(textGlyphAt(g,start-1)){→ start}
+ ი←start
+ ტ ი<λ(g)&&g[ი].code==45 ¶ start<=ი&&ი<=λ(g) ▼ λ(g)-ი{ი←ი+1}
+ after←textGlyphAt(g,ი)
+ ი>=start+2&&(textWrapLetter(after)||textDigitByte(after))?ი:start
+}
+
+// Return the end of a word or space run. For an overlong token a prefix of
+// width+1 units is enough to decide whether to make a hard break.
+textTokenEnd(g []TextGlyph,start,width,hyphens β)
+ † 0<=start&&start<λ(g)&&1<=width&&width<=2147483647
+ § start<●&&●<=λ(g)
+{
+ n←λ(g)
+ ი←start+1
+ △ g[start].code==32{
+  ტ ი<n&&ი-start<=width&&g[ი].code==32 ¶ start<ი&&ი<=n ▼ n-ი{ი←ი+1}
+  → ი
+ }
+ △ hyphens&&g[start].code==45{
+  next←textDashes(g,start)
+  △ next>start{→ next}
+ }
+ ტ ი<n&&ი-start<=width&&g[ი].code!=32 ¶ start<ი&&ი<=n ▼ n-ი{
+  △ hyphens&&g[ი].code==45{
+   △ textSoftBreak(g,ი){→ ი+1}
+   △ textDashes(g,ი)>ი{→ ი}
+  }
+  ი←ი+1
+ }
+ ი
+}
+
+// Collapse Unicode whitespace and omit the two outside runs.
+textShortGlyphs(x ß)[]TextGlyph
+ § λ(●)<=λ(x)
+{
+ g←║(TextGlyph)
+ pending←□
+ ი←0
+ ტ ი<λ(x)
+  ¶ λ(g)+(pending?1:0)<=ი&&ი<=λ(x)
+  ▼ λ(x)-ი{
+  r←utf8At(x,ი)
+  end←ი+r.width
+  △ textStringSpace(r.code){pending←λ(g)>0}▽{
+   △ pending{g←Ψ(g,TextGlyph(32," "))}
+   g←Ψ(g,TextGlyph(r.code,x[ი:end]))
+   pending←□
+  }
+  ი←end
+ }
+ g
+}
+
+// Reserve the placeholder only when shortening. Drop complete chunks, keeping
+// soft hyphen boundaries and trimming space immediately before a placeholder.
+textShorten(x ß,width,placeholder ß)TextResult
+ † 1<=width&&width<=2147483647
+ § ●.ok||●.value==""
+ § λ(x)!=0||¬●.ok||●.value==""
+{
+ stripped←textGoTrimLeft(placeholder,"",■)
+ △ utf8RuneCount(stripped)>width{→ TextResult(□,"")}
+ △ λ(x)==0{→ TextResult(■,"")}
+ g←textShortGlyphs(x)
+ n←λ(g)
+ stop←n
+ △ n>width{
+  stop←0
+  budget←width-utf8RuneCount(placeholder)
+  ი←0
+  ტ ი<budget ¶ 0<=stop&&stop<=ი&&ი<=n&&stop<=width ▼ n-ი{
+   next←textTokenEnd(g,ი,width,■)
+   △ next<=budget&&g[ი].code!=32{stop←next}
+   △ next-ი>width{
+    hard←textHardBreak(g,ი,width-ი,■)
+    △ hard<=budget{stop←hard}
+   }
+   ი←next
+  }
+  △ stop==0{→ TextResult(■,stripped)}
+ }
+ parts←║(ß)
+ ი←0
+ ტ ი<stop ¶ λ(parts)==ი&&ი<=stop ▼ stop-ი{
+  parts←Ψ(parts,g[ი].data)
+  ი←ი+1
+ }
+ △ stop<n{parts←Ψ(parts,placeholder)}
+ textJoin(parts,"")
+}
+
+textHardBreak(g []TextGlyph,start,capacity,hyphens β)
+ † 0<=start&&start<λ(g)&&0<capacity&&capacity<=λ(g)-start
+ § start<●&&●<=start+capacity
+ § hyphens||●==start+capacity
+{
+ end←start+capacity
+ △ ¬hyphens{→ end}
+ chosen←end
+ content←□
+ ი←start
+ ტ ი<end ¶ start<=ი&&ი<=end ¶ start<chosen&&chosen<=end ▼ end-ი{
+  △ g[ი].code!=45{content←■}▽ △ content{chosen←ი+1}
+  ი←ი+1
+ }
+ chosen
+}
+
+textLineBreak(g []TextGlyph,start,width,hyphens β)TextBreak
+ † 0<=start&&start<λ(g)&&1<=width&&width<=2147483647
+ § start<=●.stop&&●.stop<=●.next&&●.next<=λ(g)
+ § start<●.next&&●.stop-start<=width
+{
+ ი←start
+ stop←start
+ done←□
+ ტ ¬done&&ი<λ(g)&&ი-start<width
+  ¶ start<=stop&&stop<=ი&&ი<=λ(g)&&ი-start<=width
+  ¶ ¬done||start<ი
+  ▼ λ(g)-ი+(done?0:1){
+  next←textTokenEnd(g,ი,width,hyphens)
+  space←g[ი].code==32
+  △ next-start<=width{
+   ი←next
+   △ ¬space{stop←ი}
+  }▽{
+   △ next-ი>width{
+    ი←textHardBreak(g,ი,width-(ი-start),hyphens)
+    △ ¬space{stop←ი}
+   }
+   done←■
+  }
+ }
+ TextBreak(stop,ი)
+}
+
+textWrapMode(x ß,width,hyphens β)TextWrapped
+ † 1<=width&&width<=2147483647&&λ(x)<=268435455
+ § ●.ok||λ(●.lines)==0
+ § λ(●.lines)<=8×λ(x)
+{
+ g←textWrapGlyphs(x)
+ lines←║(ß)
+ ი←0
+ ტ ი<λ(g) ¶ λ(lines)<=ი&&ი<=λ(g) ▼ λ(g)-ი{
+  △ λ(lines)>0&&g[ი].code==32{ი←ი+1}▽{
+   span←textLineBreak(g,ი,width,hyphens)
+   △ span.stop>ი{
+    parts←║(ß)
+    j←ი
+    ტ j<span.stop ¶ ი<=j&&j<=span.stop&&λ(parts)==j-ი ▼ span.stop-j{
+     parts←Ψ(parts,g[j].data)
+     j←j+1
+    }
+    built←textJoin(parts,"")
+    △ ¬built.ok{→ TextWrapped(□,║(ß))}
+    lines←Ψ(lines,built.value)
+   }
+   ი←span.next
+  }
+ }
+ TextWrapped(■,lines)
+}
+
+textWrap(x ß,width)TextWrapped
+ † 1<=width&&width<=2147483647&&λ(x)<=268435455
+ § ●.ok||λ(●.lines)==0
+ § λ(●.lines)<=8×λ(x)
+{textWrapMode(x,width,■)}
+
+textFill(x ß,width)TextResult
+ † 1<=width&&width<=2147483647&&λ(x)<=268435455
+ § ●.ok||●.value==""
+ § λ(x)!=0||¬●.ok||●.value==""
+{
+ pieces←textWrap(x,width)
+ △ ¬pieces.ok{→ TextResult(□,"")}
+ textJoin(pieces.lines,"\n")
+}
+
+Ж textWrapExamples{
+ ✔ textIndent("a\n  \nb\n","> ",□).value=="> a\n  \n> b\n"
+ ✔ textIndent("a\r\n\n","#",■).value=="#a\r\n#\n"
+ ✔ textDedent("  a\n     \n   b\n").value=="a\n\n b\n"
+ ✔ textDedent("  x\n\u00a0\n  y").value=="x\n\ny"
+ ✔ textDedent(" \tfoo\n  bar").value=="\tfoo\n bar"
+ ✔ textShorten("   Hello   world   ",11," [...]").value=="Hello world"
+ ✔ textShorten("hello world",6," [...]").value=="[...]"
+ ✔ textShorten("one two three",7,"...").value=="one..."
+ ✔ textShorten("2bb 2--2ZZ2b long",10,"...").value=="2bb 2--..."
+ ✔ textShorten("ba-$3-2c/a . - .",9,"...").value=="ba-$3-..."
+ ✔ textFill("The quick brown fox",10).value=="The quick\nbrown fox"
+ ✔ textFill("abc defghijk",5).value=="abc d\nefghi\njk"
+ ✔ textFill("ab-cd",4).value=="ab-\ncd"
+ ✔ textFill("abc--def",4).value=="abc\n--\ndef"
+ ✔ textFill("a\tb",4).value=="a\nb"
+ ✔ textFill("猫 犬 🐈",3).value=="猫 犬\n🐈"
+ ✔ λ(textWrap("   ",10).lines)==0
+ ✔ textWrapMode("ab-cd",4,□).lines[0]=="ab-c"
+}

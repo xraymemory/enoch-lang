@@ -1,0 +1,167 @@
+Ђ "certtextcode.en"
+Ђ "certarenaexec.en"
+
+☆ hrBefore(x ß,y ß)ß{vcTwo("bvult",x,y)}
+☆ hrShort(n ß,last ß,start ß)ß{hrBefore(vcTwo("bvsub",last,start),n)}
+☆ hrAlign(x ß,unit)ß{
+ vcTwo("bvand",hrAddress(x,unit-1),certBV(-unit))
+}
+☆ hrEnd(raw ß,bytes ß)ß{vcTwo("bvadd",raw,bytes)}
+☆ hrZero()ß{certBV(0)}
+
+hrSaved(z HRBlock)HRBlock
+ § hrProgress(z,●,0)
+{
+ a←hrReg(z,1,"heap_a")
+ a←hrReg(a,2,"heap_b")
+ a←hrReg(a,3,"heap_c")
+ hrReg(a,4,"heap_d")
+}
+
+hrInitial(k,request ß)HRBlock
+ § hrGood(●)
+{hrLive(hrStart(k),request,"heap_a","heap_b","heap_c","heap_d","","","")}
+
+// Check all live operands at each outgoing edge before inspecting the
+// next basic block. The common epilogue sees a granted address and the
+// computed first free byte on both the fast and slow path.
+hrAllocate(ops []Instruction,k)HRBlock
+ § hrGood(●)
+{
+ △ k<0||k>λops-23{→ hrFault(hrStart(k),"missing allocator")}
+ β←ops[k+15].imm
+ a←hrInitial(k,"heap_raw")
+ △¬ctLocalValid(β){→ hrFault(a,"bad allocator label")}
+ a←hrFixed(ops,a,0,7)
+ a←hrFixed(ops,a,1,0)
+ need←hrAlign("heap_raw",8)
+ a←hrMath(ops,a,4)
+ a←hrLoad(ops,a,"heap_ctx",0,"heap_cursor")
+ a←hrLoad(ops,a,"heap_ctx",120,"heap_start")
+ a←hrMath(ops,a,1)
+ a←hrSaved(hrReg(a,0,need))
+ a←hrBranch(ops,a,β+1,hrBefore("heap_cursor","heap_start"))
+ a←hrMath(ops,a,1)
+ a←hrLoad(ops,a,"heap_ctx",8,"heap_limit")
+ a←hrMath(ops,a,1)
+ next←hrEnd("heap_cursor",need)
+ a←hrSaved(hrReg(a,0,need))
+ a←hrBranch(ops,a,β+1,hrBefore("heap_limit",next))
+ a←hrMath(ops,a,1)
+ a←hrSaved(hrReg(hrReg(a,0,"heap_cursor"),6,next))
+ a←hrFixed(ops,a,34,β)
+ // The slow path accepts only the request and four preserved inputs.
+ a←hrLive(a,need,"heap_a","heap_b","heap_c","heap_d","","","")
+ a←hrFixed(ops,a,0,β+1)
+ a←hrFixed(ops,a,37,59)
+ a←hrLive(a,"heap_grant","heap_a","heap_b","heap_c","heap_d","",need,"")
+ a←hrMath(ops,a,1)
+ a←hrSaved(hrReg(hrReg(a,0,"heap_grant"),6,hrEnd("heap_grant",need)))
+ a←hrFixed(ops,a,0,β)
+ a←hrLive(a,"heap_answer","heap_a","heap_b","heap_c","heap_d","",hrEnd("heap_answer",need),"")
+ a←hrStore(ops,a,"heap_ctx",0,hrEnd("heap_answer",need))
+ a←hrSaved(hrReg(a,0,"heap_answer"))
+ a←hrFixed(ops,a,2,0)
+ hrFixed(ops,a,3,0)
+}
+
+hrRelease(ops []Instruction,input HRBlock,first ß,end ß,rc ß,arch ß)HRBlock
+ § hrProgress(input,●,5)
+{
+ a←hrMath(ops,input,3)
+ address←hrAddress(first,-32)
+ extent←vcTwo("bvsub",end,address)
+ args←ΨΨ║(ß)address extent
+ number←arch=="darwin-arm64"?73:arch=="linux-arm64"?215:11
+ a←hrSys(ops,a,№,args,rc)
+ hrBranch(ops,a,4,certBool(rc))
+}
+
+// The loop starts with the request in private slot zero. The other four
+// saved words are immutable for the entire reserve invocation.
+hrInspect(ops []Instruction,k,β,arch ß)HRBlock
+ § hrGood(●)
+{
+ a←hrInitial(k,"heap_need")
+ a←hrFixed(ops,a,0,59)
+ a←hrFixed(ops,a,1,96)
+ a←hrStore(ops,a,"heap_sp",0,"heap_need")
+ a←hrStore(ops,a,"heap_sp",8,"heap_a")
+ a←hrStore(ops,a,"heap_sp",16,"heap_b")
+ a←hrStore(ops,a,"heap_sp",24,"heap_c")
+ a←hrStore(ops,a,"heap_sp",32,"heap_d")
+ a←hrMath(ops,a,2)
+ a←hrBranch(ops,a,4,hrBefore(certBV(4294967296),"heap_need"))
+ a←hrFixed(ops,a,0,β+1)
+ a←hrLive(a,"","","","","","","","")
+ a←hrLoad(ops,a,"heap_ctx",0,"heap_cursor")
+ a←hrLoad(ops,a,"heap_ctx",120,"heap_start")
+ a←hrLoad(ops,a,"heap_ctx",8,"heap_limit")
+ a←hrMath(ops,a,1)
+ a←hrReg(hrReg(a,1,"heap_start"),2,"heap_limit")
+ a←hrBranch(ops,a,β+2,hrBefore("heap_cursor","heap_start"))
+ a←hrMath(ops,a,1)
+ a←hrReg(hrReg(a,1,"heap_start"),2,"heap_limit")
+ a←hrBranch(ops,a,β+2,hrBefore("heap_limit","heap_cursor"))
+ a←hrLoad(ops,a,"heap_sp",0,"heap_need")
+ a←hrMath(ops,a,2)
+ a←hrReg(a,0,"heap_cursor")
+ a←hrBranch(ops,a,β,vcNot(hrShort("heap_need","heap_limit","heap_cursor")))
+ a←hrLoad(ops,a,"heap_start",-16,"heap_spare")
+ a←hrBranch(ops,a,β+5,certZero("heap_spare"))
+ a←hrLoad(ops,a,"heap_start",-8,"heap_spare_end")
+ a←hrMath(ops,a,1)
+ a←hrStore(ops,a,"heap_start",-16,hrZero())
+ a←hrMath(ops,a,2)
+ a←hrReg(hrReg(a,3,"heap_spare"),4,"heap_spare_end")
+ a←hrBranch(ops,a,β+8,vcNot(hrShort("heap_need","heap_spare_end","heap_spare")))
+ a←hrRelease(ops,a,"heap_spare","heap_spare_end","heap_drop_small",arch)
+ hrFixed(ops,a,34,β+5)
+}
+
+// A cursor outside the current block requires one ancestor step. Read
+// the predecessor before releasing anything. A spare of the retiring
+// node must be released first. The predecessor may cache the old node
+// only if the cursor belongs to that predecessor and the old block fits.
+hrRewind(ops []Instruction,input HRBlock,β,arch ß)HRBlock
+ § hrGood(●)
+{
+ a←hrFixed(ops,input,0,β+2)
+ a←hrLive(a,"","heap_start","heap_limit","","","","","")
+ a←hrLoad(ops,a,"heap_start",-32,"heap_parent")
+ a←hrBranch(ops,a,3,certZero("heap_parent"))
+ a←hrStore(ops,a,"heap_sp",40,"heap_start")
+ a←hrStore(ops,a,"heap_sp",48,"heap_limit")
+ a←hrLoad(ops,a,"heap_start",-24,"heap_parent_end")
+ a←hrStore(ops,a,"heap_ctx",120,"heap_parent")
+ a←hrStore(ops,a,"heap_ctx",8,"heap_parent_end")
+ a←hrLoad(ops,a,"heap_start",-16,"heap_spare")
+ a←hrBranch(ops,a,β+3,certZero("heap_spare"))
+ a←hrLoad(ops,a,"heap_start",-8,"heap_spare_end")
+ a←hrRelease(ops,a,"heap_spare","heap_spare_end","heap_drop_cache",arch)
+ a←hrFixed(ops,a,0,β+3)
+ a←hrLive(a,"","","","","","","","")
+ a←hrLoad(ops,a,"heap_sp",40,"heap_start")
+ a←hrLoad(ops,a,"heap_sp",48,"heap_limit")
+ a←hrMath(ops,a,3)
+ a←hrReg(hrReg(a,0,"heap_start"),1,"heap_limit")
+ a←hrBranch(ops,a,β+4,hrBefore(certBV(65504),vcTwo("bvsub","heap_limit","heap_start")))
+ a←hrLoad(ops,a,"heap_ctx",120,"heap_parent")
+ a←hrLoad(ops,a,"heap_ctx",8,"heap_parent_end")
+ a←hrLoad(ops,a,"heap_ctx",0,"heap_cursor")
+ a←hrMath(ops,a,1)
+ a←hrReg(hrReg(a,0,"heap_start"),1,"heap_limit")
+ a←hrBranch(ops,a,β+4,hrBefore("heap_cursor","heap_parent"))
+ a←hrMath(ops,a,1)
+ a←hrReg(hrReg(a,0,"heap_start"),1,"heap_limit")
+ a←hrBranch(ops,a,β+4,hrBefore("heap_parent_end","heap_cursor"))
+ a←hrMath(ops,a,1)
+ a←hrStore(ops,a,"heap_start",-16,hrZero())
+ a←hrStore(ops,a,"heap_parent",-16,"heap_start")
+ a←hrStore(ops,a,"heap_parent",-8,"heap_limit")
+ a←hrFixed(ops,a,34,β+1)
+ a←hrFixed(ops,a,0,β+4)
+ a←hrLive(a,"heap_start","heap_limit","","","","","","")
+ a←hrRelease(ops,a,"heap_start","heap_limit","heap_drop_block",arch)
+ hrFixed(ops,a,34,β+1)
+}

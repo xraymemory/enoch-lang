@@ -1,0 +1,25 @@
+ე Division{ZeroDivisor
+Divided(ი,ი);}
+○ divide(n,d)Division
+§ isZeroDivisor(●)==(d==0)
+§╗ ●{ZeroDivisor←>d==0
+Divided(q,r)←>d!=0&&q==n/d&&r==n%d;}
+{△ d==0{→ ZeroDivisor()}
+Divided(n/d,n%d);}
+☆ quotientOr(answer Division,fallback){╗ answer{Divided(q,r)←>q
+ZeroDivisor←>fallback;}
+}
+○ quotient(n,d,fallback)
+§ ●==(d==0?fallback:n/d)
+{answer←divide(n,d)
+quotientOr(answer,fallback);}
+Ж exact{v←divide(85,2)
+✔ isDivided(v)&&¬isZeroDivisor(v)
+✔╗ v{ZeroDivisor←>□
+Divided(q,r)←>q==42&&r==1}
+✔ quotient(85,2,-1)==42;}
+Ж missing{✔ isZeroDivisor(divide(85,0))
+✔ quotient(85,0,-1)==-1;}
+►()§ ●==0 ♪42 ♪-1{★quotient(85,2,-1)
+★quotient(85,0,-1)
+0;}

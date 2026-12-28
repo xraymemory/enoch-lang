@@ -1,0 +1,64 @@
+Ђ "std/platform/dnswire"
+
+// Only addresses or PTRs owned by the exact question or by the chain of
+// CNAMEs from it are usable. Ignore unrelated and additional-section data.
+○ dnsChoose(records []DNSRecord,name ß,kind)DNSResult
+ § dnsResultValid(●)
+ § ¬●.ok||dnsSupported(kind)&&λ(●.values)<=λ(records)
+{
+ △ λ(records)==0||λ(records)>256||¬dnsSupported(kind){→ dnsFailed("no usable answers")}
+ current←name
+ seen←║(ß)
+ ტ ▷,unused ε ↑(17) ¶ λ(seen)==▷{
+  △ Э(j,0,λ(seen),seen[j]==current){→ dnsFailed("cyclic alias")}
+  seen←Ψ(seen,current)
+  alias←""
+  data←║(ß)
+  ტ ი,record ε records ¶ λ(data)<=ი{
+   △ record.ok&&record.owner==current{
+    △ record.kind==5{
+     △ record.value==""||alias!=""&&alias!=record.value{→ dnsFailed("conflicting alias")}
+     alias←record.value
+    }▽ △ record.kind==kind&&record.value!=""&&¬Э(k,0,λ(data),data[k]==record.value){
+     data←Ψ(data,record.value)
+    }
+   }
+  }
+  △ λ(data)>0{
+   △ alias!=""{→ dnsFailed("mixed alias and data")}
+   → DNSResult(■,□,data,"")
+  }
+  △ alias==""{→ dnsFailed("no matching records")}
+  current←alias
+ }
+ dnsFailed("alias limit")
+}
+
+○ dnsResponse(msg ß,name ß,kind,id)DNSResult
+ § dnsResultValid(●)
+ § ¬●.ok||λ(msg)>=12&&λ(msg)<=65535&&dnsSupported(kind)&&
+  dnsU16(msg,0)==id&&dnsU16(msg,4)==1&&dnsU16(msg,6)>=λ(●.values)
+{
+ △ λ(msg)<12||λ(msg)>65535||¬dnsSupported(kind)||dnsU16(msg,0)!=id{→ dnsFailed("wrong message or transaction")}
+ flags←dnsU16(msg,2)
+ // Require a standard reply, the original question, and the IN class.
+ △ (flags&0xf840)!=0x8000||dnsU16(msg,4)!=1{→ dnsFailed("invalid reply header")}
+ asked←dnsReadName(msg,12)
+ expected←dnsNormalize(name)
+ △ ¬asked.ok||expected==""||asked.text!=expected||dnsU16(msg,asked.next)!=kind||
+  dnsU16(msg,asked.next+2)!=1{→ dnsFailed("question mismatch")}
+ △ (flags&512)!=0{→ DNSResult(□,■,║(ß),"truncated response")}
+ △ (flags&15)!=0{→ dnsFailed("DNS status "+ς(flags&15))}
+ count←dnsU16(msg,6)
+ △ count<1||count>256{→ dnsFailed("invalid answer count")}
+ at←asked.next+4
+ △ at>λ(msg){→ dnsFailed("short question")}
+ answers←║(DNSRecord)
+ ტ j,unused ε ↑(count) ¶ λ(answers)==j&&0<=at&&at<=λ(msg){
+  entry←dnsReadRecord(msg,at)
+  △ ¬entry.ok{→ dnsFailed("invalid resource record")}
+  answers←Ψ(answers,entry)
+  at←entry.next
+ }
+ dnsChoose(answers,expected,kind)
+}

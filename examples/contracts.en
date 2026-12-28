@@ -1,0 +1,18 @@
+Pair{lo,hi}
+order(x,y)Pair
+§ ●.lo<=●.hi
+§ ●.lo==x&&●.hi==y||●.lo==y&&●.hi==x
+{x<y?Pair(x,y):Pair(y,x)}
+count(n)
+† n>=0
+§ ●==n
+{ი←0
+ტი<n ¶ ი>=0&&ი<=n ▼ n-ი{ი←ი+1}
+ი;}
+►()§ ●==0{p←order(9,-3)
+✔ p.lo==-3
+★count(p.hi)
+}
+Ж orderings{✔ order(0,-1).lo==-1
+✔ order(0,0).hi==0
+✔ count(20)==20;}

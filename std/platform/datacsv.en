@@ -1,0 +1,80 @@
+Ђ "std/platform/databind"
+Ђ "std/py/csv"
+
+○ dataCSVColumns(layout Syntax,header []ß)β
+ § ¬●||dataRecordLayout(layout)&&λ(header)==syntaxArity(layout)&&1<=λ(header)&&λ(header)<=128
+{
+ △ ¬dataRecordLayout(layout)||λ(header)!=syntaxArity(layout){→ □}
+ ტ k,key ε header{
+  △ ¬dataSymbol(key)||Э(j,0,k,header[j]==key){→ □}
+  found←□
+  ტ ი ε ↑(syntaxArity(layout)){
+   pair←syntaxView(layout,ი)
+   △ syntaxText(pair)==key&&syntaxOperand(pair,0).kind=="id"&&dataPrimitive(syntaxOperand(pair,0).text){found←■}
+  }
+  △ ¬found{→ □}
+ }
+ ■
+}
+
+○ dataCSVRow(names []ß,row []ß)Syntax
+ § syntaxBuilt(●)
+ § ¬●.ok||syntaxKind(●)=="object"&&syntaxArity(●)==λ(names)&&λ(names)==λ(row)
+{
+ △ λ(names)!=λ(row){→ syntaxError("row width differs from header")}
+ fields←║(Syntax)
+ ტ k,key ε names ¶ λ(fields)==k{
+  fields←Ψ(fields,dataProperty(key,dataNode("cell",row[k])))
+ }
+ syntaxForm("object","",0,fields)
+}
+
+○ dataSeparated(layout Syntax,text Syntax,tab β)Syntax
+ § syntaxBuilt(●)
+ § ¬●.ok||syntaxValid(layout)&&syntaxKind(text)=="s"&&λ(syntaxText(text))<=8192
+{
+ raw←syntaxText(text)
+ △ syntaxKind(text)!="s"||λ(raw)>8192||¬utf8Valid(raw){→ syntaxError("expected UTF-8 table up to 8 KiB")}
+ △ λ(raw)>=3&&ა(raw,"\xef\xbb\xbf"){raw←raw[3:λ(raw)]}
+ dialect←CSVDialect(tab?9:44,34,-1,■,□,■,0,"\r\n")
+ table←csvReadWith(raw,dialect)
+ rows←table.rows
+ △ ¬table.ok||λ(rows)==0||λ(rows)>257{→ syntaxError("invalid table or row count")}
+ single←dataRecordLayout(layout)
+ record←single?layout:dataElement(layout)
+ columns←rows[0]
+ △ dataType(layout)==""||¬dataCSVColumns(record,columns){→ syntaxError("header does not match scalar record fields")}
+ △ single{
+  △ λ(rows)!=2{→ syntaxError("expected one data row")}
+  → dataBind(layout,dataCSVRow(columns,rows[1]))
+ }
+ items←║(Syntax)
+ ტ row ε rows[1:λ(rows)] ¶ λ(items)<=256{
+  △ λ(items)>=256{→ syntaxError("too many rows")}
+  item←dataCSVRow(columns,row)
+  △ ¬item.ok{→ item}
+  items←Ψ(items,item)
+ }
+ dataBind(layout,syntaxForm("array","",0,items))
+}
+○ dataCSV(layout Syntax,text Syntax)Syntax
+ § syntaxBuilt(●)
+ § ¬●.ok||syntaxValid(layout)&&syntaxKind(text)=="s"
+{dataSeparated(layout,text,□)}
+○ dataTSV(layout Syntax,text Syntax)Syntax
+ § syntaxBuilt(●)
+ § ¬●.ok||syntaxValid(layout)&&syntaxKind(text)=="s"
+{dataSeparated(layout,text,■)}
+
+Ж compileTables{
+ single←«(Pair(key(ი),text(ß)))
+ item←dataCSV(single,syntaxString("\xef\xbb\xbftext,key\r\n\"A,B\",9\r\n"))
+ ✔ item.ok&&syntaxOperand(item,0).text=="9"&&syntaxOperand(item,1).text=="A,B"
+ table←«(many(Pair(key(ი),text(ß))))
+ ✔ dataTSV(table,syntaxString("key\ttext\n")).ok
+ ✔ ¬dataCSV(table,syntaxString("text,text\n")).ok
+ ✔ ¬dataCSV(table,syntaxString("key,wrong\n")).ok
+ ✔ ¬dataCSV(single,syntaxString("key,text\nbad,x\n")).ok
+ ✔ ¬dataCSV(single,syntaxString("key,text\n1\n")).ok
+ ✔ ¬dataCSV(single,syntaxString("key,text\n1,\"unterminated\n")).ok
+}

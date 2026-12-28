@@ -1,0 +1,160 @@
+Ж tcMacroDerivedRecord{
+ records←"Node{kindß,textß,at,args []ი} Syntax{okβ,errorß,nodes []Node,root}"
+ row←"Ψ(Ψ(Ψ(║(Node),Node(\"type\",\"i\",1,║(ი))),Node(\"field\",\"x\",2,Ψ(║(ი),0))),"+
+  "Node(\"record\",\"Row\",3,Ψ║(ი)1))"
+ lib←bootParse(records+"☆ row()Syntax{Syntax(■,\"\","+row+",2)}"+
+  "☆ pack()Syntax{Syntax(■,\"\",Ψ("+row+",Node(\"module\",\"\",4,Ψ║(ი)2)),3)}"+
+  "☆ bad()Syntax{«(1+2)}")
+ c←bootCheck(lib)
+ ✔ c.ok
+ ტ name ε ["row","pack"]{
+  given←bootParse("მ \"types.en\"Д "+name+"¬()☆ get(p Row){p.x}Ж t{✔ get(Row(42))==42}")
+  ✔ given.ok&&metaPending(given)
+  expanded←bootExpand(given,lib,c)
+  ✔ expanded.ok&&¬metaPending(expanded)
+  checked←bootCheck(expanded)
+  ✔ checked.ok&&bootTests(expanded,checked).ok
+  ✔ checkGlobal(expanded,"Row")>=0
+  formatted←bootFormat(expanded)
+  ✔ formatted.ok&&აformatted.data"Row { x ი }"
+ }
+ invalid←bootParse("მ \"types.en\"Д bad¬()")
+ ✔ invalid.ok&&¬bootExpand(invalid,lib,c).ok
+ ✔¬bootExpand(invalid,lib,checkRejected("unverified")).ok
+ ✔¬bootExpand(bootParse("მ \"x.en\"მ \"y.en\""),lib,c).ok
+ ✔¬bootExpand(bootParse("☆ missing(){row¬()}"),lib,c).ok
+ ✔ bootExpand(bootParse("☆ answer(){42}"),lib,c).ok
+}
+
+Ж tcMacroInvalidOrigins{
+ records←"Node{kindß,textß,at,args []ი} Syntax{okβ,errorß,nodes []Node,root}"
+ defs←bootParse(records+
+  "☆ hidden()Syntax{Syntax(■,\"\",Ψ║(Node)Node(\"id\",\"__poly_X\",1,║(ი)),0)}"+
+  "☆ free()Syntax{Syntax(■,\"\",Ψ║(Node)Node(\"id\",\"caller\",1,║(ი)),0)}"+
+  "☆ ghost()Syntax{Syntax(■,\"\",Ψ║(Node)Node(\"bound\",\"local\",1,║(ი)),0)}"+
+  "☆ broken()Syntax{Syntax(■,\"\",Ψ║(Node)Node(\"bound\",\"bad name\",1,║(ი)),0)}")
+ c←bootCheck(defs)
+ lib←metaLibrary(defs,c)
+ ✔ c.ok&&lib.enabled
+ ტ j,name ε ["hidden","free","ghost","broken"]{
+  expected←["reserved implementation name","free variable missing","unbound private reference","invalid private binding"][j]
+  expanded←metaApply(lib,name,║(Syntax),║(ß),500000,1,□,□,"fresh_")
+  ✔¬expanded.tree.ok&&φexpanded.tree.error expected>=0
+ }
+ plain←bootParse("მ \"lib.en\"☆ f(){hidden¬()}")
+ ✔¬bootExpand(plain,defs,c).ok
+ first←plain.nodes[plain.root].args[0]
+ ტ n ε [Node("macro","",0,║(ი)),Node("macro","x",0,frontOne(first-1))]{
+  changed←plain
+  changed.nodes←Δplain.nodes first n
+  ✔¬bootExpand(changed,defs,c).ok
+ }
+ forged←plain
+ forged.error←"malformed"
+ ✔¬bootExpand(forged,defs,c).ok
+ forged←plain
+ forged.nodes←Ψplain.nodes plain.nodes[first]
+ ✔¬bootExpand(forged,defs,c).ok
+ forged.nodes←Δplain.nodes first Node("macro","lib.en",0,frontOne(first))
+ ✔¬bootExpand(forged,defs,c).ok
+ ✔¬bootExpand(frontInvalid("bad"),defs,c).ok
+}
+
+Ж tcMacroWalkerFrames{
+ defs←bootParse("Node{kind ß,text ß,at,args []ი} Syntax{ok β,error ß,nodes []Node,root}☆ sample()Syntax{«(40+2)}")
+ c←bootCheck(defs)
+ lib←metaLibrary(defs,c)
+ ✔ c.ok&&lib.enabled
+ t←bootParse("მ \"lib.en\"Д sample¬()")
+ start←metaStart(100000)
+ ids←t.nodes[t.root].args
+ ✔ t.ok&&λids==2
+ ტ id ε [-1,λt.nodes,t.root,ids[0],ids[1]]{
+  ✔¬metaWalk(t,lib,start,id,║(ß),12,□,"_p").tree.ok
+ }
+ ✔¬metaWalk(t,lib,metaStart(31),ids[1],║(ß),12,■,"_p").tree.ok
+ ✔¬metaWalk(t,lib,start,ids[1],║(ß),0,■,"_p").tree.ok
+ ✔¬metaWalk(t,lib,metaFault(0,"bad"),ids[1],║(ß),4,■,"_p").tree.ok
+ altered←t
+ altered.nodes←Δt.nodes ids[1]Node("expand","sample",0,წ8193║(ი)║(ი)0)
+ ✔¬metaWalk(altered,lib,start,ids[1],║(ß),12,■,"_p").tree.ok
+}
+
+Ж tcMacroClauseRoles{
+ t←bootParse("○ increment(x)† x<99§●==x+1▼ x{x+1}")
+ ref←checkGlobal(t,"increment")
+ d←t.nodes[ref]
+ empty←metaEmptyNames()
+ params←checkArg(d,0)
+ typ←checkArg(d,1)
+ rules←checkArg(d,2)
+ body←checkArg(d,3)
+ ✔ declInspect(t,d,empty).valid
+ ტ n ε [Node("field","item",0,║(ი)),Node("fn","f",0,║(ი)),Node("gen","empty",0,║(ი)),
+  Node("fn","main",0,d.args),Node("fn","str",0,d.args),Node("fn","x y",0,d.args),
+  Node("test","t",0,d.args),Node("spec","s",0,d.args)]{
+  ✔¬declInspect(t,n,empty).valid
+ }
+ ტ j,replacement ε [Node("notparams","",0,║(ი)),Node("type","",0,║(ი)),
+  Node("wrong","",0,║(ი)),Node("block","",0,║(ი))]{
+  changed←t
+  changed.nodes←Δt.nodes d.args[j]replacement
+  ✔¬declInspect(changed,d,empty).valid
+ }
+ changed←t
+ changed.nodes←Δt.nodes params Node("params","",0,frontOne(typ))
+ ✔¬declInspect(changed,d,empty).valid
+ changed.nodes←Δt.nodes body Node("expr","",0,frontOne(typ))
+ ✔¬declInspect(changed,d,empty).valid
+ clauses←t.nodes[rules]
+ ✔λclauses.args==4
+ changed.nodes←Δt.nodes rules Node("contracts","",0,Ψclauses.args clauses.args[3])
+ ✔¬declInspect(changed,d,empty).valid
+ changed.nodes←Δt.nodes rules Node("contracts","",0,frontTwo(clauses.args[1],clauses.args[0]))
+ ✔¬declInspect(changed,d,empty).valid
+ ტ malformed ε [Node("pure","label",0,║(ი)),Node("pure","",0,frontOne(0)),
+  Node("inv","",0,frontOne(0)),Node("post","",0,║(ი)),Node("pre","",0,frontOne(-1))]{
+  changed.nodes←Δt.nodes clauses.args[0]malformed
+  ✔¬declInspect(changed,d,empty).valid
+ }
+ ტ code ε ["Ξ g()§●==1♪ 1{↓ 1}","Ж sample{✔■}"]{
+  p←bootParse(code)
+  decl←checkChild(p,p.nodes[p.root],0)
+  △ decl.kind=="gen"{✔¬declInspect(p,decl,empty).valid}
+  ▽{
+   other←p
+   other.nodes←Δp.nodes decl.args[1]Node("type","s",0,║(ი))
+   ✔¬declInspect(other,decl,empty).valid
+   other.nodes←Δp.nodes decl.args[2]Node("contracts","",0,frontOne(0))
+   ✔¬declInspect(other,decl,empty).valid
+  }
+ }
+}
+
+Ж tcMacroBlockRoles{
+ empty←metaEmptyNames()
+ scope←║(ß)
+ ტ input ε ["f()§●==1{v←[0,0];v[0]←1;v[0]}","f(x P)§●==1{x.a←1;x.a}"]{
+  t←bootParse(input)
+  f←t.nodes[checkGlobal(t,"f")]
+  ✔ declBlock(t,checkChild(t,f,3),Ψscope"x",empty,"fn",128).valid
+ }
+ nodes←ΨΨ║(Node)Node("id","x",0,║(ი))Node("i","1",0,║(ი))
+ nodes←Ψnodes Node("assign","",0,frontTwo(0,1))
+ tree←Syntax(■,"",nodes,2)
+ block←Node("block","",0,frontOne(2))
+ ✔ declBlock(tree,block,scope,empty,"inject",8).valid
+ ტ n ε [Node("id","bad name",0,║(ი)),Node("id","x",0,frontOne(0)),Node("i","3",0,║(ი))]{
+  altered←tree
+  altered.nodes←Δnodes 0 n
+  ✔¬declBlock(altered,block,scope,empty,"inject",8).valid
+ }
+ ტ n ε [Node("assign","",0,frontTwo(0,-1)),Node("if","",0,frontThree(-1,0,0)),
+  Node("if","",0,frontThree(1,0,0)),Node("for","",0,frontThree(-1,0,0)),
+  Node("assert","bad",0,frontOne(1)),Node("assert","",0,frontOne(-1))]{
+  altered←tree
+  altered.nodes←Δnodes 2 n
+  ✔¬declBlock(altered,block,scope,empty,"inject",8).valid
+ }
+ ✔¬declBlock(tree,block,ძ8192║(ი)║(ß)"other",empty,"inject",8).valid
+}

@@ -1,0 +1,100 @@
+(* Enoch 0.2 surface syntax after spell expansion and newline insertion.
+   {} repeats and [] makes an item optional. Quoted punctuation is literal.
+   The named type, macro and lemma forms elaborate to the core declarations.
+   Additional well-formedness constraints appear in SPEC.md, TYPES.md,
+   MACROS.md, PROOFS.md and PLUGINS.md. *)
+
+module       = gap, { declaration, gap }, [ script ] ;
+declaration  = ( "use" | "macro" | "plugin" ), bytes
+             | record | function | test | generic | trait | enum | refinement
+             | lemma | "derive", macroCall ;
+script       = "post", expression, ";", gap,
+               { ( "post" | "emits" ), expression, ";", gap }, statements ;
+record       = name, "{", fields, "}" ;
+function     = [ "spec" | [ "pure" ], [ "gen" ] ], name,
+               "(", fields, ")", [ type ], [ restriction ], gap,
+               { contract, gap }, ( block | "quest" | "todo", [ expression ] ) ;
+test         = "test", name, block ;
+contract     = ( "pre" | "post" | "dec" | "emits" ), expression ;
+fields       = gap, [ field, { delimiter, field }, [ delimiter ] ] ;
+field        = name, [ type ], [ restriction ] ;
+delimiter    = ( "," | ";" ), gap ;
+gap          = { ";" } ;
+type         = name, [ instance ] | "[", [ integer ], "]", type ;
+typeList     = type, { ",", type } ;
+instance     = "::", "[", argumentType, { ",", argumentType }, "]" ;
+argumentType = type, [ ":", name ] | name, "::", name | expression ;
+restriction  = [ "[", expression, "]" ], "where", "(", expression, ")"
+             | "[", expression, "]" ;
+refinement   = "refine", name, "(", name, type, ")", "=", expression ;
+generic      = "generic", "[", parameter, { ",", parameter }, "]",
+               ( function | record | enum ) ;
+parameter    = name, [ ":", name ] ;
+trait        = "trait", name, "(", name, { ",", name }, ")", gap, "{", gap,
+               traitItem, { delimiter, traitItem }, [ delimiter ], "}"
+             | "trait", name, ":", name, "(", name, ")", "{", gap,
+               memberBinding, { ( delimiter | "," ), memberBinding }, [ delimiter ], "}" ;
+memberBinding = name, "=", name ;
+traitItem    = name, "(", [ typeList ], ")", [ type ]
+             | "law", name, "(", fields, ")", "{", expression, gap, "}" ;
+enum         = "enum", name, gap, "{", gap, variant, delimiter,
+               variant, { delimiter, variant }, [ delimiter ], "}" ;
+variant      = name, [ "(", typeList, ")" ] ;
+qualified    = name, [ instance ], [ "::", name ] ;
+match        = "match", ( name | "result" ), "{", gap, arm,
+               { delimiter, arm }, [ delimiter ], "}" ;
+arm          = qualified, [ "(", name, { ",", name }, ")" ], "=>", expression ;
+lemma        = "lemma", name, "(", fields, ")", gap,
+               { "pre", expression, gap }, "ensures", expression, gap,
+               { "ensures", expression, gap }, ( block | induction ) ;
+induction    = "induct", name, gap, "{", gap, "base", block, gap, "step", block, gap, "}" ;
+macroCall    = name, "!", "(", [ arguments ], ")" ;
+
+block        = gap, "{", statements, "}" ;
+statements   = gap, { compound, gap | simple, ";", gap }, [ simple ] ;
+compound     = conditional | loop ;
+conditional  = "if", expression, block, gap, [ "else", ( conditional | block ) ] ;
+loop         = "for", [ name, [ ",", name ], "in" ], expression, gap,
+               { "inv", expression, gap }, [ "dec", expression ], block ;
+simple       = "return", [ expression ] | "yield", expression
+             | "assert", expression | expression, [ "=", expression ]
+             | "apply", name, "(", [ arguments ], ")" | "do", macroCall ;
+
+expression   = logicOr, [ "?", expression, ":", expression ] ;
+logicOr      = logicAnd, { "||", logicAnd } ;
+logicAnd     = bitOr, { "&&", bitOr } ;
+bitOr        = bitXor, { "|", bitXor } ;
+bitXor       = bitAnd, { "^", bitAnd } ;
+bitAnd       = equality, { "&", equality } ;
+equality     = relation, { ( "==" | "!=" ), relation } ;
+relation     = shift, { ( "<" | "<=" | ">" | ">=" ), shift } ;
+shift        = addition, { ( "<<" | ">>" ), addition } ;
+addition     = product, { ( "+" | "-" ), product } ;
+product      = prefix, { ( "*" | "/" | "%" ), prefix } ;
+prefix       = ( "-" | "~" | "!" | "async" | "await" ), prefix | postfix ;
+postfix      = primary, { ".", name | "[", expression, [ ":", expression ], "]" } ;
+primary      = integer | float | bytes | "true" | "false" | "result"
+             | qualified, [ "(", [ arguments ], ")" ] | macroCall | match | "quote", block
+             | "vec", "(", type, ")" | "re", tag, "(", expression, ")"
+             | name, tag | "schema", ( tag | "(", bytes, ")" )
+             | "(", expression, ")" | array ;
+(* quote(expr) and splice(expr) are contextual calls, not global keywords. *)
+arguments    = expression, { ",", expression }, [ "," ] ;
+array        = "[", expression,
+               ( ";", integer | { ",", expression }, [ "," ] ), "]" ;
+
+name         = ( letter | "_" ), { letter | digit | "_" } - keyword ;
+keyword      = "if" | "else" | "for" | "in" | "pre" | "post" | "inv" | "dec"
+             | "assert" | "return" | "true" | "false" | "async" | "await"
+             | "gen" | "yield" | "test" | "pure" | "spec" | "use" | "result"
+             | "emits" | "plugin" | "schema" ;
+integer      = decimal, { decimal } | "0x", hex, { hex } ;
+float        = decimal, { decimal }, ( ".", decimal, { decimal }, [ exponent ] | exponent ) ;
+exponent     = ( "e" | "E" ), [ "+" | "-" ], decimal, { decimal } ;
+tag          = ? bytes between backticks in valid UTF-8 source ? ;
+decimal      = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" ;
+hex          = decimal | "a" | "b" | "c" | "d" | "e" | "f"
+             | "A" | "B" | "C" | "D" | "E" | "F" ;
+letter       = ? ASCII letter or accepted non-ASCII identifier character; see SPEC.md section 1 ? ;
+digit        = decimal ;
+bytes        = ? double-quoted literal as specified in SPEC.md section 1 ? ;

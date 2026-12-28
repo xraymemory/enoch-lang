@@ -1,0 +1,175 @@
+Ђ "std/py/bytessearch"
+
+// Set membership is byte based, with no locale or normalization step.
+☆ textMember(x ß,chars ß,ი)β{
+ 0<=ი&&ი<λ(x)&&φ(chars,ბ(x[ი]))>=0
+}
+
+textTrimStart(x ß,chars ß)
+ § 0<=●&&●<=λ(x)
+ § ∀(j,0,●,textMember(x,chars,j))
+ § ●==λ(x)||¬textMember(x,chars,●)
+{
+ ი←0
+ ტ ი<λ(x)&&textMember(x,chars,ი)
+  ¶ 0<=ი&&ი<=λ(x)
+  ¶ ∀(j,0,ი,textMember(x,chars,j))
+  ▼ λ(x)-ი{ი←ი+1}
+ ი
+}
+
+textTrimEnd(x ß,chars ß)
+ § 0<=●&&●<=λ(x)
+ § ∀(j,●,λ(x),textMember(x,chars,j))
+ § ●==0||¬textMember(x,chars,●-1)
+{
+ ი←λ(x)
+ ტ ი>0&&textMember(x,chars,ი-1)
+  ¶ 0<=ი&&ი<=λ(x)
+  ¶ ∀(j,ი,λ(x),textMember(x,chars,j))
+  ▼ ი{ი←ი-1}
+ ი
+}
+
+textLStripSet(x ß,chars ß)ß
+ § λ(●)<=λ(x)&&●==x[λ(x)-λ(●):λ(x)]
+ § ∀(j,0,λ(x)-λ(●),textMember(x,chars,j))
+ § λ(●)==0||¬textMember(x,chars,λ(x)-λ(●))
+{x[textTrimStart(x,chars):λ(x)]}
+
+textRStripSet(x ß,chars ß)ß
+ § λ(●)<=λ(x)&&●==x[0:λ(●)]
+ § ∀(j,λ(●),λ(x),textMember(x,chars,j))
+ § λ(●)==0||¬textMember(x,chars,λ(●)-1)
+{x[0:textTrimEnd(x,chars)]}
+
+textStripSet(x ß,chars ß)ß
+ § λ(●)<=λ(x)
+ § λ(●)==0||¬textMember(●,chars,0)&&¬textMember(●,chars,λ(●)-1)
+{
+ lo←textTrimStart(x,chars)
+ hi←textTrimEnd(x,chars)
+ lo>=hi?"":x[lo:hi]
+}
+
+textLStrip(x ß)ß
+ § λ(●)<=λ(x)&&●==x[λ(x)-λ(●):λ(x)]
+ § ∀(j,0,λ(x)-λ(●),textMember(x,textWhitespace(),j))
+ § λ(●)==0||¬textMember(x,textWhitespace(),λ(x)-λ(●))
+{textLStripSet(x,textWhitespace())}
+
+textRStrip(x ß)ß
+ § λ(●)<=λ(x)&&●==x[0:λ(●)]
+ § ∀(j,λ(●),λ(x),textMember(x,textWhitespace(),j))
+ § λ(●)==0||¬textMember(x,textWhitespace(),λ(●)-1)
+{textRStripSet(x,textWhitespace())}
+
+textStrip(x ß)ß
+ § λ(●)<=λ(x)
+ § λ(●)==0||¬textMember(●,textWhitespace(),0)&&¬textMember(●,textWhitespace(),λ(●)-1)
+{textStripSet(x,textWhitespace())}
+
+textIndexByte(x ß,c)
+ † 0<=c&&c<=255
+ § ●==φ(x,ბ(c))&&(●==-1||0<=●&&●<λ(x))
+{φ(x,ბ(c))}
+
+textLastIndexByte(x ß,c)
+ † 0<=c&&c<=255
+ § ●==-1||textAt(x,ბ(c),●)
+ § ∀(j,●+1,λ(x),¬textAt(x,ბ(c),j))
+{textRFind(x,ბ(c))}
+
+☆ textContainsAny(x ß,chars ß)β{Э(j,0,λ(x),textMember(x,chars,j))}
+textIndexAny(x ß,chars ß)
+ § ●==-1||textMember(x,chars,●)
+ § ∀(j,0,●==-1?λ(x):●,¬textMember(x,chars,j))
+{
+ ტ ი,c ε x ¶ ∀(j,0,ი,¬textMember(x,chars,j)){
+  △ φ(chars,ბ(c))>=0{→ ი}
+ }
+ -1
+}
+textLastIndexAny(x ß,chars ß)
+ § ●==-1||textMember(x,chars,●)
+ § ∀(j,●+1,λ(x),¬textMember(x,chars,j))
+{
+ ი←λ(x)
+ ტ ი>0 ¶ 0<=ი&&ი<=λ(x) ¶ ∀(j,ი,λ(x),¬textMember(x,chars,j)) ▼ ი{
+  ი←ი-1
+  △ textMember(x,chars,ი){→ ი}
+ }
+ -1
+}
+
+TextCut{before ß,after ß,found β}
+TextAffix{value ß,found β}
+☆ textCutPrefix(x ß,prelude ß)TextAffix{
+ TextAffix(textRemovePrefix(x,prelude),ა(x,prelude))
+}
+☆ textCutSuffix(x ß,suffix ß)TextAffix{
+ TextAffix(textRemoveSuffix(x,suffix),ჰ(x,suffix))
+}
+textCut(x ß,sep ß)TextCut
+ § ●.found==(φ(x,sep)>=0)
+ § ●.found?
+  ●.before==x[0:φ(x,sep)]&&●.after==x[φ(x,sep)+λ(sep):λ(x)]:
+  ●.before==x&&●.after==""
+{
+ ი←φ(x,sep)
+ ი<0?TextCut(x,"",□):TextCut(x[0:ი],x[ი+λ(sep):λ(x)],■)
+}
+
+☆ textSharedLength(x ß,y ß){λ(x)<λ(y)?λ(x):λ(y)}
+☆ textSamePrefix(x ß,y ß,n)β{
+ 0<=n&&n<=textSharedLength(x,y)&&∀(ი,0,n,x[ი]==y[ი])
+}
+textCommonPrefixLength(x ß,y ß)
+ § textSamePrefix(x,y,●)
+ § ●==textSharedLength(x,y)||x[●]!=y[●]
+{
+ n←textSharedLength(x,y)
+ ი←0
+ ტ ი<n&&x[ი]==y[ი] ¶ textSamePrefix(x,y,ი) ▼ n-ი{ი←ი+1}
+ ი
+}
+☆ textDifferentAt(x ß,y ß,index)β{
+ 0<=index&&index<textSharedLength(x,y)&&textSamePrefix(x,y,index)&&x[index]<y[index]
+}
+☆ textBefore(x ß,y ß)β{
+ λ(x)<λ(y)&&textSamePrefix(x,y,λ(x))||
+ Э(j,0,textSharedLength(x,y),textDifferentAt(x,y,j))
+}
+textCompare(x ß,y ß)
+ § -1<=●&&●<=1
+ § ●!=0||λ(x)==λ(y)&&textSamePrefix(x,y,λ(x))
+ § ●!=-1||textBefore(x,y)
+ § ●!=1||textBefore(y,x)
+{
+ n←textCommonPrefixLength(x,y)
+ △ n==λ(x){→ n==λ(y)?0:-1}
+ △ n==λ(y){→ 1}
+ x[n]<y[n]?-1:1
+}
+☆ textEqualFoldAscii(x ß,y ß)β{ц(x)==ц(y)}
+
+Ж textStripCases{
+ ✔ textStrip("\v \tA\n!\r\f")=="A\n!"
+ ✔ textLStrip("   x   ")=="x   "
+ ✔ textRStrip("   x   ")=="   x"
+ ✔ textStripSet("abbaHELLOaaa","ab")=="HELLO"
+ ✔ textStripSet("abba","ab")==""
+ ✔ textStripSet("abc","")=="abc"
+ ✔ textStrip("")==""
+ ✔ textIndexByte("ababa",98)==1&&textLastIndexByte("ababa",98)==3
+ ✔ textContainsAny("abc","cd")
+ ✔ textIndexAny("abcabc","cb")==1&&textLastIndexAny("abcabc","cb")==5
+ ✔ textCutPrefix("home","ho").value=="me"
+ ✔ textCutSuffix("home","").found
+ ✔ textCut("a:b:c",":").after=="b:c"&&¬textCut("ab",":").found
+ ✔ textCommonPrefixLength("abcd","abcx")==3
+ ✔ textCompare("abc","abc")==0
+ ✔ textCompare("","a")==-1&&textCompare("ab","a")==1
+ ✔ textCompare("\x00","\xff")==-1&&textCompare("bac","bad")==-1
+ ✔ textCompare("abc9","abc0")==1
+}

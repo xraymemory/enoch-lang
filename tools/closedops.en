@@ -1,0 +1,130 @@
+Ђ "closedword.en"
+
+// Conditions 27..32 are signed. 33 and 34 compare unsigned words.
+// Opcode 56 folds a comparison and conditional transfer into one packet.
+☆ clControl(x Instruction)β{x.op>=34&&x.op<=36||x.op==56}
+clJump(x Instruction,f ClFrame)
+ § -1<=●&&●<=1
+ §●<0||clControl(x)&&x.imm>=0
+{
+ △¬clControl(x)||x.imm<0{→ -1}
+ △ x.op==34{→ 1}
+ a←clRead(f,x.a)
+ △ a.kind!=1{→ -1}
+ △ x.op==35{→ a.value==0?1:0}
+ △ x.op==36{→ a.value!=0?1:0}
+ β←clChoice(f,x.c)
+ △β.kind!=1||x.β<27||x.β>34{→ -1}
+ clCompare(x.β,a.value,β.value)?1:0
+}
+
+clSelect(x Instruction,f ClFrame)ClWord
+ §●.kind==0||x.op==62&&0<=x.imm&&x.imm<65536&&clValid(●)
+{
+ △ x.op!=62||x.imm<0||x.imm>=65536{→ clEmpty()}
+ pred←x.imm&63
+ a←clChoice(f,x.β)
+ β←clChoice(f,x.c)
+ △ pred<27||pred>34||a.kind!=1||β.kind!=1{→ clEmpty()}
+ reg←clCompare(pred,a.value,β.value)?(x.imm>>6)&31:(x.imm>>11)&31
+ selected←clChoice(f,reg)
+ clValid(selected)?selected:clEmpty()
+}
+
+// Fused ARM64 operations are total only on initialized word operands.
+// The 32-bit form truncates the sum and clears the destination's high half.
+clFused(x Instruction,f ClFrame)ClWord
+ §●.kind==0||●.kind==1&&(x.op==49||x.op==50||55<=x.op&&x.op<=59&&x.op!=56)
+{
+ a←clRead(f,x.β)
+ β←clRead(f,x.c)
+ △ a.kind!=1||β.kind!=1{→ clEmpty()}
+ △ x.op==49||x.op==55{
+  add←clRead(f,x.imm)
+  △ add.kind!=1{→ clEmpty()}
+  v←a.value×β.value+add.value
+  → clInt(x.op==49?v:v&4294967295)
+ }
+ △ x.imm<0||x.imm>=64{→ clEmpty()}
+ rhs←β.value>>x.imm
+ △ x.op==50{→ clInt(a.value^rhs)}
+ △ x.op==57{→ clInt(a.value+rhs)}
+ △ x.op==58{→ clInt(a.value-rhs)}
+ △ x.op==59{→ clInt(a.value+(β.value<<x.imm))}
+ clEmpty()
+}
+
+clData(x Instruction,f ClFrame,literals []ß)ClWord
+ §¬clValid(●)||clReg(x.a)
+ § x.op!=4||¬clReg(x.a)||●.kind==1&&●.value==x.imm
+{
+ △¬clReg(x.a){→ clEmpty()}
+ △ x.op==4{→ clInt(x.imm)}
+ △ x.op==5{→ clRead(f,x.β)}
+ △ x.op==8{
+  △ x.β==8&&x.imm==48&&λliterals>0{→ ClWord(4,0)}
+  → clLoad(f,literals,clRead(f,x.β),x.imm)
+ }
+ △ 16<=x.op&&x.op<=33{→ clBinary(x.op,clRead(f,x.β),clRead(f,x.c))}
+ △ x.op==51||x.op==52{
+  △ x.imm<0||x.imm>4095{→ clEmpty()}
+  → clBinary(x.op==51?16:17,clRead(f,x.β),clInt(x.imm))
+ }
+ △ x.op==53||x.op==54{
+  v←clRead(f,x.β)
+  △ v.kind!=1||x.imm<0||x.imm>63||x.op==53&&x.imm==0{→ clEmpty()}
+  → clInt(x.op==53?v.value&((1<<x.imm)-1):v.value>>x.imm)
+ }
+ △ x.op==62{→ clSelect(x,f)}
+ clFused(x,f)
+}
+
+// Pair transfers consume both old values before publishing either.
+// Stores are permitted only into the current frame, below the saved mark.
+clApply(x Instruction,f ClFrame,literals []ß)ClFrame
+ §¬clFrameOK(●)||clFrameOK(f)&&λ●.slots==λf.slots&&λ●.args==λf.args
+{
+ △¬clFrameOK(f){→ clFault()}
+ △ x.op==0{→ f}
+ △ x.op==12||x.op==63||x.op==64{
+  ▬←clRead(f,x.β)
+  △ x.op==12{→ clStore(f,▬,x.imm,clRead(f,x.a))}
+  △ x.imm<0||x.imm>504||x.imm%8!=0{→ clFault()}
+  △ x.op==64{
+   one←clStore(f,▬,x.imm,clRead(f,x.a))
+   → clStore(one,▬,x.imm+8,clRead(f,x.c))
+  }
+  △ x.a==x.c{→ clFault()}
+  first←clLoad(f,literals,▬,x.imm)
+  other←clLoad(f,literals,▬,x.imm+8)
+  → clSet(clSet(f,x.a,first),x.c,other)
+ }
+ clSet(f,x.a,clData(x,f,literals))
+}
+
+Ж closedOperations{
+ f←ClFrame(clBlank(32),clBlank(2),║(ClWord))
+ lits←║(ß)
+ f←clSet(clSet(f,1,clInt(-1)),2,clInt(2))
+ f←clSet(f,3,clInt(7))
+ ✔ clJump(Instruction(56,1,29,2,1),f)==1
+ ✔ clJump(Instruction(56,1,33,2,1),f)==0
+ ✔ clJump(Instruction(36,4,0,0,2),f)== -1
+ ✔ clData(Instruction(49,1,1,2,3),f,lits).value==5
+ ✔ clData(Instruction(55,1,1,2,1),f,lits).value==4294967293
+ ✔ clData(Instruction(57,1,3,2,1),f,lits).value==8
+ ✔ clData(Instruction(58,1,3,2,1),f,lits).value==6
+ ✔ clData(Instruction(59,1,3,2,1),f,lits).value==11
+ ✔ clData(Instruction(50,1,3,2,1),f,lits).value==6
+ ✔ clData(Instruction(62,1,1,2,29+(3<<6)+(31<<11)),f,lits).value==7
+ ✔ clData(Instruction(53,1,1,0,5),f,lits).value==31
+ ✔ clData(Instruction(54,1,1,0,5),f,lits).value== -1
+ ✔ clData(Instruction(8,0,8,0,48),f,lits).kind==0
+ ✔¬clFrameOK(clApply(Instruction(39,0,0,0,0),f,lits))
+ ✔¬clFrameOK(clApply(Instruction(12,1,8,0,0),f,lits))
+ ptr←clSet(f,4,ClWord(2,0))
+ a←clApply(Instruction(64,1,4,2,0),ptr,lits)
+ β←clApply(Instruction(63,4,4,1,0),a,lits)
+ ✔ clRead(β,4).value== -1&&clRead(β,1).value==2
+ ✔¬clFrameOK(clApply(Instruction(64,1,4,2,8),ptr,lits))
+}

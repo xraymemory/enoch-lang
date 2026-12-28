@@ -1,0 +1,82 @@
+Ђ "std/platform/inspect"
+
+☆ inspectFixture(file ß,name ß,tokens β)InspectionQuery{
+ InspectionQuery(file,name,■,tokens,□)
+}
+
+inspectExample(cc ß)
+ § ●==0||●==1
+{
+ whole←inspectWith(cc,inspectFixture("examples/hello.en","",■))
+ △ ¬whole.ok||whole.functions!=1||whole.tests!=0||whole.obligations<2{→ 1}
+ △ φ(whole.tokens,"\"text\":\"post\"")<0||φ(whole.nodes,"\"text\":\"result\"")<0{→ 1}
+ mainInfo←inspectDeclaration(whole,"main")
+ △ ¬mainInfo.ok||λ(mainInfo.raw)>16777216||jsonGet(mainInfo.raw,"source").ok{→ 1}
+ single←inspectWith(cc,InspectionQuery("examples/hello.en","main",■,□,■))
+ △ ¬single.ok||¬single.exact||single.root==whole.root||single.tokens!=""{→ 1}
+ d←inspectDeclaration(single,"main")
+ △ ¬d.ok||λ(d.raw)>16777216{→ 1}
+ code←jsonGet(d.raw,"source")
+ △ λ(code.raw)>16777216||φ(jsonAsString(code,""),"Hello, world!")<0{→ 1}
+ △ φ(single.nodes,"\"kind\":\"module\"")>=0||φ(single.nodes,"\"binding\":-2")<0{→ 1}
+ 0
+}
+
+inspectFeatures(cc ß)
+ § ●==0||●==1
+{
+ demo←inspectWith(cc,inspectFixture("examples/macros/demo.en","double",■))
+ △ ¬demo.ok||demo.tests<1||φ(demo.tokens,"twice")<0||φ(demo.nodes,"twice")>=0{→ 1}
+ fn←inspectDeclaration(demo,"double")
+ △ ¬fn.ok||φ(fn.raw,"● ==")<0||inspectDeclaration(demo,"main").ok{→ 1}
+ project←inspectWith(cc,InspectionQuery("examples/plugins/main.en","",□,□,□))
+ △ ¬project.ok||φ(project.plugins,"no-host.en")<0||φ(project.plugins,"integer-output.en")<0{→ 1}
+ △ inspectWith(cc,inspectFixture("examples/plugins/rejected/command.bad","",□)).ok{→ 1}
+ △ inspectWith(cc,inspectFixture("examples/hello.en","missing",□)).ok{→ 1}
+ △ inspectWith("cc",inspectFixture("examples/hello.en","",□)).ok{→ 1}
+ △ inspectWith(cc,inspectFixture("--no-verify","",□)).ok{→ 1}
+ △ inspectWith(cc,inspectFixture("examples/hello.en","--no-verify",□)).ok{→ 1}
+ 0
+}
+
+// Neither the requested symbol nor a valid main can hide an error in
+// another declaration. The compound fixture also exercises proof batches.
+inspectRejections(cc ß,path ß)
+ † λ(path)>0&&λ(path)<=4095
+ § ●==0||●==1
+{
+ ტ bad ε [
+  "Ђ \"std/py/json\"\ngood()§●==42{42}\nbad(x)§●==x{x+1}",
+  "good()§●==42{42}\nЖ broken{✔□}",
+  "good()§●==42{42}\nbad(){0}",
+  "good()§●==42{42}\nbad(x)§●==x{unknown(x)}",
+  "good()§●==42{42}\n//\xff"
+ ]{
+  △ ¬ს(path,bad,384).ok{→ 1}
+  △ inspectWith(cc,inspectFixture(path,"good",■)).ok{→ 1}
+ }
+ 0
+}
+
+inspectLiteral(cc ß,path ß)
+ † λ(path)>0&&λ(path)<=4095
+ § ●==0||●==1
+{
+ source←"☆ bytes()ß{\"\\xff\\x00A\"}\n§●==0\n★※☴²↑6"
+ △ ¬ს(path,source,384).ok{→ 1}
+ data←inspectWith(cc,inspectFixture(path,"",■))
+ △ ¬data.ok||φ(data.nodes,"\"hex\":\"ff0041\"")<0||φ(data.tokens,"\"hex\":\"ff0041\"")<0{→ 1}
+ △ φ(data.nodes,"\"text\":\"square\"")<0||φ(data.tokens,"\"text\":\"print\"")<0{→ 1}
+ 0
+}
+
+►() § 0<=●&&●<=5{
+ cc←გ(1)
+ path←გ(2)
+ △ λ(path)==0||λ(path)>4095{→ 1}
+ △ inspectExample(cc)!=0{→ 2}
+ △ inspectFeatures(cc)!=0{→ 3}
+ △ inspectRejections(cc,path)!=0{→ 4}
+ △ inspectLiteral(cc,path)!=0{→ 5}
+ ★("ok typed source reports, declarations, proof refusals, binary literals and spell expansion")
+}

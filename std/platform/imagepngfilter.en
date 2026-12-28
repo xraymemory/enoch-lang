@@ -1,0 +1,135 @@
+Ђ "std/platform/imagepnglayout"
+
+☆ pngAbs(n){n<0?-n:n}
+☆ pngPaeth(a,β,c){
+ pngAbs(β-c)<=pngAbs(a-c)&&pngAbs(β-c)<=pngAbs(a+β-2×c)?a:
+ pngAbs(a-c)<=pngAbs(a+β-2×c)?β:c
+}
+
+○ pngPredictor(method,a,β,c)
+ † 0<=method&&method<=4&&imageOctet(a)&&imageOctet(β)&&imageOctet(c)
+ § imageOctet(●)
+ §●==(method==0?0:method==1?a:method==2?β:method==3?(a+β)/2:pngPaeth(a,β,c))
+{method==0?0:method==1?a:method==2?β:method==3?(a+β)/2:pngPaeth(a,β,c)}
+
+○ pngDifference(sample,predictor)
+ † imageOctet(sample)&&imageOctet(predictor)
+ § imageOctet(●)&&(●+predictor)%256==sample
+{(sample+256-predictor)%256}
+
+// A rolling eight-byte history suffices for every PNG filtering unit,
+// including 16-bit RGBA. The previous row is always in reconstructed form.
+○ pngFilter(row ß,above ß,unit,method,decode β)ß
+ †λrow<=65536&&1<=unit&&unit<=8&&0<=method&&method<=4
+ §λ●==0||λ●==λrow
+ § method!=0||●==row
+{
+ △ method==0{→ row}
+ △λabove>0&&λabove!=λrow{→ ""}
+ history←0
+ shift←8×(unit-1)
+ pieces←║(ß)
+ ტ j,value ε row ¶λpieces==j{
+  left←(history>>shift)&255
+  up←imageByteAt(above,j)
+  corner←imageByteAt(above,j-unit)
+  prediction←pngPredictor(method,left,up,corner)
+  v←decode?(value+prediction)%256:pngDifference(value,prediction)
+  pieces←Ψpiecesბv
+  history←(history<<8)|(decode?v:value)
+ }
+ out←ჯpieces""
+ λout==λrow?out:""
+}
+
+○ pngScore(row ß)
+ § 0<=●&&●<=128×λrow
+{
+ cost←0
+ ტ j,c ε row ¶ 0<=cost&&cost<=128×j{
+  cost←cost+(c<128?c:256-c)
+ }
+ cost
+}
+
+// Packed grayscale and indexed samples are most-significant first. Keep
+// full 16-bit channels until after applying a transparent-key comparison.
+○ pngSample(row ß,index,depth)
+ † 0<=index&&index<32768&&pngDepth(depth)
+ § 0<=●&&●<=pngMaximum(depth)
+{
+ △ depth==16{→ 256×imageByteAt(row,2×index)+imageByteAt(row,2×index+1)}
+ △ depth==8{→ imageByteAt(row,index)}
+ △ depth==4{
+  v←imageByteAt(row,index/2)
+  → index%2==0?v/16:v%16
+ }
+ △ depth==2{→ (imageByteAt(row,index/4)>>(6-2×(index%4)))&3}
+ (imageByteAt(row,index/8)>>(7-index%8))&1
+}
+
+○ pngByte(sample,depth)
+ † pngDepth(depth)&&0<=sample&&sample<=pngMaximum(depth)
+ § imageOctet(●)
+ §●==(depth==16?sample/256:depth==8?sample:sample×255/pngMaximum(depth))
+{
+ depth==16?sample/256:depth==8?sample:sample×255/pngMaximum(depth)
+}
+
+○ pngPixel(layout PngLayout,row ß,x)ß
+ † layout.ok&&pngLayoutOK(layout)&&0<=x&&x<8192
+ §λ●==0||λ●==4
+{
+ depth←layout.depth
+ color←layout.color
+ key←layout.transparency
+ index←x×imagePNGChannels(color)
+ r←pngSample(row,index,depth)
+ △ color==3{
+  △ r×3+3>λlayout.palette{→ ""}
+  alpha←r<λkey?key[r]:255
+  → layout.palette[3×r:3×r+3]+ბalpha
+ }
+ alpha←255
+ △ color==0||color==4{
+  gray←ბpngByte(r,depth)
+  △ color==4{alpha←pngByte(pngSample(row,index+1,depth),depth)}
+  ▽△λkey==2&&mediaReadBE16(key,0)==r{alpha←0}
+  → gray+gray+gray+ბalpha
+ }
+ g←pngSample(row,index+1,depth)
+ β←pngSample(row,index+2,depth)
+ △ color==6{alpha←pngByte(pngSample(row,index+3,depth),depth)}
+ ▽△λkey==6&&mediaReadBE16(key,0)==r&&mediaReadBE16(key,2)==g&&mediaReadBE16(key,4)==β{alpha←0}
+ ბpngByte(r,depth)+ბpngByte(g,depth)+ბpngByte(β,depth)+ბalpha
+}
+
+○ pngRGBA(layout PngLayout,row ß,width)ß
+ † layout.ok&&pngLayoutOK(layout)&&imageDimension(width)
+ §λ●==0||λ●==4×width
+{
+ △ layout.color==6&&layout.depth==8&&λrow==4×width{→ row}
+ pieces←║(ß)
+ ტ x,unused ε ↑width ¶λpieces==x{
+  color←pngPixel(layout,row,x)
+  △λcolor!=4{→ ""}
+  pieces←Ψpieces color
+ }
+ out←ჯpieces""
+ λout==width×4?out:""
+}
+
+Ж pngPredictors{
+ source←"\xff\x01\x02\x03\x04\x05\x06\x07\x08\x09\xff\xff\x00\x00\x80\x81"
+ up←"something above!"
+ ✔λup==λsource
+ ტ j,k ε ↑5{
+  ტ unit ε [1,2,3,4,6,8]{
+   encoded←pngFilter(source,up,unit,j,□)
+   ✔λencoded==λsource&&pngFilter(encoded,up,unit,j,■)==source
+  }
+ }
+ ✔ pngSample("\x1b",0,2)==0&&pngSample("\x1b",3,2)==3&&pngSample("\x80",0,1)==1
+ ✔ pngByte(65535,16)==255&&pngByte(1,2)==85
+ ✔ pngPaeth(10,20,10)==20&&pngPaeth(10,10,10)==10
+}

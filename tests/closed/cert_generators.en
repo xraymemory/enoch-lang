@@ -1,0 +1,181 @@
+Ж tcGeneratorReplay{
+ code←"Ξ stream(x)§ ●==x||●==x+1{↓ x;↓ ¤(x+1)}"+
+  "consume(n)§●>=0{ტ vε stream(n){△ v>=0{→ v}}0}"
+ t←bootParse(code)
+ c←bootCheck(t)
+ ✔ c.ok
+ scope←certCallScope(t,c)
+ genID←checkGlobal(t,"stream")
+ size←cgoSize(t,c.slots,genID)
+ ✔ size==16+8×c.slots[genID]&&size>=24
+ ტ j,name ε ["stream","consume"]{
+  id←checkGlobal(t,name)
+  f←t.nodes[id]
+  ✔ certIncluded(scope,id)&&certReason(t,c,scope,id)==""
+  z←certSource(t,c,f,║(ß))
+  ✔ z.error==""
+  △ j==0{
+   ✔ λ(z.events)==4&&cgoSent(z.events[0].◎)&&cgoSent(z.events[3].◎)
+   ✔ cxEffect(z.events[1].◎)&&cxEffect(z.events[2].◎)
+  }▽{
+   ✔ λ(z.events)==2&&cgoNew(z.events[0].◎)&&cgoPull(z.events[1].◎)
+   loop←checkNode(t,cgoLoopID(z.events[1].◎))
+   site←cgoCallID(z.events[0].◎)
+   ✔ cgoActivation(t,c.bindings,loop)==genID&&cgoRoutine(t,c.bindings,site)==genID
+   bad←c
+   bad.bindings←Δ(c.bindings,site,-1)
+   ✔ ¬certIncluded(certCallScope(t,bad),id)
+  }
+  arch←j==0?"linux-arm64":"linux-amd64"
+  lowered←irFunction(t,c,id,║(ი),frontOne(-2),IR(║(Instruction),""),arch)
+  ops←lowered.ops
+  ✔ lowered.error==""
+  labels←║(AsmSymbol)
+  ტ k,x ε ops{△ x.op==0{labels←Ψ(labels,AsmSymbol(x.imm,k))}}
+  labels←asmSort(labels)
+  index←║(ი)
+  ტ item ε labels{index←Ψ(index,cbTarget(ops,item.name))}
+  stop←cbTarget(ops,irLabel(id)+1)
+  △ j==0{
+   start←cgoEntry(t,id,ops,labels,index,0,stop)
+   ✔ start>=5&&cgoFrame(t,ops,start,stop,size,ops[1].imm)
+   ✔ cgoTargets(t,ops,labels,index)
+  }
+  m←certMachineWithSlots(t,f,ops,labels,index,0,stop,z.lines,■,z.cuts,certNoMap(),
+   certLiteralIDs(t),c.types,c.bindings,c.slots,z.events)
+  ✔ m.error==""&&λ(m.events)==λ(z.events)
+  ტ k,event ε m.events{✔ event.◎==z.events[k].◎}
+  broken←certMachineWithSlots(t,f,ops,labels,index,0,stop,z.lines,■,z.cuts,certNoMap(),
+   certLiteralIDs(t),c.types,c.bindings,║(ი),z.events)
+  ✔ broken.error!=""
+ }
+ ✔ φ(cgoReplay(),"generator_bad")>0
+}
+
+Ж tcGeneratorEntryPackets{
+ t←bootParse("Ξ one(n)§●==n{↓ n}")
+ c←bootCheck(t)
+ ✔ c.ok
+ id←checkGlobal(t,"one")
+ f←t.nodes[id]
+ op←irFunction(t,c,id,║(ი),║(ი),IR(║(Instruction),""),"linux-arm64")
+ ops←op.ops
+ labels←║(AsmSymbol)
+ resume← -1
+ ტ k,x ε ops{
+  △ x.op==0{
+   labels←Ψ(labels,AsmSymbol(x.imm,k))
+   △ cgoToken(t,x.imm){resume←k}
+  }
+ }
+ labels←asmSort(labels)
+ index←║(ი)
+ ტ item ε labels{index←Ψ(index,cbTarget(ops,item.name))}
+ stop←cbTarget(ops,irLabel(id)+1)
+ start←cgoEntry(t,id,ops,labels,index,0,stop)
+ width←ops[1].imm
+ size←cgoSize(t,c.slots,id)
+ ✔ start==8&&stop>resume&&resume>=start+6
+ tag←ops[resume].imm
+ ✔ cgoPacket(ops,resume-6,tag,ops[stop].imm)
+ ✔ cgoTargets(t,ops,labels,index)
+ ✔ ¬cgoTargets(t,ops,labels,║(ი))&&¬cgoTargets(frontInvalid("none"),ops,labels,index)
+ ✔ ¬cgoTargets(t,Ψ(ops,cxCall(tag)),labels,index)
+ ✔ ¬cgoTargets(t,Ψ(ops,cbJumpTo(36,2,tag)),labels,index)
+ ✔ ¬cgoTargets(t,Δ(ops,6,cbJumpTo(36,1,tag)),labels,index)
+ ტ k ε [2,3,4,5,6,7,resume-6,resume-5,resume-4,resume-3,resume-2,resume-1,resume]{
+  bad←Δ(ops,k,cbConst(4,42))
+  ✔ cgoEntry(t,id,bad,labels,index,0,stop)== -1
+  △ k>=resume-6{✔ ¬cgoPacket(bad,resume-6,tag,ops[stop].imm)}
+ }
+ ტ bad ε [-1,t.root,λ(t.nodes)]{✔ cgoEntry(t,bad,ops,labels,index,0,stop)== -1}
+ ✔ cgoEntry(t,id,ops,labels,index,-1,stop)== -1&&cgoEntry(t,id,ops,labels,index,stop,stop)== -1
+ ტ limit ε [5,6,8,λ(ops)]{✔ cgoEntry(t,id,ops,labels,index,0,limit)== -1}
+ ✔ cgoEntry(t,id,ops,labels,║(ი),0,stop)== -1
+ at←certPosition(labels,index,tag)
+ ✔ at==resume
+ corrupt←index
+ ტ j,item ε labels{△ item.name==tag{corrupt←Δ(index,j,stop)}}
+ ✔ cgoEntry(t,id,ops,labels,corrupt,0,stop)== -1
+ ტ first ε [-1,id]{
+  damaged←t
+  malformed←f
+  malformed.args←Δ(f.args,0,first)
+  damaged.nodes←Δ(t.nodes,id,malformed)
+  ✔ cgoEntry(damaged,id,ops,labels,index,0,stop)== -1
+  ✔ ¬cgoTargets(damaged,ops,labels,index)&&cgoSize(damaged,c.slots,id)== -1
+ }
+ ✔ cgoFrame(t,ops,start,stop,size,width)
+ ✔ ¬cgoFrame(t,ops,-1,stop,size,width)&&¬cgoFrame(t,ops,stop,stop,size,width)
+ ✔ ¬cgoFrame(t,ops,start,λ(ops),size,width)&&¬cgoFrame(t,ops,start,stop,15,width)&&¬cgoFrame(t,ops,start,stop,size,7)
+ ტ word ε [cbStore(1,9,0),cbLoad(3,9,0),cbLoad(6,9,0),cbLoad(1,9,0),
+  cbLoad(1,9,1),cbLoad(1,9,9),cbLoad(1,9,width),cbJumpTo(34,0,tag)]{
+  ✔ ¬cgoFrame(t,Δ(ops,stop-1,word),start,stop,size,width)
+ }
+ ✔ ¬cgoFrame(t,Δ(ops,resume-5,cbStore(1,1,8)),start,stop,size,width)
+ ✔ ¬cgoFrame(t,Δ(ops,resume,cbSymbol(5)),start,stop,size,width)
+ ტ off ε [0,width]{
+  block←Δ(Δ(Δ(Δ(ops,start,cbALU(5,0,9,0)),start+1,cbConst(7,off)),start+2,cbALU(16,0,0,7)),start+3,cxCall(certLabelFor(id)))
+  ✔ ¬cgoFrame(t,block,start,stop,size,width)
+ }
+}
+
+Ж tcGeneratorSlots{
+ t←bootParse("Ξ values(xs []ი)§●>=0{ტ vε xs{↓ 0}}")
+ c←bootCheck(t)
+ id←checkGlobal(t,"values")
+ f←t.nodes[id]
+ ✔ c.ok&&cgoSize(t,c.slots,id)==32+8×c.slots[id]
+ ტ missing ε [-1,λ(t.nodes),t.root]{✔ cgoSize(t,c.slots,missing)== -1}
+ ტ bad ε [-1,100001]{✔ cgoSize(t,Δ(c.slots,id,bad),id)== -1}
+ ✔ cgoSize(t,║(ი),id)== -1&&cgoOffset(299999,300000)==2400008
+ ✔ ¬cgoInSlot(-1,1)&&¬cgoInSlot(1,1)&&¬cgoInSlot(1,300001)
+ ✔ ¬cgoNew(-95147483648)&&¬cgoSent(-92147483648)&&¬cgoPull(-98147483648)
+ ✔ ¬cgoEffect(-89999999999)&&cgoEffect(cgoCreate(0))&&cgoEffect(cgoYield(1))&&cgoEffect(cgoNext(2))
+ ტ x ε [cbLoad(1,6,8),cbStore(6,6,16),cbStore(-1,6,16),cbStore(8,6,16),
+  cbLoad(1,6,24),cbLoad(1,6,19),cbLoad(1,1,16),cbConst(1,16)]{✔ ¬cgoStorage(x,24)}
+ ✔ cgoStorage(cbLoad(1,6,16),24)&&cgoStorage(cbStore(0,6,16),24)
+ initial←certStart(║(ß))
+ ✔ cgoInitial(t,f,initial,35).error=="invalid suspended frame size"
+ initial.generator←■
+ initial.nativeWords←2
+ initial.annotations←c.types
+ st←cgoInitial(t,f,initial,36)
+ ✔ st.error==""&&st.words[34]==certInput(t,checkParams(t,f),0)
+ load←cgoStorageStep(st,cbLoad(2,6,16))
+ ✔ load.words[2]==st.words[34]&&load.words[6]==""
+ save←cgoStorageStep(load,cbStore(2,6,24))
+ ✔ save.words[35]==load.words[2]
+ kept←cgoKeep(save)
+ ✔ kept.words[2]==""&&kept.words[35]==save.words[35]
+ ✔ cgoStorageStep(st,cbStore(4,6,24)).error!=""
+ ✔ cgoStorageStep(st,cbLoad(0,6,32)).error=="invalid persistent access"
+ bad←certFault(st,"prior")
+ ✔ cgoKeep(bad).error=="prior"&&cgoStorageStep(bad,cbLoad(2,6,16)).error=="prior"
+ ტ n ε [0,8193]{
+  altered←st
+  altered.nativeWords←n
+  ✔ cgoKeep(altered).error=="missing native generator frame"
+  ✔ cgoInitial(t,f,altered,36).error=="invalid suspended frame size"
+  ✔ cgoStorageStep(altered,cbLoad(2,6,16)).error=="invalid persistent access"
+ }
+ ტ size ε [34,308225]{✔ cgoInitial(t,f,initial,size).error=="invalid suspended frame size"}
+ alter←st
+ alter.path←""
+ ✔ cgoInitial(t,f,alter,36).error=="invalid suspended frame size"&&cgoKeep(alter).error!=""
+ alter←initial
+ ✔ cgoKeep(alter).error!=""&&cgoStorageStep(alter,cbLoad(0,6,16)).error=="invalid persistent access"
+ alter←st
+ alter.generator←□
+ ✔ cgoStorageStep(alter,cbLoad(0,6,16)).error=="invalid persistent access"
+ cut←CertCut(44,frontThree(-2,1,0),║(ß),║(ß),║(ß),"entry","next")
+ mapped←cgoMap(cut,3,2)
+ ✔ mapped.label==44&&mapped.slots[0]==1&&mapped.slots[1]==4&&mapped.slots[2]==3
+ ტ frame ε [0,8193]{✔ cgoMap(cut,frame,2).label== -1}
+ ტ state ε [-1,300001]{✔ cgoMap(cut,3,state).label== -1}
+ ტ value ε [-1,-4,0,2]{
+  badCut←cut
+  badCut.slots←Δ(cut.slots,0,value)
+  ✔ cgoMap(badCut,3,2).label== -1
+ }
+}

@@ -1,0 +1,16 @@
+// The source language has exactly these typed platform requests. Names
+// select an Enoch implementation at compile time. Raw syscall numbers and
+// runtime-computed operation names are never accepted as source operands.
+☆ osPublic(name ß)β{
+ name=="os.pid"||name=="os.ppid"||name=="os.uid"||name=="os.gid"||
+ name=="os.env"||name=="os.hostname"||name=="os.processors"||name=="os.argv0"||name=="io.readStdin"||name=="io.writeStderr"||
+ name=="io.line"||name=="fs.cwd"||name=="fs.mkdir"||name=="fs.unlink"||
+ name=="fs.rmdir"||name=="fs.rename"||name=="fs.link"||name=="fs.symlink"||
+ name=="fs.readlink"||name=="fs.chmod"||name=="fs.truncate"||name=="fs.stat"||
+ name=="fs.lstat"||name=="fs.create"||name=="fs.append"||name=="fs.part"||
+ name=="fs.entries"||name=="fs.sync"||name=="os.random"||name=="clock.elapsed"||name=="os.memory"||name=="os.trim"||name=="proof.batch"||name=="os.executable"
+}
+Ж platformDispatch{
+ ✔ osPublic("os.pid")&&osPublic("fs.stat")&&osPublic("io.line")&&osPublic("clock.elapsed")
+ ✔¬osPublic("syscall")&&¬osPublic("os.failure")&&¬osPublic("execve")&&¬osPublic("")
+}

@@ -1,0 +1,51 @@
+// Eval builds a second, typed tree. Check the independent postcondition
+// and execution copies, including the separate slots of quantifier binders.
+Ж tcEvalTypedExpression{
+ samples←["6×7","■||□","\"a\"+\"b\"","8.5/2.0","∀(k,0,3,k<=2)","Э(k,0,5,k==4)"]
+ types←["i","b","s","f64","b","b"]
+ ტ j,text ε samples{
+  unit←evalUnit(text)
+  first←bootCheck(unit.tree)
+  typ←checkData(first.types,unit.id)
+  ✔ first.ok&&typ==types[j]
+  t←evalContract(unit,typ)
+  c←bootCheck(t)
+  ✔ c.ok&&frontEdges(t.nodes)
+  fn←checkGlobal(t,"evaluateClosedTerm")
+  decl←t.nodes[fn]
+  ✔ checkReturn(t,decl)==typ
+  claim←checkChild(t,checkChild(t,decl,2),1)
+  ✔ claim.kind=="post"
+  comparison←checkChild(t,claim,0)
+  ✔ comparison.text==(typ=="f64"?"sameReal":"==")
+  expected←comparison.args[1]
+  computed←checkArg(checkChild(t,checkChild(t,decl,3),0),0)
+  ✔ expected!=computed&&prettySame(t,expected,t,computed,□,64)
+  △ j>=4{
+   outside←checkArg(t.nodes[expected],0)
+   inside←checkArg(t.nodes[computed],0)
+   ✔ outside!=inside&&c.bindings[outside]!=c.bindings[inside]
+  }
+  p←vcPlan(t,c,□)
+  ✔ p.error==""&&Э(k,0,λ(p.goals),p.goals[k].reason=="function postcondition")
+  value←reduceEval(ReduceContext(t,c,-1,-1,reduceEmpty()),reduceInitial(100000),fn,□,128)
+  ✔ value.error==""
+  △ typ=="i"{✔ value.value.word==42}
+  △ typ=="b"{✔ reduceTrue(value.value)}
+  △ typ=="s"{✔ value.value.data=="ab"}
+  △ typ=="f64"{✔ ≈(value.value.fp,4.25)}
+ }
+}
+
+Ж tcEvalInvalidTree{
+ unit←evalUnit("42")
+ ✔ ¬evalContract(evalInvalid("rejected"),"i").ok
+ ✔ ¬evalContract(EvalUnit(bootParse(""),0),"i").ok
+ ✔ ¬evalContract(EvalUnit(unit.tree,-1),"i").ok
+ ✔ ¬evalContract(EvalUnit(unit.tree,1),"i").ok
+ ✔ ¬evalContract(unit,"Frame").ok
+ ტ input ε ["★7","█\"os.pid\"\"\"\"\"0","გ1","რ\"f\"","ზ\"q\""]{
+  t←evalUnit(input)
+  ✔ t.tree.ok&&¬bootCheck(t.tree).ok
+ }
+}

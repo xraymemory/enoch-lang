@@ -1,0 +1,110 @@
+Ђ "std/hostschema"
+
+// These tests have no process effect. Inputs include forged records, not just
+// values produced by the constructors: records are public Enoch data.
+☆ bindingOutput(f HostField,cap,line β)HostSignature{
+ HostSignature("./provider",║(HostField),0,f,cap,line)
+}
+
+Ж bindingTypedArguments{
+ fields←ΨΨΨΨ║(HostField)hostLiteral("scan")hostBytes(0,32)hostInt(-3,7)hostBool()
+ sig←HostSignature("./my tool",fields,21,hostBytes(0,40),40,□)
+ text←"a b;$x\n"
+ args←ΨΨΨΨ║(HostArg)hostBytesArg("scan")hostBytesArg(text)hostIntArg(-3)hostBoolArg(■)
+ q←HostRequest(sig.path,args)
+ plan←hostPrepare(sig,q)
+ ✔ hostRequestOK(sig,q)&&plan.ok&&λplan.ჟ==4&&plan.size==21
+ ✔ plan.ჟ[0]=="scan"&&plan.ჟ[1]==text&&plan.ჟ[2]=="-3"&&plan.ჟ[3]=="true"
+ ✔ hostPrepare(sig,HostRequest("./my tool ",args)).error.code=="path"
+ ✔ hostPrepare(sig,HostRequest(sig.path,args[1:4])).error.code=="arity"
+ ✔ hostPrepare(sig,HostRequest(sig.path,Δargs 0 hostBytesArg("edit"))).error.code=="argument"
+ ✔ hostPrepare(sig,HostRequest(sig.path,Δargs 1 hostBytesArg("a\x00b"))).error.code=="nul"
+ ✔ hostPrepare(sig,HostRequest(sig.path,Δargs 2 hostBytesArg("0"))).error.code=="kind"
+ ✔ hostPrepare(sig,HostRequest(sig.path,Δargs 2 hostIntArg(8))).error.at==2
+ ✔ hostPrepare(sig,HostRequest(sig.path,Δargs 2 HostArg("int","01"))).error.code=="argument"
+ ✔ hostPrepare(sig,HostRequest(sig.path,Δargs 3 hostBoolArg(□))).error.code=="argv-limit"
+ sig.argvLimit←0
+ fail←hostPrepare(sig,q)
+ ✔¬fail.ok&&fail.error.at==0&&λfail.ჟ==0&&fail.size==0
+}
+
+Ж bindingPolicy{
+ sig←bindingOutput(hostBytes(0,0),0,□)
+ empty←HostRequest(sig.path,║(HostArg))
+ ✔ hostPrepare(sig,empty).ok
+ ტ path ε ["","provider","./directory/","./provider\x00suffix"]{
+  bad←sig
+  bad.path←path
+  ✔ hostPrepare(bad,HostRequest(path,║(HostArg))).error.code=="path"
+ }
+ ტ cap ε [-1,1048577]{
+  bad←sig
+  bad.argvLimit←cap
+  ✔ hostPrepare(bad,empty).error.code=="signature"
+ }
+ ტ f ε [hostInt(3,2),hostBytes(-1,2),hostBytes(0,33554433),HostField("other",0,0,""),
+  HostField("bool",0,0,""),HostField("bool",1,1,""),HostField("literal",0,0,"x"),
+  HostField("literal",1,0,"x"),HostField("bytes",0,0,"ignored")]{
+  ✔¬hostFieldOK(f)
+  bad←sig
+  bad.params←Ψ║(HostField)f
+  q←HostRequest(sig.path,Ψ║(HostArg)hostBytesArg(""))
+  ✔ hostPrepare(bad,q).error.code=="signature"
+  ✔ hostDecode(bindingOutput(f,1,□),success("")).error.code=="signature"
+ }
+ many←║(HostField)
+ ტ n ε ↑257{many←Ψmany hostBool()}
+ sig.params←many
+ ✔ hostPrepare(sig,empty).error.code=="signature"
+}
+
+Ж bindingIntegers{
+ full←bindingOutput(hostInt(-9223372036854775808,9223372036854775807),64,□)
+ ტ n ε [-9223372036854775808,-1,0,1,9223372036854775807]{
+  out←hostDecode(full,success(ςn))
+  ✔ out.ok&&out.kind=="int"&&out.value==n&&out.data==ςn&&hostReplyOK(full,out)
+ }
+ ტ text ε ["","-","+1","00","-0","-01"," 1","1 ","1\n","1.0","1e0","0x10","٠","\xff","0\x00",
+  "9223372036854775808","-9223372036854775809","100000000000000000000"]{
+  ✔¬hostCanonical(text)&&hostDecode(full,success(text)).error.code=="reply"
+ }
+ small←bindingOutput(hostInt(-1,1),5,■)
+ ✔ hostDecode(small,success("0\n")).ok
+ ✔¬hostDecode(small,success("-2\n")).ok&&¬hostDecode(small,success("2\n")).ok
+}
+
+Ж bindingWireFormats{
+ sig←bindingOutput(hostBool(),12,■)
+ yes←hostDecode(sig,success("true\n"))
+ no←hostDecode(sig,success("false\n"))
+ ✔ yes.ok&&yes.flag&&yes.kind=="bool"&&no.ok&&¬no.flag
+ ✔¬hostDecode(sig,success("True\n")).ok&&¬hostDecode(sig,success("0\n")).ok
+ ტ bad ε ["","true","true\r\n","true\n\n","true\nlog","log\ntrue\n","true\x00\n"]{
+  ✔ hostDecode(sig,success(bad)).error.code=="framing"
+ }
+ sig.replyLimit←4
+ ✔ hostDecode(sig,success("true\n")).error.code=="reply-limit"
+ ტ cap ε [-1,0,33554433]{
+  sig.replyLimit←cap
+  ✔ hostDecode(sig,success("true\n")).error.code=="signature"
+ }
+ blob←"\x00\xff\n"
+ raw←bindingOutput(hostBytes(1,3),4,□)
+ out←hostDecode(raw,success(blob))
+ ✔ out.ok&&out.kind=="bytes"&&out.data==blob
+ ✔¬hostDecode(raw,success("")).ok&&¬hostDecode(raw,success("abcd")).ok
+ exact←bindingOutput(hostLiteral("pong\n"),10,□)
+ ✔ hostDecode(exact,success("pong\n")).ok&&¬hostDecode(exact,success("pong")).ok
+}
+
+Ж bindingChannels{
+ sig←bindingOutput(hostInt(0,0),1,□)
+ zero←hostDecode(sig,success("0"))
+ ✔ zero.ok&&zero.value==0&&zero.error.code==""
+ failed←hostDecode(sig,failure("exit"))
+ ✔¬failed.ok&&failed.error.code=="process"&&failed.error.detail=="exit"&&failed.data==""
+ ✔ failed.value==0&&hostReplyOK(sig,failed)
+ ტ bad ε [Θ(■,"0","exit"),Θ(□,"0","exit"),Θ(□,"","")]{
+  ✔ hostDecode(sig,bad).error.code=="outcome"
+ }
+}

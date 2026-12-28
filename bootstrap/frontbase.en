@@ -1,0 +1,172 @@
+Ђ "frontlex.en"
+
+// A single flat arena represents nodes and native vectors represent edges.
+// Successful subparses carry the root of the new subtree and next token.
+Node{kind ß,text ß,at,args []ი}
+Syntax{ok β,error ß,nodes []Node,root}
+Front{ok β,error ß,nodes []Node,next,id}
+
+☆ frontOne(a)[]ი{Ψ(║(ი),a)}
+☆ frontTwo(a,β)[]ი{Ψ(frontOne(a),β)}
+☆ frontThree(a,β,c)[]ი{Ψ(frontTwo(a,β),c)}
+☆ frontFour(a,β,c,d)[]ი{Ψ(frontThree(a,β,c),d)}
+☆ frontDone(p Front,n)β{
+ p.ok?0<=p.next&&p.next<=n&&0<=p.id&&p.id<λ(p.nodes):λ(p.error)>0
+}
+☆ frontMoved(p Front,start,n)β{
+ frontDone(p,n)&&(¬p.ok||p.next>start)
+}
+☆ frontKind(t []BootToken,ი)ß{ი<0||ი>=λ(t)?"":t[ი].kind}
+☆ frontText(t []BootToken,ი)ß{ი<0||ი>=λ(t)?"":t[ი].text}
+☆ frontAt(t []BootToken,ი){
+ ი<0||ი>=λ(t)?(λ(t)==0?0:t[λ(t)-1].end):t[ი].at
+}
+☆ frontWord(t []BootToken,ი)ß{frontKind(t,ი)=="name"?frontText(t,ი):""}
+☆ frontIdentifier(t []BootToken,ი)β{
+ 0<=ი&&ი<λ(t)&&t[ი].kind=="name"&&λ(t[ი].text)>0
+}
+☆ frontKeyword(x ß)β{
+ x=="if"||x=="else"||x=="for"||x=="in"||x=="pre"||x=="post"||x=="inv"||
+ x=="dec"||x=="assert"||x=="return"||x=="true"||x=="false"||x=="async"||
+ x=="await"||x=="gen"||x=="yield"||x=="test"||x=="pure"||x=="spec"||
+ x=="use"||x=="result"||x=="plugin"||x=="schema"||x=="emits"
+}
+
+frontFail(at,message ß)Front
+ § ¬●.ok&&λ(●.error)>0
+{
+ why←λ(message)>256?"invalid syntax":message
+ Front(□,why+" at byte "+ς(at),║(Node),0,-1)
+}
+
+frontStore(nodes []Node,kind ß,text ß,at,args []ი,next)Front
+ § ●.ok?
+  ●.next==next&&●.id==λ(nodes)&&λ(●.nodes)==λ(nodes)+1&&●.error=="":
+  λ(●.error)>0
+{
+ △ λ(nodes)==2147483647{→ frontFail(at,"too many syntax nodes")}
+ Front(■,"",Ψ(nodes,Node(kind,text,at,args)),next,λ(nodes))
+}
+
+frontSkip(t []BootToken,start)
+ † 0<=start&&start<=λ(t)
+ § start<=●&&●<=λ(t)
+ § ●==λ(t)||t[●].kind!=";"
+{
+ ი←start
+ ტ ი<λ(t)&&t[ი].kind==";" ¶ start<=ი&&ი<=λ(t) ▼ λ(t)-ი{ი←ი+1}
+ ი
+}
+
+// Array lengths use the same decimal and hexadecimal spelling as integers.
+// Convert to a checked count before constructing the canonical type name.
+frontCount(text ß)
+ § 0<=●&&●<=65536
+{
+ △ ¬ა(text,"0x"){
+  n←№(text,0)
+  → 0<n&&n<=65536?n:0
+ }
+ △ λ(text)<=2{→ 0}
+ value←0
+ ი←2
+ ტ ი<λ(text) ¶ 2<=ი&&ი<=λ(text)&&0<=value&&value<=65536 ▼ λ(text)-ი{
+  digit←frontHex(text[ი])
+  △ digit<0{→ 0}
+  value←value×16+digit
+  △ value>65536{→ 0}
+  ი←ი+1
+ }
+ value
+}
+
+frontReadType(t []BootToken,start,nodes []Node,optional β)Front
+ † 0<=start&&start<=λ(t)
+ § frontDone(●,λ(t))&&(¬●.ok||start<=●.next)
+ § ¬●.ok||optional||●.next>start
+{
+ n←λ(t)
+ at←frontAt(t,start)
+ ი←start
+ pieces←║(ß)
+ ტ ი<n&&t[ი].kind=="[" ¶ start<=ი&&ი<=n&&λ(pieces)<=ი-start ▼ n-ი{
+  △ λ(pieces)>=512{→ frontFail(t[ი].at,"type nesting limit")}
+  △ ი+1<n&&t[ი+1].kind=="]"{
+   pieces←Ψ(pieces,"[]")
+   ი←ი+2
+  }▽ △ ი+2<n&&t[ი+1].kind=="int"&&t[ი+2].kind=="]"{
+   count←frontCount(t[ი+1].text)
+   △ count==0{→ frontFail(t[ი+1].at,"expected an array length in 1..65536")}
+   pieces←Ψ(pieces,"["+ς(count)+"]")
+   ი←ი+3
+  }▽{→ frontFail(t[ი].at,"invalid array type")}
+ }
+ △ ¬frontIdentifier(t,ი)||frontKeyword(frontText(t,ი)){
+  △ optional&&start==ი{→ frontStore(nodes,"type","i",at,║(ი),ი)}
+  → frontFail(frontAt(t,ი),"expected a type")
+ }
+ name←ჯ(Ψ(pieces,t[ი].text),"")
+ △ λ(name)==0{→ frontFail(at,"oversized type")}
+ frontStore(nodes,"type",name,at,║(ი),ი+1)
+}
+
+// A record and a parameter list share the same comma-delimited field grammar.
+frontFields(t []BootToken,start,nodes []Node,name ß,at)Front
+ † 0<=start&&start<=λ(t)
+ § frontMoved(●,start,λ(t))
+{
+ record←λ(name)!=0
+ end←record?"}":")"
+ n←λ(t)
+ ი←frontSkip(t,start)
+ fields←║(ი)
+ arena←nodes
+ ტ ი<n&&t[ი].kind!=end
+  ¶ start<=ი&&ი<=n&&λ(fields)<=ი-start
+  ▼ n-ი{
+  id←t[ი]
+  △ id.kind!="name"||frontKeyword(id.text){→ frontFail(id.at,"expected a field name")}
+  ty←frontReadType(t,ი+1,arena,■)
+  △ ¬ty.ok{→ ty}
+  part←frontStore(ty.nodes,"field",id.text,id.at,frontOne(ty.id),ty.next)
+  △ ¬part.ok{→ part}
+  arena←part.nodes
+  fields←Ψ(fields,part.id)
+  ი←part.next
+  △ ი<n&&t[ი].kind!=end{
+   △ t[ი].kind!=","&&t[ი].kind!=";"{→ frontFail(t[ი].at,"expected a comma")}
+   ი←frontSkip(t,ი+1)
+  }
+ }
+ △ ი==n{→ frontFail(frontAt(t,ი),"unterminated field list")}
+ frontStore(arena,record?"record":"params",name,at,fields,ი+1)
+}
+
+frontPrec(op ß)
+ § 0<=●&&●<=11
+{
+ △ op=="||"{→ 2}
+ △ op=="&&"{→ 3}
+ △ op=="|"{→ 4}
+ △ op=="^"{→ 5}
+ △ op=="&"{→ 6}
+ △ op=="=="||op=="!="{→ 7}
+ △ op=="<"||op==">"||op=="<="||op==">="{→ 8}
+ △ op=="<<"||op==">>"{→ 9}
+ △ op=="+"||op=="-"{→ 10}
+ △ op=="*"||op=="/"||op=="%"{→ 11}
+ 0
+}
+
+Ж frontFieldCases{
+ scanned←bootLex("x,yß,z []Cell)")
+ fields←frontFields(scanned.tokens,0,║(Node),"",0)
+ ✔ fields.ok&&fields.next==λ(scanned.tokens)
+ tail←fields.nodes[fields.id]
+ ✔ tail.kind=="params"&&λ(tail.args)==3
+ z←fields.nodes[tail.args[2]]
+ ✔ z.text=="z"&&fields.nodes[z.args[0]].text=="[]Cell"
+ ty←frontReadType(bootLex("[0xa][02]ი").tokens,0,║(Node),□)
+ ✔ ty.ok&&ty.nodes[ty.id].text=="[10][2]i"
+ ✔ frontCount("0x10000")==65536&&frontCount("0x10001")==0
+}

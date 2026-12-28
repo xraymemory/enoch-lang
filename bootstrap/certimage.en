@@ -1,0 +1,158 @@
+Ђ "certcore.en"
+Ђ "imagepages.en"
+
+// Only this profile's fixed, import-free executable layouts are accepted.
+// Validate loader-facing fields independently of the serializers.
+☆ certQ(v ß,p){ყv p 8}
+☆ certH(v ß,p){ყv p 2}
+☆ certBE(v ß,p){
+ certB(v,p)×16777216+certB(v,p+1)×65536+certB(v,p+2)×256+certB(v,p+3)
+}
+☆ certPage(n){((n+16383)>>14)<<14}
+☆ certTextStart(t ß){t=="darwin-arm64"?16384:256}
+☆ certELFConstants(n,arm β){arm?certPage(n+256):((n+4351)>>12)<<12}
+☆ certConstantStart(t ß,n){t=="darwin-arm64"?16384+certPage(n):certELFConstants(n,t=="linux-arm64")}
+
+certZeros(v ß,start,stop)β
+ §¬●||0<=start&&start<=stop&&stop<=λv
+{
+ △ start<0||start>stop||stop>λv{→□}
+ ი←start
+ ტ ი<stop ¶ start<=ი&&ი<=stop ▼ stop-ი{
+  △ v[ი]!=0{→□}
+  ი←ი+1
+ }
+ ■
+}
+
+☆ certELFSegment(v ß,p,kind,flags,off,addr,n,align)β{
+ certW(v,p)==kind&&certW(v,p+4)==flags&&certQ(v,p+8)==off&&
+ certQ(v,p+16)==addr&&certQ(v,p+24)==addr&&certQ(v,p+32)==n&&
+ certQ(v,p+40)==n&&certQ(v,p+48)==align
+}
+
+certELF(v ß,n,m,arm β)β
+ † 0<n&&n<=2100000000&&0<=m&&m<=2100000000
+ §¬●||λv>=256+n&&certQ(v,24)==0x400100
+{
+ at←certELFConstants(n,arm)
+ end←m==0?256+n:at+m
+ align←arm?16384:4096
+ △λv<256+n||λv!=end{→□}
+ △ v[0:16]!="\x7fELF\x02\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00"||
+  certH(v,16)!=2||certH(v,18)!=(arm?183:62)||certW(v,20)!=1||
+  certQ(v,24)!=0x400100||certQ(v,32)!=64||¬certZeros(v,40,52)||
+  certH(v,52)!=64||certH(v,54)!=56||certH(v,56)!=(m==0?2:3)||¬certZeros(v,58,64){→□}
+ △¬certELFSegment(v,64,1,5,0,0x400000,256+n,align){→□}
+ △ m>0&&(¬certELFSegment(v,120,1,4,at,0x400000+at,m,align)||¬certZeros(v,256+n,at)){→□}
+ stack←m==0?120:176
+ certELFSegment(v,stack,0x6474e551,6,0,0,0,16)&&certZeros(v,stack+56,256)
+}
+
+☆ certLoad(v ß,p,kind,n)β{certW(v,p)==kind&&certW(v,p+4)==n}
+
+certName(v ß,p,name ß)β
+ §¬●||λname<=16
+{
+ △λname>16||p<0||p>λv-16{→□}
+ v[p:p+λname]==name&&certZeros(v,p+λname,p+16)
+}
+
+certSegment(v ß,p,name ß,va,span,off,size,perms,count)β
+ §¬●||certW(v,p)==0x19&&certQ(v,p+24)==va&&certW(v,p+60)==perms
+{
+ certLoad(v,p,0x19,72+count×80)&&certName(v,p+8,name)&&
+ certQ(v,p+24)==va&&certQ(v,p+32)==span&&certQ(v,p+40)==off&&
+ certQ(v,p+48)==size&&certW(v,p+56)==perms&&certW(v,p+60)==perms&&
+ certW(v,p+64)==count&&certW(v,p+68)==0
+}
+certSection(v ß,p,seg ß,name ß,off,n,align,flags)β
+ §¬●||certQ(v,p+40)==n&&certW(v,p+48)==off
+{
+ certName(v,p,name)&&certName(v,p+16,seg)&&certQ(v,p+32)==4294967296+off&&
+ certQ(v,p+40)==n&&certW(v,p+48)==off&&certW(v,p+52)==align&&
+ certQ(v,p+56)==0&&certW(v,p+64)==flags&&certZeros(v,p+68,p+80)
+}
+
+certMachCommands(v ß,p,signature,span)β
+ † p==328||p==480
+ §¬●||certQ(v,p+240)==16384
+{
+ △¬certLoad(v,p,0x32,24)||certW(v,p+8)!=1||certW(v,p+12)!=720896||
+  certW(v,p+16)!=720896||certW(v,p+20)!=0{→□}
+ △¬certLoad(v,p+24,0x80000022,48)||¬certZeros(v,p+32,p+72){→□}
+ △¬certLoad(v,p+72,2,24)||certQ(v,p+80)!=signature||certQ(v,p+88)!=signature{→□}
+ △¬certLoad(v,p+96,0xb,80)||¬certZeros(v,p+104,p+176){→□}
+ △¬certLoad(v,p+176,14,32)||certW(v,p+184)!=12||¬certName(v,p+188,"/usr/lib/dyld")||
+  certW(v,p+204)!=0{→□}
+ △¬certLoad(v,p+208,0x1b,24){→□}
+ △¬certLoad(v,p+232,0x80000028,24)||certQ(v,p+240)!=16384||certQ(v,p+248)!=0{→□}
+ certLoad(v,p+256,0x1d,16)&&certW(v,p+264)==signature&&certW(v,p+268)==span&&
+ certZeros(v,p+272,16384)
+}
+
+// Verify the page hashes of the actual file. The hash implementation is
+// shared with signing, but neither its inputs nor the offsets are trusted.
+certMachSeal(v ß,signature,span,textEnd,n,m,uuid)β
+ §¬●||λv==signature+span&&certBE(v,signature)==0xfade0cc0
+{
+ p←signature
+ △ p<16384||p>2100100000||p%4096!=0||span!=128+p/4096×32||
+  λv!=p+span||uuid<0||uuid>λv-16{→□}
+ △ certBE(v,p)!=0xfade0cc0||certBE(v,p+4)!=span||certBE(v,p+8)!=1||
+  certBE(v,p+12)!=0||certBE(v,p+16)!=20{→□}
+ △ certBE(v,p+20)!=0xfade0c02||certBE(v,p+24)!=span-20||certBE(v,p+28)!=0x20400||
+  certBE(v,p+32)!=0x20002||certBE(v,p+36)!=108||certBE(v,p+40)!=88||
+  certBE(v,p+44)!=0||certBE(v,p+48)!=p/4096||certBE(v,p+52)!=p{→□}
+ △ certBE(v,p+56)!=0x2002000c||¬certZeros(v,p+60,p+96)||certBE(v,p+96)!=textEnd||
+  certBE(v,p+100)!=0||certBE(v,p+104)!=1||¬certName(v,p+108,"enoch.direct")||
+  certW(v,p+124)!=0{→□}
+ hashes←imageHashPages(v[0:p])
+ △λhashes<128||λhashes>16700000||hashes!=v[p+128:λv]{→□}
+ id←sha256Bytes(ლn 8+ლm 8+hashes[128:λhashes])
+ id[0:16]==v[uuid:uuid+16]
+}
+
+certMach(v ß,n,m)β
+ † 0<n&&n<=2100000000&&0<=m&&m<=2100000000
+ §¬●||λv>=16384+n&&certW(v,0)==0xfeedfacf
+{
+ △λv<16384+n||certW(v,0)!=0xfeedfacf||certW(v,4)!=0x0100000c||
+  certW(v,8)!=0||certW(v,12)!=2||certW(v,16)!=(m==0?11:12)||
+  certW(v,20)!=(m==0?568:720)||certW(v,24)!=0x00200005||certW(v,28)!=0{→□}
+ ▬←4294967296
+ end←16384+certPage(n)
+ signature←end+certPage(m)
+ span←128+signature/4096×32
+ △¬certSegment(v,32,"__PAGEZERO",0,▬,0,0,0,0)||
+  ¬certSegment(v,104,"__TEXT",▬,end,0,end,5,1)||
+  ¬certSection(v,176,"__TEXT","__text",16384,n,2,0x80000400){→□}
+ △ m>0&&(¬certSegment(v,256,"__RODATA",▬+end,signature-end,end,signature-end,1,1)||
+  ¬certSection(v,328,"__RODATA","__const",end,m,3,0)){→□}
+ p←m==0?256:408
+ △¬certSegment(v,p,"__LINKEDIT",▬+signature,certPage(span),signature,span,1,0){→□}
+ △¬certZeros(v,16384+n,end)||¬certZeros(v,end+m,signature){→□}
+ certMachCommands(v,p+72,signature,span)&&certMachSeal(v,signature,span,end,n,m,p+72+216)
+}
+
+certSliceEquals(v ß,at,expected ß)β
+ §¬●||0<=at&&at<=λv-λexpected&&v[at:at+λexpected]==expected
+{
+ △ at<0||at>λv-λexpected{→□}
+ v[at:at+λexpected]==expected
+}
+
+certImage(t ß,v ß,text ß,data ß)β
+ §¬●||certTarget(t)&&λv>=certTextStart(t)+λtext&&λtext>0
+ §¬●||v[certTextStart(t):certTextStart(t)+λtext]==text
+{
+ n←λtext
+ m←λdata
+ entry←certTextStart(t)
+ △¬certTarget(t)||n==0||n+m>2100000000||λv<entry+n{→□}
+ △ t!="linux-amd64"&&n%4!=0{→□}
+ △ v[entry:entry+n]!=text{→□}
+ at←certConstantStart(t,n)
+ △ m>0&&¬certSliceEquals(v,at,data){→□}
+ t=="darwin-arm64"?certMach(v,n,m):certELF(v,n,m,t=="linux-arm64")
+}

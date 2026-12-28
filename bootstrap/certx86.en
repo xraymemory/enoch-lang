@@ -1,0 +1,277 @@
+Ђ "certcore.en"
+
+// AMD64 inverse decoder for the Enoch ABI. The private scratch set is
+// RAX, RCX, RDX and R11. Decode operands from the REX extensions and
+// ModRM fields rather than consulting the emitter's register table.
+☆ cxR(v ß,at){((certB(v,at+2)>>3)&7)|((certB(v,at)&4)<<1)}
+☆ cxM(v ß,at){(certB(v,at+2)&7)|((certB(v,at)&1)<<3)}
+☆ cxPair(v ß,p,op)β{
+ (certB(v,p)&0xfa)==0x48&&certB(v,p+1)==op&&certB(v,p+2)>=0xc0
+}
+☆ cxOp(v ß,p,op,dst,src)β{
+ cxPair(v,p,op)&&cxM(v,p)==dst&&cxR(v,p)==src
+}
+☆ cxMove(v ß,p,dst,src)β{cxOp(v,p,0x89,dst,src)}
+☆ cxGroup(v ß,p,op,group,rm)β{
+ cxPair(v,p,op)&&cxM(v,p)==rm&&cxR(v,p)==group
+}
+
+// Match MOV r32,imm32 (zero-extension), MOV r64,imm32 (sign-extension)
+// or MOVABS. Only registers in the expected bank are allowed.
+cxLiteral(v ß,dst,n)β
+ § ¬●||5<=λ(v)&&λ(v)<=10
+{
+ first←certB(v,0)
+ △ λ(v)==5{→ first>=0xb8&&first<=0xbf&&dst==first-0xb8&&certW(v,1)==n}
+ △ λ(v)==6{
+  β←certB(v,1)
+  → first==0x41&&β>=0xb8&&β<=0xbf&&dst==β-0xb8+8&&certW(v,2)==n
+ }
+ △ λ(v)==7{→ cxGroup(v,0,0xc7,0,dst)&&certSx(certW(v,3),32)==n}
+ op←certB(v,1)
+ λ(v)==10&&(first&0xfe)==0x48&&op>=0xb8&&op<=0xbf&&
+  dst==op-0xb8+8×(first&1)&&ყ(v,2,8)==n
+}
+☆ cxImmReg(v ß){
+ λ(v)==5?certB(v,0)-0xb8:λ(v)==6?certB(v,1)-0xb8+8:
+ λ(v)==7?cxM(v,0):certB(v,1)-0xb8+8×(certB(v,0)&1)
+}
+
+cxFrame(v ß,n,enter β)β
+ § ¬●||3<=λ(v)&&λ(v)<=18
+{
+ △ enter{
+  △ ¬ა(v,"\x49\x89\xe3\x48\x83\xe4\xf0\x41\x53\x41\x57"){→ □}
+  → n==0?λ(v)==11:λ(v)==18&&ყ(v,11,2)==0x8148&&certB(v,13)==0xec&&certW(v,14)==n
+ }
+ △ ¬ჰ(v,"\x41\x5f\x5c"){→ □}
+ n==0?λ(v)==3:λ(v)==10&&ყ(v,0,2)==0x8148&&certB(v,2)==0xc4&&certW(v,3)==n
+}
+
+// Decode the address, operand size and direction. Mod=00/RM=101 is
+// RIP-relative, even with REX.B set, and cannot denote a base register.
+cxMemory(v ß,x Instruction)β
+ § ¬●||3<=λ(v)&&λ(v)<=23
+{
+ n←λ(v)
+ △ n<3||n>23{→ □}
+ p←0
+ large←x.imm< -2147483648||x.imm>2147483647
+ △ large{
+  // Offsets 2^31 through 2^32-1 fit MOV EAX,imm32, which clears
+  // the high half. Both that form and a full MOVABS denote a word.
+  length←certB(v,0)==0xb8?5:10
+  △ n<length+6||¬cxLiteral(v[0:length],0,x.imm)||
+   ¬cxOp(v,length,1,0,cxR(v,length))||cxReg(cxR(v,length))!=x.β{→ □}
+  p←length+3
+ }
+ half←certB(v,p)==0x66
+ △ half{p←p+1}
+ rex←certB(v,p)
+ △ (rex&0xf2)!=0x40{→ □}
+ wide←(rex&8)!=0
+ opcode←certB(v,p+1)
+ △ half&&(opcode!=0x89||wide){→ □}
+ at←p+2
+ kind← -1
+ △ opcode==0x0f&&¬wide&&¬half{
+  code←certB(v,at)
+  kind←code==0xb6?11:code==0xb7?10:-1
+  at←at+1
+ }▽ △ opcode==0x8b{kind←wide?8:9}
+ ▽ △ opcode==0x89{kind←wide?12:half?14:13}
+ ▽ △ opcode==0x88&&¬wide&&¬half{kind←15}
+ △ kind!=x.op{→ □}
+ m←certB(v,at)
+ mode←m>>6
+ reg←((m>>3)&7)|((rex&4)<<1)
+ rm←(m&7)|((rex&1)<<3)
+ △ cxReg(reg)!=x.a||mode==3||mode==0&&(m&7)==5{→ □}
+ △ large?rm!=0:cxReg(rm)!=x.β{→ □}
+ at←at+1
+ △ (rm&7)==4{
+  △ certB(v,at)!=0x24{→ □}
+  at←at+1
+ }
+ amount←mode==0?0:mode==1?1:4
+ △ at+amount!=n{→ □}
+ offset←mode==0?0:mode==1?certSx(certB(v,at),8):certSx(certW(v,at),32)
+ offset==(large?0:x.imm)
+}
+
+// SETcc AL; optional SETNP DL + AND AL,DL for ordered FP equality;
+// MOVZX r32,AL. All destination writes clear the upper word.
+cxSet(v ß,p,d,cond,ordered β)β
+ § ¬●||λ(v)>=6
+{
+ △ p<0||p>λ(v)-6||certB(v,p)!=0x0f||certB(v,p+1)!=0x90+cond||certB(v,p+2)!=0xc0{→ □}
+ k←p+3
+ △ ordered{
+  △ certW(v,k)!=0x20c29b0f||certB(v,k+4)!=0xd0{→ □}
+  k←k+5
+ }
+ high←certB(v,k)==0x44
+ △ high{k←k+1}
+ last←certB(v,k+2)
+ λ(v)==k+3&&ყ(v,k,2)==0xb60f&&(last&0xc7)==0xc0&&
+  cxReg(((last>>3)&7)+(high?8:0))==d
+}
+
+// Symbolically follow the two-address destructive update. A leading copy
+// may target only the final result or private RAX. The right operand must
+// still denote its pre-state value when the operation executes.
+cxAlu(v ß,x Instruction)β
+ § ¬●||3<=λ(v)&&λ(v)<=10
+{
+ n←λ(v)
+ △ n<3||n>10{→ □}
+ copy←cxPair(v,0,0x89)
+ p←copy?3:0
+ op←certB(v,p+1)
+ mul←op==0x0f&&certB(v,p+2)==0xaf
+ kind←mul?18:op==1?16:op==0x29?17:op==0x21?21:op==9?22:op==0x31?23:-1
+ rex←certB(v,p)
+ tail←p+(mul?4:3)
+ modrm←certB(v,tail-1)
+ △ kind!=x.op||(rex&0xfa)!=0x48||modrm<0xc0{→ □}
+ reg←((modrm>>3)&7)|((rex&4)<<1)
+ rm←(modrm&7)|((rex&1)<<3)
+ dst←mul?reg:rm
+ src←mul?rm:reg
+ △ copy&&cxM(v,0)!=dst{→ □}
+ lhs←copy?cxReg(cxR(v,0)):cxReg(dst)
+ rhs←copy&&src==dst?lhs:cxReg(src)
+ △ ¬(lhs==x.β&&rhs==x.c||kind!=17&&rhs==x.β&&lhs==x.c){→ □}
+ △ tail==n{→ cxReg(dst)==x.a}
+ dst==0&&tail+3==n&&cxPair(v,tail,0x89)&&cxR(v,tail)==0&&cxReg(cxM(v,tail))==x.a
+}
+
+cxInteger(v ß,x Instruction)β
+ § ¬●||3<=λ(v)&&λ(v)<=24
+{
+ n←λ(v)
+ △ n<3||n>24{→ □}
+ △ x.op==19||x.op==20{
+  // Compare against -1 before IDIV. NEG wraps, leaves RDX zero, and the
+  // two short branches both join at the final register copy.
+  d←cxM(v,3)
+  → n==24&&cxPair(v,0,0x89)&&cxM(v,0)==0&&cxReg(cxR(v,0))==x.β&&
+   cxGroup(v,3,0x83,7,d)&&cxReg(d)==x.c&&
+   certW(v,6)==0x480775ff&&certW(v,10)==0xd231d8f7&&
+   certW(v,14)==0x994805eb&&cxGroup(v,18,0xf7,7,d)&&
+   cxPair(v,21,0x89)&&cxR(v,21)==(x.op==19?0:2)&&cxReg(cxM(v,21))==x.a
+ }
+ △ x.op<=23{→ cxAlu(v,x)}
+ △ x.op<=26{
+  △ n!=6&&n!=9||¬cxPair(v,0,0x89)||cxM(v,0)!=1||cxReg(cxR(v,0))!=x.c{→ □}
+  p←n-3
+  △ ¬cxPair(v,p,0xd3)||cxReg(cxM(v,p))!=x.a{→ □}
+  field←cxR(v,p)
+  △ field!=(x.op==24?4:x.op==25?7:5){→ □}
+  → n==6?x.a==x.β:cxPair(v,3,0x89)&&cxReg(cxM(v,3))==x.a&&cxReg(cxR(v,3))==x.β
+ }
+ cond←certB(v,4)-0x90
+ cxPair(v,0,0x39)&&cxReg(cxM(v,0))==x.β&&cxReg(cxR(v,0))==x.c&&
+  cxCC(cond)==x.op&&cxSet(v,3,x.a,cond,□)
+}
+
+// MOVQ / CVTSI2SD into a specific XMM register. For the inverse direction
+// MOVQ selects its target in r/m, while CVTTSD2SI selects it in reg.
+☆ cxXmmIn(v ß,p,xmm,src,cast β)β{
+ certB(v,p)==(cast?0xf2:0x66)&&(certB(v,p+1)&0xfe)==0x48&&
+ ყ(v,p+2,2)==(cast?0x2a0f:0x6e0f)&&
+ (certB(v,p+4)>>3)==24+xmm&&cxReg((certB(v,p+4)&7)+8×(certB(v,p+1)&1))==src
+}
+☆ cxXmmOut(v ß,p,dst)β{
+ certB(v,p)==0x66&&(certB(v,p+1)&0xfe)==0x48&&
+ ყ(v,p+2,2)==0x7e0f&&(certB(v,p+4)>>3)==24&&
+ cxReg((certB(v,p+4)&7)+8×(certB(v,p+1)&1))==dst
+}
+
+cxFloat(v ß,x Instruction)β
+ § ¬●||10<=λ(v)&&λ(v)<=26
+{
+ n←λ(v)
+ △ n<10||n>26||¬cxXmmIn(v,0,0,x.β,x.op==47){→ □}
+ △ x.op==47{→ n==10&&cxXmmOut(v,5,x.a)}
+ △ x.op==48{
+  → n==10&&certB(v,5)==0xf2&&(certB(v,6)&0xfb)==0x48&&
+   ყ(v,7,2)==0x2c0f&&(certB(v,9)&0xc7)==0xc0&&
+   cxReg(((certB(v,9)>>3)&7)+((certB(v,6)&4)<<1))==x.a
+ }
+ △ ¬cxXmmIn(v,5,1,x.c,□){→ □}
+ △ x.op>=44{
+  // UCOMISD xmm1,xmm0, so A and AE implement ordered LT and LE.
+  → certW(v,10)==0xc82e0f66&&cxSet(v,14,x.a,x.op==44?4:x.op==45?7:3,x.op==44)
+ }
+ △ n!=19||ყ(v,10,2)!=0x0ff2||certB(v,13)!=0xc1||¬cxXmmOut(v,14,x.a){→ □}
+ kind←certB(v,12)
+ x.op==(kind==0x58?40:kind==0x5c?41:kind==0x59?42:kind==0x5e?43:-1)
+}
+
+cxRelative(v ß,x Instruction,pc,dest)β
+ § ¬●||λ(v)==5||λ(v)==7||λ(v)==9
+{
+ n←λ(v)
+ △ pc+n+certSx(certW(v,n-4),32)!=dest{→ □}
+ △ x.op==6||x.op==7{
+  → n==7&&(certB(v,0)&0xfb)==0x48&&certB(v,1)==0x8d&&
+   (certB(v,2)&0xc7)==5&&cxReg(cxR(v,0))==x.a
+ }
+ △ x.op==35||x.op==36{
+  → n==9&&cxPair(v,0,0x85)&&cxReg(cxM(v,0))==x.a&&cxM(v,0)==cxR(v,0)&&
+   ყ(v,3,2)==isaXZero(x.op)
+ }
+ n==5&&certB(v,0)==(x.op==34?0xe9:0xe8)
+}
+
+certX64(v ß,x Instruction,pc,dest)β
+ § ¬●||1<=λ(v)&&λ(v)<=26
+{
+ n←λ(v)
+ △ n<1||n>26||¬certOperands(x,□){→ □}
+ op←x.op
+ △ op==0{→ □}
+ △ op<=2{→ cxFrame(v,x.imm,op==1)}
+ △ op==3{→ n==1&&certB(v,0)==0xc3}
+ △ op==4{
+  dst←cxImmReg(v)
+  → cxReg(dst)==x.a&&cxLiteral(v,dst,x.imm)
+ }
+ △ op==5{→ n==3&&cxPair(v,0,0x89)&&cxReg(cxR(v,0))==x.β&&cxReg(cxM(v,0))==x.a}
+ △ op==6||certRef(op){→ cxRelative(v,x,pc,dest)}
+ △ op<=15{→ cxMemory(v,x)}
+ △ op<=33{→ cxInteger(v,x)}
+ △ op==38{
+  △ n!=2&&(n!=3||certB(v,0)!=0x41){→ □}
+  last←certB(v,n-1)
+  → certB(v,n-2)==0xff&&(last&0xf8)==0xd0&&cxReg((last&7)+(n==3?8:0))==x.a
+ }
+ △ op==39{
+  → n>=13&&cxMove(v,0,isaArg2(),isaSource2())&&cxLiteral(v[3:n-5],isaAX(),x.imm)&&
+   ყ(v,n-5,2)==isaSyscall()&&cxMove(v,n-3,isaResult(),isaAX())
+ }
+ cxFloat(v,x)
+}
+
+Ж cxDecode{
+ ✔ certX64("\x48\x01\xf7",Instruction(16,0,0,1,0),0,0)
+ ✔ ¬certX64("\x48\x29\xf7",Instruction(16,0,0,1,0),0,0)
+ ✔ certX64("\x41\x88\x75\x00",Instruction(15,1,7,0,0),0,0)
+ ✔ ¬certX64("\x41\x88\x35",Instruction(15,1,7,0,0),0,0)
+ ✔ certX64("\xe8\xfb\xff\xff\xff",Instruction(37,0,0,0,9),42,42)
+ ✔ ¬certX64("\xe8\xfb\xff\xff\xff",Instruction(37,0,0,0,9),42,43)
+ ✔ certX64("\xf2\x49\x0f\x2a\xc2\x66\x48\x0f\x7e\xc3",Instruction(47,2,3,0,0),0,0)
+}
+
+Ж cxUnsignedOffset{
+ suffix←"\x48\x01\xe0\x48\x8b\x38"
+ ტ n ε [2147483648,4294967295]{
+  x←Instruction(8,0,9,0,n)
+  compact←"\xb8"+ლ(n,4)+suffix
+  extended←"\x48\xb8"+ლ(n,8)+suffix
+  ✔ certX64(compact,x,0,0)&&certX64(extended,x,0,0)
+  ✔ ¬certX64(compact,Instruction(8,0,9,0,n-4294967296),0,0)
+  ✔ ¬certX64(compact,Instruction(8,0,1,0,n),0,0)
+ }
+}

@@ -1,0 +1,38 @@
+Γ[T,R:ი,C:ი]Matrix{cells[R][C]T}
+Γ[R:ი,C:ი]○ matrixAt(m Matrix::[ი,R,C],row,column)
+†0<=row&&row<R&&0<=column&&column<C
+§ ●==m.cells[row][column]
+{m.cells[row][column]}
+Γ[R:ი,C:ი]○ transpose(m Matrix::[ი,R,C])Matrix::[ი,C,R]
+§ ●.cells[0][0]==m.cells[0][0]
+§∀row 0 R ∀(column,0,C,●.cells[column][row]==m.cells[row][column])
+{out←[[0;R];C]
+ტ r,unused ε ↑R
+¶∀a 0 r ∀(β,0,C,out[β][a]==m.cells[a][β]){ტ c,ignored ε ↑C
+¶∀a 0 r ∀(β,0,C,out[β][a]==m.cells[a][β])
+¶∀(β,0,c,out[β][r]==m.cells[r][β]){out[c][r]←m.cells[r][c]
+}
+}
+Matrix::[ი,C,R](out);}
+Γ[N:ი]○ appendFixed(xs[N]ი,value)[N+1]ი
+§ ●[N]==value&&∀(k,0,N,●[k]==xs[k])
+{out←[0;N+1]
+ტ j,x ε xs ¶∀(k,0,j,out[k]==xs[k]){out[j]←x}
+out[N]←value
+out;}
+Γ[N:ი]☆ zeros()[N]ი{[0;N]}
+Γ[N:ი,M:ი]☆ zerosTogether()[N+M]ი{zeros::[N+M]()}
+Γ[T,N:ი]ე FixedPacket{EmptyPacket
+Payload([N]T)}
+Γ[N:ი]☆ packetHead(packet FixedPacket::[ი,N]){╗ packet{FixedPacket::[ი,N]::EmptyPacket←>-1
+FixedPacket::[ი,N]::Payload(xs)←>xs[0]}
+}
+Ж fixedShapeLibrary{matrix←Matrix::[ი,2,3]([[1,2,3],[4,5,6]])
+flipped←transpose::[2,3](matrix)
+✔ matrixAt::[3,0x2](flipped,2,1)==6&&flipped.cells[0][1]==4
+✔ transpose::[3,2](flipped).cells[1][0]==4
+joined←appendFixed::[2]([1,2],3)
+✔ joined[2]==3&&joined[1]==2
+✔ λ(zerosTogether::[2,3]())==5
+packet←FixedPacket::[ი,1+2]::Payload(joined)
+✔ packetHead::[3](packet)==1&&packetHead::[3](FixedPacket::[ი,3]::EmptyPacket())==-1;}

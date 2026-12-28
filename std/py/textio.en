@@ -1,0 +1,184 @@
+Ђ "std/py/utf8"
+Ђ "std/py/textjoin"
+
+// Immutable cursor operations. Keep a returned cursor to advance, or reuse
+// the old one for independent readers. Seeking beyond the input is permitted.
+TextReader{data ß,offset,previous}
+TextRead{next TextReader,data ß,eof β}
+TextByteRead{next TextReader,value,eof β}
+TextRuneRead{next TextReader,code,width,valid β,eof β}
+TextSeek{next TextReader,ok β}
+
+☆ textReader(data ß)TextReader{TextReader(data,0,-1)}
+☆ textReaderSize(r TextReader){λ(r.data)}
+☆ textReaderLen(r TextReader){r.offset<0||r.offset>=λ(r.data)?0:λ(r.data)-r.offset}
+☆ textReadSize(r TextReader,n){
+ n<=0?0:n<textReaderLen(r)?n:textReaderLen(r)
+}
+☆ textReaderAt(r TextReader,offset)TextReader{TextReader(r.data,offset,-1)}
+☆ textReaderValid(r TextReader)β{
+ 0<=r.offset&&(r.previous== -1||0<=r.previous&&r.previous<r.offset&&r.offset<=λ(r.data))
+}
+
+textRead(r TextReader,n)TextRead
+ † textReaderValid(r)&&n>=0
+ § textReaderValid(●.next)&&●.next.data==r.data&&●.next.previous== -1
+ § λ(●.data)==textReadSize(r,n)&&●.next.offset==r.offset+λ(●.data)
+ § ●.eof==(r.offset>=λ(r.data))
+ § ●.eof||●.data==r.data[r.offset:●.next.offset]
+{
+ △ r.offset>=λ(r.data){→ TextRead(textReaderAt(r,r.offset),"",■)}
+ end←r.offset+textReadSize(r,n)
+ TextRead(textReaderAt(r,end),r.data[r.offset:end],□)
+}
+
+// A short ReadAt sets eof and never advances the original cursor.
+textReadAt(r TextReader,offset,n)TextRead
+ † textReaderValid(r)&&0<=offset&&0<=n
+ § ●.next.data==r.data&&●.next.offset==r.offset&&●.next.previous==r.previous
+ § λ(●.data)==textReadSize(textReaderAt(r,offset),n)
+ § ●.eof==(offset>=λ(r.data)||λ(●.data)<n)
+ § offset>=λ(r.data)||●.data==r.data[offset:offset+λ(●.data)]
+{
+ read←textRead(textReaderAt(r,offset),n)
+ TextRead(r,read.data,read.eof||λ(read.data)<n)
+}
+
+textReadByte(r TextReader)TextByteRead
+ † textReaderValid(r)
+ § textReaderValid(●.next)&&●.next.data==r.data&&●.next.previous== -1
+ § ●.eof==(r.offset>=λ(r.data))
+ § ●.next.offset==r.offset+(●.eof?0:1)
+ § 0<=●.value&&●.value<=255
+ § ●.value==(●.eof?0:r.data[r.offset])
+{
+ △ r.offset>=λ(r.data){→ TextByteRead(textReaderAt(r,r.offset),0,■)}
+ TextByteRead(textReaderAt(r,r.offset+1),r.data[r.offset],□)
+}
+
+textReadRune(r TextReader)TextRuneRead
+ † textReaderValid(r)
+ § textReaderValid(●.next)&&●.next.data==r.data
+ § ●.eof==(r.offset>=λ(r.data))
+ § 0<=●.width&&●.width<=4&&●.next.offset==r.offset+●.width
+ § ●.next.previous==(●.eof?-1:r.offset)
+ § ●.eof?●.width==0&&¬●.valid:
+  ●.width>=1&&●.code==utf8Point(r.data,r.offset)&&●.valid==utf8ValidAt(r.data,r.offset)
+{
+ △ r.offset>=λ(r.data){→ TextRuneRead(textReaderAt(r,r.offset),0,0,□,■)}
+ rune←utf8At(r.data,r.offset)
+ next←TextReader(r.data,r.offset+rune.width,r.offset)
+ TextRuneRead(next,rune.code,rune.width,rune.ok,□)
+}
+
+// whence = 0 for start, 1 for current position and 2 for end.
+☆ textSeekOrigin(r TextReader,whence){
+ whence==0?0:whence==1?r.offset:λ(r.data)
+}
+☆ textCanSeek(r TextReader,delta,whence)β{
+ 0<=whence&&whence<=2&&delta>= -textSeekOrigin(r,whence)&&
+ delta<=9223372036854775807-textSeekOrigin(r,whence)
+}
+textSeek(r TextReader,delta,whence)TextSeek
+ † textReaderValid(r)
+ § textReaderValid(●.next)&&●.next.data==r.data&&●.next.previous== -1
+ § ●.ok==textCanSeek(r,delta,whence)
+ § ●.next.offset==(●.ok?textSeekOrigin(r,whence)+delta:r.offset)
+{
+ △ ¬textCanSeek(r,delta,whence){→ TextSeek(textReaderAt(r,r.offset),□)}
+ TextSeek(textReaderAt(r,textSeekOrigin(r,whence)+delta),■)
+}
+textUnreadByte(r TextReader)TextSeek
+ † textReaderValid(r)
+ § ●.ok==(r.offset>0)
+ § textReaderValid(●.next)&&●.next.data==r.data&&●.next.previous== -1
+ § ●.next.offset==(●.ok?r.offset-1:r.offset)
+{textSeek(r,-1,1)}
+textUnreadRune(r TextReader)TextSeek
+ † textReaderValid(r)
+ § ●.ok==(r.previous>=0)
+ § textReaderValid(●.next)&&●.next.data==r.data&&●.next.previous== -1
+ § ●.next.offset==(●.ok?r.previous:r.offset)
+{TextSeek(textReaderAt(r,r.previous>=0?r.previous:r.offset),r.previous>=0)}
+
+// Consume through the delimiter, including it. A nonempty final fragment can
+// arrive together with eof when no delimiter remains.
+textReadUntil(r TextReader,delimiter)TextRead
+ † textReaderValid(r)&&0<=delimiter&&delimiter<256
+ § textReaderValid(●.next)&&●.next.data==r.data&&●.next.previous== -1
+ § ●.next.offset==r.offset+λ(●.data)
+ § r.offset>=λ(r.data)||●.data==r.data[r.offset:●.next.offset]
+ § ¬●.eof||●.next.offset>=λ(r.data)
+ § ●.eof||λ(●.data)>0
+{
+ n←λ(r.data)
+ △ r.offset>=n{→ TextRead(textReaderAt(r,r.offset),"",■)}
+ k←φ(r.data[r.offset:n],ბ(delimiter))
+ stop←k<0?n:r.offset+k+1
+ TextRead(textReaderAt(r,stop),r.data[r.offset:stop],k<0)
+}
+
+// A builder is a vector of immutable fragments. Delaying concatenation until
+// finish avoids repeatedly copying the whole prefix at each append.
+TextBuilder{parts []ß,size}
+☆ textBuilder()TextBuilder{TextBuilder(║(ß),0)}
+☆ textBuilderCanWrite(β TextBuilder,n)β{
+ 0<=β.size&&β.size<=2147483647&&0<=n&&n<=2147483647-β.size&&λ(β.parts)<2147483647
+}
+textWrite(β TextBuilder,data ß)TextBuilder
+ † textBuilderCanWrite(β,λ(data))
+ § ●.size==β.size+λ(data)&&●.size<=2147483647
+ § λ(●.parts)==λ(β.parts)+1&&●.parts[λ(β.parts)]==data
+ § ∀(j,0,λ(β.parts),●.parts[j]==β.parts[j])
+{TextBuilder(Ψ(β.parts,data),β.size+λ(data))}
+
+textWriteByte(β TextBuilder,c)TextBuilder
+ † 0<=c&&c<=255&&textBuilderCanWrite(β,1)
+ § ●.size==β.size+1&&●.size<=2147483647
+ § λ(●.parts)==λ(β.parts)+1&&●.parts[λ(β.parts)]==ბ(c)
+ § ∀(j,0,λ(β.parts),●.parts[j]==β.parts[j])
+{textWrite(β,ბ(c))}
+
+textWriteRune(β TextBuilder,c)TextBuilder
+ † textBuilderCanWrite(β,utf8Scalar(c)?utf8Width(c):3)
+ § ●.size==β.size+(utf8Scalar(c)?utf8Width(c):3)&&●.size<=2147483647
+ § λ(●.parts)==λ(β.parts)+1&&●.parts[λ(β.parts)]==utf8Encoded(c)
+ § ∀(j,0,λ(β.parts),●.parts[j]==β.parts[j])
+{textWrite(β,utf8EncodeRune(c))}
+
+textFinish(β TextBuilder)TextResult
+ § ●.ok?λ(●.value)==β.size:●.value==""
+{
+ joined←textJoin(β.parts,"")
+ joined.ok&&λ(joined.value)==β.size?joined:TextResult(□,"")
+}
+
+Ж textReaderCases{
+ start←textReader("x猫\nend")
+ ✔ textReaderLen(start)==8&&¬textUnreadByte(start).ok
+ first←textReadByte(start)
+ ✔ first.value==120&&¬first.eof&&textReaderLen(start)==8
+ cat←textReadRune(first.next)
+ ✔ cat.valid&&cat.width==3&&cat.code==29483
+ back←textUnreadRune(cat.next)
+ ✔ back.ok&&¬textUnreadRune(back.next).ok
+ line←textReadUntil(back.next,10)
+ ✔ ¬line.eof&&line.data=="猫\n"
+ end←textReadUntil(line.next,10)
+ ✔ end.eof&&end.data=="end"
+ ✔ textReadByte(end.next).eof
+ ✔ textReadAt(first.next,5,9).next.offset==1
+ ✔ textReadAt(start,5,9).data=="end"&&textReadAt(start,5,9).eof
+ ✔ textSeek(start,-3,2).next.offset==5
+ ✔ ¬textSeek(start,-1,0).ok&&¬textSeek(start,9223372036854775807,2).ok
+ ✔ textRead(textSeek(start,99,0).next,4).eof
+ ✔ ¬textReadRune(textReader("\xff")).valid
+}
+
+Ж textBuilderCases{
+ a←textWrite(textBuilder(),"go")
+ β←textWriteByte(a,32)
+ c←textWriteRune(β,29483)
+ ✔ textFinish(a).value=="go"&&textFinish(β).value=="go "
+ ✔ textFinish(c).value=="go 猫"&&c.size==6
+}

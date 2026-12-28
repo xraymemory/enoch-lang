@@ -1,0 +1,62 @@
+Ђ "certstartup.en"
+
+// A borrowed descriptor predates the invocation. Each scanned block has
+// a valid half-open payload. The saved mark belongs to the last inspected
+// block, and the descriptor is outside every suffix being reclaimed.
+CertSlab{first,past}
+☆ crSlab(β CertSlab,mark,ref,last β)β{
+ 0<β.first&&β.first<β.past&&(β.first<=mark&&mark<=β.past)==last&&
+ (ref<(last?mark:β.first)||ref>=β.past)
+}
+
+○ crBorrowed(chain []CertSlab,mark,ref)
+ †λchain>0&&0<mark&&0<ref
+ †∀k 0λchain crSlab(chain[k],mark,ref,k+1==λchain)
+ §●==ref
+{
+ changed←□
+ ტ ი,block ε chain ¶¬changed{
+  earlier←mark<block.first||block.past<mark
+  lo←earlier?block.first:mark
+  △ ref>=lo&&ref<block.past{changed←■}
+  △¬earlier{→ changed?0:ref}
+ }
+ changed?0:ref
+}
+
+// Check the common prefix and the borrowed-result branch of retain. A
+// descriptor outside every reclaimed suffix can be returned unchanged.
+// The adjacent creation and relocation paths are checked by crMoveCode.
+crRetain(ops []Instruction,labels []AsmSymbol,index []ი)β
+ §¬●||λops>48
+{
+ k←certPosition(labels,index,60)
+ △ k<0||k+48>=λops{→□}
+ ▬←cbAt(ops,k+15).imm-1
+ △▬<60||▬>=999900{→□}
+ ტ ი,x ε [
+  cbSymbol(60),ctFrame(1,96),cbStore(6,9,0),cbStore(0,9,8),cbLoad(1,0,0),
+  cbStore(1,9,16),cbLoad(2,0,8),cbStore(2,9,24),cbConst(0,0),cbStore(0,9,32),
+  cbStore(0,9,40),ctRuntimeCall(59),cbLoad(2,8,120),cbLoad(3,8,8),cbLoad(4,9,0),
+  cbSymbol(▬+1),cbJumpTo(35,2,3),cbALU(33,5,4,2),cbALU(33,6,3,4),cbALU(22,5,5,6),
+  cbALU(5,1,2,0),cbJumpTo(36,5,▬+2),cbALU(5,1,4,0),cbSymbol(▬+2),
+  cbLoad(0,9,8),cbALU(33,6,0,1),cbJumpTo(36,6,▬+3),cbALU(33,6,0,3),
+  cbJumpTo(35,6,▬+3),cbStore(6,9,32),cbSymbol(▬+3),cbLoad(0,9,24),
+  cbALU(33,6,0,1),cbJumpTo(36,6,▬+4),cbALU(33,6,0,3),cbJumpTo(35,6,▬+4),
+  cbStore(6,9,40),cbSymbol(▬+4),cbJumpTo(35,5,▬+5),cbLoad(3,2,-24),
+  cbLoad(2,2,-32),cbJumpTo(34,0,▬+1),
+  cbSymbol(▬+5),cbLoad(0,9,32),cbJumpTo(36,0,▬+6),cbStore(4,8,0),
+  cbLoad(0,9,8),cbJumpTo(34,0,▬),cbSymbol(▬+6)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ done←certPosition(labels,index,▬)
+ done>k+48&&cbMatch(ops,done,cbSymbol(▬))&&cbMatch(ops,done+1,ctFrame(2,96))&&
+  cbMatch(ops,done+2,ctFrame(3,0))
+}
+
+Ж crBorrowedRanges{
+ chain←ΨΨ║(CertSlab)CertSlab(1000,2000)CertSlab(10,400)
+ ✔ crBorrowed(chain,150,100)==100
+ ✔ crBorrowed(chain,400,200)==200
+ ✔¬crSlab(CertSlab(10,400),150,151,■)
+ ✔¬crSlab(CertSlab(1000,2000),150,1500,□)
+}

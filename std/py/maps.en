@@ -1,0 +1,155 @@
+Ђ "std/py/setsbase"
+
+IntMap{keys []ი,values []ი}
+DictPair{key,value}
+DictLookup{found β,index,value}
+DictPop{found β,value,rest IntMap}
+
+☆ dictValid(m IntMap)β{
+ λ(m.keys)==λ(m.values)&&setUnique(m.keys)
+}
+☆ dictBinds(m IntMap,k,v)β{
+ λ(m.keys)==λ(m.values)&&Э(ი,0,λ(m.keys),m.keys[ი]==k&&m.values[ი]==v)
+}
+☆ dictSubset(a IntMap,β IntMap)β{
+ λ(a.keys)==λ(a.values)&&∀(ი,0,λ(a.keys),dictBinds(β,a.keys[ი],a.values[ი]))
+}
+dictEmpty()IntMap
+ § dictValid(●)&&λ(●.keys)==0
+{IntMap(║(ი),║(ი))}
+
+dictEqual(a IntMap,β IntMap)β
+ † dictValid(a)&&dictValid(β)
+ § ●==(dictSubset(a,β)&&dictSubset(β,a))
+{dictSubset(a,β)&&dictSubset(β,a)}
+
+dictLookup(m IntMap,key,fallback)DictLookup
+ † dictValid(m)
+ § ●.found==sliceHas(m.keys,key)
+ § ●.found?
+  0<=●.index&&●.index<λ(m.keys)&&m.keys[●.index]==key&&m.values[●.index]==●.value:
+  ●.index==-1&&●.value==fallback
+{
+ ი←sliceIndex(m.keys,key)
+ DictLookup(ი>=0,ი,ი>=0?m.values[ი]:fallback)
+}
+
+dictGet(m IntMap,key,fallback)
+ † dictValid(m)
+ § sliceHas(m.keys,key)?dictBinds(m,key,●):●==fallback
+{dictLookup(m,key,fallback).value}
+
+dictSet(m IntMap,key,value)IntMap
+ † dictValid(m)&&λ(m.keys)<2147483647
+ § dictValid(●)&&dictBinds(●,key,value)
+ § λ(●.keys)==λ(m.keys)+(sliceHas(m.keys,key)?0:1)
+ § ∀(k,0,λ(m.keys),●.keys[k]==m.keys[k]&&
+  ●.values[k]==(m.keys[k]==key?value:m.values[k]))
+ § λ(●.keys)==λ(m.keys)||●.keys[λ(m.keys)]==key&&●.values[λ(m.keys)]==value
+{
+ index←sliceIndex(m.keys,key)
+ △ index<0{→ IntMap(Ψ(m.keys,key),Ψ(m.values,value))}
+ ✔ ∀(j,0,λ(m.keys),m.keys[j]!=key||j==index)
+ IntMap(m.keys,Δ(m.values,index,value))
+}
+
+dictSetDefault(m IntMap,key,fallback)IntMap
+ † dictValid(m)&&λ(m.keys)<2147483647
+ § dictValid(●)&&sliceHas(●.keys,key)
+ § dictSubset(m,●)
+ § sliceHas(m.keys,key)||dictBinds(●,key,fallback)
+{
+ △ sliceHas(m.keys,key){→ m}
+ dictSet(m,key,fallback)
+}
+
+Ξ dictItems(m IntMap)DictPair
+ † dictValid(m)
+ § dictBinds(m,●.key,●.value)
+{
+ ტ ი,k ε m.keys{↓ DictPair(k,m.values[ი])}
+}
+
+dictDeleteAt(m IntMap,index)IntMap
+ † dictValid(m)&&0<=index&&index<λ(m.keys)
+ § dictValid(●)&&λ(●.keys)==λ(m.keys)-1
+ § ∀(j,0,λ(●.keys),
+  ●.keys[j]==m.keys[j<index?j:j+1]&&●.values[j]==m.values[j<index?j:j+1])
+ § ¬sliceHas(●.keys,m.keys[index])
+ § dictSubset(●,m)
+{
+ ks←║(ი)
+ vs←║(ი)
+ ი←0
+ ტ ი<λ(m.keys)-1
+  ¶ 0<=ი&&ი<λ(m.keys)&&λ(ks)==ი&&λ(vs)==ი
+  ¶ ∀(j,0,ი,ks[j]==m.keys[j<index?j:j+1]&&vs[j]==m.values[j<index?j:j+1])
+  ▼ λ(m.keys)-1-ი{
+  pos←ი<index?ი:ი+1
+  ks←Ψ(ks,m.keys[pos])
+  vs←Ψ(vs,m.values[pos])
+  ი←ი+1
+ }
+ IntMap(ks,vs)
+}
+
+dictPop(m IntMap,key,fallback)DictPop
+ † dictValid(m)
+ § ●.found==sliceHas(m.keys,key)
+ § ●.found?dictBinds(m,key,●.value):●.value==fallback
+ § dictValid(●.rest)&&dictSubset(●.rest,m)&&¬sliceHas(●.rest.keys,key)
+ § λ(●.rest.keys)==λ(m.keys)-(●.found?1:0)
+{
+ p←dictLookup(m,key,fallback)
+ △ ¬p.found{→ DictPop(□,fallback,m)}
+ DictPop(■,p.value,dictDeleteAt(m,p.index))
+}
+
+dictDelete(m IntMap,key)IntMap
+ † dictValid(m)
+ § dictValid(●)&&dictSubset(●,m)&&¬sliceHas(●.keys,key)
+ § λ(●.keys)==λ(m.keys)-(sliceHas(m.keys,key)?1:0)
+{dictPop(m,key,0).rest}
+
+dictFromPairs(pairs []DictPair)IntMap
+ § dictValid(●)&&λ(●.keys)<=λ(pairs)
+ § ∀(j,0,λ(pairs),sliceHas(●.keys,pairs[j].key))
+{
+ t←dictEmpty()
+ ტ ი,p ε pairs
+  ¶ dictValid(t)&&λ(t.keys)<=ი
+  ¶ ∀(j,0,ი,sliceHas(t.keys,pairs[j].key)){
+  t←dictSet(t,p.key,p.value)
+ }
+ t
+}
+
+dictUpdate(a IntMap,β IntMap)IntMap
+ † dictValid(a)&&dictValid(β)&&λ(a.keys)+λ(β.keys)<=2147483647
+ § dictValid(●)&&dictSubset(β,●)
+ § λ(a.keys)<=λ(●.keys)&&λ(●.keys)<=λ(a.keys)+λ(β.keys)
+ § ∀(k,0,λ(a.keys),●.keys[k]==a.keys[k])
+{
+ t←a
+ ტ ი,key ε β.keys
+  ¶ dictValid(t)
+  ¶ λ(a.keys)<=λ(t.keys)&&λ(t.keys)<=λ(a.keys)+ი
+  ¶ ∀(k,0,λ(a.keys),t.keys[k]==a.keys[k])
+  ¶ ∀(j,0,ი,dictBinds(t,β.keys[j],β.values[j])){
+  t←dictSet(t,key,β.values[ი])
+ }
+ t
+}
+
+Ж dictCases{
+ m←dictSet(dictEmpty(),3,7)
+ n←dictSet(m,4,2)
+ ✔ dictGet(m,4,-1)==-1&&dictGet(n,4,-1)==2
+ ✔ dictEqual(dictSetDefault(n,3,9),n)
+ pairs←Ψ(Ψ(║(DictPair),DictPair(3,5)),DictPair(5,9))
+ q←dictUpdate(n,dictFromPairs(pairs))
+ ✔ λ(q.keys)==3&&q.keys[0]==3&&q.values[0]==5&&q.keys[2]==5
+ r←dictPop(q,4,-1)
+ ✔ r.found&&r.value==2&&λ(r.rest.keys)==2&&r.rest.keys[1]==5
+ ✔ dictEqual(dictDelete(q,4),r.rest)
+}

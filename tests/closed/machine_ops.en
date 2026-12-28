@@ -1,0 +1,99 @@
+Ж tcMachineArithmeticIR{
+ empty←IR(║(Instruction),"")
+ integers←[16,17,18,19,20,21,22,23,24,25,27,28,29,30,31,32]
+ ტ j,op ε ["+","-","*","/","%","&","|","^","<<",">>","==","!=","<","<=",">",">="]{
+  a←irArithmetic(empty,op,"i")
+  n←λ(a.ops)
+  ✔ a.error==""&&n==(op=="/"||op=="%"?2:1)
+  ✔ a.ops[n-1].op==integers[j]&&a.ops[n-1].β==0&&a.ops[n-1].c==1
+  △ n==2{✔ a.ops[0].op==35&&a.ops[0].a==1&&a.ops[0].imm==3}
+ }
+ ✔ irArithmetic(empty,"?","i").error=="unknown arithmetic operator"
+ floats←[40,41,42,43,44,44,45,46,45,46]
+ ტ j,op ε ["+","-","*","/","==","!=","<","<=",">",">="]{
+  a←irArithmetic(empty,op,"f64")
+  n←λ(a.ops)
+  ✔ a.error==""&&n==(op=="/"?4:op=="!="?3:1)
+  x←a.ops[op=="/"?3:0]
+  ✔ x.op==floats[j]&&x.β==(j>=8?1:0)&&x.c==(j>=8?0:1)
+  △ op=="/"{✔ a.ops[1].op==24&&a.ops[2].op==35&&a.ops[2].imm==3}
+  △ op=="!="{✔ a.ops[2].op==23}
+ }
+ ტ op ε ["+","==","!="]{
+  a←irArithmetic(empty,op,"s")
+  ✔ a.error==""&&a.ops[0].op==37&&a.ops[0].imm==systemCallLabel(op=="+"?"cat":"eqS")
+  ✔ λ(a.ops)==(op=="!="?3:1)
+ }
+}
+
+Ж tcMachineIntrinsicIR{
+ t←bootParse("☆ positive(x){x+1} sample()§●==0{★■;★7;★1.0;★\"x\";"+
+  "u←ღ();v←λ\"a\";w←²2;x←³3;y←Цð5;z←Ф1.0||ø2.0||≈0.0 0.0;a←positive(2);0}")
+ c←bootCheck(t)
+ ✔ c.ok
+ k←Lower(t,c,║(ი),║(ი),1,0,"linux-arm64",0)
+ empty←IR(║(Instruction),"")
+ prints←["printB","printI","printF","printS"]
+ names←["argc","len","square","cube","real","integer","finite","isNan","sameReal","positive"]
+ last←[17,8,18,18,47,48,28,23,22,37]
+ seen←0
+ ტ id,node ε t.nodes{
+  △ node.kind=="call"{
+   a←irInvoke(k,id,32,empty)
+   ✔ a.error==""&&λ(a.ops)>0
+   x←a.ops[λ(a.ops)-1]
+   △ seen<4{✔ x.op==37&&x.imm==systemCallLabel(prints[seen])}
+   ▽{✔ node.text==names[seen-4]&&x.op==last[seen-4]}
+   △ node.text=="positive"{✔ x.imm==irLabel(checkGlobal(t,"positive"))}
+   seen←seen+1
+  }
+ }
+ ✔ seen==14
+}
+
+Ж tcMachinePatternAndServerIR{
+ t←bootParse("☆ reply(xß)▓{▓(0,x,■)} app()§●==0{შ0 1 1 reply;ok←Щ\"a\"\"a\";0}")
+ c←bootCheck(t)
+ ✔ c.ok
+ k←Lower(t,c,║(ი),║(ი),1,0,"linux-arm64",0)
+ missing←Lower(t,checkRejected("missing"),║(ი),║(ი),1,0,"linux-arm64",0)
+ empty←IR(║(Instruction),"")
+ seen←0
+ ტ id,node ε t.nodes{
+  △ node.kind=="call"&&node.text=="serve"{
+   a←irExpression(k,id,0,empty,16)
+   n←λ(a.ops)
+   ✔ a.error==""&&n>2&&a.ops[n-2].op==7&&a.ops[n-2].a==3
+   ✔ a.ops[n-2].imm==irLabel(checkGlobal(t,"reply"))&&a.ops[n-1].imm==systemCallLabel("serve")
+   ✔ irInvoke(missing,id,0,empty).error=="missing runtime callback"
+   seen←seen+1
+  }
+  △ node.kind=="call"&&node.text=="matches"{
+   a←irInvoke(k,id,0,empty)
+   n←λ(a.ops)
+   ✔ a.error==""&&n>2&&a.ops[n-1].op==27
+   ✔ Э(j,0,n,a.ops[j].op==10&&a.ops[j].imm==1)
+   ✔ Э(j,0,n,a.ops[j].op==35&&a.ops[j].imm==3)
+   ✔ irInvoke(missing,id,0,empty).error=="missing automaton"
+   seen←seen+1
+  }
+ }
+ ✔ seen==2
+}
+
+Ж tcMachineInvalidPrimitiveIR{
+ args←Ψ(Ψ(Ψ(frontFour(0,0,0,0),0),0),0)
+ nodes←Ψ(║(Node),Node("i","0",0,║(ი)))
+ nodes←Ψ(nodes,Node("call","many",0,args))
+ nodes←Ψ(nodes,Node("call","actors",0,args[0:6]))
+ nodes←Ψ(nodes,Node("call","matches",0,frontTwo(0,0)))
+ nodes←Ψ(nodes,Node("call","unknown",0,║(ი)))
+ t←Syntax(■,"",nodes,4)
+ c←Checked(□,"invalid pattern",║(ß),║(ი),║(ი),Ψ(║(ß),imageZeros(514)))
+ k←Lower(t,c,║(ი),║(ი),1,0,"linux-arm64",0)
+ empty←IR(║(Instruction),"")
+ ✔ irInvoke(k,1,0,empty).error=="too many primitive operands"
+ ✔ irInvoke(k,2,0,empty).error=="missing runtime callback"
+ ✔ irInvoke(k,3,0,empty).error=="missing automaton"
+ ✔ irInvoke(k,4,0,empty).error=="no machine implementation for builtin"
+}

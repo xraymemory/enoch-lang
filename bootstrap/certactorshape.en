@@ -1,0 +1,27 @@
+Ђ "checkactors.en"
+
+☆ cadSite(n Node)β{n.kind=="call"&&n.text=="actors"&&λn.args==6}
+☆ cadRefEvent(id){-80000000000-id}
+☆ cadEffect(◎)β{ -82147483647<=◎&&◎<= -80000000000}
+☆ cadActorType(j)ß{j==0?"[]i":j==1?"[]Mail":"i"}
+
+cadReceiver(t Syntax,n Node)
+ §●== -1||0<=●&&●<λt.nodes
+{
+ cb←checkChild(t,n,5)
+ △¬cadSite(n)||cb.kind!="id"{→ -1}
+ id←checkGlobal(t,cb.text)
+ decl←checkNode(t,id)
+ params←checkParams(t,decl)
+ △ decl.kind!="fn"&&decl.kind!="spec"||checkReturn(t,decl)!="Turn"||λparams.args!=4{→ -1}
+ ტ j,arg ε params.args{
+  △ checkParameterType(t,params,j)!=(j==2?"Mail":"i"){→ -1}
+ }
+ id
+}
+
+Ж actorEventNumbers{
+ ✔ cadEffect(cadRefEvent(0))&&cadEffect(cadRefEvent(2147483647))
+ ✔¬cadEffect(-79999999999)&&¬cadEffect(-90000000000)
+ ✔ cadActorType(1)=="[]Mail"&&cadActorType(0)=="[]i"&&cadActorType(4)=="i"
+}

@@ -1,0 +1,130 @@
+Ђ "std/platform/datalayout"
+Ђ "std/py/json"
+
+// Data values are trees with atom leaves, object fields and array nodes.
+// A constructor, type or field identifier always comes from the checked
+// layout. No input string is parsed as an Enoch expression.
+☆ dataNode(kind ß,text ß)Syntax{syntaxAtom(kind,text,0)}
+○ dataProperty(key ß,value Syntax)Syntax
+ § syntaxShape(●,"property",key,0,1)
+{syntaxForm("property",key,0,Ψ║(Syntax)value)}
+
+○ dataPropertyAt(obj Syntax,key ß)Syntax
+ § syntaxBuilt(●)
+ §¬●.ok||syntaxKind(obj)=="object"&&syntaxArity(obj)>0
+{
+ △ syntaxKind(obj)!="object"||syntaxArity(obj)>128{→ syntaxError("expected an object")}
+ selected← -1
+ ტ k ε ↑syntaxArity(obj) ¶ -1<=selected{
+  field←syntaxOperand(obj,k)
+  △ field.kind!="property"||λfield.args!=1{→ syntaxError("invalid field")}
+  △ field.text==key{
+   △ selected>=0{→ syntaxError("duplicate field")}
+   selected←k
+  }
+ }
+ △ selected<0||syntaxArity(obj)==0{→ syntaxError("missing field")}
+ syntaxView(syntaxView(obj,selected),0)
+}
+
+○ dataReal(raw ß)Syntax
+ § syntaxBuilt(●)
+ §¬●.ok||λraw>0&&λraw<=512&&(syntaxKind(●)=="f64"||syntaxKind(●)=="unary"&&syntaxText(●)=="-")
+{
+ △λraw==0||λraw>512{→ syntaxError("invalid real length")}
+ value←აraw"+"?raw[1:λraw]:raw
+ numberToken←jsonNumber(value,0)
+ △¬numberToken.ok||numberToken.stop!=λvalue||λvalue==0{→ syntaxError("invalid real")}
+ negative←value[0]==45
+ literal←negative?value[1:λvalue]:value
+ △λliteral==0||λliteral>512{→ syntaxError("invalid magnitude")}
+ △φliteral"."<0&&φliteral"e"<0&&φliteral"E"<0{literal←literal+".0"}
+ atom←dataNode("f64",literal)
+ negative?syntaxForm("unary","-",0,Ψ║(Syntax)atom):atom
+}
+
+○ dataScalar(typ ß,leaf Syntax)Syntax
+ § syntaxBuilt(●)
+ §¬●.ok||dataPrimitive(typ)&&
+  (typ!="s"||syntaxKind(●)=="s"&&syntaxText(●)==syntaxText(leaf))&&
+  (typ!="b"||syntaxKind(●)=="b"&&syntaxText(●)==syntaxText(leaf))
+{
+ kind←syntaxKind(leaf)
+ raw←syntaxText(leaf)
+ △¬syntaxValid(leaf)||syntaxArity(leaf)!=0{→ syntaxError("expected a scalar")}
+ △ typ=="s"&&(kind=="string"||kind=="cell"){→ syntaxString(raw)}
+ △ typ=="b"&&(kind=="boolean"||kind=="cell")&&(raw=="true"||raw=="false"){→ syntaxBool(raw=="true")}
+ △ kind=="integer"||kind=="number"||kind=="cell"||kind=="float"{
+  △ typ=="f64"{→ dataReal(raw)}
+  △ typ=="i"&&kind!="float"{
+   n←№raw 0
+   △ςn==raw||raw=="-0"&&n==0{→ syntaxInt(n)}
+   → syntaxError("expected an in-range decimal integer")
+  }
+ }
+ syntaxError("field type mismatch")
+}
+
+○ dataBindAt(layout Syntax,value Syntax,depth)Syntax
+ † 0<=depth&&depth<=32
+ § syntaxBuilt(●)
+ §¬●.ok||depth>0&&syntaxValid(layout)&&syntaxValid(value)
+ §¬●.ok||¬dataRecordLayout(layout)||syntaxKind(●)=="call"&&syntaxText(●)==syntaxText(layout)&&
+  syntaxArity(●)==syntaxArity(layout)
+ ▼ depth
+{
+ △ depth==0||¬syntaxValid(layout)||¬syntaxValid(value){→ syntaxError("invalid nested value")}
+ △ syntaxKind(layout)=="id"{→ dataScalar(syntaxText(layout),value)}
+ args←║(Syntax)
+ △ dataRecordLayout(layout){
+  △ syntaxKind(value)!="object"||syntaxArity(value)!=syntaxArity(layout){→ syntaxError("wrong field count")}
+  ტ k ε ↑syntaxArity(layout) ¶λargs<=128{
+   field←syntaxView(layout,k)
+   child←dataPropertyAt(value,syntaxText(field))
+   △¬child.ok{→ child}
+   item←dataBindAt(syntaxView(field,0),child,depth-1)
+   △¬item.ok{→ item}
+   △λargs>=128{→ syntaxError("too many fields")}
+   args←Ψargs item
+  }
+  △λargs!=syntaxArity(layout){→ syntaxError("incomplete record")}
+  → syntaxCall(syntaxText(layout),args)
+ }
+ △ (¬dataFixed(layout)&&¬dataMany(layout))||syntaxKind(value)!="array"||syntaxArity(value)>256{
+  → syntaxError("expected a bounded array")
+ }
+ element←dataElement(layout)
+ ტ k ε ↑syntaxArity(value) ¶λargs<=256{
+  item←dataBindAt(element,syntaxView(value,k),depth-1)
+  △¬item.ok{→ item}
+  △λargs>=256{→ syntaxError("too many elements")}
+  args←Ψargs item
+ }
+ dataList(layout,args)
+}
+
+○ dataBind(layout Syntax,value Syntax)Syntax
+ § syntaxBuilt(●)
+ §¬●.ok||syntaxValid(layout)&&syntaxValid(value)
+ §¬●.ok||¬dataRecordLayout(layout)||syntaxKind(●)=="call"&&syntaxText(●)==syntaxText(layout)
+{
+ △ dataType(layout)==""{→ syntaxError("invalid data layout")}
+ △¬value.ok{→ syntaxError(value.error)}
+ dataBindAt(layout,value,32)
+}
+
+Ж typedLiterals{
+ a←dataProperty("x",dataNode("integer","-9223372036854775808"))
+ β←dataProperty("y",dataNode("string","Ada \"A\""))
+ values←syntaxForm("object","",0,ΨΨ║(Syntax)βa)
+ record←dataBind(«Pair(x(ი),y(ß)),values)
+ ✔ syntaxText(record)=="Pair"&&syntaxOperand(record,0).kind=="unary"&&syntaxOperand(record,1).text=="Ada \"A\""
+ ✔¬dataBind(«Pair(y(ი),x(ß)),values).ok
+ ✔¬dataBind(«Pair(x(ი)),values).ok
+ ✔¬dataBind(«Pair(x(ი),z(ß)),values).ok
+ ✔¬dataBind(«ი,dataNode("number","9223372036854775808")).ok
+ ✔¬dataBind(«ი,dataNode("number","1.0")).ok
+ ✔¬dataScalar("b",dataNode("cell","True")).ok
+ ✔ syntaxText(dataReal("2"))=="2.0"&&syntaxKind(dataReal("-2.5"))=="unary"
+ ტ raw ε ["","NaN","-Inf","1.2);print(7)",".12","1+2","1/0"]{✔¬dataReal(raw).ok}
+}

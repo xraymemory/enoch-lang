@@ -1,0 +1,706 @@
+Ђ "coverage.en"
+Ђ "world.en"
+
+☆ reduceTrue(v ReduceValue)β{v.tag==2&&v.word==1}
+
+// The simulation records typed print arguments, including embedded NULs.
+// Compare before formatting so a string containing "1" cannot stand in
+// for an integer 1. Ordinary closed tests still have no effect environment.
+☆ reduceEvent(x ReduceValue,y ReduceValue)β{
+ x.tag==y.tag&&(x.tag==1||x.tag==2?x.word==y.word:x.tag==3?x.data==y.data:x.tag==7&&≈(x.fp,y.fp))
+}
+
+reduceMeasure(tree Syntax,clauses Node)
+ § ●== -1||0<=●&&●<λ(tree.nodes)
+{
+ ტ id ε clauses.args{
+  clause←checkNode(tree,id)
+  expr←checkArg(clause,0)
+  △ clause.kind=="dec"&&0<=expr&&expr<λ(tree.nodes){→ expr}
+ }
+ -1
+}
+
+// Non-calling operations after strict, left-to-right operand evaluation.
+reduceApply(ctx ReduceContext,st ReduceState,id,node Node,args []ReduceValue)ReduceState
+ § reduceBudget(st.fuel,●.fuel)&&¬●.done
+{
+ kind←node.kind
+ at←node.at
+ n←λ(args)
+ △ kind=="array"{→ reducePack(st,5,args,at)}
+ △ kind=="call"{
+  decl←reduceBinding(ctx,id)
+  △ decl== -1&&node.text=="matches"{
+   table←checkData(ctx.checked.patterns,checkArg(node,0))
+   △ n!=2||args[1].tag!=3||¬rxTable(table){→ reduceFault(st,at,"missing pattern table")}
+   cur←reduceSpend(st,λ(args[1].data),at)
+   △ λ(cur.error)>0{→ cur}
+   → reduceWith(cur,reduceBool(bootMatch(table,args[1].data)))
+  }
+  △ decl== -1{→ reduceBuiltin(st,node,args)}
+  f←checkNode(ctx.tree,decl)
+  △ f.kind!="record"||n!=λ(f.args){→ reduceFault(st,at,"unsupported call target")}
+  → reducePack(st,6,args,at)
+ }
+ △ n==0{→ reduceFault(st,at,"missing operand")}
+ x←args[0]
+ △ kind=="unary"&&n==1{→ reduceUnary(st,node.text,x,at)}
+ △ kind=="binary"&&n==2{→ reduceBinary(st,node.text,x,args[1],at)}
+ △ kind=="repeat"&&n==2{→ reduceRepeat(st,x,args[1].word,at)}
+ △ kind=="slice"&&n==3{→ reduceSlice(st,x,args[1].word,args[2].word,at)}
+ △ kind=="get"&&n==1||kind=="index"&&n==2{
+  k←kind=="get"?reduceBinding(ctx,id):args[1].word
+  v←reduceItem(st.pool,x,k)
+  △ v.tag==0{→ reduceFault(st,at,"index or field out of bounds")}
+  → reduceWith(st,v)
+ }
+ reduceFault(st,at,"unsupported test expression")
+}
+
+// A negative continuation tag cannot name an AST node. Carry the
+// original iterable and next index together across a block of iterations.
+// One extra descent level separates a loop driver from its current block.
+// Starting a new block neither re-runs the iterable nor spends source fuel.
+☆ reduceBatch(st ReduceState,id)β{
+ λ(st.steps)==1&&st.steps[0].expr== -2&&λ(st.steps[0].args)==3&&
+ st.steps[0].args[0].tag==1&&st.steps[0].args[0].word==id&&st.steps[0].args[1].tag==1
+}
+reduceMore(st ReduceState,id,ი,snapshot ReduceValue)ReduceState
+ § ●.fuel==st.fuel&&¬●.done&&reduceBatch(●,id)
+ § ●.steps[0].args[1].word==ი&&●.steps[0].args[2].tag==snapshot.tag
+{
+ items←Ψ(Ψ(Ψ(║(ReduceValue),reduceInt(id)),reduceInt(ი)),snapshot)
+ reduceContinue(st,ReduceStep(-2,items))
+}
+
+// A single induction covers statements, expressions and calls. A successful
+// step strictly consumes fuel. Depth bounds the host stack independently of
+// fuel; the back edges of interpreted loops consume fuel, not stack depth.
+reduceEval(ctx ReduceContext,input ReduceState,id,tail β,depth)ReduceState
+ † 0<=depth&&depth<=1024
+ § reduceBudget(input.fuel,●.fuel)
+ § λ(●.error)>0||0<=●.fuel&&●.fuel<input.fuel
+ ▼ depth×2+(reduceBatch(input,id)?0:1)
+{
+ △ λ(input.error)>0{→ input}
+ t←ctx.tree
+ node←checkNode(t,id)
+ at←node.at
+ △ depth==0{→ reduceFault(input,at,"test reduction depth exceeded")}
+ △ reduceBatch(input,id){
+  kind←node.kind
+  △ kind!="for"&&kind!="each"||input.fuel<=0{→ reduceFault(input,at,"invalid loop continuation")}
+  x←checkArg(node,0)
+  y←checkArg(node,1)
+  z←checkArg(node,2)
+  last←checkArg(node,3)
+  measure←reduceMeasure(t,checkNode(t,y))
+  snapshot←input.steps[0].args[2]
+  ი←input.steps[0].args[1].word
+  items←kind=="each"
+  △ ი<0||items&&ი>reduceSize(snapshot)||¬items&&measure<0{→ reduceFault(input,at,"invalid loop snapshot")}
+  cur←input
+  cur.steps←║(ReduceStep)
+  batch←0
+  ტ batch<64&&cur.fuel>0
+   ¶ 0<=batch&&batch<=64&&0<=cur.fuel&&cur.fuel<=input.fuel&&(batch==0||cur.fuel<input.fuel)
+   ▼ 64-batch{
+   △ items&&last>=0{
+    cur←reduceStore(cur,reduceBinding(ctx,last),reduceInt(ი),at)
+    △ λ(cur.error)>0{→ cur}
+   }
+   cur←reduceEval(ctx,cur,y,□,depth-1)
+   △ λ(cur.error)>0{→ cur}
+   rank←0
+   △ items{
+    cur←coverageBranch(t,ctx.fn,cur,id,ი<reduceSize(snapshot),at)
+    △ λ(cur.error)>0{→ cur}
+    △ ი==reduceSize(snapshot){→ cur}
+    elem←reduceItem(cur.pool,snapshot,ი)
+    cur←reduceStore(cur,reduceBinding(ctx,id),elem,at)
+    △ λ(cur.error)>0{→ cur}
+    ი←ი+1
+   }▽{
+    cur←reduceEval(ctx,cur,x,□,depth-1)
+    △ λ(cur.error)>0{→ cur}
+    △ cur.value.tag!=2{→ reduceFault(cur,at,"invalid loop guard")}
+    cur←coverageBranch(t,ctx.fn,cur,id,reduceTrue(cur.value),at)
+    △ λ(cur.error)>0{→ cur}
+    △ ¬reduceTrue(cur.value){→ cur}
+    cur←coverageRestore(reduceEval(ctx,coverageMute(cur),measure,□,depth-1),cur)
+    △ λ(cur.error)>0{→ cur}
+    rank←cur.value.word
+    △ rank<0{→ reduceFault(cur,at,"negative loop measure")}
+   }
+   cur←reduceEval(ctx,cur,z,□,depth-1)
+   △ λ(cur.error)>0||cur.done{→ cur}
+   △ ¬items{
+    cur←coverageRestore(reduceEval(ctx,coverageMute(cur),measure,□,depth-1),cur)
+    △ λ(cur.error)>0{→ cur}
+    △ cur.value.word>=rank{→ reduceFault(cur,at,"loop did not decrease")}
+   }
+   △ λ(cur.steps)!=0{→ reduceFault(cur,at,"unexpected suspended expression")}
+   batch←batch+1
+  }
+  △ cur.fuel<=0{→ reduceFault(cur,at,"test fuel exhausted")}
+  → reduceMore(cur,id,ი,snapshot)
+ }
+ cur←reduceSpend(input,32,at)
+ △ λ(cur.error)>0{→ cur}
+ kind←node.kind
+ op←node.text
+ resuming←λ(input.steps)>0
+ △ resuming{
+  △ λ(input.steps)!=1||input.steps[0].expr!=id||¬reduceChoice(kind,op)&&¬reduceStrict(kind){
+   → reduceFault(cur,at,"invalid return continuation")
+  }
+  cur.steps←║(ReduceStep)
+ }
+ △ kind=="id"{
+  slot←reduceBinding(ctx,id)
+  v←slot== -2?ctx.answer:reduceLookup(cur.slots,slot)
+  △ v.tag==0{→ reduceFault(cur,at,"unbound test variable")}
+  → reduceWith(cur,v)
+ }
+ △ kind=="i"{→ reduceLiteral(cur,op,at)}
+ △ kind=="f64"{
+  cur←reduceSpend(cur,λ(op)+8192,at)
+  △ λ(cur.error)>0{→ cur}
+  → reduceFloatLiteral(cur,op,at)
+ }
+ △ kind=="b"{→ reduceWith(cur,reduceBool(op=="true"))}
+ △ kind=="s"{→ reduceWith(cur,reduceString(op))}
+ x←checkArg(node,0)
+ y←checkArg(node,1)
+ z←checkArg(node,2)
+ last←checkArg(node,3)
+ △ kind=="if"||reduceChoice(kind,op){
+  returning←tail&&kind!="if"
+  △ ¬resuming{
+   cur←reduceEval(ctx,cur,x,returning,depth-1)
+   △ λ(cur.error)>0{→ cur}
+   △ λ(cur.steps)>0{→ reduceDefer(cur,id,║(ReduceValue),at)}
+  }
+  △ cur.value.tag!=2{→ reduceFault(cur,at,"expected a boolean guard")}
+  yes←reduceTrue(cur.value)
+  cur←coverageBranch(t,ctx.fn,cur,id,yes,at)
+  △ λ(cur.error)>0{→ cur}
+  △ kind=="binary"&&yes==(op=="||"){→ cur}
+  → reduceEval(ctx,cur,kind=="binary"||yes?y:z,returning,depth-1)
+ }
+ △ kind=="call"&&checkExternal(op)&&¬(op=="host"&&reduceBinding(ctx,id)>=0)&&¬cur.world.enabled{
+  → reduceFault(cur,at,"external test primitive")
+ }
+ △ kind=="unary"&&(op=="async"||op=="await"){
+  // The checker enforces purity and a single lexical join. Use the legal
+  // serial schedule: compute at spawn, then read the task slot at await.
+  operand←checkNode(t,x)
+  △ operand.kind!=(op=="async"?"call":"id"){→ reduceFault(cur,at,"invalid task operand")}
+  → reduceEval(ctx,cur,x,□,depth-1)
+ }
+ △ kind=="call"&&checkCallback(op){
+  ref←checkNode(t,x)
+  ◎←reduceBinding(ctx,x)
+  intrinsic←◎== -1&&(ref.text=="square"||ref.text=="cube")
+  △ ref.kind!="id"||(intrinsic?op!="map":checkNode(t,◎).kind!="spec"){
+   → reduceFault(cur,at,"invalid sequence callback")
+  }
+  cur←reduceEval(ctx,cur,y,□,depth-1)
+  △ λ(cur.error)>0{→ cur}
+  first←cur.value
+  △ op=="zipWith"||reduceFolding(op){
+   cur←reduceEval(ctx,cur,z,□,depth-1)
+   △ λ(cur.error)>0{→ cur}
+  }
+  second←cur.value
+  source←reduceSource(op,first,second)
+  n←reduceExtent(op,source,second)
+  △ n<0{→ reduceFault(cur,at,"invalid sequence input")}
+  cur←reduceSpend(cur,16×n,at)
+  △ λ(cur.error)>0{→ cur}
+  acc←first
+  values←║(ReduceValue)
+  ი←0
+  ტ ი<n ¶ 0<=ი&&ი<=n&&λ(values)<=ი&&0<=cur.fuel&&cur.fuel<input.fuel ▼ n-ი{
+   elem←reduceItem(cur.pool,source,ი)
+   other←op=="zipWith"?reduceItem(cur.pool,second,ი):elem
+   △ elem.tag==0||other.tag==0{→ reduceFault(cur,at,"missing sequence element")}
+   args←reduceCallbackArgs(op,elem,acc,other)
+   △ intrinsic{cur←reduceBuiltin(cur,ref,args)}▽{
+    called←reduceEval(ctx,reduceCallee(cur,args),◎,□,depth-1)
+    cur←reduceDeliver(cur,called)
+   }
+   △ λ(cur.error)>0{→ cur}
+   △ op=="filter"&&cur.value.tag!=2{→ reduceFault(cur,at,"invalid filter predicate")}
+   △ reduceFolding(op){acc←cur.value}
+   △ op!="fold"&&(op!="filter"||reduceTrue(cur.value)){
+    values←Ψ(values,op=="filter"?elem:cur.value)
+   }
+   ი←ი+1
+  }
+  △ op=="fold"{→ reduceWith(cur,acc)}
+  → reducePack(cur,4,values,at)
+ }
+ △ kind=="call"&&op=="vec"{→ reduceWith(cur,reduceGroup(4,║(ი)))}
+ △ kind=="call"&&(op=="all"||op=="any"){
+  cur←reduceEval(ctx,cur,y,□,depth-1)
+  △ λ(cur.error)>0{→ cur}
+  ი←cur.value.word
+  cur←reduceEval(ctx,cur,z,□,depth-1)
+  △ λ(cur.error)>0{→ cur}
+  end←cur.value.word
+  acc←op=="all"
+  // Even after a decisive predicate, every remaining index must be defined.
+  ტ ი<end&&cur.fuel>0 ¶ 0<=cur.fuel&&cur.fuel<input.fuel ▼ cur.fuel{
+   cur←reduceStore(cur,reduceBinding(ctx,x),reduceInt(ი),at)
+   cur←reduceEval(ctx,cur,last,□,depth-1)
+   △ λ(cur.error)>0{→ cur}
+   △ cur.value.tag!=2{→ reduceFault(cur,at,"invalid range predicate")}
+   acc←op=="all"?acc&&reduceTrue(cur.value):acc||reduceTrue(cur.value)
+   ი←ი+1
+  }
+  △ ი<end{→ reduceFault(cur,at,"test fuel exhausted")}
+  → reduceWith(cur,reduceBool(acc))
+ }
+ △ reduceStrict(kind){
+  args←║(ReduceValue)
+  n←λ(node.args)
+  △ resuming{
+   prefix←input.steps[0].args
+   △ λ(prefix)>=n{→ reduceFault(cur,at,"invalid continuation operands")}
+   args←Ψ(prefix,cur.value)
+  }
+  ტ λ(args)<n ¶ 0<=cur.fuel&&cur.fuel<input.fuel&&λ(args)<=n ▼ n-λ(args){
+   cur←reduceEval(ctx,cur,node.args[λ(args)],tail,depth-1)
+   △ λ(cur.error)>0{→ cur}
+   △ λ(cur.steps)>0{→ reduceDefer(cur,id,args,at)}
+   args←Ψ(args,cur.value)
+  }
+  △ kind=="call"{
+   decl←reduceBinding(ctx,id)
+   △ decl== -1&&checkExternal(op){→ worldObserve(cur,node,args)}
+   △ decl>=0{
+    △ op=="host"{
+     △ λ(args)<2{→ reduceFault(cur,at,"missing numeric binding operands")}
+     args←args[1:λ(args)]
+    }
+    f←checkNode(t,decl)
+    △ tail&&f.kind=="fn"&&decl==ctx.fn{→ reduceDefer(cur,id,args,at)}
+    △ f.kind=="fn"||f.kind=="spec"{
+     child←reduceCallee(cur,args)
+     called←reduceEval(ctx,child,decl,□,depth-1)
+     → reduceDeliver(cur,called)
+    }
+   }
+  }
+  → reduceApply(ctx,cur,id,node,args)
+ }
+ // Contracts nodes are reached after a return/yield (post) or at the
+ // consumer's loop head (inv). Entry checks and measures run separately.
+ △ kind=="contracts"{
+  cur←coverageMute(cur)
+  ტ clauseID ε node.args ¶ 0<=cur.fuel&&cur.fuel<input.fuel{
+   clause←checkNode(t,clauseID)
+   △ clause.kind=="post"||clause.kind=="inv"{
+    cur←reduceEval(ctx,cur,checkArg(clause,0),□,depth-1)
+    △ λ(cur.error)>0{→ cur}
+    △ ¬reduceTrue(cur.value){
+     reason←clause.kind=="post"?"postcondition failed":"loop invariant failed"
+     → reduceFault(cur,clause.at,reason)
+    }
+   }
+  }
+  → coverageRestore(cur,input)
+ }
+ △ kind=="spec"{
+  cur←coverageHit(cur,id,0,at)
+  △ λ(cur.error)>0{→ cur}
+  cur←reduceEnter(ctx,cur,id)
+  △ λ(cur.error)>0{→ cur}
+  frame←ReduceContext(t,ctx.checked,id,-1,cur.value)
+  block←checkNode(t,last)
+  stmt←checkChild(t,block,0)
+  △ λ(block.args)!=1||stmt.kind!="return"&&stmt.kind!="expr"{→ reduceFault(cur,at,"invalid spec body")}
+  → reduceEval(frame,cur,checkArg(stmt,0),□,depth-1)
+ }
+ △ kind=="fn"||kind=="test"||kind=="gen"{
+  △ kind=="gen"&&λ(cur.consumers)==0{→ reduceFault(cur,at,"generator without a consumer")}
+  parent←ctx
+  clauses←checkNode(t,z)
+  measure←reduceMeasure(t,clauses)
+  tracing←checkHasClause(t,clauses,"emits")
+  stack←║(ReduceReturn)
+  ტ cur.fuel>0 ¶ 0<=cur.fuel&&cur.fuel<input.fuel ▼ cur.fuel{
+   before←cur.fuel
+   cur←reduceEnter(ctx,cur,id)
+   △ λ(cur.error)>0{→ cur}
+   frame←ReduceContext(t,ctx.checked,id,-1,cur.value)
+   entering←cur
+   cur←coverageMute(cur)
+   ტ clauseID ε clauses.args ¶ 0<=cur.fuel&&cur.fuel<=before{
+    clause←checkNode(t,clauseID)
+    △ clause.kind=="pre"{
+     cur←reduceEval(frame,cur,checkArg(clause,0),□,depth-1)
+     △ λ(cur.error)>0{→ cur}
+     △ ¬reduceTrue(cur.value){→ reduceFault(cur,clause.at,"precondition failed")}
+    }▽ △ clause.kind!="post"&&clause.kind!="dec"&&clause.kind!="pure"&&
+      ¬(clause.kind=="emits"&&cur.world.enabled){
+     → reduceFault(cur,clause.at,"unsupported test contract")
+    }
+   }
+   △ measure>=0{
+    cur←reduceEval(frame,cur,measure,□,depth-1)
+    △ λ(cur.error)>0{→ cur}
+    frame.rank←cur.value.word
+    △ frame.rank<0{→ reduceFault(cur,at,"negative termination measure")}
+   }
+   △ parent.fn==id&&(measure<0||frame.rank>=parent.rank){→ reduceFault(cur,at,"recursion did not decrease")}
+   cur←coverageRestore(cur,entering)
+   △ kind!="test"{
+    cur←coverageHit(cur,id,0,at)
+    △ λ(cur.error)>0{→ cur}
+   }
+   cur←reduceEval(frame,cur,last,kind=="fn",depth-1)
+   △ λ(cur.error)>0{→ cur}
+   // A returning consumer has already popped its snapshot. Propagate its
+   // result through abandoned producers without demanding another yield.
+   △ kind=="gen"&&cur.done&&λ(cur.consumers)<λ(input.consumers){→ cur}
+   △ λ(cur.consumers)!=λ(input.consumers){→ reduceFault(cur,at,"invalid generator stack")}
+   // A producer's own bare return or fallthrough ends just this stream.
+   △ kind=="gen"{
+    n←λ(cur.consumers)
+    △ n==0{→ reduceFault(cur,at,"missing generator consumer")}
+    owner←cur.consumers[n-1]
+    cur←coverageBranch(t,owner.fn,cur,owner.loop,□,at)
+    △ λ(cur.error)>0{→ cur}
+    → reduceResume(cur,at)
+   }
+   △ kind=="test"{
+    △ cur.done||λ(cur.steps)>0{→ reduceFault(cur,at,"test returned a value")}
+    → cur
+   }
+   △ ¬cur.done{→ reduceFault(cur,at,"missing return")}
+   △ λ(cur.steps)>0{
+    △ tracing{→ reduceFault(cur,at,"recursive print contract is outside simulation")}
+    // Start the next self-call without growing the native stack. Retain the
+    // caller's checked frame for its pending operations and postconditions.
+    jump←cur.steps[0]
+    △ reduceBinding(frame,jump.expr)!=id{→ reduceFault(cur,at,"invalid recursive return")}
+    △ λ(stack)>=8191{→ reduceFault(cur,at,"test recursion depth exceeded")}
+    stack←Ψ(stack,ReduceReturn(frame.rank,cur.slots,cur.steps))
+    parent←frame
+    cur←reduceCallee(cur,jump.args)
+   }▽{
+    // Check the innermost result first. Restore the saved frames in reverse
+    // order and finish each expression using that caller's own parameters.
+    ი←λ(stack)
+    ტ ი>=0 ¶ -1<=ი&&ი<=λ(stack)&&0<=cur.fuel&&cur.fuel<input.fuel ▼ ი{
+     △ ი<λ(stack){
+      saved←stack[ი]
+      frame←ReduceContext(t,ctx.checked,id,saved.rank,reduceEmpty())
+      cur←reduceCallee(cur,saved.slots)
+      ტ j,▷ ε saved.steps ¶ 0<=cur.fuel&&cur.fuel<input.fuel{
+       △ j>0{
+        cur←reduceEval(frame,reduceContinue(cur,▷),▷.expr,□,depth-1)
+        △ λ(cur.error)>0{→ cur}
+        △ cur.done||λ(cur.steps)>0{→ reduceFault(cur,at,"incomplete return expression")}
+       }
+      }
+     }
+     △ cur.value.tag==0{→ reduceFault(cur,at,"missing return value")}
+     frame.answer←cur.value
+     cur←reduceEval(frame,reduceWith(cur,frame.answer),z,□,depth-1)
+     △ λ(cur.error)>0{→ cur}
+     △ tracing{
+      △ ¬cur.world.enabled{→ reduceFault(cur,at,"print contract requires simulation")}
+      seen←λ(input.world.output)
+      emitted←cur.world.output
+      recorded←cur
+      cur←coverageMute(cur)
+      ტ clauseID ε clauses.args ¶ 0<=seen&&0<=cur.fuel&&cur.fuel<input.fuel{
+       clause←checkNode(t,clauseID)
+       △ clause.kind=="emits"{
+        △ seen>=λ(emitted){→ reduceFault(cur,clause.at,"missing print event")}
+        cur←reduceEval(frame,cur,checkArg(clause,0),□,depth-1)
+        △ λ(cur.error)>0{→ cur}
+        △ ¬reduceEvent(cur.value,emitted[seen]){→ reduceFault(cur,clause.at,"print event mismatch")}
+        seen←seen+1
+       }
+      }
+      △ seen!=λ(cur.world.output)||seen!=λ(emitted){→ reduceFault(cur,at,"unexpected print event")}
+      cur←coverageRestore(cur,recorded)
+     }
+     cur←reduceWith(cur,frame.answer)
+     ი←ი-1
+    }
+    → cur
+   }
+  }
+  → reduceFault(cur,at,"test fuel exhausted")
+ }
+ △ kind=="block"{
+  ტ ი,child ε node.args ¶ 0<=cur.fuel&&cur.fuel<input.fuel{
+   cur←reduceEval(ctx,cur,child,tail&&ი+1==λ(node.args),depth-1)
+   △ λ(cur.error)>0||cur.done{→ cur}
+  }
+  → cur
+ }
+ △ kind=="yield"{
+  producer←checkNode(t,ctx.fn)
+  △ producer.kind!="gen"{→ reduceFault(cur,at,"yield outside generator")}
+  cur←reduceEval(ctx,cur,x,□,depth-1)
+  △ λ(cur.error)>0{→ cur}
+  frame←ctx
+  frame.answer←cur.value
+  cur←reduceEval(frame,cur,checkArg(producer,2),□,depth-1)
+  △ λ(cur.error)>0{→ cur}
+  n←λ(cur.consumers)
+  △ n==0{→ reduceFault(cur,at,"missing generator consumer")}
+  // This recursive invocation is the producer's continuation. Switch to
+  // the suspended consumer slots for precisely one execution of its body.
+  saved←cur.slots
+  owner←cur.consumers[n-1]
+  consumer←ReduceContext(t,ctx.checked,owner.fn,owner.rank,reduceEmpty())
+  loop←checkNode(t,owner.loop)
+  cur←coverageBranch(t,owner.fn,cur,owner.loop,■,loop.at)
+  △ λ(cur.error)>0{→ cur}
+  cur←reduceResume(cur,at)
+  cur←reduceStore(cur,reduceBinding(consumer,owner.loop),frame.answer,at)
+  △ λ(cur.error)>0{→ cur}
+  cur←reduceEval(consumer,cur,checkArg(loop,2),□,depth-1)
+  △ λ(cur.error)>0||cur.done{→ cur}
+  cur←reduceEval(consumer,cur,checkArg(loop,1),□,depth-1)
+  △ λ(cur.error)>0{→ cur}
+  → reduceSuspend(cur,consumer,owner.loop,saved,at)
+ }
+ △ kind=="return"&&x<0{
+  △ checkNode(t,ctx.fn).kind!="gen"{→ reduceFault(cur,at,"missing return value")}
+  cur.done←■
+  → cur
+ }
+ △ kind=="assert"||kind=="expr"||kind=="return"{
+  returning←kind=="return"||kind=="expr"&&tail
+  cur←reduceEval(ctx,cur,x,returning,depth-1)
+  △ λ(cur.error)>0{→ cur}
+  △ kind=="assert"&&¬reduceTrue(cur.value){→ reduceFault(cur,at,"assertion failed")}
+  △ returning{cur.done←■}
+  → cur
+ }
+ △ kind=="assign"{
+  △ checkNode(t,x).kind=="id"{
+   cur←reduceEval(ctx,cur,y,□,depth-1)
+   △ λ(cur.error)>0{→ cur}
+   → reduceStore(cur,reduceBinding(ctx,x),cur.value,at)
+  }
+  path←reducePath(t,x)
+  slot←reduceBinding(ctx,path.root)
+  ▬←reduceLookup(cur.slots,slot)
+  writes←║(ReduceUpdate)
+  k←λ(path.steps)
+  ტ k>0 ¶ 0<=k&&k<=λ(path.steps)&&λ(writes)==λ(path.steps)-k&&0<=cur.fuel&&cur.fuel<input.fuel ▼ k{
+   k←k-1
+   ▷←path.steps[k]
+   part←checkNode(t,▷)
+   index←reduceBinding(ctx,▷)
+   △ part.kind=="index"{
+    cur←reduceEval(ctx,cur,checkArg(part,1),□,depth-1)
+    △ λ(cur.error)>0{→ cur}
+    index←cur.value.word
+   }
+   writes←Ψ(writes,ReduceUpdate(▬,index))
+   ▬←reduceItem(cur.pool,▬,index)
+   △ ▬.tag==0{→ reduceFault(cur,part.at,"update out of bounds")}
+  }
+  cur←reduceEval(ctx,cur,y,□,depth-1)
+  △ λ(cur.error)>0{→ cur}
+  → reduceWrite(cur,slot,writes,at)
+ }
+ △ kind=="for"||kind=="each"{
+  clauses←checkNode(t,y)
+  measure←reduceMeasure(t,clauses)
+  items←kind=="each"
+  snapshot←reduceEmpty()
+  △ items{
+   source←checkNode(t,x)
+   ◎←reduceBinding(ctx,x)
+   △ source.kind=="call"&&checkNode(t,◎).kind=="gen"{
+    △ last>=0||measure>=0{→ reduceFault(cur,at,"invalid generator loop")}
+    args←║(ReduceValue)
+    ტ j,argID ε source.args ¶ λ(args)==j&&0<=cur.fuel&&cur.fuel<input.fuel{
+     cur←reduceEval(ctx,cur,argID,□,depth-1)
+     △ λ(cur.error)>0{→ cur}
+     args←Ψ(args,cur.value)
+    }
+    // The consumer's first invariant precedes the generator's entry checks.
+    cur←reduceEval(ctx,cur,y,□,depth-1)
+    △ λ(cur.error)>0{→ cur}
+    cur←reduceSuspend(cur,ctx,id,args,at)
+    △ λ(cur.error)>0{→ cur}
+    → reduceEval(ctx,cur,◎,□,depth-1)
+   }
+   cur←reduceEval(ctx,cur,x,□,depth-1)
+   △ λ(cur.error)>0{→ cur}
+   snapshot←cur.value
+   △ reduceSize(snapshot)<0{→ reduceFault(cur,at,"invalid collection loop")}
+  }▽ △ measure<0{→ reduceFault(cur,at,"missing loop measure")}
+  △ λ(cur.steps)!=0{→ reduceFault(cur,at,"unfinished loop input")}
+  cur←reduceMore(cur,id,0,snapshot)
+  ტ cur.fuel>0
+   ¶ reduceBatch(cur,id)&&0<=cur.fuel&&cur.fuel<input.fuel
+   ▼ cur.fuel{
+   cur←¤(reduceEval(ctx,cur,id,□,depth))
+   △ λ(cur.error)>0||cur.done||¬reduceBatch(cur,id){→ cur}
+  }
+  → reduceFault(cur,at,"test fuel exhausted")
+ }
+ reduceFault(cur,at,"unsupported test syntax")
+}
+
+reduceDiagnostic(name ß,reason ß)Θ
+ § ¬●.ok&&●.data==""&&λ(●.error)>0
+{
+ △ λ(name)>160||λ(reason)>256{→ Θ(□,"","test reduction failed")}
+ Θ(□,"","test "+name+": "+reason)
+}
+
+// A scalar call returns only the unspent fuel. Its temporary values,
+// pool and slots are released before the next independent closed test.
+reduceTrial(ctx ReduceContext,id,fuel)
+ † 0<=fuel&&fuel<=50000000
+ § ●== -1||0<=●&&●<=fuel
+{
+ end←reduceEval(ctx,reduceInitial(fuel),id,□,1024)
+ end.error!=""? -1:end.fuel
+}
+
+// Called only on the very same annotated closure as the non-test proofs.
+// The root retains dependency/source order, even after merging modules.
+reduceSuite(t Syntax,c Checked,tracing β)Θ
+ § ●.ok?●.error==""&&(tracing?λ(●.data)>0:●.data==""):●.data==""&&λ(●.error)>0
+ § ¬●.ok||t.ok&&c.ok&&λ(c.types)==λ(t.nodes)&&λ(c.bindings)==λ(t.nodes)&&λ(c.slots)==λ(t.nodes)
+{
+ n←λ(t.nodes)
+ △ ¬c.ok||¬frontHasRoot(t)||¬frontEdges(t.nodes)||λ(c.types)!=n||λ(c.bindings)!=n||λ(c.slots)!=n||λ(c.patterns)!=n{
+  → Θ(□,"","test reduction requires a checked tree")
+ }
+ △ tracing&&n>1000000{→ Θ(□,"","coverage node limit exceeded")}
+ ctx←ReduceContext(t,c,-1,-1,reduceEmpty())
+ hits←tracing?frontOne(-1):║(ი)
+ // Keep the per-test ceiling, and separately cap total work across a
+ // closure. In particular, a large imported suite cannot starve all later
+ // tests merely by sharing the same budget as one test.
+ // Independent numerical regression suites can require several full
+ // budgets. Keep the single-test limit fixed and bound the whole run.
+ remaining←300000000
+ root←checkNode(t,t.root)
+ ტ id ε root.args ¶ 0<=remaining&&remaining<=300000000{
+  decl←checkNode(t,id)
+  △ decl.kind=="test"{
+   fuel←remaining<50000000?remaining:50000000
+   left←tracing? -1:reduceTrial(ctx,id,fuel)
+   △ left<0{
+    // Failed tests are replayed solely to recover the diagnostic. Their
+    // first rejection is final even if replay unexpectedly succeeds.
+    start←reduceInitial(fuel)
+    △ tracing{start.hits←hits}
+    end←reduceEval(ctx,start,id,□,1024)
+    △ λ(end.error)>0{→ reduceDiagnostic(decl.text,end.error)}
+    △ ¬tracing{→ reduceDiagnostic(decl.text,"inconsistent reduction")}
+    hits←end.hits
+    remaining←remaining-(fuel-end.fuel)
+   }▽{remaining←remaining-(fuel-left)}
+  }
+ }
+ △ tracing{→ coverageReport(t,hits)}
+ Θ(■,"","")
+}
+
+bootTests(t Syntax,c Checked)Θ
+ § ●.data==""&&(●.ok?●.error=="":λ(●.error)>0)
+ § ¬●.ok||t.ok&&c.ok&&λ(c.types)==λ(t.nodes)&&λ(c.bindings)==λ(t.nodes)&&λ(c.slots)==λ(t.nodes)
+{reduceSuite(t,c,□)}
+
+// Optional policy: rerun this exact verified program's closed tests, never main.
+bootCoverage(t Syntax,c Checked)Θ
+ § ●.ok?λ(●.data)>0&&●.error=="":●.data==""&&λ(●.error)>0
+ § ¬●.ok||t.ok&&c.ok
+{reduceSuite(t,c,■)}
+
+// Run both success and failure paths through the public checker/reducer pair.
+// The negative programs are data: their rejection is what the test asserts.
+Ж reductionCases{
+ empty←bootParse("")
+ ✔ bootTests(empty,bootCheck(empty)).ok
+ ✔ ¬bootTests(empty,checkRejected("unchecked")).ok
+ good←bootParse("Ж copy{a←[2;3];β←a;a[1]←7;✔ a[1]==7&&∀(k,0,3,β[k]==2)}")
+ checked←bootCheck(good)
+ verdict←bootTests(good,checked)
+ ✔ verdict.ok&&verdict.data==""&&verdict.error==""
+ ctx←ReduceContext(good,checked,-1,-1,reduceEmpty())
+ limited←reduceInitial(32)
+ ran←reduceEval(ctx,limited,checkGlobal(good,"copy"),□,1024)
+ ✔ φ(ran.error,"fuel exhausted")>=0
+ wrong←bootParse("Ж wrong{✔□}")
+ failed←bootTests(wrong,bootCheck(wrong))
+ ✔ ¬failed.ok&&φ(failed.error,"assertion failed")>=0
+ bad←bootParse("f(x)† x>0§●==x{x}\nЖ first{✔■}\nЖ second{✔ f(0)==0}")
+ rejected←bootTests(bad,bootCheck(bad))
+ ✔ ¬rejected.ok&&rejected.data==""&&φ(rejected.error,"second: precondition failed")>=0
+ eager←bootParse("Ж every{✔ Э(j,0,2,j==0||1/(j-1)>0)}")
+ trapped←bootTests(eager,bootCheck(eager))
+ ✔ ¬trapped.ok&&φ(trapped.error,"division by zero")>=0
+}
+
+Ж reductionFlow{
+ source←"☆ add(a,β){a+β}\nΞ two()§●>0{↓ 2;↓ 3}\n"+
+  "Ξ relay()§●>0{ტ xε two(){↓ x}}\n"+
+  "first()§●>=0{ტ xε relay(){→ x}0}\n"+
+  "Ж jobs{t←◇ first();v←◆ t;✔Ωadd 1☴² [v]==5}"
+ tree←bootParse(source)
+ ✔ bootTests(tree,bootCheck(tree)).ok
+}
+
+Ж reductionRecursion{
+ // The base and outermost results meet the postcondition. Only an inner
+ // frame fails; unwinding must not bypass its checks.
+ tree←bootParse("f(n)† n>=0§●==n&&n!=1▼ n{n==0?0:f(n-1)+1}\nЖ outer{✔ f(3)==3}")
+ c←bootCheck(tree)
+ rejected←bootTests(tree,c)
+ ✔ ¬rejected.ok&&φ(rejected.error,"postcondition failed")>=0
+ ctx←ReduceContext(tree,c,-1,-1,reduceEmpty())
+ short←reduceEval(ctx,reduceInitial(1024),checkGlobal(tree,"outer"),□,1024)
+ ✔ φ(short.error,"fuel exhausted")>=0
+}
+
+Ж coverageCases{
+ whole←bootParse("☆ pick(x){x>0?x:0}Ж pos{✔ pick(3)==3}Ж neg{✔ pick(0)==0}")
+ good←bootCoverage(whole,bootCheck(whole))
+ ✔ good.ok&&good.data=="coverage: functions 1/1, branches 2/2"&&good.error==""
+ part←bootParse("☆ pick(x){x>0?x:0}►()§●==0{★77}Ж pos{✔ pick(3)==3}")
+ checked←bootCheck(part)
+ ✔ bootTests(part,checked).ok
+ bad←bootCoverage(part,checked)
+ ✔ ¬bad.ok&&bad.data==""&&ა(bad.error,"coverage: functions 1/2, branches 1/2")
+ ✔ φ(bad.error,"missed main at byte ")>=0&&φ(bad.error,"?: false")>=0
+}
+
+Ж simulatedPrintContract{
+ ტ ი,src ε [
+  "►()§●==0♪ 1♪■♪ \"A\\x00\"{★1;★■;★\"A\\x00\"}",
+  "►()§●==0♪ 1{★\"1\"}",
+  "►()§●==0♪ 1{0}",
+  "►()§●==0♪ 1{★1;★2}",
+  "►()§●==0♪ 1♪ 2{★2;★1}",
+  "emit(x)§●==0♪ x{★x}►()§●==0♪ 1♪ 2{emit(1);emit(2)}"
+ ]{
+  t←bootParse(src)
+  c←bootCheck(t)
+  ✔ c.ok
+  input←reduceInitial(2000000)
+  input.world←simulated(║(ß),║(WorldCall))
+  out←reduceEval(ReduceContext(t,c,-1,-1,reduceEmpty()),input,checkGlobal(t,"main"),□,1024)
+  ✔ (out.error=="")==(ი==0||ი==5)
+ }
+ ✔ reduceEvent(reduceInt(1),reduceInt(1))&&¬reduceEvent(reduceInt(1),reduceBool(■))
+}

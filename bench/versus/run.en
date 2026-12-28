@@ -1,0 +1,201 @@
+// Whole-process comparison. Run from the repository root, after building
+// build/versus/{loop,mandelbrot,actors}-{enoch,rust}. No shell or compiler
+// inside the measured interval. statisticsorder is Enoch source, not an FFI.
+Ђ "std/py/statisticsorder"
+
+Workload{name ß,program ß,workers,args []ß,want ß,turns}
+Sample{us,output ß}
+
+☆ ready(c Workload)β{
+ 0<λ(c.name)&&λ(c.name)<=16&&0<λ(c.program)&&λ(c.program)<=16&&
+ 1<=λ(c.args)&&λ(c.args)<=4&&0<λ(c.want)&&λ(c.want)<=512&&
+ 0<=c.turns&&c.turns<=8388608
+}
+
+// Frozen answers, not times. Smoke was checked against a separate sequential
+// model (smoke-mailc.json); full results agreed in the previous native Enoch
+// and Rust runs (versus-arm64.json). Small cases include EVERY final state.
+○ actorAnswer(smoke β,cpu β,workers)ß
+ § 0<λ(●)&&λ(●)<=512
+{
+ prefix←"2\n"+ς(workers)+"\n"
+ △ ¬smoke{
+  → prefix+(cpu?"32\n131072\n131072\n0\n0\n4096\n2048\n-746800334756166845\n":
+                     "2048\n8388608\n8388608\n0\n0\n4096\n2048\n5875726984878374912\n")
+ }
+ △ cpu{
+  → prefix+"3\n42\n42\n0\n0\n14\n7\n3027618913780893581\n"+
+   "5292117338516045076\n6337764912295357543\n7108877148320906812\n"+
+   "1016822264757967511\n6896235026787306795\n163455850126988122\n2226880915675926730\n"
+ }
+ prefix+"5\n70\n70\n0\n0\n14\n7\n3068226707795311445\n"+
+  "537573987434253\n1366565154735300\n2220572181175835\n3074618879897473\n"+
+  "3928665579809797\n4782673751300511\n5612031846301564\n"
+}
+
+☆ lanes(k){k<2?0:k==2||k==5?1:k==3||k==6?2:4}
+
+○ workload(k,smoke β)Workload
+ † 0<=k&&k<8
+ § ready(●)&&●.workers==lanes(k)
+ § ●.turns==(k<2?0:k<5?(smoke?42:131072):(smoke?70:8388608))
+ § λ(●.args)==(k==0?1:k==1?2:4)
+ § k<2||●.args[2]==ς(●.workers)
+{
+ △ k==0{
+  args←Ψ(║(ß),smoke?"101":"60000000")
+  → Workload("loop","loop",0,args,smoke?"1567058926\n":"550067040\n",0)
+ }
+ △ k==1{
+  args←Ψ(Ψ(║(ß),smoke?"13":"768"),smoke?"17":"384")
+  → Workload("mandelbrot","mandelbrot",0,args,smoke?"1045\n":"40812850\n",0)
+ }
+ cpu←k<5
+ workers←lanes(k)
+ n←smoke?7:2048
+ rounds←cpu?(smoke?3:32):(smoke?5:2048)
+ steps←cpu?(smoke?13:1024):0
+ args←Ψ(Ψ(║(ß),ς(n)),ς(rounds))
+ args←Ψ(Ψ(args,ς(workers)),ς(steps))
+ Workload(cpu?"actors-cpu":"actors-light","actors",workers,args,actorAnswer(smoke,cpu,workers),2×n×rounds)
+}
+
+// Valid program outputs contain only decimal integers and LFs. Preserve the
+// final LF as well, and keep both observed outputs on one TSV row per pair.
+○ escaped(data ß)ß
+ † λ(data)<=512
+ § λ(●)<=2×λ(data)
+{
+ out←""
+ ტ ი,ch ε data ¶ λ(out)<=2×ი{
+  out←out+(ch==10?"\\n":ch==9?"\\t":ch==13?"\\r":ch==92?"\\\\":ბ(ch))
+ }
+ out
+}
+
+// Fail closed on clock anomalies, including intervals over 46 days. The
+// bound makes 1e6 * us and the sum of two scaled ratios fit signed words.
+☆ validUs(us)β{0<us&&us<=4000000000000}
+☆ accepted(start,finish,o Θ,want ß)β{
+ 0<=start&&start<finish&&validUs(finish-start)&&o.ok&&o.error==""&&o.data==want
+}
+
+measure(c Workload,enoch β)Sample
+ † ready(c)
+ § ●.us==0||validUs(●.us)&&●.output==c.want
+{
+ path←"build/versus/"+c.program+(enoch?"-enoch":"-rust")
+ start←µ()
+ observed←ც(path,c.args)
+ finish←µ()
+ △ ¬accepted(start,finish,observed,c.want){
+  why←¬observed.ok?"child failed":observed.data!=c.want?"output mismatch":"invalid clock or diagnostic"
+  ★("error\t"+path+"\t"+why)
+  △ λ(observed.error)>0&&λ(observed.error)<=512{★("diagnostic\t"+escaped(observed.error))}
+  △ λ(observed.data)<=512{★("observed\t"+escaped(observed.data))}
+  ★("expected\t"+escaped(c.want))
+  → Sample(0,"")
+ }
+ Sample(finish-start,observed.data)
+}
+
+// Exact even-sample median in half-units. The library's sorted view ties
+// every value to a distinct input index, including when samples are equal.
+Median{twice,sorted StatSorted}
+○ median10(a []ი)Median
+ † λ(a)==10&&∀(k,0,10,0<=a[k]&&a[k]<=4000000000000000000)
+ § statView(a,●.sorted)
+ § ●.twice==●.sorted.values[4]+●.sorted.values[5]
+ § 0<=●.twice&&●.twice<=8000000000000000000
+ § ¬∀(ი,0,10,a[ი]>0)||●.twice>=2
+{
+ m←statMiddle(a)
+ Median(m.lo+m.hi,m.ordered)
+}
+
+// Ratio in parts per million of Rust time, truncated once per pair.
+○ pairPPM(e,r)
+ † validUs(e)&&validUs(r)
+ § ●==e×1000000/r
+ § 0<=●&&●<=4000000000000000000
+{e×1000000/r}
+
+☆ halfText(twice)ß{ς(twice/2)+(twice%2==0?".0":".5")}
+☆ rate(turns,twiceUs)ß{turns==0||twiceUs<=0?"-":ς(2000000×turns/twiceUs)}
+// Pair zero is the excluded Rust-first warmup. Five timed pairs per order.
+☆ enochFirst(pair)β{pair%2==1}
+
+// Return the number of accepted timed pairs, or zero on a rejected run.
+runCase(c Workload,smoke β)
+ † ready(c)
+ § ●==0||●==10
+{
+ inputs←ჯ(c.args,",")
+ △ λ(inputs)>128{→ 0}
+ id←(smoke?"smoke":"full")+"\t"+c.name+"\t"+ς(c.workers)+"\t"+inputs+"\t"
+ es←║(ი)
+ rs←║(ი)
+ ratios←║(ი)
+ p←0
+ ტ p<=10
+  ¶ 0<=p&&p<=11
+  ¶ λ(es)==(p==0?0:p-1)&&λ(rs)==λ(es)&&λ(ratios)==λ(es)
+  ¶ ∀(j,0,λ(es),validUs(es[j])&&validUs(rs[j])&&0<=ratios[j]&&ratios[j]<=4000000000000000000)
+  ▼ 11-p{
+  first←enochFirst(p)
+  a←measure(c,first)
+  △ a.us==0{→ 0}
+  β←measure(c,¬first)
+  △ β.us==0{→ 0}
+  e←first?a:β
+  r←first?β:a
+  ppm←pairPPM(e.us,r.us)
+  ★((p==0?"warmup\t":"sample\t")+id+ς(p)+"\t"+(first?"enoch":"rust")+"\t"+
+   ς(e.us)+"\t"+ς(r.us)+"\t"+ς(ppm)+"\t"+rate(c.turns,2×e.us)+"\t"+rate(c.turns,2×r.us)+"\t"+
+   escaped(e.output)+"\t"+escaped(r.output))
+  △ p>0{
+   es←Ψ(es,e.us)
+   rs←Ψ(rs,r.us)
+   ratios←Ψ(ratios,ppm)
+  }
+  p←p+1
+ }
+ et←median10(es).twice
+ rt←median10(rs).twice
+ ratio←median10(ratios).twice
+ ★("median\t"+id+"-\t-\t"+halfText(et)+"\t"+halfText(rt)+"\t"+halfText(ratio)+"\t"+
+  rate(c.turns,et)+"\t"+rate(c.turns,rt)+"\t-\t-")
+ λ(es)
+}
+
+►() § ●==0||●==1{
+ args←ჟ()
+ △ λ(args)!=1||args[0]!="--smoke"&&args[0]!="--full"{
+  ★("usage: run --smoke | --full")
+  → 1
+ }
+ smoke←args[0]=="--smoke"
+ ★("kind\tmode\tcase\tworkers\targv\tpair\tfirst\tenoch_us\trust_us\te_over_r_ppm\tenoch_turns_s\trust_turns_s\tenoch_output\trust_output")
+ k←0
+ ტ k<8 ¶ 0<=k&&k<=8 ▼ 8-k{
+  △ runCase(workload(k,smoke),smoke)!=10{→ 1}
+  k←k+1
+ }
+ 0
+}
+
+Ж checks{
+ good←Θ(■,"42\n","")
+ ✔ accepted(1,2,good,"42\n")
+ ✔ ¬accepted(0,0,good,"42\n")&&¬accepted(10,9,good,"42\n")&&¬accepted(-1,1,good,"42\n")
+ ✔ ¬accepted(1,2,good,"42")&&¬accepted(1,2,Θ(□,"","failure"),"")
+ ✔ escaped(good.data)=="42\\n"
+ ✔ ¬enochFirst(0)&&enochFirst(1)&&¬enochFirst(2)&&¬enochFirst(10)
+}
+
+Ж summaries{
+ a←Ψ(Ψ(Ψ(Ψ(Ψ(║(ი),99),5),2),1),6)
+ a←Ψ(Ψ(Ψ(Ψ(Ψ(a,5),8),3),7),6)
+ ✔ median10(a).twice==11&&halfText(11)=="5.5"&&halfText(12)=="6.0"
+ ✔ rate(42,1000)=="84000"&&rate(0,1000)=="-"
+}

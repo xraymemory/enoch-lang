@@ -1,0 +1,113 @@
+// Direct invocation of parser and type checker. These are diagnostic
+// specimens, including requests that must never reach native execution.
+Ж tcCheckTaskScopes{
+ prefix←"☆ id(x){x} "
+ ტ body ε ["t←◇ 1;0","t←◇²2;0","t←◇ missing(2);0",
+  "t←◇ id(2);t","t←◇ id(2);0","t←◇ id(2);→ 0",
+  "t←◇ id(2);x←◆ t;◆ t","t←◇ id(2);△■{x←◆ t}0",
+  "t←◇ id(2);t←◇ id(3);◆ t","x←1;◆ x","◆ missing",
+  "x←◆ 1;x","◇ id(7)","x←1+(◆ t);0","x←1+(◇ id(2));0",
+  "△■{t←◇ id(5)}0","ტიε [1,2]{t←◇ id(ი)}0"]{
+  t←bootParse(prefix+"f()§●==0{"+body+"}")
+  ✔ t.ok&&¬bootCheck(t).ok
+ }
+ ტ contract ε ["§ (◇ id(1))==●","§ (◆ h)==●"]{
+  t←bootParse(prefix+"f()"+contract+"{0}")
+  ✔ t.ok&&¬bootCheck(t).ok
+ }
+ good←bootParse(prefix+"f()§●==1{t←◇ id(1);x←◆ t;x}Ж ok{✔ f()==1}")
+ ✔ bootCheck(good).ok&&bootTests(good,bootCheck(good)).ok
+}
+
+Ж tcCheckRangeErrors{
+ ტ expr ε ["∀(0,0,3,■)","Э(ი,0,3)","∀იx 3■","∀ი0 z■",
+  "∀ი□1■","Эი0□■","Эი0 1 x","∀ი0 1ი",
+  "∀ი0 2Эი0 1■","∀(ი,0,2,★(ი)==0)"]{
+  term←evalUnit(expr)
+  ✔ term.tree.ok&&¬bootCheck(term.tree).ok
+ }
+ ტ term ε ["9223372036854775808","0x8000000000000000","1e309","∀ი0 1■"]{
+  expr←evalUnit(term)
+  ctx←CheckContext(expr.tree,-1,"i","fn",0)
+  empty←checkEmpty(║(CheckNote))
+  ✔ checkExpr(ctx,empty,expr.id,□,□,0,0).error!=""
+  ✔ checkExpr(ctx,empty,expr.id,□,□,1,128).error!=""
+  △¬აterm"∀"{✔ checkExpr(ctx,empty,expr.id,□,□,0,128).error!=""}
+ }
+}
+
+Ж tcCheckStatements{
+ ტ code ε ["☆ f(){1;2}","☆ f(){a←1}","☆ f(){✔■}","☆ f(){}",
+  "Ж t{→ 1}","Ж t{↓ 1}","Ж t{✔ 1}","Ξ g()§●==0{→ 0}",
+  "Ξ g()§●==0{↓□}","f()§●==0{→□}",
+  "f()§●==0{↓ 0}","f()§●==0{→ 0;1}",
+  "f()§●==0{△ unknown{→ 0}0}","f()§●==0{△ 3{→ 0}0}",
+  "f()§●==0{△■{→□}0}","f()§●==0{△■{→ 0}▽{→□}}",
+  "f()§●==0{△■{v←1}v}","f()§●==0{ტ xε [1]{v←1}v}",
+  "f()§●==0{ტ xε [1]{x←3}0}","f()§●==0{ტ missing▼ 1{}0}",
+  "f()§●==0{ტ 1▼ 1{}0}","f()§●==0{ტ■{}0}",
+  "f()§●==0{ტ xε [1,2]▼ 1{}0}","f()§●==0{ტ xε 1{}0}",
+  "f()§●==0{ტ vε [1]¶ 2{}0}","f()§●==0{ი←0;ტი,xε [1]{}0}",
+  "Ξ g()§●==1{↓ 1}f()§●==0{ტი,xε g(){}0}",
+  "►()§●==0♪ 1{ტ nε [1]{★n}0}"]{
+  t←bootParse(code)
+  ✔ t.ok&&¬bootCheck(t).ok
+ }
+}
+
+Ж tcCheckCalls{
+ prelude←"☆ add(x,y){x+y} inc(x)§●==x+1{x+1} Box{x}Ξ g()§●==1{↓ 1}Ж sample{✔■}"
+ ტ body ε ["add(1);0","add(1,□);0","g();0","sample();0","►();0",
+  "t←◇ Box(1);a←◆ t;0","p←\"a\";Щp p;0","☴inc [1];0"]{
+  t←bootParse(prelude+"►()§●==0{"+body+"}")
+  ✔ t.ok&&¬bootCheck(t).ok
+ }
+ ✔¬bootCheck(bootParse(prelude+"►()§●==inc(0){0}")).ok
+}
+
+Ж tcCheckCallbackShapes{
+ prelude←"☆ add(x,y){x+y}☆ neg(x){-x}☆ pred(x,y)β{x>y}"
+ ტ body ε ["☴add [1];0","☴(neg);0","☴neg [■];0","♀neg [1];0",
+  "Юneg [1] [2];0","Ю(add,[1]);0","Юadd [1] [■];0",
+  "Юadd [■] [1];0","Ωadd■ [1];0","ωpred 1 [2];0",
+  "☴(1,[2]);0","შ1 1 1 add;0"]{
+  t←bootParse(prelude+"►()§●==0{"+body+"}")
+  ✔ t.ok&&¬bootCheck(t).ok
+ }
+ m←ΨΨΨΨΨ║(ß)"i""s""i""s""i"
+ ✔ checkBuiltin("meshSocket",m)=="Outcome"&&checkBuiltin("exchange",m[1:5])=="Outcome"
+ ტ k ε ↑5{
+  broken←Δm k"b"
+  ✔ checkBuiltin("meshSocket",broken)==""
+  △ k>0{✔ checkBuiltin("exchange",broken[1:5])==""}
+ }
+ t←bootParse("►()§●==0{▒1\"a\"2\"data\"10;ხ\"a\"2\"data\"10;0}")
+ c←bootCheck(t)
+ ✔ c.ok&&vcPlan(t,c,□).error==""
+}
+
+Ж tcCheckMalformedTree{
+ args←║(ი)
+ nodes←Ψ║(Node)Node("i","3",0,args)
+ nodes←Ψnodes Node("unary","async",0,args)
+ nodes←Ψnodes Node("unary","await",0,args)
+ nodes←Ψnodes Node("for","",0,args)
+ nodes←Ψnodes Node("each","",0,args)
+ nodes←Ψnodes Node("assert","",0,args)
+ nodes←Ψnodes Node("if","",0,args)
+ nodes←Ψnodes Node("block","",0,frontOne(6))
+ nodes←Ψnodes Node("call","str",0,frontOne(0))
+ nodes←Ψnodes Node("call","other",0,frontOne(0))
+ tree←Syntax(■,"",nodes,7)
+ ctx←CheckContext(tree,-1,"i","fn",0)
+ st←checkEmpty(║(CheckNote))
+ ✔ checkExpr(ctx,st,1,□,□,3,128).error!=""
+ ✔ checkAwait(ctx,st,2).error!=""
+ ✔ checkLoopHead(ctx,st,3).error!=""&&checkLoopHead(ctx,st,4).error!=""
+ ✔ checkSimple(ctx,st,0,□).error!=""&&checkSimple(ctx,st,5,□).error!=""
+ ✔ checkSimple(CheckContext(tree,-1,"i","spec",0),st,5,□).error!=""
+ ✔ checkBlock(ctx,st,7,□,0).error!=""&&checkBlock(ctx,st,6,□,128).error!=""
+ ✔ checkBlock(ctx,st,7,□,128).error!=""
+ ✔ checkInvocation(ctx,st,8,Ψ║(ß)"i",□,□,■).error!=""
+ ✔ checkHigher(tree,nodes[9],║(ß))==""
+}

@@ -1,0 +1,53 @@
+Ђ "std/platform/fs"
+
+// Every filesystem change is below a new, exclusively created directory.
+// A failed assertion preserves its path for diagnosis.
+☆ fsExact(r Θ,want ß)β{r.ok&&r.error==""&&r.data==want}
+
+platformFiles(root ß)
+ † filePathOK(root)
+ § 0<=●&&●<=20
+{
+ nested←root+"/inner/sub"
+ link←root+"/jump"
+ file←root+"/inner/a.bin"
+ two←root+"/inner/b.bin"
+ △ ¬makeDirs(nested).ok||¬makeDirs(nested).ok{→ 1}
+ △ ¬newFile(two,"b").ok||¬newFile(file,"a\x00c").ok{→ 2}
+ △ ¬fsExact(readDir(root+"/inner"),"a.bin\nb.bin\nsub"){→ 3}
+ △ ¬fsExact(fileGlob(root+"/i*/?.bin"),file+"\n"+two){→ 4}
+ △ ¬symbolicLink("inner/sub",link).ok{→ 5}
+ canonical←realPath(link+"/../a.bin")
+ △ ¬canonical.ok||¬fsExact(readFile(canonical.data),"a\x00c"){→ 6}
+ △ realPath(root+"/missing").ok||realPath(file+"/").ok{→ 7}
+ walk←walkNames(root)
+ △ ¬walk.ok||λ(walk.names)!=6||walk.names[0]!=root{→ 8}
+ scratch←tempFile(root,"cache-*.data")
+ △ ¬scratch.ok||¬ჰ(scratch.data,".data")||¬isRegularFile(statLink(scratch.data)){→ 9}
+ △ tempFile(root,"../escape").ok||¬removeFile(scratch.data).ok{→ 10}
+ broken←root+"/cycle"
+ △ ¬symbolicLink("cycle",broken).ok||realPath(broken).ok||¬removeFile(broken).ok{→ 11}
+ odd←root+"/line\nbreak"
+ △ ¬newFile(odd,"x").ok||readDir(root).ok{→ 12}
+ names←listDir(root)
+ △ ¬names.ok||¬Э(j,0,λ(names.names),names.names[j]=="line\nbreak"){→ 13}
+ △ ¬removeFile(odd).ok||¬removeFile(link).ok||¬removeFile(file).ok||¬removeFile(two).ok{→ 14}
+ △ ¬removeDir(nested).ok||¬removeDir(root+"/inner").ok||¬removeDir(root).ok{→ 15}
+ 0
+}
+
+►() § ●==0||●==1{
+ made←tempDir(გ(1),"enoch-*")
+ △ ¬made.ok{★(made.error);→ 1}
+ status←platformFiles(made.data)
+ △ status!=0{★(status);★(made.data);→ 1}
+ ტ n ε [1,2,3,255,256,257,2147483647,4611686018427387905,9223372036854775807]{
+  r←randomBelow(n)
+  v←№(r.data,-1)
+  △ ¬r.ok||v<0||v>=n{→ 1}
+ }
+ △ randomBelow(0).ok||randomBytes(-1).ok||randomBytes(33554433).ok{→ 1}
+ token←uuid4()
+ △ ¬token.ok||¬uuidShape(token.data){→ 1}
+ ★("ok sorted names, globs, canonical links, scratch paths, binary names, UUID and random intervals")
+}

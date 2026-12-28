@@ -1,0 +1,90 @@
+// Single local client. Every exchange opens a fresh TCP connection and
+// verifies every response byte, including framing and pipeline order.
+☆ httpProbe()ß{"GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n"}
+☆ httpLast()ß{"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"}
+☆ httpReply(close β)ß{
+ "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 12\r\nConnection: "+
+ (close?"close":"keep-alive")+"\r\n\r\n{\"ok\":true}\n"
+}
+
+httpExact(port,input ß,expected ß)β
+ § ¬●||λ(expected)<=1048576
+{
+ △ λ(expected)>1048576{→ □}
+ got←ხ("127.0.0.1",port,input,5000)
+ △ ¬got.ok{★(got.error);→ □}
+ △ got.data!=expected{★(λ(got.data));★(λ(expected));→ □}
+ ■
+}
+
+httpChecks(port)β § ¬●||1<=port&&port<=65535{
+ △ port<1||port>65535{→ □}
+ last←" HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"
+ ok←"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: "
+ △ ¬httpExact(port,"GET /"+last,ok+"14\r\nConnection: close\r\n\r\nHello, Enoch!\n"){→ □}
+ △ ¬httpExact(port,"HEAD /"+last,ok+"14\r\nConnection: close\r\n\r\n"){→ □}
+ △ ¬httpExact(port,"GET /echo/words?query"+last,ok+"5\r\nConnection: close\r\n\r\nwords"){→ □}
+ △ ¬httpExact(port,"GET / HTTP/1.1\r\n\r\n","HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"){→ □}
+ △ ¬httpExact(port,"POST /"+last,"HTTP/1.1 405 Method Not Allowed\r\nAllow: GET, HEAD\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"){→ □}
+ httpExact(port,httpProbe()+httpLast(),httpReply(□)+httpReply(■))
+}
+
+httpElapsed(port,wire ß,expected ß,batches)
+ † 1<=batches&&batches<=100000
+ § ●== -1||●>0
+{
+ ი←0
+ start←µ()
+ ტ ი<batches ¶ 0<=ი&&ი<=batches ▼ batches-ი{
+  △ ¬httpExact(port,wire,expected){→ -1}
+  ი←ი+1
+ }
+ end←µ()
+ start<0||end<=start? -1:end-start
+}
+httpMiddle(xs []ი)
+ § ●== -1||Э(ი,0,λ(xs),●==xs[ი])
+{
+ ტ ი,x ε xs{
+  less←0
+  more←0
+  ტ v ε xs{less←less+(v<x?1:0);more←more+(v>x?1:0)}
+  △ less<=λ(xs)/2&&more<=λ(xs)/2{→ x}
+ }
+ -1
+}
+
+►() § ●==0||●==1{
+ port←№(გ(1),8080)
+ batches←№(გ(2),256)
+ depth←№(გ(3),64)
+ trials←№(გ(4),1)
+ △ trials<1||trials>15||trials%2==0{→ 1}
+ △ batches<1||batches>100000||depth<1||depth>128||¬httpChecks(port){★("HTTP preflight failed");→ 1}
+ requests←ჯ(ძ(depth-1,║(ი),║(ß),httpProbe()),"")
+ replies←ჯ(ძ(depth-1,║(ი),║(ß),httpReply(□)),"")
+ △ λ(requests)!=(depth-1)×λ(httpProbe())||λ(replies)!=(depth-1)×λ(httpReply(□)){→ 1}
+ wire←requests+httpLast()
+ expected←replies+httpReply(■)
+ △ ¬httpExact(port,wire,expected){→ 1}
+ timings←║(ი)
+ n←depth×batches
+ ★("trial\tconnections\tpipeline\trequests\telapsed_us\trequests_per_second")
+ ტ ი,j ε ↑(trials) ¶ λ(timings)==ი{
+  elapsed←httpElapsed(port,wire,expected,batches)
+  △ elapsed<=0{→ 1}
+  timings←Ψ(timings,elapsed)
+  ★(ς(ი+1)+"\t"+ς(batches)+"\t"+ς(depth)+"\t"+ς(n)+"\t"+ς(elapsed)+"\t"+ς(1000000×n/elapsed))
+ }
+ elapsed←httpMiddle(timings)
+ △ elapsed<=0{→ 1}
+ ★("median\t"+ς(batches)+"\t"+ς(depth)+"\t"+ς(n)+"\t"+ς(elapsed)+"\t"+ς(1000000×n/elapsed))
+}
+
+Ж pipeline{
+ ✔ httpMiddle(Ψ(Ψ(Ψ(║(ი),42),31),85))==42&&httpMiddle(║(ი))== -1
+ ✔ ჰ(httpProbe(),"localhost\r\n\r\n")
+ ✔ ჰ(httpLast(),"close\r\n\r\n")
+ ✔ φ(httpReply(□),"keep-alive")>0&&φ(httpReply(■),"close")>0
+ ✔ λ("{\"ok\":true}\n")==12&&λ("Hello, Enoch!\n")==14
+}

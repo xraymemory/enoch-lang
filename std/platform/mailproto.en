@@ -1,0 +1,92 @@
+Ђ "std/result"
+
+// Streaming protocol data. An incomplete prefix is distinct from a complete
+// negative server reply and from a malformed frame.
+MailLine{ok β,done β,next,text ß}
+MailFeature{name ß,parameters ß}
+MailReply{ok β,done β,positive β,closing β,code ß,lines []ß,features []MailFeature,literals []ß,used,error ß}
+
+☆ mailReplyShape(r MailReply,n)β{
+ λr.lines<=256&&λr.features<=256&&λr.literals<=64&&
+ (r.ok?r.error==""&&(r.done?0<r.used&&r.used<=n&&0<λr.code&&λr.code<=64:
+  r.used==0&&¬r.positive&&¬r.closing&&r.code==""):
+  ¬r.done&&¬r.positive&&r.used==0&&0<λr.error&&λr.error<=4096)
+}
+☆ mailNeedReply()MailReply{MailReply(■,□,□,□,"",║(ß),║(MailFeature),║(ß),0,"")}
+☆ mailBadReply(why ß)MailReply{
+ MailReply(□,□,□,■,"",║(ß),║(MailFeature),║(ß),0,
+  λwhy==0||λwhy>4096?"invalid mail protocol reply":why)
+}
+☆ mailWireChar(c)β{c==9||32<=c&&c<=255&&c!=127}
+☆ mailWireDigit(c)β{48<=c&&c<=57}
+☆ mailWireLetter(c)β{65<=c&&c<=90||97<=c&&c<=122}
+☆ mailFeatureChar(c)β{mailWireLetter(c)||mailWireDigit(c)||c==45||c==95||c==46||c==43}
+
+○ mailReadLine(raw ß,at,width)MailLine
+ † 0<=at&&at<=λraw&&1<=width&&width<=8192
+ §●.done?●.ok&&at+2<=●.next&&●.next<=λraw&&λ●.text<=width&&
+  ●.text==raw[at:●.next-2]&&raw[●.next-2]==13&&raw[●.next-1]==10:
+  ●.next==at&&●.text==""
+{
+ bad←MailLine(□,□,at,"")
+ need←MailLine(■,□,at,"")
+ n←λraw
+ ი←at
+ ტ ი<n ¶ at<=ი&&ი<=n&&ი-at<=width ▼ n-ი{
+  c←raw[ი]
+  △ c==13{
+   △ი+1==n{→ need}
+   △ raw[ი+1]!=10{→ bad}
+   → MailLine(■,■,ი+2,raw[at:ი])
+  }
+  △ი-at==width||¬mailWireChar(c){→ bad}
+  ი←ი+1
+ }
+ need
+}
+
+○ mailFeature(text ß,equals β)MailFeature
+ §λ●.name<=64&&λ●.parameters<=λtext
+{
+ bad←MailFeature("","")
+ n←λtext
+ △ n==0||¬mailWireLetter(text[0])&&¬mailWireDigit(text[0]){→ bad}
+ ი←1
+ ტ ი<n&&mailFeatureChar(text[ი]) ¶ 1<=ი&&ი<=n ▼ n-ი{ი←ი+1}
+ △ი>64{→ bad}
+ △ი==n{→ MailFeature(цtext,"")}
+ △ text[ი]!=32&&text[ი]!=9&&(¬equals||text[ი]!=61){→ bad}
+ MailFeature(цtext[0:ი],ჭtext[ი+1:n])
+}
+
+○ mailCapabilityIndex(features []MailFeature,name ß)
+ § -1<=●&&●<λfeatures
+ §●<0||features[●].name==цname
+{
+ key←цname
+ ტ ი,feature ε features{△ feature.name==key{→ი}}
+ -1
+}
+
+○ mailHasCapability(features []MailFeature,name ß)β
+ §¬●||λfeatures>0
+{mailCapabilityIndex(features,name)>=0}
+
+○ mailCapability(features []MailFeature,name ß)Θ
+ § validOutcome(●)
+ §¬●.ok||λfeatures>0
+{
+ ი←mailCapabilityIndex(features,name)
+ △ი<0||λfeatures[ი].parameters>33554432{→ failure("missing or oversized capability")}
+ success(features[ი].parameters)
+}
+
+Ж protocolLines{
+ ✔ mailReadLine("ok\r\nnext",0,2).next==4
+ ✔ mailReadLine("ok\r",0,2).ok&&¬mailReadLine("ok\r",0,2).done
+ ✔¬mailReadLine("ok\n",0,2).ok&&¬mailReadLine("bad\rx",0,10).ok
+ ✔¬mailReadLine("abc",0,2).ok&&¬mailReadLine("a\x00",0,10).ok
+ ✔ mailFeature("SIZE 256",□).parameters=="256"
+ ✔ mailFeature("UTF8=ACCEPT",■).name=="utf8"
+ ✔ mailFeature(".unexpected",□).name==""
+}

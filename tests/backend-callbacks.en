@@ -1,0 +1,51 @@
+Parcel{value,even β}
+☆ twice(x){2×x}
+☆ odd(x)β{(x&1)==1}
+☆ combine(x,y){x×17+y}
+☆ plus(x,y){x+y}
+☆ wrapped(x)Parcel{Parcel(x,¬odd(x))}
+☆ oddParcel(p Parcel)β{¬p.even}
+☆ getValue(p Parcel){p.value}
+☆ mapped(a []ი)[]ი{☴twice a}
+☆ selected(a []ი)[]ი{♀odd a}
+☆ reduced(a []ი){Ωcombine 7 a}
+☆ prefixes(a []ი)[]ი{ωplus 10 a}
+☆ paired(a []ი,β ß)[]ი{Юcombine a β}
+☆ bytesOnly(ß ß)[]ი{♀odd ß}
+☆ parcels(a []ი)[]Parcel{♀oddParcel☴wrapped a}
+☆ values(p []Parcel)[]ი{☴getValue p}
+☆ fused(a []ი){※☴²♀odd a}
+☆ fusedFold(a []ი){Ωcombine 3☴twice♀odd a}
+○ oddProduct(n)
+ † 0<=n&&n<=10000
+ § n!=0||●==1
+{Π♀odd↑n}
+
+►() §●==0{
+ a←↑7
+ ★mapped(a)[4]
+ ★selected(a)[2]
+ ★reduced(a)
+ ★prefixes(a)[6]
+ ★paired(a,"az")[1]
+ ★bytesOnly("a\x00z\xff")[1]
+ ★values(parcels(a))[1]
+ ★fused(a)
+ ★fusedFold(a)
+ ★oddProduct(6)
+ ★reduced(║(ი))
+ ★λpaired(║(ი),"abcd")
+ 0
+}
+
+Ж sequenceCases{
+ a←↑7
+ ✔λmapped(a)==7&&mapped(a)[4]==8
+ ✔λselected(a)==3&&selected(a)[1]==3
+ ✔ prefixes(a)[6]==31&&paired(a,"az")[1]==139
+ ✔ bytesOnly("a\x00z\xff")[1]==255
+ ✔ values(parcels(a))[1]==3&&fused(a)==35
+ ✔ fusedFold(a)==combine(combine(combine(3,2),6),10)
+ ✔ oddProduct(6)==15&&oddProduct(0)==1
+ ✔ reduced(║(ი))==7&&λpaired(a,"")==0
+}

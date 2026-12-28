@@ -1,0 +1,120 @@
+// Pure command planning: no read, solve, save, capture or print in this shard.
+Ж tcMetaDriverDefaults{
+ ✔ driverDefault("")==""&&driverDefault("bin/tool")=="tool.out"
+ ✔ driverDefault(".hidden")==".hidden.out"&&driverDefault(".dir/name")=="name.out"
+ ✔ driverDefault("src/sub.dir/a.b.en")=="a.b"
+ ћ←"darwin-arm64"
+ ✔ driverArgs(║(ß),ћ).error=="missing command"
+ ✔ driverArgs(Ψ║(ß)"build",ћ).error=="missing source file"
+ ✔აdriverArgs(Ψ║(ß)"install",ћ).error"expected build"
+ build←ΨΨ║(ß)"build""app.en"
+ targetArgs←ΨΨbuild"--target""linux-amd64"
+ opts←driverArgs(ΨΨΨtargetArgs"-o""other""--exact",ћ)
+ ✔ driverCommand(opts)&&driverBuild(opts)&&¬driverExec(opts)
+ ✔ opts.error==""&&opts.file=="app.en"&&opts.dest=="other"&&opts.arch=="linux-amd64"&&opts.exact
+ ✔ driverArgs(ΨΨtargetArgs"--target"ћ,ћ).error=="unexpected --target"
+ dest←ΨΨbuild"-o""first"
+ ✔ driverArgs(ΨΨdest"-o""second",ћ).error=="unexpected -o"
+ ✔ driverArgs(ΨΨbuild"--target""",ћ).error=="missing option value"
+ ✔ driverArgs(Ψbuild"",ћ).error=="unexpected option or argument"
+}
+
+Ж tcMetaDriverProofOptions{
+ ћ←"linux-arm64"
+ ტ mode ε ["check","test","coverage","expand"]{
+  args←ΨΨ║(ß)mode"input.en"
+  cmd←driverArgs(args,ћ)
+  ✔ cmd.error==""&&cmd.action==mode&&driverCommand(cmd)&&¬driverBuild(cmd)&&¬driverExec(cmd)
+  ✔ driverArgs(ΨΨargs"-o""x.smt2",ћ).error=="unexpected -o"
+  ✔ driverArgs(ΨΨargs"--target"ћ,ћ).error=="unexpected --target"
+ }
+ ტ mode ε ["verify","smt"]{
+  args←ΨΨΨ║(ß)mode"--exact""-o"
+  cmd←driverArgs(ΨΨargs"trace.smt2""input.en",ћ)
+  ✔ cmd.error==""&&cmd.dest=="trace.smt2"&&cmd.exact&&driverCommand(cmd)
+  ✔ driverArgs(ΨΨargs"trace.en""input.en",ћ).error=="proof output needs a .smt2 extension"
+ }
+ ✔ driverCommand(driverError("missing command"))
+ ✔ driverCommand(Command("run","app.en","",ћ,□,""))
+ ✔ driverCommand(Command("-e","§●==0;0","",ћ,□,""))
+ ✔¬driverCommand(Command("run","app.en","other",ћ,□,""))
+ ✔¬driverCommand(Command("run","app.en","","unknown",□,""))
+ ✔¬driverCommand(Command("build","app.en","",ћ,□,""))
+ ✔¬driverCommand(Command("build","app.en","other","unknown",□,""))
+ ✔¬driverCommand(Command("verify","","",ћ,□,""))
+ ✔¬driverCommand(Command("other","app.en","",ћ,□,""))
+}
+
+Ж tcMetaPathIdentity{
+ ✔ moduleClean("")==""&&moduleClean("/")==""&&moduleClean("dir/..")==""
+ ✔ moduleClean("../../a/./../b.en")=="../../b.en"
+ ✔ moduleClean("///../abs///file.en")=="/abs/file.en"
+ ✔ modulePath("root.en","./nested.en",□)=="nested.en"
+ ✔ modulePath("std/a.en","local.en",■)==""
+ ✔ modulePath("std/a.en","std/b",■)=="std/b.en"
+ ✔ modulePath("root.en","child.ens",□)==""&&modulePath("root.en","",□)==""
+ ✔ modulePath("root.en","std/a/../../b",□)==""
+ files←ΨΨ║(ß)"base.en""lib/sub.en"
+ ✔ moduleSeen(files,moduleClean("lib/./sub.en"))&&¬moduleSeen(files,"sub.en")
+ ✔¬moduleSeen(║(ß),"base.en")
+ problem←moduleProblem("lib/sub.en","cyclic import")
+ ✔ moduleResult(problem)&&problem.tree.error=="lib/sub.en: cyclic import"&&λproblem.files==0
+ ✔ moduleFailure("").tree.error=="module load failed"
+ ✔¬moduleResult(Modules(frontInvalid(""),║(ß)))
+}
+
+Ж tcMetaPathBounds{
+ long←ჯძ256║(ი)║(ß)"0123456789abcdef"""
+ ✔λlong==4096&&moduleClean(long)==""&&moduleClean(long[0:4095])==""
+ ✔ modulePath(long,"a.en",□)==""&&modulePath("a.en",long,□)==""
+ ✔ moduleProblem(long,"oops").tree.error=="invalid module"
+ ✔ moduleProblem("app.en",long+"!").tree.error=="invalid module"
+ ✔ driverDefault(long)==""
+ ✔ driverArgs(ΨΨ║(ß)"build"long,"linux-amd64").error=="missing output file"
+}
+
+Ж tcMetaInlineAndReplay{
+ good←driverInline("§●==0;0")
+ ✔ moduleResult(good)&&good.tree.ok&&λgood.files==0
+ bad←driverInline("broken(}")
+ ✔¬bad.tree.ok&&moduleResult(bad)&&λbad.files==0
+ ✔ driverInline("მ \"ops.en\"\n§●==0;0").tree.error=="use a file to load dependencies"
+ ✔ expansionError("").tree.error=="macro expansion failed"
+ failure←expansionError("missing library")
+ ✔¬failure.tree.ok&&failure.tree.error=="missing library"&&failure.library.error=="missing library"
+ ✔ driverReplay("(exit)","").error=="missing proof request"
+ ✔ driverReplay("(exit)\n","x").error=="invalid macro replay"
+ raw←driverReplay("","(check-sat)\n(exit)")
+ ✔ raw.ok&&raw.data=="(check-sat)\n(exit)"&&raw.error==""
+ ✔ driverReport(ProofSummary("","",2,1,1,3))=="verified 2 functions, 1 obligations, 1 consistency checks and 3 closed tests"
+ ✔ driverImagePath("abc")=="build/run-ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+}
+
+Ж tcMetaCertificateOptions{
+ ћ←"linux-arm64"
+ cert←ΨΨ║(ß)"certificate""file.en"
+ attest←ΨΨ║(ß)"attest""file.en"
+ proof←ΨΨcert"-o""machine.smt2"
+ artifact←ΨΨattest"--image""app"
+ ✔ driverArgs(cert,ћ).error==""&&driverArgs(cert,ћ).arch==ћ
+ ✔ driverArgs(proof,ћ).dest=="machine.smt2"
+ ✔ driverArgs(ΨΨcert"-o""out.en",ћ).error=="certificate output needs a .smt2 extension"
+ ✔ driverArgs(ΨΨcert"--image""program",ћ).error=="unexpected --image"
+ ✔ driverArgs(artifact,ћ).dest=="app"&&driverArgs(artifact,ћ).error==""
+ ✔ driverArgs(attest,ћ).error=="missing --image"
+ ✔ driverArgs(ΨΨartifact"--image""app",ћ).error=="unexpected --image"
+ ✔ driverArgs(ΨΨattest"-o""out",ћ).error=="unexpected -o"
+ ტ args ε [cert,proof,artifact]{
+  bad←driverArgs(ΨΨargs"--target""unknown",ћ)
+  ✔ bad.error=="unsupported target"
+  cmd←driverArgs(ΨΨargs"--target""linux-amd64",ћ)
+  ✔ cmd.error==""&&driverCommand(cmd)&&cmd.arch=="linux-amd64"
+ }
+ ✔¬driverCommand(Command("certificate","src","","none",□,""))
+ ✔¬driverCommand(Command("attest","src","img","none",□,""))
+ ✔¬driverCommand(Command("attest","src","",ћ,□,""))
+ strict←ΨΨΨ║(ß)"build""--require-equivalence""source.en"
+ selected←driverArgs(ΨΨstrict"--target"ћ,ћ)
+ ✔ selected.action=="certified"&&driverBuild(selected)&&selected.error==""
+ ✔ driverArgs(Ψstrict"--require-equivalence",ћ).error!=""
+}

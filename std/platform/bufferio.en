@@ -1,0 +1,126 @@
+Ђ "std/py/textio"
+Ђ "std/py/bytespad"
+Ђ "std/result"
+
+// Add persistent writes and bounded lookahead to the existing seekable
+// TextReader. Old readers continue to observe the original byte string.
+BufferRead{ok β,next TextReader,data ß,error ß}
+☆ bufferReadOK(x BufferRead)β{
+ textReaderValid(x.next)&&(x.ok?x.error=="":x.error!=""&&x.data=="")
+}
+
+○ bufferPeek(reader TextReader,n)TextRead
+ † textReaderValid(reader)&&n>=0
+ § ●.next.data==reader.data&&●.next.offset==reader.offset&&●.next.previous==reader.previous
+ § λ(●.data)==textReadSize(reader,n)&&●.eof==(reader.offset>=λ(reader.data)||λ(●.data)<n)
+ § reader.offset>=λ(reader.data)||●.data==reader.data[reader.offset:reader.offset+λ(●.data)]
+{textReadAt(reader,reader.offset,n)}
+
+○ bufferReadExact(reader TextReader,n)BufferRead
+ † textReaderValid(reader)
+ § bufferReadOK(●)&&●.next.data==reader.data
+ § ●.ok==(0<=n&&n<=textReaderLen(reader))
+ § ●.next.offset==reader.offset+λ(●.data)&&(¬●.ok||λ(●.data)==n)
+ § ¬●.ok||n==0||●.data==reader.data[reader.offset:●.next.offset]
+{
+ △ n<0||n>textReaderLen(reader){→ BufferRead(□,reader,"","short buffer")}
+ item←textRead(reader,n)
+ BufferRead(■,item.next,item.data,"")
+}
+
+○ bufferUntil(reader TextReader,delimiter ß,limit,include β)BufferRead
+ † textReaderValid(reader)
+ § bufferReadOK(●)&&●.next.data==reader.data
+ § ¬●.ok||λ(●.data)<=limit&&reader.offset<=●.next.offset&&●.next.offset<=λ(reader.data)
+ § ●.ok||●.next.offset==reader.offset
+{
+ △ λ(delimiter)==0||λ(delimiter)>64||limit<0||limit>33554432{→ BufferRead(□,reader,"","invalid delimiter or limit")}
+ start←reader.offset
+ △ start>=λ(reader.data){→ BufferRead(□,reader,"","delimiter absent")}
+ end←limit+λ(delimiter)>λ(reader.data)-start?λ(reader.data):start+limit+λ(delimiter)
+ pos←φ(reader.data[start:end],delimiter)
+ △ pos<0{→ BufferRead(□,reader,"","delimiter absent or over limit")}
+ size←pos+(include?λ(delimiter):0)
+ △ size>limit{→ BufferRead(□,reader,"","delimiter over limit")}
+ next←textReaderAt(reader,start+pos+λ(delimiter))
+ BufferRead(■,next,reader.data[start:start+size],"")
+}
+
+○ bufferWrite(reader TextReader,data ß)TextSeek
+ † textReaderValid(reader)
+ § textReaderValid(●.next)
+ § ¬●.ok||●.next.offset==reader.offset+λ(data)&&λ(●.next.data)<=33554432
+ § ●.ok||●.next.offset==reader.offset&&●.next.data==reader.data
+ § ¬●.ok||data==""||●.next.offset<=λ(●.next.data)&&●.next.data[reader.offset:●.next.offset]==data
+{
+ fail←TextSeek(reader,□)
+ n←λ(reader.data)
+ pos←reader.offset
+ △ n>33554432||pos>33554432||λ(data)>33554432-pos{→ fail}
+ △ λ(data)==0{→ TextSeek(reader,■)}
+ end←pos+λ(data)
+ prefix←pos<=n?reader.data[0:pos]:reader.data+textPadding("\x00",pos-n)
+ suffix←end<n?reader.data[end:n]:""
+ out←prefix+data+suffix
+ △ end>λ(out)||out[pos:end]!=data{→ fail}
+ TextSeek(TextReader(out,end,-1),■)
+}
+
+// Shrinking a BytesIO-style buffer leaves its cursor unchanged. A later
+// nonempty write beyond the new end fills the intervening bytes with NUL.
+○ bufferTruncate(reader TextReader,size)TextSeek
+ † textReaderValid(reader)
+ § ●.ok==(0<=size)&&textReaderValid(●.next)&&●.next.offset==reader.offset
+ § ●.next.data==(0<=size&&size<λ(reader.data)?reader.data[0:size]:reader.data)
+{
+ △ size<0{→ TextSeek(reader,□)}
+ data←size<λ(reader.data)?reader.data[0:size]:reader.data
+ TextSeek(TextReader(data,reader.offset,-1),■)
+}
+
+BufferedBytes{ok β,error ß,pieces []ß,pending ß}
+☆ bufferNoBytes(message ß)BufferedBytes{BufferedBytes(□,message,║(ß),"")}
+
+// Feed this writer's pending suffix into the next call. A flush emits
+// the final short block. No write operation is performed implicitly.
+○ bufferBlocks(pending ß,chunk ß,capacity,flush β)BufferedBytes
+ § ●.ok?●.error==""&&λ(●.pieces)<=65536&&λ(●.pending)<capacity:
+  ●.error!=""&&λ(●.pieces)==0&&●.pending==""
+ § ¬●.ok||¬flush||●.pending==""
+ § ¬●.ok||∀(j,0,λ(●.pieces),0<λ(●.pieces[j])&&λ(●.pieces[j])<=capacity)
+{
+ △ capacity<1||capacity>1048576||λ(pending)>=capacity||λ(chunk)>1048576{→ bufferNoBytes("invalid block size")}
+ raw←pending+chunk
+ n←λ(raw)
+ parts←║(ß)
+ ი←0
+ ტ ი<n&&(flush||n-ი>=capacity)
+  ¶ 0<=ი&&ი<=n&&λ(parts)<=65536
+  ¶ ∀(j,0,λ(parts),0<λ(parts[j])&&λ(parts[j])<=capacity)
+  ▼ n-ი{
+  △ λ(parts)==65536{→ bufferNoBytes("too many output blocks")}
+  next←capacity<n-ი?ი+capacity:n
+  parts←Ψ(parts,raw[ი:next])
+  ი←next
+ }
+ tail←ი==n?"":raw[ი:n]
+ BufferedBytes(■,"",parts,tail)
+}
+
+Ж seekableBufferCases{
+ input←textReader("abcENDtail")
+ look←bufferPeek(input,3)
+ ✔ look.data=="abc"&&look.next.offset==0
+ take←bufferUntil(input,"END",3,□)
+ ✔ take.ok&&take.data=="abc"&&take.next.offset==6
+ ✔ ¬bufferUntil(input,"END",5,■).ok&&bufferUntil(input,"END",6,■).data=="abcEND"
+ ✔ bufferReadExact(take.next,4).data=="tail"&&¬bufferReadExact(take.next,5).ok
+ edited←bufferWrite(textSeek(input,2,0).next,"XY")
+ ✔ edited.ok&&edited.next.data=="abXYNDtail"&&input.data=="abcENDtail"
+ small←bufferTruncate(edited.next,1)
+ ✔ small.next.offset==4&&bufferWrite(small.next,"!").next.data=="a\x00\x00\x00!"
+ partial←bufferBlocks("","abcdefg",3,□)
+ ✔ partial.ok&&λ(partial.pieces)==2&&partial.pending=="g"
+ last←bufferBlocks(partial.pending,"hi!",3,■)
+ ✔ last.ok&&last.pieces[0]=="ghi"&&last.pieces[1]=="!"&&last.pending==""
+}

@@ -1,0 +1,137 @@
+Ђ "platform-image-fixtures.en"
+Ђ "std/platform/imagepng"
+Ђ "std/platform/imagebmp"
+Ђ "std/platform/imagegif"
+Ђ "std/platform/imagejpeg"
+
+// Optional differential test. An explicitly selected independent decoder
+// receives only synthetic bytes from these Enoch encoders over stdin.
+imageOracle(path ß,codec ß,data ß)Θ
+ § validOutcome(●)
+{
+ args←║(ß)
+ ტ option ε ["-v","error","-f","image2pipe","-c:v",codec,"-i","pipe:0",
+                "-frames:v","1","-f","rawvideo","-pix_fmt","rgba","pipe:1"]{
+  △ λ(args)>=64{→ failure("invalid command length")}
+  args←Ψ(args,option)
+ }
+ ც(path,args,data,20000,□)
+}
+
+○ imageMaxError(expected ß,actual ß)
+ § 0<=●&&●<=256
+ § λ(expected)==λ(actual)||●==256
+{
+ △ λ(expected)!=λ(actual){→ 256}
+ maximum←0
+ ტ j,c ε expected ¶ 0<=maximum&&maximum<=255{
+  diff←c>=actual[j]?c-actual[j]:actual[j]-c
+  △ diff>maximum{maximum←diff}
+ }
+ maximum
+}
+
+// Encode only this fixed, small gradient. The independent JPEG streams
+// exercise third-party Huffman tables and chroma sampling layouts.
+○ imageGradient()ß
+ § λ(●)==0||λ(●)==884
+{
+ pieces←║(ß)
+ ტ ი,unused ε ↑(221) ¶ λ(pieces)==ი{
+  x←ი%17
+  y←ი/17
+  c←rgb(20+6×x,35+7×y,20+2×x+3×y)
+  pieces←Ψ(pieces,rgbaBytes(c))
+ }
+ data←ჯ(pieces,"")
+ λ(data)==884?data:""
+}
+
+imageIndependentJPEG(path ß,layout ß)Θ
+ § validOutcome(●)
+{
+ △ layout!="yuvj420p"&&layout!="yuvj422p"&&layout!="yuvj444p"{→ failure("unexpected pixel layout")}
+ args←║(ß)
+ ტ option ε ["-v","error","-f","rawvideo","-pixel_format","rgba","-video_size","17x13",
+                "-i","pipe:0","-frames:v","1","-c:v","mjpeg","-q:v","2","-pix_fmt",layout,"-f","image2pipe","pipe:1"]{
+  △ λ(args)>=64{→ failure("invalid command length")}
+  args←Ψ(args,option)
+ }
+ ც(path,args,imageGradient(),20000,□)
+}
+
+// Compare each decoded component against its own sampling grid. Different
+// decoders interpolate the last chroma sample differently for odd widths.
+imageIndependentPlanes(path ß,layout ß,raw ß)Θ
+ § validOutcome(●)
+{
+ args←║(ß)
+ ტ option ε ["-v","error","-f","image2pipe","-c:v","mjpeg","-i","pipe:0",
+                "-frames:v","1","-f","rawvideo","-pix_fmt",layout,"pipe:1"]{
+  △ λ(args)>=64{→ failure("invalid command length")}
+  args←Ψ(args,option)
+ }
+ ც(path,args,raw,20000,□)
+}
+
+○ imagePlaneError(native Image,layout ß,planes ß)
+ § 0<=●&&●<=256
+{
+ △ ¬imageReady(native)||native.width!=17||native.height!=13{→ 256}
+ sx←layout=="yuvj444p"?1:2
+ sy←layout=="yuvj420p"?2:1
+ width←sx==1?17:9
+ height←sy==1?13:7
+ size←width×height
+ △ λ(planes)!=221+2×size{→ 256}
+ maximum←0
+ ტ j,unused ε ↑(221) ¶ 0<=maximum&&maximum<=255{
+  x←j%17
+  y←j/17
+  c←imageAt(native,x,y)
+  ტ channel,unusedCase ε ↑(3) ¶ 0<=maximum&&maximum<=255{
+   pos←channel==0?j:221+(channel-1)×size+(y/sy)×width+x/sx
+   △ pos<0||pos>=λ(planes){→ 256}
+   value←128+jpegChannel(c,channel)
+   delta←value<planes[pos]?planes[pos]-value:value-planes[pos]
+   △ delta>maximum{maximum←delta}
+  }
+ }
+ maximum
+}
+
+►() § ●==0||●==1{
+ oracle←გ(1)
+ △ λ(oracle)==0||oracle[0]!=47{★("expected an absolute ffmpeg executable path");→ 1}
+ opaque←imageTestPattern(17,13,□)
+ alpha←imageTestPattern(17,13,■)
+ △ ¬opaque.ok||¬alpha.ok{→ 1}
+ ტ index,codec ε ["png","png","bmp","bmp","gif","mjpeg","mjpeg"]{
+  expected←index<=2?alpha:opaque
+  encoded←failure("missing codec")
+  △ index==0{encoded←pngEncodeAs(alpha,-1,□)}
+  △ index==1{encoded←pngEncodeAs(alpha,4,■)}
+  △ index==2{encoded←bmpEncode(alpha)}
+  △ index==3{encoded←bmpEncode24(opaque)}
+  △ index==4{encoded←gifEncodeFrames(Ψ(║(Image),opaque),Ψ(║(ი),1),-1,■)}
+  △ index==5{encoded←jpegEncode(opaque,100)}
+  △ index==6{expected←imageGray(opaque);encoded←jpegEncodeAs(opaque,100,■)}
+  △ ¬encoded.ok{★(encoded.error);→ 1}
+  decoded←imageOracle(oracle,codec,encoded.data)
+  △ ¬decoded.ok{★(codec);★(decoded.error);→ 1}
+  delta←imageMaxError(expected.pixels,decoded.data)
+  △ delta>(codec=="mjpeg"?5:0){★(codec);★(index);★(delta);→ 1}
+ }
+ ტ layout ε ["yuvj420p","yuvj422p","yuvj444p"]{
+  other←imageIndependentJPEG(oracle,layout)
+  △ ¬other.ok{★(other.error);→ 1}
+  native←jpegDecode(other.data)
+  compared←imageIndependentPlanes(oracle,layout,other.data)
+  △ ¬native.ok||¬compared.ok||native.width!=17||native.height!=13{
+   ★(layout);★(native.error);★(compared.error);→ 1
+  }
+  delta←imagePlaneError(native,layout,compared.data)
+  △ delta>4{★(layout);★(delta);→ 1}
+ }
+ ★("ok: independent PNG/Adam7, BMP/BGRA, GIF and JPEG decoding, plus 4:2:0, 4:2:2 and 4:4:4 JPEG inputs")
+}

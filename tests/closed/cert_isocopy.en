@@ -1,0 +1,106 @@
+// Parse the emitter's real descriptor, budget and nested copy sequences.
+// A single substituted packet anywhere in one of these plans must fail.
+Ж tcIsoDescriptorMutations{
+ t←bootParse("P{n,bodyß}Q{items []P,flags []β}")
+ plan←IsoPlan(t,0,isoTag(3),0)
+ ტ typ ε ["s","[]i","[]s","P"]{
+  out←isoCopy(plan,IR(║(Instruction),""),64,typ,64)
+  ✔ out.error==""&&λout.ops>0
+  c←CXCode(out.ops,plan.▬,0,4096,0)
+  ✔ cxValue(t,c,0,64,typ,64)==λc.ops
+  ტ k,x ε c.ops{
+   damaged←c
+   damaged.ops←Δc.ops k cxNumber(5,99999)
+   ✔ cxValue(t,damaged,0,64,typ,64)== -1
+  }
+  ტ pos ε [-1,0,λc.ops-1]{
+   △ pos>=0{
+    short←c
+    short.ops←c.ops[0:pos]
+    ✔ cxValue(t,short,0,64,typ,64)== -1
+   }
+   △ pos!=0{
+    ✔¬cxBudget(c,pos)&&¬cxDescriptor(c,pos,64,plan.▬+8,8)
+    ✔¬cxArrayHead(c,pos,64,plan.▬+10)&&¬cxArrayTail(c,pos,64,plan.▬+8)
+    ✔ cxPlainBuffer(c,pos,64,plan.▬+8,□)== -1
+    ✔ cxValue(t,c,pos,64,typ,64)== -1
+   }
+  }
+ }
+ ტ typ ε ["[3]b","[2]s","[]f64","[][]P","Frame","Outcome","Q"]{
+  code←isoCopy(plan,IR(║(Instruction),""),64,typ,64)
+  c←CXCode(code.ops,plan.▬,0,65536,0)
+  ✔ code.error==""&&cxValue(t,c,0,64,typ,64)==λcode.ops
+ }
+}
+
+Ж tcIsoShapeBounds{
+ t←bootParse("R{n,tagß}")
+ id←checkGlobal(t,"R")
+ r←t.nodes[id]
+ ✔ cxFieldType(t,"Frame",r,0)=="i"&&cxFieldType(t,"Frame",r,1)=="s"&&cxFieldType(t,"Frame",r,2)=="b"
+ ✔ cxFieldType(t,"Outcome",r,0)=="b"&&cxFieldType(t,"Outcome",r,2)=="s"
+ ✔ cxFieldType(t,"Frame",r,3)==""&&cxFieldType(t,"Outcome",r,3)==""
+ ✔ cxFieldType(t,"R",r,-1)==""&&cxFieldType(t,"R",r,2)==""&&cxFieldType(t,"R",t.nodes[t.root],0)==""
+ p←IsoPlan(t,0,isoTag(2),0)
+ start←IR(║(Instruction),"")
+ v←isoCopy(p,start,64,"[]s",64)
+ c←CXCode(v.ops,p.▬,0,128,0)
+ ✔ cxValue(t,c,0,64,"[]s",2)==λc.ops
+ ✔ cxValue(t,c,0,64,"[]",2)== -1
+ ✔ cxValue(t,c,0,64,"[]s",1)== -1&&cxValue(t,c,0,64,"[]s",0)== -1
+ ✔ cxValue(t,c,0,64,"Missing",64)== -1
+ ✔ cxValue(t,c,λc.ops,64,"[]s",64)== -1
+ ტ slot ε [-8,0,63,65,65537]{
+  ✔ cxValue(t,c,0,slot,"[]s",64)== -1
+  ✔¬cxDescriptor(c,0,slot,p.▬+8,8)
+ }
+ ✔ cxValue(t,CXCode(c.ops,p.▬,0,65537,0),0,64,"[]s",64)== -1
+ ✔ cxValue(t,CXCode(c.ops,p.▬,0,127,0),0,64,"[]s",64)== -1
+ ✔ cxValue(t,CXCode(c.ops,p.▬,-1,128,0),0,64,"[]s",64)== -1
+ ✔ cxValue(t,CXCode(c.ops,p.▬,65537,128,0),0,64,"[]s",64)== -1
+ ✔ cxValue(t,CXCode(c.ops,p.▬,0,128,-1),0,64,"[]s",64)== -1
+ ✔ cxValue(t,CXCode(c.ops,p.▬,0,128,1),0,64,"[]s",64)== -1
+ ✔ cxRead(c.ops,-1).op== -1&&cxRead(c.ops,λc.ops).op== -1
+ a←isoCopy(p,start,64,"R",64)
+ leaf←CXCode(a.ops,p.▬,0,128,0)
+ ✔ cxValue(t,leaf,0,64,"R",2)==λa.ops
+ ✔ cxValue(t,leaf,0,64,"R",1)== -1
+ ✔ cxValue(t,CXCode(a.ops,p.▬,0,79,0),0,64,"R",3)== -1
+ ტ k ε [1,15,20,λa.ops-3,λa.ops-2,λa.ops-1]{
+  ✔ cxValue(t,CXCode(a.ops[0:k],p.▬,0,128,0),0,64,"R",64)== -1
+ }
+ broken←t
+ ტ field ε [Node("field","n",0,║(ი)),Node("bad","n",0,frontOne(0))]{
+  broken.nodes←Δt.nodes r.args[0]field
+  ✔ cxFieldType(broken,"R",r,0)==""&&cxValue(broken,leaf,0,64,"R",64)== -1
+ }
+ broken.nodes←Δt.nodes id Node("record","R",0,წ1025║(ი)║(ი)r.args[0])
+ ✔ cxValue(broken,leaf,0,64,"R",64)== -1
+}
+
+Ж tcIsoRelocationEdges{
+ ✔φcxReplay()"isolate_bad">=0
+ leaf←CXObject("s","data",║(ი))
+ node←CXObject("R","edge",frontOne(0))
+ old←ΨΨ║(CXObject)leaf node
+ ✔ cxSameObject(leaf,leaf)&&cxPreserved(old,old)
+ ტ changed ε [CXObject("P","edge",node.edges),CXObject("R","",node.edges),
+                 CXObject("R","edge",║(ი)),CXObject("R","edge",frontOne(1))]{
+  ✔¬cxSameObject(node,changed)&&¬cxPreserved(old,Δold 1 changed)
+ }
+ ✔¬cxPreserved(old,║(CXObject))
+ g←CXGraph(old,old,frontTwo(0,1))
+ ✔ cxGraphOK(g)&&cxTraversal(g,1,1,frontTwo(0,-1)).past==1
+ ✔¬cxTraversal(g,1,0,║(ი)).ok&&¬cxPaired(g,-1,0)&&¬cxPaired(g,0,-1)
+ ✔¬cxGraphOK(CXGraph(old,old,frontOne(0)))
+ ✔ cxCorresponds(CXGraph(old,old,frontOne(0)),0,0)
+ ✔¬cxEarlier(g,-1,║(ი))&&¬cxEarlier(g,2,║(ი))&&¬cxEarlier(g,1,║(ი))
+ ✔¬cxGraphOK(CXGraph(old,old,frontTwo(0,2)))
+ ✔¬cxGraphOK(CXGraph(old,Δold 1 CXObject("R","edge",frontOne(1)),frontTwo(0,1)))
+ ✔¬cxGraphOK(CXGraph(old,Δold 1 CXObject("R","edge",║(ი)),frontTwo(0,1)))
+ ✔¬cxGraphOK(CXGraph(old,Δold 1 CXObject("R","bad",node.edges),frontTwo(0,1)))
+ ✔¬cxTraversal(CXGraph(old,old,frontTwo(0,0)),1,1,║(ი)).ok
+ ✔ cxCharge(4294967296,536870909,8).fits&&¬cxCharge(4294967297,536870910,8).fits
+ ✔ cxCharge(32,1,1).used==32&&cxCharge(24,0,1).left==0
+}

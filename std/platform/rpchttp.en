@@ -1,0 +1,90 @@
+Ђ "std/platform/jsonrpc"
+Ђ "std/platform/httpform"
+Ђ "std/platform/netwire"
+
+☆ rpcHTTPMedia(kind ß)β{kind=="application/json"||kind=="application/json-rpc"}
+☆ rpcHTTPFields()[]ß{ΨΨ║(ß)"Content-Type""application/json; charset=utf-8"}
+
+○ rpcHTTPStatus(r HTTPIncoming)
+ §●==200||●==400||●==405||●==413||●==415
+ §●!=200||httpIncomingComplete(r)&&r.method=="POST"&&λr.body<=8192
+{
+ △¬httpIncomingComplete(r){→ 400}
+ △ r.method!="POST"{→ 405}
+ △λr.body>8192{→ 413}
+ △¬rpcHTTPMedia(httpBaseType(httpIncomingField(r,"content-type"))){→ 415}
+ 200
+}
+
+// Feed rpcCalls(rpcHTTPInput(request)) into the application. Invalid HTTP
+// inputs have no executable calls. JSON-RPC errors receive protocol bodies.
+○ rpcHTTPInput(r HTTPIncoming)RPCInput
+ § rpcInputOK(●)&&¬●.legacy
+ §¬●.ok||r.method=="POST"&&λr.body<=8192
+{
+ △ rpcHTTPStatus(r)!=200{→ rpcBadInput(□,-32600)}
+ rpcParse(r.body)
+}
+
+○ rpcHTTPReply(r HTTPIncoming,answers []RPCResponse)Θ
+ § validOutcome(●)&&(¬●.ok||λ●.data<=1081600)
+{
+ status←rpcHTTPStatus(r)
+ △ status!=200{
+  fields←status==405?ΨΨ║(ß)"Allow""POST":║(ß)
+  → httpAppReply(status,fields,"",□)
+ }
+ reply←rpcRespond(rpcParse(r.body),answers)
+ △¬reply.ok{→ reply}
+ △ reply.data==""{→ httpAppReply(204,║(ß),"",□)}
+ httpAppReply(200,rpcHTTPFields(),reply.data,□)
+}
+
+○ rpcHTTPReplies(frame RPCInput,response HTTPResponse)RPCReplies
+ § rpcRepliesOK(●)&&(¬●.ok||response.ok&&frame.ok&&¬frame.legacy)
+ §¬●.ok||(rpcAllNotices(frame)?response.status==204:response.status==200)
+{
+ △¬response.ok||frame.legacy{→ rpcNoReplies("invalid RPC HTTP response")}
+ △ rpcAllNotices(frame){
+  △ response.status!=204||response.body!=""{→ rpcNoReplies("unexpected notification response")}
+ }▽{
+  △ response.status!=200||¬rpcHTTPMedia(httpBaseType(httpHeader(response,"content-type"))){
+   → rpcNoReplies("invalid RPC HTTP status or media type")
+  }
+ }
+ rpcCorrelate(frame,response.body)
+}
+
+// Numeric address, cleartext HTTP/1.1 and no redirects. A caller needing
+// another transport can use the pure framing helpers above.
+rpcHTTPInvoke(ip ß,port,path ß,raw ß,ms)RPCReplies
+ § rpcRepliesOK(●)&&(¬●.ok||netPort(port)&&netTimeout(ms)&&1<=λraw&&λraw<=8192)
+{
+ △¬netPort(port)||¬netTimeout(ms)||λip>254||λpath==0||λpath>8192||path[0]!=47||
+  ¬httpTargetBytes(path)||φpath"\\">=0{→ rpcNoReplies("invalid HTTP endpoint")}
+ frame←rpcParse(raw)
+ △¬frame.ok||Эj 0λframe.requests¬frame.requests[j].ok{→ rpcNoReplies("invalid outgoing request")}
+ endpoint←hostPort(ip,port)
+ △λendpoint>300||endpoint==""{→ rpcNoReplies("invalid address")}
+ encoded←httpEncode("POST","http://"+endpoint+path,rpcHTTPFields(),raw)
+ △¬encoded.ok{→ rpcNoReplies(encoded.error)}
+ reply←netExchangeIP(ip,port,encoded.data,ms,0)
+ △¬reply.ok{→ rpcNoReplies(reply.error)}
+ rpcHTTPReplies(frame,httpDecode(reply.data,□))
+}
+
+Ж rpcHTTPNotice{
+ notice←"{\"jsonrpc\":\"2.0\",\"method\":\"record\"}"
+ wire←httpEncode("POST","http://127.0.0.1/rpc",rpcHTTPFields(),notice)
+ request←httpIncoming(wire.data)
+ ✔ rpcHTTPStatus(request)==200&&rpcAllNotices(rpcHTTPInput(request))
+ reply←rpcHTTPReply(request,║(RPCResponse))
+ ✔ reply.ok&&httpDecode(reply.data,□).status==204
+ ✔ rpcHTTPReplies(rpcParse(notice),httpDecode(reply.data,□)).ok
+}
+Ж rpcHTTPReject{
+ get←httpIncoming("GET /rpc HTTP/1.1\r\nHost: local\r\n\r\n")
+ ✔ rpcHTTPStatus(get)==405&&httpDecode(rpcHTTPReply(get,║(RPCResponse)).data,□).status==405
+ wrong←httpIncoming("POST /rpc HTTP/1.1\r\nHost: local\r\nContent-Length: 0\r\n\r\n")
+ ✔ rpcHTTPStatus(wrong)==415&&¬rpcHTTPInput(wrong).ok
+}

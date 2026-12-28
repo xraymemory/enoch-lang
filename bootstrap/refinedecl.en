@@ -1,0 +1,174 @@
+Ђ "refineshape.en"
+
+// A named refinement is a transparent, total predicate. Compile a separate
+// ordinary input-domain check too, so even an unused empty type is rejected.
+RefineDef{error ß,name ß,▬ []BootToken,code []BootToken,next,binder BootToken,predicate []BootToken}
+RefineTable{error ß,defs []RefineDef}
+
+☆ refineDeclaration(t []BootToken,ი)β{
+ frontWord(t,ი)=="refine"&&frontIdentifier(t,ი+1)
+}
+
+refineCall(clause ß,predicate ß,subject BootToken,at)[]BootToken
+ §λ●==6
+{
+ out←Ψ║(BootToken)refineWord(clause,at)
+ out←Ψout refineWord(predicate,at)
+ out←Ψout refineMark("(",at)
+ out←Ψout subject
+ out←Ψout refineMark(")",at)
+ Ψout refineMark(";",at)
+}
+
+refineLookup(defs []RefineDef,name ß)
+ § -1<=●&&●<λdefs
+ §●<0||defs[●].name==name
+{
+ ტ k,d ε defs{△ d.name==name{→ k}}
+ -1
+}
+
+refineBadDef(at,message ß)RefineDef
+ §λ●.error>0
+{
+ RefineDef(frontLexError(at,message).error,"",║(BootToken),║(BootToken),0,refineWord("",at),║(BootToken))
+}
+
+refineDefinition(t []BootToken,start)RefineDef
+ † 0<=start&&start<λt&&λt<=1048576
+ §λ●.error>0||start<●.next&&●.next<=λt&&λ●.▬>0&&λ●.code<=λt+4096
+{
+ at←t[start].at
+ n←λt
+ △ start+4>=n||¬frontIdentifier(t,start+1)||frontKeyword(t[start+1].text)||
+    frontKind(t,start+2)!="("||¬frontIdentifier(t,start+3)||frontKeyword(t[start+3].text){
+  → refineBadDef(at,"expected √ Name(value Type)←predicate")
+ }
+ name←t[start+1].text
+ △λname>256{→ refineBadDef(at,"refinement name too long")}
+ ty←frontReadType(t,start+4,║(Node),□)
+ end←ty.next
+ △¬ty.ok||end+2>=n||end-start>2048||t[end].kind!=")"||t[end+1].kind!="="{
+  → refineBadDef(at,"expected a single refinement binder and =")
+ }
+ expr←frontExpr(t,end+2,║(Node),0,128)
+ △¬expr.ok||expr.next<n&&t[expr.next].kind!=";"{
+  → refineBadDef(at,"expected a refinement predicate followed by newline or ;")
+ }
+ RefineDef("",name,t[start+4:end],║(BootToken),expr.next,t[start+3],t[end+2:expr.next])
+}
+
+// Follow named bases across the entire declaration graph. Always test the
+// parent before the child's predicate. This permits, for example, dividing by
+// a value only after an inherited Nonzero predicate has established safety.
+refineResolve(d RefineDef,defs []RefineDef)RefineDef
+ †λdefs<=256
+ §λ●.error>0||0<λ●.▬&&λ●.▬<=2048&&λ●.code<=λd.predicate+4608
+{
+ at←d.binder.at
+ △λd.name>256||λd.predicate>1048576{→ refineBadDef(at,"oversized refinement")}
+ ▬←d.▬
+ parent←""
+ depth←0
+ prefix←║(BootToken)
+ left←λdefs
+ ტ λ▬>0&&refineLookup(defs,▬[λ▬-1].text)>=0
+  ¶ 0<=left&&left<=λdefs&&λprefix<=2048&&0<=depth&&depth<=8 ▼ left{
+  k←refineLookup(defs,▬[λ▬-1].text)
+  △ k<0||left==0{→ refineBadDef(at,"cyclic refinement base")}
+  △λprefix+λ▬>2048{→ refineBadDef(at,"refined type prefix too long")}
+  prefix←refineCat(prefix,▬[0:λ▬-1])
+  △ parent==""{
+   parent←defs[k].name
+   depth←refineRank(prefix)
+   △ depth>8{→ refineBadDef(at,"refinement nesting limit (8 axes)")}
+  }
+  ▬←defs[k].▬
+  left←left-1
+ }
+ △λ▬==0||λprefix+λ▬>2048{→ refineBadDef(at,"invalid refinement base")}
+ ▬←refineCat(prefix,▬)
+ // Keep the original binder. No token from the use site is substituted
+ // into the declaration's predicate.
+ param←ΨΨ║(BootToken)refineMark("(",at)d.binder
+ param←refineCat(param,▬)
+ param←Ψparam refineMark(")",at)
+ param←Ψparam refineWord("b",at)
+ code←ΨΨ║(BootToken)refineWord("spec",at)refineWord(d.name,at)
+ code←ΨrefineCat(code,param)refineMark("{",at)
+ △ parent!=""{
+  code←refineCat(code,refinePredicate(parent,d.binder,depth,at))
+  code←Ψcode refineMark("&&",at)
+ }
+ code←Ψcode refineMark("(",at)
+ code←refineCat(code,d.predicate)
+ code←Ψcode refineMark(")",at)
+ code←Ψcode refineMark("}",at)
+ code←Ψcode refineWord("pure",at)
+ code←Ψcode refineWord("__refineDomain_"+d.name,at)
+ code←refineCat(code,param)
+ code←refineCat(code,refineCall("pre",d.name,d.binder,at))
+ code←Ψcode refineWord("post",at)
+ code←Ψcode refineWord("result",at)
+ code←Ψcode refineMark("{",at)
+ code←Ψcode refineWord("true",at)
+ code←Ψcode refineMark("}",at)
+ RefineDef("",d.name,▬,code,d.next,d.binder,d.predicate)
+}
+
+// Walk declaration boundaries, not arbitrary identifier/call pairs. Ignore
+// braces in string and tag tokens. A script consumes the rest of its file.
+refineNext(t []BootToken,start)
+ † 0<=start&&start<λt
+ § start<●&&●<=λt
+{
+ n←λt
+ head←frontWord(t,start)
+ △ t[start].kind==";"{→ start+1}
+ △ head=="post"{
+  ტ ი,x ε t[start:n]{△ x.kind==";"&&x.arity== -1{→ start+ი+1}}
+  → n
+ }
+ △ (head=="use"||head=="macro"||head=="plugin")&&start+1<n&&t[start+1].kind=="string"{→ start+2}
+ block←frontKind(t,start+1)=="("||head=="pure"||head=="spec"||head=="gen"||head=="test"||
+  frontIdentifier(t,start+1)&&frontKind(t,start+2)=="("
+ ი←start
+ ტ ი<n&&t[ი].kind!="{"¶ start<=ი&&ი<=n ▼ n-ი{
+  △¬block&&t[ი].kind==";"{→ი+1}
+  ი←ი+1
+ }
+ △ი==n{→ n}
+ ი←ი+1
+ level←1
+ ტ ი<n&&level>0 ¶ start<ი&&ი<=n&&0<=level&&level<=ი-start ▼ n-ი{
+  △ t[ი].kind=="{"{level←level+1}
+  △ t[ი].kind=="}"{level←level-1}
+  ი←ი+1
+ }
+ ი
+}
+
+refineCollect(t []BootToken)RefineTable
+ †λt<=1048576
+ §λ●.defs<=256
+{
+ defs←║(RefineDef)
+ ი←0
+ ტ ი<λt ¶ 0<=ი&&ი<=λt&&λdefs<=256 ▼λt-ი{
+  △ refineDeclaration(t,ი){
+   d←refineDefinition(t,ი)
+   △λd.error>0{→ RefineTable(d.error,defs)}
+   △λdefs==256{→ RefineTable(frontLexError(t[ი].at,"too many refinements").error,defs)}
+   △ refineLookup(defs,d.name)>=0{→ RefineTable(frontLexError(t[ი].at,"duplicate refinement").error,defs)}
+   defs←Ψdefs d
+   ი←d.next
+  }▽{ი←refineNext(t,ი)}
+ }
+ ready←║(RefineDef)
+ ტ k,d ε defs ¶λready==k{
+  resolved←refineResolve(d,defs)
+  △λresolved.error>0{→ RefineTable(resolved.error,ready)}
+  ready←Ψready resolved
+ }
+ RefineTable("",ready)
+}

@@ -1,0 +1,32 @@
+Ж tcProofLoopSnapshots{
+ code←"f(n)† n>0§●==n{a←[1,2];x←0;ტ j,vε a¶ j<=2{a[1]←9;△ v==1{x←x+1}▽{x←x+v}}"+
+  "✔ x==3;ტ x<n¶ x>=0▼ n-x{x←x+1}△ x==n{→ x}▽{→ n}}"+
+  "Ж loops{✔ f(1)==1&&f(4)==4}"
+ t←bootParse(code)
+ c←bootCheck(t)
+ ✔ c.ok&&bootTests(t,c).ok
+ report←bootCoverage(t,c)
+ ✔ report.ok&&report.data=="coverage: functions 1/1, branches 8/8"
+ p←vcPlan(t,c,□)
+ ✔ p.error==""
+ ტ reason ε ["assignment index","loop invariant","nonnegative loop measure","loop measure decreases","explicit assertion","function postcondition"]{
+  ✔ Э(j,0,λ(p.goals),p.goals[j].reason==reason)
+ }
+ ✔ φ(p.script,"(ite ")>=0&&φ(p.script,"(store ")>=0
+}
+
+Ж tcProofGenerators{
+ code←"Ξ stream(a)† a>=0§●>=a{↓ a;↓ a+1;→}"+
+  "f(n)† n>=0§●>=0{x←n;ტ vε stream(x)¶ x>=0{x←v;✔ v>=n}x}"+
+  "first()§●==0{ტ vε stream(0){→ v}0}"+
+  "Ж take{✔ f(4)==5&&first()==0}"
+ t←bootParse(code)
+ c←bootCheck(t)
+ ✔ c.ok&&bootTests(t,c).ok
+ report←bootCoverage(t,c)
+ ✔ ¬report.ok&&ა(report.error,"coverage: functions 3/3, branches 3/4")
+ ✔ φ(report.error,"missed first ")>=0&&ჰ(report.error,"each false")
+ p←vcPlan(t,c,□)
+ ✔ p.error==""&&φ(p.script,"generator precondition")>=0
+ ✔ Э(ი,0,λ(p.goals),p.goals[ი].fn=="stream"&&p.goals[ი].reason=="function postcondition")
+}

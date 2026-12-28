@@ -1,0 +1,27 @@
+// A strict weak order. Ties form equivalence classes. Every concrete
+// adapter must prove all four laws over its entire input domain.
+Σ Ordered(A){
+ less(A,A)β
+ უ irreflexive(x){¬A::less(x,x)}
+ უ asymmetric(x,y){¬A::less(x,y)||¬A::less(y,x)}
+ უ transitive(x,y,z){¬A::less(x,y)||¬A::less(y,z)||A::less(x,z)}
+ უ negativeTransitive(x,y,z){A::less(x,y)||A::less(y,z)||¬A::less(x,z)}
+}
+
+☆ less_i(x,y)β{x<y}
+☆ less_b(x β,y β)β{¬x&&y}
+// In ascending floating order NaNs come last and both signed zeros tie.
+☆ less_f64(x ф,y ф)β{¬ø(x)&&(ø(y)||x<y)}
+
+Γ[T:Ordered] ☆ isSorted(items []T)β{
+ ∀(ი,0,λ(items),ი==0||¬T::less(items[ი],items[ი-1]))
+}
+
+Ж orderClasses{
+ ✔ isSorted::[ი](Ψ(Ψ(║(ი),-1),0))
+ ✔ ¬isSorted::[β](Ψ(Ψ(║(β),■),□))
+ infinity←1e308×1e308
+ nan←infinity-infinity
+ ✔ isSorted::[ф](Ψ(Ψ(Ψ(║(ф),-0.0),0.0),nan))
+ ✔ ¬isSorted::[ф](Ψ(Ψ(║(ф),nan),infinity))
+}

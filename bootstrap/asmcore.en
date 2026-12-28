@@ -1,0 +1,90 @@
+// Native instruction IDs are shared by the Enoch runtime and both encoders.
+// R0..R7 = 0..7, CTX = 8. SP = 9 is an address base or Mov source.
+Instruction{op,a,β,c,imm}
+AsmSymbol{name,pc}
+AsmPlan{ok β,labels []AsmSymbol,pieces []ß,size,error ß}
+
+☆ asmTarget(t ß)β{t=="darwin-arm64"||t=="linux-arm64"||t=="linux-amd64"}
+☆ asmReg(r)β{0<=r&&r<=8}
+☆ asmRef(op)β{op==6||op==7||34<=op&&op<=37||op==56}
+☆ asmFits32(x)β{-2147483648<=x&&x<=2147483647}
+// X10..X15 and X20..X28 are available to register-only leaves under the
+// standalone ABI. No external code is called. The worker retains no values
+// there across a batch. X9 (encoder scratch), X16/X17 (veneers), X18
+// (platform), X19 (CTX), FP, LR and SP are never allocatable. The portable
+// IR still has only R0..R7 and CTX.
+☆ asmAReg(r)β{asmReg(r)||10<=r&&r<=15||20<=r&&r<=28}
+// 49..59 are AArch64-only selections made after checking the portable IR.
+// 49/55: MADD (64/32), 50: EOR ASR, 51/52: ADD/SUB immediate,
+// 53: low-bit mask (width), 54: ASR immediate; 56: local
+// compare-and-branch A condition(B) C, incl. 34 for unsigned >= and C=31 for XZR;
+// 57/58: ADD/SUB ASR, 59: ADD LSL.
+☆ asmSelected(x Instruction)β{
+ asmAReg(x.a)&&asmAReg(x.β)&&
+ (x.op==49||x.op==55?asmAReg(x.c)&&asmAReg(x.imm):
+ x.op==50||x.op==57||x.op==58||x.op==59?asmAReg(x.c)&&0<=x.imm&&x.imm<64:
+ x.op==51||x.op==52?0<=x.imm&&x.imm<4096:
+ x.op==53?0<x.imm&&x.imm<64:x.op==54&&0<=x.imm&&x.imm<64)
+}
+☆ asmPortable(x Instruction)β{
+ x.op<0||x.op>48?□:
+ x.op==0||x.op==34||x.op==37?x.imm>=0:
+ x.op==1||x.op==2?0<=x.imm&&x.imm<=2147483647&&x.imm%16==0:
+ x.op==3||x.op==39?■:
+ x.op==4||x.op==38?asmReg(x.a):
+ x.op==6?asmReg(x.a)&&-68719476736<=x.imm&&x.imm<68719476736:
+ x.op==7||x.op==35||x.op==36?asmReg(x.a)&&x.imm>=0:
+ x.op==5||8<=x.op&&x.op<=15?asmReg(x.a)&&0<=x.β&&x.β<=9:
+ x.op==47||x.op==48?asmReg(x.a)&&asmReg(x.β):
+ asmReg(x.a)&&asmReg(x.β)&&asmReg(x.c)
+}
+
+// AArch64 LDAR and STLR are confined to aligned handshake words in the
+// actor runtime and Linux thread packets. This form has no displacement and accepts R0..R7 only.
+☆ asmAtomic(x Instruction)β{
+ (x.op==60||x.op==61)&&0<=x.a&&x.a<8&&0<=x.β&&x.β<8&&x.c==0&&x.imm==0
+}
+☆ asmKernel(t ß,x Instruction)β{
+ asmPortable(x)||(t=="darwin-arm64"||t=="linux-arm64")&&asmAtomic(x)
+}
+
+// 62 is CMP B,C then CSEL A,yes,no,condition. The immediate packs a
+// six-bit comparison ID and two five-bit sources. 31 denotes XZR in this packet
+// and on the right side of a comparison in 56. 63 and 64 are offset LDP / STP A,C,[B,#bytes] without writeback.
+☆ asmChoiceWord(r)β{r==31||asmAReg(r)}
+☆ asmChoice(x Instruction)β{
+ x.op==62&&asmAReg(x.a)&&asmChoiceWord(x.β)&&asmChoiceWord(x.c)&&
+ 0<=x.imm&&x.imm<=65535&&27<=x.imm%64&&x.imm%64<=34&&
+ asmChoiceWord((x.imm/64)%32)&&asmChoiceWord(x.imm/2048)
+}
+☆ asmPair(x Instruction)β{
+ (x.op==63&&x.a!=x.c||x.op==64)&&asmAReg(x.a)&&asmAReg(x.β)&&asmAReg(x.c)&&
+ 0<=x.imm&&x.imm<=504&&x.imm%8==0
+}
+
+// Extra operands are admitted only on arithmetic, copies, loads, word
+// stores and branches emitted by leaf selectors. Never on indirect calls.
+☆ asmValid(x Instruction)β{
+ x.op<0||x.op>64?□:
+ x.op==62?asmChoice(x):x.op==63||x.op==64?asmPair(x):
+ x.op>=60?asmAtomic(x):
+ x.op==56?asmAReg(x.a)&&asmChoiceWord(x.c)&&(27<=x.β&&x.β<=32||x.β==34)&&x.imm>=0:
+ x.op>48?asmSelected(x):
+ x.op==4?asmAReg(x.a):
+ x.op==35||x.op==36?asmAReg(x.a)&&x.imm>=0:
+ x.op==5||8<=x.op&&x.op<=12?asmAReg(x.a)&&(asmAReg(x.β)||x.β==9):
+ 16<=x.op&&x.op<=33?asmAReg(x.a)&&asmAReg(x.β)&&asmAReg(x.c):
+ asmPortable(x)
+}
+
+asmByte(x)ß §λ●==1{ლx 1}
+asmWord(x)ß §λ●==4{ლx 4}
+☆ asmRefWidth(op,x86 β){
+ x86?(op==6||op==7?7:op==35||op==36?9:5):
+ (op==6||op==7?12:op==35||op==36||op==56?8:4)
+}
+
+☆ asmFailure(reason ß)Θ{Θ(□,"",reason)}
+☆ asmShape(r Θ,n)β{
+ r.ok?r.error==""&&λr.data<=26×n:r.data==""&&λr.error>0
+}

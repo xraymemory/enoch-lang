@@ -1,0 +1,108 @@
+Ж tcLongLeafFallback{
+ body←║(Instruction)
+ move←cbALU(5,1,2,0)
+ ტ ი ε ↑4097{body←Ψbody move}
+ ✔λoptLeaf(body,17,■)==0&&λcertProposal(body,17,■).names==0
+ ✔λflatTighten(body,frontOne(2))==λbody
+ shift←Instruction(54,1,2,0,7)
+ ✔ optFold(shift,cbALU(18,0,1,2),■).op== -1
+ ✔¬wireSafe(Instruction(39,0,0,0,-1),128)
+ ✔¬certOperands(Instruction(50,0,1,2,-1),■)
+}
+
+Ж tcBatchMissingTable{
+ abi←"Mail{to,from,tag,value} Turn{state,action,out []Mail} ActorReport{status,workers,rounds,delivered,sent,dropped,restarts,pending,states []ი}"
+ src←abi+"☆▷(me,x,m Mail,n)Turn{Turn(x,0,║(Mail))} "+
+  "►()§●==0{ქ║(ი)║(Mail)1 4 2▷;0}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ init←IR(║(Instruction),"")
+ ref←checkGlobal(t,"step")
+ ✔λflatKernel(t,c,ref)==0
+ table←irBatches(t,c,init,■)
+ ✔ table.code.error==""&&λtable.code.ops==0&&table.table[ref]== -1
+ ტ ი,n ε t.nodes{
+  △ n.kind=="call"&&n.text=="actors"{
+   ტ targetID ε [-1,λt.nodes]{
+    broken←c
+    broken.bindings←Δc.bindings n.args[5]targetID
+    other←irBatches(t,broken,init,■)
+    ✔λother.code.ops==0&&other.table[ref]== -1
+   }
+  }
+  △ n.kind=="id"&&n.text=="x"{
+   f←FlatEnv(t,c,0,4,1000,frontFour(0,28,1,2))
+   ✔ flatSource(f,ი)== -1
+  }
+ }
+}
+
+Ж tcPacketBoundaryDisagreements{
+ arch←"linux-amd64"
+ ✔¬certTable(Ψ║(AsmSymbol)AsmSymbol(1,-1),64,□)
+ labels←ΨΨ║(AsmSymbol)AsmSymbol(1,0)AsmSymbol(2,0)
+ duplicate←ΨΨ║(Instruction)cbSymbol(1)cbSymbol(1)
+ hints←ΨΨ║(ß)""""
+ ✔ certPackets(arch,duplicate,hints,labels,"",0).error=="symbol table and code disagree"
+ data←Ψ║(Instruction)Instruction(6,0,0,0,-1)
+ ✔ certPackets(arch,data,Ψ║(ß)"x",║(AsmSymbol),"x",0).error=="invalid constant address"
+ malformed←ΨΨ║(ß)"sat\n""sat\n"
+ ✔ certReplyStatus(Θ(■,"sat\nunsat\n",""),malformed)==3
+ t←bootParse("☆ literal()ß{\"text\"}")
+ ✔ ctImage(arch,t,bootCheck(t),║(Instruction),║(AsmSymbol),║(ი),"",□)=="invalid process entry or startup edge"
+ ✔¬ctSame("a",1,"x")
+}
+
+Ж tcMachineScopedLoop{
+ src←"☆ borrow(xß)ß{x} f(xß,n)† 0<=n&&n<=5§●==n{"+
+     "j←0;ტ j<n¶ 0<=j&&j<=n▼ n-j{borrow(x);j←j+1}j}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ arch←"linux-amd64"
+ id←checkGlobal(t,"f")
+ ✔ c.ok&&certEligible(t,c,id)
+ source←certSource(t,c,t.nodes[id],║(ß))
+ env←irFunction(t,c,id,║(ი),║(ი),IR(║(Instruction),""),arch)
+ ✔ env.error==""&&source.error==""
+ plan←asmLayout(arch,env.ops)
+ ✔ plan.ok
+ labels←asmSort(plan.labels)
+ index←║(ი)
+ ტ label ε labels{index←Ψindex cbTarget(env.ops,label.name)}
+ start←certPosition(labels,index,irLabel(id))
+ stop←certPosition(labels,index,irLabel(id)+1)
+ ✔ certCallFrame(env.ops,start,stop,env.ops[start+1].imm)
+ machine←certMachinePool(t,t.nodes[id],env.ops,labels,index,start,stop,source.lines,□,source.cuts,certNoMap(),
+  certLiteralIDs(t),c.types,c.bindings,source.events)
+ ✔ machine.error==""&&λmachine.events==1
+}
+
+Ж tcMalformedMachineSourceAgreement{
+ arch←"linux-amd64"
+ realTree←bootParse("☆ raw(){5}")
+ wrong←bootParse("☆ raw()ß{5}")
+ c←bootCheck(realTree)
+ id←checkGlobal(realTree,"raw")
+ ✔ c.ok&&wrong.ok&&¬bootCheck(wrong).ok&&λwrong.nodes==λrealTree.nodes
+ code←irFunction(realTree,c,id,║(ი),║(ი),IR(║(Instruction),""),arch)
+ ✔ code.error==""
+ labels←ΨΨ║(AsmSymbol)AsmSymbol(irLabel(id),0)AsmSymbol(irLabel(id)+1,1)
+ index←frontTwo(0,cbTarget(code.ops,irLabel(id)+1))
+ rejected←certPrepare(arch,wrong,c,code.ops,labels,index,□)
+ ✔¬rejected.proof.ok&&φrejected.proof.error"invalid source result layout">=0
+ typed←bootParse("☆ value(xß)ß{x}☆ relay(xß)ß{value(x)}")
+ annotations←bootCheck(typed)
+ ✔ annotations.ok
+ compiled←irHere(IR(║(Instruction),""),1)
+ ტ name ε ["value","relay"]{
+  targetID←checkGlobal(typed,name)
+  compiled←irFunction(typed,annotations,targetID,║(ი),║(ი),compiled,arch)
+ }
+ ✔ compiled.error==""
+ table←asmSort(asmLayout(arch,compiled.ops).labels)
+ locations←║(ი)
+ ტ label ε table{locations←Ψlocations cbTarget(compiled.ops,label.name)}
+ request←certPrepare(arch,typed,annotations,compiled.ops,table,locations,□)
+ ✔ request.proof.error=="invalid borrowed return path"
+}

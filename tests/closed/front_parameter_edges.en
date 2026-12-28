@@ -1,0 +1,55 @@
+Ж tcRejectedValueSpecializations{
+ unit←polyGather(bootLex("Γ[N:ი]☆ length(){N}").tokens)
+ ✔ unit.error==""&&λunit.defs==1
+ d←unit.defs[0]
+ open←polyGlobal()
+ pending←║(PolyUse)
+ ტ bad ε ["length::[missing]","length::[1-2]","length::[1/0]","length::[65536+1]","length::[1.0]"]{
+  fail←polyResolve(bootLex(bad).tokens,0,unit.defs,open,pending,32)
+  ✔φfail.error"expected a closed natural expression">=0
+ }
+ malformed←polyDefault(d,Ψ║(ß)"nonliteral","bad")
+ ✔¬polyObligations(unit.defs,malformed,0,║(BootToken)).ok
+ missing←polyDefault(d,║(ß),"bad")
+ reject←polyRewrite(bootLex("N").tokens,unit.defs,missing,pending,║(BootToken))
+ ✔ reject.error!=""&&λreject.tokens==0
+ other←polyEmpty()
+ other.name←"Other"
+ ✔¬polyUsed(other,Ψpending malformed)
+ ტ invalid ε ["[1+2","[1/0]","[0-4]","[1+bad]","[1+2;3]"]{
+  original←bootLex(invalid).tokens
+  folded←polyFoldCounts(original)
+  ✔ folded.ok&&λfolded.tokens==λoriginal
+ }
+ ე←polyReadGeneric(bootLex("Γ[T]ე Opt{None;Some(T)}").tokens,0).item
+ ✔ polyEnum(ე)
+ useOpt←polyDefault(ე,Ψ║(ß)"i","OptI")
+ fake←bootLex("ე Opt{△;Some(T)}").tokens
+ ✔φpolyRewrite(fake,Ψ║(PolyDef)ე,useOpt,pending,║(BootToken)).error"invalid generic enum case">=0
+}
+
+Ж tcRefinementExpansionDepth{
+ plain←bootLex("ი").tokens
+ binder←refineWord("x",1)
+ predicate←bootLex("■").tokens
+ root←RefineDef("","Positive",plain,║(BootToken),1,binder,predicate)
+ defs←Ψ║(RefineDef)root
+ eight←ჯძ8║(ი)║(ß)"[]"""
+ narrow←RefineDef("","Rows",bootLex(eight+"Positive").tokens,║(BootToken),1,binder,predicate)
+ one←refineResolve(narrow,defs)
+ ✔ one.error==""&&λone.▬==17
+ deep←narrow
+ deep.▬←bootLex("[]"+eight+"Positive").tokens
+ ✔φrefineResolve(deep,defs).error"8 axes">=0
+ left←Я[refineWord("x",0);2048]
+ deep.▬←Ψleft refineWord("Positive",0)
+ ✔φrefineResolve(deep,defs).error"prefix too long">=0
+ useEight←eight+"ი"+ჯძ8║(ი)║(ß)"[1]"""
+ good←refineType(bootLex(useEight).tokens,0,defs,binder)
+ ✔ good.error==""&&λgood.clauses>0
+ tooMany←refineType(bootLex(useEight+"[1]").tokens,0,defs,binder)
+ ✔φtooMany.error"limit 8">=0
+ root.▬←║(BootToken)
+ bad←refineType(bootLex("Positive").tokens,0,Ψ║(RefineDef)root,binder)
+ ✔φbad.error"invalid refinement base">=0
+}

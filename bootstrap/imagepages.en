@@ -1,0 +1,18 @@
+Ђ "imagehash.en"
+
+imageHashPages(data ß)ß
+ †λdata%4096==0
+ §λ●==λdata/4096×32
+ ▼λdata
+{
+ n←λdata
+ △ n==0{→ ""}
+ △ n==4096{→ sha256Bytes(data)}
+ middle←n/8192×4096
+ left←data[0:middle]
+ right←data[middle:n]
+ hashes←imageHashPages(left)
+ // Equal-sized identical ranges have the same ordered sequence of digests.
+ △ n==2×middle&&left==right{→ hashes+hashes}
+ hashes+imageHashPages(right)
+}

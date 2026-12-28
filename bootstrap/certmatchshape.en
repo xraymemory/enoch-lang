@@ -1,0 +1,14 @@
+Ђ "certshape.en"
+
+// Match events are disjoint from calls, constructors and allocation marks.
+// A pattern operand is an unevaluated literal bound to a compiled table.
+☆ cdaSite(t Syntax,n Node)β{
+ n.kind=="call"&&n.text=="matches"&&λn.args==2&&checkChild(t,n,0).kind=="s"
+}
+☆ cdaEvent(id){-40000000000-id}
+☆ cdaEffect(◎)β{-42147483647<=◎&&◎<= -40000000000}
+☆ cdaID(event){-40000000000-event}
+☆ cdaLabel(t Syntax,label)β{
+ label>=1000000&&(label-1000000)%32==0&&
+ cdaSite(t,checkNode(t,(label-1000000)/32))
+}

@@ -1,0 +1,81 @@
+// An individual translated body can be well formed while its omitted
+// runtime dependencies invalidate the proof request as a whole.
+Ж tcMissingSpecializedSupport{
+ arch←"linux-amd64"
+ ტ j,src ε ["☆ formatFlag(xβ)ß{ςx}",
+  "☆ odd(n)β{n%2!=0}☆ select(xs []ი)[]ი{♀odd xs}"]{
+  t←bootParse(src)
+  c←bootCheck(t)
+  ✔ c.ok
+  program←IR(║(Instruction),"")
+  ტ fn ε t.nodes[t.root].args{
+   program←irFunction(t,c,fn,║(ი),frontOne(-2),program,arch)
+  }
+  ✔ program.error==""
+  ops←program.ops
+  labels←║(AsmSymbol)
+  ტ k,x ε ops{△ x.op==0{labels←Ψ(labels,AsmSymbol(x.imm,k))}}
+  labels←asmSort(labels)
+  index←║(ი)
+  ტ p ε labels{index←Ψ(index,p.pc)}
+  resultCode←certTranslate(arch,t,c,ops,labels,index,■,║(CertMapHint))
+  ✔ resultCode.proof.error==(j==0?"missing native startup for primitive":"invalid filter append or copy ABI")
+ }
+}
+
+Ж tcMissingTaskSupport{
+ t←bootParse("○ identity(x)§●==x{x}○ run(x)§●==x{p←◇ identity(x);◆ p}")
+ c←bootCheck(t)
+ ✔ c.ok
+ arch←"linux-arm64"
+ prefix←Δ(Я([cbConst(1,0);34]),33,ctFrame(39,93))
+ program←IR(prefix,"")
+ ტ fn ε t.nodes[t.root].args{program←irFunction(t,c,fn,║(ი),║(ი),program,arch)}
+ ✔ program.error==""
+ ops←program.ops
+ labels←║(AsmSymbol)
+ ტ k,x ε ops{△ x.op==0{labels←Ψ(labels,AsmSymbol(x.imm,k))}}
+ labels←asmSort(labels)
+ index←║(ი)
+ ტ p ε labels{index←Ψ(index,p.pc)}
+ rejected←certTranslate(arch,t,c,ops,labels,index,□,║(CertMapHint))
+ ✔ rejected.proof.error=="task runtime code disagrees with ABI"
+ fn←checkGlobal(t,"run")
+ f←t.nodes[fn]
+ src←certSource(t,c,f,║(ß))
+ start←certPosition(labels,index,certLabelFor(fn))
+ stop←certPosition(labels,index,certLabelFor(fn)+1)
+ marker←certPosition(labels,index,cjBase(ctrNode(src.events[0].◎)))
+ ტ j,pos ε [start+4,marker+2]{
+  bad←Δ(ops,pos,j==0?cbStore(0,9,8×c.slots[fn]):cbConst(2,777))
+  response←certMachineWithSlots(t,f,bad,labels,index,start,stop,src.lines,□,src.cuts,
+   certNoMap(),certLiteralIDs(t),c.types,c.bindings,c.slots,src.events)
+  ✔ response.error==(j==0?"invalid task flag or control flow":"invalid Linux thread mapping or guard")
+ }
+ wrong←c
+ wrong.bindings←Δ(c.bindings,ctrNode(src.events[0].◎),-1)
+ ✔ ¬ctrTaskSafe(t,wrong)
+ failed←certServices(arch,t,wrong,ops,labels,index,1,□,□,□,□,□,□,□,■,□,□,□,□)
+ ✔ failed.error=="unsafe Linux task dependency"
+}
+
+Ж tcUnmatchedMachineMarkers{
+ t←bootParse("☆ leaf(){42}")
+ f←t.nodes[checkGlobal(t,"leaf")]
+ ops←sysAssemble("linux-amd64","label L0; enter 0; imm r0 42; imm r1 0; label L1; leave 0; ret;")
+ ტ ი,marker ε [cxBase(0)+4,cjBase(0)]{
+  damaged←Δ(ops,2,cbSymbol(marker))
+  out←certMachine(t,f,damaged,║(AsmSymbol),║(ი),0,4,║(ß),□,║(CertCut),certNoMap())
+  ✔ out.error==(ი==0?"invalid isolation frame":"missing task boundary")
+ }
+ scoped←sysAssemble("linux-amd64","label L0; enter 16; load r6 ctx 0; store r6 sp 0; imm r0 1;"+
+  " label L1; load r6 sp 0; store r6 ctx 0; leave 16; ret;")
+ ✔ certCallFrame(scoped,0,5,16)
+ patch←Ψ(║(CertEvent),CertEvent(cfEventID(0),"p",║(ß)))
+ ტ op ε [30,47]{
+  damaged←Δ(scoped,4,cxCall(op))
+  bad←certMachinePool(t,f,damaged,║(AsmSymbol),║(ი),0,5,║(ß),□,║(CertCut),certNoMap(),
+   ║(ი),║(ß),║(ი),patch)
+  ✔ bad.error!=""&&φ(bad.error,"frame")== -1
+ }
+}

@@ -1,0 +1,140 @@
+Ђ "std/platform/compressbzwrite"
+Ђ "std/platform/compressbzip"
+
+// One adaptive canonical codebook per block. Block boundaries need not
+// coincide with byte boundaries, so pass the exact partial byte onward.
+○ bzeBlock(raw ß,checksum,carry,width)BzeBits
+ † 1<=λ(raw)&&λ(raw)<=bzeSourceSize()&&word32(checksum)&&bzeBitState(carry,width)
+ § ¬●.ok||bzeValidBits(●)&&λ(●.text)>0
+{
+ runs←bzeRuns(raw)
+ △ λ(runs)==0{→ bzeBadBits()}
+ bwt←¤(bzeTransform(runs))
+ △ ¬bzeColumnOK(bwt,λ(runs)){→ bzeBadBits()}
+ symbols←¤(bzeFront(bwt.bytes))
+ △ ¬bzeSymbolOK(symbols){→ bzeBadBits()}
+ weights←¤(bzeWeights(symbols))
+ △ λ(weights)<3||λ(weights)>258{→ bzeBadBits()}
+ lengths←bzeLengths(weights)
+ book←bzeCanonical(lengths)
+ △ ¬bzeBookOK(book,λ(symbols.alphabet)+2){→ bzeBadBits()}
+ fields←bzeFields(symbols,book,bwt.original,checksum)
+ △ λ(fields)==0{→ bzeBadBits()}
+ answer←bzeBits(fields,carry,width)
+ △ ¬answer.ok||λ(answer.text)==0{→ bzeBadBits()}
+ answer
+}
+
+○ bzeTrailer(combined,carry,width)ß
+ † word32(combined)&&bzeBitState(carry,width)
+ § λ(●)==0||λ(●)==(width==0?10:11)
+{
+ bits←bzeBits(Ψ(Ψ(║(ი),bzeField(0x177245385090,48)),bzeField(combined,32)),carry,width)
+ △ ¬bits.ok||λ(bits.text)!=10||bits.width!=width{→ ""}
+ width==0?bits.text:bits.text+ლ(bits.carry<<(8-width),1)
+}
+
+☆ bzeEmpty()ß{"BZh1\x17\x72\x45\x38\x50\x90\x00\x00\x00\x00"}
+○ bzeStream(data ß,span)Θ
+ † 1024<=span&&span<=bzeSourceSize()
+ § validOutcome(●)
+ § ¬●.ok||λ(data)<=codecLimit()&&14<=λ(●.data)
+ § λ(data)!=0||●.ok&&●.data==bzeEmpty()
+{
+ △ λ(data)>codecLimit(){→ codecFailure("BZip2 input exceeds 32 MiB")}
+ △ λ(data)==0{→ codecSuccess(bzeEmpty())}
+ parts←Ψ(║(ß),"BZh1")
+ total←4
+ first←0
+ carry←0
+ width←0
+ combined←0
+ ტ first<λ(data)
+  ¶ 0<=first&&first<=λ(data)&&λ(parts)<=first+1&&4<=total&&total<=codecLimit()
+  ¶ bzeBitState(carry,width)&&word32(combined)
+  ▼ λ(data)-first{
+  past←λ(data)-first>span?first+span:λ(data)
+  raw←data[first:past]
+  checksum←bzChecksum(raw)
+  output←¤(bzeBlock(raw,checksum,carry,width))
+  △ ¬output.ok{→ codecFailure("BZip2 block rejected")}
+  △ total+λ(output.text)>codecLimit(){→ codecFailure("BZip2 output exceeds 32 MiB")}
+  parts←Ψ(parts,output.text)
+  total←total+λ(output.text)
+  carry←output.carry
+  width←output.width
+  first←past
+  combined←bzCombined(combined,checksum)
+ }
+ end←bzeTrailer(combined,carry,width)
+ △ λ(end)<10||total+λ(end)>codecLimit(){→ codecFailure("BZip2 trailer exceeds limit")}
+ text←ჯ(Ψ(parts,end),"")
+ △ λ(text)!=total+λ(end){→ codecFailure("BZip2 stream assembly failed")}
+ codecSuccess(text)
+}
+
+// Check the inverse transformation with the independent block decoder.
+// Compare each decoded slice immediately, keeping no second full copy
+// of the uncompressed input. Accept one complete, nonrandomized member.
+○ bzeConfirm(encoded ß,expected ß)β
+ § ¬●||14<=λ(encoded)&&λ(encoded)<=codecLimit()&&λ(expected)<=codecLimit()&&
+  encoded[0:4]=="BZh1"
+{
+ △ λ(encoded)<14||λ(encoded)>codecLimit()||λ(expected)>codecLimit()||encoded[0:4]!="BZh1"{→ □}
+ total←0
+ combined←0
+ bit←32
+ ტ bit<8×λ(encoded)
+  ¶ 0<=total&&total<=λ(expected)&&32<=bit&&bit<=8×λ(encoded)&&word32(combined)
+  ▼ 8×λ(encoded)-bit{
+  marker←bzBits(encoded,bit,48)
+  △ marker==0x177245385090{
+   end←bit+80
+   padding←(8-end%8)%8
+   → total==λ(expected)&&end+padding==8×λ(encoded)&&
+    bzBits(encoded,bit+48,32)==combined&&bzBits(encoded,end,padding)==0
+  }
+  △ marker!=0x314159265359||bit+48>8×λ(encoded){→ □}
+  left←λ(expected)-total
+  block←¤(bzDecodeBlock(encoded,bit+48,100000,left>bzeSourceSize()?bzeSourceSize():left))
+  n←λ(block)-12
+  △ n<=0||n>left{→ □}
+  next←ყ(block,0,8)
+  △ next<=bit||next>8×λ(encoded)||block[12:λ(block)]!=expected[total:total+n]{→ □}
+  combined←bzCombined(combined,ყ(block,8,4))
+  total←total+n
+  bit←next
+ }
+ □
+}
+
+○ bzip2PackBlocks(data ß,span)Θ
+ † 1024<=span&&span<=bzeSourceSize()
+ § validOutcome(●)
+ § ¬●.ok||λ(data)<=codecLimit()&&14<=λ(●.data)&&(●.data==bzeEmpty()||ა(●.data,"BZh1"))
+ § λ(data)!=0||●.ok&&●.data==bzeEmpty()
+{
+ △ λ(data)==0{→ codecSuccess(bzeEmpty())}
+ encoded←¤(bzeStream(data,span))
+ △ ¬encoded.ok{→ encoded}
+ △ ¬ა(encoded.data,"BZh1")||¬bzeConfirm(encoded.data,data){→ codecFailure("BZip2 inverse check failed")}
+ encoded
+}
+
+○ bzip2Pack(data ß)Θ
+ § validOutcome(●)
+ § ¬●.ok||λ(data)<=codecLimit()&&14<=λ(●.data)&&(●.data==bzeEmpty()||ა(●.data,"BZh1"))
+ § λ(data)!=0||●.ok&&●.data==bzeEmpty()
+{bzip2PackBlocks(data,8192)}
+
+Ж bzeStreamHeader{
+ ✔ bzip2Pack("").data==bzeEmpty()
+ ✔ bzeTrailer(0,0,0)==bzeEmpty()[4:14]
+ ✔ bzip2Unpack(bzeEmpty()).data==""
+ ✔ ¬bzeConfirm(bzeEmpty(),"x")
+}
+Ж bzeRoundTrip{
+ encoded←bzip2Pack("banana")
+ ✔ encoded.ok&&bzip2Unpack(encoded.data).data=="banana"
+ ✔ ¬bzeConfirm(encoded.data,"bananas")
+}

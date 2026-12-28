@@ -1,0 +1,92 @@
+Ж tcProofPersistentUpdates{
+ program←"Box{x,y} Pair{left Box,right Box}"+
+  "update(v Pair,n)Pair§●.left.x==n§●.right.x==v.right.x{out←v;out.left.x←n;✔ out.right.x==v.right.x;out}"+
+  "run()§●==8{p←Pair(Box(2,3),Box(4,5));q←update(p,8);✔ p.left.x==2;"+
+  "a←[p,q];β←a;a[1].left.y←12;✔β[1].left.y==3;"+
+  "o←Θ(■,\"data\",\"\");o.data←\"new\";✔ o.ok;"+
+  "f←▓(3,\"hello\",□);f.close←■;✔ f.used==3;a[1].left.x}"+
+  "Ж t{✔ run()==8}"
+ t←bootParse(program)
+ c←bootCheck(t)
+ ✔ c.ok&&bootTests(t,c).ok
+ p←vcPlan(t,c,□)
+ ✔ p.error==""
+ ტ name ε ["(store ","(select ","assignment index","(mk","field2147483647_","field2147483648_"]{
+  ✔φp.script name>=0
+ }
+}
+
+Ж tcProofUpdateBounds{
+ t←bootParse("Item{x} f(v Item)§●==1{x←v;x.x←1;x.x}")
+ c←bootCheck(t)
+ ✔ c.ok
+ fn←checkGlobal(t,"f")
+ ctx←VCContext(t,c,fn)
+ z←vcValue(vcStart(║(ß)),"1")
+ ტ part ε [VCPart("Item","a","",-1),VCPart("Item","a","",1),VCPart("Missing","a","",0),VCPart("Frame","a","",3)]{
+  ✔φvcRebuild(t,z,part,0).error"invalid update field">=0
+ }
+ ✔φvcRebuild(t,vcStart(║(ß)),VCPart("Item","v","",0),0).error"empty update">=0
+ first←checkChild(t,checkChild(t,t.nodes[fn],3),0)
+ assign←checkChild(t,checkChild(t,t.nodes[fn],3),1)
+ left←assign.args[0]
+ rhs←assign.args[1]
+ root←vcRoot(ctx,left)
+ ✔ t.nodes[root].text=="x"
+ state←vcParameters(ctx,z)
+ state←vcAssign(ctx,state,first.args[0],first.args[1],0)
+ ✔ vcAssign(ctx,state,left,rhs,0).error==""
+ ✔ vcAssign(ctx,state,fn,rhs,0).error!=""
+ ✔ vcAssign(ctx,z,left,rhs,0).error!=""
+ ✔ vcRoot(ctx,-1)== -1&&vcRoot(ctx,λt.nodes)== -1
+ ტ link ε [-1,left]{
+  altered←t
+  altered.nodes←Δt.nodes left Node("get","x",0,frontOne(link))
+  ✔ vcRoot(VCContext(altered,c,fn),left)== -1
+ }
+ wrong←c
+ wrong.types←Δc.types root"Unknown"
+ ✔φvcAssign(VCContext(t,wrong,fn),state,left,rhs,0).error"assignment record">=0
+ array←bootParse("f(v [2]ი)§●==3{x←v;x[1]←3;x[1]}")
+ ann←bootCheck(array)
+ at←checkGlobal(array,"f")
+ line←checkChild(array,checkChild(array,array.nodes[at],3),1)
+ path←vcRoot(VCContext(array,ann,at),line.args[0])
+ ტ invalid ε ["s","[]i"]{
+  bad←ann
+  bad.types←Δann.types path invalid
+  ✔φvcAssign(VCContext(array,bad,at),state,line.args[0],line.args[1],0).error"immutable update path">=0
+ }
+}
+
+Ж tcProofContractErrors{
+ sources←[
+  "►()†■§●==0{0}",
+  "f(x){x}",
+  "f(x)§■{x}",
+  "f(x)§●==x{→ x}"
+ ]
+ ტ ი,src ε sources{
+  t←bootParse(src)
+  ✔ t.ok
+  fn←t.nodes[t.root].args[0]
+  checked←bootCheck(t)
+  △ი<3{
+   // Diagnostics for incomplete annotations must precede proof generation.
+   ✔¬checked.ok||vcPlan(t,checked,□).error!=""
+  }▽{
+   z←vcStart(║(ß))
+   ✔ vcFunction(VCContext(t,checked,t.root),z,□).error!=""
+   changed←t
+   decl←t.nodes[fn]
+   changed.nodes←Δt.nodes fn Node("fn",decl.text,0,║(ი))
+   ✔ vcFunction(VCContext(changed,checked,fn),z,□).error!=""
+   changed.nodes←Δt.nodes decl.args[1]Node("type","Unknown",0,║(ი))
+   ✔ vcFunction(VCContext(changed,checked,fn),z,□).error!=""
+   changed.nodes←Δt.nodes decl.args[2]Node("contracts","",0,║(ი))
+   ✔φvcFunction(VCContext(changed,checked,fn),z,□).error"requires a postcondition">=0
+   changed.nodes←Δt.nodes decl.args[2]Node("contracts","",0,frontOne(0))
+   ✔φvcFunction(VCContext(changed,checked,fn),z,□).error"invalid function contract">=0
+  }
+ }
+}

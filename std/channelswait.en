@@ -1,0 +1,122 @@
+Ђ "std/channelsselect"
+
+// A ticket names one pending operation. The scheduler removes it after
+// exactly one choice wins. A received item belongs to that delivery.
+Γ[T] ChannelWait{ticket,scope,cases []ChannelCase::[T],cursor}
+Γ[T] ChannelPool{ok β,error ß,channels []Channel::[T],waiting []ChannelWait::[T]}
+ChannelMatch{other,index}
+☆ channelMiss()ChannelMatch{ChannelMatch(-1,-1)}
+
+Γ[T] ☆ channelPoolBad(why ß)ChannelPool::[T]{
+ ChannelPool::[T](□,why,║(Channel::[T]),║(ChannelWait::[T]))
+}
+Γ[T] ☆ channelPoolShape(pool ChannelPool::[T])β{
+ pool.ok?pool.error==""&&channelLanesOK::[T](pool.channels)&&λ(pool.waiting)<=64:
+ pool.error!=""&&λ(pool.waiting)==0&&λ(pool.channels)==0
+}
+Γ[T] ☆ channelWaitOK(w ChannelWait::[T],count)β{
+ w.ticket>=0&&0<=w.scope&&w.scope<4096&&λ(w.cases)<=16&&channelCasesOK::[T](count,w.cases,w.cursor)
+}
+Γ[T] ☆ channelSingle(ticket,scope,op ChannelCase::[T])ChannelWait::[T]{
+ ChannelWait::[T](ticket,scope,Ψ(║(ChannelCase::[T]),op),0)
+}
+
+Γ[T] ○ channelPoolValid(pool ChannelPool::[T])β
+ § ¬●||pool.ok&&channelPoolShape::[T](pool)
+{
+ △ ¬pool.ok||¬channelPoolShape::[T](pool){→ □}
+ ტ j,w ε pool.waiting{
+  △ ¬channelWaitOK::[T](w,λ(pool.channels))||Э(k,0,j,pool.waiting[k].ticket==w.ticket){→ □}
+ }
+ ■
+}
+
+Γ[T] ○ channelPool(lanes []Channel::[T])ChannelPool::[T]
+ § channelPoolShape::[T](●)&&●.ok==channelLanesOK::[T](lanes)&&λ(●.waiting)==0
+ § ¬●.ok||λ(●.channels)==λ(lanes)
+{
+ △ ¬channelLanesOK::[T](lanes){→ channelPoolBad::[T]("invalid channel list")}
+ ChannelPool::[T](■,"",lanes,║(ChannelWait::[T]))
+}
+
+Γ[T] ○ channelPark(pool ChannelPool::[T],w ChannelWait::[T])ChannelPool::[T]
+ § channelPoolShape::[T](●)
+ § ¬●.ok||pool.ok&&λ(●.waiting)==λ(pool.waiting)+1&&λ(●.channels)==λ(pool.channels)
+ § ¬●.ok||●.waiting[λ(pool.waiting)].ticket==w.ticket&&channelWaitOK::[T](w,λ(pool.channels))
+{
+ △ ¬channelPoolValid::[T](pool)||λ(pool.waiting)==64||¬channelWaitOK::[T](w,λ(pool.channels)){
+  → channelPoolBad::[T]("invalid or full channel wait list")
+ }
+ △ Э(j,0,λ(pool.waiting),pool.waiting[j].ticket==w.ticket){→ channelPoolBad::[T]("duplicate channel ticket")}
+ ChannelPool::[T](■,"",pool.channels,Ψ(pool.waiting,w))
+}
+
+Γ[T] ○ channelCloseLane(pool ChannelPool::[T],lane)ChannelPool::[T]
+ § channelPoolShape::[T](●)
+ § ¬●.ok||pool.ok&&λ(●.channels)==λ(pool.channels)&&λ(●.waiting)==λ(pool.waiting)
+ § ¬●.ok||0<=lane&&lane<λ(●.channels)&&●.channels[lane].closed&&
+  λ(●.channels[lane].items)==λ(pool.channels[lane].items)
+{
+ △ ¬channelPoolValid::[T](pool)||lane<0||lane>=λ(pool.channels)||pool.channels[lane].closed{
+  → channelPoolBad::[T]("invalid lane or already closed")
+ }
+ ▷←channelClose::[T](pool.channels[lane])
+ ChannelPool::[T](■,"",Δ(pool.channels,lane,▷.channel),pool.waiting)
+}
+
+Γ[T] ☆ channelOpposite(a ChannelCase::[T],β ChannelCase::[T])β{
+ a.lane==β.lane&&channelSending::[T](a.offer)!=channelSending::[T](β.offer)
+}
+
+// Search only later waiters. An older ready alternative would already
+// have won. A ticket can never rendezvous with another of its own cases.
+Γ[T] ○ channelPartner(waits []ChannelWait::[T],current,op ChannelCase::[T])ChannelMatch
+ † 0<=current&&current<λ(waits)&&λ(waits)<=64
+ § ●.other== -1&&●.index== -1||current<●.other&&●.other<λ(waits)&&
+  0<=●.index&&●.index<λ(waits[●.other].cases)&&
+  channelOpposite::[T](op,waits[●.other].cases[●.index])
+{
+ start←current+1
+ ტ j,next ε waits[start:λ(waits)]{
+  n←λ(next.cases)
+  △ 0<n&&n<=16&&0<=next.cursor&&next.cursor<n{
+   ტ k,unused ε ↑(n){
+    index←channelIndex(next.cursor,k,n)
+    △ channelOpposite::[T](op,next.cases[index]){→ ChannelMatch(start+j,index)}
+   }
+  }
+ }
+ channelMiss()
+}
+
+// Remove one or two completed entries without reordering pending tickets.
+☆ channelSource(k,first,second){k+(k>=first?1:0)+(second>=0&&k+1>=second?1:0)}
+Γ[T] ○ channelRemove(waits []ChannelWait::[T],first,second)[]ChannelWait::[T]
+ † 0<=first&&first<λ(waits)&&λ(waits)<=64&&(second== -1||first<second&&second<λ(waits))
+ § λ(●)==λ(waits)-(second<0?1:2)
+ § ∀(j,0,λ(●),0<=channelSource(j,first,second)&&channelSource(j,first,second)<λ(waits)&&
+  ●[j].ticket==waits[channelSource(j,first,second)].ticket)
+{
+ remaining←║(ChannelWait::[T])
+ ტ ი,w ε waits
+  ¶ λ(remaining)==ი-(first<ი?1:0)-(second>=0&&second<ი?1:0)
+  ¶ ∀(j,0,λ(remaining),0<=channelSource(j,first,second)&&channelSource(j,first,second)<λ(waits)&&
+   remaining[j].ticket==waits[channelSource(j,first,second)].ticket){
+  △ ი!=first&&ი!=second{remaining←Ψ(remaining,w)}
+ }
+ remaining
+}
+
+Ж channelParkCases{
+ lane←channelNew::[ი](0)
+ start←channelPool::[ი](Ψ(║(Channel::[ი]),lane))
+ sender←channelSingle::[ი](1,0,channelSendCase::[ი](0,42))
+ receiver←channelSingle::[ი](2,0,channelReceiveCase::[ი](0))
+ a←channelPark::[ი](start,sender)
+ β←channelPark::[ი](a,receiver)
+ ✔ β.ok&&λ(β.waiting)==2&&¬channelPark::[ი](β,receiver).ok
+ ✔ channelPartner::[ი](β.waiting,0,sender.cases[0]).other==1
+ ✔ channelPartner::[ი](β.waiting,1,receiver.cases[0]).other== -1
+ ✔ λ(channelRemove::[ი](β.waiting,0,1))==0&&channelRemove::[ი](β.waiting,0,-1)[0].ticket==2
+ ✔ channelCloseLane::[ი](β,0).channels[0].closed
+}

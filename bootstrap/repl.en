@@ -1,0 +1,145 @@
+Ђ "replparse.en"
+Ђ "verify.en"
+Ђ "replvalue.en"
+
+// Values are never re-parsed from printed text. An edit rechecks and
+// reevaluates the worksheet dependency order from its original expressions.
+ReplValue{ok β,value ReduceValue,typ ß,error ß}
+ReplTick{saved ß,rejected β,stop β}
+☆ replFailure(why ß)ReplValue{ReplValue(□,reduceEmpty(),"",why==""?"worksheet rejected":why)}
+☆ replValueOK(v ReplValue)β{v.ok?v.error==""&&0<=v.value.tag&&v.value.tag<=7:v.error!=""}
+☆ replLimit(){131073}
+☆ replSnapshot(ß ß)ReplTick{ReplTick(ß,□,□)}
+
+// Verify the full tree before reducing any body statement. The only
+// generated return is a literal zero with a fixed result contract. The
+// result displayed comes from the selected statement in that same tree.
+replEvaluate(edit ReplEdit)ReplValue
+ § replValueOK(●)
+{
+ compiled←replCompile(edit)
+ t←compiled.tree
+ △ ¬t.ok{→ replFailure(t.error)}
+ c←bootCheck(t)
+ △ ¬c.ok{→ replFailure(c.error)}
+ plan←bootVerify(t,c,□)
+ △ plan.error!=""{→ replFailure(plan.error)}
+ owner←compiled.owner
+ ctx←ReduceContext(t,c,owner,-1,reduceEmpty())
+ f←checkNode(t,owner)
+ body←checkChild(t,f,3)
+ r←reduceEnter(ctx,reduceInitial(50000000),owner)
+ △ r.error!=""{→ replFailure(r.error)}
+ answer←reduceEmpty()
+ typ←""
+ ტ id ε body.args{
+  r←reduceEval(ctx,r,id,□,1024)
+  △ r.error!=""{→ replFailure(r.error)}
+  △ r.done||λ(r.steps)!=0||λ(r.consumers)!=0{→ replFailure("unfinished computation")}
+  △ id==compiled.display{
+   answer←r.value
+   typ←checkData(c.types,id)
+  }
+ }
+ △ r.value.tag!=1||r.value.word!=0{→ replFailure("session contract failed")}
+ △ compiled.display>=0&&answer.tag==0||answer.tag<0||answer.tag>7{→ replFailure("missing result")}
+ △ 4<=answer.tag&&answer.tag<=6{typ←replPreview(t,r.pool,answer,typ,4)}
+ ReplValue(■,answer,typ,"")
+}
+
+replDisplay(v ReplValue)
+ † v.ok&&replValueOK(v)
+ § ●==0
+{
+ x←v.value
+ △ x.tag==0{→ ★("ok")}
+ △ x.tag==1{→ ★(x.word)}
+ △ x.tag==2{→ ★(reduceTrue(x))}
+ △ x.tag==7{→ ★(x.fp)}
+ △ x.tag==3{
+  △ λ(x.data)>8192{→ ★("s ("+ς(λ(x.data))+" bytes)")}
+  escaped←prettyString(Pretty(║(ß),0,""),x.data)
+  → ★(ჯ(escaped.parts,""))
+ }
+ ★(v.typ)
+}
+
+replError(old ß,why ß)ReplTick
+ § ●.rejected&&●.saved==old&&¬●.stop
+{
+ text←λ(why)>4096?"invalid worksheet":why
+ ★("! "+text)
+ ReplTick(old,■,□)
+}
+
+replTurn(saved ß,line ß)ReplTick
+ † λ(saved)<=replLimit()
+ § λ(●.saved)<=replLimit()
+ § ¬●.rejected||●.saved==saved&&¬●.stop
+ § line!=":quit"||●.stop&&¬●.rejected&&●.saved==saved
+{
+ △ line==":quit"{→ ReplTick(saved,□,■)}
+ cut←φ(saved,"\x00")
+ source←cut<0?saved:saved[0:cut]
+ previous←cut<0?"":saved[cut+1:λ(saved)]
+ △ λ(source)>replMax()||λ(previous)>replMax(){→ replError(saved,"invalid session history")}
+ △ line==""||ა(line,"//"){→ replSnapshot(saved)}
+ △ line==":help"{
+  ★("Use an expression, name=expression, spec, pure, record, test or assert")
+  ★(":list  :undo  :reset  :quit")
+  → replSnapshot(saved)
+ }
+ △ line==":list"{
+  △ source!=""&&λ(source)>0{★(source[0:λ(source)-1])}▽{★("(empty)")}
+  → replSnapshot(saved)
+ }
+ △ line==":undo"{
+  △ cut<0{→ replError(saved,"no previous revision")}
+  ★("ok")
+  → replSnapshot(previous+"\x00"+source)
+ }
+ △ line==":reset"{★("ok");→ replSnapshot("\x00"+source)}
+ edit←replEdit(source,line)
+ △ edit.error!=""{→ replError(saved,edit.error)}
+ next←edit.update?replBytes(edit.lines):source
+ △ edit.update&&next==""{→ replError(saved,"session size limit")}
+ value←replEvaluate(edit)
+ △ ¬value.ok{→ replError(saved,value.error)}
+ replDisplay(value)
+ edit.update?replSnapshot(next+"\x00"+source):replSnapshot(saved)
+}
+
+replInput(raw ß)ß
+ § λ(●)<=λ(raw)
+{
+ n←λ(raw)
+ △ n>0&&raw[n-1]==10{n←n-1}
+ △ n>0&&raw[n-1]==13{n←n-1}
+ ჭ(raw[0:n])
+}
+Ж sessionTerminators{
+ ✔ replInput("  x←6\r\n")=="x←6"&&replInput(" x←6\n")=="x←6"
+ ✔ replInput("1+2")=="1+2"&&replInput("\n")==""&&replInput("")==""
+}
+
+replSession(batch β)
+ § ●==0||●==1
+{
+ △ ¬batch{★("EnochScript 0.6.0   :help for commands   :quit to finish")}
+ history←""
+ failed←□
+ ▷←0
+ ტ ▷<1000000 ¶ 0<=▷&&▷<=1000000&&λ(history)<=replLimit() ▼ 1000000-▷{
+  input←█("io.line","","",0)
+  △ ¬input.ok{★("! input error");→ 1}
+  △ λ(input.data)==0{→ batch&&failed?1:0}
+  △ λ(input.data)>=65536&&¬ჰ(input.data,"\n"){★("! oversized input line");→ 1}
+  tick←replTurn(history,replInput(input.data))
+  history←tick.saved
+  failed←failed||tick.rejected
+  △ tick.stop{→ batch&&failed?1:0}
+  ▷←▷+1
+ }
+ ★("! line budget exhausted")
+ 1
+}

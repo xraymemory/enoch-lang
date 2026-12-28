@@ -1,0 +1,180 @@
+Ђ "std/platform/unicodecase"
+Ђ "std/platform/unicodepropsdata"
+
+// Keys contain only UCD ASCII names. Delimiter bytes in a caller-supplied
+// name cannot select substrings of the property index or its binary offsets.
+☆ unicodeTableName(name ß)β{
+ 1<=λ(name)&&λ(name)<=64&&∀(j,0,λ(name),name[j]==95||
+  65<=name[j]&&name[j]<=90||97<=name[j]&&name[j]<=122||48<=name[j]&&name[j]<=57)
+}
+
+○ unicodeCanonical(name ß)ß
+ † λ(name)<=64
+ § λ(●)<=64
+ § λ(name)==0||λ(●)>0
+{
+ aliases←ucdAliasRows()
+ key←"\x00"+name+"\x01"
+ p←φ(aliases,key)
+ △ p<0{→ name}
+ start←p+λ(key)
+ rest←aliases[start:λ(aliases)]
+ n←φ(rest,"\x00")
+ n<=0||n>64?name:rest[0:n]
+}
+
+☆ unicodeRangeWord(rows ß,k){ყ(rows,8×k,8)}
+☆ unicodeRangeContains(rows ß,k,code)β{
+ 0<=k&&k<λ(rows)/8&&unicodeRangeWord(rows,k)%2097152<=code&&code<=unicodeRangeWord(rows,k)/2097152
+}
+
+○ unicodeInterval(rows ß,a,β,code)
+ † 0<=a&&a<=β&&β<=λ(rows)/8
+ § ●== -1||a<=●&&●<β&&unicodeRangeContains(rows,●,code)
+{
+ lo←a
+ hi←β
+ ტ lo<hi ¶ a<=lo&&lo<=hi&&hi<=β ▼ hi-lo{
+  mid←(lo+hi)/2
+  value←unicodeRangeWord(rows,mid)
+  △ code<value%2097152{hi←mid}
+  ▽ △ code>value/2097152{lo←mid+1}
+  ▽{→ mid}
+ }
+ -1
+}
+
+○ unicodeProperty(code,name ß)β
+ § ¬●||unicodeCode(code)&&unicodeTableName(name)
+{
+ △ ¬unicodeCode(code)||¬unicodeTableName(name){→ □}
+ labels←ucdPropertyKeys()
+ key←"\xff\xff\xff\xff"+name+"\xff"
+ pos←φ(labels,key)
+ △ pos<0||pos+λ(key)+8>λ(labels){→ □}
+ from←ყ(labels,pos+λ(key),4)
+ to←ყ(labels,pos+λ(key)+4,4)
+ rows←ucdPropertyRanges()
+ △ from<0||to<=from||to>λ(rows)/8{→ □}
+ unicodeInterval(rows,from,to,code)>=0
+}
+
+○ unicodeIn(code,table ß)β
+ § ¬●||unicodeCode(code)&&0<λ(table)&&λ(table)<=64
+ § table!="White_Space"&&table!="Space"||●==unicodeSpace(code)
+{
+ △ table=="White_Space"||table=="Space"{→ unicodeSpace(code)}
+ △ ¬unicodeCode(code)||¬unicodeTableName(table){→ □}
+ name←unicodeCanonical(table)
+ kind←unicodeCategory(code)
+ △ name=="Unknown"{→ kind=="Cn"||kind=="Co"||kind=="Cs"}
+ △ name=="LC"{→ kind=="Lu"||kind=="Ll"||kind=="Lt"}
+ △ kind==name||λ(name)==1&&kind[0]==name[0]{→ ■}
+ unicodeProperty(code,name)
+}
+
+○ unicodeOneOfHan(code)β
+ § ¬●||unicodeCode(code)
+ § code>=128||¬●
+{code>=128&&unicodeProperty(code,"Han")}
+
+// Replace each maximal run of invalid UTF-8 bytes once. The runeCodes API
+// separately reports one replacement per bad byte, as does Go iteration.
+○ repairUTF8(text ß)ß
+ † λ(text)<=715827882
+ § λ(●)<=3×λ(text)
+ § λ(text)!=0||●==text
+{
+ △ λ(text)==0{→ text}
+ parts←║(ß)
+ start←0
+ k←0
+ ტ k<λ(text)
+  ¶ λ(parts)<=start&&start<=k&&k<=λ(text)
+  ▼ λ(text)-k{
+  r←utf8At(text,k)
+  △ r.ok{k←k+r.width}▽{
+   △ start<k{parts←Ψ(parts,text[start:k])}
+   parts←Ψ(parts,"�")
+   k←k+1
+   after←k
+   ტ k<λ(text)&&¬utf8ValidAt(text,k)
+    ¶ λ(parts)<=k&&after<=k&&k<=λ(text)
+    ▼ λ(text)-k{k←k+1}
+   start←k
+  }
+ }
+ △ λ(parts)==0{→ text}
+ △ start<k{parts←Ψ(parts,text[start:k])}
+ out←ჯ(parts,"")
+ λ(out)<=3×λ(text)?out:""
+}
+
+○ stripUnicode(text ß)ß
+ § λ(●)<=λ(text)
+ § λ(text)!=0||●==text
+{
+ start←0
+ ტ start<λ(text) ¶ 0<=start&&start<=λ(text) ▼ λ(text)-start{
+  r←utf8At(text,start)
+  △ ¬unicodeSpace(r.code){
+   end←λ(text)
+   ტ end>start ¶ start<=end&&end<=λ(text) ▼ end-start{
+    last←utf8DecodeLastRune(text[start:end])
+    △ ¬unicodeSpace(last.code){→ text[start:end]}
+    end←end-last.width
+   }
+   → ""
+  }
+  start←start+r.width
+ }
+ ""
+}
+
+○ wordFields(text ß)[]ß
+ § λ(●)<=λ(text)
+ § ∀(ი,0,λ(●),λ(●[ი])>0)
+{
+ fields←║(ß)
+ k←0
+ start←0
+ ტ k<λ(text)
+  ¶ λ(fields)<=start&&start<=k&&k<=λ(text)
+  ¶ ∀(ი,0,λ(fields),λ(fields[ი])>0)
+  ▼ λ(text)-k{
+  r←utf8At(text,k)
+  △ unicodeSpace(r.code){
+   △ start<k{fields←Ψ(fields,text[start:k])}
+   start←k+r.width
+  }
+  k←k+r.width
+ }
+ △ start<k{fields←Ψ(fields,text[start:k])}
+ fields
+}
+
+Ж unicodeProperties{
+ ✔ unicodeIn(0x732b,"Han")&&unicodeIn(0x732b,"Hani")&&unicodeOneOfHan(0x20000)
+ ✔ unicodeIn(0x33479,"Han")&&¬unicodeOneOfHan(65)
+ ✔ unicodeIn(0x3a3,"Greek")&&unicodeIn(0x3a3,"Grek")
+ ✔ unicodeIn(0x3a3,"L")&&unicodeIn(0x3a3,"Lu")&&unicodeIn(0x3a3,"Cased_Letter")
+ ✔ unicodeIn(0x3a3,"Uppercase_Letter")&&unicodeIn(0x3a3,"Uppercase")
+ ✔ unicodeIn(0x200d,"Join_Control")&&unicodeIn(0x2060,"Default_Ignorable_Code_Point")
+ ✔ unicodeIn(0x300,"XID_Continue")&&¬unicodeIn(0x300,"XID_Start")
+ ✔ unicodeIn(0x378,"Zzzz")&&¬unicodeIn(0x378,"Greek")
+ ✔ ¬unicodeIn(0x110000,"Unknown")&&¬unicodeIn(0x1f431,"not_real")
+ ✔ ¬unicodeIn(0x732b,"Han\x00")&&¬unicodeIn(-1,"L")&&¬unicodeIn(0x300,"")
+ ✔ unicodeIn(0xa0,"White_Space")&&unicodeIn(0x2029,"Space")
+ ✔ unicodeProperty(0x202f,"White_Space")&&¬unicodeProperty(65,"White_Space")
+}
+
+Ж unicodeWhitespace{
+ ✔ repairUTF8("")==""&&repairUTF8("猫🐈")=="猫🐈"
+ ✔ repairUTF8("\xed\xa0\x80a\xff\xfe🐈\x80")=="�a�🐈�"
+ ✔ repairUTF8("a\xffc")=="a�c"
+ ✔ stripUnicode("\u2003猫\u3000🐈\t\u00a0")=="猫\u3000🐈"
+ ✔ stripUnicode("  \n")==""&&stripUnicode("")==""&&stripUnicode(" a b ")=="a b"
+ xs←wordFields("\tA\u00a0B\u2003東京\u3000🐈 ")
+ ✔ λ(xs)==4&&xs[0]=="A"&&xs[1]=="B"&&xs[2]=="東京"&&xs[3]=="🐈"
+ ✔ λ(wordFields("\t \n"))==0&&λ(wordFields("a"))==1
+}

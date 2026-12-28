@@ -1,0 +1,107 @@
+Ђ "std/py/textjoin"
+
+// Structured expectations accumulate failure evidence before the caller
+// chooses whether to assert the aggregate. Text offsets count bytes.
+CliCheck{ok β,label ß,expected ß,actual ß,offset}
+CliReport{ok β,passed,failed,failures []CliCheck}
+☆ expectMinimum(a,β){a<β?a:β}
+
+expectInt(label ß,actual,expected)CliCheck
+ § ●.ok==(actual==expected)&&●.label==label
+ § ●.actual==ς(actual)&&●.expected==ς(expected)&&●.offset== -1
+{CliCheck(actual==expected,label,ς(expected),ς(actual),-1)}
+
+expectBool(label ß,actual β,expected β)CliCheck
+ § ●.ok==(actual==expected)&&●.label==label
+ § ●.actual==(actual?"true":"false")&&●.expected==(expected?"true":"false")&&●.offset== -1
+{CliCheck(actual==expected,label,expected?"true":"false",actual?"true":"false",-1)}
+
+expectText(label ß,actual ß,expected ß)CliCheck
+ § ●.ok==(actual==expected)&&●.label==label&&●.actual==actual&&●.expected==expected
+ § ●.ok?●.offset== -1:
+  0<=●.offset&&●.offset<=expectMinimum(λ(actual),λ(expected))&&
+  ∀(j,0,●.offset,actual[j]==expected[j])&&
+  (●.offset==expectMinimum(λ(actual),λ(expected))||actual[●.offset]!=expected[●.offset])
+{
+ △ actual==expected{→ CliCheck(■,label,expected,actual,-1)}
+ n←expectMinimum(λ(actual),λ(expected))
+ ი←0
+ ტ ი<n&&actual[ი]==expected[ი]
+  ¶ 0<=ი&&ი<=n
+  ¶ ∀(j,0,ი,actual[j]==expected[j])
+  ▼ n-ი{ი←ი+1}
+ CliCheck(□,label,expected,actual,ი)
+}
+
+expectItems(label ß,actual []ß,expected []ß)CliCheck
+ § ●.label==label
+ § ●.ok==(λ(actual)==λ(expected)&&∀(j,0,expectMinimum(λ(actual),λ(expected)),actual[j]==expected[j]))
+ § ●.ok?●.offset== -1:
+  0<=●.offset&&●.offset<=expectMinimum(λ(actual),λ(expected))&&
+  ∀(j,0,●.offset,actual[j]==expected[j])
+{
+ n←expectMinimum(λ(actual),λ(expected))
+ ი←0
+ ტ ი<n&&actual[ი]==expected[ი]
+  ¶ 0<=ი&&ი<=n
+  ¶ ∀(j,0,ი,actual[j]==expected[j])
+  ▼ n-ი{ი←ი+1}
+ △ ი==n&&λ(actual)==λ(expected){→ CliCheck(■,label,"","",-1)}
+ want←ი<λ(expected)?expected[ი]:"<end>"
+ got←ი<λ(actual)?actual[ი]:"<end>"
+ CliCheck(□,label,want,got,ი)
+}
+
+☆ expectClose(actual ф,expected ф,tolerance ф)β{
+ Ф(tolerance)&&tolerance>=0.0&&
+ (actual==expected||Ф(actual)&&Ф(expected)&&actual-expected>= -tolerance&&actual-expected<=tolerance)
+}
+
+expectReport(checks []CliCheck)CliReport
+ § ●.ok==∀(j,0,λ(checks),checks[j].ok)
+ § ●.failed==λ(●.failures)&&●.passed>=0&&●.passed+●.failed==λ(checks)
+ § ●.ok==(●.failed==0)
+ § ∀(j,0,λ(●.failures),¬●.failures[j].ok)
+{
+ failures←║(CliCheck)
+ ტ ი,check ε checks
+  ¶ λ(failures)<=ი
+  ¶ (λ(failures)==0)==∀(j,0,ი,checks[j].ok)
+  ¶ ∀(j,0,λ(failures),¬failures[j].ok){
+  △ ¬check.ok{failures←Ψ(failures,check)}
+ }
+ CliReport(λ(failures)==0,λ(checks)-λ(failures),λ(failures),failures)
+}
+
+// Emit a TAP plan and numbered result lines. Keep potentially multiline
+// expected/actual values in the structured checks rather than in the plan.
+expectTap(checks []CliCheck)TextResult
+ § ●.ok||●.value==""
+ § λ(checks)!=0||●.ok&&●.value=="1..0 # SKIP no checks\n"
+{
+ △ λ(checks)==0{→ TextResult(■,"1..0 # SKIP no checks\n")}
+ fail←TextResult(□,"")
+ lines←║(ß)
+ ტ ი,check ε checks ¶ λ(lines)==ი{
+  △ λ(check.label)>2147483600||φ(check.label,"\n")>=0||φ(check.label,"\r")>=0||φ(check.label,"#")>=0{→ fail}
+  line←(check.ok?"ok ":"not ok ")+ς(ი+1)+" - "+check.label+"\n"
+  lines←Ψ(lines,line)
+ }
+ body←textJoin(lines,"")
+ △ ¬body.ok||λ(body.value)>2147483623{→ fail}
+ TextResult(■,"1.."+ς(λ(checks))+"\n"+body.value)
+}
+
+Ж cliExpectations{
+ pass←expectInt("answer",42,42)
+ fail←expectText("greeting","hi","hey")
+ ✔ pass.ok&&¬fail.ok&&fail.offset==1
+ checks←Ψ(Ψ(║(CliCheck),pass),fail)
+ report←expectReport(checks)
+ ✔ ¬report.ok&&report.failed==1&&report.passed==1&&report.failures[0].label=="greeting"
+ ✔ expectTap(checks).value=="1..2\nok 1 - answer\nnot ok 2 - greeting\n"
+ ✔ expectReport(║(CliCheck)).ok
+ ✔ expectClose(1.001,1.0,0.002)&&¬expectClose(1.0,2.0,0.1)
+ ✔ expectItems("suffix",Ψ(║(ß),"a"),║(ß)).offset==0
+ ✔ expectItems("empty",║(ß),║(ß)).ok
+}

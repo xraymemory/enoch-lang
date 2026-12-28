@@ -1,0 +1,96 @@
+Ђ "certarenacopy.en"
+
+// Only decoded procedures contribute. An empty observation from a
+// present routine or a missing child procedure invalidates the proof.
+hvMerge(acc HRBlock,next HRBlock)HRBlock
+ § hrGood(●)
+ §●.error!=""||λ●.faults==λacc.faults+λnext.faults&&λnext.faults>0
+{
+ △ acc.error!=""{→ acc}
+ △ next.error!=""{→ next}
+ △¬hrGood(acc)||¬hrGood(next)||λnext.faults==0||λacc.faults+λnext.faults>1024{
+  → hrFault(acc,"incomplete vector observations")
+ }
+ faults←acc.faults
+ ტ ი,f ε next.faults ¶λfaults==λacc.faults+ი{faults←Ψfaults f}
+ HRBlock(next.pc,next.words,faults,"")
+}
+
+hvStorage(ops []Instruction,labels []AsmSymbol,index []ი)HRBlock
+ § hrGood(●)
+{
+ make←certPosition(labels,index,30)
+ view←certPosition(labels,index,57)
+ append←certPosition(labels,index,39)
+ replace←certPosition(labels,index,47)
+ slice←certPosition(labels,index,49)
+ copy←certPosition(labels,index,14)
+ a←hrStart(0)
+ △ (make>=0||view>=0)&&certPosition(labels,index,7)<0{→ hrFault(a,"missing descriptor allocator")}
+ △ (append>=0||replace>=0)&&(make<0||copy<0){→ hrFault(a,"missing vector storage dependency")}
+ △ slice>=0&&view<0{→ hrFault(a,"missing vector view dependency")}
+ △ make>=0{a←hvMerge(a,hvNew(ops,make))}
+ △ view>=0{a←hvMerge(a,hvView(ops,view))}
+ △ append>=0{a←hvMerge(a,hvAppend(ops,append))}
+ △ replace>=0{a←hvMerge(a,hvReplace(ops,replace))}
+ △ slice>=0{a←hvMerge(a,hvSlice(ops,slice))}
+ △ copy>=0{a←hvMerge(a,hvCopy(ops,copy))}
+ a
+}
+
+☆ hvHeader()ß{
+ "(declare-const heap_capacity W)\n"+
+ "(declare-const heap_low W)\n"+
+ "(declare-const heap_high W)\n"+
+ "(declare-const heap_index W)\n"+
+ "(declare-const heap_item W)\n"+
+ "(declare-const heap_owner W)\n"+
+ "(declare-const heap_protected W)\n"+
+ "(declare-const heap_frontier W)\n"+
+ "(declare-const heap_chosen_data W)\n"+
+ "(declare-const heap_chosen_owner W)\n"+
+ "(declare-const heap_from W)\n"+
+ "(declare-const heap_octet W)\n"+
+ "(declare-const heap_to W)\n"+
+ "(declare-const heap_remaining W)\n"+
+ "(declare-const heap_origin W)\n"+
+ "(declare-const heap_word W)\n"
+}
+
+☆ hvRoomFacts()ß{
+ "(define-fun heap_width ((n W)) W (bvshl n (_ bv3 64)))\n"+
+ "(define-fun heap_room_ok () Bool (=> (bvule heap_capacity (_ bv4294967296 64))\n"+
+ " (and (= (bvlshr (heap_width heap_capacity) (_ bv3 64)) heap_capacity)\n"+
+ "  (bvuge (bvadd (heap_width heap_capacity) (_ bv40 64)) (_ bv40 64))\n"+
+ "  (bvult (bvadd (heap_width heap_capacity) (_ bv40 64)) (_ bv68719476736 64)))))\n"
+}
+
+☆ hvAppendFacts()ß{
+ "(declare-const heap_observer W)\n"+
+ "(define-fun heap_open () Bool (and (distinct heap_owner (_ bv0 64))\n"+
+ " (= heap_protected (_ bv0 64)) (= heap_length heap_frontier)))\n"+
+ "(define-fun heap_reuse () Bool (and heap_open (bvslt heap_length heap_capacity)))\n"+
+ "(define-fun heap_next_len () W (bvadd heap_length (_ bv1 64)))\n"+
+ "(define-fun heap_next_cap () W (ite heap_reuse heap_capacity\n"+
+ " (bvadd (bvshl heap_length (_ bv1 64)) (_ bv4 64))))\n"+
+ "(define-fun heap_append_ok () Bool (=> (and\n"+
+ " (bvult heap_length (_ bv2147483647 64)) (bvule heap_length heap_frontier)\n"+
+ " (bvule heap_observer heap_frontier) (bvule heap_frontier heap_capacity)\n"+
+ " (bvule heap_capacity (_ bv4294967296 64)))\n"+
+ " (and (= heap_reuse (and heap_open (bvult heap_length heap_capacity)))\n"+
+ "  (bvule heap_next_len heap_next_cap) (bvule heap_next_cap (_ bv4294967296 64))\n"+
+ "  (bvule (bvadd (heap_width heap_length) (_ bv8 64)) (heap_width heap_next_cap))\n"+
+ "  (bvult (bvadd (heap_width heap_next_cap) (_ bv40 64)) (_ bv68719476736 64))\n"+
+ "  (=> heap_reuse (and (bvule (heap_width heap_observer) (heap_width heap_length))\n"+
+ "    (bvult heap_observer heap_next_len)\n"+
+ "    (distinct heap_observer heap_next_len))))))\n"
+}
+
+☆ hvCopyFacts()ß{
+ "(define-fun heap_copy_step () W (ite (bvslt heap_remaining (_ bv8 64)) (_ bv1 64) (_ bv8 64)))\n"+
+ "(define-fun heap_copy_ok () Bool (=> (and\n"+
+ " (bvugt heap_remaining (_ bv0 64)) (bvult heap_remaining (_ bv68719476736 64)))\n"+
+ " (and (bvule heap_copy_step heap_remaining)\n"+
+ "  (bvult (bvsub heap_remaining heap_copy_step) heap_remaining)\n"+
+ "  (=> (= heap_copy_step (_ bv1 64)) (bvult heap_remaining (_ bv8 64))))))\n"
+}

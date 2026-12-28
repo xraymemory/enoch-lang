@@ -1,0 +1,139 @@
+Item{key,text ß}
+Ξ countUp(n) † 0<=n&&n<=12 § 0<=●&&●<n{
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n ▼ n-ი{
+  ↓ ი
+  ი←ი+1
+ }
+}
+Ξ countAgain(n) † 0<=n&&n<=12 § 0<=●&&●<n{
+ ტ x ε countUp(n){↓ x}
+}
+Ξ pairs(n) † 0<=n&&n<=12 § 0<=●&&●<=121{
+ ტ x ε countAgain(n){ტ y ε countUp(n){↓ x×y}}
+}
+Ξ labels()ß § λ(●)>0{
+ ↓ "first"
+ ↓ ¤("sec"+"ond")
+ ↓ "last"
+}
+Ξ byteValues(text ß) § 0<=●&&●<=255{
+ ტ ი,c ε text{
+  △ c==0{→}
+  ↓ c
+ }
+}
+Ξ records(n)Item † 0<=n&&n<=12 § 0<=●.key&&●.key<n&&λ(●.text)>0{
+ ტ v ε countUp(n){
+  label←ς(v)
+  item←Item(v,label)
+  ↓ item
+  item.text←"next"
+  ↓ item
+ }
+}
+Ξ empty() § ●==0{→}
+Ξ lastWord(n)ß § λ(●)>0{
+ △ n<0{→}
+ ტ label ε labels(){↓ label}
+}
+Ξ nonempty(v []ი)β § ●==■{
+ ტ ი,x ε v{
+  △ Э(j,0,λ(v),v[j]==x){↓ ■}
+ }
+}
+
+items(n)[]ი † 0<=n&&n<=12 § λ(●)<=128{
+ out←║(ი)
+ ტ v ε pairs(n) ¶ λ(out)<=128{
+  △ λ(out)==128{→ out}
+  out←Ψ(out,v)
+ }
+ out
+}
+
+○ runDelta(x,y) § ●==x+y{x+y}
+○ carryText(x ß)ß § ●==x{x}
+
+○ joinedAfterLoop(n)
+ † 0<=n&&n<=12
+ § ●==2×n+3
+{
+ first←◇ runDelta(n,1)
+ second←◇ runDelta(n,2)
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n ▼ n-ი{ი←ი+1}
+ right←◆ second
+ left←◆ first
+ left+right
+}
+
+// Both results outlive the loop. Neither pending task may cross a yield.
+Ξ lateResults(n)
+ † 0<=n&&n<=12
+ § ●==n+1||●==n+2
+{
+ first←◇ runDelta(n,1)
+ second←◇ runDelta(n,2)
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n ▼ n-ი{ი←ი+1}
+ right←◆ second
+ left←◆ first
+ ↓ right
+ ↓ left
+}
+
+Ξ nestedJobs(n) † 0<=n&&n<=12 § 0<●&&●<=12{
+ ტ x ε countAgain(n){
+  pending←◇ runDelta(x,1)
+  value←◆ pending
+  ↓ value
+ }
+}
+
+Ξ labelJobs(words []ß)ß § λ(●)>0{
+ ტ word ε words{
+  △ λ(word)>0{
+   pending←◇ carryText(word)
+   value←◆ pending
+   ↓ value
+  }
+ }
+}
+
+►() § ●==0{
+ ★(joinedAfterLoop(4))
+ ტ v ε lateResults(3){★(v)}
+ ტ v ε nestedJobs(2){★(v)}
+ ტ word ε labelJobs(Ψ(Ψ(║(ß),""),"ready")){★(word)}
+ ★(※(items(4)))
+ ტ word ε lastWord(1){★(word)}
+ ტ c ε byteValues("a\xff\x00b"){★(c)}
+ ტ item ε records(2){★(item.text)}
+ ტ v ε empty(){★(v)}
+ ტ flag ε nonempty(items(2)){★(flag)}
+ 0
+}
+
+Ж suspendedInstances{
+ xs←items(3)
+ ✔ λ(xs)==9&&xs[4]==1&&xs[8]==4
+ fields←║(ß)
+ ტ x ε records(2){fields←Ψ(fields,x.text)}
+ ✔ ჯ(fields,",")=="0,next,1,next"
+ bytes←0
+ ტ x ε byteValues("A\x00B"){bytes←bytes+x}
+ ✔ bytes==65
+}
+Ж jobsAndSuspension{
+ ✔ joinedAfterLoop(4)==11&&joinedAfterLoop(0)==3
+ seen←║(ი)
+ ტ x ε lateResults(5){seen←Ψ(seen,x)}
+ ✔ λ(seen)==2&&seen[0]==7&&seen[1]==6
+ total←0
+ ტ x ε nestedJobs(4){total←total+x}
+ ✔ total==10
+ out←""
+ ტ ß ε labelJobs(Ψ(Ψ(║(ß),""),"abc")){out←out+ß}
+ ✔ out=="abc"
+}

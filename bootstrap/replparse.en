@@ -1,0 +1,177 @@
+Ђ "check.en"
+
+// Session lines are parsed individually. They are never pasted into a
+// function, passed to a shell, or used to load imports or transformers.
+ReplLine{kind ß,name ß,text ß}
+ReplEdit{error ß,lines []ReplLine,show,update β}
+ReplTree{tree Syntax,owner,display}
+☆ replMax(){65536}
+☆ replOwner()ß{"enochSessionBody"}
+☆ replInvalid(why ß)ReplLine{ReplLine("","",why==""?"invalid session input":why)}
+☆ replReject(why ß)ReplEdit{ReplEdit(why==""?"invalid edit":why,║(ReplLine),-1,□)}
+☆ replMissing(why ß)ReplTree{ReplTree(frontInvalid(why==""?"invalid session":why),-1,-1)}
+☆ replRole(k ß)β{k=="definition"||k=="assign"||k=="assert"||k=="expr"}
+☆ replLineOK(r ReplLine)β{
+ replRole(r.kind)&&0<λ(r.text)&&λ(r.text)<=8192&&φ(r.text,"\n")<0&&φ(r.text,"\x00")<0
+}
+☆ replDefinition(n Node)β{
+ n.kind=="spec"||n.kind=="test"||n.kind=="record"||n.kind=="fn"
+}
+
+replParse(text ß)ReplLine
+ § ●.kind==""?λ(●.text)>0:replLineOK(●)&&●.text==text
+{
+ △ λ(text)==0||λ(text)>8192||φ(text,"\x00")>=0||φ(text,"\n")>=0{→ replInvalid("expected one line of at most 8192 bytes")}
+ lex←bootLex(text)
+ △ ¬lex.ok{→ replInvalid(lex.error)}
+ t←lex.tokens
+ start←frontSkip(t,0)
+ △ start>=λ(t){→ replInvalid("empty cell")}
+ word←frontWord(t,start)
+ decl←word=="spec"||word=="pure"||word=="test"||frontIdentifier(t,start)&&frontKind(t,start+1)=="{"
+ p←decl?frontDeclaration(t,start,║(Node)):frontSimple(t,start,║(Node))
+ △ ¬p.ok{→ replInvalid(p.error)}
+ △ frontSkip(t,p.next)!=λ(t){→ replInvalid("expected exactly one cell")}
+ n←p.nodes[p.id]
+ ტ node ε p.nodes{
+  △ node.kind=="expand"||node.kind=="inject"||node.kind=="derive"||node.kind=="macro"||node.kind=="plugin"||
+   node.kind=="use"||node.kind=="quote"||node.kind=="splice"{→ replInvalid("external syntax is unavailable in a session")}
+ }
+ △ decl{
+  △ ¬replDefinition(n)||n.text=="main"||n.text==replOwner()||n.kind=="fn"&&word!="pure"{→ replInvalid("expected a pure definition")}
+  → ReplLine("definition",n.text,text)
+ }
+ △ n.kind=="assign"{
+  id←checkArg(n,0)
+  △ id<0||id>=λ(p.nodes)||p.nodes[id].kind!="id"{→ replInvalid("expected a single binding name")}
+  → ReplLine("assign",p.nodes[id].text,text)
+ }
+ △ n.kind=="assert"||n.kind=="expr"{→ ReplLine(n.kind,"",text)}
+ replInvalid("expected an expression, assignment, assertion or pure declaration")
+}
+
+// Replacing a binding preserves its original position and dependencies.
+// An assertion is durable. A standalone query leaves no new cell behind.
+replEdit(saved ß,line ß)ReplEdit
+ § ●.error!=""||λ(●.lines)<=129&&0<=●.show&&●.show<λ(●.lines)
+{
+ △ λ(saved)>replMax(){→ replReject("oversized session")}
+ input←replParse(line)
+ △ input.kind==""{→ replReject(input.text)}
+ rows←║(ReplLine)
+ show← -1
+ start←0
+ ტ start<λ(saved)
+  ¶ 0<=start&&start<=λ(saved)&&λ(rows)<=128&& -1<=show&&show<λ(rows)
+  ▼ λ(saved)-start{
+  end←φ(saved[start:λ(saved)],"\n")
+  △ end<=0||λ(rows)>=128{→ replReject("invalid stored session")}
+  row←replParse(saved[start:start+end])
+  △ row.kind==""||row.kind=="expr"{→ replReject("invalid stored cell")}
+  △ input.name!=""&&row.name==input.name&&input.kind==row.kind{
+   △ show>=0{→ replReject("duplicate cell")}
+   show←λ(rows)
+   row←input
+  }
+  rows←Ψ(rows,row)
+  start←start+end+1
+ }
+ △ show<0{
+  △ λ(rows)==128&&input.kind!="expr"{→ replReject("session limit of 128 cells")}
+  show←λ(rows)
+  rows←Ψ(rows,input)
+ }
+ ReplEdit("",rows,show,input.kind!="expr")
+}
+
+replBytes(rows []ReplLine)ß
+ § λ(●)<=replMax()
+{
+ △ λ(rows)>128{→ ""}
+ parts←║(ß)
+ ტ ი,row ε rows ¶ λ(parts)==ი{
+  △ ¬replLineOK(row)||row.kind=="expr"{→ ""}
+  parts←Ψ(parts,row.text+"\n")
+ }
+ raw←ჯ(parts,"")
+ λ(raw)<=replMax()?raw:""
+}
+
+// Declarations precede one compiler-owned pure function. Its ordinary
+// checked statements evaluate the worksheet. A synthetic scalar return is
+// independent of the type of the displayed expression.
+replCompile(edit ReplEdit)ReplTree
+ § ●.tree.ok?frontHasRoot(●.tree)&&0<=●.owner&&●.owner<●.tree.root&&
+  (●.display== -1||0<=●.display&&●.display<●.owner):●.tree.error!=""
+{
+ △ edit.error!=""||λ(edit.lines)>129||edit.show<0||edit.show>=λ(edit.lines){→ replMissing("invalid worksheet")}
+ nodes←║(Node)
+ decls←║(ი)
+ ტ j,row ε edit.lines ¶ λ(decls)<=j{
+  △ ¬replLineOK(row){→ replMissing("invalid session line")}
+  △ row.kind=="definition"{
+   lex←bootLex(row.text)
+   t←lex.tokens
+   at←frontSkip(t,0)
+   △ ¬lex.ok||at>=λ(t){→ replMissing("invalid definition")}
+   p←frontDeclaration(t,at,nodes)
+   △ ¬p.ok{→ replMissing(p.error)}
+   n←p.nodes[p.id]
+   △ frontSkip(t,p.next)!=λ(t)||¬replDefinition(n)||n.text!=row.name||n.text=="main"||n.text==replOwner()||
+    n.kind=="fn"&&frontWord(t,at)!="pure"{→ replMissing("invalid pure definition")}
+   nodes←p.nodes
+   decls←Ψ(decls,p.id)
+  }
+ }
+ n←λ(nodes)
+ △ n>65536{→ replMissing("too many session nodes")}
+ nodes←Ψ(nodes,Node("params","",0,║(ი)))
+ nodes←Ψ(nodes,Node("type","i",0,║(ი)))
+ nodes←Ψ(nodes,Node("pure","",0,║(ი)))
+ nodes←Ψ(nodes,Node("id","result",0,║(ი)))
+ nodes←Ψ(nodes,Node("i","0",0,║(ი)))
+ nodes←Ψ(nodes,Node("binary","==",0,frontTwo(n+3,n+4)))
+ nodes←Ψ(nodes,Node("post","",0,frontOne(n+5)))
+ nodes←Ψ(nodes,Node("contracts","",0,frontTwo(n+2,n+6)))
+ body←║(ი)
+ display← -1
+ ტ j,row ε edit.lines
+  ¶ λ(body)<=j&& -1<=display&&display<λ(nodes){
+  △ row.kind!="definition"{
+   lex←bootLex(row.text)
+   t←lex.tokens
+   at←frontSkip(t,0)
+   △ ¬lex.ok||at>=λ(t){→ replMissing("invalid statement")}
+   p←frontSimple(t,at,nodes)
+   △ ¬p.ok{→ replMissing(p.error)}
+   △ frontSkip(t,p.next)!=λ(t)||p.nodes[p.id].kind!=row.kind||
+     row.kind!="assert"&&row.kind!="assign"&&row.kind!="expr"||p.id<λ(nodes){→ replMissing("session shape mismatch")}
+   △ j==edit.show&&row.kind!="assert"{display←p.id}
+   body←Ψ(body,p.id)
+   nodes←p.nodes
+  }
+ }
+ k←λ(nodes)
+ △ k>65536{→ replMissing("too many session nodes")}
+ nodes←Ψ(nodes,Node("i","0",0,║(ი)))
+ nodes←Ψ(nodes,Node("expr","",0,frontOne(k)))
+ nodes←Ψ(nodes,Node("block","",0,Ψ(body,k+1)))
+ nodes←Ψ(nodes,Node("fn",replOwner(),0,frontFour(n,n+1,n+7,k+2)))
+ nodes←Ψ(nodes,Node("module","",0,Ψ(decls,k+3)))
+ ReplTree(Syntax(■,"",nodes,k+4),k+3,display)
+}
+
+Ж replLineShapes{
+ ტ raw ε ["x←6","※☴²↑6","☆ inc(n){n+1}","○ value(n)§●==n{n}","Ж check{✔■}","P{x}","✔■"]{
+  ✔ replLineOK(replParse(raw))
+ }
+ ტ raw ε ["","→ 1","x←1;y←2","Ђ \"missing\"","○►()§●==0{0}","x[0]←3","x←1\ny←2","a\x00b","მ \"file\""]{
+  ✔ replParse(raw).kind==""
+ }
+ edit←replEdit("x←4\ny←x+1\n","x←6")
+ ✔ edit.error==""&&edit.show==0&&replBytes(edit.lines)=="x←6\ny←x+1\n"
+ ✔ replEdit("bad","1").error!=""&&replEdit("x←1\nx←2\n","x←3").error!=""
+ term←replCompile(replEdit("☆ twice(x){x+x}\na←3\n","twice(a)"))
+ ✔ term.tree.ok&&frontEdges(term.tree.nodes)&&bootCheck(term.tree).ok
+ ✔ ¬bootCheck(replCompile(replEdit("","□?★1:0")).tree).ok
+}

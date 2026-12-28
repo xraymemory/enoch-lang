@@ -1,0 +1,94 @@
+// Parse the real named runtime sections, retaining their local labels as
+// disjoint ranges. Tampering with a required operation must reject the ABI.
+Ж tcStringRuntimeGuards{
+ arch←"linux-amd64"
+ code←sysCommon(arch)
+ ops←║(Instruction)
+ labels←║(AsmSymbol)
+ index←║(ი)
+ mask←0
+ ტ j,name ε ["boolStr","byte","cat","copy","little","lower","scratch","slice","str","trim","view"]{
+  id←systemCallLabel(name)
+  head←φ(code,"label "+name+";")
+  ✔ id>0&&head>=0
+  tail←φ(code[head:λ(code)],"ret;")
+  ✔ tail>0
+  part←code[head:head+tail+4]
+  labels←Ψ(labels,AsmSymbol(id,λ(ops)))
+  index←Ψ(index,λ(ops))
+  at←0
+  ტ k,ch ε part{
+   △ ch==59{
+    x←sysInstruction(arch,part[at:k],100+j×100)
+    ✔ asmKernel(arch,x)
+    ops←Ψ(ops,x)
+    at←k+1
+   }
+  }
+  △ cfreshNative(id){mask←mask|(1<<id)}
+ }
+ ✔ cfreshRuntime(arch,ops,labels,index,mask,□)==""
+ ✔ cfreshRuntime(arch,ops,labels,index,mask,■)=="invalid retained string relocation"
+ ტ j,entry ε labels{
+  bad←Δ(ops,index[j],cbConst(0,0))
+  ✔ cfreshRuntime(arch,bad,labels,index,mask,□)!=""
+ }
+ ✔ cfreshRuntime(arch,║(Instruction),║(AsmSymbol),║(ი),0,□)==""
+ view←certPosition(labels,index,57)
+ scratch←certPosition(labels,index,45)
+ slice←certPosition(labels,index,48)
+ small←certPosition(labels,index,12)
+ cat←certPosition(labels,index,13)
+ emit←certPosition(labels,index,25)
+ convert←certPosition(labels,index,26)
+ strip←certPosition(labels,index,55)
+ ტ k ε [-1,λ(ops)]{
+  ✔ ¬cfreshView(ops,k)&&¬cfreshScratch(ops,k)&&¬cfreshSlice(ops,k)&&¬cfreshByte(ops,k)
+  ✔ ¬cfreshCat(ops,k)&&¬cfreshLittle(ops,k)&&¬cfreshLower(ops,k)&&¬cfreshTrim(ops,k)
+ }
+ ტ ი ε [0,1,2]{
+  ✔ ¬cfreshView(Δ(ops,view+9+ი,cbConst(2,1)),view)
+  ✔ ¬cfreshScratch(Δ(ops,scratch+5+ი,cbConst(2,1)),scratch)
+  ✔ ¬cfreshSlice(Δ(ops,slice+12+ი,cbConst(2,1)),slice)
+  ✔ ¬cfreshByte(Δ(ops,small+7+ი,cbConst(2,1)),small)
+ }
+ ✔ ¬cfreshCat(Δ(ops,cat+13,cbSymbol(1)),cat)
+ ტ ი ε [1,3,16,21]{✔ ¬cfreshLittle(Δ(ops,emit+ი,cbSymbol(1)),emit)}
+ ✔ ¬cfreshLower(Δ(ops,convert+9,cbSymbol(1)),convert)
+ ✔ ¬cfreshTrim(Δ(ops,strip+4,cbSymbol(1)),strip)
+ // A retained result requires the view and copy helpers independently
+ // of which constructor produced the final bytes.
+ retained←sysRetain()
+ start←0
+ labels←Ψ(labels,AsmSymbol(60,λ(ops)))
+ index←Ψ(index,λ(ops))
+ ტ k,ch ε retained{
+  △ ch==59{
+   ops←Ψ(ops,sysInstruction(arch,retained[start:k],8000))
+   start←k+1
+  }
+ }
+ ✔ cfreshRuntime(arch,ops,labels,index,0,■)==""
+}
+
+Ж tcRelocationInstructionGuard{
+ code←sysRetain()
+ ტ arch ε ["linux-amd64","linux-arm64","darwin-arm64"]{
+  ops←║(Instruction)
+  at←0
+  ტ k,c ε code{
+   △ c==59{
+    x←sysInstruction(arch,code[at:k],sysLocalBase())
+    ✔ asmKernel(arch,x)
+    ops←Ψ(ops,x)
+    at←k+1
+   }
+  }
+  ✔ crMoveCode(arch,ops,0)
+  ✔ ¬crMoveCode(arch,ops,-1)&&¬crMoveCode(arch,ops[0:138],0)
+  ტ ▬ ε [1,1000000]{✔ ¬crMoveCode(arch,Δ(ops,15,cbSymbol(▬)),0)}
+  ტ ი ε [48,61,62,72,89,109,110,122,138]{
+   ✔ ¬crMoveCode(arch,Δ(ops,ი,cbConst(7,1)),0)
+  }
+ }
+}

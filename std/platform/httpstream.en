@@ -1,0 +1,39 @@
+Ђ "std/platform/httpincoming"
+Ђ "std/platform/stream"
+
+// Read one complete request on the connected stream. The server closes
+// after its single reply. The body may contain any octets including NUL.
+httpReceive(ms)HTTPIncoming
+ § httpIncomingOK(●)&&(¬●.ok||httpIncomingComplete(●)&&netTimeout(ms))
+{
+ △¬netTimeout(ms){→ httpIncomingBad("invalid request deadline")}
+ start←µ()
+ raw←""
+ ტ φraw"\r\n\r\n"<0
+  ¶λraw<=32768
+  ▼ 32768-λraw{
+  △λraw==32768{→ httpIncomingBad("request headers too large")}
+  left←netLeft(start,µ(),ms)
+  △ left==0{→ httpIncomingBad("request timeout")}
+  chunk←streamRead(32768-λraw,left)
+  △¬chunk.ok{→ httpIncomingBad(chunk.error)}
+  △λchunk.data==0{→ httpIncomingBad("truncated request headers")}
+  raw←raw+chunk.data
+ }
+ head←httpIncomingHead(raw)
+ △¬head.ok{→ head}
+ received←raw[head.head:λraw]
+ △λreceived>head.size{→ httpIncomingBad("unexpected request bytes")}
+ △λreceived==head.size{→ httpAttachBody(head,received)}
+ tail←streamReadExact(head.size-λreceived,netLeft(start,µ(),ms))
+ △¬tail.ok{→ httpIncomingBad(tail.error)}
+ httpAttachBody(head,received+tail.data)
+}
+
+httpSendReply(status,fields []ß,body ß,headOnly β,ms)Θ
+ § streamStatus(●)&&(¬●.ok||netTimeout(ms)&&λbody<=1048576)
+{
+ wire←httpAppReply(status,fields,body,headOnly)
+ △¬wire.ok{→ wire}
+ streamWrite(wire.data,ms)
+}

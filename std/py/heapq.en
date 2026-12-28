@@ -1,0 +1,261 @@
+// Binary heaps. Use false for a min-heap and true for a max-heap.
+// Insertion and extraction expose source-index permutation certificates.
+☆ heapBefore(x,y,maximum β)β{maximum?x>=y:x<=y}
+☆ heapParent(k){(k-1)/2}
+☆ heapValid(a []ი,maximum β)β{
+ ∀(j,1,λ(a),heapBefore(a[heapParent(j)],a[j],maximum))
+}
+☆ heapAbove(a []ი,ი,maximum β)β{
+ ი==0||∀(j,1,λ(a),heapParent(j)!=ი||heapBefore(a[heapParent(ი)],a[j],maximum))
+}
+☆ heapRising(a []ი,ი,maximum β)β{
+ 0<=ი&&ი<λ(a)&&
+ ∀(j,1,λ(a),j==ი||heapBefore(a[heapParent(j)],a[j],maximum))&&heapAbove(a,ი,maximum)
+}
+
+HeapEdit{items []ი,source []ი}
+☆ heapTracks(values []ი,input []ი,source []ი,skip)β{
+ 0<=skip&&skip<=λ(input)&&λ(values)==λ(input)-skip&&λ(source)==λ(values)&&
+ ∀(j,0,λ(values),skip<=source[j]&&source[j]<λ(input)&&values[j]==input[source[j]])&&
+ ∀(j,0,λ(source),∀(k,0,j,source[k]!=source[j]))
+}
+
+// The only possibly unordered edge during insertion leads to i.
+// At loop exit that edge is absent or ordered. State this independently
+// of the permutation witnesses maintained by the complete sift.
+თ heapInsertSettled(a []ი,ი,m β)
+ † heapRising(a,ი,m)
+ † ი==0||heapBefore(a[heapParent(ი)],a[ი],m)
+ კ heapValid(a,m)
+{}
+
+heapInsertProof(a []ი,x,maximum β)HeapEdit
+ † λ(a)<2147483647&&heapValid(a,maximum)
+ § λ(●.items)==λ(a)+1&&heapValid(●.items,maximum)
+ § heapTracks(●.items,Ψ(a,x),●.source,0)
+ § Э(k,0,λ(●.items),●.items[k]==x)
+{
+ t←Ψ(a,x)
+ original←t
+ slots←↑(λ(t))
+ ი←λ(a)
+ ტ ი>0&&¬heapBefore(t[heapParent(ი)],t[ი],maximum)
+  ¶ λ(t)==λ(a)+1&&heapRising(t,ი,maximum)&&t[ი]==x
+  ¶ heapTracks(t,original,slots,0)
+  ▼ ი{
+  p←heapParent(ი)
+  t←Δ(Δ(t,ი,t[p]),p,x)
+  slots←Δ(Δ(slots,ი,slots[p]),p,slots[ი])
+  ი←p
+ }
+ პ heapInsertSettled(t,ი,maximum)
+ HeapEdit(t,slots)
+}
+
+☆ heapFalling(a []ი,ი,maximum β)β{
+ 0<=ი&&ი<λ(a)&&
+ ∀(j,1,λ(a),heapParent(j)==ი||heapBefore(a[heapParent(j)],a[j],maximum))&&
+ heapAbove(a,ი,maximum)
+}
+
+heapFinished(a []ი,ი,m β)β
+ † heapFalling(a,ი,m)
+ † 2×ი+1>=λ(a)||heapBefore(a[ი],a[2×ი+1],m)
+ † 2×ი+2>=λ(a)||heapBefore(a[ი],a[2×ი+2],m)
+ § ●&&heapValid(a,m)
+{
+ ✔ ∀(j,1,λ(a),heapParent(j)!=ი||j==2×ი+1||j==2×ი+2)
+ heapValid(a,m)
+}
+
+heapDescend(a []ი,ი,c,m β)[]ი
+ † heapFalling(a,ი,m)&&0<=c&&c<λ(a)
+ † c==2×ი+1||c==2×ი+2
+ † ¬heapBefore(a[ი],a[c],m)
+ † heapBefore(a[c],a[2×ი+1],m)
+ † 2×ი+2>=λ(a)||heapBefore(a[c],a[2×ი+2],m)
+ § λ(●)==λ(a)
+ § heapFalling(●,c,m)
+ § ∀(j,0,λ(a),●[j]==(j==c?a[ი]:j==ი?a[c]:a[j]))
+{
+ ✔ heapParent(c)==ი
+ ✔ ∀(j,1,λ(a),heapParent(j)!=ი||j==2×ი+1||j==2×ი+2)
+ t←Δ(Δ(a,ი,a[c]),c,a[ი])
+ ✔ heapAbove(t,c,m)
+ t
+}
+
+// Isolate the local two-child comparison from the quantified permutation
+// invariant. Both sift directions use the left child on a tie.
+heapChild(a []ი,ი,m β)
+ † 0<=ი&&ი<λ(a)&&2×ი+1<λ(a)
+ § 0<=●&&●<λ(a)
+ § ●==2×ი+1||●==2×ი+2
+ § heapBefore(a[●],a[2×ი+1],m)
+ § 2×ი+2>=λ(a)||heapBefore(a[●],a[2×ი+2],m)
+ § ¬heapBefore(a[ი],a[●],m)||heapBefore(a[ი],a[2×ი+1],m)&&
+  (2×ი+2>=λ(a)||heapBefore(a[ი],a[2×ი+2],m))
+{
+ left←2×ი+1
+ right←left+1
+ right<λ(a)&&¬heapBefore(a[left],a[right],m)?right:left
+}
+
+heapRemoveProof(a []ი,maximum β)HeapEdit
+ † λ(a)>0&&heapValid(a,maximum)
+ § λ(●.items)==λ(a)-1&&heapValid(●.items,maximum)
+ § heapTracks(●.items,a,●.source,1)
+{
+ n←λ(a)-1
+ △ n==0{→ HeapEdit(║(ი),║(ი))}
+ t←Δ(a[0:n],0,a[n])
+ slots←Δ(↑(n),0,n)
+ ი←0
+ ტ 2×ი+1<n
+  ¶ λ(t)==n&&heapFalling(t,ი,maximum)
+  ¶ heapTracks(t,a,slots,1)
+  ▼ n-ი{
+  child←heapChild(t,ი,maximum)
+  △ heapBefore(t[ი],t[child],maximum){✔ heapFinished(t,ი,maximum);→ HeapEdit(t,slots)}
+  t←heapDescend(t,ი,child,maximum)
+  slots←Δ(Δ(slots,ი,slots[child]),child,slots[ი])
+  ი←child
+ }
+ ✔ heapFinished(t,ი,maximum)
+ HeapEdit(t,slots)
+}
+
+heapPeek(a []ი,maximum β)
+ † λ(a)>0&&heapValid(a,maximum)
+ § ●==a[0]&&∀(j,0,λ(a),heapBefore(●,a[j],maximum))
+{
+ ტ ი,x ε a ¶ ∀(j,0,ი,heapBefore(a[0],a[j],maximum)){}
+ a[0]
+}
+
+HeapPop{value,items []ი}
+
+heapPush(a []ი,x,maximum β)[]ი
+ † λ(a)<2147483647&&heapValid(a,maximum)
+ § λ(●)==λ(a)+1&&heapValid(●,maximum)
+ § Э(k,0,λ(●),●[k]==x)
+ § ∀(k,0,λ(●),●[k]==x||Э(j,0,λ(a),a[j]==●[k]))
+{heapInsertProof(a,x,maximum).items}
+
+heapPop(a []ი,maximum β)HeapPop
+ † λ(a)>0&&heapValid(a,maximum)
+ § ●.value==a[0]&&∀(j,0,λ(a),heapBefore(●.value,a[j],maximum))
+ § λ(●.items)==λ(a)-1&&heapValid(●.items,maximum)
+ § ∀(j,0,λ(●.items),heapBefore(●.value,●.items[j],maximum))
+{
+ value←heapPeek(a,maximum)
+ rest←heapRemoveProof(a,maximum)
+ HeapPop(value,rest.items)
+}
+
+heapify(a []ი,maximum β)[]ი
+ § λ(●)==λ(a)&&heapValid(●,maximum)
+{
+ t←║(ი)
+ ტ ი,x ε a ¶ λ(t)==ი&&heapValid(t,maximum){
+  t←heapPush(t,x,maximum)
+ }
+ t
+}
+
+heapReplace(a []ი,x,maximum β)HeapPop
+ † λ(a)>0&&heapValid(a,maximum)
+ § ●.value==a[0]&&λ(●.items)==λ(a)&&heapValid(●.items,maximum)
+ § Э(k,0,λ(●.items),●.items[k]==x)
+{
+ next←heapPop(a,maximum)
+ HeapPop(next.value,heapPush(next.items,x,maximum))
+}
+
+heapPushPop(a []ი,x,maximum β)HeapPop
+ † heapValid(a,maximum)
+ § λ(●.items)==λ(a)&&heapValid(●.items,maximum)
+ § ●.value==(λ(a)==0||heapBefore(x,a[0],maximum)?x:a[0])
+{
+ △ λ(a)==0||heapBefore(x,a[0],maximum){→ HeapPop(x,a)}
+ heapReplace(a,x,maximum)
+}
+
+☆ heapSorted(a []ი,maximum β)β{
+ ∀(k,1,λ(a),heapBefore(a[k-1],a[k],maximum))
+}
+heapTake(a []ი,n,maximum β)[]ი
+ † n>=0
+ § λ(●)==(n<λ(a)?n:λ(a))&&heapSorted(●,maximum)
+{
+ count←n<λ(a)?n:λ(a)
+ t←heapify(a,maximum)
+ out←║(ი)
+ ტ λ(out)<count
+  ¶ λ(out)<=count&&λ(out)+λ(t)==λ(a)&&heapValid(t,maximum)
+  ¶ heapSorted(out,maximum)
+  ¶ λ(out)==0||∀(j,0,λ(t),heapBefore(out[λ(out)-1],t[j],maximum))
+  ▼ count-λ(out){
+  next←heapPop(t,maximum)
+  out←Ψ(out,next.value)
+  t←next.items
+ }
+ out
+}
+
+heapNsmallest(a []ი,n)[]ი
+ † n>=0
+ § λ(●)==(n<λ(a)?n:λ(a))&&heapSorted(●,□)
+{heapTake(a,n,□)}
+
+heapNlargest(a []ი,n)[]ი
+ † n>=0
+ § λ(●)==(n<λ(a)?n:λ(a))&&heapSorted(●,■)
+{heapTake(a,n,■)}
+
+// Merge two already ordered sources, choosing the first input on equal keys.
+heapMerge(a []ი,β []ი,maximum β)[]ი
+ † heapSorted(a,maximum)&&heapSorted(β,maximum)&&λ(a)+λ(β)<=2147483647
+ § λ(●)==λ(a)+λ(β)&&heapSorted(●,maximum)
+ § ∀(k,0,λ(●),Э(j,0,λ(a),●[k]==a[j])||Э(j,0,λ(β),●[k]==β[j]))
+{
+ ი←0
+ j←0
+ out←║(ი)
+ ტ λ(out)<λ(a)+λ(β)
+  ¶ 0<=ი&&ი<=λ(a)&&0<=j&&j<=λ(β)&&λ(out)==ი+j
+  ¶ heapSorted(out,maximum)
+  ¶ λ(out)==0||ი==λ(a)||heapBefore(out[λ(out)-1],a[ი],maximum)
+  ¶ λ(out)==0||j==λ(β)||heapBefore(out[λ(out)-1],β[j],maximum)
+  ¶ ∀(k,0,λ(out),Э(p,0,λ(a),out[k]==a[p])||Э(q,0,λ(β),out[k]==β[q]))
+  ▼ λ(a)+λ(β)-λ(out){
+  △ j==λ(β)||ი<λ(a)&&heapBefore(a[ი],β[j],maximum){
+   out←Ψ(out,a[ი])
+   ი←ი+1
+  }▽{
+   out←Ψ(out,β[j])
+   j←j+1
+  }
+ }
+ out
+}
+
+Ж heapCases{
+ a←Ψ(Ψ(Ψ(Ψ(Ψ(║(ი),7),3),4),1),3)
+ t←heapify(a,□)
+ ✔ t[0]==1&&heapValid(t,□)
+ take←heapPop(t,□)
+ ✔ take.value==1&&take.items[0]==3&&λ(take.items)==4
+ h←heapPush(take.items,-3,□)
+ ✔ heapPeek(h,□)==-3
+ edit←heapReplace(h,12,□)
+ ✔ edit.value==-3&&edit.items[0]==3
+ small←heapNsmallest(a,3)
+ large←heapNlargest(a,3)
+ ✔ small[0]==1&&small[1]==3&&small[2]==3
+ ✔ large[0]==7&&large[1]==4&&large[2]==3
+ merged←heapMerge(small,small,□)
+ ✔ λ(merged)==6&&merged[0]==1&&merged[1]==1&&merged[5]==3
+ ✔ heapPushPop(║(ი),4,■).value==4
+ ✔ heapPushPop(t,-1,□).value==-1
+}

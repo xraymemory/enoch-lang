@@ -1,0 +1,83 @@
+Ђ "certstartup.en"
+
+// A successful allocation supplies a contiguous fresh payload. Check
+// alignment, the arena bounds tests, the slow-path ABI and the cursor
+// commit in the actual program. The separate arena checker symbolically
+// evaluates the reserve body and verifies the kernel request arguments.
+cgAllocator(ops []Instruction,labels []AsmSymbol,index []ი)β
+ §¬●||λops>=23
+{
+ k←certPosition(labels,index,7)
+ slow←certPosition(labels,index,59)
+ △ k<0||k+22>=λops||slow<0||slow+10>=λops{→□}
+ ▬←cbAt(ops,k+15).imm
+ △▬<60||▬>=999900{→□}
+ ტ ი,x ε [
+  cbSymbol(7),ctFrame(1,0),cbConst(7,7),cbALU(16,0,0,7),cbConst(7,-8),cbALU(21,0,0,7),
+  cbLoad(5,8,0),cbLoad(7,8,120),cbALU(33,6,5,7),cbJumpTo(36,6,▬+1),
+  cbALU(16,6,5,0),cbLoad(7,8,8),cbALU(33,7,7,6),cbJumpTo(36,7,▬+1),
+  cbALU(5,0,5,0),cbJumpTo(34,0,▬),cbSymbol(▬+1),ctRuntimeCall(59),cbALU(16,6,0,6),
+  cbSymbol(▬),cbStore(6,8,0),ctFrame(2,0),ctFrame(3,0)
+ ]{△¬cbMatch(ops,k+ი,x){→□}}
+ ტ ი,x ε [
+  cbSymbol(59),ctFrame(1,96),cbStore(0,9,0),cbStore(1,9,8),cbStore(2,9,16),cbStore(3,9,24),
+  cbStore(4,9,32),cbConst(7,4294967296),cbALU(33,7,7,0),cbJumpTo(36,7,4)
+ ]{△¬cbMatch(ops,slow+ი,x){→□}}
+ first←cbAt(ops,slow+10)
+ △ first.op!=0||first.imm<61||first.imm>=999900{→□}
+ last←certPosition(labels,index,first.imm-1)
+ △ last<=slow+10{→□}
+ ტ ი,x ε [
+  cbSymbol(first.imm-1),cbLoad(1,9,8),cbLoad(2,9,16),cbLoad(3,9,24),cbLoad(4,9,32),
+  cbLoad(6,9,0),ctFrame(2,96),ctFrame(3,0)
+ ]{△¬cbMatch(ops,last+ი,x){→□}}
+ ■
+}
+
+○ cgRecordLayout(fields,embedded,j)
+ † 1<=fields&&fields<=536870912
+ † 0<=embedded&&embedded<=fields&&fields+4×embedded<=536870912
+ † 0<=j&&j<embedded
+ §●==fields×8+32×j&&●>=fields×8&&●+32<=8×(fields+4×embedded)
+ §●%8==0&&●+32<=4294967296
+{8×(fields+4×j)}
+
+○ cgElementLayout(n,k)
+ † 1<=n&&n<=536870909&&0<=k&&k<n
+ §●==24+8×k&&●>=24&&●+8<=8×(n+3)&&●%8==0
+ §●+8<=4294967296
+{8×(k+3)}
+
+// A record body and a vector payload use consecutive disjoint words.
+// The guard also covers two slots inside the same inline descriptor.
+○ cgApart(n,ი,j)β
+ † 1<=n&&n<=536870912&&0<=ი&&ი<j&&j<n
+ §●&&8×ი+8<=8×j&&8×j+8<=8×n&&8×n<=4294967296
+{■}
+
+Ж cgLayoutEdges{
+ ✔ cgElementLayout(536870909,536870908)==4294967288
+ ✔ cgRecordLayout(3,1,0)==24&&cgRecordLayout(3,2,1)==56
+ ✔ cgApart(536870912,0,536870911)
+}
+
+☆ cgReplay()ß{
+ "; Fixed-size allocation and non-overlapping field stores.\n"+
+ "(declare-const pack_n W)\n"+
+ "(declare-const pack_i W)\n"+
+ "(declare-const pack_j W)\n"+
+ "(define-fun pack_offset ((x W)) W (bvshl x (_ bv3 64)))\n"+
+ "(define-fun pack_size () W (pack_offset pack_n))\n"+
+ "(define-fun pack_valid () Bool (and (bvule pack_n (_ bv536870912 64))\n"+
+ " (bvult pack_i pack_n) (bvult pack_j pack_n)))\n"+
+ "(define-fun pack_safe () Bool (and\n"+
+ " (bvule pack_size (_ bv4294967296 64))\n"+
+ " (= (bvand (bvadd pack_size (_ bv7 64)) (bvnot (_ bv7 64))) pack_size)\n"+
+ " (bvule (bvadd (pack_offset pack_i) (_ bv8 64)) pack_size)\n"+
+ " (=> (bvult pack_i pack_j)\n"+
+ "  (bvule (bvadd (pack_offset pack_i) (_ bv8 64)) (pack_offset pack_j)))\n"+
+ " (= (pack_offset (bvadd pack_i (_ bv3 64))) (bvadd (_ bv24 64) (pack_offset pack_i)))\n"+
+ " (=> (bvule (bvadd pack_i (_ bv4 64)) pack_n)\n"+
+ "  (bvule (bvadd (pack_offset pack_i) (_ bv32 64)) pack_size))))\n"+
+ "(define-fun pack_bad () Bool (and pack_valid (not pack_safe)))"
+}

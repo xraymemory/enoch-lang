@@ -1,0 +1,66 @@
+// One destination word suffices to characterize the entire vector.
+// The payload is either an integer or an immutable string descriptor.
+// The same argument applies to both because writes are 64-bit words.
+☆ cscLength(requested){0<=requested&&requested<=2147483647?requested:0}
+☆ cscPairs(a,β){a<=β?a:β}
+
+○ cscFill(n,watch,initial)
+ † 0<=watch&&watch<n&&n<=2147483647
+ § ●==initial
+{
+ at←0
+ remaining←n
+ seen←□
+ saved←0
+ ტ remaining>0
+  ¶ 0<=remaining&&remaining<=n&&at==8×(n-remaining)
+  ¶ seen==(watch<n-remaining)&&(¬seen||saved==initial)
+  ▼ remaining{
+  △ at==8×watch{seen←■;saved←initial}
+  at←at+8
+  remaining←remaining-1
+ }
+ saved
+}
+
+// Last matching paired key wins. A miss retains the initial value.
+// Extra keys or values, negative keys and out-of-range keys do not write.
+CSCResult{last,value}
+○ cscObserve(n,ids []ი,words []ი,initial,watch)CSCResult
+ † 0<=watch&&watch<n&&n<=2147483647
+ § -1<=●.last&&●.last<cscPairs(λ(ids),λ(words))
+ § ∀(j,●.last+1,cscPairs(λ(ids),λ(words)),ids[j]!=watch)
+ § ●.last<0?●.value==initial:
+  ids[●.last]==watch&&●.value==words[●.last]
+{
+ limit←cscPairs(λ(ids),λ(words))
+ left←limit
+ indicesAt←0
+ wordsAt←0
+ saved←cscFill(n,watch,initial)
+ last← -1
+ ტ left>0
+  ¶ 0<=left&&left<=limit&&indicesAt==8×(limit-left)&&wordsAt==indicesAt
+  ¶ -1<=last&&last<limit-left
+  ¶ ∀(j,last+1,limit-left,ids[j]!=watch)
+  ¶ last<0?saved==initial:ids[last]==watch&&saved==words[last]
+  ▼ left{
+  k←limit-left
+  key←ids[k]
+  △ 0<=key&&key<n&&8×key==8×watch{last←k;saved←words[k]}
+  indicesAt←indicesAt+8
+  wordsAt←wordsAt+8
+  left←left-1
+ }
+ CSCResult(last,saved)
+}
+
+Ж cscLastWrite{
+ keys←Ψ(Ψ(Ψ(Ψ(║(ი),1),-1),1),2)
+ words←Ψ(Ψ(Ψ(║(ი),11),12),13)
+ ✔ cscObserve(3,keys,words,-7,1).last==2
+ ✔ cscObserve(3,keys,words,-7,1).value==13
+ ✔ cscObserve(3,keys,words,-7,2).value== -7
+ ✔ cscObserve(1,keys,words,-7,0).last== -1
+ ✔ cscLength(-1)==0&&cscLength(2147483648)==0&&cscLength(2147483647)==2147483647
+}

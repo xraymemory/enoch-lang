@@ -1,0 +1,234 @@
+Ђ "std/py/textbinary"
+Ђ "std/py/bytespad"
+
+// A signed integer, boolean or byte sequence occupies the relevant member.
+// Pack and unpack share an immutable field layout.
+TextStructValue{№,data ß}
+TextStructField{kind,width,count,offset}
+TextStructLayout{ok β,little β,size,arity,fields []TextStructField}
+TextStructValues{ok β,items []TextStructValue}
+
+☆ textIntArg(n)TextStructValue{TextStructValue(n,"")}
+☆ textBytesArg(x ß)TextStructValue{TextStructValue(0,x)}
+☆ textStructString(c)β{c==115||c==112}
+☆ textStructSigned(c)β{c==98||c==104||c==105||c==108||c==113||c==110}
+☆ textStructWidth(c,native β){
+ c==120||c==99||c==98||c==66||c==63||textStructString(c)?1:
+ c==104||c==72?2:c==105||c==73?4:
+ c==108||c==76?(native?8:4):
+ c==113||c==81||native&&(c==110||c==78)?8:0
+}
+☆ textStructArity(c,n){c==120?0:textStructString(c)?1:n}
+☆ textFieldValid(field TextStructField)β{
+ textWordWidth(field.width)&&0<=field.count&&field.count<=2147483647&&
+ 0<=field.offset&&field.offset<=2147483647&&
+ (field.kind!=112||field.count>0)
+}
+☆ textLayoutValid(layout TextStructLayout)β{
+ 0<=layout.size&&layout.size<=2147483647&&0<=layout.arity&&layout.arity<=2147483647&&
+ ∀(j,0,λ(layout.fields),textFieldValid(layout.fields[j]))
+}
+
+// Standard <, >, ! and = widths plus little-endian LP64 native alignment
+// for @ or an omitted prefix. No automatic alignment at the trailing edge.
+textStructLayout(format ß)TextStructLayout
+ § ●.ok?textLayoutValid(●):●.size==0&&●.arity==0
+ § λ(●.fields)<=λ(format)
+ § λ(format)!=0||●.ok&&●.size==0&&●.arity==0
+{
+ fail←TextStructLayout(□,□,0,0,║(TextStructField))
+ n←λ(format)
+ △ n==0{→ TextStructLayout(■,■,0,0,║(TextStructField))}
+ first←format[0]
+ native←first!=60&&first!=62&&first!=33&&first!=61
+ little←first!=62&&first!=33
+ ი←¬native||first==64?1:0
+ size←0
+ arity←0
+ fields←║(TextStructField)
+ ტ ი<n
+  ¶ λ(fields)<=ი&&ი<=n
+  ¶ 0<=size&&size<=2147483647&&0<=arity&&arity<=2147483647
+  ¶ ∀(j,0,λ(fields),textFieldValid(fields[j]))
+  ▼ n-ი{
+  △ textSpaceByte(format[ი]){ი←ი+1}▽{
+   start←ი
+   ტ ი<n&&textDigitByte(format[ი]) ¶ start<=ი&&ი<=n ▼ n-ი{ი←ი+1}
+   △ ი==n{→ fail}
+   count←ი==start?1:№(format[start:ი],-1)
+   c←format[ი]
+   width←textStructWidth(c,native)
+   △ count<0||count>2147483647||width==0||c==112&&count==0{→ fail}
+   pad←native?(width-size%width)%width:0
+   offset←size+pad
+   next←offset+count×width
+   items←arity+textStructArity(c,count)
+   △ next>2147483647||items>2147483647{→ fail}
+   fields←Ψ(fields,TextStructField(c,width,count,offset))
+   size←next
+   arity←items
+   ი←ი+1
+  }
+ }
+ TextStructLayout(■,ლ,size,arity,fields)
+}
+
+textStructSize(format ß)
+ § -1<=●&&●<=2147483647
+ § λ(format)!=0||●==0
+{
+ layout←textStructLayout(format)
+ layout.ok?layout.size:-1
+}
+
+textStructBytes(data ß,count,pascal β)ß
+ † 0<=count&&count<=2147483647&&(¬pascal||count>0)
+ § λ(●)==count
+ § ¬pascal||●[0]<=count-1
+{
+ room←count-(pascal?1:0)
+ size←λ(data)<room?λ(data):room
+ prefix←pascal?ბ(size<255?size:255):""
+ prefix+data[0:size]+textPadding("\x00",room-size)
+}
+
+textPackField(field TextStructField,arg TextStructValue,little β)TextResult
+ † textFieldValid(field)
+ § ●.ok||●.value==""
+ § ¬●.ok||λ(●.value)==(textStructString(field.kind)?field.count:field.kind==99||field.kind==63?1:field.width)
+{
+ c←field.kind
+ △ textStructString(c){→ TextResult(■,textStructBytes(arg.data,field.count,c==112))}
+ △ c==99{→ λ(arg.data)==1?TextResult(■,arg.data):TextResult(□,"")}
+ △ c==63{→ TextResult(■,ბ(arg.number==0?0:1))}
+ textPackInteger(arg.№,field.width,ლ,textStructSigned(c))
+}
+
+textPackLayout(layout TextStructLayout,args []TextStructValue)TextResult
+ † textLayoutValid(layout)
+ § ●.ok?layout.ok&&λ(args)==layout.arity&&λ(●.value)==layout.size:●.value==""
+{
+ fail←TextResult(□,"")
+ △ ¬layout.ok||λ(args)!=layout.arity{→ fail}
+ pieces←║(ß)
+ cursor←0
+ arg←0
+ ტ field ε layout.fields
+  ¶ λ(pieces)<=cursor&&cursor<=layout.size
+  ¶ 0<=arg&&arg<=λ(args){
+  end←field.offset+(field.kind==120?field.count:0)
+  △ end<cursor||end>layout.size{→ fail}
+  △ end>cursor{
+   pieces←Ψ(pieces,textPadding("\x00",end-cursor))
+   cursor←end
+  }
+  repeats←textStructArity(field.kind,field.count)
+  j←0
+  ტ j<repeats
+   ¶ 0<=j&&j<=repeats
+   ¶ λ(pieces)<=cursor&&cursor<=layout.size
+   ¶ 0<=arg&&arg<=λ(args)
+   ▼ repeats-j{
+   △ arg>=λ(args){→ fail}
+   piece←textPackField(field,args[arg],layout.little)
+   △ ¬piece.ok||λ(piece.value)>layout.size-cursor{→ fail}
+   △ λ(piece.value)>0{
+    pieces←Ψ(pieces,piece.value)
+    cursor←cursor+λ(piece.value)
+   }
+   arg←arg+1
+   j←j+1
+  }
+ }
+ joined←textJoin(pieces,"")
+ joined.ok&&λ(joined.value)==layout.size&&arg==λ(args)?joined:fail
+}
+
+textStructPack(format ß,args []TextStructValue)TextResult
+ § ●.ok||●.value==""
+ § λ(format)!=0||¬●.ok||λ(●.value)==0&&λ(args)==0
+{
+ layout←textStructLayout(format)
+ △ ¬layout.ok{→ TextResult(□,"")}
+ textPackLayout(layout,args)
+}
+
+textUnpackLayout(layout TextStructLayout,data ß)TextStructValues
+ † textLayoutValid(layout)
+ § ●.ok?layout.ok&&λ(data)==layout.size&&λ(●.items)==layout.arity:λ(●.items)==0
+{
+ fail←TextStructValues(□,║(TextStructValue))
+ n←λ(data)
+ △ ¬layout.ok||n!=layout.size{→ fail}
+ values←║(TextStructValue)
+ ტ f ε layout.fields ¶ λ(values)<=layout.arity{
+  k←f.offset
+  repeats←textStructArity(f.kind,f.count)
+  j←0
+  ტ j<repeats
+   ¶ 0<=j&&j<=repeats
+   ¶ 0<=k&&k<=2147483647
+   ¶ λ(values)<=layout.arity
+   ▼ repeats-j{
+   △ λ(values)==layout.arity{→ fail}
+   width←textStructString(f.kind)?f.count:f.width
+   △ k+width>n{→ fail}
+   next←k+width
+   △ f.kind==115||f.kind==99{
+    values←Ψ(values,textBytesArg(data[k:next]))
+   }▽ △ f.kind==112{
+    size←data[k]<width?data[k]:width-1
+    values←Ψ(values,textBytesArg(data[k+1:k+1+size]))
+   }▽{
+    v←textUnpackInteger(data,k,width,layout.ლ,textStructSigned(f.kind))
+    values←Ψ(values,textIntArg(f.kind==63&&v!=0?1:v))
+   }
+   k←next
+   j←j+1
+  }
+ }
+ λ(values)==layout.arity?TextStructValues(■,values):fail
+}
+
+textStructUnpack(format ß,data ß)TextStructValues
+ § ●.ok||λ(●.items)==0
+ § λ(format)!=0||¬●.ok||λ(●.items)==0&&λ(data)==0
+{
+ layout←textStructLayout(format)
+ △ ¬layout.ok{→ TextStructValues(□,║(TextStructValue))}
+ textUnpackLayout(layout,data)
+}
+
+// Each successful frame consumes exactly layout.size bytes. The last result
+// is a failure record if a trailing fragment remains.
+Ξ textStructIter(format ß,data ß)TextStructValues
+ § ●.ok||λ(●.items)==0
+{
+ layout←textStructLayout(format)
+ △ ¬layout.ok||layout.size==0{↓ TextStructValues(□,║(TextStructValue));→}
+ ი←0
+ ტ ი<λ(data) ¶ 0<=ი&&ი<=λ(data) ▼ λ(data)-ი{
+  △ layout.size>λ(data)-ი{↓ TextStructValues(□,║(TextStructValue));→}
+  ↓ textUnpackLayout(layout,data[ი:ი+layout.size])
+  ი←ი+layout.size
+ }
+}
+
+Ж textStructCases{
+ ✔ textStructSize("!BH2I")==11
+ ✔ textStructSize("@bi")==8&&textStructSize("=bi")==5
+ ✔ textStructSize("@b0q")==8&&textStructSize("<Z")== -1
+ ✔ ¬textStructLayout(">12").ok
+ args←Ψ(Ψ(Ψ(Ψ(║(TextStructValue),textIntArg(17)),textIntArg(-2)),textBytesArg("hi")),textIntArg(1))
+ packet←textStructPack(">Bxh4s?",args)
+ ✔ packet.ok&&packet.value=="\x11\x00\xff\xfehi\x00\x00\x01"
+ decoded←textStructUnpack(">Bxh4s?",packet.value)
+ ✔ decoded.ok&&λ(decoded.items)==4&&decoded.items[1].number== -2&&decoded.items[2].data=="hi\x00\x00"
+ ✔ textStructPack("4p",Ψ(║(TextStructValue),textBytesArg("quick"))).value=="\x03qui"
+ ✔ ¬textStructPack("B",Ψ(║(TextStructValue),textIntArg(256))).ok
+ ✔ ¬textStructUnpack("I","abc").ok
+ ✔ textStructUnpack(">H","\xff\xff").items[0].number==65535
+ total←0
+ ტ r ε textStructIter("<H","\x01\x00\x02\x00"){✔ r.ok;total←total+r.items[0].number}
+ ✔ total==3
+}

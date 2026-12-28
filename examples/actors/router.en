@@ -1,0 +1,30 @@
+მ"routes.en"
+Ђ"std/actors"
+☆ successor(me,n){me+1==n?0:me+1}
+○ receive(me,state,m Mail,n)Turn
+†0<=me&&me<n&&n<=1048576
+§ turnOK(me,n,●)
+§ ●.action==(m.tag==3?2:m.tag==4?1:0)
+§ ●.state==(m.tag==1?state+m.value:m.tag==3?0:state)
+§ λ●.out==(m.tag==2?1:0)
+§ m.tag!=2||sameMail(●.out[0],Mail(successor(me,n),me,1,m.value))
+{dispatch¬(m.tag,cases(on(1,stay(state+m.value)),on(2,sendMail(stay(state),me,n,successor(me,n),1,m.value)),on(3,restartActor()),on(4,stopActor(state))),stay(state))
+}
+►()§0<=●&&●<=4{initial←ΨΨΨ║(ი)10 20 30
+inbox←Ψ║(Mail)initialMail(0,1,4)
+inbox←Ψinbox initialMail(1,2,6)
+inbox←Ψinbox initialMail(2,9,99)
+run←ქinitial inbox №გ1 3 8 8 receive
+✔ λrun.states==3
+✔ λinbox+run.sent==run.delivered+run.dropped+run.pending
+△ run.status!=0{→ run.status}
+★run.states[0]
+★run.states[1]
+★run.states[2]
+0;}
+Ж protocol{t←receive(2,7,initialMail(2,2,8),3)
+✔ λt.out==1&&sameMail(t.out[0],Mail(0,2,1,8))
+✔ receive(0,10,t.out[0],3).state==18
+✔ receive(0,10,initialMail(0,3,0),3).action==2
+✔ receive(0,10,initialMail(0,4,0),3).action==1
+✔ receive(0,10,initialMail(0,99,42),3).state==10;}

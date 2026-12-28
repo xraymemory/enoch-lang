@@ -1,0 +1,73 @@
+Ђ "std/live"
+Ђ "std/livestep"
+
+☆ liveObserved(r LiveTick,revision,version,value,loading β)β{
+ r.loaded==loading&&r.advanced&&r.session.generation==revision&&
+ r.session.state.version==version&&r.session.state.value==value&&
+ (loading?r.error=="":λ(r.error)>0)
+}
+☆ exerciseStep()ß{"☆▷(x LiveState)LiveReply{LiveReply(■,LiveState(1,x.value+1))}"}
+☆ exerciseMove()ß{"☆ migrate(x LiveState)LiveReply{LiveReply(■,LiveState(1,x.value))}\n"}
+
+liveCheckEval(cc ß) § ●==0||●==1{
+ a←evalWith(cc,"※☴²↑6")
+ △ ¬a.ok||a.data!="55"{→ 1}
+ △ evalWith(cc,"3.25×4.0").data!="13"{→ 1}
+ △ evalWith(cc,"∀(k,0,5,k<5)").data!="true"{→ 1}
+ △ evalWith(cc,"\"line\\n\"").data!="line\n"{→ 1}
+ △ evalWith(cc,"\"\"").data!=""{→ 1}
+ ტ src ε ["1/0","[3][1]","ბ256","1;2","x","{}","□&&რ(\"x\").ok",
+  "★7","ћ(\"/bin/echo\",║(ß))","1}►()§●==0{0}"]{
+  △ evalWith(cc,src).ok{★(src);→ 1}
+ }
+ t←«((2+4)×7)
+ △ evalSyntaxWith(cc,t).data!="42"{→ 1}
+ △ evalSyntaxWith(cc,syntaxString("a\x00b")).data!="a\x00b"{→ 1}
+ △ evalSyntaxWith(cc,syntaxCall("read",Ψ(║(Syntax),syntaxString("bad")))).ok{→ 1}
+ script←evalScriptWith(cc,"§ ●==0;★(№(გ(1),0)×2)",Ψ(║(ß),"21"))
+ △ ¬script.ok||script.data!="42\n"{→ 1}
+ △ evalScriptWith(cc,"►(){0}",║(ß)).ok||evalScriptWith(cc,"§●==1;0",║(ß)).ok{→ 1}
+ △ evalScriptWith(cc,"Ж fail{✔□}►()§●==0{0}",║(ß)).ok{→ 1}
+ ★("ok expression, quotation and contracted script evaluation including rejection")
+}
+
+liveCheckEdits(cc ß,work ß) § ●==0||●==1{
+ counter←რ("examples/live/counter.en")
+ stride←რ("examples/live/stride.en")
+ △ ¬counter.ok||¬stride.ok{→ 1}
+ a←liveAdvance(cc,work,counter,liveStart(40))
+ △ ¬liveObserved(a,1,1,41,■){★(a.error);→ 1}
+ session←a.session
+ value←41
+ edits←[
+  exerciseMove()+"▷(x LiveState)LiveReply§¬●.ok{LiveReply(■,x)}",
+  "☆ migrate(x LiveState)LiveReply{LiveReply(□,x)}\n"+exerciseStep(),
+  exerciseMove()+"☆▷(x LiveState)LiveReply{LiveReply(□,x)}",
+  exerciseMove()+"▷(x LiveState)LiveReply§●.ok{★6;LiveReply(■,x)}",
+  "Ђ \"std/actors\"\n"+exerciseMove()+exerciseStep(),
+  exerciseMove()+exerciseStep()+"\nЖ fail{✔□}",
+  exerciseMove()+"☆▷(x LiveState)LiveReply{LiveReply("]
+ ტ j,bad ε edits ¶ liveSessionValid(session) ¶ value==41+j{
+  edit←success(liveHeader()+bad)
+  turn←liveAdvance(cc,work,edit,session)
+  △ ¬liveObserved(turn,1,1,value+1,□)||turn.session.program.bytes!=a.session.program.bytes{
+   ★(j);★(turn.error);→ 1
+  }
+  session←turn.session
+  value←value+1
+ }
+ β←liveAdvance(cc,work,stride,session)
+ △ ¬liveObserved(β,2,2,value×10+5,■){★(β.error);→ 1}
+ c←liveAdvance(cc,work,stride,β.session)
+ △ c.loaded||¬c.advanced||c.session.state.value!=value×10+10{→ 1}
+ △ ¬ს(c.session.program.path,"invalidated by test",384).ok{→ 1}
+ d←liveAdvance(cc,work,stride,c.session)
+ △ d.advanced||d.loaded||d.error==""||¬liveSame(c.session.state,d.session.state){→ 1}
+ ★("ok rejected edits kept generation 1 alive, migrated exactly once, tampering detected")
+}
+
+►() § ●==0||●==1{
+ △ ღ()!=2{→ 1}
+ △ liveCheckEval(გ(1))!=0{→ 1}
+ liveCheckEdits(გ(1),გ(2))
+}

@@ -1,0 +1,101 @@
+// Developer server, one connection and one verified request at a time.
+// Only the local source path is reloaded. Request bytes are never code.
+Ђ "std/liveweb"
+Ђ "../bootstrap/install.en"
+Ђ "std/http"
+
+☆ liveWebUnavailable()ß{
+ "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+}
+☆ liveWebTooLong()ß{
+ "HTTP/1.1 414 URI Too Long\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+}
+
+// Discard temporary request, response and capture data at each scalar
+// return. Commit state only after a successful reply. HEAD is read-only.
+liveWebTurn(program LiveProgram,x LiveState,poll)
+ † x.version>0&&1<=poll&&poll<=60000
+ § λ(program.bytes)>0||●==x.value
+{
+ raw←▒(5,"",0,"",poll)
+ △ ¬raw.ok{→ x.value}
+ req←parse(raw.data)
+ △ req.error!=0||req.used==0{
+  rejection←reject(req.error==0?400:req.error)
+  ▒(3,"",0,rejection.out,5000)
+  → x.value
+ }
+ △ λ(req.path)>4096{
+  ▒(3,"",0,liveWebTooLong(),5000)
+  → x.value
+ }
+ △ λ(program.bytes)==0{
+  ▒(3,"",0,liveWebUnavailable(),5000)
+  → x.value
+ }
+ answer←livePageRun(program,x,req.path)
+ △ ¬answer.ok{
+  ▒(3,"",0,liveWebUnavailable(),5000)
+  → x.value
+ }
+ req.close←■
+ out←respond(req,Page("200 OK","text/plain",answer.body))
+ sent←▒(3,"",0,out.out,5000)
+ sent.ok&&req.method!="HEAD"?answer.state.value:x.value
+}
+
+liveWebNew(file ß,prior ß)β
+ § ¬●||livePath(file)
+{
+ △ ¬livePath(file){→ □}
+ r←რ(file)
+ (r.ok?r.data:"")!=prior
+}
+
+liveWebWatch(file ß,cc ß,work ß,port,ticks)
+ † 0<=port&&port<=65535&&ticks>0
+ § ●==0||●==1
+{
+ first←liveWebReload(cc,work,რ(file),liveStart(0))
+ △ ¬first.loaded||first.session.generation<=0{★(first.error);→ 1}
+ listen←▒(1,"127.0.0.1",port,"",1000)
+ △ ¬listen.ok{★(listen.error);→ 1}
+ bound←ყ(listen.data,0,8)
+ △ bound<1||bound>65535{▒(4,"",0,"",0);→ 1}
+ ★("live http://127.0.0.1:"+ς(bound)+"/")
+ active←first.session
+ value←active.state.value
+ left←ticks
+ ტ left>0 ¶ 0<=left&&left<=ticks
+  ¶ liveSessionValid(active)&&active.generation>0 ▼ left{
+  △ liveWebNew(file,active.seen){
+   active.state.value←value
+   change←liveWebReload(cc,work,რ(file),active)
+   active←change.session
+   value←active.state.value
+   △ change.loaded{
+    ★("generation="+ς(active.generation)+" version="+ς(active.state.version)+" migrated="+ς(value))
+   }▽ △ change.error!=""{
+    ★("rejected edit")
+    ★(change.error)
+   }
+  }
+  value←liveWebTurn(active.program,LiveState(active.state.version,value),250)
+  left←left-1
+ }
+ ▒(4,"",0,"",0).ok?0:1
+}
+
+►() § ●==0||●==1{
+ file←გ(1)
+ △ ¬livePath(file)||¬ჰ(file,".en")||ღ()>5{
+  ★("usage: enoch-live-web MODULE.en [port [compiler [workdir [ticks]]]]")
+  → 1
+ }
+ port←ღ()>1?№(გ(2),-1):8080
+ cc←ღ()>2?გ(3):installFile("bin/enochc")
+ work←ღ()>3?გ(4):"build"
+ ticks←ღ()>4?№(გ(5),0):9223372036854775807
+ △ port<0||port>65535||ticks<=0{→ 1}
+ liveWebWatch(file,cc,work,port,ticks)
+}

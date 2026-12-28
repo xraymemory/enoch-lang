@@ -1,0 +1,171 @@
+Ђ "std/platform/mathbinary"
+
+// Convert a nonnegative dyadic to a decimal integer. The caller retains
+// min(e,0) as the common decimal exponent of the value and its midpoints.
+○ mathDecimalInteger(m,e)ß
+ † 0<=m&& -1076<=e&&e<=971
+ § λ(●)<=2048
+{
+ x←bigRead(ς(m))
+ scaled←mathTimesPower(x,e<0?-e:e,e<0)
+ digits←bigRender(scaled)
+ digits.ok&&λ(digits.data)<=2048?digits.data:""
+}
+
+○ mathIncrease(text ß)ß
+ † 1<=λ(text)&&λ(text)<=2048&&bigDecimalDigits(text,0,λ(text))
+ § λ(text)<=λ(●)&&λ(●)<=λ(text)+1
+{
+ j←λ(text)
+ ტ j>0&&text[j-1]==57 ¶ 0<=j&&j<=λ(text) ▼ j{j←j-1}
+ △ j==0{→ "1"+bigPad(λ(text))}
+ text[0:j-1]+ბ(text[j-1]+1)+bigPad(λ(text)-j)
+}
+
+☆ mathDigitUp(text ß,keep)β{
+ 0<=keep&&keep<λ(text)&&(text[keep]>53||
+  text[keep]==53&&(keep>0&&text[keep-1]%2==1||Э(k,keep+1,λ(text),text[k]!=48)))
+}
+
+○ mathRoundedDigits(text ß,keep)ß
+ † 0<λ(text)&&λ(text)<=2048&&bigDecimalDigits(text,0,λ(text))
+ § 1<=λ(●)&&λ(●)<=λ(text)+1
+ § keep<λ(text)||●==text
+ § keep>=0||●=="0"
+{
+ △ keep>=λ(text){→ text}
+ △ keep<0{→ "0"}
+ △ keep==0{→ mathDigitUp(text,0)?"1":"0"}
+ prefix←text[0:keep]
+ mathDigitUp(text,keep)?mathIncrease(prefix):prefix
+}
+
+// Compare an integer with implicit low zeros to a decimal endpoint without
+// allocating the padded representation. Both arguments are canonical digits.
+○ mathDecimalCompare(prefix ß,zeros,end ß)
+ † 0<=zeros&&zeros<=2048
+ § -1<=●&&●<=1
+ § λ(prefix)+zeros==λ(end)||●==(λ(prefix)+zeros<λ(end)?-1:1)
+{
+ n←λ(prefix)+zeros
+ △ n!=λ(end){→ n<λ(end)?-1:1}
+ ტ j,c ε end{
+  d←j<λ(prefix)?prefix[j]:48
+  △ d!=c{→ d<c?-1:1}
+ }
+ 0
+}
+
+○ mathInRoundingInterval(prefix ß,zeros,low ß,high ß,closed β)β
+ † 0<=zeros&&zeros<=2048
+ § ¬●||λ(low)<=λ(prefix)+zeros&&λ(prefix)+zeros<=λ(high)
+{
+ a←mathDecimalCompare(prefix,zeros,low)
+ β←mathDecimalCompare(prefix,zeros,high)
+ closed?a>=0&&β<=0:a>0&&β<0
+}
+
+○ mathFraction(digits ß,places)ß
+ † 1<=λ(digits)&&λ(digits)<=6145&&0<=places&&places<=4096
+ § 1<=λ(●)&&λ(●)<=6146
+ § places==0?●==digits:λ(●)>=places+2
+{
+ △ places==0{→ digits}
+ point←λ(digits)-places
+ △ point<=0{→ "0."+bigPad(-point)+digits}
+ digits[0:point]+"."+digits[point:λ(digits)]
+}
+
+○ mathDecimalStyle(digits ß,scale,scientific β)ß
+ † 1<=λ(digits)&&λ(digits)<=2048&& -1076<=scale&&scale<=2048
+ § 1<=λ(●)&&λ(●)<=6200
+{
+ // Trailing zeros change the scale but never the leading decimal power.
+ exponent←λ(digits)+scale-1
+ n←λ(digits)
+ ტ n>1&&digits[n-1]==48 ¶ 1<=n&&n<=λ(digits) ▼ n{n←n-1}
+ clean←digits[0:n]
+ △ scientific&&(exponent< -4||exponent>=6){
+  body←n==1?clean:clean[0:1]+"."+clean[1:n]
+  mag←exponent<0?-exponent:exponent
+  → body+(exponent<0?"e-":"e+")+(mag<10?"0":"")+ς(mag)
+ }
+ point←exponent+1
+ △ point>=n{→ clean+bigPad(point-n)}
+ mathFraction(clean,n-point)
+}
+
+// A finite binary64 value has a decimal representative of at most 17
+// significant digits. Try the nearer candidate first at each precision.
+// The lower midpoint is closer for powers of two above the first binade.
+○ mathShortest(x ф,scientific β)ß
+ § λ(●)<=6200
+ § ¬Ф(x)||x!=0.0||●=="0"
+{
+ △ x==0.0{→ "0"}
+ p←mathBinary(x)
+ △ p.m==0{→ ""}
+ e←p.e-2
+ center←4×p.m
+ low←mathDecimalInteger(center-(p.m==4503599627370496&&p.e> -1074?1:2),e)
+ middle←mathDecimalInteger(center,e)
+ high←mathDecimalInteger(center+2,e)
+ △ λ(low)==0||λ(middle)==0||λ(high)==0||¬bigDecimalDigits(middle,0,λ(middle)){→ ""}
+ scale←e<0?e:0
+ closed←p.m%2==0
+ k←1
+ ტ k<=17 ¶ 1<=k&&k<=18 ▼ 18-k{
+  △ k>=λ(middle){→ mathDecimalStyle(middle,scale,scientific)}
+  zeros←λ(middle)-k
+  down←middle[0:k]
+  up←mathIncrease(down)
+  nearest←mathDigitUp(middle,k)
+  a←nearest?up:down
+  β←nearest?down:up
+  △ mathInRoundingInterval(a,zeros,low,high,closed){
+   → mathDecimalStyle(a,scale+zeros,scientific)
+  }
+  △ mathInRoundingInterval(β,zeros,low,high,closed){
+   → mathDecimalStyle(β,scale+zeros,scientific)
+  }
+  k←k+1
+ }
+ mathDecimalStyle(middle,scale,scientific)
+}
+
+☆ mathSpecial(x ф)ß{ø(x)?"NaN":x<0.0?"-Inf":"+Inf"}
+☆ mathPrefix(x ф)ß{rkNegative(x)?"-":""}
+
+○ formatReal(x ф)ß
+ § λ(●)<=6201
+ § Ф(x)||●==mathSpecial(x)
+ § x!=0.0||●==mathPrefix(x)+"0"
+{
+ △ ¬Ф(x){→ mathSpecial(x)}
+ mathPrefix(x)+mathShortest(x,■)
+}
+
+○ formatFixed(x ф,places)ß
+ † -1<=places&&places<=4096
+ § λ(●)<=6201
+ § Ф(x)||●==mathSpecial(x)
+{
+ △ ¬Ф(x){→ mathSpecial(x)}
+ sign←mathPrefix(x)
+ △ places<0{→ sign+mathShortest(x,□)}
+ △ x==0.0{→ sign+mathFraction("0",places)}
+ p←mathBinary(x)
+ exact←mathDecimalInteger(p.m,p.e)
+ △ λ(exact)==0||¬bigDecimalDigits(exact,0,λ(exact)){→ ""}
+ shift←(p.e<0?p.e:0)+places
+ rounded←shift<=0?mathRoundedDigits(exact,λ(exact)+shift):exact+bigPad(shift)
+ sign+mathFraction(rounded,places)
+}
+
+Ж mathDecimalWriting{
+ ✔ formatReal(-0.0)=="-0"&&formatFixed(-0.0,2)=="-0.00"
+ ✔ formatReal(rkInfinity())=="+Inf"&&formatFixed(rkNaN(),3)=="NaN"
+ ✔ formatFixed(1.125,2)=="1.12"&&formatFixed(1.375,2)=="1.38"
+ ✔ formatFixed(-0.5,0)=="-0"&&formatFixed(1.5,0)=="2"
+ ✔ formatReal(0.1)=="0.1"&&formatReal(1.25)=="1.25"
+}

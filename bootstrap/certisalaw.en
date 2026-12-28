@@ -1,0 +1,286 @@
+Ђ "certisapairlaw.en"
+Ђ "certisacalllaw.en"
+Ђ "certisapacket.en"
+Ђ "certisareg.en"
+
+// Arithmetic field extraction for the concrete supervisor-call words.
+// These constants also constrain the inverse decoder. ARM uses x8 on
+// Linux and x16 on Darwin. The x86 opcode is little-endian 0f 05.
+○ isaTrapEncoding(mac β)β
+ § ●&&isaNumber(mac)==(mac?16:8)
+ § isaSvc(mac)/2097152==1696&&isaSvc(mac)%32==1
+ § (isaSvc(mac)/32)%65536==(mac?128:0)
+ § isaSyscall()%256==15&&isaSyscall()/256==5
+ § isaAX()==0&&isaArg2()==2&&isaSource2()==3&&isaResult()==7
+{■}
+
+// CSNEG X0,X0,X0,CC preserves X0 on success and negates it on carry.
+// The operation does not set flags. In fork, B.CS skips the child
+// discriminator on error, then CBZ X1 skips MOVZ X0,0 in the parent.
+○ isaDarwinReturn(№,raw,extra,carry β)
+ † ¬carry||0<raw
+ § ●==(carry? -raw:number==2&&extra!=0?0:raw)
+ § ¬carry||●<0
+{
+ word←isaNegated()
+ ✔ (word&0xffe00c00)==0xda800400
+ ✔ (word&31)==0&&((word>>5)&31)==0&&((word>>16)&31)==0
+ control←(word/4096)%16
+ ✔ control==3
+ flags←ISAFlags(□,□,carry,□)
+ primary←isaArmHolds(control,flags)?raw:-raw
+ △ number!=2{→ primary}
+ jump←isaSkipError()
+ ✔ jump/16777216==84&&jump%32==2
+ offset←4×((jump/32)%524288)
+ ✔ offset==12
+ pc←isaArmHolds(jump%16,flags)?offset:4
+ △ pc==4{
+  testParent←isaSkipParent()
+  ✔ testParent/16777216==180&&testParent%32==1
+  skip←4×((testParent/32)%524288)
+  ✔ skip==8
+  pc←pc+(extra==0?skip:4)
+ }
+ △ pc==8{
+  zero←isaChildZero()
+  ✔ zero/2097152==1684&&zero%32==0
+  primary←(zero/32)%65536
+  pc←pc+4
+ }
+ ✔ pc==12
+ primary
+}
+
+// Logical arguments are in packet registers 0 through 5. Private
+// scratch must not alias any of these while supplying the call number.
+○ isaArmRequest(before []ი,№,mac β)[]ი
+ † λ(before)==32
+ § λ(●)==32&&●[isaNumber(mac)]==number
+ § ∀(k,0,6,●[k]==before[k])
+ § ●[19]==before[19]&&●[31]==before[31]
+ § ∀(j,0,32,j==isaNumber(mac)||●[j]==before[j])
+{
+ ✔ isaTrapEncoding(mac)
+ Δ(before,isaNumber(mac),number)
+}
+
+// AMD64 syscall input order is RDI,RSI,RDX,R10,R8,R9. The compiler
+// keeps logical argument 2 in RBX across integer operations. RDX is
+// reserved for the syscall copy and the architectural divide packet.
+☆ isaKernelArg(n){n==0?7:n==1?6:n==2?2:n==3?10:n==4?8:n==5?9: -1}
+○ isaXRequest(before []ი,number)[]ი
+ † λ(before)==16
+ § λ(●)==16&&●[0]==number
+ § ∀(k,0,6,●[isaKernelArg(k)]==before[isaXPhys(k)])
+ § ●[15]==before[15]&&●[4]==before[4]
+ § ∀(j,0,16,j==0||j==2||●[j]==before[j])
+{
+ ✔ isaTrapEncoding(□)
+ args←Δ(before,isaArg2(),before[isaSource2()])
+ Δ(args,isaAX(),number)
+}
+
+// This is the OS side of the assumption, expressed separately from the
+// processor proof. Linux clone can replace the stack only for a child
+// with a nonzero requested child stack. The parent keeps its own stack.
+☆ isaReturnSP(arm β,№,answer,childStack,old){
+ number==(arm?220:56)&&answer==0&&childStack!=0?childStack:old
+}
+ISATransfer{request []ი,reply []ი}
+
+○ isaArmTransfer(before []ი,kernel []ი,№,mac β,carry β)ISATransfer
+ † λ(before)==32&&λ(kernel)==32
+ † kernel[19]==before[19]
+ † kernel[31]==(mac?before[31]:isaReturnSP(■,№,kernel[0],before[1],before[31]))
+ † ¬mac||¬carry||kernel[0]>0
+ § λ(●.request)==32&&●.request[mac?16:8]==number&&λ(●.reply)==32
+ § ∀(k,0,6,●.request[k]==before[k])
+ § ●.reply[0]==(¬mac?kernel[0]:carry? -kernel[0]:number==2&&kernel[1]!=0?0:kernel[0])
+ § ●.reply[19]==before[19]&&●.reply[31]==
+  (mac?before[31]:isaReturnSP(■,№,kernel[0],before[1],before[31]))
+ § ∀(j,1,32,●.reply[j]==kernel[j])
+{
+ args←isaArmRequest(before,№,mac)
+ value←kernel[0]
+ △ mac{value←isaDarwinReturn(№,value,kernel[1],carry)}
+ ISATransfer(args,Δ(kernel,0,value))
+}
+
+○ isaXTransfer(before []ი,kernel []ი,number)ISATransfer
+ † λ(before)==16&&λ(kernel)==16
+ † kernel[15]==before[15]&&kernel[4]==isaReturnSP(□,№,kernel[0],before[6],before[4])
+ § λ(●.request)==16&&●.request[0]==number&&λ(●.reply)==16
+ § ∀(k,0,6,●.request[isaKernelArg(k)]==before[isaXPhys(k)])
+ § ●.reply[isaXPhys(0)]==kernel[0]&&●.reply[15]==before[15]
+ § ●.reply[4]==isaReturnSP(□,№,kernel[0],before[6],before[4])
+ § ∀(j,0,16,j==isaXPhys(0)||●.reply[j]==kernel[j])
+{
+ args←isaXRequest(before,number)
+ reply←Δ(kernel,isaResult(),kernel[isaAX()])
+ ISATransfer(args,reply)
+}
+
+Ж isaKernelPackets{
+ ✔ isaDarwinReturn(2,997,0,□)==997
+ ✔ isaDarwinReturn(2,997,1,□)==0
+ ✔ isaDarwinReturn(2,4,1,■)== -4
+ ✔ isaDarwinReturn(20,997,1,□)==997
+ arm←↑(32)
+ child←isaArmTransfer(arm,Δ(arm,31,1),220,□,□)
+ ✔ child.request[8]==220&&child.reply[31]==1
+ parent←isaArmTransfer(arm,Δ(arm,0,42),220,□,□)
+ ✔ parent.reply[0]==42&&parent.reply[31]==31
+ darwin←isaArmTransfer(arm,Δ(arm,0,5),2,■,■)
+ ✔ darwin.request[16]==2&&darwin.reply[0]== -5
+ amd←↑(16)
+ launched←isaXTransfer(amd,Δ(amd,4,6),56)
+ ✔ launched.request[2]==3&&launched.request[0]==56&&launched.reply[4]==6
+ error←isaXTransfer(amd,Δ(amd,0,-22),56)
+ ✔ error.reply[7]== -22&&error.reply[4]==4&&error.reply[15]==15
+}
+
+// Implications over arbitrary emitted bytes. A word rejected by the
+// independent reader cannot reach execution through certPackets. For
+// each admitted packet, run the flag and data transitions from arbitrary
+// pre-state register contents and compare against the exact source
+// relation selected by the virtual operation.
+○ isaArmMeaning(v ß,op,d,l,r,regs []ი)β
+ † 27<=op&&op<=33&&λ(regs)==32&&certWordReg(d,■)&&certWordReg(l,■)&&certWordReg(r,■)
+ § ●
+{
+ accepted←isaArmPair(v,op,d,l,r,0,0,0)
+ same←□
+ △ accepted{
+  field←isaCC(isaWordAt(v,4))
+  ✔ 0<=field&&field<=15
+  inverse←isaInverse(field)
+  ✔ caPred(inverse)==op&&isaSelectorDomain(inverse)
+  real←isaArmCompare(regs,d,l,r,field)
+  intended←isaSource(op,regs[caReg(l)],regs[caReg(r)])
+  same←real[caReg(d)]==isaBit(intended)
+ }
+ ¬accepted||same
+}
+
+○ isaXMeaning(v ß,op,d,l,r,regs []ი)β
+ † 27<=op&&op<=33&&λ(regs)==16&&certWordReg(d,□)&&certWordReg(l,□)&&certWordReg(r,□)
+ § ●
+{
+ accepted←isaXCompareFields(v,op,d,l,r)
+ same←□
+ △ accepted{
+  field←isaByteAt(v,4)-144
+  ✔ isaSelectorDomain(field)
+  real←isaXCompare(regs,d,l,r,field)
+  intended←isaSource(op,regs[isaXPhys(l)],regs[isaXPhys(r)])
+  same←real[isaXPhys(d)]==isaBit(intended)
+ }
+ ¬accepted||same
+}
+
+○ isaChoiceMeaning(v ß,d,l,r,imm,regs []ი)β
+ † λ(regs)==32&&certWordReg(d,■)&&certChoiceReg(l)&&certChoiceReg(r)
+ † 0<=imm&&imm<=65535&&27<=imm%64&&imm%64<=34
+ † certChoiceReg((imm/64)%32)&&certChoiceReg((imm/2048)%32)
+ § ●
+{
+ accepted←isaArmPair(v,62,d,l,r,imm,0,0)
+ same←□
+ △ accepted{
+  field←isaCC(isaWordAt(v,4))
+  ✔ isaSelectorDomain(field)
+  yes←(imm/64)%32
+  no←(imm/2048)%32
+  real←isaArmChoice(regs,d,l,r,field,yes,no)
+  predicate←isaSource(imm%64,isaChoiceWord(regs,l),isaChoiceWord(regs,r))
+  same←real[caReg(d)]==isaChoiceWord(regs,predicate?yes:no)
+ }
+ ¬accepted||same
+}
+
+○ isaGuardMeaning(v ß,d,op,r,pc,dest,a,β)β
+ † 27<=op&&op<=34&&0<=pc&&pc<=2147483647&&0<=dest&&dest<=2147483647
+ § ●
+{
+ accepted←isaArmPair(v,56,d,op,r,0,pc,dest)
+ same←□
+ △ accepted{
+  field←isaWordAt(v,4)%16
+  actual←isaBCond(a,β,field,pc,dest)
+  same←actual==(isaSource(op,a,β)?dest:pc+8)
+ }
+ ¬accepted||same
+}
+
+Ж isaRecoveredFields{
+ regs←↑(32)
+ cmp←ლ(0xeb02003f,4)
+ cset←cmp+ლ(0x9a9f17e0,4)
+ select←cmp+ლ(0x9a820020,4)
+ branch←cmp+ლ(0x54ffffe0,4)
+ ✔ isaArmPair(cset,27,0,1,2,0,0,0)&&isaArmMeaning(cset,27,0,1,2,regs)
+ ✔ isaArmPair(select,62,0,1,2,4187,0,0)&&isaChoiceMeaning(select,0,1,2,4187,regs)
+ ✔ isaArmPair(branch,56,1,27,2,0,48,48)&&isaGuardMeaning(branch,1,27,2,48,48,1,2)
+ setcc←"\x48\x39\xf7\x0f\x94\xc0\x0f\xb6\xf8"
+ ✔ isaXCompareFields(setcc,27,0,0,1)&&isaXMeaning(setcc,27,0,0,1,↑(16))
+}
+
+// The second reader derives the requested syscall number from the
+// immediate lanes. Pass that decoded number, rather than a separate
+// caller argument, to the processor transition. Kernel frames can vary
+// independently at every protected call boundary.
+○ isaSubmittedArm(v ß,№,mac β,before []ი,kernel []ი,carry β)β
+ † λ(before)==32&&λ(kernel)==32&&kernel[19]==before[19]
+ † kernel[31]==(mac?before[31]:isaReturnSP(■,№,kernel[0],before[1],before[31]))
+ † ¬mac||¬carry||kernel[0]>0
+ § ●
+{
+ accepted←isaArmService(v,№,mac)
+ same←□
+ △ accepted{
+  off←λ(v)-isaTrapTail(mac,number)
+  actual←isaArmImmediate(v,off)
+  ✔ actual==number&&isaTrapEncoding(mac)
+  ✔ isaWordAt(v,off)==isaSvc(mac)
+  frame←isaArmTransfer(before,kernel,actual,mac,carry)
+  expected←mac?(carry? -kernel[0]:number==2&&kernel[1]!=0?0:kernel[0]):kernel[0]
+  stack←mac?before[31]:isaReturnSP(■,№,kernel[0],before[1],before[31])
+  same←frame.request[isaNumber(mac)]==number&&∀(j,0,6,frame.request[j]==before[j])&&
+   frame.reply[0]==expected&&frame.reply[19]==before[19]&&frame.reply[31]==stack
+ }
+ ¬accepted||same
+}
+
+○ isaSubmittedX(v ß,№,before []ი,kernel []ი)β
+ † λ(before)==16&&λ(kernel)==16&&kernel[15]==before[15]
+ † kernel[4]==isaReturnSP(□,№,kernel[0],before[6],before[4])
+ § ●
+{
+ accepted←isaXService(v,number)
+ same←□
+ △ accepted{
+  actual←λ(v)==13?isaWordAt(v,4):λ(v)==15?isaSign32(isaWordAt(v,6)):ყ(v,5,8)
+  ✔ actual==number&&isaTrapEncoding(□)
+  ✔ ყ(v,λ(v)-5,2)==isaSyscall()
+  frame←isaXTransfer(before,kernel,actual)
+  stack←isaReturnSP(□,№,kernel[0],before[6],before[4])
+  same←frame.request[0]==number&&∀(j,0,6,frame.request[isaKernelArg(j)]==before[isaXPhys(j)])&&
+   frame.reply[7]==kernel[0]&&frame.reply[15]==before[15]&&frame.reply[4]==stack
+ }
+ ¬accepted||same
+}
+
+Ж isaNativeCalls{
+ entry←↑(32)
+ child←ლ(0xd2800050,4)+ლ(0xd4001001,4)+ლ(0xda803400,4)+
+  ლ(0x54000062,4)+ლ(0xb4000041,4)+ლ(0xd2800000,4)
+ ✔ isaArmService(child,2,■)
+ ✔ isaSubmittedArm(child,2,■,entry,Δ(entry,0,98),□)
+ ✔ isaSubmittedArm(child,2,■,entry,Δ(entry,0,4),■)
+ req←"\x48\x89\xda\xb8"+ლ(56,4)+"\x0f\x05\x48\x89\xc7"
+ ✔ isaXService(req,56)
+ x86←↑(16)
+ ✔ isaSubmittedX(req,56,x86,Δ(x86,4,6))
+ ✔ isaSubmittedX(req,56,x86,Δ(x86,0,147))
+}

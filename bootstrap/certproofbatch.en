@@ -1,0 +1,203 @@
+Ђ "certiosolver.en"
+
+// Independent symbolic execution of label 99 after byte decoding. Variables
+// are local to cut points. The ABI table separately pins the entire routine.
+☆ ibShift(x ß,n)ß{vcTwo("bvshl",x,certBV(n))}
+☆ ibStep(x ß,d)ß{vcTwo("bvsub",x,certBV(d))}
+☆ ibLength()ß{hrEnd("bp_lengths",ibShift("bp_i",3))}
+☆ ibPidAt()ß{hrEnd("heap_sp",ibShift("bp_i",3))}
+☆ ibSlotAt()ß{hrEnd("bp_map",ibShift("bp_i",16))}
+☆ ibMapSize()ß{ibShift("bp_count",16)}
+☆ ibWaitStatus()ß{vcOne("(_ zero_extend 32)",vcOne("(_ extract 31 0)","bp_status"))}
+
+// Validate the frame partition and the induction step over remaining bytes.
+// At each back edge, the count, header pointer and byte total retain the
+// checked values, even if the instruction selection uses different scratch.
+ibPrepare(arch ß,ops []Instruction,k,β)HRBlock
+ § hrGood(●)
+{
+ z←hrLive(hrStart(k),"bp_a","bp_b","bp_count","","","","","")
+ z←hrFixed(ops,z,0,99)
+ z←hrFixed(ops,z,1,128)
+ bad←vcTwo("or",hrBefore("bp_count",certBV(2)),hrBefore(certBV(4),"bp_count"))
+ z←hrBranch(ops,hrMath(ops,z,4),β+20,bad)
+ z←hrLoad(ops,z,"bp_b",0,"bp_header")
+ z←hrBranch(ops,hrMath(ops,z,3),β+20,vcTwo("distinct","bp_header",ibShift("bp_count",3)))
+ z←hrLoad(ops,z,"bp_a",0,"bp_bytes")
+ z←hrBranch(ops,hrMath(ops,z,2),β+20,hrBefore(certBV(33554432),"bp_bytes"))
+ z←hrLoad(ops,z,"bp_a",8,"bp_scripts")
+ z←hrStore(ops,z,"heap_sp",0,"bp_scripts")
+ z←hrLoad(ops,z,"bp_b",8,"bp_lengths")
+ z←hrStore(ops,z,"heap_sp",8,"bp_lengths")
+ z←hrStore(ops,z,"heap_sp",16,"bp_count")
+ z←hrMath(ops,z,1)
+ z←hrReg(hrReg(z,2,"bp_count"),3,"bp_count")
+ z←hrReg(hrReg(z,4,"bp_bytes"),5,"bp_lengths")
+ z←hrFixed(ops,z,0,β+1)
+ z←hrLive(z,"","","bp_count","bp_left","bp_rest","bp_cursor","","")
+ z←hrLoad(ops,z,"bp_cursor",0,"bp_size")
+ z←hrBranch(ops,z,β+20,certZero("bp_size"))
+ z←hrBranch(ops,hrMath(ops,z,1),β+20,hrBefore("bp_rest","bp_size"))
+ z←hrMath(ops,z,5)
+ rest←vcTwo("bvsub","bp_rest","bp_size")
+ z←hrReg(hrReg(z,2,"bp_count"),3,ibStep("bp_left",1))
+ z←hrReg(hrReg(z,4,rest),5,hrAddress("bp_cursor",8))
+ z←hrBranch(ops,z,β+1,certBool(ibStep("bp_left",1)))
+ z←hrBranch(ops,z,β+20,certBool(rest))
+ z←hrStore(ops,hrMath(ops,z,2),"heap_sp",24,ibMapSize())
+ z←hrStore(ops,hrMath(ops,z,1),"heap_sp",40,hrZero())
+ z←hrStore(ops,z,"heap_sp",48,hrZero())
+ flags←arch=="darwin-arm64"?4097:33
+ args←ΨΨΨiyThree(hrZero(),ibMapSize(),certBV(3))certBV(flags)certBV(-1)hrZero()
+ z←hrSys(ops,hrMath(ops,z,4),iyNumber(arch,197,9,222),args,"bp_map")
+ z←hrBranch(ops,hrMath(ops,z,2),β+21,iyNegative("bp_map"))
+ hrStore(ops,z,"heap_sp",32,"bp_map")
+}
+
+ibLaunch(arch ß,ops []Instruction,a HRBlock,β)HRBlock
+ § hrGood(●)
+{
+ z←hrFixed(ops,a,0,β+2)
+ z←hrLive(z,"","","","","","","","")
+ z←hrLoad(ops,z,"heap_sp",40,"bp_i")
+ z←hrLoad(ops,z,"heap_sp",16,"bp_count")
+ z←hrBranch(ops,hrMath(ops,z,1),β+5,vcEqual("bp_i","bp_count"))
+ args←ΨΨΨiyThree(certBV(17),hrZero(),hrZero())hrZero()hrZero()hrZero()
+ z←hrSys(ops,hrMath(ops,z,6),iyNumber(arch,2,57,220),args,"bp_fork")
+ z←hrBranch(ops,hrMath(ops,z,2),β+4,iyNegative("bp_fork"))
+ z←hrBranch(ops,z,β+12,certZero("bp_fork"))
+ z←hrLoad(ops,z,"heap_sp",40,"bp_i")
+ z←hrStore(ops,hrMath(ops,z,4),ibPidAt(),64,"bp_fork")
+ z←hrLoad(ops,z,"heap_sp",8,"bp_lengths")
+ z←hrLoad(ops,hrMath(ops,z,1),ibLength(),0,"bp_size")
+ z←hrLoad(ops,z,"heap_sp",0,"bp_input")
+ z←hrStore(ops,hrMath(ops,z,1),"heap_sp",0,hrEnd("bp_input","bp_size"))
+ z←hrStore(ops,hrMath(ops,z,2),"heap_sp",40,hrAddress("bp_i",1))
+ hrFixed(ops,z,34,β+2)
+}
+
+ibWaitWord(ops []Instruction,z HRBlock)HRBlock
+ § hrProgress(z,●,1)
+{
+ △ z.error!=""{→ z}
+ △¬hrAvailable(ops,z)||ops[z.pc].op!=9{→ hrFault(z,"missing 32-bit batch wait status")}
+ x←ops[z.pc]
+ a←hrEqual(z,hrAddress(hrRead(z,x.β),x.imm),hrAddress("heap_sp",56))
+ hrAssign(a,x.a,ibWaitStatus())
+}
+
+// An interrupted wait retries the same slot. A mismatch or unsuccessful
+// terminal status must set the error bit and keep draining other children.
+ibWait(arch ß,ops []Instruction,a HRBlock,β)HRBlock
+ § hrGood(●)
+{
+ z←hrFixed(ops,a,0,β+4)
+ z←hrLive(z,"","","","","","","","")
+ z←hrStore(ops,hrMath(ops,z,1),"heap_sp",48,certBV(1))
+ z←hrFixed(ops,z,0,β+5)
+ z←hrLive(z,"","","","","","","","")
+ z←hrLoad(ops,z,"heap_sp",40,"bp_left")
+ z←hrBranch(ops,z,β+8,certZero("bp_left"))
+ z←hrStore(ops,hrMath(ops,z,2),"heap_sp",40,ibStep("bp_left",1))
+ z←hrFixed(ops,z,0,β+6)
+ z←hrLive(z,"","","","","","","","")
+ z←hrLoad(ops,z,"heap_sp",40,"bp_i")
+ z←hrLoad(ops,hrMath(ops,z,4),ibPidAt(),64,"bp_pid")
+ args←ΨiyThree("bp_pid",hrAddress("heap_sp",56),hrZero())hrZero()
+ z←hrSys(ops,hrMath(ops,z,4),iyNumber(arch,7,61,260),args,"bp_wait")
+ z←hrBranch(ops,hrMath(ops,z,2),β+6,iyInterrupted("bp_wait"))
+ z←hrLoad(ops,z,"heap_sp",40,"bp_i")
+ z←hrLoad(ops,hrMath(ops,z,4),ibPidAt(),64,"bp_pid")
+ z←hrBranch(ops,hrMath(ops,z,1),β+4,vcTwo("distinct","bp_wait","bp_pid"))
+ z←hrBranch(ops,ibWaitWord(ops,z),β+4,certBool(ibWaitStatus()))
+ hrFixed(ops,z,34,β+5)
+}
+
+ibPublish(arch ß,ops []Instruction,a HRBlock,β)HRBlock
+ § hrGood(●)
+{
+ z←hrFixed(ops,a,0,β+8)
+ z←hrLive(z,"","","","","","","","")
+ z←hrLoad(ops,z,"heap_sp",48,"bp_failed")
+ z←hrBranch(ops,z,β+9,certBool("bp_failed"))
+ z←hrLoad(ops,z,"heap_sp",24,ibMapSize())
+ z←hrFixed(ops,hrReg(z,0,ibMapSize()),37,7)
+ z←hrLive(z,"bp_output","","","","","","","")
+ z←hrStore(ops,z,"heap_sp",120,"bp_output")
+ z←hrLoad(ops,z,"heap_sp",32,"bp_map")
+ z←hrLoad(ops,z,"heap_sp",24,ibMapSize())
+ z←hrReg(hrReg(hrReg(z,0,"bp_output"),1,"bp_map"),2,ibMapSize())
+ z←hrFixed(ops,z,37,14)
+ z←hrFixed(ops,z,0,β+9)
+ z←hrLive(z,"","","","","","","","")
+ z←hrLoad(ops,z,"heap_sp",32,"bp_map")
+ z←hrLoad(ops,z,"heap_sp",24,ibMapSize())
+ z←hrSys(ops,z,iyNumber(arch,73,11,215),iyTwo("bp_map",ibMapSize()),"bp_unmap")
+ z←hrBranch(ops,z,β+21,certBool("bp_unmap"))
+ z←hrLoad(ops,z,"heap_sp",48,"bp_failed")
+ z←hrBranch(ops,z,β+10,certBool("bp_failed"))
+ z←hrLoad(ops,z,"heap_sp",120,"bp_output")
+ z←hrLoad(ops,z,"heap_sp",24,ibMapSize())
+ z←hrFixed(ops,hrReg(hrReg(z,0,"bp_output"),1,ibMapSize()),37,57)
+ z←hrFixed(ops,z,37,62)
+ z←hrFixed(ops,z,34,β)
+ z←hrFixed(ops,z,0,β+10)
+ z←hrReg(hrMath(ops,z,1),0,certBV(-5))
+ hrFixed(ops,z,34,β+21)
+}
+
+ibChild(arch ß,ops []Instruction,a HRBlock,β)HRBlock
+ § hrGood(●)
+{
+ z←hrFixed(ops,a,0,β+12)
+ z←hrLive(z,"","","","","","","","")
+ z←hrLoad(ops,z,"heap_sp",40,"bp_i")
+ z←hrLoad(ops,hrMath(ops,z,2),"heap_sp",8,"bp_lengths")
+ z←hrLoad(ops,hrMath(ops,z,1),ibLength(),0,"bp_size")
+ z←hrStore(ops,z,"heap_sp",96,"bp_size")
+ z←hrLoad(ops,z,"heap_sp",0,"bp_input")
+ z←hrStore(ops,z,"heap_sp",104,"bp_input")
+ z←hrStore(ops,hrMath(ops,z,1),"heap_sp",112,hrZero())
+ z←hrFixed(ops,hrReg(hrMath(ops,z,3),0,hrAddress("heap_sp",96)),37,50)
+ z←hrLive(z,"bp_result","","","","","","","")
+ z←hrLoad(ops,z,"bp_result",0,"bp_ok")
+ z←hrBranch(ops,z,β+13,certZero("bp_ok"))
+ z←hrLoad(ops,z,"bp_result",8,"bp_value")
+ z←hrLoad(ops,z,"bp_value",0,"bp_length")
+ z←hrBranch(ops,z,β+13,certZero("bp_length"))
+ z←hrBranch(ops,hrMath(ops,z,2),β+13,hrBefore(certBV(65528),"bp_length"))
+ z←hrLoad(ops,z,"bp_value",8,"bp_payload")
+ z←hrLoad(ops,z,"heap_sp",40,"bp_i")
+ z←hrLoad(ops,hrMath(ops,z,2),"heap_sp",32,"bp_map")
+ z←hrStore(ops,hrMath(ops,z,1),ibSlotAt(),0,"bp_length")
+ z←hrMath(ops,z,2)
+ z←hrReg(hrReg(hrReg(z,0,hrAddress(ibSlotAt(),8)),1,"bp_payload"),2,"bp_length")
+ z←hrFixed(ops,z,37,14)
+ z←hrSys(ops,hrMath(ops,z,1),iyNumber(arch,1,60,93),iyOne(hrZero()),"bp_exit")
+ z←hrFixed(ops,z,0,β+13)
+ z←hrSys(ops,hrMath(ops,z,1),iyNumber(arch,1,60,93),iyOne(certBV(125)),"bp_exit")
+ z←hrFixed(ops,z,0,β+20)
+ z←hrFixed(ops,z,37,65)
+ z←hrFixed(ops,z,34,β)
+ z←hrFixed(ops,z,0,β+21)
+ z←hrFixed(ops,z,37,63)
+ z←hrFixed(ops,z,0,β)
+ z←hrFixed(ops,z,2,128)
+ hrFixed(ops,z,3,0)
+}
+
+ibSolver(arch ß,ops []Instruction,k)HRBlock
+ § hrGood(●)
+ §●.error!=""||●.pc==k+187
+{
+ △¬certTarget(arch)||k<0||k>λops-187{→ hrFault(hrStart(k),"missing batch solver implementation")}
+ β←ops[k+184].imm
+ △¬hrClosed(ops,k,k+187,99,β,22){→ hrFault(hrStart(k),"invalid batch solver entry")}
+ z←ibPrepare(arch,ops,k,β)
+ z←ibLaunch(arch,ops,z,β)
+ z←ibWait(arch,ops,z,β)
+ z←ibPublish(arch,ops,z,β)
+ z←ibChild(arch,ops,z,β)
+ △ z.error==""&&z.pc!=k+187{→ hrFault(z,"incomplete batch solver proof")}
+ z
+}

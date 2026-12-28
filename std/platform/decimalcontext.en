@@ -1,0 +1,114 @@
+Ђ "std/platform/decimalbase"
+
+DecimalContext{precision,rounding ß,emin,emax,clamp β,traps}
+DecimalResult{ok β,value Decimal,flags,error ß}
+☆ decimalContext(precision,rounding ß)DecimalContext{
+ DecimalContext(precision,rounding,-4096,4096,□,0)
+}
+☆ decimalDefault()DecimalContext{decimalContext(28,"ROUND_HALF_EVEN")}
+☆ decimalRounding(mode ß)β{
+ mode=="ROUND_DOWN"||mode=="ROUND_UP"||mode=="ROUND_FLOOR"||mode=="ROUND_CEILING"||
+ mode=="ROUND_HALF_DOWN"||mode=="ROUND_HALF_UP"||mode=="ROUND_HALF_EVEN"||mode=="ROUND_05UP"
+}
+☆ decimalContextOK(c DecimalContext)β{
+ 1<=c.precision&&c.precision<=4096&&decimalRounding(c.rounding)&&
+ -4096<=c.emin&&c.emin<=0&&0<=c.emax&&c.emax<=4096&&0<=c.traps&&c.traps<256
+}
+☆ decimalEtiny(c DecimalContext){c.emin-c.precision+1}
+☆ decimalEtop(c DecimalContext){c.clamp?c.emax-c.precision+1:c.emax}
+☆ decimalFits(x Decimal,c DecimalContext)β{
+ decimalValid(x)&&decimalContextOK(c)&&λ(x.digits)<=c.precision&&
+ decimalEtiny(c)<=x.exponent&&x.exponent<=decimalEtop(c)&&decimalAdjusted(x)<=c.emax
+}
+
+// Signal bits are independent. Contexts are immutable. Accumulate sticky
+// state across calls by combining result flags with bitwise OR.
+☆ decimalInvalid(){1}
+☆ decimalDivisionByZero(){2}
+☆ decimalOverflow(){4}
+☆ decimalUnderflow(){8}
+☆ decimalSubnormal(){16}
+☆ decimalInexact(){32}
+☆ decimalRounded(){64}
+☆ decimalClamped(){128}
+☆ decimalSignalsHit(flags,mask)β{mask!=0&&flags!=0&&(flags&mask)!=0}
+☆ decimalHas(r DecimalResult,mask)β{decimalSignalsHit(r.flags,mask)}
+☆ decimalStatus(r DecimalResult)β{
+ 0<=r.flags&&r.flags<256&&decimalSane(r.value)&&r.ok==r.value.ok&&
+ r.ok==(r.error=="")&&λ(r.error)<=128
+}
+☆ decimalReady(r DecimalResult,c DecimalContext)β{
+ decimalStatus(r)&&(¬r.ok||decimalFits(r.value,c)&&¬decimalHas(r,c.traps))
+}
+☆ decimalFailure(flags,message ß)DecimalResult{
+ DecimalResult(□,decimalBad(),flags,message)
+}
+☆ decimalInvalidValue()DecimalResult{decimalFailure(1,"invalid decimal operation or limit")}
+○ decimalReport(x Decimal,c DecimalContext,flags)DecimalResult
+ † decimalFits(x,c)&&0<=flags&&flags<256
+ § decimalReady(●,c)&&●.flags==flags&&●.ok==¬decimalSignalsHit(flags,c.traps)
+ § ¬●.ok||●.value.negative==x.negative&&●.value.digits==x.digits&&●.value.exponent==x.exponent
+{
+ △ decimalSignalsHit(flags,c.traps){→ decimalFailure(flags,"trapped decimal signal")}
+ DecimalResult(■,x,flags,"")
+}
+
+☆ decimalLost(first,more β)β{first!=0||more}
+○ decimalRoundUp(mode ß,negative β,last,first,more β)β
+ † decimalRounding(mode)&&0<=last&&last<=9&&0<=first&&first<=9
+ § ¬●||decimalLost(first,more)
+ § mode!="ROUND_DOWN"||¬●
+ § mode!="ROUND_UP"||●==decimalLost(first,more)
+ § mode!="ROUND_CEILING"||●==(¬negative&&decimalLost(first,more))
+ § mode!="ROUND_FLOOR"||●==(negative&&decimalLost(first,more))
+ § mode!="ROUND_HALF_DOWN"||●==(first>5||first==5&&more)
+ § mode!="ROUND_HALF_UP"||●==(first>=5)
+ § mode!="ROUND_HALF_EVEN"||●==(first>5||first==5&&(more||last%2==1))
+ § mode!="ROUND_05UP"||●==(decimalLost(first,more)&&(last==0||last==5))
+{
+ △ ¬decimalLost(first,more)||mode=="ROUND_DOWN"{→ □}
+ △ mode=="ROUND_UP"{→ ■}
+ △ mode=="ROUND_CEILING"{→ ¬negative}
+ △ mode=="ROUND_FLOOR"{→ negative}
+ △ mode=="ROUND_05UP"{→ last==0||last==5}
+ △ first!=5{→ first>5}
+ more||mode=="ROUND_HALF_UP"||mode=="ROUND_HALF_EVEN"&&last%2==1
+}
+
+○ decimalZeros(n)ß
+ † 0<=n&&n<=9000
+ § λ(●)==n&&∀(ი,0,n,●[ი]==48)
+{n<=8192?bigPad(n):bigPad(8192)+bigPad(n-8192)}
+
+○ decimalIncrement(d ß)ß
+ † decimalDigits(d)&&λ(d)<9000
+ § decimalDigits(●)&&λ(d)<=λ(●)&&λ(●)<=λ(d)+1
+ § (λ(●)>λ(d))==∀(ი,0,λ(d),d[ი]==57)
+ § λ(●)==λ(d)||●[0]==49&&∀(ი,1,λ(●),●[ი]==48)
+ § λ(●)!=λ(d)||Э(j,0,λ(d),●[j]==d[j]+1&&
+  ∀(ი,0,j,●[ი]==d[ი])&&∀(ი,j+1,λ(d),d[ი]==57&&●[ი]==48))
+{
+ n←λ(d)
+ j←n
+ ტ j>0&&d[j-1]==57 ¶ 0<=j&&j<=n&&∀(ი,j,n,d[ი]==57) ▼ j{j←j-1}
+ tail←decimalZeros(n-j)
+ △ j==0{→ ბ(49)+tail}
+ d[0:j-1]+ბ(d[j-1]+1)+tail
+}
+
+Ж decimalRoundingCases{
+ c←decimalDefault()
+ ✔ decimalContextOK(c)&&decimalEtiny(c)== -4123&&decimalEtop(c)==4096
+ ✔ decimalRoundUp("ROUND_HALF_EVEN",□,1,5,□)
+ ✔ ¬decimalRoundUp("ROUND_HALF_EVEN",■,2,5,□)
+ ✔ decimalRoundUp("ROUND_HALF_EVEN",■,2,5,■)
+ ✔ decimalRoundUp("ROUND_HALF_UP",□,2,5,□)
+ ✔ ¬decimalRoundUp("ROUND_HALF_DOWN",□,2,5,□)
+ ✔ decimalRoundUp("ROUND_HALF_DOWN",□,2,5,■)
+ ✔ decimalRoundUp("ROUND_UP",■,2,0,■)&&¬decimalRoundUp("ROUND_UP",■,2,0,□)
+ ✔ ¬decimalRoundUp("ROUND_DOWN",□,5,9,■)
+ ✔ decimalRoundUp("ROUND_FLOOR",■,2,1,□)&&decimalRoundUp("ROUND_CEILING",□,2,1,□)
+ ✔ decimalRoundUp("ROUND_05UP",□,0,0,■)&&decimalRoundUp("ROUND_05UP",■,5,8,□)
+ ✔ ¬decimalRoundUp("ROUND_05UP",□,4,9,■)
+ ✔ decimalIncrement("0")=="1"&&decimalIncrement("1999")=="2000"&&decimalIncrement("999")=="1000"
+}

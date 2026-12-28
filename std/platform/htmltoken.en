@@ -1,0 +1,122 @@
+Ђ "std/platform/html"
+Ђ "std/result"
+
+HtmlAttr{name ß,value ß,present β,quote}
+HtmlToken{ok β,need β,error ß,next,kind ß,name ß,text ß,attrs []HtmlAttr}
+HtmlPosition{at,line,column}
+HtmlEvent{kind ß,name ß,text ß,attrs []HtmlAttr,raw ß,mode ß,at,stop,line,column}
+HtmlState{ok β,error ß,convert β,scripting β,closed β,pos HtmlPosition,mode ß,pending ß}
+HtmlBatch{ok β,error ß,state HtmlState,events []HtmlEvent}
+
+☆ htmlBlank(c)β{c==9||c==10||c==12||c==13||c==32}
+☆ htmlQuote(c)β{c==34||c==39}
+☆ htmlNameChar(c)β{
+ c>=33&&c!=127&&¬htmlQuote(c)&&c!=47&&c!=60&&c!=61&&c!=62&&c!=96
+}
+☆ htmlName(text ß)β{0<λtext&&λtext<=256&&∀ი0λtext htmlNameChar(text[ი])}
+☆ htmlTagName(text ß)β{htmlName(text)&&textAlphaByte(text[0])}
+☆ htmlRawMode(name ß)β{
+ name=="script"||name=="style"||name=="xmp"||name=="iframe"||name=="noembed"||
+ name=="noframes"||name=="noscript"||name=="plaintext"
+}
+☆ htmlEscapableMode(name ß)β{name=="textarea"||name=="title"}
+☆ htmlMode(mode ß)β{mode==""||htmlRawMode(mode)||htmlEscapableMode(mode)}
+☆ htmlOpenMode(name ß,scripting β)ß{
+ name=="noscript"&&¬scripting?"":htmlRawMode(name)||htmlEscapableMode(name)?name:""
+}
+☆ htmlKind(kind ß)β{
+ kind=="start"||kind=="end"||kind=="empty"||kind=="data"||kind=="entity"||
+ kind=="charref"||kind=="comment"||kind=="decl"||kind=="pi"||kind=="cdata"
+}
+☆ htmlNeed()HtmlToken{HtmlToken(□,■,"",0,"","","",║(HtmlAttr))}
+☆ htmlTokenError(why ß)HtmlToken{HtmlToken(□,□,why,0,"","","",║(HtmlAttr))}
+☆ htmlWait(final β,why ß)HtmlToken{final?htmlTokenError(why):htmlNeed()}
+☆ htmlTextToken(next,value ß)HtmlToken{HtmlToken(■,□,"",next,"data","",value,║(HtmlAttr))}
+☆ htmlSimpleToken(next,kind ß,name ß,text ß)HtmlToken{
+ HtmlToken(■,□,"",next,kind,name,text,║(HtmlAttr))
+}
+☆ htmlTokenOK(x HtmlToken,start,n,final β)β{
+ x.ok?¬x.need&&x.error==""&&start<x.next&&x.next<=n&&htmlKind(x.kind)&&λx.attrs<=128:
+ x.next==0&&x.need==(x.error=="")&&(¬final||¬x.need)
+}
+☆ htmlPositionOK(p HtmlPosition)β{
+ 0<=p.at&&p.at<=2147483647&&1<=p.line&&p.line<=p.at+1&&0<=p.column&&p.column<=p.at
+}
+☆ htmlStateOK(ß HtmlState)β{
+ ß.ok&&ß.error==""&&htmlPositionOK(ß.pos)&&htmlMode(ß.mode)&&λß.pending<=65539&&
+ ß.pos.at+λß.pending<=2147483647&&(¬ß.closed||ß.pending=="")
+}
+☆ htmlBegin(convert β,scripting β)HtmlState{HtmlState(■,"",convert,scripting,□,HtmlPosition(0,1,0),"","")}
+☆ htmlBatchOK(β HtmlBatch)β{
+ β.ok?β.error==""&&htmlStateOK(β.state)&&λβ.events<=65536:
+  β.error!=""&&¬β.state.ok&&λβ.events==0
+}
+☆ htmlFail(why ß,pos HtmlPosition)HtmlBatch{
+ HtmlBatch(□,why,HtmlState(□,why,□,□,■,pos,"",""),║(HtmlEvent))
+}
+
+○ htmlMove(p HtmlPosition,text ß)HtmlPosition
+ † htmlPositionOK(p)&&p.at+λtext<=2147483647
+ § htmlPositionOK(●)&&●.at==p.at+λtext&&●.line>=p.line
+ §λtext==0||text[λtext-1]!=10||●.column==0
+{
+ line←p.line
+ column←p.column
+ ტ ი,c ε text
+  ¶ p.line<=line&&line<=p.at+ი+1&&0<=column&&column<=p.at+ი
+  ¶ი==0||text[ი-1]!=10||column==0{
+  △ c==10{line←line+1;column←0}▽{column←column+1}
+ }
+ HtmlPosition(p.at+λtext,line,column)
+}
+
+// Return the complete UTF-8 prefix. Hold at most three pending bytes
+// when the caller supplies only part of the next Unicode scalar.
+○ htmlUTFPrefix(text ß,final β)
+ § -1<=●&&●<=λtext
+ §●<0||●==λtext||¬final&&λtext-●<=3
+{
+ ი←0
+ ტ ი<λtext ¶ 0<=ი&&ი<=λtext ▼λtext-ი{
+  △ text[ი]==0{→ -1}
+  △ text[ი]<128{ი←ი+1}
+  ▽{
+   r←utf8At(text,ი)
+   △¬r.ok{
+    △¬final&&λtext-ი<=3&&¬utf8FullRune(text[ი:λtext]){→ი}
+    → -1
+   }
+   ი←ი+r.width
+  }
+ }
+ ი
+}
+
+○ htmlSpaceEnd(raw ß,start)
+ † 0<=start&&start<=λraw
+ § start<=●&&●<=λraw&&(●==λraw||¬htmlBlank(raw[●]))
+{
+ ი←start
+ ტ ი<λraw&&htmlBlank(raw[ი]) ¶ start<=ი&&ი<=λraw ▼λraw-ი{ი←ი+1}
+ ი
+}
+
+○ htmlNameEnd(raw ß,start)
+ † 0<=start&&start<=λraw
+ § start<=●&&●<=λraw&&∀k start●htmlNameChar(raw[k])
+{
+ ი←start
+ ტ ი<λraw&&htmlNameChar(raw[ი])
+  ¶ start<=ი&&ი<=λraw&&∀k start იhtmlNameChar(raw[k])
+  ▼λraw-ი{ი←ი+1}
+ ი
+}
+
+Ж htmlTokenBoundaries{
+ ✔ htmlUTFPrefix("a\xe2\x82",□)==1&&htmlUTFPrefix("a\xe2\x82",■)== -1
+ ✔ htmlUTFPrefix("\xff",□)== -1&&htmlUTFPrefix("x\x00y",■)== -1
+ ✔ htmlUTFPrefix("猫",■)==3
+ pos←htmlMove(HtmlPosition(0,1,0),"aaa\nπ")
+ ✔ pos.at==6&&pos.line==2&&pos.column==2
+ ✔ htmlOpenMode("noscript",□)==""&&htmlOpenMode("noscript",■)=="noscript"
+}

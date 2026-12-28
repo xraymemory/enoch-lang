@@ -1,0 +1,104 @@
+Ђ "std/platform/tzifrules"
+
+TZSeason{begin,finish}
+☆ tzBoundary(x)β{ -62200000000<=x&&x<=253500000000}
+☆ tzBeforeOffset(rule TZRule,standard,before){rule.basis=="u"?0:rule.basis=="s"?standard:before}
+☆ tzRuleType(r TZRules,dst β)ZoneType{
+ dst?ZoneType(■,r.alternate,■,r.summer):ZoneType(■,r.offset,□,r.standard)
+}
+
+// Day zero is Jan 1. POSIX weekday zero is Sunday. Week five denotes
+// the last occurrence, even in a month with only four such weekdays.
+○ tzMonthDay(year,month,week,weekday)
+ † calMonthOK(year,month)&&1<=week&&week<=5&&0<=weekday&&weekday<7
+ § 1<=●&&●<=calDays(year,month)
+ § week==5?●+7>calDays(year,month):7×(week-1)<●&&●<=7×week
+{
+ bounds←calendarMonthRange(year,month)
+ sundayIndex←(bounds.first+1)%7
+ first←(weekday-sundayIndex+7)%7+1
+ candidate←first+7×(week-1)
+ candidate>bounds.days?candidate-7:candidate
+}
+
+○ tzRuleDay(year,r TZRule)
+ † 1<=year&&year<=9999&&tzRuleOK(r)
+ § 0<=●&&●<=365
+ § r.kind!="J"||●==r.day-1+(calLeap(year)&&r.day>=60?1:0)
+ § r.kind!="n"||●==r.day
+ § r.kind!="M"||calMonthStart(year,r.month)<=●&&●<calMonthStart(year,r.month+1)
+{
+ △ r.kind=="J"{→ r.day-1+(calLeap(year)&&r.day>=60?1:0)}
+ △ r.kind=="n"{→ r.day}
+ day←tzMonthDay(year,r.month,r.week,r.day)
+ dateDayOfYear(PyDate(year,r.month,day))-1
+}
+
+○ tzDayInstant(year,day,seconds,offset)
+ † 1<=year&&year<=9999&&0<=day&&day<=365&& -604799<=seconds&&seconds<=604799&&zoneOffsetValid(offset)
+ § tzBoundary(●)&&●==(calYearStart(year)+day-719162)×86400+seconds-offset
+{(calYearStart(year)+day-719162)×86400+seconds-offset}
+
+○ tzSeason(year,r TZRules)TZSeason
+ † 1<=year&&year<=9999&&tzRulesOK(r)&&r.summer!=""
+ § tzBoundary(●.begin)&&tzBoundary(●.finish)
+{
+ first←tzRuleDay(year,r.begin)
+ last←tzRuleDay(year,r.finish)
+ start←tzDayInstant(year,first,r.begin.seconds,tzBeforeOffset(r.begin,r.offset,r.offset))
+ end←tzDayInstant(year,last,r.finish.seconds,tzBeforeOffset(r.finish,r.offset,r.alternate))
+ TZSeason(start,end)
+}
+
+// Look at the neighboring years as well. A rule may cross a year
+// boundary after conversion, or use the signed-hour TZif extension.
+○ tzFutureType(r TZRules,seconds)ZoneType
+ §¬●.ok||tzRulesOK(r)&&tzUnix(seconds)&&tzTypeOK(●)
+ §¬●.ok||(●.dst?r.summer!=""&&●.offset==r.alternate&&●.name==r.summer:
+  ●.offset==r.offset&&●.name==r.standard)
+{
+ △¬tzRulesOK(r)||¬tzUnix(seconds){→ tzNoType()}
+ △ r.summer==""{
+  standard←tzRuleType(r,□)
+  → tzTypeOK(standard)?standard:tzNoType()
+ }
+ year←dateFromTimestamp(seconds).year
+ previous← -62200000001
+ following←253500000001
+ dst←□
+ before←□
+ ტ j,unused ε ↑3{
+  y←year+j-1
+  △ y>=1&&y<=9999{
+   changes←tzSeason(y,r)
+   start←changes.begin
+   end←changes.finish
+   △ start==end{→ tzNoType()}
+   △ start<=seconds&&start>=previous{previous←start;dst←■}
+   △ end<=seconds&&end>previous{previous←end;dst←□}
+   △ start>seconds&&start<following{following←start;before←□}
+   △ end>seconds&&end<following{following←end;before←■}
+  }
+ }
+ useSummer←previous== -62200000001?before:dst
+ value←tzRuleType(r,useSummer)
+ tzTypeOK(value)?value:tzNoType()
+}
+
+Ж tzCalendarRules{
+ a←tzParseRules("EST5EDT,M3.2.0,M11.1.0",□)
+ change←tzSeason(2024,a)
+ ✔ change.begin==1710054000&&change.finish==1730613600
+ ✔ tzFutureType(a,change.begin-1).name=="EST"&&tzFutureType(a,change.begin).name=="EDT"
+ ✔ tzFutureType(a,change.finish-1).dst&&¬tzFutureType(a,change.finish).dst
+ south←tzParseRules("AEST-10AEDT,M10.1.0,M4.1.0/3",■)
+ ✔ tzFutureType(south,1704067200).dst&&¬tzFutureType(south,1719792000).dst
+ ✔ tzRuleDay(2024,tzParseRule("J60",□))==60
+ ✔ tzRuleDay(2023,tzParseRule("J60",□))==59
+ ✔ tzRuleDay(2024,tzParseRule("59",□))==59
+ ✔ tzMonthDay(2024,3,5,0)==31&&tzMonthDay(2024,2,5,0)==25
+ fixed←tzParseRules("UTC0",□)
+ ✔ tzFutureType(fixed,0).offset==0&&¬tzFutureType(fixed,0).dst
+ year←tzParseRules("XXX3EDT4,0/0,J365/23",□)
+ ✔ tzFutureType(year,0).dst&&tzFutureType(year,1704067200).dst
+}

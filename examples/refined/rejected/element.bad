@@ -1,0 +1,4 @@
+√ Positive(x ი)←x>0
+○ count(xs[]Positive)§ ●==λxs{λxs}
+►()§ ●==0{count(Ψ║(ი)-1)
+0}

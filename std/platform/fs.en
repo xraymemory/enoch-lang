@@ -1,0 +1,121 @@
+Ђ "std/platform/fsdir"
+Ђ "std/platform/random"
+
+// Each intermediate path is bounded by the runtime's path interface.
+// The queue retains at most 65536 entries. Directory links are leaves.
+walkNames(root ß)DirNames
+ § validDirectory(●)
+ § ¬●.ok||λ(●.names)>=1&&●.names[0]==root
+{
+ △ ¬filePathOK(root){→ dirFailure("invalid walk root")}
+ paths←Ψ(║(ß),root)
+ at←0
+ ტ at<λ(paths)
+  ¶ 0<=at&&at<=λ(paths)&&1<=λ(paths)&&λ(paths)<=65536&&paths[0]==root
+  ▼ 65536-at{
+  current←paths[at]
+  at←at+1
+  info←statLink(current)
+  △ ¬info.ok{→ dirFailure("cannot stat walk entry")}
+  △ isDirectory(info){
+   list←listDir(current)
+   △ ¬list.ok{→ dirFailure("cannot list directory")}
+   ტ name ε list.names ¶ at<=λ(paths)&&1<=λ(paths)&&λ(paths)<=65536&&paths[0]==root{
+    child←fileAppend(current,name)
+    △ ¬filePathOK(child)||λ(paths)>=65536{→ dirFailure("walk limit exceeded")}
+    paths←Ψ(paths,child)
+   }
+  }
+ }
+ DirNames(■,paths,"")
+}
+
+walkDir(root ß)Θ § validOutcome(●){pathLines(walkNames(root))}
+
+globStep(parents []ß,component ß)DirNames
+ § validDirectory(●)
+{
+ △ ¬goPathPattern(component){→ dirFailure("bad path pattern")}
+ rows←║(ß)
+ ტ parent ε parents ¶ λ(rows)<=65536{
+  △ goPathLiteral(component){
+   path←fileAppend(parent,component)
+   △ filePathOK(path)&&statLink(path).ok{
+    △ λ(rows)>=65536{→ dirFailure("glob limit exceeded")}
+    rows←Ψ(rows,path)
+   }
+  }▽{
+   dir←parent==""?".":parent
+   △ isDirectory(statFile(dir)){
+    entries←listDir(dir)
+    △ ¬entries.ok{→ dirFailure("directory read failed")}
+    ტ name ε entries.names ¶ λ(rows)<=65536{
+     matched←goPathMatch(component,name)
+     △ matched.error{→ dirFailure("bad path pattern")}
+     △ matched.matched{
+      path←fileAppend(parent,name)
+      △ ¬filePathOK(path)||λ(rows)>=65536{→ dirFailure("glob limit exceeded")}
+      rows←Ψ(rows,path)
+     }
+    }
+   }
+  }
+ }
+ DirNames(■,rows,"")
+}
+
+globNames(pattern ß)DirNames
+ § validDirectory(●)
+{
+ △ ¬filePathOK(pattern){→ dirFailure("invalid glob pattern")}
+ pending←pattern
+ paths←Ψ(║(ß),ა(pattern,"/")?"/":"")
+ ტ λ(pending)>0 ¶ λ(paths)<=65536 ▼ λ(pending){
+  cut←φ(pending,"/")
+  name←cut<0?pending:pending[0:cut]
+  pending←cut<0?"":pending[cut+1:λ(pending)]
+  △ name!=""{
+   item←globStep(paths,name)
+   △ ¬item.ok{→ item}
+   paths←item.names
+  }
+ }
+ DirNames(■,lineSort(paths),"")
+}
+
+fileGlob(pattern ß)Θ § validOutcome(●){pathLines(globNames(pattern))}
+
+// Insert a fresh suffix where the first * occurs, or append it. mkdir and
+// O_EXCL create atomically. A collision never opens or truncates a file.
+tempCreate(parent ß,pattern ß,dir β)Θ
+ § validOutcome(●)
+ § ¬●.ok||filePathOK(●.data)
+{
+ △ ¬filePathOK(parent)||λ(pattern)>255||φ(pattern,"/")>=0||φ(pattern,"\x00")>=0{→ failure("invalid temporary name")}
+ cut←φ(pattern,"*")
+ prefix←cut<0?pattern:pattern[0:cut]
+ suffix←cut<0?"":pattern[cut+1:λ(pattern)]
+ ტ ი ε ↑(16){
+  token←randomBytes(12)
+  △ ¬token.ok{→ token}
+  name←prefix+entropyHex(token.data)+suffix
+  candidate←fileAppend(parent,name)
+  △ λ(name)>255||¬filePathOK(candidate){→ failure("temporary path too long")}
+  opened←dir?makeDir(candidate):newFile(candidate,"")
+  △ opened.ok{→ success(candidate)}
+ }
+ failure("could not create temporary path")
+}
+tempFile(parent ß,pattern ß)Θ § validOutcome(●)&&(¬●.ok||filePathOK(●.data)){
+ tempCreate(parent,pattern,□)
+}
+tempDir(parent ß,pattern ß)Θ § validOutcome(●)&&(¬●.ok||filePathOK(●.data)){
+ tempCreate(parent,pattern,■)
+}
+
+Ж pathComponents{
+ ✔ fileAppend("/","abc")=="/abc"&&fileAppend("","dir")=="dir"
+ ✔ ¬filePathOK("x\x00y")&&¬filePathOK("")
+ ✔ pathLines(DirNames(■,║(ß),"")).data==""
+ ✔ pathLines(DirNames(■,Ψ(Ψ(║(ß),"a"),"z"),"")).data=="a\nz"
+}

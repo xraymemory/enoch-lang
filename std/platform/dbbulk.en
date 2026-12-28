@@ -1,0 +1,64 @@
+Ђ "std/platform/dbtransaction"
+
+// Build one candidate for the entire INSERT batch. A failed conversion or
+// duplicate primary key rejects the batch and returns the original snapshot.
+○ dbInsertMany(db Database,name ß,columns []ß,input []DbRow)DbReply
+ § dbWriteReply(db,●)
+ §¬●.ok||●.affected==λinput&&λinput>0&&λ●.database.tables==λdb.tables
+{
+ lookup←dbLookup(db,name)
+ △¬lookup.ok{→ dbReject(db,lookup.error)}
+ t←lookup.table
+ △λinput==0||λinput+λt.rows>4096{→ dbReject(db,"invalid INSERT batch size")}
+ projection←dbProjection(t.fields,columns)
+ △ projection.error!=""{→ dbReject(db,projection.error)}
+ blank←dbBlank(λt.fields)
+ rows←t.rows
+ ტ j,item ε input
+  ¶λrows==λt.rows+j&&dbWidths(rows,λt.fields){
+  △¬dbCheckValues(projection.fields,item.values){→ dbReject(db,"invalid batch field or parameter count")}
+  row←λcolumns==0?item:dbPatch(blank,projection.↑,item.values)
+  △¬dbRowShape(t.fields,row){→ dbReject(db,"missing required field")}
+  rows←Ψrows row
+ }
+ key←dbPrimaryIndex(t.fields)
+ △ key>=0{rows←dbOrder(rows,λt.fields,key,□)}
+ updated←DbTable(t.name,t.fields,rows)
+ dbPublish(db,Δdb.tables lookup.index updated,λinput)
+}
+
+○ dbRunMany(db Database,p DbPlan,input []DbRow)DbReply
+ § dbWriteReply(db,●)
+ §¬●.ok||p.ok&&p.action=="insert"&&●.affected==λinput&&λinput>0
+{
+ △¬p.ok||¬dbPlanBounded(p)||p.action!="insert"||p.arity!=p.values{
+  → dbReject(db,"batch execution requires a prepared INSERT")
+ }
+ ტ row ε input{△λrow.values!=p.arity{→ dbReject(db,"wrong SQL batch parameter count")}}
+ dbInsertMany(db,p.table,p.names,input)
+}
+
+○ dbTxMany(tx DbTransaction,p DbPlan,input []DbRow)DbAction
+ † dbTransactionShape(tx)
+ § dbTransactionShape(●.transaction)&&dbWriteReply(tx.work,●.reply)
+ §●.transaction.open==tx.open&&●.transaction.work.version==●.reply.database.version
+{
+ △¬tx.open{→ DbAction(tx,dbReject(tx.work,"transaction is closed"))}
+ reply←dbRunMany(tx.work,p,input)
+ △¬reply.ok{→ DbAction(tx,reply)}
+ DbAction(DbTransaction(■,"",tx.▬,reply.database),reply)
+}
+
+Ж dbBatchCases{
+ setup←dbExec(dbNew(),"create table t(key integer primary key,v text)",║(DbValue))
+ p←dbPrepare("insert into t(key) values (?)")
+ a←DbRow(Ψ║(DbValue)dbInteger(9))
+ β←DbRow(Ψ║(DbValue)dbInteger(1))
+ rows←ΨΨ║(DbRow)a β
+ added←dbTxMany(dbBegin(setup.database),p,rows)
+ ✔ added.reply.ok&&added.reply.affected==2&&added.transaction.work.version==2
+ ✔ dbGet(dbAll(added.transaction.work,"t"),0,"key").word==1
+ duplicate←dbRunMany(setup.database,p,Ψrows a)
+ ✔¬duplicate.ok&&dbSameSnapshot(setup.database,duplicate.database)
+ ✔¬dbRunMany(setup.database,dbPrepare("delete from t"),rows).ok
+}

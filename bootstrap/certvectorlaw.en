@@ -1,0 +1,63 @@
+// Every older descriptor or slice sharing an owner ends no later than
+// its published frontier. The observer endpoint is arbitrary. Reusing the
+// backing store writes exactly one word beyond all such readable prefixes.
+CVDecision{copy β,slot,newLength,newFrontier,newCapacity}
+○ cvChoose(size,frontier,capacity,owned β,protected β,observerEnd)CVDecision
+ † 0<=size&&size<2147483647
+ † size<=frontier&&frontier<=capacity&&capacity<=4294967296
+ † 0<=observerEnd&&observerEnd<=frontier
+ § ●.copy==(¬owned||protected||size!=frontier||size>=capacity)
+ § ●.copy||8×observerEnd<=●.slot
+ § ●.slot==8×size&&●.newLength==size+1&&●.newFrontier==●.newLength
+ § ●.newLength<=●.newCapacity&&●.newCapacity<=4294967296
+ § ●.newCapacity==(●.copy?size×2+4:capacity)
+{
+ reuse←owned&&¬protected&&size==frontier&&size<capacity
+ cap←reuse?capacity:2×size+4
+ CVDecision(¬reuse,8×size,size+1,size+1,cap)
+}
+
+// Whether copied or reused, only the end word is new. The existing
+// whole-word copy induction establishes preservation of the prefix.
+○ cvAppendAt(old []ი,value,k)
+ † λ(old)<2147483647&&0<=k&&k<=λ(old)
+ § ●==Ψ(old,value)[k]
+{k==λ(old)?value:old[k]}
+
+// The newV result is private until the copy and replacement complete.
+○ cvSetAt(old []ი,index,value,k)
+ † 0<=k&&k<λ(old)&&0<=index&&index<λ(old)
+ § ●==Δ(old,index,value)[k]
+ § k==index||●==old[k]
+{k==index?value:old[k]}
+
+○ cvViewAt(old []ი,lo,hi,k)
+ † 0<=lo&&lo<=hi&&hi<=λ(old)&&0<=k&&k<hi-lo
+ § ●==old[lo:hi][k]
+{
+ offset←lo×8+k×8
+ ✔ offset/8==lo+k
+ old[offset/8]
+}
+
+// View descriptors have no append owner. Their endpoints are bounded by
+// the original descriptor, even when slicing a slice.
+○ cvViewEnd(first,size,lo,hi,frontier)
+ † 0<=first&&first<=frontier&&0<=size&&size<=2147483647
+ † first+size<=frontier&&frontier<=4294967296
+ † 0<=lo&&lo<=hi&&hi<=size
+ § ●==first+hi&&first+lo<=●&&●<=frontier
+ § 8×(first+lo)+8×(hi-lo)==8×●
+{first+lo+(hi-lo)}
+
+Ж cvAliasChoice{
+ ✔ cvChoose(3,3,7,■,□,3).slot==24
+ ✔ ¬cvChoose(3,3,7,■,□,3).copy
+ ✔ cvChoose(3,4,7,■,□,4).copy
+ ✔ cvChoose(3,3,7,■,■,3).copy
+ ✔ cvChoose(3,3,7,□,□,3).copy
+ ✔ cvChoose(7,7,7,■,□,7).copy
+ a←Ψ(Ψ(║(ი),42),7)
+ ✔ cvAppendAt(a,3,2)==3&&cvSetAt(a,1,77,1)==77&&cvViewAt(a,1,2,0)==7
+ ✔ cvViewEnd(2,5,3,5,8)==7
+}

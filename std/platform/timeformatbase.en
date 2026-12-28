@@ -1,0 +1,170 @@
+Ђ "std/platform/timezone"
+Ђ "std/platform/locale"
+
+☆ timeLayoutStatus(r Θ)β{validOutcome(r)&&(¬r.ok||0<λ(r.data)&&λ(r.data)<=1024)}
+☆ timeGoPiece(k)ß{
+ ["%B","%A",".%f","%Q","%:z","%q","%z","%Y",".%L","%b","%a","%Z","%y","%m","%d","%H","%I","%M","%S","%p"][k>=0&&k<20?k:0]
+}
+
+// Greedy reference-date tokens. Unsupported numeric runs fail explicitly.
+○ timeGoPattern(layout ß)Θ
+ § timeLayoutStatus(●)&&(¬●.ok||1<=λ(layout)&&λ(layout)<=256)
+{
+ n←λ(layout)
+ △ n==0||n>256{→ failure("time layout length")}
+ units←["January","Monday",".000000","Z07:00","-07:00","Z0700","-0700","2006",".000","Jan","Mon","MST","06","01","02","15","03","04","05","PM"]
+ out←""
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n&&λ(out)<=1024 ▼ n-ი{
+  next←ი
+  tail←layout[ი:n]
+  ტ k,mark ε units ¶ ი<=next&&next<=n&&λ(out)<=1024{
+   △ next==ი&&ა(tail,mark)&&λ(mark)>0&&λ(mark)<=n-ი{
+    out←out+timeGoPiece(k)
+    next←ი+λ(mark)
+    △ λ(out)>1024{→ failure("time layout limit")}
+   }
+  }
+  △ next==ი{
+   c←layout[ი]
+   △ dateDigit(c){→ failure("unsupported numeric time token")}
+   out←out+(c==37?"%%":ბ(c))
+   next←ი+1
+  }
+  △ λ(out)>1024{→ failure("time layout limit")}
+  ი←next
+ }
+ △ λ(out)==0{→ failure("empty time layout")}
+ success(out)
+}
+
+○ timePattern(layout ß,locale DateLocale)Θ
+ § timeLayoutStatus(●)
+ § ¬●.ok||dateLocaleOK(locale)&&0<λ(layout)&&λ(layout)<=1024
+{
+ n←λ(layout)
+ △ n==0||n>1024||¬dateLocaleOK(locale){→ failure("invalid time layout or locale")}
+ out←""
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n&&λ(out)<=1024 ▼ n-ი{
+  △ layout[ი]!=37{
+   out←out+ბ(layout[ი])
+   ი←ი+1
+  }▽{
+   △ ი+1==n{→ failure("incomplete time directive")}
+   code←ბ(layout[ი+1])
+   ი←ი+2
+   △ code==":"{
+    △ ი==n||layout[ი]!=122{→ failure("expected %:z")}
+    out←out+"%o"
+    ი←ი+1
+   }▽ △ code=="F"{out←out+"%Y-%m-%d"}
+   ▽ △ code=="T"||code=="X"{out←out+"%H:%M:%S"}
+   ▽ △ code=="R"{out←out+"%H:%M"}
+   ▽ △ code=="x"{out←out+locale.pattern}
+   ▽ △ code=="c"{out←out+locale.pattern+" %H:%M:%S"}
+   ▽ △ φ("YymdeHIMSLfpzZQaAbBjwuVGq%",code)>=0{out←out+"%"+code}
+   ▽{→ failure("unsupported time directive")}
+  }
+  △ λ(out)>1024{→ failure("expanded time layout too long")}
+ }
+ △ λ(out)==0{→ failure("empty time layout")}
+ success(out)
+}
+
+○ timeOffsetLabel(seconds,colon β,zulu β)ß
+ † zoneOffsetValid(seconds)
+ § λ(●)<=9&&λ(●)>=1
+ § ¬zulu||seconds!=0||●=="Z"
+{
+ △ zulu&&seconds==0{→ "Z"}
+ magnitude←seconds<0?-seconds:seconds
+ sep←colon?":":""
+ tail←magnitude%60!=0?sep+datePair(magnitude%60):""
+ (seconds<0?"-":"+")+datePair(magnitude/3600)+sep+datePair(magnitude/60%60)+tail
+}
+
+○ timeDirective(time ZonedTime,code ß,locale DateLocale)ß
+ † zonedOK(time)&&dateLocaleOK(locale)
+ § λ(●)<=64
+ § code!="Z"||●==time.name
+{
+ d←time.wall.date
+ t←time.wall.time
+ △ code=="Y"{→ dateQuad(d.year)}
+ △ code=="y"{→ datePair(d.year%100)}
+ △ code=="m"{→ datePair(d.month)}
+ △ code=="d"{→ datePair(d.day)}
+ △ code=="e"{→ d.day<10?" "+ბ(48+d.day):datePair(d.day)}
+ △ code=="H"{→ datePair(t.hour)}
+ △ code=="I"{→ datePair((t.hour+11)%12+1)}
+ △ code=="M"{→ datePair(t.minute)}
+ △ code=="S"{→ datePair(t.second)}
+ △ code=="f"{→ dateSix(t.microsecond)}
+ △ code=="L"{→ dateSix(t.microsecond)[0:3]}
+ △ code=="p"{→ t.hour>=12?locale.pm:locale.am}
+ △ code=="Z"{→ time.name}
+ △ code=="z"||code=="o"||code=="Q"||code=="q"{
+  △ (code=="Q"||code=="q")&&(time.offset%60!=0||time.offset<= -86400||time.offset>=86400){→ ""}
+  → timeOffsetLabel(time.offset,code=="o"||code=="Q",code=="Q"||code=="q")
+ }
+ △ code=="A"||code=="a"{→ localeWeekday(locale,dateWeekday(d),code=="a")}
+ △ code=="B"||code=="b"{→ localeMonth(locale,d.month,code=="b")}
+ △ code=="j"{→ dateQuad(1000+dateDayOfYear(d))[1:4]}
+ △ code=="u"{→ ς(dateISOWeekday(d))}
+ △ code=="w"{→ ς(goTimeWeekday(d))}
+ △ code=="V"{→ datePair(dateISOCalendar(d).week)}
+ △ code=="G"{→ dateQuad(dateISOCalendar(d).year)}
+ △ code=="%"{→ "%"}
+ ""
+}
+
+○ timeFormat(time ZonedTime,layout ß,language ß)Θ
+ § validOutcome(●)
+ § ¬●.ok||zonedOK(time)&&1<=λ(●.data)&&λ(●.data)<=8192
+{
+ △ ¬zonedOK(time){→ failure("invalid zoned time")}
+ locale←dateLocale(language)
+ △ ¬dateLocaleOK(locale){→ failure("unknown locale")}
+ pattern←timePattern(layout,locale)
+ △ ¬pattern.ok{→ pattern}
+ pieces←║(ß)
+ p←pattern.data
+ n←λ(p)
+ ი←0
+ size←0
+ ტ ი<n ¶ 0<=ი&&ი<=n&&λ(pieces)<=ი&&0<=size&&size<=8192 ▼ n-ი{
+  piece←""
+  △ p[ი]==37{
+   △ ი+1==n{→ failure("incomplete directive")}
+   piece←timeDirective(time,ბ(p[ი+1]),locale)
+   ი←ი+2
+  }▽{piece←ბ(p[ი]);ი←ი+1}
+  △ λ(piece)==0||size+λ(piece)>8192{→ failure("invalid or oversized time output")}
+  size←size+λ(piece)
+  pieces←Ψ(pieces,piece)
+ }
+ text←ჯ(pieces,"")
+ △ λ(text)==0||λ(text)!=size{→ failure("time format assembly failed")}
+ success(text)
+}
+
+○ goTimeFormat(time ZonedTime,layout ß)Θ
+ § validOutcome(●)&&(¬●.ok||zonedOK(time)&&1<=λ(●.data)&&λ(●.data)<=8192)
+{
+ format←timeGoPattern(layout)
+ △ ¬format.ok{→ format}
+ timeFormat(time,format.data,"en")
+}
+
+Ж timeFormattingCases{
+ utc←tzFixed("UTC",0)
+ stamp←zonedAt(utc,1709210096123456)
+ ✔ timeFormat(stamp,"%F %T.%f %z","en").data=="2024-02-29 12:34:56.123456 +0000"
+ ✔ timeFormat(stamp,"%A %d %B %Y","fr").data=="jeudi 29 février 2024"
+ ✔ timeFormat(stamp,"%x %I:%M %p","de").data=="29.02.2024 12:34 PM"
+ ✔ timeFormat(stamp,"%G-W%V-%u %j","en").data=="2024-W09-4 060"
+ ✔ goTimeFormat(stamp,"2006-01-02T15:04:05.000000Z07:00").data=="2024-02-29T12:34:56.123456Z"
+ ✔ goTimeFormat(stamp,"Mon, 02 Jan 2006 15:04:05 MST").data=="Thu, 29 Feb 2024 12:34:56 UTC"
+ ✔ ¬timeFormat(stamp,"%?","en").ok&&¬goTimeFormat(stamp,"3:04").ok
+}

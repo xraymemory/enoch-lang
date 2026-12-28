@@ -1,0 +1,97 @@
+Ђ "std/realkernel"
+
+☆ rkNear(x ф,y ф,tolerance ф)β{-tolerance<=x-y&&x-y<=tolerance}
+
+Ж realSigns{
+ inf←1e308×1e308
+ nan←inf-inf
+ ✔ rkSignBit(-0.0)&&¬rkSignBit(0.0)&&¬rkSignBit(nan)
+ ✔ rkSignBit(-inf)&&¬rkSignBit(inf)
+ ✔≈rkAbs(-0.0)0.0&&rkAbs(-inf)==inf&&ørkAbs(nan)
+ ✔≈rkCopySign(0.0,-7.0)-0.0&&rkCopySign(-7.0,0.0)==7.0
+ ✔ rkCopySign(inf,-0.0)== -inf&&ørkCopySign(nan,-0.0)
+ ✔≈rkMaxReal(-0.0,0.0)0.0&&≈rkMaxReal(0.0,-0.0)0.0
+ ✔≈rkMaxReal(-0.0,-0.0)-0.0&&rkMaxReal(-3.0,-2.0)== -2.0
+ ✔ rkMaxReal(inf,nan)==inf&&rkMaxReal(nan,inf)==inf
+ ✔ørkMaxReal(nan,0.0)&&ørkMaxReal(1.0,nan)
+}
+
+Ж realRoots{
+ inf←1e308×1e308
+ nan←inf-inf
+ ✔ rkSqrt(inf)==inf&&ørkSqrt(-inf)&&ørkSqrt(-1.0)&&ørkSqrt(nan)
+ ✔≈rkSqrt(-0.0)-0.0&&≈rkSqrt(0.0)0.0
+ ✔ rkSqrt(2.0)==1.4142135623730951&&rkSqrt(9.0)==3.0
+ ✔ rkSqrt(5e-324)==2.2227587494850775e-162
+ ✔ rkSqrt(1.7976931348623157e308)==1.3407807929942596e154
+ ✔≈rkHypot(-0.0,0.0)0.0&&rkHypot(-3.0,4.0)==5.0
+ ✔ rkHypot(rkHypot(2.0,3.0),6.0)==7.0
+ ✔ rkHypot(inf,nan)==inf&&ørkHypot(nan,2.0)
+ ✔ rkHypot(5e-324,5e-324)==5e-324
+ ✔ rkNear(rkHypot(3e-300,4e-300),5e-300,1e-315)
+ ✔ rkNear(rkHypot(1e308,1e308),1.4142135623730951e308,3e292)
+}
+
+Ж realAngles{
+ inf←1e308×1e308
+ nan←inf-inf
+ pi←3.141592653589793
+ ✔ rkAtan2(-0.0,-0.0)== -pi&&rkAtan2(0.0,-0.0)==pi
+ ✔≈rkAtan2(-0.0,0.0)-0.0&&≈rkAtan2(-1.0,inf)-0.0
+ ✔ rkAtan2(1.0,-0.0)==pi×0.5&&rkAtan2(-inf,-2.0)== -pi×0.5
+ ✔ rkAtan2(inf,inf)==pi×0.25&&rkAtan2(-inf,-inf)== -pi×0.75
+ ✔ørkAtan2(nan,2.0)&&ørkAtan2(0.0,nan)
+ ✔ rkNear(rkAtan2(3.0,4.0),0.6435011087932844,2e-16)
+ ✔ rkNear(rkAtan2(-4.0,-3.0),-2.214297435588181,5e-16)
+ ✔ rkNear(rkAtan2(0.4,1.0),0.3805063771123649,1e-16)
+}
+
+Ж realCircular{
+ inf←1e308×1e308
+ ✔ørkSin(-inf)&&ørkCos(inf-inf)
+ ✔≈rkSin(-0.0)-0.0&&rkCos(-0.0)==1.0
+ ✔ rkSin(-5e-324)== -5e-324&&rkCos(5e-324)==1.0
+ ✔ rkNear(rkSin(1.0),0.8414709848078965,2e-16)
+ ✔ rkNear(rkCos(-1.0),0.5403023058681398,2e-16)
+ ✔ rkNear(rkSin(3.141592653589793),1.2246467991473532e-16,3e-32)
+ ✔ rkNear(rkCos(1.5707963267948966),6.123233995736766e-17,2e-32)
+ ✔ rkNear(rkSin(1e20),-0.6452512852657808,3e-16)
+ ✔ rkNear(rkCos(1e100),0.9247242387519338,3e-16)
+ ✔ rkNear(rkSin(-1e300),0.8178819121159085,3e-16)
+ ✔ rkNear(rkCos(1e300),-0.5753861119575491,3e-16)
+ ✔ rkNear(rkSin(1.7976931348623157e308),0.004961954789184062,2e-18)
+ ✔ rkNear(rkCos(1.7976931348623157e308),-0.9999876894265599,3e-16)
+}
+
+Ж realExponential{
+ inf←1e308×1e308
+ nan←inf-inf
+ ✔ørkExp(nan)&&rkExp(inf)==inf&&≈rkExp(-inf)0.0
+ ✔ rkExp(-0.0)==1.0&&rkNear(rkExp(1.0),2.718281828459045,5e-16)
+ ✔ rkNear(rkExp(-1.0),0.36787944117144233,1e-16)
+ ✔ rkExp(-745.0)==5e-324&&rkExp(-745.5)==0.0
+ ✔ rkExp(710.0)==inf&&ФrkExp(709.782712893384)
+ ✔ rkLog(inf)==inf&&ørkLog(nan)&&ørkLog(-1.0)
+ ✔ rkLog(-0.0)== -inf&&rkLog10(0.0)== -inf&&ørkLog10(-1.0)
+ ✔≈rkLog(1.0)0.0&&rkLog(2.0)==0.6931471805599453
+ ✔ rkNear(rkLog(5e-324),-744.4400719213812,2e-13)
+ ✔ rkNear(rkLog(1.0000000000000002),2.2204460492503128e-16,3e-32)
+ ✔ rkNear(rkLog10(1e300),300.0,6e-14)
+ ✔ rkNear(rkLog10(0.1),-1.0,3e-16)
+}
+
+Ж realHyperbolic{
+ inf←1e308×1e308
+ nan←inf-inf
+ ✔ rkSinh(-inf)== -inf&&rkCosh(-inf)==inf
+ ✔ørkSinh(nan)&&ørkCosh(nan)
+ ✔≈rkSinh(-0.0)-0.0&&rkCosh(-0.0)==1.0
+ ✔ rkSinh(1e-200)==1e-200&&rkCosh(1e-200)==1.0
+ ✔ rkNear(rkSinh(-0.5),-0.5210953054937474,2e-16)
+ ✔ rkNear(rkCosh(0.5),1.1276259652063807,3e-16)
+ ✔ rkNear(rkSinh(1.0),1.1752011936438014,3e-16)
+ ✔ rkNear(rkCosh(-1.0),1.5430806348152437,3e-16)
+ ✔ rkNear(rkSinh(710.0),1.1169973830808557e308,3e292)
+ ✔ rkNear(rkCosh(-710.0),1.1169973830808557e308,3e292)
+ ✔ rkSinh(-710.5)== -inf&&rkCosh(710.5)==inf
+}

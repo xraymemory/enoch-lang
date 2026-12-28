@@ -1,0 +1,79 @@
+Ж tcProofByteLaws{
+ // The caller's own body has no quantifier. Its postcondition requires
+ // bytewise facts about both the concatenation and the subsequent slice.
+ code←"☆ eq(a ß,β ß)β{λ(a)==λ(β)&&∀(k,0,λ(a),a[k]==β[k])}"+
+  "copy(xß)ß†λx<100§ eq(●,x){y←x+\"!\";y[0:λx]}Ж nul{✔ copy(\"a\\x00\")==\"a\\x00\"}"
+ t←bootParse(code)
+ c←bootCheck(t)
+ ✔ c.ok&&bootTests(t,c).ok
+ flags←vcLawFlags(t,c)
+ ✔ vcMarked(flags,checkGlobal(t,"copy"))&&¬vcMarked(flags,-1)&&¬vcMarked(flags,λflags)
+ normal←vcPlan(t,c,□)
+ ✔ normal.error==""&&φnormal.script"(forall ((bi Int))">=0
+ ✔φnormal.script"(getByte (lit 0) 0) 33">=0&&φnormal.script"(forall ((q0 Int))">=0
+ ✔φnormal.script"concatenation length">=0&&φnormal.script"slice in bounds">=0
+ exact←vcPlan(t,c,■)
+ ✔ exact.error==""&&λexact.goals==λnormal.goals
+ ✔φexact.script"(define-sort Bytes () String)">=0&&φexact.script"(forall ((bi Int))"<0
+ ✔φexact.script"(define-fun bl0 () Bytes \"\\u{21}\")">=0
+}
+
+Ж tcProofBytePrimitives{
+ code←"f(textß,k)§●==0{q←цჭtext;✔აq\"a\"&&ჰq\"b\";"+
+  "✔φq\"b\"==1;✔№ςk 9==k;✔λბk==1;"+
+  "✔ყლk 2 0 2==k;✔ჯΨ║(ß)q\"/\"==q;0}"+
+  "Ж useBytes{✔ f(\" AB \",65)==0}"
+ t←bootParse(code)
+ c←bootCheck(t)
+ ✔ c.ok&&bootTests(t,c).ok
+ p←vcPlan(t,c,□)
+ ✔ p.error==""&&φp.script"byte range">=0
+ ტ op ε ["(trim ","(lower ","(starts ","(ends ","(find ","(parseI ","(showI ","(fromByte ","(little ","(unlittle ","(join "]{✔φp.script op>=0}
+}
+
+Ж tcProofGroundByteOperations{
+ t←bootParse("")
+ ctx←VCContext(t,bootCheck(t),-1)
+ z←vcLiteral(vcStart(║(ß))," Abc ")
+ text←VCSlot("s",z.value)
+ z←vcLiteral(z,"bc")
+ needle←VCSlot("s",z.value)
+ args←ΨΨ║(VCSlot)text needle
+ ტ j,op ε ["find","starts","ends"]{
+  folded←vcBuiltin(ctx,z,Node("call",op,0,║(ი)),args,1)
+  ✔ folded.error==""&&folded.value==(j==0?"2":"false")&&λfolded.lines==λz.lines
+ }
+ same←Δargs 0 needle
+ ✔ vcBuiltin(ctx,z,Node("call","starts",0,║(ი)),same,1).value=="true"
+ ✔ vcBuiltin(ctx,z,Node("call","ends",0,║(ი)),same,1).value=="true"
+ uncertain←vcBuiltin(ctx,z,Node("call","find",0,║(ი)),Δargs 1 VCSlot("s","u"),1)
+ ✔ uncertain.error==""&&φჯuncertain.lines"\n""(find (lit 0) u)">=0
+ ტ op ε ["trim","lower"]{
+  out←vcBuiltin(ctx,z,Node("call",op,0,║(ი)),Ψ║(VCSlot)text,1)
+  ✔ vcGround(out,out.value).data==(op=="trim"?"Abc":" abc ")
+ }
+ numberArgs←Δargs 1 VCSlot("i","33")
+ ✔ vcBuiltin(ctx,z,Node("call","number",0,║(ი)),numberArgs,1).value=="33"
+ ✔აvcBuiltin(ctx,z,Node("call","number",0,║(ი)),ΔnumberArgs 1 VCSlot("i","n"),1).value"z"
+ one←Ψ║(VCSlot)VCSlot("i","65")
+ ტ op ε ["str","byte"]{
+  out←vcBuiltin(ctx,z,Node("call",op,0,║(ი)),one,0)
+  ✔ vcGround(out,out.value).data==(op=="byte"?"A":"65")
+ }
+ rejected←vcBuiltin(ctx,z,Node("call","byte",0,║(ი)),Ψ║(VCSlot)VCSlot("i","256"),0)
+ ✔λrejected.goals==1&&¬rejected.goals[0].sat&&rejected.goals[0].reason=="byte range"
+ pair←vcCat(z,text.value,needle.value,0,□)
+ ✔ vcGround(pair,pair.value).data==" Abc bc"&&vcSelect(t,z,"s",text.value,"1").value=="65"
+ ✔აvcSelect(t,z,"s",text.value,"01").value"z"&&აvcSelect(t,z,"s",text.value,"9").value"z"
+ ✔აvcSelect(t,z,"s",text.value,"q").value"z"
+ slice←Node("slice","",1,║(ი))
+ parts←ΨΨΨ║(VCSlot)text VCSlot("i","1")VCSlot("i","4")
+ mid←vcAccess(t,z,slice,parts,□)
+ ✔ vcGround(mid,mid.value).data=="Abc"&&λmid.goals==1
+ ✔φvcAccess(t,z,slice,Δparts 0 VCSlot("[4]i","a"),□).error"unsupported slice">=0
+ ✔φvcAccess(t,z,slice,║(VCSlot),□).error"invalid collection length">=0
+ ტ k ε ["2","01","q","6"]{
+  other←vcAccess(t,z,slice,Δparts 2 VCSlot("i",k),□)
+  ✔ other.error==""&&λother.goals==1
+ }
+}

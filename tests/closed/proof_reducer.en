@@ -1,0 +1,226 @@
+// Exercise the closed evaluator directly as well as through checked programs.
+// Invalid operands are reducer values, not ill-typed Enoch expressions.
+Ж tcProofIntegerMachine{
+ st←reduceInitial(80)
+ ✔ reduceBudget(80,80)&&¬reduceBudget(80,81)&&¬reduceBudget(80,-1)&&reduceBudget(-1,-2)
+ ✔ reduceLiteral(st,"0xBf",0).value.word==191&&reduceLiteral(st,"9223372036854775808",0).value.word== -9223372036854775808
+ ✔ reduceLiteral(st,"bad",8).error=="bad integer at byte 8"
+ ✔ reduceLiteral(reduceInitial(1),"10",2).error=="test fuel exhausted at byte 2"
+ a←reduceInt(-7)
+ β←reduceInt(2)
+ ✔ reduceUnary(st,"-",a,0).value.word==7&&reduceUnary(st,"~",a,0).value.word==6
+ ✔ reduceTrue(reduceUnary(st,"!",reduceBool(□),0).value)
+ ტ op ε ["!","-","~","?"]{✔φreduceUnary(st,op,reduceString(""),4).error"unsupported unary">=0}
+ answers←[-5,-9,-14,-3,-1,0,-5,-5,-28,-2]
+ ტ j,op ε ["+","-","*","/","%","&","|","^","<<",">>"]{
+  out←reduceBinary(st,op,a,β,9)
+  ✔ out.error==""&&out.value.tag==1&&out.value.word==answers[j]
+ }
+ ✔ reduceBinary(st,"+",reduceInt(9223372036854775807),reduceInt(1),0).value.word== -9223372036854775808
+ ✔ reduceBinary(st,"<<",β,reduceInt(65),0).value.word==4
+ ტ j,op ε ["==","!=","<","<=",">",">="]{
+  cmp←reduceBinary(st,op,a,β,0)
+  ✔ cmp.error==""&&cmp.value.tag==2&&reduceTrue(cmp.value)==(1<=j&&j<=3)
+ }
+ yes←reduceBool(■)
+ ✔ reduceTrue(reduceBinary(st,"==",yes,yes,0).value)&&¬reduceTrue(reduceBinary(st,"!=",yes,yes,0).value)
+ ✔ reduceBinary(st,"%",a,reduceInt(0),1).error=="remainder by zero at byte 1"
+ ✔ reduceBinary(st,"/",a,reduceInt(0),2).error=="division by zero at byte 2"
+ ✔φreduceBinary(st,"+",a,yes,0).error"type mismatch">=0
+ ✔φreduceBinary(st,"+",yes,yes,0).error"integer operands">=0
+ ✔φreduceBinary(st,"?",a,β,0).error"unsupported binary">=0
+}
+
+Ж tcProofBinary64Machine{
+ st←reduceInitial(10)
+ ✔φreduceFloatLiteral(st,"not-a-number",1).error"invalid binary64 literal">=0
+ ✔≈reduceFloatLiteral(st,"0.0",1).value.fpð0
+ ✔ reduceFloatLiteral(st,"9007199254740993.0",1).value.fp==ð9007199254740992
+ a←reduceFloatLiteral(st,"3.5",1).value
+ β←reduceFloat(ð2)
+ ✔ a.tag==7&&reduceUnary(st,"-",a,1).value.fp== -3.5
+ answers←[5.5,1.5,7.0,1.75]
+ ტ j,op ε ["+","-","*","/"]{
+  ans←reduceBinary(st,op,a,β,1)
+  ✔ ans.error==""&&ans.value.tag==7&&ans.value.fp==answers[j]
+ }
+ ტ j,op ε ["==","!=","<","<=",">",">="]{
+  ans←reduceBinary(st,op,a,β,1)
+  ✔ ans.error==""&&ans.value.tag==2&&reduceTrue(ans.value)==(j==1||j>=4)
+ }
+ ✔φreduceFloatOp(st,"/",a.fp,-ð0,2).error"division by zero">=0
+ ✔φreduceFloatOp(st,"%",a.fp,β.fp,2).error"invalid binary64 operation">=0
+ one←Ψ║(ReduceValue)a
+ ✔ reduceFloatBuiltin(st,"integer",one,0).value.word==3
+ ✔ reduceTrue(reduceFloatBuiltin(st,"finite",one,0).value)&&¬reduceTrue(reduceFloatBuiltin(st,"isNan",one,0).value)
+ ✔ reduceTrue(reduceFloatBuiltin(st,"sameReal",Ψone a,0).value)
+ outside←Ψ║(ReduceValue)reduceFloat(-ð-9223372036854775808)
+ ✔φreduceFloatBuiltin(st,"integer",outside,0).error"outside integer range">=0
+ ტ args ε [one,Ψone reduceInt(1),Ψone β]{
+  ✔λreduceFloatBuiltin(st,"bad",args,0).error>0
+ }
+ ✔λreduceFloatBuiltin(st,"sameReal",Ψone reduceInt(3),0).error>0
+}
+
+Ж tcProofStorageBudget{
+ st←reduceInitial(60)
+ empty←reduceEmpty()
+ one←reduceInt(1)
+ slots←Ψ║(ReduceValue)one
+ caller←reduceCallee(st,slots)
+ ✔ reduceLookup(slots,-1).tag==0&&reduceLookup(slots,1).tag==0&&reduceSize(one)== -1
+ ✔ reduceStore(caller,0,reduceInt(9),0).slots[0].word==9&&caller.slots[0].word==1
+ ტ k ε [-1,1]{✔φreduceStore(caller,k,one,0).error"invalid local write">=0}
+ ✔φreduceStore(caller,0,empty,0).error"invalid local write">=0
+ poor←reduceInitial(4)
+ ✔φreduceStore(reduceCallee(poor,slots),0,one,0).error"fuel">=0
+ ✔φreduceSpend(st,-1,0).error"fuel">=0&&reduceSpend(st,60,0).fuel==0
+ ✔φreducePack(poor,4,slots,0).error"aggregate limit">=0
+ ✔φreducePack(st,5,Ψslots empty,0).error"uninitialized member">=0
+ block←reduceRepeat(caller,one,3,0)
+ old←block.value
+ ✔λblock.pool==1&&λold.items==3&&old.items[0]==old.items[2]
+ ✔ reduceItem(block.pool,old,-1).tag==0&&reduceItem(block.pool,old,3).tag==0
+ path←Ψ║(ReduceUpdate)ReduceUpdate(old,1)
+ out←reduceWrite(reduceWith(block,reduceInt(7)),0,path,0)
+ ✔ out.error==""&&λout.pool==2&&reduceItem(out.pool,out.slots[0],1).word==7
+ ✔ reduceItem(out.pool,old,1).word==1&&reduceItem(out.pool,out.slots[0],0).word==1
+ ✔φreduceWrite(block,0,Ψpath ReduceUpdate(old,10),0).error"update out of bounds">=0
+ ✔φreduceReplace(block,one,0,one,□,0).error"invalid aggregate">=0
+ ✔φreduceReplace(block,old,0,empty,□,0).error"invalid aggregate">=0
+ ✔φreduceReplace(block,old,0,one,■,0).error"invalid vector">=0
+ ✔φreduceReplace(block,old,-1,one,□,0).error"out of bounds">=0
+ ✔φreduceReplace(poor,old,0,one,□,0).error"fuel">=0
+ ✔φreduceRepeat(poor,one,5,0).error"fuel">=0
+ ტ n ε [0,65537]{✔φreduceRepeat(st,one,n,0).error"repeat length">=0}
+}
+
+Ж tcProofBytesMachine{
+ st←reduceInitial(90)
+ x←reduceString("a\x00b")
+ y←reduceString("c")
+ ✔ reduceItem(st.pool,x,0).word==97&&reduceItem(st.pool,x,1).tag==1
+ ✔ reduceItem(st.pool,x,-1).tag==0&&reduceItem(st.pool,x,3).tag==0
+ ✔ reduceBinary(st,"+",x,y,0).value.data=="a\x00bc"
+ ✔ reduceTrue(reduceBinary(st,"==",x,x,0).value)&&reduceTrue(reduceBinary(st,"!=",x,y,0).value)
+ ✔φreduceBinary(st,"-",x,x,0).error"invalid byte concatenation">=0
+ poor←reduceInitial(0)
+ long←reduceString("0123456789")
+ ✔φreduceBinary(poor,"+",long,y,0).error"fuel">=0
+ ✔ reduceSlice(st,x,1,3,0).value.data=="\x00b"&&reduceSlice(st,x,3,3,0).error==""
+ ✔φreduceSlice(st,x,-1,1,0).error"slice out of bounds">=0
+ ✔φreduceSlice(st,x,2,1,0).error"slice out of bounds">=0
+ ✔φreduceSlice(st,x,0,4,0).error"slice out of bounds">=0
+ words←reducePack(st,4,ΨΨ║(ReduceValue)x y,0)
+ ✔ reduceJoin(words,words.value,"-",0).value.data=="a\x00b-c"
+ tail←reduceSlice(words,words.value,1,2,0)
+ ✔ reduceJoin(tail,tail.value,"-",0).value.data=="c"
+ ✔φreduceSlice(words,words.value,1,3,0).error"slice out of bounds">=0
+ ✔φreduceJoin(st,words.value,"",0).error"invalid join input">=0
+ ✔φreduceJoin(poor,words.value,"",0).error"fuel">=0
+ words.fuel←16
+ ✔φreduceJoin(words,words.value,"long separator",0).error"fuel">=0
+}
+
+Ж tcProofScatterAndSequences{
+ st←reduceInitial(500)
+ keys←reducePack(st,4,ΨΨΨ║(ReduceValue)reduceInt(1)reduceInt(1)reduceInt(-1),0)
+ vals←reducePack(keys,4,ΨΨΨ║(ReduceValue)reduceInt(4)reduceInt(9)reduceInt(3),0)
+ none←reduceInt(-7)
+ items←reduceScatter(vals,3,keys.value,vals.value,none,0)
+ ✔ items.error==""&&reduceItem(items.pool,items.value,0).word== -7&&reduceItem(items.pool,items.value,1).word==9
+ ტ n ε [-1,2147483648]{
+  ✔λreduceScatter(st,n,keys.value,vals.value,none,0).value.items==0
+  ✔φreduceSequence(st,"indices",reduceInt(n),0).error"invalid sequence length">=0
+ }
+ ✔φreduceScatter(st,3,keys.value,vals.value,none,0).error"invalid scatter index">=0
+ ✔φreduceScatter(st,600,keys.value,vals.value,none,0).error"fuel">=0
+ ✔ reduceSequence(vals,"sum",vals.value,0).value.word==16&&reduceSequence(vals,"product",vals.value,0).value.word==108
+ ✔ reduceSequence(st,"product",reduceGroup(4,║(ი)),0).value.word==1
+ index←reduceSequence(st,"indices",reduceInt(3),0)
+ rev←reduceSequence(index,"reversed",index.value,0)
+ ✔ rev.error==""&&reduceItem(rev.pool,rev.value,0).word==2&&reduceItem(rev.pool,rev.value,2).word==0
+ ✔φreduceSequence(st,"sum",vals.value,0).error"invalid sequence member">=0
+ ✔φreduceSequence(st,"indices",reduceInt(32),0).error"fuel">=0
+ ✔ reduceExtent("zipWith",rev.value,reduceString("a"))==1
+ ✔ reduceExtent("zipWith",rev.value,reduceString("abcd"))==3
+ ✔ reduceExtent("map",rev.value,none)==3&&reduceExtent("fold",none,rev.value)== -1
+}
+
+Ж tcProofPrimitiveRefusals{
+ st←reduceInitial(40)
+ none←║(ReduceValue)
+ one←Ψnone reduceInt(1)
+ many←ΨΨΨΨone one[0]one[0]one[0]one[0]
+ ✔ reduceBuiltin(st,Node("call","target",0,║(ი)),none).value.data==◎()
+ ტ args ε [none,many]{✔φreduceBuiltin(st,Node("call","len",3,║(ი)),args).error"unsupported test primitive">=0}
+ ტ op ε ["target","len","unknown"]{
+  ✔φreduceBuiltin(st,Node("call",op,3,║(ი)),one).error"unsupported or external">=0
+ }
+ ტ k ε [-1,256]{✔φreduceBuiltin(st,Node("call","byte",3,║(ი)),Ψnone reduceInt(k)).error"byte out of range">=0}
+ text←Ψnone reduceString("long bytes")
+ ✔φreduceBuiltin(reduceInitial(0),Node("call","trim",0,║(ი)),text).error"fuel">=0
+ ტ op ε ["real","len","unknown"]{
+  ✔λreduceBuiltin(st,Node("call",op,2,║(ი)),Ψtext one[0]).error>0
+ }
+ ✔λreduceBuiltin(st,Node("call","real",0,║(ი)),text).error>0
+ ✔λreduceBuiltin(st,Node("call","unknown",0,║(ი)),ΨΨone one[0]one[0]).error>0
+}
+
+Ж tcProofFramesAndContinuations{
+ st←reduceInitial(500)
+ t←bootParse("☆ inc(x){x+1}")
+ c←bootCheck(t)
+ id←checkGlobal(t,"inc")
+ ctx←ReduceContext(t,c,id,8,reduceEmpty())
+ one←Ψ║(ReduceValue)reduceInt(5)
+ ✔φreduceEnter(ctx,st,-1).error"invalid call frame">=0
+ ✔φreduceEnter(ctx,st,λt.nodes).error"invalid call frame">=0
+ ✔φreduceEnter(ctx,st,t.root).error"invalid call frame">=0
+ ✔φreduceEnter(ctx,st,id).error"invalid call frame">=0
+ ✔φreduceEnter(ctx,reduceCallee(reduceInitial(7),one),id).error"fuel">=0
+ frame←reduceCallee(st,one)
+ ტ n ε [0,1000001]{
+  broken←c
+  broken.slots←Δc.slots id n
+  ✔φreduceEnter(ReduceContext(t,broken,id,8,reduceEmpty()),frame,id).error"invalid local layout">=0
+ }
+ ✔φreduceSuspend(reduceInitial(1),ctx,4,one,2).error"fuel">=0
+ ✔φreduceResume(st,9).error"missing generator consumer">=0
+ saved←reduceSuspend(frame,ctx,4,║(ReduceValue),2)
+ ✔λsaved.slots==0&&λsaved.consumers==1&&saved.consumers[0].rank==8
+ resumed←reduceResume(saved,2)
+ ✔ resumed.slots[0].word==5&&λresumed.consumers==0
+ ✔φreduceDefer(reduceInitial(25),3,one,0).error"fuel">=0
+ deferred←reduceDefer(frame,3,one,0)
+ ✔ deferred.fuel==474&&deferred.steps[0].args[0].word==5
+ ✔φreduceEval(ctx,deferred,id,□,30).error"invalid return continuation">=0
+ wrong←reduceContinue(frame,ReduceStep(id,one))
+ ✔φreduceEval(ctx,wrong,id,□,30).error"invalid return continuation">=0
+ twice←reduceDefer(wrong,id,one,0)
+ ✔φreduceEval(ctx,twice,id,□,30).error"invalid return continuation">=0
+ ✔φreduceEval(ctx,frame,id,□,0).error"depth exceeded">=0
+ ✔φreduceEval(ctx,frame,t.root,□,2).error"unsupported test syntax">=0
+ ✔ reducePath(t,t.root).root== -1&&reducePath(t,-1).root== -1
+ ✔ reduceBinding(ctx,λt.nodes)== -1&&reduceBinding(ctx,-1)== -1
+}
+
+Ж tcProofFailureChannels{
+ st←reduceInitial(3)
+ long←ჯძ257║(ი)║(ß)"x"""
+ first←reduceFault(st,22,"stop")
+ ✔ reduceFault(first,5,"ignore").error=="stop at byte 22"
+ ✔ reduceFault(st,1,long).error=="test reduction failed at byte 1"&&reduceFault(st,1,"").error=="test reduction failed at byte 1"
+ ✔ reduceDiagnostic("x","bad").error=="test x: bad"
+ ✔ reduceDiagnostic("x",long).error=="test reduction failed"&&reduceDiagnostic(long,"bad").error=="test reduction failed"
+ bad←frontInvalid("bad")
+ c←checkRejected("no")
+ ctx←ReduceContext(bad,c,-1,-1,reduceEmpty())
+ ✔ reduceEval(ctx,first,0,□,0).error==first.error
+ one←Ψ║(ReduceValue)reduceInt(7)
+ ✔φreduceApply(ctx,st,-1,Node("unary","-",0,║(ი)),║(ReduceValue)).error"missing operand">=0
+ ✔φreduceApply(ctx,st,-1,Node("binary","+",0,║(ი)),one).error"unsupported test expression">=0
+ ✔φreduceApply(ctx,st,-1,Node("get","x",0,║(ი)),one).error"out of bounds">=0
+ ✔φreduceApply(ctx,st,-1,Node("call","matches",0,║(ი)),one).error"missing pattern table">=0
+ ✔φreduceApply(ctx,st,-1,Node("call","matches",0,║(ი)),Ψone one[0]).error"missing pattern table">=0
+}

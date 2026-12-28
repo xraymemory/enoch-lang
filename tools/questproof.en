@@ -1,0 +1,560 @@
+Ђ "questplan.en"
+Ђ "../bootstrap/linksource.en"
+Ђ "../bootstrap/provebits.en"
+
+// Open declarations are quests, which block a build, and todos, which run.
+QuestVerdict{ok β,error ß,functions,goals,tests,detail ß,script ß,tree Syntax,checked Checked}
+☆ questNo(why ß)QuestVerdict{QuestVerdict(□,why==""?"verification failed":why,0,0,0,"","",frontInvalid("none"),checkRejected("none"))}
+
+○ questNear(text ß,at)ß
+ § λ(●)<=80
+{
+ △ at<0||at>=λ(text){→ ""}
+ rest←text[at:λ(text)]
+ n←λ(rest)<80?λ(rest):80
+ cut←φ(rest[0:n],"\n")
+ cut<0||cut>n?rest[0:n]:rest[0:cut]
+}
+
+// A specialization of a generic function belongs to the quest it came from.
+○ questNamed(decl ß,name ß)β
+ † λ(name)<=1000000
+ § ●==(decl==name||ა(decl,"__poly_"+ς(λ(name))+"_"+name+"_"))
+{decl==name||ა(decl,"__poly_"+ς(λ(name))+"_"+name+"_")}
+
+○ questAmong(decl ß,names []ß)β
+ § ¬●||λ(names)>0
+{
+ ტ name ε names{△ λ(name)<=1000000&&questNamed(decl,name){→ ■}}
+ □
+}
+
+// Offsets in a submitted body are marked. Turn "at byte MARK+n" back into n.
+○ questTidy(why ß)ß
+ § λ(●)<=λ(why)+32
+{
+ cut←φ(why," at byte ")
+ △ cut<0||cut+9>=λ(why)||λ(why)>1000000{→ why}
+ at←№(why[cut+9:λ(why)],-1)
+ △ at<questMark(){→ why}
+ text←why[0:cut]+" at byte "+ς(at-questMark())+" of the body"
+ λ(text)<=λ(why)+32?text:why
+}
+
+// Show the solver's inputs. Constants for the parameters are the first ones
+// that a function's section declares, in order.
+○ questConstants(section ß,count)[]ß
+ § λ(●)<=λ(section)
+{
+ out←║(ß)
+ at←0
+ lines←0
+ ტ lines<count&&at<λ(section) ¶ 0<=at&&at<=λ(section)&&λ(out)<=at&&0<=lines ▼ λ(section)-at{
+  rest←section[at:λ(section)]
+  cut←φ(rest,"(declare-const ")
+  △ cut<0||cut+15>=λ(rest){→ out}
+  tail←rest[cut+15:λ(rest)]
+  gap←φ(tail," ")
+  △ gap<=0||gap>40||cut+15+gap>λ(rest){→ out}
+  // In the pure-bit encoding zN is declared through its twin zNw.
+  twin←gap>1&&tail[gap-1]==119
+  out←Ψ(out,tail[0:twin?gap-1:gap])
+  at←at+cut+15+gap
+  lines←lines+1
+ }
+ out
+}
+
+☆ questShownItems(){6}
+☆ questListType(typ ß)β{typ=="[]i"||typ=="[]b"}
+○ questTerms(name ß,typ ß)[]ß
+ § λ(●)<=8
+{
+ one←║(ß)
+ △ λ(name)>40{→ one}
+ △ typ=="i"||typ=="b"{→ Ψ(one,name)}
+ △ typ=="s"{→ Ψ(one,"(size "+name+")")}
+ △ questListType(typ){
+  out←Ψ(one,"(vlen "+name+")")
+  ტ k,u ε ↑(6) ¶ λ(out)==k+1{out←Ψ(out,"(select (vdata "+name+") "+ς(k)+")")}
+  → out
+ }
+ one
+}
+
+// Prefer an example that is easy to read. Fall back to any example.
+○ questSmall(name ß,typ ß)ß
+ § λ(●)<=2048
+{
+ △ λ(name)>40{→ ""}
+ △ typ=="i"{→ "(assert (<= (- 9) "+name+" 9))\n"}
+ △ typ=="s"{→ "(assert (<= (size "+name+") 3))\n"}
+ △ questListType(typ){
+  text←"(assert (<= (vlen "+name+") 3))\n"
+  △ typ=="[]b"{→ text}
+  a←"(select (vdata "+name+") "
+  → text+"(assert (and (<= (- 9) "+a+"0) 9) (<= (- 9) "+a+"1) 9) (<= (- 9) "+a+"2) 9)))\n"
+ }
+ ""
+}
+
+○ questLine(text ß,k)ß
+ § λ(●)<=λ(text)
+{
+ at←0
+ ტ j ε ↑(k<0||k>1000000?0:k+1) ¶ 0<=at&&at<=λ(text){
+  rest←text[at:λ(text)]
+  cut←φ(rest,"\n")
+  △ cut<0||cut>=λ(rest){→ ""}
+  △ j==k{→ rest[0:cut]}
+  at←at+cut+1
+ }
+ ""
+}
+
+// Read ((TERM VALUE)). Negative integers print as (- 7).
+○ questValue(line ß,term ß)ß
+ § λ(●)<=64
+{
+ n←λ(term)
+ △ n>1000||λ(line)<n+6||λ(line)>1000000||¬ა(line,"(("+term+" ")||¬ჰ(line,"))"){→ ""}
+ text←line[n+3:λ(line)-2]
+ △ λ(text)>40{→ ""}
+ △ λ(text)>4&&ა(text,"(- ")&&ჰ(text,")"){→ "-"+text[3:λ(text)-1]}
+ text
+}
+
+QuestInput{name ß,typ ß}
+○ questInputs(t Syntax,name ß)[]QuestInput
+ § λ(●)<=1000000
+{
+ out←║(QuestInput)
+ id←checkGlobal(t,name)
+ △ id<0{→ out}
+ ტ k,f ε checkParams(t,checkNode(t,id)).args ¶ λ(out)<=k&&λ(out)<=1000000{
+  field←checkNode(t,f)
+  △ λ(out)<1000000{out←Ψ(out,QuestInput(field.text,checkChild(t,field,0).text))}
+ }
+ out
+}
+
+// A section asks its earlier questions again. Drop them, so that the only
+// answer is the one for this goal.
+○ questQuiet(text ß)ß
+ § λ(●)<=λ(text)
+{
+ out←║(ß)
+ at←0
+ ტ at<λ(text) ¶ 0<=at&&at<=λ(text)&&λ(out)<=at ▼ λ(text)-at{
+  rest←text[at:λ(text)]
+  cut←φ(rest,"(check-sat)\n")
+  △ cut<0||cut+12>λ(rest){
+   last←ჯ(Ψ(out,rest),"")
+   → λ(last)<=λ(text)?last:""
+  }
+  out←Ψ(out,rest[0:cut])
+  at←at+cut+12
+ }
+ last←ჯ(out,"")
+ λ(last)<=λ(text)?last:""
+}
+
+questExample(source ß,inputs []QuestInput,exact ß)ß
+ § λ(●)<=1048576
+{
+ prefix←questQuiet(source)
+ mark←φ(prefix,"; function ")
+ △ mark<0||mark>=λ(prefix)||λ(inputs)==0||λ(prefix)>200000000{→ ""}
+ names←questConstants(prefix[mark:λ(prefix)],λ(inputs))
+ △ λ(names)!=λ(inputs){→ ""}
+ small←║(ß)
+ asks←║(ß)
+ ტ k,item ε inputs ¶ λ(small)==k&&λ(asks)<=8×k{
+  △ k<λ(names){
+   small←Ψ(small,questSmall(names[k],item.typ))
+   ტ term ε questTerms(names[k],item.typ) ¶ λ(asks)<=2000000000{
+    △ λ(asks)<2000000000&&λ(term)<=1000{asks←Ψ(asks,term)}
+   }
+   △ λ(asks)>8×(k+1){→ ""}
+  }▽{→ ""}
+ }
+ △ exact!=""&&λ(exact)<=1000&&λ(asks)<=2000000000{asks←Ψ(asks,exact)}
+ △ λ(asks)==0||λ(asks)>1000{→ ""}
+ lines←║(ß)
+ ტ k,term ε asks ¶ λ(lines)==k{lines←Ψ(lines,questCat("(get-value (",term,"))\n"))}
+ query←questCat("(check-sat)\n",ჯ(lines,""),"(exit)\n")
+ hints←ჯ(small,"")
+ ტ script ε [questCat(prefix,hints,query),questCat(prefix,"",query)]{
+  △ λ(script)>0{
+   reply←ზ(script)
+   △ ა(reply.data,"sat\n"){
+    shown←║(ß)
+    at←1
+    ტ item ε inputs ¶ 0<=at&&at<=1000000&&λ(shown)<=at{
+     terms←questTerms("z",item.typ)
+     △ λ(terms)>0&&at+λ(terms)<=λ(asks)+1{
+      value←║(ß)
+      ტ j,unused ε terms ¶ λ(value)<=j{
+       △ at-1+j>=0&&at-1+j<λ(asks)&&at+j>=0&&at+j<=1000{value←Ψ(value,questValue(questLine(reply.data,at+j),asks[at-1+j]))}
+      }
+      text←""
+      △ λ(value)==1{text←item.typ=="s"?questCat("{\"bytes\":",value[0],"}"):value[0]}
+      △ λ(value)==7{
+       size←№(value[0],-1)
+       △ 0<=size{
+        n←size<6?size:6
+        body←ჯ(value[1:n+1],",")
+        text←size<=6?questCat("[",body,"]"):questCat(questCat("{\"length\":",value[0],",\"first\":["),body,"]}")
+       }
+      }
+      △ text!=""&&λ(shown)<at{shown←Ψ(shown,questCat(viewQuote(questSpell(item.name)),":",text))}
+      △ at<=900000{at←at+λ(terms)}
+     }
+    }
+    △ exact!=""{
+     last←λ(asks)
+     total←questValue(questLine(reply.data,last),asks[last-1])
+     △ total!=""&&λ(shown)<=1000000{shown←Ψ(shown,questCat("\"exact result\":",total,""))}
+    }
+    out←questCat("{",ჯ(shown,","),"}")
+    → λ(out)<=1048576?out:""
+   }
+  }
+ }
+ ""
+}
+
+// Ask once, then again in the pure-bit encoding where that settles more. Its
+// answers may include inputs that break a claim about bits.
+questSettle(script ß)BitChoice
+ § ●.script==script||●.script!=""
+{
+ first←BitChoice(script,ზ(script).data)
+ prior←vcTranscript(first.answer)
+ bitwise←bitGroups(script,prior)
+ △ ¬vcRecoverable(bitwise,λ(prior)){→ first}
+ merged←vcRetryMerge(prior,bitwise.selected,ზ(bitwise.subset).data)
+ △ λ(merged)==0{→ first}
+ choice←bitChoose(script,bitwise.full,prior,vcTranscript(merged))
+ λ(choice.script)>0&&λ(choice.answer)>0?choice:first
+}
+
+// The compiler stops at its first failure. An agent does better with all of
+// them, so ask once more and report every goal that did not hold. This is a
+// diagnosis only. It cannot turn a rejection into a pass.
+questFindings(p QuestPlan,fills []QuestFill,t Syntax,plan VCPlan)ß
+ § λ(●)<=16777216
+{
+ △ plan.error!=""||λ(plan.goals)>1000000{→ ""}
+ settled←questSettle(plan.script)
+ script←settled.script
+ answer←settled.answer
+ △ λ(answer)>1000000000||λ(script)>1000000000{→ ""}
+ out←║(ß)
+ at←0
+ pos←0
+ ▬←0
+ ტ k,g ε plan.goals ¶ λ(out)<=k&&0<=at&&at<=λ(answer)&&0<=▬&&▬<=pos&&pos<=λ(script){
+  rest←answer[at:λ(answer)]
+  cut←φ(rest,"\n")
+  ask←φ(script[pos:λ(script)],"(check-sat)\n")
+  △ ask>=0&&pos+ask+12<=λ(script)&&cut>=0&&cut<λ(rest){
+   stop←pos+ask
+   turn←φ(script[pos:stop],"(reset)\n")
+   ტ turn>=0&&turn<=stop&&▬<=pos+turn&&pos+turn+8<=stop ¶ 0<=▬&&▬<=stop&&0<=pos&&pos<=stop&&stop<=λ(script) ▼ stop-pos{
+    ▬←pos+turn
+    pos←pos+turn+8
+    turn←φ(script[pos:stop],"(reset)\n")
+   }
+   △ rest[0:cut+1]!=vcWanted(g){
+    f←questFilled(fills,g.fn)
+    label←g.fn
+    ტ j,x ε fills{△ λ(x.name)<=1000000&&questNamed(g.fn,x.name){f←j;label←x.name}}
+    near←g.at>=questMark()&&0<=f&&f<λ(fills)?questNear(fills[f].text,g.at-questMark()):""
+    lost←rest[0:cut]=="unknown"
+    kind←lost?"unresolved":g.sat?"vacuous":"counterexample"
+    shown←¬lost&&¬g.sat&&λ(out)<8?questExample(script[▬:stop],questInputs(t,g.fn),""):""
+    home←questFind(p,label)
+    unit←home>=0?p.decls[home].unit: -1
+    place←g.at>=questMark()?",\"body_at\":"+ς(g.at-questMark()):unit>=0&&unit<λ(p.files)?questCat(",\"file\":",viewQuote(p.files[unit]),",\"at\":"+ς(g.at)):""
+    head←questCat("{\"function\":",viewQuote(label),questCat(",\"kind\":",viewQuote(kind),",\"needs\":"))
+    tail←questCat(near==""?"":",\"near\":",near==""?"":viewQuote(near),shown==""||shown=="{}"?"}":questCat(",\"when\":",shown,"}"))
+    out←Ψ(out,questCat(head,questCat(viewQuote(g.reason),place,""),tail))
+   }
+   at←at+cut+1
+   pos←stop+12
+  }
+ }
+ value←ჯ(out,",")
+ λ(value)<=16777216?value:""
+}
+
+QuestRequest{error ß,plan VCPlan,tree Syntax,checked Checked,tests,skipped}
+☆ questStuck(why ß)QuestRequest{QuestRequest(why==""?"verification failed":why,vcRejected("none"),frontInvalid("none"),checkRejected("none"),0,0)}
+
+// Build the proof request for every function except the open quests. With
+// restrict set, keep only the functions that names lists.
+questRequest(p QuestPlan,fills []QuestFill,names []ß,restrict β)QuestRequest
+ § vcPlanned(●.plan)&&●.tests>=0
+{
+ open←questRemaining(p,fills)
+ modules←¤(questModules(p,fills))
+ t←modules.tree
+ △ ¬t.ok{→ questStuck(questTidy(t.error))}
+ c←¤(bootCheck(t))
+ △ ¬c.ok{→ questStuck(questTidy(c.error))}
+ units←vcUnits(t,c,□)
+ △ units.error!=""{→ questStuck(units.error)}
+ ids←║(ი)
+ count←0
+ skipped←0
+ ტ k,id ε units.ids ¶ 0<=count&&count<=λ(ids)&&λ(ids)<=k&&0<=skipped&&skipped<=k{
+  name←checkNode(t,id).text
+  routine←k<units.functions
+  △ ¬routine||¬questAmong(name,open){
+   △ ¬restrict||routine&&questAmong(name,names){
+    ids←Ψ(ids,id)
+    △ routine{count←count+1}
+   }▽ △ routine{skipped←skipped+1}
+  }
+ }
+ △ count==0{→ QuestRequest("",VCPlan("nothing to prove","",║(VCGoal),0,0),t,c,units.tests<0?0:units.tests,skipped)}
+ plan←vcUnitPlan(t,c,VCUnits("",units.header,units.records,units.laws,ids,count,units.tests,units.exact),0,λ(ids))
+ △ plan.error!=""{→ questStuck(questTidy(plan.error))}
+ QuestRequest("",plan,t,c,units.tests<0?0:units.tests,skipped)
+}
+
+// With no quest open and no restriction, this is the ordinary complete proof.
+// Closed tests run whenever no quest is open.
+questVerify(p QuestPlan,fills []QuestFill,names []ß,restrict β,explain β)QuestVerdict
+ § ●.ok||λ(●.error)>0
+{
+ open←questRemaining(p,fills)
+ request←questRequest(p,fills,names,restrict)
+ △ request.error!=""{→ questNo(request.error)}
+ t←request.tree
+ c←request.checked
+ plan←request.plan
+ △ plan.error==""{
+  plan←vcDischarge(plan)
+  △ plan.error!=""{
+   bad←questNo(questTidy(plan.error))
+   bad.detail←explain?questFindings(p,fills,t,request.plan):""
+   → bad
+  }
+ }▽ △ restrict&&¬explain{→ questNo("nothing to prove")}
+ △ λ(open)==0{
+  tests←bootTests(t,c)
+  △ ¬tests.ok{→ questNo(questTidy(tests.error))}
+ }
+ QuestVerdict(■,"",plan.functions,λ(plan.goals),λ(open)==0?request.tests:0,"",plan.script,t,c)
+}
+
+// Arithmetic wraps at 64 bits, and a proof that never needs the exact value
+// will not mention it. The request spells out every wrapped operation, so ask
+// about each one: can the exact result leave the range?
+questWraps(p QuestPlan,names []ß)Θ
+ § ●.ok||λ(●.error)>0
+{
+ request←questRequest(p,║(QuestFill),names,■)
+ △ request.error!=""{→ failure(request.error)}
+ △ request.plan.error!=""{→ success("")}
+ script←questQuiet(request.plan.script)
+ △ λ(script)>1000000000{→ failure("program too large")}
+ parts←║(ß)
+ owners←║(ß)
+ exact←║(ß)
+ marks←║(ი)
+ // The solver also considers a result that breaks the contract, to show that
+ // the contract says something. Arithmetic there belongs to no execution.
+ live←║(β)
+ block←0
+ owner←""
+ at←0
+ copied←0
+ ტ at<λ(script)
+  ¶ 0<=copied&&copied<=at&&at<=λ(script)&&λ(parts)<=2×at&&λ(owners)<=at&&λ(exact)==λ(owners)&&λ(marks)==λ(owners)&&λ(live)==λ(owners)&&0<=block&&block<=λ(owners)
+  ▼ λ(script)-at{
+  rest←script[at:λ(script)]
+  cut←φ(rest,"\n")
+  △ cut<0||cut>=λ(rest){at←λ(script)}▽{
+   line←rest[0:cut]
+   stop←at+cut+1
+   △ ა(line,"; function "){owner←line[11:λ(line)]}
+   △ line=="(push 1)"{block←λ(owners)}
+   △ ა(line,"; expect sat: postconditions must exclude"){
+    ტ q,old ε owners ¶ λ(live)==λ(owners){△ q>=block&&q<λ(live){live←Δ(live,q,□)}}
+   }
+   gap←φ(line," () Int (wrap ")
+   △ ა(line,"(define-fun ")&&gap>0&&gap+14<λ(line)-2&&ჰ(line,"))"){
+    value←line[gap+14:λ(line)-2]
+    parts←Ψ(Ψ(parts,script[copied:stop]),questCat("(push 1)\n(assert (not (inI ",value,")))\n(check-sat)\n(pop 1)\n"))
+    copied←stop
+    owners←Ψ(owners,owner)
+    exact←Ψ(exact,value)
+    marks←Ψ(marks,stop)
+    live←Ψ(live,■)
+   }
+   at←stop
+  }
+ }
+ △ λ(owners)==0{→ success("")}
+ reply←ზ(ჯ(Ψ(parts,script[copied:λ(script)]),""))
+ △ λ(reply.data)>1000000000{→ failure("solver reply too large")}
+ out←║(ß)
+ ტ k,name ε owners ¶ λ(out)<=k{
+  answer←questLine(reply.data,k)
+  △ answer!="unsat"&&k<λ(exact)&&k<λ(marks)&&k<λ(live)&&live[k]{
+   ▬←0
+   ტ hop ε owners ¶ 0<=▬&&▬<=λ(script){
+    △ 0<=marks[k]&&▬<=marks[k]&&marks[k]<=λ(script){
+     turn←φ(script[▬:marks[k]],"(reset)\n")
+     △ turn>=0&&turn<=λ(script)&&▬+turn+1<=λ(script){▬←▬+turn+1}
+    }
+   }
+   shown←""
+   △ answer=="sat"&&λ(out)<24&&▬<=marks[k]&&marks[k]<=λ(script)&&0<=▬{
+    start←▬>0?▬-1:0
+    △ start<=marks[k]{shown←questExample(questCat(script[start:marks[k]],questCat("(assert (not (inI ",exact[k],")))\n"),""),questInputs(request.tree,name),exact[k])}
+   }
+   op←λ(exact[k])>1&&exact[k][0]==40?exact[k][1:2]:"?"
+   row←questCat(questCat("{\"function\":",viewQuote(name),",\"operator\":"),viewQuote(op=="q"?"/":op),answer=="sat"?",\"can_wrap\":true":",\"can_wrap\":null")
+   out←Ψ(out,questCat(row,shown==""||shown=="{}"?"":questCat(",\"when\":",shown,""),"}"))
+  }
+ }
+ success(ჯ(out,"\n"))
+}
+
+// Name the outside world that one builtin call reaches.
+○ questEffect(t Syntax,n Node)ß
+ § λ(●)<=16
+{
+ x←n.text
+ △ n.kind!="call"||¬checkExternal(x){→ ""}
+ △ x=="print"{→ "print"}
+ △ x=="arg"||x=="argc"||x=="argv"{→ "input"}
+ △ x=="read"||x=="save"{→ "files"}
+ △ x=="serve"||x=="exchange"||x=="meshSocket"{→ "network"}
+ △ x=="wallMicros"||x=="pauseMillis"{→ "time"}
+ △ x=="capture"||x=="host"||x=="solve"{→ "process"}
+ △ x=="osCall"{
+  op←checkChild(t,n,0).text
+  △ ა(op,"fs."){→ "files"}
+  △ ა(op,"clock."){→ "time"}
+  △ op=="io.writeStderr"{→ "print"}
+  △ ა(op,"io."){→ "input"}
+  → ა(op,"proof.")?"process":"system"
+ }
+ "actors"
+}
+☆ questEffectName(x ß)β{
+ x=="print"||x=="input"||x=="files"||x=="network"||x=="time"||x=="process"||x=="system"||x=="actors"
+}
+
+// quest(size N, may none) or quest(may print files). Size counts language
+// tokens. Effects are those of the body and everything it can call.
+QuestBudget{error ß,size,limited β,may []ß}
+○ questBudget(p QuestPlan,d QuestDecl)QuestBudget
+ § ●.size>= -1
+{
+ bad←QuestBudget("expected quest(size N, may none) or quest(may EFFECT ...)",-1,□,║(ß))
+ out←QuestBudget("",-1,□,║(ß))
+ mode←""
+ ტ k,x ε p.tokens ¶ out.size>= -1&&λ(out.may)<=k{
+  △ d.body+1<k&&k+1<d.hi{
+   △ x.kind==","{△ mode!="done"&&mode!="may"{→ bad};mode←""}
+   ▽ △ mode==""&&x.kind=="name"&&(x.text=="size"&&out.size<0||x.text=="may"&&¬out.limited){
+    mode←x.text
+    △ mode=="may"{out.limited←■}
+   }▽ △ mode=="size"&&x.kind=="int"{
+    n←№(x.text,-1)
+    △ n<1{→ bad}
+    out.size←n
+    mode←"done"
+   }▽ △ mode=="may"&&x.kind=="name"&&(questEffectName(x.text)||x.text=="none"){
+    △ x.text!="none"{out.may←Ψ(out.may,x.text)}
+   }▽ △ x.kind!=";"{→ bad}
+  }
+ }
+ mode=="size"?bad:out
+}
+
+questWithin(p QuestPlan,d QuestDecl,fill QuestFill,v QuestVerdict,open []ß)ß
+ § λ(●)<=805306368
+{
+ budget←questBudget(p,d)
+ △ budget.error!=""{→ questCat(d.name,": ",budget.error)}
+ count←0
+ ტ k,x ε fill.tokens ¶ 0<=count&&count<=k{△ x.kind!=";"{count←count+1}}
+ △ budget.size>=0&&count>budget.size{
+  → questCat(d.name,": body has ",ς(count)+" tokens and the budget is "+ς(budget.size))
+ }
+ △ ¬budget.limited{→ ""}
+ t←v.tree
+ rows←linkRows(t,v.checked)
+ checked←0
+ ტ entry,n ε t.nodes ¶ 0<=checked&&checked<=entry{
+  △ linkRoutine(n.kind)&&λ(d.name)<=1000000&&questNamed(n.text,d.name){
+   checked←checked+1
+   mask←linkMask(t,rows,entry)
+   △ λ(mask)==0{→ questCat(d.name,": cannot determine its effects","")}
+   found←║(ß)
+   ტ k,x ε t.nodes ¶ λ(found)<=k{
+    effect←questEffect(t,x)
+    △ effect!=""{found←Ψ(found,effect)}
+    △ linkDecl(x.kind){
+     △ linkLive(mask,k){
+      △ k!=entry&&questAmong(x.text,open)&&¬checkHasClause(t,checkChild(t,x,2),"pure"){
+       → questCat(d.name,": its budget depends on the open quest ",x.text)
+      }
+      ტ used ε found{
+       allowed←□
+       ტ name ε budget.may{△ name==used{allowed←■}}
+       △ ¬allowed{→ questCat(d.name,": it may not use ",used)}
+      }
+     }
+     found←║(ß)
+    }
+   }
+  }
+ }
+ checked>0?"":questCat(d.name,": cannot determine its effects","")
+}
+
+// A devil's advocate. Try the laziest bodies that could type check. If one
+// satisfies the contract, the contract may be too weak to say what was meant.
+// Canonical names are internal. Show a name or a body the way Enoch is written.
+○ questSpell(text ß)ß
+ § λ●<=8388608
+{
+ △ λtext>8388608{→ ""}
+ r←notationTranslate(text,"spell")
+ r.ok&&λr.data<=8388608?r.data:text
+}
+
+questLazy(p QuestPlan,d QuestDecl,t Syntax)[]ß
+ § λ(●)<=2000000
+{
+ out←║(ß)
+ id←checkGlobal(t,d.name)
+ △ id<0{→ out}
+ typ←checkReturn(t,checkNode(t,id))
+ △ typ=="i"{out←Ψ(Ψ(Ψ(out,"{0}"),"{1}"),"{-1}")}
+ △ typ=="b"{out←Ψ(Ψ(out,"{■}"),"{□}")}
+ △ typ=="s"{out←Ψ(out,"{\"\"}")}
+ △ typ=="f64"{out←Ψ(out,"{0.0}")}
+ △ ა(typ,"[]")&&λ(typ)>2&&λ(typ)<1000{out←Ψ(out,questSpell("{vec("+typ[2:λ(typ)]+")}"))}
+ ტ item ε questInputs(t,d.name) ¶ λ(out)<=2000000{
+  △ item.typ==typ&&λ(out)<2000000&&λ(item.name)<1000{out←Ψ(out,questSpell("{"+item.name+"}"))}
+ }
+ out
+}
+
+Ж questReplies{
+ ✔ questValue("((z4 5))","z4")=="5"&&questValue("(((vlen z2) (- 7)))","(vlen z2)")=="-7"&&questValue("(error)","z4")==""
+ ✔ questLine("sat\n((a 1))\n((b 2))\n",2)=="((b 2))"&&questLine("sat\n",3)==""
+ names←questConstants("; function f\n(push 1)\n(declare-const z2 (Vec Int))\n(assert x)\n(declare-const z4 Int)\n(declare-const z9 Int)\n",2)
+ ✔ λ(names)==2&&names[0]=="z2"&&names[1]=="z4"
+ ✔ questNamed("__poly_4_keep_1_i","keep")&&questNamed("keep","keep")&&¬questNamed("keeper","keep")
+ ✔ questTidy("f: bad at byte 1099511627781")=="f: bad at byte 5 of the body"&&questTidy("f: bad at byte 7")=="f: bad at byte 7"
+}

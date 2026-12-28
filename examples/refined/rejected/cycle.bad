@@ -1,0 +1,3 @@
+√ Left(x Right)←x>=0
+√ Right(x Left)←x<=10
+►()§ ●==0{0}

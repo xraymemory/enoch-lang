@@ -1,0 +1,116 @@
+Ж tcProofVocabulary{
+ words←proofWords(" \tx = y + z \r # trailing")
+ ✔ λ(words)==5&&words[0]=="x"&&words[1]=="="&&words[4]=="z"
+ ✔ λ(proofWords("#"))==0&&λ(proofWords("\t\r"))==0
+ ✔ proofWords("name#note")[0]=="name"&&proofWords("raw")[0]=="raw"
+ ✔ proofFind(words,"z")==4&&proofFind(words,"missing")== -1
+ ✔ proofName("_a09")&&¬proofName("3x")&&¬proofName("a-b")&&¬proofName("")
+ ✔ ¬proofName(ჯ(ძ(65,║(ი),║(ß),"a"),""))
+ lines←proofLines("a\n\nb\n")
+ ✔ λ(lines)==4&&lines[0]=="a"&&lines[1]==""&&lines[2]=="b"&&lines[3]==""
+ ✔ proofReadGoal("\n").error=="missing goal"
+ long←ჯ(ძ(1025,║(ი),║(ß),"a"),"")
+ huge←ჯ(ძ(64,║(ი),║(ß),long),"")
+ ✔ proofReadGoal(huge).error=="goal exceeds 65536 bytes"
+ ✔ proofReadGoal("var a\n"+long).line==2
+ ტ bad ε ["?","var 0","one x","var a\nvar a","var a\nint a 0","int x 00","int x -0","int x 9223372036854775808",
+  "v = a + b","var a\nv = a - v","var a\nq = a / a","var a\ngoal a = b","var a\ngoal a != a",
+  "var a\ngiven z : a = b","var a\ngiven 0 : a = a","var a\ngiven a : a = a\ngiven a : a = a",
+  "var x\ngoal x = x\nvar y","var x\ngoal x = x\ngoal x = x"]{
+  rejected←proofReadGoal(bad)
+  ✔ rejected.error!=""&&proofDerive(rejected)==""
+ }
+ input←proofReadGoal("int low -9223372036854775808\nint high 9223372036854775807\ngoal low = low\n")
+ ✔ input.error==""&&input.goal.terms[0].a== -9223372036854775808
+ ✔ proofReplay(input,proofReadScript(input,"# start\nr : low = low by refl\n"))
+ ✔ proofReadScript(input,huge).error=="proof exceeds 65536 bytes"
+ ✔ proofReadScript(input,long).error=="line exceeds 1024 bytes"
+ ✔ proofReadScript(proofBadGoal(1,"error"),"").error=="invalid goal"
+ ტ row ε ["short","a : low = low by refl a b c","a ! low = low by refl","a : low ? low by refl",
+  "a : low = low with refl","1 : low = low by refl","a : low = low by refl\na : low = low by refl",
+  "a : none = low by refl","a : low = absent by refl","a : low = low by hyp no",
+  "a : low = low by sym a","a : low = low by refl\nb : low = low by trans a b"]{
+  bad←proofReadScript(input,row)
+  ✔ bad.error!=""&&¬proofReplay(input,bad)
+ }
+ ტ wrong ε ["","q : low = low by fake","q : low = high by refl","q : high = high by refl"]{
+  parsed←proofReadScript(input,wrong)
+  ✔ parsed.error==""&&¬proofReplay(input,parsed)
+ }
+}
+
+Ж tcProofSourceSelection{
+ ტ source ε ["○ f(x)§●==x×x{²x}","○ f(x)§●==x×x×x{³x}",
+  "○ f(x)§●==x{¤x}","○ f(x)§●==0-x{-x}",
+  "○ f()§●== -9223372036854775808{-9223372036854775808}",
+  "○ f(x)§●==x{n←x;n←0;n←x;→ n}",
+  "○ f(x,y)† x==y§●==x{y}"]{
+  t←bootParse(source)
+  goal←proofExtract(t,"f")
+  ✔ goal.ok
+  input←proofReadGoal(goal.data)
+  ✔ input.error==""&&proofGoalText(input.goal)==goal.data
+  script←proofDerive(input)
+  ✔ λ(script)>0&&proofReplay(input,proofReadScript(input,script))
+  ✔ proofHeader("f",goal.data)!=""&&proofHeader("f",goal.data)!=proofHeader("g",goal.data)
+ }
+}
+
+Ж tcRejectedStatementShapes{
+ ტ source ε ["○ f(","○ f(x)§●==x{missing}","☆ f(x){x}","○ f(xβ)β§●==x{x}",
+  "○ f(x)§●==x{x←x+2;x}","○ f(x)§●==x{a←■;x}",
+  "○ f(x)§●==x{y←0;✔■;x}","○ f(x)§●==x{x&1}",
+  "○ f(x)§●==x{~x}","○ f(x)§●==x{x+0x01}","○ f(x)§●==x/2{x}",
+  "○ f(x)§ x==●{x}","○ f(x)§●>0{x}","○ f(x)† x==1§●==x{x}",
+  "○ f(x)§●==x§●==x{x}","○ f(x)§●==x{x==0?1:2}"]{
+  invalid←proofExtract(bootParse(source),"f")
+  ✔ ¬invalid.ok&&invalid.error!=""
+ }
+ ✔ ¬proofExtract(bootParse("☆ other(){1}"),"absent").ok
+}
+
+Ж tcProofParameterBudget{
+ many←║(ß)
+ ტ j ε ↑(33){many←Ψ(many,"x"+ς(j))}
+ tooMany←bootParse("○ f("+ჯ(many,",")+")§●==x0{x0}")
+ ✔ proofExtract(tooMany,"f").error=="more than 32 parameters"
+}
+
+Ж tcProofBodyBudget{
+ lines←ჯ(ძ(129,║(ი),║(ß),"y←x;"),"")
+ lengthy←bootParse("○ f(x)§●==x{"+lines+"x}")
+ ✔ φ(proofExtract(lengthy,"f").error,"128 assignments")>0
+}
+
+Ж tcInternAndSearch{
+ var←ProofTerm("var",0,0)
+ terms←Ψ(║(ProofTerm),var)
+ item←ProofTerm("int",17,0)
+ found←proofIntern(terms,item)
+ ✔ found.last==1&&λ(found.terms)==2
+ ✔ proofIntern(found.terms,item).last==1&&proofIntern(found.terms,var).last== -1
+ ✔ proofIntern(terms,ProofTerm("+",0,1)).last== -1
+ ✔ proofIntern(terms,ProofTerm("+",-1,0)).last== -1
+ allVars←Я([var;32])
+ ✔ proofIntern(allVars,item).last== -1&&proofIntern(Ψ(allVars,var),item).last== -1
+ ✔ ¬proofForm(ProofTerm("var",1,0),1)&&¬proofForm(ProofTerm("int",2,1),1)
+ ✔ proofNode(terms,-1).op==""&&proofValue(║(ი),1)==0
+ ✔ proofTreeOK(proofNoTree())&&¬proofTreeOK(ProofTree(terms,2))
+ g←ProofGoal(allVars,║(ProofEq),ProofEq(0,0))
+ overflow←ProofGoal(Ψ(allVars,var),║(ProofEq),g.want)
+ ✔ proofGoalText(overflow)==""&&¬proofSearch(overflow).ok
+ h←g
+ h.given←Я([ProofEq(0,1);33])
+ ✔ proofGoalText(h)==""
+ blank←ProofGoal(terms,║(ProofEq),ProofEq(0,1))
+ ✔ proofGoalText(blank)==""&&¬proofSearch(blank).ok
+ ✔ ¬proofSearch(proofBadGoal(0,"bad").goal).ok
+ ✔ proofCell(frontOne(1),0,0,0)== -1&&proofCell(frontOne(1),1,0,0)==1
+ ✔ proofCell(frontOne(1),33,0,0)== -1&&proofCell(║(ი),2,1,1)== -1
+ ✔ proofCell(frontOne(1),1,-1,0)== -1&&proofCell(frontOne(1),1,0,1)== -1
+ ✔ proofSpelling(Ψ(║(ß),"x"),1)==""&&proofSpelling(Ψ(║(ß),"x"),0)=="x"
+ ✔ proofReferences(ProofStep(g.want,"hyp",0,-1),Ψ(║(ß),"h"))==" h"
+ ✔ proofReferences(ProofStep(g.want,"sym",2,-1),║(ß))==" p2"
+ ✔ proofReferences(ProofStep(g.want,"cong",3,4),║(ß))==" p3 p4"
+ ✔ proofReferences(ProofStep(g.want,"refl",-1,-1),║(ß))==""
+}

@@ -1,0 +1,137 @@
+Ж tcCertProcessEntry{
+ ტ arch ε ["darwin-arm64","linux-arm64","linux-amd64"]{
+  entry←sysEntry(arch)
+  code←║(Instruction)
+  offset←0
+  ტ j,ch ε entry{
+   △ ch==59{
+    x←sysInstruction(arch,entry[offset:j],100)
+    ✔ asmKernel(arch,x)
+    code←Ψ(code,x)
+    offset←j+1
+   }
+  }
+  ✔ ctEntry(arch,code)
+  ✔ ctMmap(arch)==sysKernel(arch,"mmap")&&ctExit(arch)==sysKernel(arch,"exit")
+  ✔ ¬ctEntry(arch,code[0:25])
+  ტ k ε [0,1,2,3,19]{
+   ✔ ¬ctEntry(arch,Δ(code,k,cbConst(0,-37)))
+  }
+ }
+}
+
+Ж tcCertProgramStartup{
+ arch←"linux-amd64"
+ text←"►()§●==0{★\"x\";★\"a\\x00b\";0}"
+ t←bootParse(text)
+ c←bootCheck(t)
+ fn←checkGlobal(t,"main")
+ ✔ c.ok&&fn>=0
+ pool←irPool(arch,t,c.patterns)
+ native←sysLiterals(arch)
+ ✔ pool.valid&&pool.count==2&&pool.start==λ(native.data)
+ root←sysEntry(arch)+native.init
+ init←║(Instruction)
+ offset←0
+ ტ j,ch ε root{
+  △ ch==59{
+   x←sysInstruction(arch,root[offset:j],100)
+   ✔ asmKernel(arch,x)
+   init←Ψ(init,x)
+   offset←j+1
+  }
+ }
+ pos←cbTarget(init,2)
+ ✔ pos>=0&&ctNativeEnd(init,pos,pool.data)==pool.start
+ label←certLabelFor(fn)
+ ids←certLiteralIDs(t)
+ ✔ λ(ids)==2
+ ტ trace ε ["","out.hits"]{
+  data←pool.data+trace
+  code←irStartupTrace(IR(init,""),fn,pool,arch,trace,λ(t.nodes))
+  ✔ code.error==""
+  ops←code.ops
+  k←λ(init)
+  next←ctStartup(ops,k,label,pool.start,2)
+  ✔ next==k+28&&ctInvoke(arch,ops,next,label,λ(t.nodes),trace!="",data,λ(pool.data))
+  labels←Ψ(Ψ(║(AsmSymbol),AsmSymbol(1,k)),AsmSymbol(2,pos))
+  index←frontTwo(k,pos)
+  ✔ ctImage(arch,t,c,ops,labels,index,data,trace!="")==""
+  ✔ ctImage(arch,t,c,ops,labels,index,data,trace=="")!=""
+  ✔ ctImage(arch,t,c,ops,labels,index,data[0:pool.start],trace!="")!=""
+  ✔ ctImage(arch,t,c,ops,labels,frontTwo(k,-1),data,trace!="")!=""
+  ✔ ctImage(arch,t,c,ops,labels,frontTwo(-1,pos),data,trace!="")!=""
+  ✔ ctImage(arch,t,c,Δ(ops,k,cbConst(0,0)),labels,index,data,trace!="")!=""
+  ✔ ctImage(arch,t,c,Δ(ops,0,cbConst(0,0)),labels,index,data,trace!="")!=""
+  △ trace!=""{
+   ✔ ¬ctInvoke(arch,ops,next,label,0,■,data,λ(pool.data))
+   ✔ ¬ctInvoke(arch,ops,next,label,1000001,■,data,λ(pool.data))
+   ✔ ¬ctInvoke(arch,ops,next,label,λ(t.nodes),■,data,λ(data))
+   ✔ ¬ctInvoke(arch,ops,next,label,λ(t.nodes),■,data+"\x00",λ(pool.data))
+   ✔ ¬ctInvoke(arch,ops,next,label,λ(t.nodes),■,pool.data+imageZeros(4096),λ(pool.data))
+   ✔ ¬ctInvoke(arch,Δ(ops,next+13,cbConst(0,0)),next,label,λ(t.nodes),■,data,λ(pool.data))
+  }
+ }
+}
+
+Ж tcCertRuntimeTableErrors{
+ arch←"linux-arm64"
+ native←sysLiterals(arch)
+ ops←║(Instruction)
+ offset←0
+ ტ j,ch ε native.init{
+  △ ch==59{
+   x←sysInstruction(arch,native.init[offset:j],100)
+   ✔ asmKernel(arch,x)
+   ops←Ψ(ops,x)
+   offset←j+1
+  }
+ }
+ data←native.data
+ ✔ ctNativeEnd(ops,0,data)==λ(data)
+ ტ k ε [-1,λ(ops)]{✔ ctNativeEnd(ops,k,data)== -1}
+ ✔ ctNativeEnd(ops,0,"")== -1&&ctNativeEnd(ops,0,imageZeros(59))== -1
+ ✔ ctNativeEnd(ops,0,data[0:λ(data)-1])== -1
+ ტ pos ε [0,4,5,6,7,8,104,108]{
+  ✔ ctNativeEnd(Δ(ops,pos,cbConst(1,-1)),0,data)== -1
+ }
+ ტ n ε [58,λ(data)]{✔ ctNativeEnd(Δ(ops,6,ctDataPtr(1,n)),0,data)== -1}
+ ✔ ctNativeEnd(Δ(ops,4,cbConst(1,65536)),0,data)== -1
+ ტ pos ε [218,219,224]{
+  changed←data[0:pos]+ბ(data[pos]^1)+data[pos+1:λ(data)]
+  ✔ ctNativeEnd(ops,0,changed)== -1
+ }
+ t←bootParse("☆ value(){42}")
+ ✔ ctImage(arch,t,bootCheck(t),║(Instruction),║(AsmSymbol),║(ი),"",□)==""
+}
+
+Ж tcCertStartupGuards{
+ t←bootParse("►()§●==0{0}")
+ id←checkGlobal(t,"main")
+ c←bootCheck(t)
+ label←certLabelFor(id)
+ arch←"linux-arm64"
+ pool←irPool(arch,t,c.patterns)
+ empty←IR(║(Instruction),"")
+ ops←irStartupTrace(empty,id,pool,arch,"",λ(t.nodes)).ops
+ ✔ ctStartup(ops,0,label,pool.start,0)==7
+ ✔ ctInvoke(arch,ops,7,label,λ(t.nodes),□,pool.data,λ(pool.data))
+ ტ k ε [-1,λ(ops)]{
+  ✔ ctStartup(ops,k,label,pool.start,0)== -1
+  ✔ ¬ctInvoke(arch,ops,k,label,λ(t.nodes),□,"",0)
+ }
+ ✔ ctStartup(ops,0,0,pool.start,0)== -1
+ ✔ ctStartup(ops,0,label,pool.start,-1)== -1
+ ✔ ctStartup(ops,0,label,pool.start,178956971)== -1
+ ✔ ctStartup(ops,0,label,pool.start,1)== -1
+ ✔ ¬ctInvoke(arch,ops,7,label,λ(t.nodes),□,"",-1)
+ ✔ ¬ctInvoke(arch,ops,7,label,λ(t.nodes),□,"",1)
+ t←bootParse("►()§●==0{★\"ok\";0}")
+ c←bootCheck(t)
+ id←checkGlobal(t,"main")
+ label←certLabelFor(id)
+ pool←irPool(arch,t,c.patterns)
+ ops←irStartupTrace(empty,id,pool,arch,"",λ(t.nodes)).ops
+ ✔ ctStartup(ops,0,label,pool.start,1)==28
+ ტ j ε ↑(28){✔ ctStartup(Δ(ops,j,cbConst(7,-1)),0,label,pool.start,1)== -1}
+}

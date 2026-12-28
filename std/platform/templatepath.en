@@ -1,0 +1,154 @@
+Ђ "std/platform/templatedata"
+
+TplPath{origin ß,keys []ß,literal TemplateNode}
+TplContext{current,parent,index,count,key ß,object β}
+TplSelection{found β,index,node TemplateNode}
+TplTruth{ok β,pass β}
+
+☆ tplPathError()TplPath{TplPath("",║(ß),tplAbsent())}
+☆ tplPathLiteral(n TemplateNode)TplPath{TplPath("literal",║(ß),n)}
+☆ tplMissing()TplSelection{TplSelection(□,-1,tplAbsent())}
+☆ tplConstant(n TemplateNode)TplSelection{TplSelection(■,-1,n)}
+☆ tplCursor(id)TplContext{TplContext(id,-1,-1,0,"",□)}
+☆ tplWord(c)β{
+ c>=128||c==95||c==45||65<=c&&c<=90||97<=c&&c<=122||48<=c&&c<=57
+}
+☆ tplMeta(key ß)β{
+ key=="@index"||key=="@key"||key=="@first"||key=="@last"||key=="@parent"
+}
+
+○ tplPath(text ß)TplPath
+ § λ(●.keys)<=32
+ § ●.origin==""||1<=λ(text)&&λ(text)<=512
+{
+ n←λ(text)
+ △ n<1||n>512||¬utf8Valid(text){→ tplPathError()}
+ ი←0
+ origin←"."
+ keys←║(ß)
+ △ text[0]==46{
+  ი←1
+  △ ი==n{→ TplPath(origin,keys,tplAbsent())}
+ }▽ △ text[0]==36||text[0]==64{
+  ი←1
+  △ text[0]==64{
+   ტ ი<n&&tplWord(text[ი]) ¶ 1<=ი&&ი<=n ▼ n-ი{ი←ი+1}
+   origin←text[0:ი]
+   △ ¬tplMeta(origin){→ tplPathError()}
+  }▽{origin←"$"}
+  △ ი==n{→ TplPath(origin,keys,tplAbsent())}
+  △ origin!="$"&&origin!="@parent"{→ tplPathError()}
+  △ text[ი]==46{ი←ი+1}▽ △ text[ი]!=91{→ tplPathError()}
+  △ ი==n{→ tplPathError()}
+ }
+ ტ ი<n ¶ 0<=ი&&ი<=n&&λ(keys)<=32 ▼ n-ი{
+  bracket←text[ი]==91
+  △ bracket{ი←ი+1}
+  at←ი
+  ტ ი<n&&(tplWord(text[ი])||bracket&&text[ი]==46) ¶ at<=ი&&ი<=n ▼ n-ი{ი←ი+1}
+  △ ი==at||ი-at>256||λ(keys)==32{→ tplPathError()}
+  keys←Ψ(keys,text[at:ი])
+  △ bracket{
+   △ ი==n||text[ი]!=93{→ tplPathError()}
+   ი←ი+1
+  }
+  △ ი<n{
+   △ text[ი]==46{
+    ი←ი+1
+    △ ი==n||¬tplWord(text[ი]){→ tplPathError()}
+   }▽ △ text[ი]!=91{→ tplPathError()}
+  }
+ }
+ TplPath(origin,keys,tplAbsent())
+}
+
+○ tplChild(n TemplateNode,key ß)
+ § ●== -1||Э(j,0,λ(n.children),n.children[j]==●)
+{
+ △ n.kind=="array"{
+  △ λ(key)==0||¬∀(j,0,λ(key),jsonDigit(key[j])){→ -1}
+  idx←№(key,-1)
+  → idx<0||idx>=λ(n.children)?-1:n.children[idx]
+ }
+ △ n.kind=="object"&&λ(n.keys)==λ(n.children){
+  ტ j,name ε n.keys{△ name==key{→ n.children[j]}}
+ }
+ -1
+}
+
+○ tplLookup(data TemplateValue,c TplContext,path TplPath)TplSelection
+ § ¬●.found||●.index== -1||0<=●.index&&●.index<λ(data.nodes)
+ § ●.found||●.node.kind==""
+{
+ root←path.origin
+ △ root=="literal"{→ tplConstant(path.literal)}
+ △ root=="@index"||root=="@key"||root=="@first"||root=="@last"{
+  △ c.index<0||c.index>=c.count||λ(path.keys)>0{→ tplMissing()}
+  △ root=="@key"&&c.object{→ tplConstant(tplNode("string",c.key,0,0.0))}
+  △ root=="@first"||root=="@last"{
+   yes←root=="@first"?c.index==0:c.index+1==c.count
+   → tplConstant(tplNode("boolean","",yes?1:0,0.0))
+  }
+  → tplConstant(tplNode("integer","",c.index,0.0))
+ }
+ △ root!="."&&root!="$"&&root!="@parent"{→ tplMissing()}
+ id←root=="$"?data.root:root=="@parent"?c.parent:c.current
+ ტ key ε path.keys{
+  id←tplChild(templateNodeAt(data,id),key)
+  △ id<0{→ tplMissing()}
+ }
+ △ ¬data.ok||id<0||id>=λ(data.nodes){→ tplMissing()}
+ TplSelection(■,id,data.nodes[id])
+}
+
+☆ tplEqual(a TemplateNode,β TemplateNode)β{
+ a.kind==β.kind&&a.text==β.text&&a.value==β.value&&a.word==β.word
+}
+☆ tplOrdering(op ß)β{op=="lt"||op=="le"||op=="gt"||op=="ge"}
+☆ tplComparison(op ß)β{op=="eq"||op=="ne"||tplOrdering(op)}
+
+○ tplLessString(a ß,β ß)β
+ § λ(a)!=0||●==(λ(β)>0)
+ § λ(β)>0||¬●
+{
+ n←λ(a)<λ(β)?λ(a):λ(β)
+ j←0
+ ტ j<n ¶ 0<=j&&j<=n ▼ n-j{
+  △ a[j]!=β[j]{→ a[j]<β[j]}
+  j←j+1
+ }
+ λ(a)<λ(β)
+}
+
+○ tplCondition(a TplSelection,op ß,β TplSelection)TplTruth
+ § op!="truth"||●.ok&&●.pass==(a.found&&tplTruthy(a.node))
+ § op!="not"||●.ok&&●.pass==¬(a.found&&tplTruthy(a.node))
+ § ¬tplComparison(op)||¬●.ok||a.found&&β.found
+{
+ truth←a.found&&tplTruthy(a.node)
+ △ op=="truth"||op=="not"{→ TplTruth(■,op=="not"?¬truth:truth)}
+ no←TplTruth(□,□)
+ △ ¬a.found||¬β.found||tplCollection(a.node)||tplCollection(β.node){→ no}
+ equal←tplEqual(a.node,β.node)
+ △ op=="eq"||op=="ne"{→ TplTruth(■,op=="eq"?equal:¬equal)}
+ △ ¬tplOrdering(op)||a.node.kind!=β.node.kind{→ no}
+ less←□
+ △ a.node.kind=="integer"{less←a.node.word<β.node.word}
+ ▽ △ a.node.kind=="real"{less←a.node.value<β.node.value}
+ ▽ △ a.node.kind=="string"{less←tplLessString(a.node.text,β.node.text)}
+ ▽{→ no}
+ TplTruth(■,op=="lt"?less:op=="le"?less||equal:op=="gt"?¬less&&¬equal:¬less)
+}
+
+Ж templatePaths{
+ data←templateJSON("{\"name\":\"root\",\"users\":[{\"名前\":\"雪\"}]}")
+ context←tplCursor(data.root)
+ name←tplLookup(data,context,tplPath(".users[0].名前"))
+ ✔ name.found&&name.node.text=="雪"
+ ✔ tplLookup(data,context,tplPath("$.name")).node.text=="root"
+ ✔ ¬tplLookup(data,context,tplPath(".users[3]")).found
+ ✔ ¬tplLookup(data,context,tplPath("@index")).found
+ ტ bad ε ["",".users.","..hidden",".key()","$name",".array[","[0]x","@first.field","a..b"]{
+  ✔ tplPath(bad).origin==""
+ }
+}

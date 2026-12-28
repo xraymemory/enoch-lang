@@ -1,0 +1,643 @@
+Ђ "std/py/utf8"
+
+// urllib.parse and net/url byte escaping.
+// All offsets are zero-based byte offsets. Unquoting never re-encodes bytes.
+
+URLDecoded{ok β,text ß,offset}
+
+☆ urlAlpha(c)β{65<=c&&c<=90||97<=c&&c<=122}
+☆ urlDigit(c)β{48<=c&&c<=57}
+☆ urlSafe(c,safe ß)β{
+ urlAlpha(c)||urlDigit(c)||c==45||c==46||c==95||c==126||
+ (0<=c&&c<=127&&φ(safe,ბ(c))>=0)
+}
+
+☆ urlHexChar(d){d<10?48+d:55+d}
+☆ urlNibble(c){
+ urlDigit(c)?c-48:65<=c&&c<=70?c-55:97<=c&&c<=102?c-87:-1
+}
+
+☆ urlPctCode(c)ß{
+ 0<=c&&c<=255?"%"+ბ(urlHexChar(c/16))+ბ(urlHexChar(c%16)):""
+}
+
+☆ urlOne(c,safe ß,plus β)ß{
+ plus&&c==32?"+":urlSafe(c,safe)&&0<=c&&c<=255?ბ(c):urlPctCode(c)
+}
+
+// Balanced concatenation keeps the work per byte logarithmic.
+urlEscape(raw ß,safe ß,plus β)ß
+ † λ(raw)<=1048576
+ § λ(raw)<=λ(●)&&λ(●)<=3×λ(raw)
+ § λ(raw)!=1||●==urlOne(raw[0],safe,plus)
+ § λ(raw)!=0||●==""
+ ▼ λ(raw)
+{
+ n←λ(raw)
+ △ n==0{→ ""}
+ △ n==1{→ urlOne(raw[0],safe,plus)}
+ k←n/2
+ urlEscape(raw[0:k],safe,plus)+urlEscape(raw[k:n],safe,plus)
+}
+
+urlQuote(raw ß)ß
+ † λ(raw)<=1048576
+ § λ(raw)<=λ(●)&&λ(●)<=3×λ(raw)
+ § λ(raw)!=1||●==urlOne(raw[0],"/",□)
+{urlEscape(raw,"/",□)}
+
+urlQuoteFromBytes(raw ß,safe ß)ß
+ † λ(raw)<=1048576
+ § λ(raw)<=λ(●)&&λ(●)<=3×λ(raw)
+ § λ(raw)!=1||●==urlOne(raw[0],safe,□)
+{urlEscape(raw,safe,□)}
+
+urlQuotePlus(raw ß)ß
+ † λ(raw)<=1048576
+ § λ(raw)<=λ(●)&&λ(●)<=3×λ(raw)
+ § λ(raw)!=1||●==urlOne(raw[0],"",■)
+{urlEscape(raw,"",■)}
+
+goURLQueryEscape(raw ß)ß
+ † λ(raw)<=1048576
+ § λ(raw)<=λ(●)&&λ(●)<=3×λ(raw)
+ § λ(raw)!=1||●==urlOne(raw[0],"",■)
+{urlEscape(raw,"",■)}
+
+goURLPathEscape(raw ß)ß
+ † λ(raw)<=1048576
+ § λ(raw)<=λ(●)&&λ(●)<=3×λ(raw)
+ § λ(raw)!=1||●==urlOne(raw[0],"$&+:=@",□)
+{urlEscape(raw,"$&+:=@",□)}
+
+// A value from 0 to 255 or -1 for an absent or malformed escape.
+☆ urlReadPct(raw ß,k){
+ 0<=k&&k<λ(raw)-2&&raw[k]==37&&urlNibble(raw[k+1])>=0&&urlNibble(raw[k+2])>=0?
+ 16×urlNibble(raw[k+1])+urlNibble(raw[k+2]):-1
+}
+
+urlDecode(raw ß,plus β,strict β)URLDecoded
+ † λ(raw)<=8192
+ § ●.ok||strict&&0<=●.offset&&●.offset<λ(raw)&&raw[●.offset]==37&&urlReadPct(raw,●.offset)<0
+ § ●.ok?●.offset==λ(raw)&&λ(●.text)<=λ(raw)&&λ(raw)<=3×λ(●.text):●.text==""
+{
+ n←λ(raw)
+ ი←0
+ out←""
+ chunk←""
+ ტ ი<n
+ ¶ 0<=ი&&ი<=n&&λ(out)+λ(chunk)<=ი&&ი<=3×(λ(out)+λ(chunk))
+ ▼ n-ი{
+  c←raw[ი]
+  x←urlReadPct(raw,ი)
+  △ x>=0{
+   chunk←chunk+ბ(x)
+   ი←ი+3
+  }▽{
+   △ strict&&c==37{→ URLDecoded(□,"",ი)}
+   chunk←chunk+(plus&&c==43?" ":ბ(c))
+   ი←ი+1
+  }
+  △ λ(chunk)>=256{out←out+chunk;chunk←""}
+ }
+ URLDecoded(■,out+chunk,n)
+}
+
+urlUnquoteToBytes(raw ß)ß
+ † λ(raw)<=8192
+ § λ(●)<=λ(raw)&&λ(raw)<=3×λ(●)
+{urlDecode(raw,□,□).text}
+
+urlUnquote(raw ß)ß
+ † λ(raw)<=8192
+ § λ(●)<=3×λ(raw)&&λ(raw)<=3×λ(●)
+{utf8ReplaceErrors(urlDecode(raw,□,□).text)}
+
+urlUnquotePlus(raw ß)ß
+ † λ(raw)<=8192
+ § λ(●)<=3×λ(raw)&&λ(raw)<=3×λ(●)
+{utf8ReplaceErrors(urlDecode(raw,■,□).text)}
+
+goURLQueryUnescape(raw ß)URLDecoded
+ † λ(raw)<=8192
+ § ●.ok||0<=●.offset&&●.offset<λ(raw)&&raw[●.offset]==37&&urlReadPct(raw,●.offset)<0
+ § ●.ok?●.offset==λ(raw)&&λ(●.text)<=λ(raw)&&λ(raw)<=3×λ(●.text):●.text==""
+{urlDecode(raw,■,■)}
+
+goURLPathUnescape(raw ß)URLDecoded
+ † λ(raw)<=8192
+ § ●.ok||0<=●.offset&&●.offset<λ(raw)&&raw[●.offset]==37&&urlReadPct(raw,●.offset)<0
+ § ●.ok?●.offset==λ(raw)&&λ(●.text)<=λ(raw)&&λ(raw)<=3×λ(●.text):●.text==""
+{urlDecode(raw,□,■)}
+
+Ж urlEscapes{
+ ✔ urlQuote("a/猫 b+c")=="a/%E7%8C%AB%20b%2Bc"
+ ✔ urlQuotePlus("a/b c+d")=="a%2Fb+c%2Bd"
+ ✔ urlQuoteFromBytes("a%/\x00\xff","%")=="a%%2F%00%FF"
+ ✔ urlUnquotePlus("a%2Fb+c%2Bd")=="a/b c+d"
+ ✔ urlUnquote("%e7%8c%ab+%")=="猫+%"
+ ✔ urlUnquote("%e7%8c%ff")=="��"
+ ✔ urlUnquoteToBytes("%00%ff%4z")=="\x00\xff%4z"
+ ✔ goURLPathEscape("+:$&=@/")=="+:$&=@%2F"
+ ✔ goURLQueryEscape("x=3&b a")=="x%3D3%26b+a"
+ ✔ goURLPathUnescape("%2B+").text=="++"
+ ✔ goURLQueryUnescape("%2B+").text=="+ "
+ ✔ ¬goURLQueryUnescape("xy%1").ok
+ ✔ goURLQueryUnescape("xy%1").offset==2
+}
+
+// Structural parsing. A network location remains opaque. No DNS or I/O.
+URLParts{scheme ß,netloc ß,path ß,query ß,fragment ß}
+URLReference{parts URLParts,authority β,hasQuery β,hasFragment β}
+URLParsed{scheme ß,netloc ß,path ß,params ß,query ß,fragment ß}
+URLDefrag{url ß,fragment ß}
+URLCut{left ß,right ß,found β}
+
+☆ urlSize(u URLParts){λ(u.scheme)+λ(u.netloc)+λ(u.path)+λ(u.query)+λ(u.fragment)}
+☆ urlParsedSize(u URLParsed){λ(u.scheme)+λ(u.netloc)+λ(u.path)+λ(u.params)+λ(u.query)+λ(u.fragment)}
+☆ urlSchemeChar(c)β{urlAlpha(c)||urlDigit(c)||c==43||c==45||c==46}
+☆ urlValidScheme(ß ß)β{λ(ß)>0&&urlAlpha(ß[0])&&∀(j,1,λ(ß),urlSchemeChar(ß[j]))}
+
+urlCut(raw ß,marker ß)URLCut
+ † λ(marker)>0
+ § ●.found==(φ(raw,marker)>=0)
+ § ●.found?●.left==raw[0:φ(raw,marker)]&&●.right==raw[φ(raw,marker)+λ(marker):λ(raw)]:●.left==raw&&●.right==""
+ § λ(●.left)+λ(●.right)+(●.found?λ(marker):0)==λ(raw)
+{
+ k←φ(raw,marker)
+ △ k<0{→ URLCut(raw,"",□)}
+ URLCut(raw[0:k],raw[k+λ(marker):λ(raw)],■)
+}
+
+// Trim initial C0/space bytes and strip CR, LF and HT anywhere.
+urlCleanInput(raw ß)ß
+ † λ(raw)<=8192
+ § λ(●)<=λ(raw)
+ § λ(raw)==0||raw[0]>32||λ(●)<λ(raw)
+{
+ n←λ(raw)
+ k←0
+ ტ k<n&&raw[k]<=32 ¶ 0<=k&&k<=n ▼ n-k{k←k+1}
+ body←raw[k:n]
+ △ φ(body,"\t")<0&&φ(body,"\r")<0&&φ(body,"\n")<0{→ body}
+ out←""
+ start←0
+ ტ ი,c ε body ¶ 0<=start&&start<=ი&&λ(out)<=start{
+  △ c==9||c==10||c==13{
+   out←out+body[start:ი]
+   start←ი+1
+  }
+ }
+ out+body[start:λ(body)]
+}
+
+urlReference(raw ß,defaultScheme ß,fragments β)URLReference
+ † λ(raw)<=8192&&λ(defaultScheme)<=64
+ § urlSize(●.parts)<=λ(raw)+λ(defaultScheme)
+ § fragments||●.parts.fragment==""
+ § λ(●.parts.path)+λ(●.parts.netloc)+λ(●.parts.query)+λ(●.parts.fragment)<=λ(raw)
+ § ●.hasQuery||●.parts.query==""
+ § ●.hasFragment||●.parts.fragment==""
+ § ●.authority||●.parts.netloc==""
+{
+ data←urlCleanInput(raw)
+ end←λ(defaultScheme)
+ ტ end>0&&defaultScheme[end-1]<=32 ¶ 0<=end&&end<=λ(defaultScheme) ▼ end{end←end-1}
+ scheme←urlCleanInput(defaultScheme[0:end])
+ colon←urlCut(data,":")
+ △ colon.found&&urlValidScheme(colon.left){
+  scheme←ц(colon.left)
+  data←colon.right
+ }
+ hasFragment←□
+ frag←""
+ △ fragments{
+  pair←urlCut(data,"#")
+  data←pair.left
+  frag←pair.right
+  hasFragment←pair.found
+ }
+ q←urlCut(data,"?")
+ path←q.left
+ netloc←""
+ authority←ა(path,"//")
+ △ authority{
+  rest←path[2:λ(path)]
+  slash←φ(rest,"/")
+  k←slash<0?λ(rest):slash
+  netloc←rest[0:k]
+  path←rest[k:λ(rest)]
+ }
+ URLReference(URLParts(scheme,netloc,path,q.right,frag),authority,q.found,hasFragment)
+}
+
+urlSplitWith(raw ß,defaultScheme ß,fragments β)URLParts
+ † λ(raw)<=8192&&λ(defaultScheme)<=64
+ § urlSize(●)<=λ(raw)+λ(defaultScheme)
+ § fragments||●.fragment==""
+ § λ(●.path)+λ(●.netloc)+λ(●.query)+λ(●.fragment)<=λ(raw)
+{urlReference(raw,defaultScheme,fragments).parts}
+
+urlSplit(raw ß)URLParts
+ † λ(raw)<=8192
+ § urlSize(●)<=λ(raw)
+{urlSplitWith(raw,"",■)}
+
+☆ urlUsesNetloc(sc ß)β{
+ sc==""||sc=="ftp"||sc=="http"||sc=="gopher"||sc=="nntp"||sc=="telnet"||
+ sc=="imap"||sc=="wais"||sc=="file"||sc=="mms"||sc=="https"||sc=="shttp"||
+ sc=="snews"||sc=="prospero"||sc=="rtsp"||sc=="rtsps"||sc=="rtspu"||
+ sc=="rsync"||sc=="svn"||sc=="svn+ssh"||sc=="sftp"||sc=="nfs"||
+ sc=="git"||sc=="git+ssh"||sc=="ws"||sc=="wss"||sc=="itms-services"
+}
+☆ urlUsesParams(sc ß)β{
+ sc==""||sc=="ftp"||sc=="hdl"||sc=="prospero"||sc=="http"||sc=="imap"||
+ sc=="https"||sc=="shttp"||sc=="rtsp"||sc=="rtsps"||sc=="rtspu"||sc=="sip"||
+ sc=="sips"||sc=="mms"||sc=="sftp"||sc=="tel"
+}
+☆ urlHasAuthority(u URLParts)β{
+ λ(u.netloc)>0||ა(u.path,"//")||
+ (λ(u.scheme)>0&&urlUsesNetloc(u.scheme)&&(λ(u.path)==0||ა(u.path,"/")))
+}
+☆ urlMark(prefix ß,suffix ß)ß{
+ λ(suffix)>0&&λ(prefix)+λ(suffix)<=2147483647?prefix+suffix:""
+}
+
+urlUnsplit(u URLParts)ß
+ † urlSize(u)<=32768
+ § urlSize(u)<=λ(●)&&λ(●)<=urlSize(u)+6
+ § ●==(λ(u.scheme)>0?u.scheme+":":"")+
+ (urlHasAuthority(u)?"//"+u.netloc:"")+
+ (λ(u.netloc)>0&&λ(u.path)>0&&¬ა(u.path,"/")?"/":"")+
+ u.path+urlMark("?",u.query)+urlMark("#",u.fragment)
+{
+ prefix←λ(u.scheme)>0?u.scheme+":":""
+ ћ←urlHasAuthority(u)?"//"+u.netloc:""
+ slash←λ(u.netloc)>0&&λ(u.path)>0&&¬ა(u.path,"/")?"/":""
+ prefix+ћ+slash+u.path+urlMark("?",u.query)+urlMark("#",u.fragment)
+}
+
+// Only the last path segment may have a params suffix.
+urlParamOffset(p ß)
+ § -1<=●&&●<λ(p)
+ § ●<0||p[●]==59&&∀(j,●+1,λ(p),p[j]!=47)
+{
+ pos←-1
+ ტ ი,c ε p
+ ¶ -1<=pos&&pos<ი
+ ¶ pos<0||p[pos]==59&&∀(j,pos+1,ი,p[j]!=47){
+  △ c==47{pos←-1}▽ △ c==59&&pos<0{pos←ი}
+ }
+ pos
+}
+
+urlParseWith(raw ß,defaultScheme ß,fragments β)URLParsed
+ † λ(raw)<=8192&&λ(defaultScheme)<=64
+ § urlParsedSize(●)<=λ(raw)+λ(defaultScheme)
+ § fragments||●.fragment==""
+ § urlUsesParams(●.scheme)||●.params==""
+{
+ parts←urlSplitWith(raw,defaultScheme,fragments)
+ path←parts.path
+ params←""
+ △ urlUsesParams(parts.scheme){
+  k←urlParamOffset(path)
+  △ k>=0{
+   params←path[k+1:λ(path)]
+   path←path[0:k]
+  }
+ }
+ URLParsed(parts.scheme,parts.netloc,path,params,parts.query,parts.fragment)
+}
+
+urlParse(raw ß)URLParsed
+ † λ(raw)<=8192
+ § urlParsedSize(●)<=λ(raw)
+ § urlUsesParams(●.scheme)||●.params==""
+{urlParseWith(raw,"",■)}
+
+urlUnparse(u URLParsed)ß
+ † urlParsedSize(u)<=16384
+ § urlParsedSize(u)<=λ(●)&&λ(●)<=urlParsedSize(u)+7
+{
+ path←u.path+urlMark(";",u.params)
+ urlUnsplit(URLParts(u.scheme,u.netloc,path,u.query,u.fragment))
+}
+
+urlDefrag(raw ß)URLDefrag
+ † λ(raw)<=8192
+ § λ(●.url)+λ(●.fragment)<=λ(raw)
+ § φ(raw,"#")>=0||●.url==raw&&●.fragment==""
+{
+ △ φ(raw,"#")<0{→ URLDefrag(raw,"")}
+ pair←urlCut(urlCleanInput(raw),"#")
+ sc←urlCut(pair.left,":")
+ △ sc.found&&urlValidScheme(sc.left){
+  → URLDefrag(ц(sc.left)+":"+sc.right,pair.right)
+ }
+ URLDefrag(pair.left,pair.right)
+}
+
+Ж urlStructure{
+ u←urlSplit(" \tHTtPs://user:pw@Host:8080/a;b?x=1#frag")
+ ✔ u.scheme=="https"&&u.netloc=="user:pw@Host:8080"
+ ✔ u.path=="/a;b"&&u.query=="x=1"&&u.fragment=="frag"
+ ✔ urlUnsplit(u)=="https://user:pw@Host:8080/a;b?x=1#frag"
+ p←urlParse("a/b;c;d?x")
+ ✔ p.path=="a/b"&&p.params=="c;d"
+ ✔ urlUnparse(p)=="a/b;c;d?x"
+ ✔ urlDefrag("https://x/p?a=3#extra").url=="https://x/p?a=3"
+ ✔ urlDefrag("a;?#tail").url=="a;?"
+ ✔ urlSplit("file:///tmp/a").path=="/tmp/a"
+ ✔ urlUnsplit(URLParts("file","","/tmp","",""))=="file:///tmp"
+ ✔ urlSplitWith("x/y#z","https",□).path=="x/y#z"
+ ✔ urlSplit("http://a\nb/c").netloc=="ab"
+ ✔ urlParse("data:text/plain;utf8,hi").params==""
+}
+
+// Ordered query fields retain duplicates. Parsing errors name a field offset.
+URLPair{key ß,value ß}
+URLFields{ok β,pairs []URLPair,offset}
+URLGroup{key ß,values []ß}
+
+urlParseQSLWith(raw ß,keepBlank β,strict β,separator ß)URLFields
+ † λ(raw)<=4096&&1<=λ(separator)&&λ(separator)<=64
+ § ●.ok?●.offset==λ(raw):strict&&0<=●.offset&&●.offset<=λ(raw)
+ § λ(●.pairs)<=λ(raw)+1
+ § keepBlank||∀(j,0,λ(●.pairs),λ(●.pairs[j].value)>0)
+{
+ n←λ(raw)
+ fields←║(URLPair)
+ △ n==0{→ URLFields(■,fields,0)}
+ pos←0
+ ტ pos<=n
+ ¶ 0<=pos&&pos<=n+λ(separator)
+ ¶ λ(fields)<=pos&&λ(fields)<=n+1
+ ¶ keepBlank||∀(j,0,λ(fields),λ(fields[j].value)>0)
+ ▼ n+1-pos{
+  rel←φ(raw[pos:n],separator)
+  stop←rel<0?n:pos+rel
+  pair←urlCut(raw[pos:stop],"=")
+  △ strict&&¬pair.found{→ URLFields(□,║(URLPair),pos)}
+  △ stop>pos&&(keepBlank||λ(pair.right)>0){
+   key←urlUnquotePlus(pair.left)
+   value←urlUnquotePlus(pair.right)
+   fields←Ψ(fields,URLPair(key,value))
+  }
+  pos←stop+λ(separator)
+ }
+ URLFields(■,fields,n)
+}
+
+urlParseQSL(raw ß)[]URLPair
+ † λ(raw)<=4096
+ § λ(●)<=λ(raw)+1
+ § ∀(j,0,λ(●),λ(●[j].value)>0)
+{urlParseQSLWith(raw,□,□,"&").pairs}
+
+urlValues(pairs []URLPair,key ß)[]ß
+ § λ(●)<=λ(pairs)
+ § (λ(●)>0)==Э(j,0,λ(pairs),pairs[j].key==key)
+{
+ out←║(ß)
+ ტ ი,pair ε pairs
+ ¶ λ(out)<=ი
+ ¶ (λ(out)>0)==Э(j,0,ი,pairs[j].key==key){
+  △ pair.key==key{out←Ψ(out,pair.value)}
+ }
+ out
+}
+
+urlFirst(pairs []URLPair,key ß)
+ § -1<=●&&●<λ(pairs)
+ § ●<0?∀(j,0,λ(pairs),pairs[j].key!=key):
+ pairs[●].key==key&&∀(j,0,●,pairs[j].key!=key)
+{
+ ტ ი,pair ε pairs ¶ ∀(j,0,ი,pairs[j].key!=key){
+  △ pair.key==key{→ ი}
+ }
+ -1
+}
+
+urlParseQS(raw ß)[]URLGroup
+ † λ(raw)<=2048
+ § λ(●)<=λ(raw)+1
+ § ∀(j,0,λ(●),λ(●[j].values)>0)
+{
+ pairs←urlParseQSL(raw)
+ out←║(URLGroup)
+ ტ ი,pair ε pairs
+ ¶ λ(out)<=ი
+ ¶ ∀(j,0,λ(out),λ(out[j].values)>0){
+  △ urlFirst(pairs,pair.key)==ი{
+   values←urlValues(pairs,pair.key)
+   out←Ψ(out,URLGroup(pair.key,values))
+  }
+ }
+ out
+}
+
+// net/url returns the valid pairs alongside an error for malformed fields.
+goURLParseQuery(raw ß)URLFields
+ † λ(raw)<=4096
+ § 0<=●.offset&&●.offset<=λ(raw)
+ § ●.ok==(●.offset==λ(raw))
+ § λ(●.pairs)<=λ(raw)+1
+{
+ n←λ(raw)
+ pos←0
+ err←n
+ fields←║(URLPair)
+ ტ pos<n
+ ¶ 0<=pos&&pos<=n+1&&0<=err&&err<=n
+ ¶ λ(fields)<=pos
+ ▼ n-pos{
+  rel←φ(raw[pos:n],"&")
+  stop←rel<0?n:pos+rel
+  field←raw[pos:stop]
+  pair←urlCut(field,"=")
+  k←goURLQueryUnescape(pair.left)
+  v←goURLQueryUnescape(pair.right)
+  △ ¬k.ok||¬v.ok||φ(field,";")>=0{
+   △ err==n{err←pos}
+  }▽ △ stop>pos{fields←Ψ(fields,URLPair(k.text,v.text))}
+  pos←stop+1
+ }
+ URLFields(err==n,fields,err)
+}
+
+goURLValuesGet(pairs []URLPair,key ß)ß
+ § ●==""||Э(j,0,λ(pairs),pairs[j].key==key&&pairs[j].value==●)
+{
+ ი←urlFirst(pairs,key)
+ ი<0?"":pairs[ი].value
+}
+
+goURLValuesHas(pairs []URLPair,key ß)β
+ § ●==Э(j,0,λ(pairs),pairs[j].key==key)
+{urlFirst(pairs,key)>=0}
+
+☆ urlSmallFields(pairs []URLPair)β{
+ λ(pairs)<=128&&∀(j,0,λ(pairs),λ(pairs[j].key)+λ(pairs[j].value)<=1024)
+}
+
+urlEncodeWith(pairs []URLPair,safe ß,plus β)ß
+ † urlSmallFields(pairs)
+ § 2×λ(pairs)-1<=λ(●)&&λ(●)<=3074×λ(pairs)
+{
+ out←""
+ ტ ი,pair ε pairs
+ ¶ 2×ი-1<=λ(out)&&λ(out)<=3074×ი{
+  k←urlEscape(pair.key,safe,plus)
+  v←urlEscape(pair.value,safe,plus)
+  out←out+(ი>0?"&":"")+k+"="+v
+ }
+ out
+}
+
+urlEncode(pairs []URLPair)ß
+ † urlSmallFields(pairs)
+ § 2×λ(pairs)-1<=λ(●)&&λ(●)<=3074×λ(pairs)
+{urlEncodeWith(pairs,"",■)}
+
+Ж urlQueries{
+ q←urlParseQSL("x=a+b&x=%2F&empty=&missing")
+ ✔ λ(q)==2&&q[0].value=="a b"&&q[1].value=="/"
+ ✔ urlEncode(q)=="x=a+b&x=%2F"
+ ✔ urlEncodeWith(q,"/",□)=="x=a%20b&x=/"
+ qs←urlParseQS("x=1&a=2&x=3")
+ ✔ λ(qs)==2&&qs[0].key=="x"&&qs[0].values[1]=="3"
+ ✔ λ(urlParseQSLWith("a=&b",■,□,"&").pairs)==2
+ ✔ ¬urlParseQSLWith("a=3&b",□,■,"&").ok
+ ✔ urlParseQSLWith("a=3::b=4",□,■,"::").pairs[1].value=="4"
+ fields←goURLParseQuery("ok=1&bad=%Q&bare&x=a;b&ok=2")
+ ✔ ¬fields.ok&&fields.offset==5&&λ(fields.pairs)==3
+ ✔ goURLValuesGet(fields.pairs,"ok")=="1"
+ ✔ goURLValuesHas(fields.pairs,"bare")&&¬goURLValuesHas(fields.pairs,"x")
+}
+
+// URL reference resolution. Preserve explicit empty query/fragment markers.
+☆ urlUsesRelative(sc ß)β{
+ sc==""||sc=="ftp"||sc=="http"||sc=="gopher"||sc=="nntp"||sc=="imap"||
+ sc=="wais"||sc=="file"||sc=="https"||sc=="shttp"||sc=="mms"||
+ sc=="prospero"||sc=="rtsp"||sc=="rtsps"||sc=="rtspu"||sc=="sftp"||
+ sc=="svn"||sc=="svn+ssh"||sc=="ws"||sc=="wss"
+}
+
+urlLastSlash(p ß)
+ § 0<=●&&●<=λ(p)
+ § ●==0||p[●-1]==47
+ § ∀(j,●,λ(p),p[j]!=47)
+{
+ k←λ(p)
+ ტ k>0&&p[k-1]!=47 ¶ 0<=k&&k<=λ(p) ¶ ∀(j,k,λ(p),p[j]!=47) ▼ k{k←k-1}
+ k
+}
+
+urlNormalizePath(raw ß,merge β)ß
+ † λ(raw)<=4097
+ § 1<=λ(●)&&λ(●)<=λ(raw)+2
+{
+ n←λ(raw)
+ pos←0
+ depth←0
+ out←""
+ trailing←□
+ ტ pos<=n
+ ¶ 0<=pos&&pos<=n+1&&0<=depth&&depth<=pos&&λ(out)<=pos
+ ▼ n+1-pos{
+  rel←φ(raw[pos:n],"/")
+  end←rel<0?n:pos+rel
+  piece←raw[pos:end]
+  trailing←piece=="."||piece==".."
+  △ piece==".."{
+   △ depth>0{
+    k←urlLastSlash(out)
+    out←k==0?"":out[0:k-1]
+    depth←depth-1
+   }
+  }▽ △ piece!="."&&(¬merge||pos==0||end==n||end>pos){
+   out←depth==0?piece:out+"/"+piece
+   depth←depth+1
+  }
+  pos←end+1
+ }
+ △ trailing&&depth>0{→ out+"/"}
+ λ(out)==0?"/":out
+}
+
+urlResolvePath(▬ ß,relative ß)ß
+ † λ(▬)+λ(relative)<=4096
+ § 1<=λ(●)&&λ(●)<=λ(▬)+λ(relative)+3
+{
+ △ ა(relative,"/"){→ urlNormalizePath(relative,□)}
+ end←urlLastSlash(▬)
+ prefix←λ(▬)==0?"/":▬[0:end]
+ urlNormalizePath(prefix+relative,■)
+}
+
+urlReferenceText(u URLParts,authority β,hasQuery β,hasFragment β)ß
+ † urlSize(u)<=32768
+ § λ(●)<=urlSize(u)+6
+ § ●==(λ(u.scheme)>0?u.scheme+":":"")+(authority?"//"+u.netloc:"")+
+ (authority&&λ(u.path)>0&&¬ა(u.path,"/")?"/":"")+
+ u.path+(hasQuery?"?"+u.query:"")+(hasFragment?"#"+u.fragment:"")
+{
+ sc←λ(u.scheme)>0?u.scheme+":":""
+ ћ←authority?"//"+u.netloc:""
+ slash←authority&&λ(u.path)>0&&¬ა(u.path,"/")?"/":""
+ sc+ћ+slash+u.path+(hasQuery?"?"+u.query:"")+(hasFragment?"#"+u.fragment:"")
+}
+
+urlJoin(▬ ß,relative ß)ß
+ † λ(▬)+λ(relative)<=4096
+ § λ(●)<=λ(▬)+λ(relative)+9
+ § λ(▬)>0||●==relative
+ § λ(▬)==0||λ(relative)>0||●==▬
+{
+ △ λ(▬)==0{→ relative}
+ △ λ(relative)==0{→ ▬}
+ a←urlReference(▬,"",■)
+ β←urlReference(relative,"",■)
+ left←a.parts
+ right←β.parts
+ sc←λ(right.scheme)==0?left.scheme:right.scheme
+ △ sc!=left.scheme||¬urlUsesRelative(sc){→ relative}
+ △ λ(right.netloc)>0{
+  → urlReferenceText(URLParts(sc,right.netloc,right.path,right.query,right.fragment),■,β.hasQuery,β.hasFragment)
+ }
+ path←right.path
+ query←right.query
+ frag←right.fragment
+ hasQuery←β.hasQuery
+ hasFragment←β.hasFragment
+ △ λ(path)==0{
+  path←left.path
+  △ ¬hasQuery{
+   query←left.query
+   hasQuery←a.hasQuery
+   △ ¬hasFragment{
+    frag←left.fragment
+    hasFragment←a.hasFragment
+   }
+  }
+ }▽{
+  path←urlResolvePath(left.path,right.path)
+ }
+ urlReferenceText(URLParts(sc,left.netloc,path,query,frag),a.authority,hasQuery,hasFragment)
+}
+
+Ж urlResolution{
+ ▬←"http://a/b/c/d;p?q#x"
+ ✔ urlJoin(▬,"g")=="http://a/b/c/g"
+ ✔ urlJoin(▬,"//g")=="http://g"
+ ✔ urlJoin(▬,"?")=="http://a/b/c/d;p?"
+ ✔ urlJoin(▬,"#")=="http://a/b/c/d;p?q#"
+ ✔ urlJoin(▬,"../../../g")=="http://a/g"
+ ✔ urlJoin(▬,"/a//b")=="http://a/a//b"
+ ✔ urlJoin(▬,"a//b")=="http://a/b/c/a/b"
+ ✔ urlJoin(▬,"./g/..")=="http://a/b/c/"
+ ✔ urlJoin(▬,"")=="http://a/b/c/d;p?q#x"
+ ✔ urlJoin(▬,"http:g")=="http://a/b/c/g"
+ ✔ urlJoin(▬,"ftp://host")=="ftp://host"
+}

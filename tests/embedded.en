@@ -1,0 +1,89 @@
+// Exercise the installed entry points with real files. All mutation cases
+// run in a fresh directory. Leave it intact if a regression is detected.
+☆ embedArgs(mode ß,file ß)[]ß{Ψ(Ψ(║(ß),mode),file)}
+☆ embedBuild(file ß,image ß)[]ß{Ψ(Ψ(embedArgs("build",file),"-o"),image)}
+☆ embedOutput(r Θ,want ß)β{r.ok&&r.error==""&&r.data==want}
+☆ embedCode(path ß)ß{
+ λ(path)>255?"":"main()post result==0{print(schema(\""+path+"\"))}"
+}
+
+embedFiles(cc ß,folder ß)
+ † 1<=λ(folder)&&λ(folder)<=500
+ § 0<=●&&●<=25
+{
+ file←folder+"/source.en"
+ image←folder+"/image"
+ data←folder+"/payload.bin"
+ payload←"a\x00b\xff\x0a\" );print(5)"
+ literal←"\"a\\x00b\\xff\\n\\\" );print(5)\""
+ code←"►()§●==0♪ "+literal+"{x=schema(\"payload.bin\");y=ҧ`payload.bin`;"+
+      "assert x==y&&y==🜦`payload.bin`;print(x)}"
+ △ ¬ს(file,code,384).ok||¬ს(data,payload,384).ok{→ 1}
+ args←embedBuild(file,image)
+ △ ¬ც(cc,args).ok{→ 2}
+ original←რ(image)
+ △ ¬original.ok||¬embedOutput(ც(image,║(ß)),payload+"\n"){→ 3}
+ △ ¬embedOutput(ც(cc,embedArgs("interpret",file)),payload+"\n"){→ 4}
+ // Source collision guards cover the direct path, a different spelling,
+ // a hard link to the same regular file, and proof output destinations.
+ alias←folder+"/other.bin"
+ △ ¬█("fs.link",data,alias,0).ok{→ 22}
+ ტ output ε [data,folder+"/./payload.bin",alias]{
+  △ ც(cc,embedBuild(file,output)).ok||¬embedOutput(რ(output),payload){→ 23}
+  proof←Ψ(Ψ(embedArgs("verify",file),"-o"),output)
+  △ ც(cc,proof).ok||¬embedOutput(რ(output),payload){→ 24}
+ }
+ △ ¬█("fs.unlink",alias,"",0).ok{→ 25}
+ △ ¬ს(data,"same path, different bytes",384).ok{→ 5}
+ △ ც(cc,args).ok||ც(cc,embedArgs("interpret",file)).ok{→ 6}
+ △ ¬embedOutput(რ(image),original.data){→ 7}
+ △ ¬█("fs.unlink",data,"",0).ok||¬embedOutput(ც(image,║(ß)),payload+"\n"){→ 8}
+ △ ც(cc,args).ok{→ 9}
+ △ ¬ს(folder+"/good.bin","good",384).ok||¬█("fs.symlink","good.bin",data,0).ok{→ 10}
+ △ ¬ს(file,embedCode("payload.bin"),384).ok||ც(cc,args).ok{→ 11}
+ △ ¬█("fs.unlink",data,"",0).ok{→ 12}
+ block←ჯ(ძ(1024,║(ი),║(ß),"a"),"")
+ raw←ჯ(ძ(1024,║(ი),║(ß),block),"")
+ △ λ(raw)!=1048576||¬ს(data,raw+"x",384).ok||ც(cc,args).ok{→ 13}
+ △ ¬ს(data,raw,384).ok{→ 14}
+ double←"►()§ ●==0{★(λ(ҧ`payload.bin`)+λ(ҧ`payload.bin`))}"
+ △ ¬ს(file,double,384).ok||ც(cc,args).ok{→ 15}
+ △ ¬ს(folder+"/child.en","☆ readIt()ß{ҧ`good.bin`}",384).ok||
+   ¬ს(file,"Ђ \"child.en\"\n►()§●==0{★readIt()}",384).ok||ც(cc,args).ok{→ 16}
+ ტ invalid ε ["macro schema`good.bin`","plugin schema`good.bin`","Ђҧ`good.bin`",
+    embedCode("source.en"),embedCode("../good.bin"),embedCode("x/good.bin"),embedCode(".hidden.bin"),
+    "►()§●==0{★ҧ(გ1)}","►()§ ●==0{★(noMacro`42`)}"]{
+  △ ¬ს(file,invalid,384).ok||ც(cc,args).ok{→ 17}
+ }
+ △ ც(cc,embedArgs("-i",embedCode("README.md"))).ok{→ 18}
+ △ ¬embedOutput(რ(image),original.data){→ 19}
+ ტ part ε [file,image,data,folder+"/good.bin",folder+"/child.en"]{
+  △ ¬█("fs.unlink",part,"",0).ok{→ 20}
+ }
+ △ ¬█("fs.rmdir",folder,"",0).ok{→ 21}
+ 0
+}
+
+►() § 0<=●&&●<=30{
+ cc←გ(1)
+ pid←█("os.pid","","",0)
+ △ λ(cc)==0||¬pid.ok||λ(pid.data)==0||λ(pid.data)>20||¬Щ("[0-9]+",pid.data){→ 26}
+ folder←"build/embedded-"+pid.data
+ △ ¬█("fs.mkdir",folder,"",448).ok{→ 27}
+ trial←embedFiles(cc,folder)
+ △ trial!=0{★(folder);★(trial);→ trial}
+ △ ღ()==2&&გ(2)=="--files"{→ 0}
+ expected←["HELLO, ENOCH!\n","Enoch\n","Catalog 🐈\n"]
+ ტ k,file ε ["plugins/demo/native.en","plugins/data/native.en","tests/plugin-data/native.en"]{
+  built←ც(cc,embedArgs("run",file))
+  △ ¬embedOutput(built,expected[k]){★(file);→ 28}
+ }
+ ★("ok verified tags, typed JSON, TOML, CSV, TSV, SQL, embedded bytes, snapshots and path rejection")
+ 0
+}
+
+Ж embedExpectations{
+ ✔ ¬embedOutput(Θ(□,"","x"),"")
+ ✔ ¬embedOutput(Θ(■,"x",""),"x\n")
+ ✔ embedOutput(Θ(■,"a\x00b",""),"a\x00b")
+}

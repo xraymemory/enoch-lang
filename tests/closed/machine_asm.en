@@ -1,0 +1,139 @@
+Ж tcMachinePortableVocabulary{
+ src←["label L0","enter 16","leave 16","ret","imm r3 9","mov r5 sp","data r6 1","address ctx L0",
+  "load r0 r7 0","load32 r1 r6 0","load16 r2 r5 2","load8 r3 r4 -1",
+  "store r4 r3 -8","store32 r5 r2 256","store16 r6 r1 -256","store8 r7 r0 4096",
+  "add r0 r1 r2","sub r0 r1 r2","mul r0 r1 r2","div r0 r1 r2","rem r0 r1 r2",
+  "and r0 r1 r2","or r0 r1 r2","xor r0 r1 r2","shl r0 r1 r2","shr r0 r1 r2","ushr r0 r1 r2",
+  "eq r0 r1 r2","ne r0 r1 r2","lt r0 r1 r2","le r0 r1 r2","gt r0 r1 r2","ge r0 r1 r2","ult r0 r1 r2",
+  "jmp L0","jz r1 L0","jnz r1 L0","call L0","callreg r7","syscall read",
+  "fadd r0 r1 r2","fsub r0 r1 r2","fmul r0 r1 r2","fdiv r0 r1 r2",
+  "feq r0 r1 r2","flt r0 r1 r2","fle r0 r1 r2","itof r0 r1","ftoi r0 r1"]
+ arm←[0,8,8,4,4,4,12,12,4,4,4,4,4,4,4,8,4,4,4,4,8,4,4,4,4,4,4,8,8,8,8,8,8,8,4,8,8,4,4,8,16,16,16,16,16,16,16,8,8]
+ amd←[0,18,10,1,6,3,7,7,4,4,5,5,4,7,8,7,6,6,7,24,24,6,6,6,9,9,9,9,9,9,9,9,9,9,5,9,9,5,3,13,19,19,19,19,25,20,20,10,10]
+ ტ ი,line ε src{
+  x←sysInstruction("linux-arm64",line,59)
+  ✔ x.op==ი&&asmPortable(x)&&asmValid(x)
+  △ი>0{
+   ✔λasmArm(x,□)==arm[ი]
+   ✔λasmX86(x)==amd[ი]
+   △ asmRef(ი){✔ asmRefWidth(ი,□)==arm[ი]&&asmRefWidth(ი,■)==amd[ი]}
+  }
+ }
+ ტ t ε ["linux-arm64","linux-amd64"]{
+  ops←sysAssemble(t,"label L0; data r6 1; address ctx L0; jz r1 L0; jnz r1 L0; call L0;")
+  plan←asmLayout(t,ops)
+  ✔ plan.ok&&λplan.labels==1&&plan.labels[0].pc==0
+  linked←encodeNative(t,ops,imageDisplacement(t,plan.size))
+  ✔ linked.ok&&λlinked.data==plan.size
+  ✔ linked.data!=ჯplan.pieces""
+ }
+}
+
+Ж tcMachineRegistersAndOperands{
+ ✔¬asmSelected(Instruction(56,1,27,3,0))&&asmRefWidth(56,□)==8
+ ✔¬asmPortable(Instruction(6,9,0,0,0))&&¬asmPortable(Instruction(5,9,0,0,0))
+ ტ x ε [Instruction(-1,0,0,0,0),Instruction(99,0,0,0,0),Instruction(0,0,0,0,-1),
+  Instruction(1,0,0,0,-16),Instruction(2,0,0,0,2147483648),Instruction(4,9,0,0,0),
+  Instruction(5,0,-1,0,0),Instruction(6,0,0,0,-68719476737),Instruction(6,0,0,0,68719476736),
+  Instruction(7,9,0,0,3),Instruction(8,9,9,0,0),Instruction(8,0,18,0,0),
+  Instruction(13,0,10,0,0),Instruction(16,0,9,0,0),Instruction(17,9,0,0,0),
+  Instruction(18,0,1,9,0),Instruction(35,0,0,0,-1),Instruction(36,16,0,0,1),
+  Instruction(40,0,0,9,0),Instruction(41,9,0,0,0),Instruction(42,0,9,0,0),
+  Instruction(47,0,9,0,0),Instruction(48,-1,0,0,0),Instruction(49,1,2,31,3),
+  Instruction(51,1,2,0,-1),Instruction(53,0,1,0,64),Instruction(54,1,2,0,-1),
+  Instruction(54,1,2,0,64),Instruction(56,1,26,2,0),Instruction(56,1,33,2,0),
+  Instruction(56,1,27,2,-1),Instruction(56,1,27,9,1),Instruction(56,9,27,1,1)]{
+  ✔¬asmValid(x)&&¬asmPortable(x)
+  ✔ encodeNative("linux-arm64",Ψ║(Instruction)x,0).error=="invalid machine instruction"
+ }
+ ტ x ε [Instruction(4,28,0,0,-1),Instruction(5,20,10,0,0),Instruction(8,10,9,0,0),
+  Instruction(12,13,24,0,8),Instruction(16,15,20,28,0),Instruction(35,20,0,0,0),
+  Instruction(50,2,3,4,63),Instruction(51,0,1,0,4095),Instruction(52,1,2,0,0),
+  Instruction(53,0,1,0,63),Instruction(54,0,1,0,0),Instruction(55,28,20,15,10),Instruction(56,20,32,28,0)]{
+  ✔ asmValid(x)&&¬asmPortable(x)
+  ✔ asmLayout("darwin-arm64",Ψ║(Instruction)x).ok
+  ✔¬asmLayout("linux-amd64",Ψ║(Instruction)x).ok
+ }
+}
+
+Ж tcMachineArmExtremes{
+ ✔ asmArm(Instruction(1,0,0,0,0),□)==ლ0xa9bf7bf3 4
+ ✔ asmArm(Instruction(2,0,0,0,4096),■)==ლ0x914007ff 4+ლ0xa8c17bf3 4
+ ✔λasmAFrame(4112,■)==12
+ ✔λasmAFrame(16777216,□)==16&&λasmAFrame(16777216,■)==16
+ ✔ asmArm(Instruction(4,8,0,0,-65536),■)==ლ0x929ffff3 4
+ ✔λasmALiteral(0,-65537)==16&&λasmALiteral(0,0x123456789abcdef)==16
+ ✔ asmArm(Instruction(5,1,8,0,0),□)==ლ0xaa1303e1 4
+ ✔ asmArm(Instruction(51,1,2,0,4095),■)==ლ0x913ffc41 4
+ ✔ asmArm(Instruction(52,2,1,0,1),■)==ლ0xd1000422 4
+ ✔λasmAMemory(Instruction(8,1,9,0,32760))==4
+ ✔λasmAMemory(Instruction(8,1,9,0,32761))==8
+ ✔λasmAMemory(Instruction(10,1,9,0,255))==4
+ ✔λasmAMemory(Instruction(12,1,9,0,-257))==8
+ ✔λasmAMemory(Instruction(14,1,9,0,0x123456789abcdef))==20
+ ✔λasmArm(Instruction(39,0,0,0,2),■)==24
+ ✔ asmArm(Instruction(39,0,0,0,4),■)==ლ0xd2800090 4+ლ0xd4001001 4+ლ0xda803400 4
+}
+
+Ж tcMachineIntelAliases{
+ ✔ asmX86(Instruction(4,3,0,0,-1))=="\x49\xc7\xc2\xff\xff\xff\xff"
+ ✔ asmX86(Instruction(4,0,0,0,4294967295))=="\xbf\xff\xff\xff\xff"
+ ✔ asmX86(Instruction(4,0,0,0,-2147483649))=="\x48\xbf"+ლ-2147483649 8
+ ✔λasmX86(Instruction(1,0,0,0,0))==11&&asmX86(Instruction(2,0,0,0,0))=="\x41\x5f\x5c"
+ ✔ asmX86(Instruction(38,0,0,0,0))=="\xff\xd7"
+ ✔ asmX86(Instruction(16,1,0,1,0))=="\x48\x01\xfe"
+ ✔ asmX86(Instruction(17,1,0,1,0))=="\x48\x89\xf8\x48\x29\xf0\x48\x89\xc6"
+ ✔ asmX86(Instruction(24,0,0,1,0))=="\x48\x89\xf1\x48\xd3\xe7"
+ ✔λasmX86(Instruction(44,3,1,2,0))==26
+ ✔λasmXMemory(Instruction(9,0,9,0,-128))==5
+ ✔λasmXMemory(Instruction(9,0,9,0,-129))==8
+ ✔λasmXMemory(Instruction(9,0,9,0,127))==5
+ ✔λasmXMemory(Instruction(9,0,9,0,128))==8
+ ✔ asmXMemory(Instruction(8,0,1,0,4294967296))=="\x48\xb8"+ლ4294967296 8+"\x48\x01\xf0\x48\x8b\x38"
+}
+
+Ж tcMachineReachability{
+ jump←Instruction(34,0,0,0,1)
+ ✔ asmRelocate(jump,0,-68719476737,□)==""&&asmRelocate(jump,0,137438953472,■)==""
+ ✔ asmRelocate(jump,0,2147483652,■)=="\xe9\xff\xff\xff\x7f"
+ ✔ asmRelocate(jump,0,2147483653,■)==""&&asmRelocate(jump,0,-2147483644,■)==""
+ ✔ asmRelocate(jump,0,-134217728,□)==ლ0x16000000 4
+ ✔ asmRelocate(jump,0,-134217732,□)==""&&asmRelocate(jump,0,134217728,□)==""
+ ✔ asmRelocate(jump,4,2,□)==""
+ ✔ asmRelocate(Instruction(56,0,27,1,1),0,4,■)==""
+ addr←Instruction(6,0,0,0,0)
+ ✔ asmRelocate(addr,0,-68719476736,□)==""&&asmRelocate(addr,0,68719476736,□)==""
+ ✔ asmRelocate(addr,0,-1048576,□)==ლ0x10000000 4+ლ0xd2800029 4+ლ0xcb095000 4
+ ✔ asmRelocate(addr,8,15,■)=="\x48\x8d\x3d\x00\x00\x00\x00"
+ ✔ encodeNative("linux-amd64",Ψ║(Instruction)addr,4294967296).error=="displacement out of range"
+ ✔ encodeNative("linux-arm64",║(Instruction),-1).error=="data offset out of range"
+ ✔ encodeNative("linux-arm64",║(Instruction),68719476736).error=="data offset out of range"
+}
+
+Ж tcMachinePlanInvariants{
+ ტ n ε [4,8,12,16,20,24]{✔ asmALength(n)}
+ ✔¬asmALength(0)&&¬asmALength(28)&&¬asmALength(6)
+ symbols←ΨΨ║(AsmSymbol)AsmSymbol(3,8)AsmSymbol(1,4)
+ ✔¬asmOrdered(symbols)&&asmOrdered(asmSort(symbols))
+ ✔ asmContains(symbols,AsmSymbol(1,4))&&¬asmContains(symbols,AsmSymbol(1,8))
+ ✔ asmShape(asmFailure("bad label"),0)&&asmShape(Θ(■,"\xc3",""),1)
+ ✔¬asmShape(Θ(□,"part","bad label"),1)&&¬asmShape(asmFailure(""),0)
+ ✔¬asmShape(Θ(■,"\xc3",""),0)&&¬asmShape(Θ(■,"","unexpected"),1)
+}
+
+Ж tcMachineCorruptLayouts{
+ t←"linux-arm64"
+ p←Ψ║(Instruction)Instruction(34,0,0,0,1)
+ labels←Ψ║(AsmSymbol)AsmSymbol(1,0)
+ bad←AsmPlan(■,labels,Ψ║(ß)"",0,"")
+ ✔ asmResolve(t,p,bad,labels,0).error=="inconsistent instruction width"
+ invalid←Ψ║(Instruction)Instruction(7,9,0,0,1)
+ ✔ asmResolve(t,invalid,bad,labels,0).error=="invalid relocation"
+ wrong←Ψ║(AsmSymbol)AsmSymbol(2,4)
+ ✔ asmResolve(t,p,bad,wrong,0).error=="undefined label"
+ long←AsmPlan(■,labels,Ψ║(ß)"abcdefghijklmnopqrstuvwxyz!",27,"")
+ ret←Ψ║(Instruction)Instruction(3,0,0,0,0)
+ ✔ asmResolve(t,ret,long,labels,0).error=="inconsistent instruction width"
+ stale←AsmPlan(■,labels,Ψ║(ß)ლ0xd65f03c0 4,8,"")
+ ✔ asmResolve(t,ret,stale,labels,0).error=="inconsistent text length"
+}

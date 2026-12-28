@@ -1,0 +1,56 @@
+Ђ "std/sorting"
+Ђ "std/heaps"
+
+WorkItem{rank,serial,label ß}
+☆ less_WorkItem(a WorkItem,β WorkItem)β{a.rank<β.rank}
+
+○ workOrder(input []WorkItem)[]WorkItem
+ § λ(●)==λ(input)&&isSorted::[WorkItem](●)
+{sorted::[WorkItem](input)}
+
+►() § ●==0||●==1{
+ items←║(WorkItem)
+ ტ j,unused ε ↑(128) ¶ λ(items)==j{
+  items←Ψ(items,WorkItem((j×11+2)%7,j,ς(j)))
+ }
+ ids←sortIndices::[WorkItem](items)
+ △ ¬orderedIndices::[WorkItem](items,ids,0,λ(items)){→ 1}
+ order←workOrder(items)
+ ტ ი,row ε order{
+  △ ი>=λ(ids)||row.serial!=ids[ი]||row.label!=ς(ids[ი]){→ 1}
+  △ ი>0&&row.rank==order[ი-1].rank&&row.serial<=order[ი-1].serial{→ 1}
+ }
+ ტ j,unused ε ↑(7){
+  query←WorkItem(j,0,"")
+  lo←lowerBound::[WorkItem](order,query)
+  hi←upperBound::[WorkItem](order,query)
+  found←binarySearch::[WorkItem](order,query)
+  △ lo>=hi||optionOr::[ი](found,-1)!=lo{→ 1}
+ }
+ heap←heapFrom::[WorkItem](items)
+ index←0
+ ტ λ(heap.items)>0
+  ¶ heapOK::[WorkItem](heap)&&0<=index&&index<=λ(order)&&index+λ(heap.items)==λ(order)
+  ▼ λ(heap.items){
+  ▷←heapExtract::[WorkItem](heap)
+  item←optionOr::[WorkItem](▷.item,WorkItem(-1,-1,""))
+  △ ¬heapOK::[WorkItem](▷.rest)||item.rank!=order[index].rank{→ 1}
+  index←index+1
+  heap←▷.rest
+ }
+ △ index!=λ(order){→ 1}
+ ★("ok: stable record permutation, lower and upper bounds, binary search and 128 checked heap extractions")
+}
+
+Ж recordOrder{
+ a←WorkItem(2,11,"first")
+ β←WorkItem(1,12,"only")
+ c←WorkItem(2,13,"last")
+ items←Ψ(Ψ(Ψ(║(WorkItem),a),β),c)
+ order←workOrder(items)
+ ✔ order[0].serial==12&&order[1].serial==11&&order[2].serial==13
+ ✔ lowerBound::[WorkItem](order,a)==1&&upperBound::[WorkItem](order,c)==3
+ heap←heapFrom::[WorkItem](items)
+ ✔ optionOr::[WorkItem](heapTop::[WorkItem](heap),c).serial==12
+ ✔ λ(heapExtract::[WorkItem](heap).rest.items)==2
+}

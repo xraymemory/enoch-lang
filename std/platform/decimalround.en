@@ -1,0 +1,155 @@
+Ђ "std/platform/decimalcontext"
+
+// The first discarded digit and one sticky bit distinguish the exact tie
+// from every larger remainder, even for a nonterminating rational.
+DecimalCut{digits ß,first,more β}
+○ decimalCut(d ß,drop)DecimalCut
+ † decimalDigits(d)&&1<=drop&&drop<=131072
+ § decimalDigits(●.digits)&&λ(●.digits)<9000&&0<=●.first&&●.first<=9
+ § ●.digits==(drop>=λ(d)?"0":d[0:λ(d)-drop])
+ § ●.first==(drop>λ(d)?0:d[λ(d)-drop]-48)
+ § ●.more==Э(j,drop>λ(d)?0:λ(d)-drop+1,λ(d),d[j]!=48)
+{
+ kept←λ(d)-drop
+ q←kept>0?d[0:kept]:"0"
+ first←kept<0?0:d[kept]-48
+ more←Э(j,kept<0?0:kept+1,λ(d),d[j]!=48)
+ DecimalCut(q,first,more)
+}
+
+○ decimalDrop(d ß,places,mode ß,negative β,sticky β)DecimalCut
+ † decimalDigits(d)&&1<=places&&places<=131072&&decimalRounding(mode)
+ § decimalDigits(●.digits)&&0<=●.first&&●.first<=9
+ § λ(●.digits)<=(places>=λ(d)?1:λ(d)-places+1)
+ § ¬sticky||●.more
+ § ●.first==(places>λ(d)?0:d[λ(d)-places]-48)
+ § ●.more==(sticky||Э(j,places>λ(d)?0:λ(d)-places+1,λ(d),d[j]!=48))
+{
+ cut←decimalCut(d,places)
+ q←cut.digits
+ more←cut.more||sticky
+ last←q[λ(q)-1]-48
+ △ decimalRoundUp(mode,negative,last,cut.first,more){q←decimalIncrement(q)}
+ DecimalCut(q,cut.first,more)
+}
+
+// Clamp by appending zeros to the coefficient. The adjusted exponent
+// stays the same for every nonzero input, including subnormal values.
+○ decimalStore(x Decimal,c DecimalContext,flags,clamped β)DecimalResult
+ † decimalValid(x)&&decimalContextOK(c)&&λ(x.digits)<=c.precision
+ † decimalEtiny(c)<=x.exponent&&decimalAdjusted(x)<=c.emax&&0<=flags&&flags<128
+ § decimalReady(●,c)
+ § ¬●.ok||●.value.negative==x.negative
+ § ¬●.ok||●.value.exponent==(x.exponent>decimalEtop(c)?decimalEtop(c):x.exponent)
+ § ¬●.ok||x.digits[0]==48||decimalAdjusted(●.value)==decimalAdjusted(x)
+ § ¬●.ok||x.digits!="0"||●.value.digits=="0"
+ § ●.flags==flags+(clamped||x.exponent>decimalEtop(c)?128:0)
+{
+ e←x.exponent
+ d←x.digits
+ top←decimalEtop(c)
+ △ e>top{
+  △ d[0]!=48{d←d+decimalZeros(e-top)}
+  e←top
+ }
+ decimalReport(Decimal(■,x.negative,d,e),c,flags+(clamped||x.exponent>top?128:0))
+}
+
+☆ decimalOverflowValue()DecimalResult{decimalFailure(100,"decimal overflow")}
+☆ decimalTarget(x Decimal,c DecimalContext){
+ (λ(x.digits)>c.precision?decimalAdjusted(x)-c.precision+1:x.exponent)
+}
+☆ decimalRoundFlags(rounded β,inexact β,tiny β,fixed β){
+ (rounded?64:0)+(inexact?32:0)+(tiny?16:0)+(tiny&&inexact&&¬fixed?8:0)
+}
+
+// A fixed target implements quantize. Otherwise preserve the input quantum
+// until the requested precision or the minimum exponent requires rounding.
+○ decimalApply(x Decimal,c DecimalContext,fixed β,requested,sticky β)DecimalResult
+ § decimalReady(●,c)
+ § ¬●.ok||decimalValid(x)&&●.value.negative==x.negative
+ § ¬●.ok||¬fixed||●.value.exponent==(requested>decimalEtop(c)?decimalEtop(c):requested)
+ § ¬●.ok||x.digits!="0"||●.value.digits=="0"
+{
+ △ ¬decimalContextOK(c)||¬decimalValid(x){→ decimalInvalidValue()}
+ tiny←decimalEtiny(c)
+ △ fixed&&(requested<tiny||requested>c.emax){→ decimalInvalidValue()}
+ △ x.digits[0]==48{
+  △ sticky{→ decimalInvalidValue()}
+  e←fixed?requested:x.exponent
+  bounded←e<tiny?tiny:e>c.emax?c.emax:e
+  → decimalStore(decimalZero(x.negative,bounded),c,0,bounded!=e)
+ }
+ △ decimalAdjusted(x)>c.emax{→ fixed?decimalInvalidValue():decimalOverflowValue()}
+ e←fixed?requested:decimalTarget(x,c)
+ △ e<tiny{e←tiny}
+ d←x.digits
+ rounded←e>x.exponent
+ inexact←□
+ △ rounded{
+  cut←decimalDrop(d,e-x.exponent,c.rounding,x.negative,sticky)
+  d←cut.digits
+  inexact←decimalLost(cut.first,cut.more)
+ }▽{
+  △ sticky||λ(d)+x.exponent-e>c.precision{→ decimalInvalidValue()}
+  d←d+decimalZeros(x.exponent-e)
+ }
+ △ λ(d)>c.precision{
+  // The only precision overflow allowed after rounding is 99...9 -> 100...0.
+  △ fixed||λ(d)!=c.precision+1||d[λ(d)-1]!=48{→ decimalInvalidValue()}
+  d←d[0:λ(d)-1]
+  e←e+1
+ }
+ v←Decimal(■,x.negative,d,e)
+ △ decimalAdjusted(v)>c.emax{→ fixed?decimalInvalidValue():decimalOverflowValue()}
+ small←fixed?d!="0"&&decimalAdjusted(v)<c.emin:decimalAdjusted(x)<c.emin
+ flags←decimalRoundFlags(rounded,inexact,small,fixed)
+ decimalStore(v,c,flags,¬fixed&&d=="0")
+}
+
+○ decimalCreate(text ß,c DecimalContext)DecimalResult
+ § decimalReady(●,c)&&(¬●.ok||1<=λ(text)&&λ(text)<=4096)
+{decimalApply(decimalParse(text),c,□,0,□)}
+
+○ decimalRound(text ß,places,c DecimalContext)DecimalResult
+ § decimalReady(●,c)
+ § ¬●.ok||-4096<=places&&places<=8191
+ § ¬●.ok||●.value.exponent==(-places>decimalEtop(c)?decimalEtop(c):-places)
+{
+ △ places< -4096||places>8191{→ decimalInvalidValue()}
+ decimalApply(decimalParse(text),c,■,-places,□)
+}
+
+○ decimalQuantize(text ß,quantum ß,c DecimalContext)DecimalResult
+ § decimalReady(●,c)
+ § ¬●.ok||1<=λ(quantum)&&λ(quantum)<=4096
+{
+ q←decimalParse(quantum)
+ △ ¬q.ok{→ decimalInvalidValue()}
+ decimalApply(decimalParse(text),c,■,q.exponent,□)
+}
+
+Ж decimalContextCases{
+ c←decimalContext(3,"ROUND_HALF_EVEN")
+ carry←decimalCreate("9.995",c)
+ ✔ carry.ok&&carry.value.digits=="100"&&carry.value.exponent== -1
+ ✔ decimalHas(carry,decimalRounded())&&decimalHas(carry,decimalInexact())
+ tie←decimalRound("-1.245",2,c)
+ ✔ tie.ok&&tie.value.digits=="124"&&tie.value.negative&&tie.flags==96
+ ✔ decimalQuantize("1.2500","0.01",c).flags==64
+ ✔ decimalQuantize("1.2",".01",c).value.digits=="120"
+ ✔ ¬decimalRound("99.99",2,c).ok&&¬decimalQuantize("1","NaN",c).ok
+ ✔ decimalCreate("-0.0",c).value.negative
+ threshold←DecimalContext(3,"ROUND_HALF_EVEN",-2,2,□,0)
+ ✔ decimalCreate("999.5",threshold).flags==100
+ ✔ decimalCreate("1e-3",threshold).flags==16
+ low←decimalCreate("1e-5",threshold)
+ ✔ low.ok&&low.flags==248&&low.value.digits=="0"&&low.value.exponent== -4
+ ✔ decimalQuantize("9.9e-5","1e-4",threshold).flags==112
+ trap←DecimalContext(3,"ROUND_HALF_EVEN",-2,2,□,32)
+ ✔ ¬decimalCreate("1.234",trap).ok&&decimalCreate("1.230",trap).ok
+ clamp←DecimalContext(3,"ROUND_HALF_UP",-2,2,■,0)
+ clamped←decimalCreate("1e2",clamp)
+ ✔ clamped.ok&&clamped.flags==128&&clamped.value.digits=="100"&&clamped.value.exponent==0
+ ✔ decimalCreate("-0e99",clamp).flags==128
+}

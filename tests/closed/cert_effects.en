@@ -1,0 +1,197 @@
+// These calls are source strings and ABI records only. A closed test
+// cannot perform I/O. The separate native channel runs the real compiler.
+Ж tcExternalRequestTable{
+ names←["os.pid","os.ppid","os.uid","os.gid","os.argv0","os.env","io.line","fs.stat","fs.lstat","fs.mkdir",
+  "fs.chmod","fs.truncate","fs.unlink","fs.rmdir","fs.rename","fs.link","fs.symlink","fs.readlink","fs.cwd",
+  "fs.append","fs.create","fs.part","os.random","fs.entries","os.hostname","os.processors","clock.elapsed","os.memory"]
+ ტ j,name ε names{
+  op←cwSystem(name)
+  ✔ op==66+j&&cwPlatform(op)&&cwArity(op)==3&&cwResult(op)=="Outcome"
+ }
+ ✔ cwSystem("io.readStdin")==22&&cwSystem("io.writeStderr")==23&&cwSystem("fs.sync")==97
+ ✔ cwSystem("os.trim")==98&&cwPlatform(98)&&cwArity(98)==3&&cwEffect(cwKey(98))
+ ✔ cwSystem("proof.batch")==99&&cwSystem("os.executable")==100&&¬cwPlatform(101)
+ ✔ ¬cwEffect(-60000000000)&&¬cwEffect(-60000904062)&&¬cwEffect(-60000904066)&&¬cwEffect(cwKey(6))
+ ✔ cwProcess(904065)&&cwType(904065,4)=="b"&&cwType(904065,5)=="b"
+ z←certStart(║(ß))
+ prior←certFault(z,"prior")
+ ✔ cwRecord(prior,1,║(ß)).error=="prior"
+ ✔ cwRecord(z,1,║(ß)).error=="invalid external request"
+ ✔ cwRecord(z,40,║(ß)).error=="invalid external request"
+ ✔ cwMachine(z,40,-1).error=="external argument count"
+ ტ j,op ε [40,42,46,50,900000,904000,904061,904065,900001,901000,901001,901002,22,23,66,97]{
+  ✔ cwNative(op)&&cwEffect(cwKey(op))
+  size←[1,3,4,1,2,4,5,6,0,6,1,5,3,3,3,3][j]
+  ✔ cwArity(op)==size
+  args←║(ß)
+  ტ k ε ↑(size){
+   term←op==46&&k==3?certBV(12):certTypedWord(cwType(op,k),certBV(k))
+   args←Ψ(args,term)
+  }
+  a←cwRecord(z,op,args)
+  ✔ a.error==""&&a.events[0].◎==cwKey(op)&&a.events[0].when==z.path
+  ✔ a.value==certTypedWord(cwResult(op),certCallValue(0))
+  β←z
+  β.words←ძ(33,↑(size),args,"prior")
+  m←cwMachine(β,op,12)
+  ✔ m.error==""&&m.value==a.value&&m.words[0]==m.value&&m.words[32]=="prior"
+  ✔ m.events[0].◎==a.events[0].◎&&m.events[0].when==a.events[0].when
+  ტ k,x ε args{
+   ✔ m.events[0].args[k]==x
+   ✔ cwRecord(z,op,Δ(args,k,"@")).error=="external argument layout"
+   ✔ cwRecord(z,op,Δ(args,k,"$Invalid:word")).error=="external argument layout"
+  }
+  △ op==46{✔ cwMachine(β,op,-1).error=="unstamped service address"}
+  △ size>0{
+   β.words←Δ(β.words,0,"")
+   ✔ cwMachine(β,op,12).error=="external argument layout"
+  }
+  ✔ cwMachine(β,-1,12).error=="external argument count"
+ }
+ z.path←""
+ ✔ cwRecord(z,900001,║(ß)).error=="invalid external request"
+ ✔ φ(waReplay(),"wa_header")>0
+}
+
+Ж tcExternalReplay{
+ src←"get(p ß)§ ●>=0{λ(რ(p).data)} "+
+  "put(p ß,x ß)§ ●>=0{λ(ს(p,x,384).error)} "+
+  "send(ip ß,p,x ß)§ ●>=0{λ(ხ(ip,p,x,50).data)} "+
+  "now()§●==0||●==1{µ()>0?1:0}"+
+  "pid()§ ●>=0{λ(█(\"os.pid\",\"\",\"\",0).data)}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ scope←certCallScope(t,c)
+ ✔ cwReported(t,c,scope)&&¬cwReported(t,c,║(ი))
+ ✔ ¬cwContains(t,c,-1,1024)&&¬cwContains(t,c,λ(t.nodes),1)&&¬cwContains(t,c,t.root,0)
+ ტ j,name ε ["get","put","send","now","pid"]{
+  fn←checkGlobal(t,name)
+  f←t.nodes[fn]
+  ✔ certIncluded(scope,fn)&&cwContains(t,c,checkArg(f,3),64)
+  z←certSource(t,c,f,║(ß))
+  ✔ z.error==""&&λ(z.events)==1
+  op←[40,42,901000,900001,66][j]
+  ✔ z.events[0].◎==cwKey(op)&&λ(z.events[0].args)==cwArity(op)
+  △ op==901000{✔ z.events[0].args[4]==certBV(0)&&z.events[0].args[5]==certBV(0)}
+  arch←j%2==1?"linux-arm64":"linux-amd64"
+  pool←irPool(arch,t,c.patterns)
+  resultIR←irFunction(t,c,fn,pool.offsets,frontOne(-2),IR(║(Instruction),""),arch)
+  ops←resultIR.ops
+  ✔ resultIR.error==""
+  labels←║(AsmSymbol)
+  ტ k,x ε ops{△ x.op==0{labels←Ψ(labels,AsmSymbol(x.imm,k))}}
+  labels←asmSort(labels)
+  index←║(ი)
+  ტ row ε labels{index←Ψ(index,cbTarget(ops,row.name))}
+  stop←cbTarget(ops,irLabel(fn)+1)
+  m←certMachinePool(t,f,ops,labels,index,0,stop,z.lines,■,z.cuts,certNoMap(),certLiteralIDs(t),c.types,c.bindings,z.events)
+  ✔ m.error==""&&λ(m.events)==1&&m.events[0].◎==cwKey(op)
+ }
+ none←║(ი)
+ ტ info ε ["capture","host"]{
+  ტ k,arity ε [0,1,2,3,4,5,6,7]{
+   n←Node("call",info,0,წ(arity,none,none,0))
+   ✔ cwRaw(t,n)==[0,0,900000,0,904000,904061,904065,0][k]
+   △ info=="host"{✔ cwOperation(t,n,"f64")==0}
+  }
+ }
+ ტ k,info ε ["solve","pauseMillis","meshSocket"]{
+  ✔ cwOperation(t,Node("call",info,0,none),"i")==[50,901001,901002][k]
+ }
+}
+
+Ж tcServiceHandler{
+ src←"☆ reply(dataß)▓{▓(λdata,data,■)}"+
+  "service(port,pool)§●==0||●==1{შport pool 4096 reply}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ fn←checkGlobal(t,"service")
+ handler←checkGlobal(t,"reply")
+ f←t.nodes[fn]
+ expr←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+ n←t.nodes[expr]
+ ✔ cwCallee(t,n)==handler&&cwHandler(t,handler)&&¬cwHandler(t,fn)
+ ✔ ¬cwHandler(t,-1)&&¬cwHandler(t,λ(t.nodes))&&¬cwHandler(t,t.root)
+ scope←certCallScope(t,c)
+ ✔ certIncluded(scope,fn)&&certDependencies(t,c,scope,expr,32)
+ ✔ ¬certDependencies(t,c,║(ი),expr,32)
+ ✔ certOutside(t,c,║(ი),expr,32)=="excluded service handler reply"
+ wrong←c
+ wrong.bindings←Δ(c.bindings,n.args[3],-1)
+ ✔ ¬certDependencies(t,wrong,scope,expr,32)
+ z←certSource(t,c,f,║(ß))
+ ✔ z.error==""&&λ(z.events)==1&&z.events[0].◎==cwKey(46)
+ ✔ z.events[0].args[3]==certBV(handler)
+ arch←"linux-amd64"
+ ops←irFunction(t,c,fn,║(ი),frontOne(-2),IR(║(Instruction),""),arch).ops
+ labels←║(AsmSymbol)
+ address← -1
+ ტ k,x ε ops{
+  △ x.op==0{labels←Ψ(labels,AsmSymbol(x.imm,k))}
+  △ x.op==7&&x.a==3{address←k}
+ }
+ ✔ address>0
+ labels←asmSort(labels)
+ index←║(ი)
+ ტ item ε labels{index←Ψ(index,cbTarget(ops,item.name))}
+ stop←cbTarget(ops,irLabel(fn)+1)
+ ტ j ε ↑(5){
+  code←ops
+  △ j==1{code←Δ(ops,address+1,cxNumber(0,46))}
+  △ j==2{code←Δ(ops,address+1,cxCall(40))}
+  △ j==3{code←Δ(ops,address,cxEdge(7,3,certLabelFor(handler)+1))}
+  △ j==4{code←Δ(ops,address,cxEdge(7,3,certLabelFor(fn)))}
+  m←certMachinePool(t,f,code,labels,index,0,stop,z.lines,■,z.cuts,certNoMap(),certLiteralIDs(t),c.types,c.bindings,z.events)
+  ✔ m.error==(j==0?"":j<=2?"invalid service packet":"invalid service address")
+ }
+ bad←t
+ bad.nodes←Δ(t.nodes,n.args[3],Node("id","service",0,║(ი)))
+ ✔ ¬certDependencies(bad,c,scope,expr,32)
+ ✔ certSource(bad,c,f,║(ß)).error=="invalid service handler"
+ ტ code ε ["☆ h()▓{▓(0,\"\",■)}","☆ h(x)▓{▓(x,\"\",■)}"]{
+  decl←bootParse(code)
+  ✔ ¬cwHandler(decl,checkGlobal(decl,"h"))
+ }
+}
+
+Ж tcProcessReportReplay{
+ ტ j,key ε ["capture","host"]{
+  src←"invoke(pathß,args []ß,bodyß,limit,mergeβ,reportβ)Θ§λ●.data>=0{"+
+   (j==0?"ც":"ћ")+"(path,args,body,limit,merge,report)}"
+  t←bootParse(src)
+  c←bootCheck(t)
+  ✔ c.ok
+  fn←checkGlobal(t,"invoke")
+  f←t.nodes[fn]
+  expr←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+  ✔ cwOperation(t,t.nodes[expr],c.types[expr])==904065
+  z←certSource(t,c,f,║(ß))
+  ✔ z.error==""&&λ(z.events)==1&&z.events[0].◎==cwKey(904065)
+  ✔ λ(z.events[0].args)==6
+  ტ k,arg ε z.events[0].args{✔ arg==certInput(t,checkParams(t,f),k)}
+  arch←j==0?"linux-arm64":"linux-amd64"
+  code←irFunction(t,c,fn,║(ი),frontOne(-2),IR(║(Instruction),""),arch)
+  ✔ code.error==""
+  ops←code.ops
+  labels←║(AsmSymbol)
+  at← -1
+  ტ k,x ε ops{
+   △ x.op==0{labels←Ψ(labels,AsmSymbol(x.imm,k))}
+   △ x.op==37&&x.imm==904065{at←k}
+  }
+  labels←asmSort(labels)
+  index←║(ი)
+  ტ symbol ε labels{index←Ψ(index,symbol.pc)}
+  stop←certPosition(labels,index,certLabelFor(fn)+1)
+  ✔ at>0&&at<stop
+  ტ op ε [904065,904061,904000]{
+   modified←Δ(ops,at,cxCall(op))
+   m←certMachineWithSlots(t,f,modified,labels,index,0,stop,z.lines,■,z.cuts,
+    certNoMap(),certLiteralIDs(t),c.types,c.bindings,c.slots,z.events)
+   ✔ m.error==""&&λ(m.events)==1&&m.events[0].◎==cwKey(op)
+   △ op!=904065{✔ certCallWrong(z.events,m.events)=="true"}
+  }
+ }
+}

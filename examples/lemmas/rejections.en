@@ -1,0 +1,20 @@
+Ђ"../../bootstrap/verify.en"
+LemmaCase{sourceß,expectedß}
+lemmaDiagnostic(sourceß)ß
+§ λ●<=512
+{tree←bootParse(source)
+why←tree.error
+△ tree.ok{c←bootCheck(tree)
+why←c.error
+△ c.ok{why←bootVerify(tree,c,□).error}
+}
+λwhy<=512?why:"unexpected diagnostic length";}
+►()§ ●==0||●==1{cases←[LemmaCase("თ ok(n)† n>=0კ n+0==nნ n {▬{}▷{}}Ж t{პ ok(2)}",""),LemmaCase("თ noClaim(n) {}","lemma requires ensures"),LemmaCase("თ resultLeak(n)კ● {}","ensures cannot mention result"),LemmaCase("თ wrong(n)კ n>n {}","unproved function postcondition"),LemmaCase("თ wraps(n)კ n+1>n {}","unproved function postcondition"),LemmaCase("თ vacuous(n)† n>0† n<0კ□ {}","failed consistency check: consistent input domain"),LemmaCase("თ neg(n)კ■ნ n {▬{}▷{}}","unproved nonnegative recursive measure"),LemmaCase("თ noZero(n)† n>0კ■ნ n {▬{}▷{}}","unproved call precondition"),LemmaCase("თ noBase(n)† n>=0კ■ნ n {▷{}}","induct requires base"),LemmaCase("თ noStep(n)† n>=0კ■ნ n {▬{}}","induct requires a step"),LemmaCase("თ badBase(n)† n>=0კ n>0ნ n {▬{}▷{}}","unproved function postcondition"),LemmaCase("თ badStep(n)† n>=0კ n==0ნ n {▬{}▷{}}","unproved function postcondition"),LemmaCase("თ wrongAxis(nβ)კ■ნ n {▬{}▷{}}","induct requires one integer parameter"),LemmaCase("თ same(n)† n>=0კ■ნ n {▬{}▷{პ same(n)}}","unproved recursive call decreases"),LemmaCase("თ circle(n)კ□ {პ circle(n)}","recursive function requires dec"),LemmaCase("თ a(n)კ■ {პ b1(n)}თ b1(n)კ■ {პ a(n)}","mutual recursion"),LemmaCase("თ guarded(n)† n>=0კ■ {} f()§●==0{პ guarded(-1);0}","unproved call precondition"),LemmaCase("○ plain(n)β§●{■} f()§●==0{პ plain(1);0}","apply requires a declared lemma"),LemmaCase("თ io(n)კ■ {x←★n}","impure function"),LemmaCase("თ noIO(n)კ■ {} f()§●==0{პ noIO(★1);0}","apply requires pure arguments"),LemmaCase("თ unsafe(n)კ n/n==1 {}","unproved nonzero divisor"),LemmaCase("თ badProof(n)კ■ {□}","use ✔ or პ"),LemmaCase("თ falseStep(n)† n>=0კ■ნ n {▬{}▷{✔□}}","unproved explicit assertion")]
+ტ j,item ε cases{why←lemmaDiagnostic(item.source)
+△ item.expected==""?why!="":φwhy item.expected<0{★("unexpected outcome for case "+ςj)
+★item.source
+★why
+→1;}
+}
+★("verified control and "+ς(λcases-1)+" expected lemma rejections")
+}

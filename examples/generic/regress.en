@@ -1,0 +1,23 @@
+GenericCase{programß,outputß}
+☆ genericArgs(actionß,inputß)[]ß{ΨΨ║(ß)action input}
+☆ genericRejected(o Θ)β{¬o.ok&&o.data==""&&λo.error>0}
+genericFailure(whyß,srcß)§ ●==1{★why
+★src
+1}
+►()§ ●==0||●==1{cc←გ1
+pairs←"examples/generic/pairs.en"
+demo←ცcc genericArgs("run",pairs)
+△¬demo.ok||demo.data!="42\nitems\ntrue\n"{→ genericFailure("generic example failed",pairs)}
+ტ c ε[GenericCase("probe(x)§ ●==x{★(x);x} Γ[T] first(x T,y T)T § ●==x{x} ►()§ ●==0{★(first::[ი](probe(3),probe(4)))}","3\n4\n3\n"),GenericCase("Γ[T] Cell{T T}Γ[T] ☆ keep(T T)T{T}►()§ ●==0{★(keep::[ß](Cell::[ß](\"T\").T))}","T\n"),GenericCase("Σ Algebra(A){zero()A;plus(A,A)A}☆ zero_i(){0}☆ plus_i(a,β){a+β}Γ[T:Algebra] ☆ neutral(x T)T{T::plus(x,T::zero())}►()§ ●==0{★(neutral::[ი](6))}","6\n"),GenericCase("Γ[T] countdown(x T,n)T † n>=0 § ●==x ▼ n{△ n==0{→ x}countdown::[T](x,n-1)}§ ●==0;★(countdown::[ß](\"T\",3))","T\n"),GenericCase("Σ(x)§●==x{x}§●==0;Γ←[0,8];ი←1;Γ[ი]←9;★Σ(Γ[ი])","9\n"),GenericCase("Γ[T] ☆ hold(x T)T{x}\n§ ●==0\n// generic[U] hold\n★(hold::[ß](\"hold::[T](x)\"))","hold::[T](x)\n")]{out←ცcc genericArgs("-e",c.program)
+△¬out.ok||out.data!=c.output{→ genericFailure("wrong generic evaluation",c.program)}
+}
+ტ src ε["Σ E(A){eq(A,A)β}Γ[T:E]☆ f(x T)T{x}►()§●==0{f::[ი](0);0}","Σ E(A){eq(A,A)β}☆ eq_i(x,y){0}Γ[T:E]☆ f(x T)T{x}►()§●==0{f::[ი](0);0}","Σ E(A){eq(A,A)β}☆ eq_i(xß,yß)β{x==y}Γ[T:E]☆ f(x T)T{x}►()§●==0{f::[ი](0);0}","Σ E(A){eq(A,A)β}eq_i(x,y)β§●==(x==y){x==y}Γ[T:E] Box{x T}►()§●==0{Box::[ი](1);0}","Σ E(A){eq(A,A)β;other(A)β}☆ eq_i(x,y)β{x==y}Γ[T:E] Box{x T}►()§●==0{Box::[ი](1);0}","Γ[T:Missing] Box{x T}►()§●==0{Box::[ი](1);0}","Γ[T]☆ f(x T)T{T::missing(x)}►()§●==0{f::[ი](1);0}","Γ[T] Box{x T}Box{x}►()§●==0{Box::[ი](0);0}","Γ[T] Box{x T}Γ[U] Box{y U}►()§●==0{Box::[ი](0);0}","Γ[T] Box{x T}__poly_3_Box_1_i{x}►()§●==0{Box::[ი](0);0}","Γ[T,T] Box{x T}►()§●==0{Box::[ი,ი](0);0}","Γ[T] Box{x T}►()§●==0{Box::[ი,β](0);0}","Γ[T] Box{x T}►()§●==0{Box::[ß](0);0}","Γ[T] Box{x}☆ unbox(x Box::[ი]){x.x}►()§●==0{unbox(Box::[ß](1));0}","Γ[T] Box{x}►()§●==0{Box::[NoType](1);0}","Γ[T] malformed(x T)T{x+}►()§●==0{0}","Γ[T] bad(x T)T{x}►()§●==0{bad::[ი](0);0}","Γ[T]☆ bad(xs []T)T{xs[0]}►()§●==0{bad::[ი](║(ი));0}"]{△¬genericRejected(ცcc genericArgs("-e",src)){→ genericFailure("accepted invalid specialization",src)}
+}
+bad←"examples/generic/false.en.reject"
+plan←ცcc genericArgs("smt",bad)
+△¬plan.ok||φplan.data"check-sat"<0||¬genericRejected(ცcc genericArgs("verify",bad)){→ genericFailure("false generic contract not stopped at proof gate",bad);}
+★"ok: nominal generics, checked traits, evaluation order and proof rejection"
+}
+Ж genericOracle{✔ genericRejected(Θ(□,"","failed"))
+✔¬genericRejected(Θ(■,"",""))
+}

@@ -1,0 +1,301 @@
+// Pure address arithmetic and notation only. No resolver or socket access.
+// IPv4 is represented by one nonnegative network-order integer.
+IP4Read{ok β,address}
+IP4Block{address,prefix,network,broadcast,netmask,hostmask,size}
+IP4NetworkRead{ok β,value IP4Block}
+IPNumber{ok β,value,next}
+IP4Range{first,last,count}
+
+☆ ipOctet(c)β{0<=c&&c<=255}
+☆ ip4OK(a)β{0<=a&&a<=4294967295}
+☆ ip4Prefix(p)β{0<=p&&p<=32}
+☆ ip4Part(a,j){j==0?a/16777216:j==1?a/65536%256:j==2?a/256%256:a%256}
+☆ ipDigit(c)β{48<=c&&c<=57}
+☆ ipDecimal(c)ß{ς(c)}
+
+ip4New(a,β,c,d)
+ † ipOctet(a)&&ipOctet(β)&&ipOctet(c)&&ipOctet(d)
+ § ip4OK(●)&&●==16777216×a+65536×β+256×c+d
+ § ip4Part(●,0)==a&&ip4Part(●,1)==β&&ip4Part(●,2)==c&&ip4Part(●,3)==d
+{((a×256+β)×256+c)×256+d}
+
+ip4Octet(address,index)
+ † ip4OK(address)&&0<=index&&index<4
+ § ipOctet(●)&&●==ip4Part(address,index)
+{ip4Part(address,index)}
+
+ip4Packed(address)ß
+ † ip4OK(address)
+ § λ(●)==4&&∀(j,0,4,●[j]==ip4Part(address,j))
+{
+ ბ(ip4Octet(address,0))+ბ(ip4Octet(address,1))+ბ(ip4Octet(address,2))+ბ(ip4Octet(address,3))
+}
+
+ip4FromPacked(data ß)
+ † λ(data)==4
+ § ip4OK(●)&&∀(j,0,4,ip4Part(●,j)==data[j])
+{ip4New(data[0],data[1],data[2],data[3])}
+
+ipOctetString(c)ß
+ † ipOctet(c)
+ § 1<=λ(●)&&λ(●)<=3&&●==ipDecimal(c)
+{ipDecimal(c)}
+
+ip4String(address)ß
+ † ip4OK(address)
+ § 7<=λ(●)&&λ(●)<=15
+ § ●==ipDecimal(ip4Part(address,0))+"."+ipDecimal(ip4Part(address,1))+"."+ipDecimal(ip4Part(address,2))+"."+ipDecimal(ip4Part(address,3))
+{
+ ipOctetString(ip4Octet(address,0))+"."+ipOctetString(ip4Octet(address,1))+"."+ipOctetString(ip4Octet(address,2))+"."+ipOctetString(ip4Octet(address,3))
+}
+
+ip4ReversePointer(address)ß
+ † ip4OK(address)
+ § λ(●)>=20&&λ(●)<=28
+ § ●==ipDecimal(ip4Part(address,3))+"."+ipDecimal(ip4Part(address,2))+"."+ipDecimal(ip4Part(address,1))+"."+ipDecimal(ip4Part(address,0))+".in-addr.arpa"
+{
+ ipOctetString(ip4Octet(address,3))+"."+ipOctetString(ip4Octet(address,2))+"."+ipOctetString(ip4Octet(address,1))+"."+ipOctetString(ip4Octet(address,0))+".in-addr.arpa"
+}
+
+// A decimal component. For dotted IPv4, reject octal-like leading zeroes.
+ipReadByte(raw ß,start,leading β)IPNumber
+ † 0<=start&&start<=λ(raw)
+ § start<=●.next&&●.next<=λ(raw)
+ § ¬●.ok||ipOctet(●.value)&&start<●.next&&●.next<=start+3
+ § ¬●.ok||∀(j,start,●.next,ipDigit(raw[j]))
+ § ¬●.ok||●.next==λ(raw)||¬ipDigit(raw[●.next])
+ § ¬●.ok||leading||raw[start]!=48||●.next==start+1
+{
+ △ start==λ(raw)||¬ipDigit(raw[start]){→ IPNumber(□,0,start)}
+ ი←start
+ x←0
+ ტ ი<λ(raw)&&ipDigit(raw[ი])
+ ¶ start<=ი&&ი<=λ(raw)&&ი<=start+3&&ipOctet(x)
+ ¶ ∀(j,start,ი,ipDigit(raw[j]))
+ ¶ leading||raw[start]!=48||ი<=start+1
+ ▼ λ(raw)-ი{
+  △ ი==start+3||¬leading&&raw[start]==48&&ი>start{→ IPNumber(□,0,ი)}
+  x←10×x+raw[ი]-48
+  △ x>255{→ IPNumber(□,0,ი)}
+  ი←ი+1
+ }
+ IPNumber(■,x,ი)
+}
+
+ip4Parse(raw ß)IP4Read
+ § ip4OK(●.address)
+ § ●.ok?7<=λ(raw)&&λ(raw)<=15:●.address==0
+{
+ n←λ(raw)
+ bad←IP4Read(□,0)
+ △ n<7||n>15{→ bad}
+ a←ipReadByte(raw,0,□)
+ △ ¬a.ok||a.next>=n||raw[a.next]!=46{→ bad}
+ β←ipReadByte(raw,a.next+1,□)
+ △ ¬β.ok||β.next>=n||raw[β.next]!=46{→ bad}
+ c←ipReadByte(raw,β.next+1,□)
+ △ ¬c.ok||c.next>=n||raw[c.next]!=46{→ bad}
+ d←ipReadByte(raw,c.next+1,□)
+ △ ¬d.ok||d.next!=n{→ bad}
+ IP4Read(■,ip4New(a.value,β.value,c.value,d.value))
+}
+
+// Number of addresses in a prefix. The table also defines the boundary mask.
+☆ ip4Stride(p){
+ ¬ip4Prefix(p)?0:
+ [4294967296,2147483648,1073741824,536870912,268435456,134217728,67108864,
+ 33554432,16777216,8388608,4194304,2097152,1048576,524288,262144,131072,
+ 65536,32768,16384,8192,4096,2048,1024,512,256,128,64,32,16,8,4,2,1][p]
+}
+
+ip4Size(prefix)
+ † ip4Prefix(prefix)
+ § 1<=●&&●<=4294967296&&●==ip4Stride(prefix)
+{ip4Stride(prefix)}
+
+☆ ip4BlockOK(block IP4Block)β{
+ ip4OK(block.address)&&ip4Prefix(block.prefix)&&
+ block.size==ip4Stride(block.prefix)&&block.hostmask==block.size-1&&
+ block.netmask==4294967295-block.hostmask&&
+ 0<=block.network&&block.network<=block.address&&
+ block.address<=block.broadcast&&block.broadcast<=4294967295&&
+ block.broadcast==block.network+block.hostmask
+}
+
+ip4Network(address,prefix)IP4Block
+ † ip4OK(address)&&ip4Prefix(prefix)
+ § ip4BlockOK(●)&&●.address==address&&●.prefix==prefix
+ § ●.network==address/●.size×●.size
+{
+ size←ip4Size(prefix)
+ ▬←address/size×size
+ IP4Block(address,prefix,▬,▬+size-1,4294967296-size,size-1,size)
+}
+
+Ж ipv4Notation{
+ a←ip4New(192,0,2,1)
+ ✔ a==3221225985
+ ✔ ip4String(a)=="192.0.2.1"
+ ✔ ip4Parse("192.0.2.1").address==a
+ ✔ ¬ip4Parse("192.000.2.1").ok&&¬ip4Parse("1.2.3.256").ok
+ ✔ ¬ip4Parse("1.2.3").ok&&¬ip4Parse("1.2.3.4.").ok
+ ✔ ip4Packed(a)=="\xc0\x00\x02\x01"
+ ✔ ip4FromPacked(ip4Packed(a))==a
+ ✔ ip4ReversePointer(a)=="1.2.0.192.in-addr.arpa"
+ ✔ ip4Network(a,24).network==3221225984
+ ✔ ip4Network(a,0).size==4294967296
+ ✔ ip4Network(a,32).broadcast==a
+}
+
+ip4Netmask(prefix)
+ † ip4Prefix(prefix)
+ § ip4OK(●)&&●==4294967296-ip4Stride(prefix)
+{4294967296-ip4Size(prefix)}
+
+ip4Hostmask(prefix)
+ † ip4Prefix(prefix)
+ § ip4OK(●)&&●==ip4Stride(prefix)-1
+{ip4Size(prefix)-1}
+
+ip4MaskPrefix(mask)
+ † ip4OK(mask)
+ § -1<=●&&●<=32
+ § ●<0?∀(j,0,33,4294967296-ip4Stride(j)!=mask):4294967296-ip4Stride(●)==mask
+{
+ p←0
+ ტ p<33
+ ¶ 0<=p&&p<=33
+ ¶ ∀(j,0,p,4294967296-ip4Stride(j)!=mask)
+ ▼ 33-p{
+  △ ip4Netmask(p)==mask{→ p}
+  p←p+1
+ }
+ -1
+}
+
+ip4ReadPrefix(raw ß)
+ § -1<=●&&●<=32
+{
+ △ φ(raw,".")<0{
+  n←ipReadByte(raw,0,■)
+  → ¬n.ok||n.next!=λ(raw)||n.value>32?-1:n.value
+ }
+ mask←ip4Parse(raw)
+ △ ¬mask.ok{→ -1}
+ n←ip4MaskPrefix(mask.address)
+ △ n>=0{→ n}
+ ip4MaskPrefix(4294967295-mask.address)
+}
+
+// strict rejects a host address whose host bits are nonzero.
+ip4CIDR(raw ß,strict β)IP4NetworkRead
+ § ¬●.ok||ip4BlockOK(●.value)
+ § ¬●.ok||¬strict||●.value.address==●.value.network
+{
+ k←φ(raw,"/")
+ end←k<0?λ(raw):k
+ prefix←k<0?32:ip4ReadPrefix(raw[k+1:λ(raw)])
+ ћ←ip4Parse(raw[0:end])
+ △ ¬ћ.ok||prefix<0{→ IP4NetworkRead(□,IP4Block(0,0,0,0,0,0,0))}
+ net←ip4Network(ћ.address,prefix)
+ IP4NetworkRead(¬strict||net.network==ћ.address,net)
+}
+
+ip4NetworkString(address,prefix)ß
+ † ip4OK(address)&&ip4Prefix(prefix)
+ § 9<=λ(●)&&λ(●)<=19
+{
+ net←ip4Network(address,prefix)
+ ip4String(net.network)+"/"+ipOctetString(prefix)
+}
+
+ip4InterfaceString(address,prefix)ß
+ † ip4OK(address)&&ip4Prefix(prefix)
+ § 9<=λ(●)&&λ(●)<=19
+{ip4String(address)+"/"+ipOctetString(prefix)}
+
+ip4Contains(address,prefix,candidate)β
+ † ip4OK(address)&&ip4Prefix(prefix)&&ip4OK(candidate)
+ § ●==(address/ip4Stride(prefix)==candidate/ip4Stride(prefix))
+{
+ size←ip4Size(prefix)
+ address/size==candidate/size
+}
+
+ip4Overlaps(a,p,β,q)β
+ † ip4OK(a)&&ip4Prefix(p)&&ip4OK(β)&&ip4Prefix(q)
+ § ●==(a/ip4Stride(p<q?p:q)==β/ip4Stride(p<q?p:q))
+{ip4Contains(a,p<q?p:q,β)}
+
+ip4SubnetOf(a,p,β,q)β
+ † ip4OK(a)&&ip4Prefix(p)&&ip4OK(β)&&ip4Prefix(q)
+ § ●==(p>=q&&a/ip4Stride(q)==β/ip4Stride(q))
+{p>=q&&ip4Contains(β,q,a)}
+
+// Usable host endpoints. Preserve both /31 addresses and the sole /32 address.
+ip4HostRange(address,prefix)IP4Range
+ † ip4OK(address)&&ip4Prefix(prefix)
+ § ip4OK(●.first)&&ip4OK(●.last)&&●.first<=●.last
+ § ●.count==●.last-●.first+1
+ § ●.count==ip4Stride(prefix)-(prefix<31?2:0)
+{
+ net←ip4Network(address,prefix)
+ skip←prefix<31?1:0
+ IP4Range(net.network+skip,net.broadcast-skip,net.size-2×skip)
+}
+
+ip4IsLoopback(a)β
+ † ip4OK(a)
+ § ●==(ip4Part(a,0)==127)
+{a/16777216==127}
+
+ip4IsMulticast(a)β
+ † ip4OK(a)
+ § ●==(224<=ip4Part(a,0)&&ip4Part(a,0)<240)
+{224<=a/16777216&&a/16777216<240}
+
+ip4IsLinkLocal(a)β
+ † ip4OK(a)
+ § ●==(a/65536==169×256+254)
+{a/65536==43518}
+
+ip4IsReserved(a)β
+ † ip4OK(a)
+ § ●==(ip4Part(a,0)>=240)
+{a/16777216>=240}
+
+ip4IsUnspecified(a)β
+ † ip4OK(a)
+ § ●==(a==0)
+{a==0}
+
+// RFC 1918 private-use ranges. This is Go's IPv4 IsPrivate definition.
+goIP4IsPrivate(a)β
+ † ip4OK(a)
+ § ●==(ip4Part(a,0)==10||
+  ip4Part(a,0)==172&&16<=ip4Part(a,1)&&ip4Part(a,1)<=31||
+  ip4Part(a,0)==192&&ip4Part(a,1)==168)
+{
+ x←ip4Octet(a,0)
+ y←ip4Octet(a,1)
+ x==10||x==172&&16<=y&&y<=31||x==192&&y==168
+}
+
+Ж ipv4Networks{
+ n←ip4CIDR("192.0.2.17/24",□)
+ ✔ n.ok&&n.value.network==ip4New(192,0,2,0)&&n.value.broadcast==ip4New(192,0,2,255)
+ ✔ ip4CIDR("192.0.2.0/255.255.255.0",■).ok
+ ✔ ip4CIDR("192.0.2.0/0.0.0.255",■).value.prefix==24
+ ✔ ¬ip4CIDR("192.0.2.1/24",■).ok&&¬ip4CIDR("10.0.0.0/33",□).ok
+ ✔ ip4CIDR("10.0.0.1",□).value.prefix==32
+ ✔ ip4NetworkString(n.value.address,24)=="192.0.2.0/24"
+ ✔ ip4Contains(n.value.network,24,ip4New(192,0,2,42))
+ ✔ ¬ip4Contains(n.value.network,24,ip4New(192,0,3,1))
+ ✔ ip4HostRange(n.value.network,24).count==254
+ ✔ ip4HostRange(n.value.network,31).count==2
+ ✔ ip4HostRange(n.value.network,32).count==1
+ ✔ ip4Overlaps(0,0,n.value.network,24)&&ip4SubnetOf(n.value.network,24,0,0)
+ ✔ ip4IsLoopback(ip4New(127,0,0,1))
+ ✔ goIP4IsPrivate(ip4New(172,31,255,1))&&¬goIP4IsPrivate(ip4New(172,32,0,0))
+ ✔ ip4IsLinkLocal(ip4New(169,254,1,2))
+}

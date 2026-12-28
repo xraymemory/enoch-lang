@@ -1,0 +1,160 @@
+Ђ "frontbase.en"
+
+// The extra magnitude at the negative end of the signed range is legal
+// only as a token pair, not as an unsigned literal inside parentheses.
+frontMinMagnitude(text ß)β
+ §¬●||λtext>=18
+{
+ n←λtext
+ △ n<18{→□}
+ hex←აtext"0x"
+ ი←hex?2:0
+ ტ ი<n&&text[ი]==48 ¶ 0<=ი&&ი<=n ▼ n-ი{ი←ი+1}
+ text[ი:n]==(hex?"8000000000000000":"9223372036854775808")
+}
+
+// Precedence climbing. Postfix access binds above unary operators. The
+// explicit budget bounds parser recursion independently of user recursion.
+frontExpr(t []BootToken,start,nodes []Node,minimum,depth)Front
+ † 0<=start&&start<=λt&&0<=depth&&depth<=128
+ § frontMoved(●,start,λt)
+ ▼ depth
+{
+ n←λt
+ △ depth==0{→ frontFail(frontAt(t,start),"expression nesting limit")}
+ △ start==n{→ frontFail(frontAt(t,start),"expected an expression")}
+ token←t[start]
+ at←token.at
+ kind←token.kind
+ word←frontWord(t,start)
+ next←start+1
+ expand←kind=="name"&&next<n&&t[next].kind=="!"&&¬frontKeyword(word)
+ △ expand&&(next+1>=n||t[next+1].kind!="("){→ frontFail(t[next].at,"expected ( after macro !")}
+ left←Front(□,"",nodes,start,-1)
+ △ kind=="int"||kind=="float"||kind=="string"||word=="true"||word=="false"{
+  tag←kind=="int"?"i":kind=="float"?"f64":kind=="string"?"s":"b"
+  text←token.text
+  △ kind=="int"&&frontMinMagnitude(text){
+   △ start==0||t[start-1].kind!="-"{→ frontFail(at,"integer out of range")}
+   text←აtext"0x"?"0x8000000000000000":"9223372036854775808"
+  }
+  left←frontStore(nodes,tag,text,at,║(ი),next)
+ }▽△ kind=="-"||kind=="!"||kind=="~"||word=="await"||word=="async"{
+  operand←frontExpr(t,next,nodes,12,depth-1)
+  △¬operand.ok{→ operand}
+  left←frontStore(operand.nodes,"unary",token.text,at,frontOne(operand.id),operand.next)
+ }▽△ kind=="("{
+  inner←frontExpr(t,next,nodes,0,depth-1)
+  △¬inner.ok{→ inner}
+  △ inner.next==n||t[inner.next].kind!=")"{→ frontFail(frontAt(t,inner.next),"expected )")}
+  left←inner
+  left.next←inner.next+1
+ }▽△ kind=="["||expand||kind=="name"&&next<n&&t[next].kind=="("{
+  array←kind=="["
+  mode←array?"array":expand?"expand":"call"
+  label←array?"":word
+  end←array?"]":")"
+  ი←array?next:expand?next+2:next+1
+  args←║(ი)
+  arena←nodes
+  ტ ი<n&&t[ი].kind!=end
+   ¶ next<=ი&&ი<=n&&λargs<=ი-next
+   ▼ n-ი{
+   △ expand&&t[ი].kind==","{→ frontFail(t[ი].at,"expected a macro argument")}
+   item←Front(□,"",arena,ი,-1)
+   △¬expand&&label=="vec"&&t[ი].kind=="["{
+    item←frontReadType(t,ი,arena,□)
+   }▽{item←frontExpr(t,ი,arena,0,depth-1)}
+   △¬item.ok{→ item}
+   args←Ψargs item.id
+   ი←item.next
+   arena←item.nodes
+   △ი<n&&t[ი].kind!=end{
+    △ array&&t[ი].kind==";"&&λargs==1{
+     △ი+2>=n||t[ი+1].kind!="int"||t[ი+2].kind!=end{→ frontFail(t[ი].at,"bad repetition count")}
+     count←frontStore(arena,"i",t[ი+1].text,t[ი+1].at,║(ი),ი+2)
+     △¬count.ok{→ count}
+     mode←"repeat"
+     args←Ψargs count.id
+     arena←count.nodes
+     ი←ი+2
+    }▽{
+     △ t[ი].kind!=","{→ frontFail(t[ი].at,expand?"expected , or ) in macro invocation":"expected a comma")}
+     ი←ი+1
+    }
+   }
+  }
+  △ი==n{→ frontFail(frontAt(t,ი),expand?"unterminated macro invocation":"unterminated argument list")}
+  △ array&&λargs==0{→ frontFail(at,"empty fixed array")}
+  left←frontStore(arena,mode,label,at,args,ი+1)
+ }▽△ kind=="name"&&next<n&&t[next].kind=="tag"{
+  literal←frontStore(nodes,"s",t[next].text,t[next].at,║(ი),next+1)
+  △¬literal.ok{→ literal}
+  △ word=="re"{
+   △ next+1>=n||t[next+1].kind!="("{→ frontFail(at,"expected ( after regex literal")}
+   subject←frontExpr(t,next+2,literal.nodes,0,depth-1)
+   △¬subject.ok{→ subject}
+   △ subject.next>=n||t[subject.next].kind!=")"{→ frontFail(at,"expected one regex subject")}
+   left←frontStore(subject.nodes,"call","matches",at,frontTwo(literal.id,subject.id),subject.next+1)
+  }▽{
+   △ frontKeyword(word){→ frontFail(at,"expected a literal macro in a file module")}
+   left←frontStore(literal.nodes,"tag",word,at,frontOne(literal.id),next+1)
+  }
+ }▽△ kind=="name"&&(¬frontKeyword(word)||word=="result"){
+  left←frontStore(nodes,"id",word,at,║(ი),next)
+ }▽{→ frontFail(at,"expected an expression")}
+ △¬left.ok{→ left}
+
+ ტ left.next<n
+  ¶ left.ok&&frontMoved(left,start,n)
+  ▼ n-left.next{
+  ი←left.next
+  op←t[ი]
+  △ op.kind=="."{
+   △ი+1>=n||t[ი+1].kind!="name"||frontKeyword(t[ი+1].text){→ frontFail(op.at,"expected a field")}
+   left←frontStore(left.nodes,"get",t[ი+1].text,op.at,frontOne(left.id),ი+2)
+  }▽△ op.kind=="["{
+   lo←frontExpr(t,ი+1,left.nodes,0,depth-1)
+   △¬lo.ok{→ lo}
+   △ lo.next<n&&t[lo.next].kind==":"{
+    hi←frontExpr(t,lo.next+1,lo.nodes,0,depth-1)
+    △¬hi.ok{→ hi}
+    △ hi.next==n||t[hi.next].kind!="]"{→ frontFail(op.at,"expected ] after slice")}
+    left←frontStore(hi.nodes,"slice","",op.at,frontThree(left.id,lo.id,hi.id),hi.next+1)
+   }▽{
+    △ lo.next==n||t[lo.next].kind!="]"{→ frontFail(op.at,"expected ] after index")}
+    left←frontStore(lo.nodes,"index","",op.at,frontTwo(left.id,lo.id),lo.next+1)
+   }
+  }▽△ op.kind=="?"&&minimum<=1{
+   yes←frontExpr(t,ი+1,left.nodes,0,depth-1)
+   △¬yes.ok{→ yes}
+   △ yes.next==n||t[yes.next].kind!=":"{→ frontFail(op.at,"expected : in conditional")}
+   no←frontExpr(t,yes.next+1,yes.nodes,1,depth-1)
+   △¬no.ok{→ no}
+   left←frontStore(no.nodes,"?:","",op.at,frontThree(left.id,yes.id,no.id),no.next)
+  }▽{
+   precedence←frontPrec(op.kind)
+   △ precedence==0||precedence<minimum{→ left}
+   right←frontExpr(t,ი+1,left.nodes,precedence+1,depth-1)
+   △¬right.ok{→ right}
+   left←frontStore(right.nodes,"binary",op.kind,op.at,frontTwo(left.id,right.id),right.next)
+  }
+  △¬left.ok{→ left}
+ }
+ left
+}
+
+Ж frontExpressionCases{
+ input←bootLex("x.y[1:3]+f(a,β×2)?-4:5")
+ p←frontExpr(input.tokens,0,║(Node),0,128)
+ ✔ p.ok&&p.next==λinput.tokens
+ top←p.nodes[p.id]
+ ✔ top.kind=="?:"&&λtop.args==3
+ sumNode←p.nodes[top.args[0]]
+ ✔ sumNode.text=="+"&&p.nodes[sumNode.args[0]].kind=="slice"
+ ✔ p.nodes[top.args[1]].kind=="unary"
+ ✔¬frontExpr(bootLex("[1,]").tokens,0,║(Node),0,0).ok
+ min←frontExpr(bootLex("-009223372036854775808").tokens,0,║(Node),0,128)
+ ✔ min.ok&&min.nodes[0].text=="9223372036854775808"
+ ✔¬frontExpr(bootLex("-(9223372036854775808)").tokens,0,║(Node),0,128).ok
+}

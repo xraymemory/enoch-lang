@@ -1,0 +1,128 @@
+// Independently decode all I/O entries and their declared dependencies
+// from the ABI. The resulting solver input is inspected as ordinary data.
+Ж tcDecodedIOProof{
+ arch←"linux-amd64"
+ table←waTable(arch)
+ labels←║(AsmSymbol)
+ offsets←║(ი)
+ code←║(Instruction)
+ ტ key ε [7,13,14,34,41,45,50,52,54,57,58,59,101]{
+  labels←Ψ(labels,AsmSymbol(key,λ(code)))
+  offsets←Ψ(offsets,λ(code))
+  p←waLookup(table,key)
+  ✔ p>0
+  ტ p<λ(table)&&table[p]!=126 ¶ 0<=p&&p<=λ(table) ▼ λ(table)-p{
+   h←waDigit(table[p])×4096+waDigit(table[p+1])×64+waDigit(table[p+2])
+   n←waSigned(table,p+3)
+   ✔ n.end>p
+   code←Ψ(code,Instruction(h/4096,(h/256)%16,(h/16)%16,h%16,n.value))
+   p←n.end
+  }
+ }
+ ✔ offsets[5]-offsets[4]==138&&offsets[7]-offsets[6]==183&&offsets[11]-offsets[10]==33
+ proof←iyProof(arch,code,labels,offsets)
+ ✔ proof.ok&&φ(proof.data,"(define-fun io_bad () Bool (or false io_write_bad io_read_bad io_solve_bad io_file_bad))")>0
+ ტ feature ε ["io_write_progress","io_read_progress","io_solver_status","io_dup_input","io_dup_output","io_wait"]{
+  ✔ φ(proof.data,feature)>0
+ }
+ ✔ φ(proof.data,"(declare-const heap_sp W)")== -1
+ // Every omitted edge must invalidate this complete solver handoff.
+ ტ ი ε [0,2,4,8,9,10,11,12]{
+  partial←iyProof(arch,code,labels,Δ(offsets,ი,-1))
+  ✔ ¬partial.ok&&partial.data==""
+  ✔ partial.error==(ი==4||ი==8||ი==10||ი==12?"missing solver dependency":"missing read buffer dependency")
+ }
+ ტ ი ε [1,3,5,7]{
+  partial←izProof(arch,code,labels,Δ(offsets,ი,-1))
+  ✔ ¬partial.ok&&partial.data==""
+  ✔ partial.error==(ი==3?"missing path dependency":"invalid temporary name construction")
+ }
+ ტ ი ε [4,6,10]{
+  damaged←Δ(code,offsets[ი]+1,ctFrame(1,16))
+  refused←iyProof(arch,damaged,labels,offsets)
+  ✔ ¬refused.ok&&refused.error!=""&&refused.data==""
+ }
+}
+
+Ж tcDecodedPartialIO{
+ arch←"darwin-arm64"
+ table←waTable(arch)
+ labels←║(AsmSymbol)
+ offsets←║(ი)
+ code←║(Instruction)
+ ტ key ε [7,14,41,57,58,59]{
+  labels←Ψ(labels,AsmSymbol(key,λ(code)))
+  offsets←Ψ(offsets,λ(code))
+  p←waLookup(table,key)
+  ✔ p>0
+  ტ p<λ(table)&&table[p]!=126 ¶ 0<=p&&p<=λ(table) ▼ λ(table)-p{
+   h←waDigit(table[p])×4096+waDigit(table[p+1])×64+waDigit(table[p+2])
+   n←waSigned(table,p+3)
+   ✔ n.end>p
+   code←Ψ(code,Instruction(h/4096,(h/256)%16,(h/16)%16,h%16,n.value))
+   p←n.end
+  }
+ }
+ only←iyProof(arch,code,labels[4:5],offsets[4:5])
+ ✔ only.ok&&φ(only.data,"io_write_bad")>0&&φ(only.data,"io_read_bad")== -1
+ ✔ φ(only.data,"(declare-const heap_sp W)")>0&&φ(only.data,"io_solve_bad")== -1
+ readOnly←iyProof(arch,code,labels,Δ(offsets,4,-1))
+ ✔ readOnly.ok&&φ(readOnly.data,"io_write_bad")== -1&&φ(readOnly.data,"io_read_bad")>0
+ ✔ φ(readOnly.data,"io_solve_bad")== -1
+ none←iyProof(arch,code,labels[0:2],offsets[0:2])
+ ✔ none.ok&&none.data==""
+}
+
+Ж tcIOBoundsAndTransfer{
+ none←║(Instruction)
+ stub←Я([cbSymbol(0);188])
+ ტ arch ε ["darwin-arm64","linux-amd64","linux-arm64","unknown"]{
+  ტ k ε [-1,0]{
+   ✔ ა(iyWriter(arch,none,k).error,"missing write implementation")
+   ✔ ა(iyReader(arch,none,k).error,"missing bounded reader")
+   ✔ ა(iySolver(arch,none,k).error,"missing solver implementation")
+  }
+  △ certTarget(arch){
+   ✔ ა(iyWriter(arch,stub,0).error,"invalid write edge")
+   ✔ ა(iyReader(arch,stub,0).error,"invalid read edge")
+   ✔ ა(iySolver(arch,stub,0).error,"invalid solver edge")
+  }
+ }
+ valid←hrStart(0)
+ bad←hrFault(valid,"invalid")
+ ✔ iyWaitWord(none,bad).error==bad.error&&iyConstant(none,bad).error==bad.error
+ ✔ ა(iyWaitWord(none,valid).error,"missing 32-bit wait status")
+ ✔ ა(iyWaitWord(stub,valid).error,"missing 32-bit wait status")
+ ✔ ა(iyConstant(none,valid).error,"missing solver byte reference")
+ ✔ ა(iyConstant(stub,valid).error,"missing solver byte reference")
+ status←iyWaitWord(Ψ(none,Instruction(9,0,9,0,48)),valid)
+ ✔ status.error==""&&status.pc==1&&hrRead(status,0)==iyStatus()
+ ptr←iyConstant(Ψ(none,Instruction(6,2,0,0,134)),valid)
+ ✔ ptr.error==""&&ptr.pc==1&&hrRead(ptr,2)==hrAddress("io_data",134)
+ // Empty labels and malformed partial tables never activate a procedure.
+ labels←Ψ(║(AsmSymbol),AsmSymbol(58,0))
+ ✔ iyProof("linux-arm64",none,labels,║(ი)).data==""
+ ✔ ¬iyProof("linux-arm64",none,labels,frontOne(0)).ok
+ ✔ ¬iyProof("linux-arm64",none,Ψ(║(AsmSymbol),AsmSymbol(50,0)),frontOne(0)).ok
+}
+
+Ж tcIOSolverLayouts{
+ ტ arch ε ["linux-arm64","darwin-arm64"]{
+  table←waTable(arch)
+  ops←║(Instruction)
+  p←waLookup(table,50)
+  ✔ p>0
+  ტ p<λ(table)&&table[p]!=126 ¶ 0<=p&&p<=λ(table) ▼ λ(table)-p{
+   h←waDigit(table[p])×4096+waDigit(table[p+1])×64+waDigit(table[p+2])
+   n←waSigned(table,p+3)
+   ✔ n.end>p
+   ops←Ψ(ops,Instruction(h/4096,(h/256)%16,(h/16)%16,h%16,n.value))
+   p←n.end
+  }
+  whole←iySolver(arch,ops,0)
+  ✔ whole.error==""&&whole.pc==λ(ops)&&λ(whole.faults)>0
+  ✔ λ(ops)==(arch=="linux-arm64"?187:183)
+  ✔ iySolver(arch,ops[0:λ(ops)-1],0).error!=""
+  ✔ iySolver(arch,Ψ(ops,cbJumpTo(34,0,ops[λ(ops)-3].imm)),0).error!=""
+ }
+}

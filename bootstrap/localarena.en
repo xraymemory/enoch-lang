@@ -1,0 +1,42 @@
+Ђ "lowerbase.en"
+Ђ "regionrules.en"
+
+regionLoop(k Lower,id,producer β)β
+ §¬●||k.stateSize==0&&¬producer&&0<=id&&id<λk.tree.nodes
+{regionLocal(k.tree,k.checked,k.stateSize,id,producer)}
+
+regionEnter(input IR,slot)IR § irStep(input,●){
+ irPut(ir(input,8,6,8,0,0),6,slot)
+}
+regionRewind(input IR,slot)IR § irStep(input,●){
+ ir(irGet(input,6,slot),12,6,8,0,0)
+}
+
+regionCarry(k Lower,id,producer β)
+ §●== -1||k.stateSize==0&&¬producer&&0<=●&&●<100000&&0<=id&&id<λk.tree.nodes
+{regionStringSlot(k.tree,k.checked,k.stateSize,id,producer)}
+
+regionKeep(input IR,area,slot)IR
+ † 0<=slot&&slot<100000
+ § irStep(input,●)
+{
+ a←irGet(irGet(input,0,slot×8),6,area)
+ irPut(irRuntime(a,"retain"),0,slot×8)
+}
+
+Ж regionCombination{
+ ✔ regionMerge(-1,4)==4&&regionMerge(5,-1)==5&&regionMerge(4,4)==4
+ ✔ regionMerge(4,5)== -2&&regionMerge(-2,2)== -2&&regionMerge(0,-2)== -2
+ ✔ regionTemporaries(Node("binary","+",0,║(ი)),"s")
+ ✔¬regionTemporaries(Node("binary","+",0,║(ი)),"i")
+}
+
+Ж regionBoundary{
+ decl←Node("assign","",0,frontTwo(0,1))
+ t←Syntax(■,"",Ψ║(Node)Node("id","x",0,║(ი)),0)
+ strings←Checked(■,"",Ψ║(ß)"s",frontOne(3),║(ი),║(ß))
+ ✔ regionEscape(t,strings,decl,4)&&¬regionEscape(t,strings,decl,3)
+ words←Checked(■,"",Ψ║(ß)"i",frontOne(3),║(ი),║(ß))
+ ✔¬regionEscape(t,words,decl,4)
+ ✔ regionPause(Node("yield","",0,║(ი)))&&regionPause(Node("unary","async",0,║(ი)))
+}

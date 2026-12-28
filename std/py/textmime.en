@@ -1,0 +1,197 @@
+Ђ "std/py/textqp"
+Ђ "std/py/textcodec"
+Ђ "std/py/base64"
+
+// MIME body transfer encoding. A 57-byte source block produces 76 symbols.
+Ξ textMimeBase64Lines(data ß)ß
+ § λ(●)>0&&λ(●)<=76&&λ(●)%4==0
+{
+ ი←0
+ ტ ი<λ(data) ¶ 0<=ი&&ი<=λ(data) ▼ λ(data)-ი{
+  next←ი+57<λ(data)?ი+57:λ(data)
+  ↓ base64Encode(data[ი:next])
+  ი←next
+ }
+}
+
+textMimeBase64(data ß,crlf β)TextResult
+ § ●.ok||●.value==""
+ § λ(data)!=0||●.ok&&●.value==""
+{
+ △ λ(data)==0{→ TextResult(■,"")}
+ lines←║(ß)
+ ი←0
+ ტ ი<λ(data) ¶ λ(lines)<=ი&&ი<=λ(data) ▼ λ(data)-ი{
+  next←ი+57<λ(data)?ი+57:λ(data)
+  lines←Ψ(lines,base64Encode(data[ი:next]))
+  ი←next
+ }
+ eol←crlf?"\r\n":"\n"
+ encoded←textJoin(lines,eol)
+ △ ¬encoded.ok||λ(encoded.value)+λ(eol)>2147483647{→ TextResult(□,"")}
+ TextResult(■,encoded.value+eol)
+}
+
+// Encoded words for unstructured UTF-8 header values.
+☆ textMimeQByte(c)ß{
+ c<0||c>255?"":c==32?"_":
+ c<33||c>126||c==61||c==63||c==95?textQpEscaped(c):ბ(c)
+}
+textMimeQ(data ß)ß
+ † λ(data)<=63
+ § λ(data)<=λ(●)&&λ(●)<=3×λ(data)
+ § λ(data)!=1||●==textMimeQByte(data[0])
+{
+ △ λ(data)==1{→ textMimeQByte(data[0])}
+ out←""
+ ტ ი,c ε data ¶ ი<=λ(out)&&λ(out)<=3×ი{
+  out←out+textMimeQByte(c)
+ }
+ out
+}
+
+textMimeWord(data ß,useBase64 β)TextResult
+ † λ(data)<=63
+ § ●.ok?12<λ(●.value)&&λ(●.value)<=75:●.value==""
+ § λ(data)!=0||¬●.ok
+{
+ fail←TextResult(□,"")
+ △ λ(data)==0||¬utf8Valid(data){→ fail}
+ △ useBase64{
+  △ λ(data)>45{→ fail}
+  → TextResult(■,"=?utf-8?b?"+base64Encode(data)+"?=")
+ }
+ payload←textMimeQ(data)
+ △ λ(payload)>63{→ fail}
+ TextResult(■,"=?utf-8?q?"+payload+"?=")
+}
+
+// RFC 2047 encoded words fit in 75 ASCII bytes. Split only between complete
+// code points, including when a four-byte scalar straddles the payload limit.
+textMimeEncodeHeader(value ß,useBase64 β)TextResult
+ § ●.ok||●.value==""
+ § λ(value)!=0||●.ok&&●.value==""
+{
+ fail←TextResult(□,"")
+ △ λ(value)==0{→ TextResult(■,"")}
+ limit←useBase64?45:63
+ parts←║(ß)
+ ი←0
+ start←0
+ used←0
+ ტ ი<λ(value)
+  ¶ λ(parts)<=start&&start<=ი&&ი<=λ(value)
+  ¶ ი-start<=used&&used<=limit
+  ¶ ი!=start||used==0
+  ▼ λ(value)-ი{
+  r←utf8At(value,ი)
+  △ ¬r.ok{→ fail}
+  next←ი+r.width
+  cost←useBase64?r.width:λ(textMimeQ(value[ი:next]))
+  △ used+cost>limit{
+   word←textMimeWord(value[start:ი],useBase64)
+   △ ¬word.ok{→ fail}
+   parts←Ψ(parts,word.value)
+   start←ი
+   used←0
+  }
+  used←used+cost
+  ი←next
+ }
+ last←textMimeWord(value[start:ი],useBase64)
+ △ ¬last.ok{→ fail}
+ textJoin(Ψ(parts,last.value),"\r\n ")
+}
+
+☆ textMimePrintable(c)β{33<=c&&c<=126&&c!=63}
+☆ textMimeQValid(x ß)β{
+ ∀(j,0,λ(x),x[j]!=61||j+2<λ(x)&&textHexValue(x[j+1])>=0&&textHexValue(x[j+2])>=0)
+}
+textMimeDecodeWord(word ß)TextResult
+ § ●.ok||●.value==""
+ § ¬●.ok||8<=λ(word)&&λ(word)<=75&&ა(word,"=?")&&ჰ(word,"?=")
+{
+ fail←TextResult(□,"")
+ n←λ(word)
+ △ n<8||n>75||¬ა(word,"=?")||¬ჰ(word,"?="){→ fail}
+ inner←word[2:n-2]
+ k←φ(inner,"?")
+ △ k<=0||k+3>=λ(inner)||inner[k+2]!=63{→ fail}
+ charset←inner[0:k]
+ scheme←textToLower(inner[k+1])
+ payload←inner[k+3:λ(inner)]
+ △ ¬∀(j,0,λ(payload),textMimePrintable(payload[j])){→ fail}
+ △ scheme==98{
+  data←goBase64Decode(payload,□,■,■)
+  △ ¬data.ok{→ fail}
+  → textDecode(data.data,charset)
+ }
+ △ scheme==113&&textMimeQValid(payload){
+  data←textQuotedPrintableDecode(payload,■)
+  △ ¬data.ok{→ fail}
+  → textDecode(data.value,charset)
+ }
+ fail
+}
+
+TextMimeToken{ok β,next,value ß}
+textMimeToken(x ß,at)TextMimeToken
+ † 0<=at&&at<λ(x)
+ § at<●.next&&●.next<=λ(x)&&●.next-at<=75
+ § ●.ok?●.next>=at+8:●.next==at+1&&●.value==""
+{
+ fail←TextMimeToken(□,at+1,"")
+ n←λ(x)
+ △ n-at<8||x[at]!=61||x[at+1]!=63{→ fail}
+ limit←at+75>n?n:at+75
+ k←φ(x[at+2:limit],"?")
+ △ k<=0||at+k+5>=limit{→ fail}
+ begin←at+k+5
+ end←φ(x[begin:limit],"?=")
+ △ end<=0{→ fail}
+ stop←begin+end+2
+ decoded←textMimeDecodeWord(x[at:stop])
+ decoded.ok?TextMimeToken(■,stop,decoded.value):fail
+}
+
+☆ textMimeSpace(c)β{c==32||c==9||c==13||c==10}
+textMimeDecodeHeader(x ß)TextResult
+ § ●.ok||●.value==""
+ § φ(x,"=?")>=0||●.ok&&●.value==x
+{
+ △ φ(x,"=?")<0{→ TextResult(■,x)}
+ parts←║(ß)
+ seen←□
+ start←0
+ ი←0
+ ტ ი<λ(x)
+  ¶ λ(parts)<=start&&start<=ი&&ი<=λ(x)
+  ▼ λ(x)-ი{
+  △ x[ი]!=61{ი←ი+1}▽{
+   word←textMimeToken(x,ი)
+   △ word.ok{
+    △ start<ი&&(¬seen||¬∀(j,start,ი,textMimeSpace(x[j]))){parts←Ψ(parts,x[start:ი])}
+    parts←Ψ(parts,word.value)
+    seen←■
+    start←word.next
+   }
+   ი←word.next
+  }
+ }
+ △ start<ი{parts←Ψ(parts,x[start:ი])}
+ textJoin(parts,"")
+}
+
+Ж textMimeExamples{
+ ✔ textMimeBase64("ABCD",■).value=="QUJDRA==\r\n"
+ ✔ textMimeWord("Hello 世界",□).value=="=?utf-8?q?Hello_=E4=B8=96=E7=95=8C?="
+ ✔ textMimeWord("猫",■).value=="=?utf-8?b?54yr?="
+ ✔ textMimeDecodeWord("=?ISO-8859-1?Q?caf=E9?=").value=="café"
+ ✔ textMimeDecodeHeader("hello =?utf-8?b?54yr?= !").value=="hello 猫 !"
+ ✔ textMimeDecodeHeader("=?utf-8?q?a?=  \t =?utf-8?Q?b?=").value=="ab"
+ ✔ textMimeDecodeHeader("=?invalid?Q?x?=").value=="=?invalid?Q?x?="
+ long←"Hello, this is a long message with 猫, café, 💡 and a good bit more."
+ q←textMimeEncodeHeader(long,□)
+ β←textMimeEncodeHeader(long,■)
+ ✔ q.ok&&β.ok&&textMimeDecodeHeader(q.value).value==long&&textMimeDecodeHeader(β.value).value==long
+}

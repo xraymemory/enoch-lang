@@ -1,0 +1,80 @@
+Ђ "certthreadstack.en"
+Ђ "certjobmachine.en"
+Ђ "certthreadcode.en"
+
+// Select the ABI from the source type, checked platform entry and trace
+// mode. A candidate cannot choose a weaker packet by changing its length.
+☆ ctrThread(arch ß,traced β,typ ß)β{
+ ¬traced&&ctrLinux(arch)&&cjWidth(typ)
+}
+☆ ctrNode(event){(-70000000000-event)/2}
+
+ctrLaunch(t Syntax,z CertState,ops []Instruction,labels []AsmSymbol,index []ი,pc,end,id,arm β)CertState
+ § certExprState(●)
+{
+ node←checkNode(t,id)
+ △¬cjAsync(node)||pc<0||pc>=λops||end!=pc+166||end>=λops{
+  → certFault(z,"invalid Linux thread launch extent")
+ }
+ k←pc+1
+ slot←cjLocal(ops,end+(z.generator?2:1),■,z.generator)
+ total←ops[k+7].imm
+ area←ops[k+36].imm
+ ◎←ops[k+119].imm
+ function←(◎-1000000)/32
+ arity←λcheckChild(t,node,0).args
+ △¬cjExtent(z,slot,area,arity)||function<0||function>=λt.nodes||◎!=certLabelFor(function){
+  → certFault(z,"invalid Linux thread frame or target")
+ }
+ saved←area+8×arity
+ flag←8×(z.taskSlots+slot)
+ label←certLabelFor(id)
+ △ saved/8+1>=z.nativeWords||¬ctrStackFits(ops,labels,index,◎,total){
+  → certFault(z,"unproved Linux thread stack depth")
+ }
+ △¬ctrPage(ops,k,arm,label,saved,total){→ certFault(z,"invalid Linux thread mapping or guard")}
+ △¬ctrCapture(ops,k+32,arm,area,saved){→ certFault(z,"invalid Linux thread argument capture")}
+ △¬ctrClone(ops,k+68,arm,label,flag,saved){→ certFault(z,"invalid Linux clone or signal mask")}
+ △¬ctrChild(ops,k+111,arm,label,◎){→ certFault(z,"invalid Linux thread execution or publication")}
+ △¬ctrSlow(ops,k+146,arm,label,◎,flag,area,saved){→ certFault(z,"invalid Linux thread cleanup or fallback")}
+ △ z.path=="false"{→ certWith(z,certBV(0))}
+ first←32+area/8
+ args←z.words[first:first+arity]
+ out←cjOpen(t,z,id,function,slot,area/8,args)
+ cjReset(out,area/8)
+}
+
+ctrJoin(t Syntax,z CertState,ops []Instruction,pc,end,id,arm β)CertState
+ § certExprState(●)
+{
+ △¬cjJoin(checkNode(t,id))||pc<1||pc>=λops||end!=pc+57||end>=λops||λz.words<32{
+  → certFault(z,"invalid Linux thread join extent")
+ }
+ slot←cjLocal(ops,pc-1,□,z.generator)
+ area←ops[pc+3].imm
+ △¬cjExtent(z,slot,area,0){→ certFault(z,"invalid Linux thread result slot")}
+ flag←8×(z.taskSlots+slot)
+ △¬ctrWait(ops,pc+1,arm,certLabelFor(id),flag,area){
+  → certFault(z,"invalid task wait or release for Linux thread")
+ }
+ △ z.path=="false"{→ certWith(z,certBV(0))}
+ out←cjClose(t,z,id,slot,area/8,z.words[0])
+ cjReset(out,area/8)
+}
+
+ctrRun(t Syntax,z CertState,ops []Instruction,labels []AsmSymbol,index []ი,pc,stop,traced β)CertPackStep
+ § cgStep(●,pc,stop)
+{
+ △ pc<0||pc>=stop||stop>=λops||¬cjMarker(ops[pc].imm,λt.nodes){
+  → cgFail(z,"invalid task marker")
+ }
+ tag←ops[pc].imm
+ id←cjIndex(tag)
+ arch←cjPlatform(ops)
+ △¬ctrThread(arch,traced,checkData(z.annotations,id)){→ cjRun(t,z,ops,labels,index,pc,stop)}
+ end←certPosition(labels,index,tag+1)
+ △ end<=pc||end>=stop||¬cxSame(ops,end,cxLabel(tag+1)){→ cgFail(z,"missing Linux thread boundary")}
+ arm←arch=="linux-arm64"
+ next←cjPhase(tag)==2?ctrJoin(t,z,ops,pc,end,id,arm):ctrLaunch(t,z,ops,labels,index,pc,end,id,arm)
+ CertPackStep(next,end+1)
+}

@@ -1,0 +1,63 @@
+Ђ "../bootstrap/reduce.en"
+Ђ "std/platform/memory"
+
+// Exercise both sides of several interpreter window boundaries. Requiring
+// exactly one less unit of fuel must reject the same checked computation.
+☆ windowTestSource(n)ß{
+ "►()§●==0{a←0;ტ a<"+ςn+" inv 0<=a dec "+ςn+"-a{a←a+1};★a}"
+}
+windowObserve(t Syntax,c Checked,budget,tracing β)ReduceState
+ † 0<=budget&&budget<=50000000
+ § 0<=●.fuel&&●.fuel<=budget
+{
+ input←reduceInitial(budget)
+ input.world←simulated(║(ß),║(WorldCall))
+ △ tracing{input.hits←frontOne(-1)}
+ reduceEval(ReduceContext(t,c,-1,-1,reduceEmpty()),input,checkGlobal(t,"main"),□,1024)
+}
+
+windowOne(n,tracing β)β
+ §¬●||0<=n&&n<=16384
+{
+ △ n<0||n>16384{→□}
+ t←bootParse(windowTestSource(n))
+ c←bootCheck(t)
+ △¬c.ok{→□}
+ r←windowObserve(t,c,50000000,tracing)
+ △ r.error!=""||r.value.tag!=1||r.value.word!=0||λr.steps!=0||
+   λr.world.output!=1||r.world.output[0].word!=n{→□}
+ △ (λr.hits>0)!=tracing{→□}
+ used←50000000-r.fuel
+ △ used<=0{→□}
+ exact←windowObserve(t,c,used,tracing)
+ △ exact.error!=""||exact.fuel!=0||λexact.world.output!=1||exact.world.output[0].word!=n{→□}
+ short←windowObserve(t,c,used-1,tracing)
+ short.error!=""
+}
+
+windowOther(source ß,want,ok β)β
+ §¬●||λsource>0
+{
+ △λsource==0{→□}
+ t←bootParse(source)
+ c←bootCheck(t)
+ △¬c.ok{→□}
+ r←windowObserve(t,c,50000000,■)
+ △¬ok{→φr.error"loop did not decrease">=0}
+ r.error==""&&λr.world.output==1&&r.world.output[0].word==want&&λr.steps==0
+}
+
+►() §●==0||●==1{
+ ტ n ε [0,1,2,63,64,65,127,128,129,256,511]{
+  △¬windowOne(n,□)||¬windowOne(n,■){★n;→ 1}
+ }
+ △¬windowOne(8192,□){→ 1}
+ peak←memoryUsage()
+ △ peak.ok{★peak.peakResidentBytes}
+ grow←"►()§●==0{a←↑129;n←0;ტ j,xε a{✔ x==j;a←Ψa j;n←n+1};✔λa==258;★n}"
+ stop←"f(n)§●>=0{ი←0;ტი<1000¶ი>=0▼ 1000-ი{△ი==n{→ი};ი←ი+1};0}►()§●==0{★f(128)}"
+ genCase←"Ξ it()§●>=0{ი←0;ტი<200¶ი>=0▼ 200-ი{↓ი;ი←ი+1}}►()§●==0{a←0;ტ xε it(){✔ x==a;a←a+1};★a}"
+ bad←"►()§●==0{ი←0;ტი<200¶ი>=0▼ 200-ი{△ი<132{ი←ი+1}};★0}"
+ △¬windowOther(grow,129,■)||¬windowOther(stop,128,■)||¬windowOther(genCase,200,■)||¬windowOther(bad,0,□){→ 1}
+ ★"ok exact budget, failure at one less, iteration windows, early return, generator and immutable snapshot"
+}

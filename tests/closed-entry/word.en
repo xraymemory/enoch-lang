@@ -1,0 +1,116 @@
+// The concrete replay has tagged offset spaces. The same machine
+// bits in a numeric register never grant access to an object.
+Ж tcClosedWordOffsets{
+ top←33554432
+ ტ kind ε [2,3,4]{
+  ▬←ClWord(kind,16)
+  last←clBinary(16,▬,clInt(top-16))
+  ✔ clSame(last,ClWord(kind,top))
+  ✔ clSame(clBinary(17,last,clInt(top)),ClWord(kind,0))
+  ✔¬clValid(clBinary(16,last,clInt(1)))&&¬clValid(clBinary(17,▬,clInt(17)))
+  ტ invalid ε [clInt(-1),clInt(top+1),clEmpty(),▬]{
+   ✔¬clValid(clBinary(16,▬,invalid))&&¬clValid(clBinary(17,▬,invalid))
+   ✔¬clValid(clBinary(18,▬,invalid))
+  }
+  ✔¬clAddress(last,1)&&¬clAddress(last,-8)&&clAddress(last,0)
+  ✔ clAddress(▬,16)&&¬clAddress(▬,1)
+ }
+ ტ invalid ε [clEmpty(),clInt(0),ClWord(2,-1),ClWord(3,top+1),ClWord(5,0)]{
+  ✔¬clPointer(invalid)&&¬clAddress(invalid,0)
+ }
+ f←clInitialize(2,Ψ║(ClWord)clInt(81))
+ text←ΨΨ║(ß)"xyz""w\x00"
+ ✔ clLoad(f,text,ClWord(4,24),0).value==2&&clLoad(f,text,ClWord(4,0),24).value==2
+ ✔¬clValid(clLoad(f,text,ClWord(4,8),0))&&¬clValid(clLoad(f,text,ClWord(4,0),48))
+ ✔ clLoad(f,text,ClWord(3,0),0).value==81
+ ✔¬clValid(clLoad(f,text,ClWord(3,0),1))
+ ✔¬clValid(clAt(f.regs,-1))&&¬clValid(clAt(f.regs,32))
+ ✔¬clFrameOK(clSet(clFault(),0,clInt(5)))
+ ✔¬clFrameOK(clSet(f,0,clEmpty()))&&¬clFrameOK(clSet(f,31,clInt(0)))
+ ✔¬clFrameOK(clStore(clFault(),ClWord(2,0),0,clInt(1)))
+ ✔¬clFrameOK(clStore(f,ClWord(2,0),0,clEmpty()))
+ ✔¬clFrameOK(ClFrame(clBlank(32),Я[clEmpty();513],║(ClWord)))
+ ✔¬clFrameOK(ClFrame(clBlank(32),║(ClWord),clBlank(65)))
+}
+
+Ж tcClosedArithmetic{
+ ✔¬clSame(clInt(0),clEmpty())
+ // 16..26 cover arithmetic, bitwise and all three shift modes.
+ ტ ი,want ε [10,6,16,4,0,0,10,10,32,2,2]{
+  got←clBinary(16+ი,clInt(8),clInt(2))
+  ✔ got.kind==1&&got.value==want
+ }
+ min← -9223372036854775808
+ ✔ clTerm(16,9223372036854775807,1)==min&&clTerm(17,min,1)==9223372036854775807
+ ✔ clTerm(18,min,2)==0&&clTerm(19,min,-1)==min&&clTerm(20,min,-1)==0
+ ✔ clTerm(19,-7,3)== -2&&clTerm(20,-7,3)== -1
+ ✔ clTerm(19,9,0)==0&&clTerm(20,9,0)==0
+ ✔ clTerm(25,min,63)== -1&&clTerm(26,min,63)==1&&clTerm(26,min,0)==min
+ ✔¬clValid(clBinary(34,clInt(1),clInt(2)))&&¬clValid(clBinary(15,clInt(1),clInt(2)))
+ ✔¬clValid(clBinary(19,clInt(0),clInt(0)))&&¬clValid(clBinary(20,clInt(0),clInt(0)))
+ ✔¬clValid(clBinary(23,clInt(1),clEmpty()))
+ ტ a ε [min,-1,0,1,9223372036854775807]{
+  ტ β ε [min,-1,0,1,9223372036854775807]{
+   lt←(a^min)<(β^min)
+   ✔ clUnsignedLess(a,β)==lt
+   ტ j,want ε [a==β,a!=β,a<β,a<=β,a>β,a>=β,lt,¬lt]{
+    ✔ clCompare(27+j,a,β)==want&&clTerm(27+j,a,β)==(want?1:0)
+   }
+  }
+ }
+}
+
+Ж tcClosedBranchPackets{
+ f←clSet(clSet(clInitialize(2,║(ClWord)),1,clInt(-1)),2,clInt(0))
+ ✔ clJump(Instruction(34,0,0,0,1),f)==1
+ ✔ clJump(Instruction(35,1,0,0,1),f)==0&&clJump(Instruction(35,2,0,0,1),f)==1
+ ✔ clJump(Instruction(36,1,0,0,1),f)==1&&clJump(Instruction(36,2,0,0,1),f)==0
+ ტ op ε [27,28,29,30,31,32,33,34]{
+  branch←Instruction(56,1,op,2,7)
+  take←clCompare(op,-1,0)
+  ✔ clJump(branch,f)==(take?1:0)
+  select←Instruction(62,0,1,2,op+(1<<6)+(31<<11))
+  ✔ clSelect(select,f).value==(take?-1:0)
+ }
+ ტ op ε [Instruction(1,1,29,2,1),Instruction(34,1,29,2,-1),Instruction(35,3,29,2,0),
+  Instruction(56,1,26,2,0),Instruction(56,1,35,2,0),Instruction(56,1,27,3,0)]{
+  ✔ clJump(op,f)== -1
+ }
+ ტ op ε [Instruction(1,1,1,2,27),Instruction(62,0,1,2,-1),Instruction(62,0,1,2,65536),
+  Instruction(62,0,1,2,26),Instruction(62,0,1,2,35),Instruction(62,0,3,1,29),
+  Instruction(62,0,1,3,29),Instruction(62,0,1,2,29+(3<<6))]{
+  ✔¬clValid(clSelect(op,f))
+ }
+}
+
+Ж tcClosedMemoryPackets{
+ f←clSet(clSet(clInitialize(65,║(ClWord)),1,clInt(5)),2,clInt(7))
+ lits←Ψ║(ß)"data"
+ ✔ clRead(clApply(Instruction(8,0,8,0,48),f,lits),0).kind==4
+ ✔¬clValid(clData(Instruction(4,8,0,0,1),f,lits))
+ ✔ clData(Instruction(5,0,2,0,0),f,lits).value==7
+ ✔ clData(Instruction(16,0,1,2,0),f,lits).value==12
+ ✔¬clValid(clData(Instruction(14,0,1,2,0),f,lits))
+ ✔ clData(Instruction(51,0,1,0,4095),f,lits).value==4100
+ ✔ clData(Instruction(52,0,1,0,4095),f,lits).value== -4090
+ ✔ clData(Instruction(53,0,2,0,2),f,lits).value==3&&clData(Instruction(54,0,2,0,0),f,lits).value==7
+ ✔ clData(Instruction(49,0,1,2,1),f,lits).value==40
+ ✔ clData(Instruction(55,0,1,2,1),f,lits).value==40
+ ✔ clData(Instruction(57,0,1,2,1),f,lits).value==8
+ ✔ clData(Instruction(58,0,1,2,1),f,lits).value==2
+ ✔ clData(Instruction(59,0,1,2,1),f,lits).value==19
+ ტ x ε [Instruction(49,0,1,2,4),Instruction(50,0,1,2,64),Instruction(50,0,1,2,-1),
+  Instruction(51,0,1,2,-1),Instruction(52,0,1,2,4096),Instruction(53,0,5,2,8),
+  Instruction(53,0,1,2,0),Instruction(54,0,2,0,-1),Instruction(54,0,1,2,64),
+  Instruction(55,0,2,6,1),Instruction(57,0,4,2,1),Instruction(61,0,1,2,0)]{
+  ✔¬clValid(clData(x,f,lits))
+ }
+ stored←clApply(Instruction(64,1,9,2,504),f,lits)
+ ✔ clFrameOK(stored)&&stored.slots[63].value==5&&stored.slots[64].value==7
+ loaded←clApply(Instruction(63,2,9,1,504),stored,lits)
+ ✔ loaded.regs[1].value==7&&loaded.regs[2].value==5
+ ✔ clRead(f,1).value==5&&f.slots[63].kind==0
+ ✔¬clFrameOK(clApply(Instruction(63,2,9,2,504),stored,lits))
+ ტ off ε [-8,1,512]{✔¬clFrameOK(clApply(Instruction(64,1,9,2,off),f,lits))}
+ ✔¬clFrameOK(clApply(Instruction(0,0,0,0,0),clFault(),lits))
+}

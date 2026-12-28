@@ -1,0 +1,87 @@
+Ђ "std/platform/memory"
+
+// Keep the capacity-bearing descriptor dynamic. A short literal vector
+// could otherwise have no append owner.
+○ ownerExtend(xs []ß,x ß)[]ß
+ † λ(xs)<2147483647
+ § λ(●)==λ(xs)+1&&●[λ(xs)]==x
+ § ∀(ი,0,λ(xs),●[ი]==xs[ი])
+{Ψ(xs,x)}
+
+// Neither returned descriptor escapes. The bytes may occupy several
+// younger mappings than the original owner. Its published frontier can
+// therefore exceed every surviving alias after this call returns.
+○ ownerGraph(pair []ß,payload ß)
+ † λ(pair)==2&&8<=λ(payload)&&λ(payload)<=65536
+ § ●==λ(payload)-1
+{
+ n←λ(payload)
+ more←ownerExtend(pair,payload)
+ allFour←ownerExtend(more,payload[1:n])
+ slice←allFour[1:4]
+ changed←Δ(slice,1,"changed")
+ appended←ownerExtend(slice,"end")
+ △ changed[1]!="changed"||slice[1]!=payload||appended[1]!=payload{→ -1}
+ △ appended[0]!=pair[1]||appended[3]!="end"{→ -1}
+ △ λ(appended[2])!=n-1||allFour[0]!=pair[0]||allFour[1]!=pair[1]{→ -1}
+ λ(appended[2])
+}
+
+○ ownerTransient(pair []ß,n)
+ † λ(pair)==2&&8<=n&&n<=65536
+ § ●== -1||●==n-1
+{
+ payload←ჯ(ძ(n,║(ი),║(ß),"x"),"")
+ △ λ(payload)!=n{→ -1}
+ ownerGraph(pair,payload)
+}
+
+○ ownerChild(pair []ß,x ß)
+ † λ(pair)==2
+ § ●==λ(x)
+{
+ local←ownerExtend(pair,x)
+ λ(local[2])
+}
+
+ownerTasks(pair []ß)β
+ † λ(pair)==2
+ § ●
+{
+ a←◇ ownerChild(pair,"first")
+ β←◇ ownerChild(pair,"second")
+ second←◆ β
+ first←◆ a
+ first==5&&second==6
+}
+
+►() § 0<=●&&●<=7{
+ old←ownerExtend(║(ß),"root")
+ pair←ownerExtend(old,"old")
+ view←pair[0:2]
+ △ ¬ownerTasks(pair){→ 1}
+ ი←0
+ ტ ი<64 ¶ 0<=ი&&ი<=64 ▼ 64-ი{
+  n←ი%2==0?8192:65536
+  △ ownerTransient(pair,n)!=n-1{→ 2}
+  drop←memoryTrim()
+  △ ¬drop.ok{→ 3}
+  fresh←ownerExtend(pair,"live")
+  again←ownerExtend(view,"view")
+  △ fresh[0]!="root"||fresh[1]!="old"||fresh[2]!="live"{→ 4}
+  △ again[0]!="root"||again[1]!="old"||again[2]!="view"{→ 5}
+  ი←ი+1
+ }
+ △ old[0]!="root"||pair[1]!="old"||view[1]!="old"{→ 6}
+ sample←memoryUsage()
+ △ ¬sample.ok||sample.activeHeapBytes>1048576{→ 7}
+ ★("ok vector owners, released suffixes, views and concurrent readers")
+}
+
+Ж ownerSmall{
+ root←ownerExtend(║(ß),"one")
+ pair←ownerExtend(root,"two")
+ ✔ ownerTransient(pair,12)==11&&ownerTransient(pair,16)==15
+ ✔ ownerExtend(pair,"safe")[2]=="safe"
+ ✔ pair[0]=="one"&&pair[1]=="two"&&λ(root)==1
+}

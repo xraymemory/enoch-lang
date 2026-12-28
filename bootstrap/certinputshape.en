@@ -1,0 +1,27 @@
+Ђ "certpackshape.en"
+
+// Label 62 here is a logical event for the inline argc load. It is never
+// a direct call target. Real runtime calls only use the remaining labels.
+☆ ciKind(name ß){
+ name=="arg"?8:name=="argv"?9:name=="join"?24:name=="number"?31:
+ name=="scatterI"?43:name=="scatterS"?44:name=="target"?53:name=="argc"?62:0
+}
+☆ ciScatter(op)β{op==43||op==44}
+☆ ciNative(op)β{ciScatter(op)||op==8||op==9||op==24||op==31||op==53||op==61}
+☆ ciExternal(op)β{op==8||op==9||op==62}
+☆ ciArity(op){ciScatter(op)?4:op==8?1:op==24||op==31?2:op==61?3:0}
+☆ ciRepeat(t Syntax,n Node)β{
+ n.kind=="call"&&n.text=="join"&&λn.args==2&&
+ checkChild(t,n,0).kind=="call"&&checkChild(t,n,0).text=="scatterS"&&λcheckChild(t,n,0).args==4&&
+ cgEmpty(checkChild(t,checkChild(t,n,0),1))&&cgEmpty(checkChild(t,checkChild(t,n,0),2))
+}
+☆ ciOperation(t Syntax,n Node){
+ n.kind!="call"?0:ciRepeat(t,n)?61:ciKind(n.text)
+}
+ciInputs(t Syntax,n Node)[]ი
+ § ciRepeat(t,n)?λ●==3:λ●==λn.args
+{
+ △¬ciRepeat(t,n){→ n.args}
+ inner←checkChild(t,n,0)
+ ΨfrontTwo(checkArg(inner,0),checkArg(inner,3))checkArg(n,1)
+}

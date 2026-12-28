@@ -1,0 +1,79 @@
+Ђ "flatflow.en"
+
+// Moving the later immutable-envelope load to the earlier load is allowed
+// only in a region that cannot be entered or left through a side branch.
+// The internal branches must all point forward. No intermediate use or
+// definition of the second destination may observe or erase the move.
+flatWindow(body []Instruction,ი,j)β
+ §¬●||0<=ი&&ი<j&&j<λbody
+{
+ △ი<0||ი>=j||j>=λbody{→□}
+ k←ი+1
+ ტ k<j ¶ი<k&&k<=j ▼ j-k{
+  x←body[k]
+  △ x.op==0{
+   ტ q,y ε body{
+    △ y.op!=0&&optEdge(y.op)&&y.imm==x.imm&&(q<=ი||q>=j){→□}
+   }
+  }▽△ optEdge(x.op){
+   ◎←optLocal(body,x.imm)
+   △◎<=k||◎>=j{→□}
+  }
+  k←k+1
+ }
+ ■
+}
+
+flatPartner(body []Instruction,ი)
+ §●== -1||0<=ი&&ი<●&&●<λbody&&body[●].op==8&&body[●].β==20&&
+  body[●].a!=body[ი].a&&(body[ი].imm+8==body[●].imm||body[●].imm+8==body[ი].imm)
+{
+ △ი<0||ი>=λbody{→ -1}
+ a←body[ი]
+ △ a.op!=8||a.β!=20{→ -1}
+ touched←optBit(a.a)
+ j←ი+1
+ ტ j<λbody&&j-ი<=16 ¶ი<j&&j<=λbody ▼λbody-j{
+  β←body[j]
+  △β.op==8&&β.β==20&&a.a!=β.a&&(β.imm+8==a.imm||a.imm+8==β.imm)&&
+   (touched&optBit(β.a))==0&&flatWindow(body,ი,j){→ j}
+  touched←touched|flatInputs(β)|(optEdge(β.op)?0:optBit(β.a))
+  j←j+1
+ }
+ -1
+}
+
+flatPairs(body []Instruction)[]Instruction
+ §λ●<=λbody
+{
+ out←║(Instruction)
+ ი←0
+ ტ ი<λbody ¶ 0<=ი&&ი<=λbody&&λout<=ი ▼λbody-ი{
+  a←body[ი]
+  j←flatPartner(body,ი)
+  △ j<0{out←Ψout a;ი←ი+1}
+  ▽{
+   β←body[j]
+   pair←a.imm<β.imm?Instruction(63,a.a,20,β.a,a.imm):Instruction(63,β.a,20,a.a,β.imm)
+   out←Ψout pair
+   ი←ი+1
+   ტ ი<j ¶ 0<=ი&&ი<=j&&λout<=ი ▼ j-ი{out←Ψout body[ი];ი←ი+1}
+   ი←j+1
+  }
+ }
+ out
+}
+
+Ж flatPairSafety{
+ a←Instruction(8,10,20,0,16)
+ β←Instruction(8,7,20,0,8)
+ input←ΨΨΨ║(Instruction)a Instruction(16,3,10,4,0)β
+ paired←flatPairs(input)
+ ✔λpaired==2&&paired[0].op==63&&paired[0].a==7&&paired[0].c==10
+ ✔λflatPairs(Δinput 1 Instruction(4,7,0,0,0))==3
+ ✔λflatPairs(Δinput 1 Instruction(5,1,7,0,0))==3
+ ✔λflatPairs(Δinput 1 Instruction(34,0,0,0,41))==3
+ closed←ΨΨΨΨ║(Instruction)a Instruction(35,0,0,0,5)Instruction(0,0,0,0,5)β
+ ✔ flatWindow(closed,0,3)&&λflatPairs(closed)==3
+ ✔¬flatWindow(Ψclosed Instruction(34,0,0,0,5),0,3)
+}

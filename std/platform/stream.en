@@ -1,0 +1,94 @@
+Ђ "std/platform/netlimit"
+
+// A process owns a listener and one active TCP stream. Callers never see
+// a kernel file descriptor. All timeouts are in milliseconds.
+☆ streamLimit(n)β{0<n&&n<=33554432}
+☆ streamStatus(x Θ)β{validOutcome(x)&&x.data==""}
+
+○ streamChecked(x Θ)Θ
+ † validOutcome(x)
+ § streamStatus(●)
+ §●.ok==(x.ok&&x.data=="")
+{
+ △¬x.ok||x.data==""{→ x}
+ failure("unexpected stream payload")
+}
+
+streamConnect(ip ß,port,ms)Θ
+ § streamStatus(●)
+ §¬●.ok||7<=λip&&λip<=15&&netPort(port)&&netTimeout(ms)
+{
+ △¬netTimeout(ms)||¬netPort(port)||λip<7||λip>15{→ failure("invalid stream peer")}
+ streamChecked(▒9 ip port""ms)
+}
+
+streamListen(ip ß,port)Θ
+ § validOutcome(●)
+ §¬●.ok||λ●.data==8&&0<=port&&port<=65535
+{
+ △ port<0||port>65535{→ failure("invalid listener port")}
+ bound←▒1 ip port""0
+ △ bound.ok&&λbound.data!=8{→ failure("invalid bound port")}
+ bound
+}
+
+streamAccept(ms)Θ
+ § streamStatus(●)&&(¬●.ok||netTimeout(ms))
+{
+ △¬netTimeout(ms){→ failure("invalid accept timeout")}
+ streamChecked(▒13""0""ms)
+}
+
+streamWrite(data ß,ms)Θ
+ § streamStatus(●)&&(¬●.ok||λdata<=33554432&&netTimeout(ms))
+{
+ △¬netTimeout(ms)||λdata>33554432{→ failure("invalid write limits")}
+ streamChecked(▒10""0 data ms)
+}
+
+// A successful empty read is EOF. The other direction remains available.
+streamRead(limit,ms)Θ
+ § validOutcome(●)
+ §¬●.ok||streamLimit(limit)&&netTimeout(ms)&&λ●.data<=limit&&λ●.data<=65536
+{
+ △¬streamLimit(limit)||¬netTimeout(ms){→ failure("invalid read limits")}
+ raw←▒11""limit""ms
+ △λraw.data>limit||λraw.data>65536{→ failure("stream read exceeded limit")}
+ raw
+}
+
+streamClose()Θ § streamStatus(●){
+ streamChecked(▒12""0""0)
+}
+streamStop()Θ § streamStatus(●){
+ streamChecked(▒4""0""0)
+}
+
+// Each successful iteration consumes at least one byte. Never read past
+// this frame, and never hand the caller an incomplete message on failure.
+streamReadExact(n,ms)Θ
+ § validOutcome(●)&&(¬●.ok||0<=n&&n<=33554432&&netTimeout(ms)&&λ●.data==n)
+{
+ △ n<0||n>33554432||¬netTimeout(ms){→ failure("invalid exact read limits")}
+ △ n==0{→ success("")}
+ first←µ()
+ parts←║(ß)
+ used←0
+ ტ used<n ¶ 0<=used&&used<=n&&λparts<=used ▼ n-used{
+  left←netLeft(first,µ(),ms)
+  △ left<=0{→ failure("stream deadline")}
+  part←streamRead(n-used,left)
+  △¬part.ok{→ part}
+  size←λpart.data
+  △ size==0{→ failure("unexpected stream EOF")}
+  parts←Ψparts part.data
+  used←used+size
+ }
+ text←ჯparts""
+ △λtext!=n{→ failure("stream assembly failed")}
+ success(text)
+}
+Ж streamContracts{
+ ✔ streamChecked(success("")).ok&&¬streamChecked(success("unexpected")).ok
+ ✔ streamChecked(failure("x")).error=="x"&&¬streamLimit(0)&&streamLimit(33554432)
+}

@@ -1,0 +1,124 @@
+Ж tcCertActorOpScope{
+ ▬←5000
+ ტ x ε [cbSymbol(▬),cbJumpTo(34,0,▬),cbJumpTo(35,27,▬+1),cbJumpTo(36,24,▬+3071),
+  Instruction(56,24,32,27,▬),flatPick(0,29,1,31,24,27),cbLoad(1,20,24),cbConst(7,0),
+  Instruction(63,1,20,2,16),Instruction(5,1,2,0,0),Instruction(49,1,2,3,4),Instruction(55,1,2,3,4)]{
+  ✔ cbPermitted(x,▬)
+ }
+ ტ op ε [16,17,18,21,22,23,24,25,26,27,28,29,30,31,32,33,49,50,55,57,58]{
+  x←Instruction(op,0,1,2,3)
+  ✔ cbBinary(op)&&cbPermitted(x,▬)
+  ✔ (cbUses(x)&cbMask(1))!=0&&(cbUses(x)&cbMask(2))!=0
+ }
+ ტ op ε [51,52,53,54]{
+  ✔ cbPermitted(Instruction(op,0,1,0,3),▬)
+ }
+ ტ x ε [cbSymbol(▬-1),cbJumpTo(35,8,▬),cbJumpTo(34,1,▬+3072),
+  Instruction(56,1,26,2,▬),Instruction(56,1,33,2,▬),Instruction(56,1,27,8,▬),
+  cbConst(15,0),cbLoad(2,21,0),cbLoad(2,20,-8),cbLoad(2,20,32),cbLoad(2,20,5),
+  Instruction(5,4,9,0,0),Instruction(16,1,2,9,0),Instruction(49,1,2,3,9),
+  Instruction(62,2,0,0,-1),Instruction(62,2,0,0,65536),flatPick(2,27,8,31,0,1),
+  flatPick(2,27,1,8,0,1),flatPick(2,27,1,2,8,1),flatPick(2,27,1,2,0,8),
+  flatPick(2,26,1,2,0,1),flatPick(2,35,1,2,0,1),Instruction(63,1,21,2,8),
+  Instruction(63,1,20,14,8),Instruction(63,1,20,1,8),Instruction(63,1,20,2,-8),
+  Instruction(63,1,20,2,24),Instruction(63,1,20,2,7)]{
+  ✔¬cbPermitted(x,▬)
+ }
+ ✔ cbUses(flatPick(1,27,0,1,2,3))==15
+ ✔ cbUses(cbJumpTo(35,2,77))==4&&cbUses(cbJumpTo(36,2,77))==4
+ ✔ cbUses(cbSymbol(88))==0&&cbUses(cbLoad(0,20,8))==0
+}
+
+Ж tcCertActorCarrier{
+ text←sysActorArm("linux-arm64")
+ k←φtext"label L1;"
+ ✔ k>0
+ lane←sysAssemble("linux-arm64",text[0:k]+"label L1; label L0;")
+ ✔ cbCarrier(lane,0)&&¬cbCarrier(lane,-1)&&¬cbCarrier(lane,2)
+ ტ ი ε ↑26{
+  changed←Δlane იcbConst(0,-1)
+  ✔¬cbCarrier(changed,0)
+ }
+ ✔¬cbMatch(lane,-1,cbConst(0,0))&&¬cbMatch(lane,λlane,cbConst(0,0))
+ ტ start ε [-1,λlane]{
+  ✔¬cbEntry(lane,start,100,□)&&¬cbMapping(lane,start,100,■)
+  ✔¬cbRound(lane,start,100)&&¬cbSelect(lane,start,100,□)
+ }
+ ✔¬cbSchedule(lane,║(AsmSymbol),║(ი),□)
+ label←certLabelFor(12)
+ ops←lane
+ ტ j ε ↑2{
+  ops←Ψops Instruction(7,5,0,0,label)
+  ops←Ψops Instruction(7,6,0,0,label+24)
+  ops←Ψops Instruction(37,0,0,0,6)
+ }
+ ops←Ψops cbSymbol(label+24)
+ table←ΨΨ║(AsmSymbol)AsmSymbol(5,0)AsmSymbol(label+24,λops-1)
+ selected←cbDispatch(ops,table,frontTwo(0,λops-1),frontTwo(12,12),■,□)
+ ✔ selected.error==""&&λselected.ids==1&&selected.ids[0]==12
+}
+
+Ж tcCertActorPrivateEdges{
+ ref←2
+ end←1000000000000+16384×ref+1
+ entry←certLabelFor(ref)+24
+ ret←Instruction(3,0,0,0,0)
+ ops←ΨΨΨ║(Instruction)ret cbSymbol(entry)cbSymbol(end)
+ ops←ΨΨops cbConst(0,4)ret
+ labels←Ψ║(AsmSymbol)AsmSymbol(end,0)
+ index←frontOne(2)
+ ✔ cbPrivateFlow(ops,labels,index,3)
+ ✔¬cbPrivateFlow(ops,labels,frontOne(-1),3)
+ ✔¬cbPrivateFlow(ops,labels,frontOne(4),3)
+ ✔¬cbPrivateFlow(Δops 0 cbConst(2,0),labels,index,3)
+ ✔¬cbPrivateFlow(Δops 2 cbSymbol(entry),labels,index,3)
+ ტ item ε [cbSymbol(end-2),cbSymbol(end+16384),cbJumpTo(37,0,end),Instruction(7,4,0,0,end)]{
+  ✔¬cbPrivateFlow(Δops 2 item,labels,index,4)
+ }
+ ✔¬cbPrivateFlow(Ψops cbSymbol(end),labels,index,3)
+ ტ item ε [Instruction(7,5,0,0,entry),Instruction(7,6,0,0,entry),cbJumpTo(34,0,entry)]{
+  ✔¬cbPrivateFlow(Ψops item,labels,index,3)
+ }
+ ◎←Ψops Instruction(7,6,0,0,entry)
+ ✔¬cbPrivateFlow(Ψ◎cbJumpTo(37,0,5),labels,index,3)
+ ✔ cbPrivateFlow(Ψ◎cbJumpTo(37,0,6),labels,index,3)
+}
+
+Ж tcCertActorCache{
+ none←║(Instruction)
+ ✔ cbCache(none)== -1&&cbCache(Ψnone cbLoad(13,21,8))== -1
+ ✔ cbCache(Ψnone cbStore(13,20,16))== -1
+ ტ off ε [8,16,24]{
+  single←Ψnone cbLoad(13,20,off)
+  pair←Ψnone Instruction(63,1,20,13,off-8)
+  ✔ cbCache(single)==off&&cbCache(pair)==off
+  ✔ cbCache(Ψsingle cbSymbol(4))==off
+  ✔ cbCache(Ψpair cbConst(13,4))== -1
+  ✔ cbCache(Ψsingle Instruction(63,1,20,13,8))== -1
+ }
+ ✔ cbCache(Ψnone cbLoad(13,20,0))== -1
+ ✔ cbCache(Ψnone cbLoad(13,20,32))== -1
+ ✔ cbCache(Ψnone Instruction(63,2,20,3,8))== -1
+}
+
+Ж tcCertActorShellRefusals{
+ abi←"Mail{to,from,tag,value}Turn{state,action,out []Mail}ActorReport{status,workers,rounds,delivered,sent,dropped,restarts,pending,states []ი}"
+ t←bootParse(abi+"☆▷(me,state,m Mail,n)Turn{Turn(me,0,Ψ║(Mail)Mail(me,me,n,me))}")
+ c←bootCheck(t)
+ fn←checkGlobal(t,"step")
+ ops←flatKernel(t,c,fn)
+ shell←cbShell(ops,0,fn)
+ ✔ shell.error==""&&cbShape(shell,λops)
+ ✔ cbShell(ops,0,-1).error!=""&&cbShell(ops,0,2147483648).error!=""
+ ✔ cbShell(ops,-1,fn).error!=""&&cbShell(ops,λops,fn).error!=""
+ ✔ cbCopy(ops,-1,0,■).first== -1&&cbCopy(ops,λops,0,□).first== -1
+ // Every operation outside the empty arithmetic body is structural.
+ ტ ი,x ε ops{
+  bad←Δops იInstruction(-1,0,0,0,0)
+  ✔ cbShell(bad,0,fn).error!=""
+ }
+ ✔ cbShell(ops[0:λops-1],0,fn).error!=""
+ ✔ cbShell(ops[0:shell.full.store],0,fn).error!=""
+ ✔ cbShell(ops[0:shell.lane.store],0,fn).error!=""
+ ✔¬cbCopyOK(cbNullCopy(),λops)
+}

@@ -1,0 +1,25 @@
+Ђ "std/py/texthtml"
+
+// The Go escaping dialect spells both quotes with numeric references.
+// Every input byte contributes at least one byte and at most six.
+○ escapeHTML(text ß)ß
+ †λtext<=357913941
+ §λtext<=λ●&&λ●<=6×λtext
+ §λtext!=1||●==textHtmlToken(text[0],■,■)
+{textGoHtmlEscape(text)}
+
+// Resolve each reference once using the HTML named-entity table. A single
+// input byte can trigger at most eight bytes (two Unicode scalar values).
+○ unescapeHTML(text ß)ß
+ †λtext<=268435455
+ §φtext"&">=0||●==text
+{textHtmlDecode(text,■).value}
+
+Ж htmlConversions{
+ ✔ escapeHTML("'\"&<>")=="&#39;&#34;&amp;&lt;&gt;"
+ ✔ unescapeHTML("&amp;lt; &#x732b;")=="&lt; 猫"
+ ✔ unescapeHTML("&#1;&#x80;&#0;")=="\x01€�"
+ ✔ unescapeHTML("&NotEqualTilde;&bogus;")=="\u2242\u0338&bogus;"
+ ✔ unescapeHTML(escapeHTML("<p>café & I</p>"))=="<p>café & I</p>"
+ ✔ unescapeHTML("")==""&&unescapeHTML("Hello")=="Hello"
+}

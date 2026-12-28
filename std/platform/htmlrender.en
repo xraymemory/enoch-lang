@@ -1,0 +1,208 @@
+Ђ "std/platform/htmlreader"
+
+☆ htmlAttr(name ß,value ß)HtmlAttr{HtmlAttr(name,value,■,34)}
+☆ htmlFlag(name ß)HtmlAttr{HtmlAttr(name,"",□,0)}
+☆ htmlStart(name ß,attrs []HtmlAttr)HtmlEvent{HtmlEvent("start",name,"",attrs,"","",0,0,1,0)}
+☆ htmlEnd(name ß)HtmlEvent{HtmlEvent("end",name,"",║(HtmlAttr),"","",0,0,1,0)}
+☆ htmlData(text ß)HtmlEvent{HtmlEvent("data","",text,║(HtmlAttr),"","",0,0,1,0)}
+☆ htmlTextKind(kind ß)β{kind=="data"||kind=="entity"||kind=="charref"||kind=="cdata"}
+☆ htmlOutput(r Θ)β{validOutcome(r)&&λ(r.data)<=1048576}
+
+// Join the original byte spans of an unmodified event list. The first
+// byte offset need not be zero when the list comes from a later feed.
+○ htmlSource(events []HtmlEvent)Θ
+ § htmlOutput(●)&&(¬●.ok||λ(events)<=65536)
+{
+ △ λ(events)>65536{→ failure("HTML event limit")}
+ pieces←║(ß)
+ next←λ(events)==0?0:events[0].at
+ size←0
+ ტ j,e ε events
+  ¶ λ(pieces)==j&&0<=size&&size<=1048576{
+  △ e.at<0||e.at!=next||e.stop<=e.at||e.stop>2147483647||λ(e.raw)!=e.stop-e.at{→ failure("discontinuous HTML spans")}
+  next←e.stop
+  size←size+λ(e.raw)
+  △ size>1048576{→ failure("HTML source output limit")}
+  pieces←Ψ(pieces,e.raw)
+ }
+ text←ჯ(pieces,"")
+ △ λ(text)!=size{→ failure("HTML source assembly failed")}
+ success(text)
+}
+
+○ htmlContent(events []HtmlEvent,includeRaw β)Θ
+ § validOutcome(●)&&(¬●.ok||λ(●.data)<=8388608&&λ(events)<=65536)
+{
+ △ λ(events)>65536{→ failure("HTML event limit")}
+ pieces←║(ß)
+ size←0
+ ტ j,e ε events
+  ¶ λ(pieces)<=j&&0<=size&&size<=8388608{
+  △ htmlTextKind(e.kind)&&(includeRaw||¬htmlRawMode(e.mode)){
+   size←size+λ(e.text)
+   △ size>8388608{→ failure("HTML text limit")}
+   pieces←Ψ(pieces,e.text)
+  }
+ }
+ joined←ჯ(pieces,"")
+ △ λ(joined)!=size{→ failure("HTML text assembly failed")}
+ success(joined)
+}
+
+○ htmlRenderAttribute(a HtmlAttr)Θ
+ § htmlOutput(●)&&(¬●.ok||1<=λ(●.data)&&λ(●.data)<=8452)
+{
+ △ ¬htmlName(a.name)||¬utf8Valid(a.name)||λ(a.value)>65536{→ failure("invalid HTML attribute")}
+ name←ц(a.name)
+ △ ¬a.present{
+  △ a.value!=""{→ failure("boolean HTML attribute with a value")}
+  → success(" "+name)
+ }
+ △ htmlUTFPrefix(a.value,■)<0{→ failure("invalid HTML attribute text")}
+ escaped←textHtmlEscape(a.value,■)
+ △ λ(escaped)>8192{→ failure("encoded attribute limit")}
+ success(" "+name+"=\""+escaped+"\"")
+}
+
+○ htmlRenderTag(e HtmlEvent)Θ
+ § htmlOutput(●)&&(¬●.ok||1<=λ(●.data)&&λ(●.data)<=65536)
+{
+ △ ¬htmlTagName(e.name)||¬utf8Valid(e.name)||e.text!=""||λ(e.attrs)>128{→ failure("invalid HTML tag")}
+ name←ц(e.name)
+ △ e.kind=="end"{
+  △ λ(e.attrs)>0{→ failure("attributes on an end tag")}
+  → success("</"+name+">")
+ }
+ △ e.kind!="start"&&e.kind!="empty"{→ failure("invalid HTML event")}
+ parts←Ψ(║(ß),"<"+name)
+ close←e.kind=="empty"?" />":">"
+ size←1+λ(name)+λ(close)
+ ტ j,attr ε e.attrs
+  ¶ λ(parts)==j+1&&1<=size&&size<=65536{
+  field←htmlRenderAttribute(attr)
+  △ ¬field.ok{→ field}
+  size←size+λ(field.data)
+  △ size>65536{→ failure("HTML tag size limit")}
+  parts←Ψ(parts,field.data)
+ }
+ tag←ჯ(Ψ(parts,close),"")
+ △ λ(tag)!=size{→ failure("HTML tag assembly failed")}
+ success(tag)
+}
+
+○ htmlRenderEvent(e HtmlEvent,mode ß)Θ
+ † htmlMode(mode)
+ § htmlOutput(●)
+{
+ △ ¬htmlKind(e.kind){→ failure("unknown HTML event")}
+ △ mode!=""&&e.kind=="end"&&ц(e.name)==mode&&mode!="plaintext"{→ htmlRenderTag(e)}
+ △ mode!=""&&¬htmlTextKind(e.kind){→ failure("markup in HTML text mode")}
+ △ e.kind=="start"||e.kind=="end"||e.kind=="empty"{→ htmlRenderTag(e)}
+ △ λ(e.attrs)!=0||λ(e.text)>1048576||htmlUTFPrefix(e.text,■)<0{→ failure("invalid HTML event text")}
+ △ htmlTextKind(e.kind){
+  △ htmlRawMode(mode){→ success(e.text)}
+  text←textHtmlEscape(e.text,□)
+  △ λ(text)>1048576{→ failure("HTML data size limit")}
+  → success(text)
+ }
+ △ λ(e.text)>65520{→ failure("HTML declaration size limit")}
+ △ e.kind=="comment"&&φ(e.text,"-->")<0{→ success("<!--"+e.text+"-->")}
+ △ e.kind=="decl"{→ success("<!"+e.text+">")}
+ △ e.kind=="pi"{→ success("<?"+e.text+"?>")}
+ failure("invalid HTML declaration or comment")
+}
+
+○ htmlEquivalentTag(a HtmlEvent,β HtmlEvent)β
+ § ¬●||a.kind==β.kind&&λ(a.attrs)==λ(β.attrs)&&a.text==β.text
+{
+ △ a.kind!=β.kind||ц(a.name)!=β.name||a.text!=β.text||λ(a.attrs)!=λ(β.attrs){→ □}
+ ტ j,x ε a.attrs{
+  y←β.attrs[j]
+  △ ц(x.name)!=y.name||x.value!=y.value||x.present!=y.present{→ □}
+ }
+ ■
+}
+
+○ htmlTextStop(events []HtmlEvent,start)
+ † 0<=start&&start<=λ(events)
+ § start<=●&&●<=λ(events)
+ § ●==λ(events)||¬htmlTextKind(events[●].kind)
+{
+ k←start
+ ტ k<λ(events)&&htmlTextKind(events[k].kind)
+  ¶ start<=k&&k<=λ(events) ▼ λ(events)-k{k←k+1}
+ k
+}
+
+// Entity decoding and chunk boundaries can split character data differently.
+// Compare each contiguous run before the next structural event. This detects
+// a synthetic raw-text closing tag assembled across several data events.
+○ htmlEquivalent(a []HtmlEvent,β []HtmlEvent)β
+ § ¬●||λ(a)<=65536&&λ(β)<=65536
+{
+ △ λ(a)>65536||λ(β)>65536{→ □}
+ ი←0
+ j←0
+ ტ ი<=λ(a)
+  ¶ 0<=ი&&ი<=λ(a)&&0<=j&&j<=λ(β)
+  ▼ λ(a)+1-ი{
+  x←htmlTextStop(a,ი)
+  y←htmlTextStop(β,j)
+  left←htmlContent(a[ი:x],■)
+  right←htmlContent(β[j:y],■)
+  △ ¬left.ok||¬right.ok||left.data!=right.data{→ □}
+  △ x==λ(a)||y==λ(β){→ x==λ(a)&&y==λ(β)}
+  △ ¬htmlEquivalentTag(a[x],β[y]){→ □}
+  ი←x+1
+  j←y+1
+ }
+ □
+}
+
+○ htmlRenderWith(events []HtmlEvent,scripting β)Θ
+ § htmlOutput(●)&&(¬●.ok||λ(events)<=65536)
+{
+ △ λ(events)>65536{→ failure("HTML event limit")}
+ pieces←║(ß)
+ size←0
+ mode←""
+ ტ ი,e ε events
+  ¶ λ(pieces)==ი&&0<=size&&size<=1048576&&htmlMode(mode){
+  part←htmlRenderEvent(e,mode)
+  △ ¬part.ok{→ part}
+  size←size+λ(part.data)
+  △ size>1048576{→ failure("HTML output limit")}
+  pieces←Ψ(pieces,part.data)
+  △ e.kind=="start"{mode←htmlOpenMode(ц(e.name),scripting)}
+  △ e.kind=="end"{mode←""}
+ }
+ raw←ჯ(pieces,"")
+ △ λ(raw)!=size{→ failure("HTML assembly failed")}
+ parsed←¤(htmlParseWith(raw,■,scripting))
+ △ ¬parsed.ok||¬htmlEquivalent(events,parsed.events){→ failure("HTML event round trip changed content")}
+ success(raw)
+}
+
+○ htmlRender(events []HtmlEvent)Θ
+ § htmlOutput(●)&&(¬●.ok||λ(events)<=65536)
+{htmlRenderWith(events,□)}
+
+Ж htmlRenderingCases{
+ text←"<P id='x &amp; y' hidden>Hi &#x732b;!</p>"
+ doc←htmlParseWith(text,□,□)
+ ✔ doc.ok&&htmlSource(doc.events).data==text
+ ✔ htmlContent(doc.events,□).data=="Hi 猫!"
+ rendered←htmlRender(doc.events)
+ ✔ rendered.ok&&rendered.data=="<p id=\"x &amp; y\" hidden>Hi 猫!</p>"
+ attrs←Ψ(Ψ(║(HtmlAttr),htmlAttr("title","a\" & b")),htmlFlag("hidden"))
+ events←Ψ(Ψ(Ψ(║(HtmlEvent),htmlStart("p",attrs)),htmlData("a < b")),htmlEnd("p"))
+ ✔ htmlRender(events).data=="<p title=\"a&quot; &amp; b\" hidden>a &lt; b</p>"
+}
+Ж htmlRawClosingCases{
+ events←Ψ(║(HtmlEvent),htmlStart("script",║(HtmlAttr)))
+ events←Ψ(Ψ(events,htmlData("x</scr")),htmlData("ipt>y"))
+ ✔ ¬htmlRender(events).ok
+ raw←htmlParse("<script>x<y&&a&copy;</script>")
+ ✔ raw.ok&&htmlContent(raw.events,□).data==""&&htmlContent(raw.events,■).data=="x<y&&a&copy;"
+ ✔ htmlRender(raw.events).data=="<script>x<y&&a&copy;</script>"
+}

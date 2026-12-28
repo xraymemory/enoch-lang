@@ -1,0 +1,155 @@
+Ђ "declblock.en"
+
+// Freshness is checked against lexical names, not strings or offsets. The
+// first pass reserves a stem absent from the caller; each invocation can
+// extend it to exclude returned identifiers and free input names as well.
+☆ declLexical(n Node)β{n.kind=="id"||n.kind=="field"||n.kind=="each"}
+☆ declFresh(t Syntax,refs []MetaName,stem ß,prefix ß)β{
+ λ(stem)>0&&λ(prefix)>0&&λ(prefix)<=128&&ა(prefix,stem)&&
+ ∀(ი,0,λ(t.nodes),¬declLexical(t.nodes[ი])||¬ა(t.nodes[ი].text,prefix))&&
+ ∀(ი,0,λ(refs),¬ა(refs[ი].text,prefix))
+}
+
+declAvoid(prefix ß,name ß)ß
+ § λ(●)<=128&&(●==""||¬ა(name,●))
+{
+ △ λ(prefix)==0||λ(prefix)>128{→ ""}
+ out←prefix
+ ტ ა(name,out) ¶ 0<λ(out)&&λ(out)<=128 ▼ 128-λ(out){
+  △ λ(out)==128{→ ""}
+  out←out+"_"
+ }
+ out
+}
+
+declPrefix(t Syntax,refs []MetaName,initial ß)ß
+ § ●==""||declFresh(t,refs,initial,●)
+{
+ △ λ(initial)==0||λ(initial)>128{→ ""}
+ prefix←initial
+ ტ n ε t.nodes ¶ λ(prefix)<=128{
+  △ declLexical(n){prefix←declAvoid(prefix,n.text)}
+ }
+ ტ ref ε refs ¶ λ(prefix)<=128{prefix←declAvoid(prefix,ref.text)}
+ declFresh(t,refs,initial,prefix)?prefix:""
+}
+
+☆ declRenamed(before Node,after Node,prefix ß)β{
+ before.at==after.at&&λ(before.args)==λ(after.args)&&
+ ∀(k,0,λ(before.args),before.args[k]==after.args[k])&&
+ (before.kind=="bind"||before.kind=="bound"||before.kind=="each"?
+  λ(prefix)+λ(before.text)<=4096&&after.text==prefix+before.text&&
+  after.kind==(before.kind=="bind"?"field":before.kind=="each"?"each":"id"):
+  after.kind==before.kind&&after.text==before.text)
+}
+
+// Only private bind/bound forms and each binders are renamed. An ordinary
+// id from a splice cannot turn into a reference to an introduced parameter.
+// Preserve the exact node indices and edges validated by metaTree.
+declAlpha(t Syntax,prefix ß)Syntax
+ § ●.ok?●.error==""&&●.root==t.root&&λ(●.nodes)==λ(t.nodes):λ(●.error)>0
+ § ¬●.ok||∀(j,0,λ(t.nodes),declRenamed(t.nodes[j],●.nodes[j],prefix))
+{
+ △ ¬t.ok||t.error!=""||t.root<0||t.root>=λ(t.nodes){→ frontInvalid("invalid syntax for freshening")}
+ nodes←║(Node)
+ ტ j,node ε t.nodes
+  ¶ λ(nodes)==j
+  ¶ ∀(k,0,j,declRenamed(t.nodes[k],nodes[k],prefix)){
+  ტ k,id ε node.args{
+   child←checkNode(t,id)
+   △ (child.kind=="bind")!=(node.kind=="params"){→ frontInvalid("expected private parameter bindings")}
+   △ node.kind=="assign"&&k==0&&¬declPrivateTarget(t,id){→ frontInvalid("a generated assignment needs a private target")}
+   △ node.kind=="each"&&k==3&&child.kind!="bound"{→ frontInvalid("a loop index needs a private key")}
+   △ child.kind=="bound"&&¬metaLocal(node,k)&&¬metaQuantifier(node){
+    → frontInvalid("a private binding cannot name a type or callback")
+   }
+  }
+  next←node
+  △ node.kind=="bind"||node.kind=="bound"||node.kind=="each"{
+   △ λ(prefix)==0||λ(prefix)>128||¬metaName(node.text)||λ(prefix)+λ(node.text)>4096{
+    → frontInvalid("invalid private binding or freshness limit")
+   }
+   next←Node(node.kind=="bind"?"field":node.kind=="each"?"each":"id",prefix+node.text,node.at,node.args)
+  }
+  nodes←Ψ(nodes,next)
+ }
+ Syntax(■,"",nodes,t.root)
+}
+
+declType(n Node)β
+ § ¬●||n.kind=="type"&&λ(n.args)==0
+{n.kind=="type"&&λ(n.args)==0&&metaType(n.text)}
+
+declFields(t Syntax,n Node)β
+ § ¬●||λ(n.args)<=256
+{
+ △ λ(n.args)>256{→ □}
+ ტ id ε n.args{
+  f←checkNode(t,id)
+  △ f.kind!="field"||¬metaName(f.text)||λ(f.args)!=1||¬declType(checkChild(t,f,0)){→ □}
+ }
+ ■
+}
+
+// Validate each edge role before insertion. No file directives, further
+// expansions or unscoped statements cross this boundary. The resulting program
+// still has to pass normal type checking, proofs and closed evaluation.
+declInspect(t Syntax,d Node,prior MetaNames)MetaNames
+ § ¬●.valid||λ(●.free)<=8192&&λ(●.binders)<=8192
+{
+ △ ¬prior.valid||λ(prior.free)>8192||λ(prior.binders)>8192{→ metaBadNames()}
+ △ ¬metaName(d.text)||d.text=="main"||checkBuiltinName(d.text){→ metaBadNames()}
+ △ d.kind=="record"{
+  △ λ(d.args)==0||¬declFields(t,d){→ metaBadNames()}
+  → prior
+ }
+ testing←d.kind=="test"
+ △ ¬checkFunction(d.kind)||λ(d.args)!=4{→ metaBadNames()}
+ params←checkChild(t,d,0)
+ output←checkChild(t,d,1)
+ clauses←checkChild(t,d,2)
+ block←checkChild(t,d,3)
+ △ ¬declContainer(params,"params")||¬declFields(t,params)||¬declType(output){→ metaBadNames()}
+ △ ¬declContainer(clauses,"contracts")||¬declContainer(block,"block")||λ(block.args)==0{→ metaBadNames()}
+ △ testing&&(λ(params.args)!=0||output.text!="i"||λ(clauses.args)!=0){→ metaBadNames()}
+ △ d.kind=="spec"&&λ(clauses.args)!=0{→ metaBadNames()}
+ scope←║(ß)
+ ტ j,id ε params.args ¶ λ(scope)==j{scope←Ψ(scope,checkNode(t,id).text)}
+ names←prior
+ measured←□
+ ტ j,id ε clauses.args{
+  c←checkNode(t,id)
+  △ c.text!=""{→ metaBadNames()}
+  △ c.kind=="pure"{
+   △ j!=0||λ(c.args)!=0{→ metaBadNames()}
+  }▽{
+   △ ¬frontClauseName(c.kind,□)||λ(c.args)!=1{→ metaBadNames()}
+   △ c.kind=="dec"{△ measured{→ metaBadNames()};measured←■}
+   △ c.kind=="emits"&&d.kind=="gen"{→ metaBadNames()}
+   clauseScope←c.kind=="post"||c.kind=="emits"?Ψ(scope,"result"):scope
+   names←metaInspect(t,c.args[0],c,0,clauseScope,names,256)
+   △ ¬names.valid{→ names}
+  }
+ }
+ declBlock(t,block,scope,names,d.kind,128)
+}
+
+declValid(t Syntax,input MetaNames)β
+ § ¬●||input.valid&&t.ok
+{
+ △ ¬input.valid||¬t.ok{→ □}
+ // At a top-level invocation there is no enclosing postcondition to splice.
+ ტ ref ε input.free{△ ref.text=="result"{→ □}}
+ root←checkNode(t,t.root)
+ ids←frontOne(t.root)
+ △ root.kind=="module"{
+  △ root.text!=""||λ(root.args)==0||λ(root.args)>256{→ □}
+  ids←root.args
+ }
+ names←metaEmptyNames()
+ ტ id ε ids{
+  names←declInspect(t,checkNode(t,id),names)
+  △ ¬names.valid{→ □}
+ }
+ λ(names.free)==0&&metaHygiene(input,names,║(ß))
+}

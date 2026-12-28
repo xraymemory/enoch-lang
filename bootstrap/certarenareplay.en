@@ -1,0 +1,212 @@
+Ђ "certarenastorage.en"
+Ђ "certarenausage.en"
+Ђ "certstringcode.en"
+Ђ "certarenaisolate.en"
+Ђ "certarenareturn.en"
+Ђ "certarenatrim.en"
+
+// The register interpreter emits an error predicate for each decoded
+// transition. All symbols here are unconstrained words. No call to the
+// allocator, assembler, or runtime template participates in this proof.
+☆ hrHeader()ß{
+ "(declare-const heap_rss_rc W)\n"+
+ "(declare-const heap_rss W)\n"+
+ "(declare-const heap_blocks W)\n"+
+ "(declare-const heap_cache_bytes W)\n"+
+ "(declare-const heap_cached_total W)\n"+
+ "(declare-const heap_meta W)\n"+
+ "(declare-const heap_total_volume W)\n"+
+ "(declare-const heap_saved_end W)\n"+
+ "(declare-const heap_tail W)\n"+
+ "(declare-const heap_copy W)\n"+
+ "(declare-const heap_original W)\n"+
+ "(declare-const heap_release_rc W)\n"+
+ "(declare-const heap_survivor W)\n"+
+ "(declare-const heap_cached W)\n"+
+ "(declare-const heap_detach_rc W)\n"+
+ "(declare-const heap_mark W)\n"+
+ "(declare-const heap_walk_end W)\n"+
+ "(declare-const heap_descriptor W)\n"+
+ "(declare-const heap_length W)\n"+
+ "(declare-const heap_data W)\n"+
+ "(declare-const heap_home W)\n"+
+ "(declare-const heap_home_end W)\n"+
+ "(declare-const heap_desc_flag W)\n"+
+ "(declare-const heap_data_flag W)\n"+
+ "(declare-const heap_empty W)\n"+
+ "(declare-const heap_dst W)\n"+
+ "(declare-const heap_selected W)\n"+
+ "(declare-const heap_return_rc W)\n"+
+ "(declare-const heap_raw W)\n"+
+ "(declare-const heap_a W)\n"+
+ "(declare-const heap_b W)\n"+
+ "(declare-const heap_c W)\n"+
+ "(declare-const heap_d W)\n"+
+ "(declare-const heap_grant W)\n"+
+ "(declare-const heap_cursor W)\n"+
+ "(declare-const heap_start W)\n"+
+ "(declare-const heap_limit W)\n"+
+ "(declare-const heap_need W)\n"+
+ "(declare-const heap_spare W)\n"+
+ "(declare-const heap_spare_end W)\n"+
+ "(declare-const heap_parent W)\n"+
+ "(declare-const heap_parent_end W)\n"+
+ "(declare-const heap_drop_cache W)\n"+
+ "(declare-const heap_drop_small W)\n"+
+ "(declare-const heap_drop_block W)\n"+
+ "(declare-const heap_mapping W)\n"+
+ "(declare-const heap_fresh W)\n"+
+ "(declare-const heap_fresh_end W)\n"+
+ "(declare-const heap_answer W)\n"+
+ "(declare-const heap_ctx W)\n"+
+ "(declare-const heap_sp W)\n"+
+ "(declare-const heap_walk W)\n"+
+ "(declare-const heap_trim_rc W)\n"+
+ "(declare-const heap_partial W)\n"+
+ "(declare-const heap_receipt W)\n"+
+ "(declare-const heap_bytes W)\n"+
+ "(declare-const heap_trim_total W)\n"
+}
+☆ hrLaws()ß{
+ "; Per-block safety facts. The Enoch induction separately relates\n"+
+ "; the current offset, remaining capacity and ancestor chain.\n"+
+ "(declare-const heap_prior W)\n"+
+ "(define-fun heap_rounded () W (bvand (bvadd heap_raw (_ bv7 64)) (bvnot (_ bv7 64))))\n"+
+ "(define-fun heap_next () W (bvadd heap_cursor heap_rounded))\n"+
+ "(define-fun heap_commit () Bool (=> (and (bvsge heap_cursor (_ bv0 64)) (bvult heap_raw (_ bv4611686018427387904 64)))\n"+
+ " (and (bvuge heap_next heap_cursor) (bvuge heap_rounded heap_raw)\n"+
+ "  (bvule (bvsub heap_rounded heap_raw) (_ bv7 64))\n"+
+ "  (= (bvand heap_rounded (_ bv7 64)) (_ bv0 64)))))\n"+
+ "(define-fun heap_grown () W (bvshl heap_prior (_ bv1 64)))\n"+
+ "(define-fun heap_size () W (ite (bvugt heap_grown (_ bv65536 64)) (_ bv65536 64) heap_grown))\n"+
+ "(define-fun heap_total () W (ite (bvugt (bvadd heap_need (_ bv32 64)) heap_size)\n"+
+ " (bvadd heap_need (_ bv32 64)) heap_size))\n"+
+ "(define-fun heap_space () W (bvand (bvadd heap_total heap_pad) (bvnot heap_pad)))\n"+
+ "(define-fun heap_round_ok () Bool (=> (and\n"+
+ " (bvule heap_need (_ bv4294967296 64)) (bvule heap_prior (_ bv4294983680 64)) (bvuge heap_prior (_ bv1024 64)))\n"+
+ " (and (bvuge heap_space (bvadd heap_need (_ bv32 64))) (bvuge heap_space heap_total)\n"+
+ "  (bvule (bvsub heap_space heap_total) heap_pad) (bvule heap_space (_ bv4294983680 64))\n"+
+ "  (= (bvand heap_space heap_pad) (_ bv0 64)))))\n"+
+ "(define-fun heap_cache () Bool (=> (bvule heap_prior (_ bv4294983680 64))\n"+
+ " (= (bvule heap_prior (_ bv65504 64)) (bvule (bvadd heap_prior (_ bv32 64)) (_ bv65536 64)))))\n"+
+ "(declare-const heap_half W)\n"+
+ "(define-fun heap_twice () W (bvadd heap_half heap_half))\n"+
+ "(define-fun heap_half_ok () Bool (=> (bvsge heap_half (_ bv0 64))\n"+
+ " (and (= (bvlshr heap_twice (_ bv1 64)) heap_half)\n"+
+ "      (= (= heap_twice (_ bv0 64)) (= heap_half (_ bv0 64)))\n"+
+ "      (= (bvult heap_twice (_ bv32768 64)) (bvult heap_half (_ bv16384 64))))))\n"+
+ "(define-fun heap_restore_ok () Bool\n"+
+ " (= (bvsub heap_home_end (bvsub heap_home_end heap_tail)) heap_tail))\n"+
+ "(define-fun heap_laws_ok () Bool (and heap_commit heap_round_ok heap_cache heap_half_ok heap_restore_ok))\n"
+}
+
+hrFaults(z HRBlock)ß
+ §λ●<=1048576
+{
+ △ z.error!=""||λz.faults==0||λz.faults>1024{→ ""}
+ body←ჯz.faults"\n "
+ body==""||λbody>1048568?"":"(or "+body+")"
+}
+
+hrProof(arch ß,ops []Instruction,labels []AsmSymbol,index []ი)Θ
+ § certStatus(●)
+ §¬●.ok||λ●.data>0&&λ●.data<=8388608
+{
+ start←certPosition(labels,index,7)
+ slow←certPosition(labels,index,59)
+ △ slow<0{→ certErr("allocator reserve target missing")}
+ reserve←hrReserve(ops,slow,arch)
+ △ reserve.error!=""{→ certErr(reserve.error)}
+ fallback←hrFaults(reserve)
+ △ fallback==""{→ certErr("empty reserve challenge")}
+ front←"false"
+ △ start>=0{
+  fast←hrAllocate(ops,start)
+  △ fast.error!=""{→ certErr(fast.error)}
+  △ start+15>=λops||¬hrClosed(ops,start,start+23,7,ops[start+15].imm,2){
+   → certErr("unexpected branch into allocator")
+  }
+  front←hrFaults(fast)
+  △ front==""{→ certErr("empty allocation challenge")}
+ }
+ trimming←"false"
+ trim←certPosition(labels,index,98)
+ △ trim>=0{
+  △¬cfreshScratch(ops,certPosition(labels,index,45))||¬cfreshView(ops,certPosition(labels,index,57)){
+   → certErr("invalid trim receipt storage")
+  }
+  checks←hrTrimCode(ops,ჭ,arch)
+  △ checks.error!=""{→ certErr(checks.error)}
+  trimming←hrFaults(checks)
+  △ trimming==""{→ certErr("empty trim challenge")}
+ }
+ returned←"false"
+ keep←certPosition(labels,index,60)
+ △ keep>=0{
+  △¬cfreshView(ops,certPosition(labels,index,57))||¬cqCopyCode(ops,certPosition(labels,index,14)){
+   → certErr("invalid retain copy or view")
+  }
+  moves←hrReturnCode(ops,keep,arch)
+  △ moves.error!=""{→ certErr(moves.error)}
+  returned←hrFaults(moves)
+  △ returned==""{→ certErr("empty retain challenge")}
+ }
+ enter←"false"
+ exit←"false"
+ begin←certPosition(labels,index,94)
+ finish←certPosition(labels,index,95)
+ △ begin>=0||finish>=0{
+  before←hrIsoStart(ops,begin)
+  after←hrIsoStop(ops,finish,arch)
+  △ before.error!=""{→ certErr(before.error)}
+  △ after.error!=""{→ certErr(after.error)}
+  enter←hrFaults(before)
+  exit←hrFaults(after)
+  △ enter==""||exit==""{→ certErr("empty isolation challenge")}
+ }
+ measured←"false"
+ monitor←certPosition(labels,index,93)
+ △ monitor>=0{
+  △¬cfreshScratch(ops,certPosition(labels,index,45))||¬cfreshView(ops,certPosition(labels,index,57))||¬cqCopyCode(ops,certPosition(labels,index,14)){→ certErr("invalid usage receipt storage")}
+  sample←hrUsageCode(ops,monitor,arch)
+  △ sample.error!=""{→ certErr(sample.error)}
+  measured←hrFaults(sample)
+  △ measured==""{→ certErr("empty usage challenge")}
+ }
+ traffic←hvStorage(ops,labels,index)
+ △ traffic.error!=""{→ certErr(traffic.error)}
+ declaration←""
+ storage←"false"
+ △λtraffic.faults>0{
+  witnesses←hrFaults(traffic)
+  △ witnesses==""{→ certErr("empty vector traffic challenge")}
+  declaration←hvHeader()
+  storage←witnesses
+  △ certPosition(labels,index,30)>=0{
+   declaration←declaration+hvRoomFacts()
+   storage←"(or "+storage+" (not heap_room_ok))"
+  }
+  △ certPosition(labels,index,39)>=0{
+   declaration←declaration+hvAppendFacts()
+   storage←"(or "+storage+" (not heap_append_ok))"
+  }
+  △ certPosition(labels,index,14)>=0{
+   declaration←declaration+hvCopyFacts()
+   storage←"(or "+storage+" (not heap_copy_ok))"
+  }
+ }
+ pad←certBV(arch=="darwin-arm64"?16383:4095)
+ header←"; Decoded allocator transitions.\n"+hrHeader()+"(define-fun heap_pad () W "+pad+")\n"
+ script←header+hrLaws()+declaration+"(define-fun heap_fast_bad () Bool "+front+")\n"+
+  "(define-fun heap_reserve_bad () Bool "+fallback+")\n"+
+  "(define-fun heap_trim_bad () Bool "+trimming+")\n"+
+  "(define-fun heap_return_bad () Bool "+returned+")\n"+
+  "(define-fun heap_enter_bad () Bool "+enter+")\n"+
+  "(define-fun heap_exit_bad () Bool "+exit+")\n"+
+  "(define-fun heap_measure_bad () Bool "+measured+")\n"+
+  "(define-fun heap_storage_bad () Bool "+storage+")\n"+
+  "(define-fun heap_bad () Bool (or heap_storage_bad heap_measure_bad heap_fast_bad heap_reserve_bad heap_trim_bad heap_return_bad "+
+   "heap_enter_bad heap_exit_bad (not heap_laws_ok)))"
+ △λscript>8388608||λscript==0{→ certErr("allocator challenge too large")}
+ Θ(■,script,"")
+}

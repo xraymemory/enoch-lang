@@ -1,0 +1,114 @@
+Ђ "std/py/numbers"
+Ђ "std/py/statisticsorder"
+
+☆ statSample(a []ი)β{
+ 0<λ(a)&&λ(a)<=10000&&∀(j,0,λ(a),-1000000000<=a[j]&&a[j]<=1000000000)
+}
+
+statMedian(a []ი)NumRatio
+ † statSample(a)
+ § ●.denominator==(λ(a)%2==1?1:2)
+ § -2000000000<=●.numerator&&●.numerator<=2000000000
+ § λ(a)%2==0||Э(k,0,λ(a),●.numerator==a[k])
+{
+ m←statMiddle(a)
+ λ(a)%2==1?NumRatio(m.hi,1):NumRatio(m.lo+m.hi,2)
+}
+
+StatBin{first,past,midpoint}
+statCentralBin(a []ი)StatBin
+ † λ(a)>0&&statAscending(a)
+ § 0<=●.first&&●.first<=λ(a)/2&&λ(a)/2<●.past&&●.past<=λ(a)
+ § ●.midpoint==a[λ(a)/2]
+ § ∀(j,●.first,●.past,a[j]==●.midpoint)
+ § ●.first==0||a[●.first-1]!=●.midpoint
+ § ●.past==λ(a)||a[●.past]!=●.midpoint
+{
+ k←λ(a)/2
+ x←a[k]
+ ი←k
+ ტ ი>0&&a[ი-1]==x ¶ 0<=ი&&ი<=k ¶ ∀(j,ი,k,a[j]==x) ▼ ი{
+  ი←ი-1
+ }
+ end←k+1
+ ტ end<λ(a)&&a[end]==x
+  ¶ k<end&&end<=λ(a)
+  ¶ ∀(j,ი,end,a[j]==x)
+  ▼ λ(a)-end{
+  end←end+1
+ }
+ StatBin(ი,end,x)
+}
+
+statMedianGrouped(a []ი,width)NumRatio
+ † statSample(a)&&1<=width&&width<=1000000000
+ § 2<=●.denominator&&●.denominator<=2×λ(a)&&●.denominator%2==0
+{
+ t←statSorted(a)
+ c←statCentralBin(t)
+ count←c.past-c.first
+ NumRatio(2×c.midpoint×count+width×(λ(a)-c.first-c.past),2×count)
+}
+
+// Divide the population or sample into n parts by exact interpolation.
+☆ statRank(size,k,n,inclusive β){
+ inclusive?k×(size-1):k×(size+1)-n
+}
+☆ statFloorRank(size,rank,n){
+ n<=0||size<2||rank<0?0:rank/n>size-2?size-2:rank/n
+}
+☆ statBlend(x,y,n,d){x×(n-d)+y×d}
+☆ statPoint(a []ი,rank,n,j){
+ λ(a)==0?0:λ(a)==1?a[0]×n:
+ j<0||j>=λ(a)-1?0:statBlend(a[j],a[j+1],n,rank-j×n)
+}
+☆ statFormula(a []ი,k,n,inclusive β){
+ statPoint(a,statRank(λ(a),k,n,inclusive),n,
+  statFloorRank(λ(a),statRank(λ(a),k,n,inclusive),n))
+}
+
+statQuantileAt(a []ი,k,n,inclusive β)NumRatio
+ † statSample(a)&&statAscending(a)&&1<=k&&k<n&&n<=10000
+ § ●.numerator==statFormula(a,k,n,inclusive)&&●.denominator==n
+{
+ △ λ(a)==1{→ NumRatio(a[0]×n,n)}
+ rank←statRank(λ(a),k,n,inclusive)
+ j←statFloorRank(λ(a),rank,n)
+ NumRatio(statBlend(a[j],a[j+1],n,rank-j×n),n)
+}
+
+statQuantilesSorted(t []ი,n,inclusive β)[]NumRatio
+ † statSample(t)&&statAscending(t)&&1<=n&&n<=10000
+ § λ(●)==n-1&&∀(k,0,λ(●),●[k].denominator==n)
+{
+ qs←║(NumRatio)
+ ტ λ(qs)<n-1
+  ¶ λ(qs)<n&&∀(k,0,λ(qs),qs[k].denominator==n)
+  ▼ n-1-λ(qs){
+  point←statQuantileAt(t,λ(qs)+1,n,inclusive)
+  ✔ point.numerator==statFormula(t,λ(qs)+1,n,inclusive)
+  qs←Ψ(qs,point)
+ }
+ qs
+}
+
+statQuantiles(a []ი,n,inclusive β)[]NumRatio
+ † statSample(a)&&1<=n&&n<=10000
+ § λ(●)==n-1&&∀(k,0,λ(●),●[k].denominator==n)
+{
+ t←statSorted(a)
+ statQuantilesSorted(t,n,inclusive)
+}
+
+Ж statCutsExamples{
+ a←Ψ(Ψ(Ψ(Ψ(║(ი),1),3),4),2)
+ m←statMedian(a)
+ ✔ m.numerator==5&&m.denominator==2
+ grouped←statMedianGrouped(a,1)
+ ✔ grouped.numerator==5&&grouped.denominator==2
+ excl←statQuantiles(a,4,□)
+ incl←statQuantiles(a,4,■)
+ ✔ excl[0].numerator==5&&excl[1].numerator==10&&excl[2].numerator==15
+ ✔ incl[0].numerator==7&&incl[1].numerator==10&&incl[2].numerator==13
+ ✔ statQuantileAt(Ψ(║(ი),-3),1,2,■).numerator==-6
+}

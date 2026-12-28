@@ -1,0 +1,88 @@
+// Cooperative ARM64 actor rounds. Only the single-reply worker selected
+// by flatKernel uses this protocol. All other receivers keep the two-way
+// socket protocol. Slots 0..31 in the private actors frame are scratch here.
+// Shared 80 is the coordinator's monotonically increasing round, or -1 at
+// shutdown. A slow participant sets shared 88. The next round switches
+// permanently to socket coordination (epoch -2), after all prior releases
+// have been acquired. Shared 128*(lane+1) belongs to one worker.
+// These words are naturally aligned and have exactly one writer apiece.
+
+// Request a mode change only after startup. The flag is monotone. A
+// simultaneous request by any number of lanes has the same effect.
+☆ sysBarrierContended()ß{
+ "load r4 sp 192; imm r7 88; add r4 r4 r7; imm r7 1; release r7 r4;"
+}
+
+// Socket readability can signal either a closed peer or an announced
+// change to blocking coordination. Linux ARM64 uses a fresh timespec.
+☆ sysBarrierPoll(mac β)ß{
+ "imm r7 4294967296; or r0 r0 r7; store r0 sp 8; mov r0 sp; imm r7 8; add r0 r0 r7; imm r1 1;"+
+ (mac?"imm r2 1;":"imm r3 0; store r3 sp 16; imm r4 1000000; store r4 sp 24; mov r2 sp; imm r7 16; add r2 r2 r7; imm r4 8;")+
+ "syscall poll; imm r7 -4; eq r1 r0 r7;"
+}
+
+// Acquire the epoch before reading any descriptors. An orphan spinning on
+// the previous epoch observes closure through the socket and exits.
+☆ sysBarrierWorker(mac β)ß{
+ "label L75; imm r1 1; store r1 sp 0;"+
+ "label L76; load r5 sp 192; imm r7 80; add r5 r5 r7; load r6 sp 0; imm r3 65536; imm r7 -1; imm r4 0;"+
+ "label L77; acquire r2 r5; eq r1 r2 r6; jnz r1 L78; lt r1 r2 r4; jnz r1 L19;"+
+ "add r3 r3 r7; jnz r3 L77; imm r7 2; le r4 r6 r7; jnz r4 L79;"+sysBarrierContended()+
+ "label L79; load r0 sp 1304;"+sysBarrierPoll(mac)+
+ "jnz r1 L76; jz r0 L76; jmp L19;"+
+ "label L78; load r0 sp 192; load r1 sp 1280; call actorLane; jnz r0 L18;"+
+ "load r1 sp 1280; imm r7 1; add r1 r1 r7; imm r7 7; shl r1 r1 r7; load r2 sp 192; add r2 r2 r1;"+
+ "load r6 sp 0; release r6 r2; imm r7 1; add r6 r6 r7; store r6 sp 0; jmp L76;"
+}
+
+// The first batch sends the ordinary wakeup byte. Later releases publish
+// the fully updated bank pointers and the previous round's committed writes.
+☆ sysBarrierStart()ß{
+ "label L24; load r2 sp 176; imm r7 1; eq r3 r2 r7; jnz r3 L28;"+
+ "load r2 sp 192; imm r7 88; add r4 r2 r7; acquire r6 r4; imm r7 80; add r2 r2 r7;"+
+ "jz r6 L83; imm r6 -2; release r6 r2; jmp L84;"+
+ "label L83; load r5 sp 128; imm r7 1; add r6 r5 r7; release r6 r2; jnz r5 L28;"+
+ "label L84; mov r0 sp; imm r7 272; add r0 r0 r7;"
+}
+
+// Advance only after acquiring exactly this epoch from every active lane.
+// The slow path probes one worker for failure, then rechecks its word.
+☆ sysBarrierJoin(mac β)ß{
+ "label L28; load r0 sp 192; imm r1 0; call actorLane; jnz r0 L1; imm r1 1; store r1 sp 0;"+
+ "load r4 sp 192; imm r7 80; add r4 r4 r7; acquire r2 r4; imm r7 0; lt r2 r2 r7; jnz r2 L86;"+
+ "label L30; load r1 sp 0; load r2 sp 176; eq r3 r1 r2; jnz r3 L31;"+
+ "imm r7 1; load r6 sp 128; add r6 r6 r7; add r1 r1 r7; imm r7 7; shl r1 r1 r7;"+
+ "load r5 sp 192; add r5 r5 r1; imm r3 65536; imm r7 -1;"+
+ "label L32; acquire r2 r5; eq r2 r2 r6; jnz r2 L82; add r3 r3 r7; jnz r3 L32;"+
+ "imm r7 2; le r4 r6 r7; jnz r4 L85;"+sysBarrierContended()+
+ "label L85; load r2 sp 0; imm r7 4; shl r2 r2 r7; mov r0 sp; imm r7 256; add r0 r0 r7; add r0 r0 r2; load r0 r0 0;"+
+ sysBarrierPoll(mac)+"jnz r1 L30; jz r0 L30; jmp L1;"+
+ "label L82; load r1 sp 0; imm r7 1; add r1 r1 r7; store r1 sp 0; jmp L30;"+
+ "label L86; load r1 sp 0; load r2 sp 176; eq r3 r1 r2; jnz r3 L31;"+
+ "imm r7 4; shl r2 r1 r7; mov r0 sp; imm r7 256; add r0 r0 r7; add r0 r0 r2; load r0 r0 0;"+
+ "mov r1 sp; imm r7 8; add r1 r1 r7; imm r2 1; syscall read; imm r7 -4; eq r1 r0 r7; jnz r1 L86;"+
+ "imm r7 1; ne r1 r0 r7; jnz r1 L1; load r1 sp 0; add r1 r1 r7; store r1 sp 0; jmp L86;"
+}
+
+☆ sysBarrierStop()ß{
+ "label L2; load r5 sp 192; imm r7 80; add r5 r5 r7; imm r6 -1; release r6 r5; mov r0 sp; imm r7 272; add r0 r0 r7;"
+}
+
+// Arithmetic separation from all actor cells and all other lanes. A lane
+// outside the active interval remains asleep on its original control socket.
+☆ barrierSlot(lane){128×(lane+1)}
+○ barrierSeparation(active,slot,other)β
+ † 1<=active&&active<=4&&0<=slot&&slot<active&&0<=other&&other<active
+ §●&&barrierSlot(slot)%8==0&&80+8<=barrierSlot(slot)&&barrierSlot(slot)+8<=8320
+ § slot==other||barrierSlot(slot)+128<=barrierSlot(other)||barrierSlot(other)+128<=barrierSlot(slot)
+{■}
+
+Ж barrierTemplates{
+ ✔ barrierSeparation(4,1,3)
+ ტ mac ε [■,□]{
+  ✔φsysBarrierWorker(mac)"acquire r2 r5;">=0
+  ✔φsysBarrierWorker(mac)"release r6 r2;">=0
+  ✔φsysBarrierJoin(mac)"acquire r2 r5;">=0
+  ✔φsysBarrierPoll(mac)"syscall poll;">=0
+ }
+}

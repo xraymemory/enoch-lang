@@ -1,0 +1,284 @@
+Ђ "std/result"
+
+// Magnitudes use little-endian base-10^9 limbs. The empty sequence is zero.
+// A product, another limb and the incoming carry fit in one signed word.
+BigValue{ok β,negative β,d []ი}
+BigCell{digit,carry}
+
+☆ bigLimb(v)β{0<=v&&v<1000000000}
+☆ bigDigits(d []ი)β{∀(ი,0,λ(d),bigLimb(d[ი]))}
+☆ bigNormal(d []ი)β{λ(d)<=2048&&bigDigits(d)&&(λ(d)==0||d[λ(d)-1]!=0)}
+☆ bigSane(v BigValue)β{
+ bigNormal(v.d)&&(λ(v.d)==0?¬v.negative:v.ok)
+}
+☆ bigZero()BigValue{BigValue(■,□,║(ი))}
+☆ bigInvalid()BigValue{BigValue(□,□,║(ი))}
+☆ bigOne()BigValue{BigValue(■,□,Ψ(║(ი),1))}
+☆ bigNegate(v BigValue)BigValue{BigValue(v.ok,¬v.negative&&λ(v.d)>0,v.d)}
+☆ bigMagnitude(v BigValue)BigValue{BigValue(v.ok,□,v.d)}
+☆ bigAt(d []ი,j){j<0||j>=λ(d)?0:d[j]}
+☆ bigSame(a []ი,β []ი)β{λ(a)==λ(β)&&∀(j,0,λ(a),a[j]==β[j])}
+☆ bigBefore(a []ი,β []ი)β{
+ λ(a)<λ(β)||λ(a)==λ(β)&&Э(j,0,λ(a),a[j]<β[j]&&∀(k,j+1,λ(a),a[k]==β[k]))
+}
+
+○ bigTrimWords(d []ი,negative β)BigValue
+ † λ(d)<=2048&&bigDigits(d)
+ § ●.ok&&bigSane(●)&&λ(●.d)<=λ(d)
+ § ●.negative==(negative&&λ(●.d)>0)
+ § ∀(j,0,λ(●.d),●.d[j]==d[j])&&∀(j,λ(●.d),λ(d),d[j]==0)
+{
+ k←λ(d)
+ ტ k>0&&d[k-1]==0
+  ¶ 0<=k&&k<=λ(d)&&∀(j,k,λ(d),d[j]==0)
+  ▼ k{k←k-1}
+ BigValue(■,negative&&k>0,d[0:k])
+}
+
+☆ bigStart(text ß){λ(text)>0&&(text[0]==45||text[0]==43)?1:0}
+☆ bigDecimalDigits(text ß,start,end)β{
+ 0<=start&&start<=end&&end<=λ(text)&&∀(j,start,end,48<=text[j]&&text[j]<=57)
+}
+☆ bigDecimal(text ß)β{
+ λ(text)<=9001&&bigStart(text)<λ(text)&&bigDecimalDigits(text,bigStart(text),λ(text))
+}
+☆ bigPower(n){
+ n<0||n>9?0:[1,10,100,1000,10000,100000,1000000,10000000,100000000,1000000000][n]
+}
+
+○ bigReadGroup(text ß,lo,hi)
+ † bigDecimalDigits(text,lo,hi)&&hi-lo<=9
+ § bigLimb(●)&&●<bigPower(hi-lo)
+ § hi-lo!=1||●==text[lo]-48
+ ▼ hi-lo
+{
+ △ lo==hi{→ 0}
+ prefix←bigReadGroup(text,lo,hi-1)
+ ✔ bigPower(hi-lo)==10×bigPower(hi-lo-1)
+ prefix×10+text[hi-1]-48
+}
+
+○ bigRead(text ß)BigValue
+ § bigSane(●)&&●.ok==bigDecimal(text)
+ § λ(●.d)<=(λ(text)+8)/9
+ § ●.negative==(●.ok&&λ(●.d)>0&&text[0]==45)
+{
+ △ ¬bigDecimal(text){→ bigInvalid()}
+ start←bigStart(text)
+ ი←λ(text)
+ digits←║(ი)
+ ტ ი>start
+  ¶ start<=ი&&ი<=λ(text)&&λ(digits)×9<=λ(text)-ი+8
+  ¶ λ(digits)×9==λ(text)-ი||ი==start
+  ¶ bigDigits(digits)
+  ▼ ი-start{
+  lo←ი-9>start?ი-9:start
+  digits←Ψ(digits,bigReadGroup(text,lo,ი))
+  ი←lo
+ }
+ bigTrimWords(digits,text[0]==45)
+}
+
+○ bigWordCompare(a []ი,β []ი)
+ † bigNormal(a)&&bigNormal(β)
+ § -1<=●&&●<=1
+ § (●==0)==bigSame(a,β)
+ § ●>=0||bigBefore(a,β)
+ § ●<=0||bigBefore(β,a)
+ § λ(a)==λ(β)||●==(λ(a)<λ(β)?-1:1)
+{
+ △ λ(a)!=λ(β){→ λ(a)<λ(β)?-1:1}
+ ი←λ(a)
+ ტ ი>0 ¶ 0<=ი&&ი<=λ(a)&&∀(k,ი,λ(a),a[k]==β[k]) ▼ ი{
+  ი←ი-1
+  △ a[ი]!=β[ი]{→ a[ი]<β[ი]?-1:1}
+ }
+ 0
+}
+
+○ bigSignedCompare(a BigValue,β BigValue)
+ † bigSane(a)&&bigSane(β)
+ § -1<=●&&●<=1
+ § (●==0)==(a.negative==β.negative&&bigSame(a.d,β.d))
+ § a.negative==β.negative||●==(a.negative?-1:1)
+{
+ △ a.negative!=β.negative{→ a.negative?-1:1}
+ cmp←bigWordCompare(a.d,β.d)
+ △ a.negative{→ -cmp}
+ cmp
+}
+
+// Exact local equations expose every carry and borrow. A subtraction
+// represents its borrow as -1, keeping the digit itself nonnegative.
+○ bigLinearCell(x,y,carry,subtract β)BigCell
+ † bigLimb(x)&&bigLimb(y)&& -1<=carry&&carry<=1
+ † subtract?carry<=0:carry>=0
+ § bigLimb(●.digit)&& -1<=●.carry&&●.carry<=1
+ § subtract?●.carry<=0:●.carry>=0
+ § ●.carry×1000000000+●.digit==x+(subtract?-y:y)+carry
+{
+ n←x+(subtract?-y:y)+carry
+ △ n<0{→ BigCell(n+1000000000,-1)}
+ △ n>=1000000000{→ BigCell(n-1000000000,1)}
+ BigCell(n,0)
+}
+
+○ bigProductCell(x,y,existing,carry)BigCell
+ † bigLimb(x)&&bigLimb(y)&&bigLimb(existing)&&bigLimb(carry)
+ § bigLimb(●.digit)&&bigLimb(●.carry)
+ § ●.carry×1000000000+●.digit==x×y+existing+carry
+ § ●.carry×1000000000+●.digit<=999999998000000001+existing+carry
+{
+ t←x×y+existing+carry
+ ✔ 0<=t&&t<=999999999999999999
+ BigCell(t%1000000000,t/1000000000)
+}
+
+○ bigLinear(a BigValue,β BigValue,subtract β)BigValue
+ † bigSane(a)&&bigSane(β)
+ § bigSane(●)
+ § λ(●.d)<=(λ(a.d)>λ(β.d)?λ(a.d):λ(β.d))+1
+ § ¬●.ok||●.negative==(a.negative&&λ(●.d)>0)
+ § ¬●.ok||a.ok&&β.ok
+{
+ △ ¬a.ok||¬β.ok{→ bigInvalid()}
+ n←λ(a.d)>λ(β.d)?λ(a.d):λ(β.d)
+ out←║(ი)
+ carry←0
+ k←0
+ ტ k<n
+  ¶ λ(out)==k&&k<=n&&bigDigits(out)
+  ¶ -1<=carry&&carry<=1&&(subtract?carry<=0:carry>=0)
+  ▼ n-k{
+  cell←bigLinearCell(bigAt(a.d,k),bigAt(β.d,k),carry,subtract)
+  out←Ψ(out,cell.digit)
+  carry←cell.carry
+  k←k+1
+ }
+ △ carry<0||carry!=0&&λ(out)==2048{→ bigInvalid()}
+ △ carry!=0{out←Ψ(out,carry)}
+ bigTrimWords(out,a.negative)
+}
+
+○ bigSum(a BigValue,β BigValue)BigValue
+ † bigSane(a)&&bigSane(β)
+ § bigSane(●)
+ § λ(●.d)<=(λ(a.d)>λ(β.d)?λ(a.d):λ(β.d))+1
+ § ¬●.ok||a.ok&&β.ok
+{
+ △ a.negative==β.negative{→ bigLinear(a,β,□)}
+ △ bigWordCompare(a.d,β.d)<0{→ bigLinear(β,a,■)}
+ bigLinear(a,β,■)
+}
+
+// Along one diagonal at most m products remain. Express the bound
+// (m+1)(B-1) + done*(B-1)^2 as a pair of limbs. The high limb is at
+// most m+done*(B-2), and at equality the low limb is at most B-1-m+done.
+// This avoids ever materializing the potentially 71-bit partial sum.
+☆ bigCarryBound(v BigCell,done,m)β{
+ bigLimb(v.digit)&&0<=v.carry&&
+ (v.carry<m+999999998×done||
+  v.carry==m+999999998×done&&v.digit<=999999999-m+done)
+}
+
+○ bigConvolveStep(x,y,v BigCell,done,m)BigCell
+ † bigLimb(x)&&bigLimb(y)&&0<=done&&done<m&&m<=2048&&bigCarryBound(v,done,m)
+ § bigCarryBound(●,done+1,m)
+ § (●.carry-v.carry)×1000000000+●.digit==x×y+v.digit
+{
+ cell←bigProductCell(x,y,v.digit,0)
+ BigCell(cell.digit,v.carry+cell.carry)
+}
+
+○ bigDiagonal(a []ი,β []ი,k,carry)BigCell
+ † bigNormal(a)&&bigNormal(β)&&λ(a)>0&&λ(β)>0&&λ(a)+λ(β)<=2048
+ † 0<=k&&k<λ(a)+λ(β)-1
+ † 0<=carry&&carry<=(λ(a)+λ(β)-k)×999999999
+ § bigLimb(●.digit)&&0<=●.carry&&●.carry<=(λ(a)+λ(β)-1-k)×999999999
+{
+ m←λ(a)+λ(β)-1-k
+ first←k>=λ(β)?k-λ(β)+1:0
+ end←k<λ(a)?k+1:λ(a)
+ v←BigCell(carry%1000000000,carry/1000000000)
+ j←first
+ ტ j<end
+  ¶ first<=j&&j<=end&&bigCarryBound(v,j-first,m)
+  ▼ end-j{
+  v←bigConvolveStep(a[j],β[k-j],v,j-first,m)
+  j←j+1
+ }
+ v
+}
+
+○ bigProduct(a BigValue,β BigValue)BigValue
+ † bigSane(a)&&bigSane(β)
+ § bigSane(●)&&λ(●.d)<=λ(a.d)+λ(β.d)
+ § ●.ok==(a.ok&&β.ok&&λ(a.d)+λ(β.d)<=2048)
+ § ¬●.ok||●.negative==((a.negative!=β.negative)&&λ(●.d)>0)
+{
+ n←λ(a.d)+λ(β.d)
+ △ ¬a.ok||¬β.ok||n>2048{→ bigInvalid()}
+ △ λ(a.d)==0||λ(β.d)==0{→ bigZero()}
+ d←║(ი)
+ carry←0
+ k←0
+ ტ k<n-1
+  ¶ λ(d)==k&&k<=n-1&&bigDigits(d)
+  ¶ 0<=carry&&carry<=(n-k)×999999999
+  ▼ n-1-k{
+  ▷←bigDiagonal(a.d,β.d,k,carry)
+  d←Ψ(d,▷.digit)
+  carry←▷.carry
+  k←k+1
+ }
+ △ carry!=0{d←Ψ(d,carry)}
+ bigTrimWords(d,a.negative!=β.negative)
+}
+
+○ bigTriple(x)ß
+ † 0<=x&&x<1000
+ § λ(●)==3&&∀(j,0,3,48<=●[j]&&●[j]<=57)
+ § (●[0]-48)×100+(●[1]-48)×10+●[2]-48==x
+{ბ(48+x/100)+ბ(48+x/10%10)+ბ(48+x%10)}
+
+○ bigNine(x)ß
+ † bigLimb(x)
+ § λ(●)==9&&bigDecimalDigits(●,0,9)
+{bigTriple(x/1000000)+bigTriple(x/1000%1000)+bigTriple(x%1000)}
+
+○ bigRenderRange(words []ი,lo,hi)ß
+ † bigDigits(words)&&0<=lo&&lo<=hi&&hi<=λ(words)&&λ(words)<=2048
+ § λ(●)==(hi-lo)×9&&bigDecimalDigits(●,0,λ(●))
+ ▼ hi-lo
+{
+ △ lo==hi{→ ""}
+ △ hi==lo+1{→ bigNine(words[lo])}
+ mid←(lo+hi)/2
+ bigRenderRange(words,mid,hi)+bigRenderRange(words,lo,mid)
+}
+
+○ bigRender(x BigValue)Θ
+ † bigSane(x)
+ § validOutcome(●)&&●.ok==x.ok
+ § ¬●.ok||1<=λ(●.data)&&λ(●.data)<=18433
+ § ¬x.ok||λ(x.d)!=0||●.data=="0"
+{
+ △ ¬x.ok{→ failure("invalid integer or arithmetic limit exceeded")}
+ △ λ(x.d)==0{→ success("0")}
+ text←bigRenderRange(x.d,0,λ(x.d))
+ j←0
+ ტ j<λ(text)-1&&text[j]==48 ¶ 0<=j&&j<λ(text) ▼ λ(text)-j{j←j+1}
+ success((x.negative?"-":"")+text[j:λ(text)])
+}
+
+Ж bigMagnitudeCases{
+ ✔ ¬bigRead("+").ok&&¬bigRead("").ok&&¬bigRead("189.0").ok
+ ✔ bigRender(bigRead("+000000000001234")).data=="1234"&&bigRender(bigRead("-0")).data=="0"
+ a←bigRead("999999999999999999")
+ β←bigRead("2")
+ ✔ bigRender(bigSum(a,β)).data=="1000000000000000001"
+ ✔ bigRender(bigSum(β,bigNegate(a))).data=="-999999999999999997"
+ ✔ bigRender(bigProduct(a,a)).data=="999999999999999998000000000000000001"
+ ✔ bigSignedCompare(a,β)==1&&bigSignedCompare(bigNegate(a),β)== -1
+ ✔ bigSignedCompare(bigNegate(a),bigNegate(β))== -1&&bigSignedCompare(a,a)==0
+}

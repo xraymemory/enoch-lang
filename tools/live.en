@@ -1,0 +1,85 @@
+Ђ "std/livestep"
+Ђ "../bootstrap/install.en"
+
+liveUnchanged(source ß,prior ß)β § ¬●||λ(prior)>0{
+ actual←რ(source)
+ actual.ok&&λ(prior)>0&&actual.data==prior
+}
+
+// When the input is unchanged this scalar call owns the temporary data
+// for the entire tick. Its caller keeps only the updated integer.
+liveSteady(old LiveSession,value)
+ § old.generation>0||●==value
+{
+ △ old.generation<=0{→ value}
+ x←LiveState(old.state.version,value)
+ next←liveRun(old.program,x,□)
+ △ ¬next.ok{★("rejected: active step failed");→ value}
+ ★("generation="+ς(old.generation)+" version="+ς(x.version)+" value="+ς(next.state.value))
+ next.state.value
+}
+
+// Run this native binary directly, not under `enochc run` (which captures
+// output until exit). Infinite watch uses a positive polling delay.
+watch(source ß,cc ß,work ß,initial,steps,ms)
+ † steps>0&&0<=ms&&ms<=60000
+ § ●==0||●==1
+{
+ session←liveStart(initial)
+ value←initial
+ failed←□
+ left←steps
+ ტ left>0 ¶ 0<=left&&left<=steps ¶ liveSessionValid(session) ▼ left{
+  △ steps==9223372036854775807&&session.generation>0&&liveUnchanged(source,session.seen){
+   value←liveSteady(session,value)
+  }▽{
+   session.state.value←value
+   turn←liveAdvance(cc,work,რ(source),session)
+   session←turn.session
+   value←session.state.value
+   △ λ(turn.error)>0{
+    failed←■
+    ★("rejected: "+turn.error)
+   }
+   △ turn.advanced{
+    ★("generation="+ς(session.generation)+" version="+ς(session.state.version)+" value="+ς(value))
+   }
+  }
+  left←left-1
+  △ left>0&&ms>0&&…(ms)!=0{★("poll delay failed");→ 1}
+ }
+ failed?1:0
+}
+
+☆ liveUsage()ß{
+ "usage: live MODULE.en [--steps N] [--ms 250] [--initial 0] [--cc bin/enochc] [--work build]"
+}
+liveOptionsError() § ●==1{★(liveUsage());1}
+►() § ●==0||●==1{
+ source←გ(1)
+ △ source=="--help"{→ ★(liveUsage())}
+ △ ¬livePath(source)||¬ჰ(source,".en")||ღ()%2!=1{→ liveOptionsError()}
+ cc←installFile("bin/enochc")
+ work←"build"
+ initial←0
+ steps←9223372036854775807
+ ms←250
+ n←ღ()
+ ი←2
+ ტ ი<n ¶ 2<=ი&&ი<=n+1 ▼ n-ი{
+  key←გ(ი)
+  text←გ(ი+1)
+  △ key=="--steps"{steps←№(text,-1)}
+  ▽ △ key=="--ms"{ms←№(text,-1)}
+  ▽ △ key=="--initial"{
+   initial←№(text,0)
+   △ ς(initial)!=text{→ liveOptionsError()}
+  }▽ △ key=="--cc"{cc←text}
+  ▽ △ key=="--work"{work←text}
+  ▽{→ liveOptionsError()}
+  ი←ი+2
+ }
+ △ ¬livePath(cc)||φ(cc,"/")<0||¬livePath(work)||ა(work,"-")||steps<=0||ms<0||ms>60000||
+  ms==0&&steps>10000{→ liveOptionsError()}
+ watch(source,cc,work,initial,steps,ms)
+}

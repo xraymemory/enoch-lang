@@ -1,0 +1,108 @@
+Ђ "certarenareserve.en"
+
+// One scan step handles an arbitrary active slab. The low boundary is
+// the mark in the last slab and the payload start in every newer slab.
+☆ hrOutside()ß{
+ vcTwo("or",hrBefore("heap_mark","heap_walk"),hrBefore("heap_walk_end","heap_mark"))
+}
+☆ hrLow()ß{vcIf(hrOutside(),"heap_walk","heap_mark")}
+
+hrScanRoots(z HRBlock)HRBlock
+ § hrProgress(z,●,0)
+{
+ a←hrReg(z,2,"heap_walk")
+ a←hrReg(a,3,"heap_walk_end")
+ a←hrReg(a,4,"heap_mark")
+ hrReg(a,5,certBit(hrOutside()))
+}
+
+hrCheckHit(ops []Instruction,z HRBlock,source,flag,skip,ptr ß)HRBlock
+ § hrGood(●)
+{
+ a←hrLoad(ops,z,"heap_sp",source,ptr)
+ low←hrBefore(ptr,hrLow())
+ high←hrBefore(ptr,"heap_walk_end")
+ a←hrMath(ops,a,1)
+ a←hrReg(hrScanRoots(a),1,hrLow())
+ a←hrBranch(ops,a,skip,low)
+ a←hrMath(ops,a,1)
+ a←hrReg(hrScanRoots(a),1,hrLow())
+ a←hrBranch(ops,a,skip,vcNot(high))
+ // Reaching the store proves high. Check the actual stored word rather
+ // than trusting the instruction immediately preceding the branch.
+ a←hrStore(ops,a,"heap_sp",flag,certBit(high))
+ hrFixed(ops,a,0,skip)
+}
+
+hrScan(ops []Instruction,k,β)HRBlock
+ § hrGood(●)
+{
+ a←hrLive(hrStart(k),"heap_descriptor","","","","","","heap_mark","")
+ a←hrFixed(ops,a,0,60)
+ a←hrFixed(ops,a,1,96)
+ a←hrStore(ops,a,"heap_sp",0,"heap_mark")
+ a←hrStore(ops,a,"heap_sp",8,"heap_descriptor")
+ a←hrLoad(ops,a,"heap_descriptor",0,"heap_length")
+ a←hrStore(ops,a,"heap_sp",16,"heap_length")
+ a←hrLoad(ops,a,"heap_descriptor",8,"heap_data")
+ a←hrStore(ops,a,"heap_sp",24,"heap_data")
+ a←hrMath(ops,a,1)
+ a←hrStore(ops,a,"heap_sp",32,hrZero())
+ a←hrStore(ops,a,"heap_sp",40,hrZero())
+ a←hrFixed(ops,hrReg(a,0,hrZero()),37,59)
+ a←hrLive(a,"","","","","","","","")
+ a←hrLoad(ops,a,"heap_ctx",120,"heap_start")
+ a←hrLoad(ops,a,"heap_ctx",8,"heap_limit")
+ a←hrLoad(ops,a,"heap_sp",0,"heap_mark")
+ a←hrReg(hrReg(hrReg(a,2,"heap_start"),3,"heap_limit"),4,"heap_mark")
+ a←hrFixed(ops,a,0,β+1)
+ a←hrLive(a,"","","heap_walk","heap_walk_end","heap_mark","","","")
+ a←hrBranch(ops,a,3,certZero("heap_walk"))
+ a←hrMath(ops,a,4)
+ a←hrReg(hrScanRoots(a),1,"heap_walk")
+ a←hrBranch(ops,a,β+2,hrOutside())
+ a←hrReg(hrScanRoots(hrMath(ops,a,1)),1,"heap_mark")
+ a←hrFixed(ops,a,0,β+2)
+ a←hrLive(a,"",hrLow(),"heap_walk","heap_walk_end","heap_mark",certBit(hrOutside()),"","")
+ a←hrCheckHit(ops,a,8,32,β+3,"heap_descriptor")
+ a←hrCheckHit(ops,a,24,40,β+4,"heap_data")
+ a←hrBranch(ops,a,β+5,vcNot(hrOutside()))
+ a←hrLoad(ops,a,"heap_walk",-24,"heap_parent_end")
+ a←hrLoad(ops,a,"heap_walk",-32,"heap_parent")
+ a←hrReg(hrReg(hrReg(a,2,"heap_parent"),3,"heap_parent_end"),4,"heap_mark")
+ hrFixed(ops,a,34,β+1)
+}
+
+// A borrowed descriptor survives unchanged. An empty new value uses
+// the permanent empty descriptor. An old payload with a new descriptor
+// needs only a fresh view, with the original byte address and length.
+hrBorrow(ops []Instruction,z HRBlock,β)HRBlock
+ § hrGood(●)
+{
+ a←hrFixed(ops,z,0,β+5)
+ a←hrLive(a,"","","heap_home","heap_home_end","heap_mark","","","")
+ a←hrLoad(ops,a,"heap_sp",32,"heap_desc_flag")
+ a←hrReg(hrReg(hrReg(a,2,"heap_home"),3,"heap_home_end"),4,"heap_mark")
+ a←hrBranch(ops,a,β+6,certBool("heap_desc_flag"))
+ a←hrStore(ops,a,"heap_ctx",0,"heap_mark")
+ a←hrLoad(ops,a,"heap_sp",8,"heap_descriptor")
+ a←hrFixed(ops,hrReg(a,0,"heap_descriptor"),34,β)
+ a←hrFixed(ops,a,0,β+6)
+ a←hrLive(a,"","","heap_home","heap_home_end","heap_mark","","","")
+ a←hrLoad(ops,a,"heap_sp",40,"heap_data_flag")
+ a←hrLoad(ops,a,"heap_sp",16,"heap_length")
+ a←hrReg(hrReg(hrReg(a,2,"heap_home"),3,"heap_home_end"),4,"heap_mark")
+ a←hrBranch(ops,a,β+17,certZero("heap_length"))
+ a←hrReg(a,1,"heap_length")
+ a←hrBranch(ops,a,β+8,certBool("heap_data_flag"))
+ a←hrFixed(ops,a,0,β+7)
+ a←hrStore(ops,a,"heap_ctx",0,"heap_mark")
+ a←hrLoad(ops,a,"heap_sp",24,"heap_data")
+ a←hrFixed(ops,hrReg(hrReg(a,0,"heap_data"),1,"heap_length"),37,57)
+ a←hrFixed(ops,a,34,β)
+ a←hrFixed(ops,a,0,β+17)
+ a←hrLive(a,"","","","","heap_mark","","","")
+ a←hrStore(ops,a,"heap_ctx",0,"heap_mark")
+ a←hrLoad(ops,a,"heap_ctx",40,"heap_empty")
+ hrFixed(ops,hrReg(a,0,"heap_empty"),34,β)
+}

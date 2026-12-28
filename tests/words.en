@@ -1,0 +1,69 @@
+// Exercise fresh solver input, native code and a separate proof reader.
+// A failed translation must leave an already verified destination intact.
+☆ wordFile()ß{"build/proof-check/word-law.en"}
+☆ wordImage()ß{"build/proof-check/word-law"}
+☆ wordRequest()ß{"build/proof-check/word-law.smt2"}
+☆ wordProof()ß{"build/proof-check/word-law.proof"}
+☆ wordFour(a ß,β ß,c ß,d ß)[]ß{Ψ(Ψ(Ψ(Ψ(║(ß),a),β),c),d)}
+☆ wordExample()ß{"examples/terms/algebra.en"}
+☆ wordSource()ß{
+ "○ mul(x,y,z)§●==x×(y×z){(x×y)×z}\n"+
+ "○ cancel(x,y)§●==x{(x^y)^y}\n"+
+ "○ sameShift(x,n)β§●{(x<<n)==(x<<(n+64))}\n"+
+ "○ reverse(x)§●==x{~~x}\n"+
+ "►()§●==0{★mul(3,4,5);★cancel(-9223372036854775808,42);★sameShift(15,-1);★reverse(123)}\n"
+}
+
+checkWordSolver(cc ß) § ●==0||●==1{
+ △ ¬ს(wordFile(),wordSource(),384).ok{→ 1}
+ request←wordFour("verify",wordFile(),"-o",wordRequest())
+ build←wordFour("build",wordFile(),"-o",wordImage())
+ △ ¬ც(cc,request).ok||¬ც(cc,build).ok{→ 1}
+ replay←რ(wordRequest())
+ ტ op ε ["(bvmul ","(bvxor ","(bvshl ","(bvnot "]{
+  △ ¬replay.ok||φ(replay.data,op)<0{→ 1}
+ }
+ r←ც(wordImage(),║(ß))
+ △ ¬r.ok||r.data!="60\n-9223372036854775808\ntrue\n123\n"{→ 1}
+ prior←რ(wordImage())
+ △ ¬prior.ok||λ(prior.data)==0{→ 1}
+ ტ bad ε [
+  "○ broken(x,y,z)§●==x×(y-z){x×y+x×z}",
+  "○ broken(x,y,z)§●==x×(y×z){(x×y)×z+1}",
+  "○ broken(x,y)§●==y{(x^y)^y}",
+  "○ broken(x,n)β§●{(x<<n)==(x<<(n+63))}",
+  "○ broken(x)β§●{((x×x)/x)==((x×x)/x)}",
+  "○ broken(v []ი)β§●{(v[0]×v[0])==(v[0]×v[0])}",
+  "○ broken(x,y)§●==x{(x^y)^x}"]{
+  △ λ(bad)>1024||¬ს(wordFile(),wordSource()+bad,384).ok{→ 1}
+  △ ¬ც(cc,wordFour("smt",wordFile(),"-o",wordRequest())).ok{→ 1}
+  △ ც(cc,build).ok{★("accepted false word statement");★(bad);→ 1}
+  after←რ(wordImage())
+  △ ¬after.ok||after.data!=prior.data{→ 1}
+ }
+ 0
+}
+
+checkWordTerms(checker ß) § ●==0||●==1{
+ ტ name ε ["factors","distribute","retract","localCopy","reassociate","quadratic","cubic"]{
+  generated←ც(checker,wordFour("prove",wordExample(),name,wordProof()))
+  △ ¬generated.ok||¬ც(checker,wordFour("replay",wordExample(),name,wordProof())).ok{→ 1}
+ }
+ ტ name ε ["factors","distribute","retract","localCopy"]{
+  △ λ(name)>64||¬ც(checker,wordFour("replay",wordExample(),name,"examples/terms/"+name+".proof")).ok{→ 1}
+ }
+ saved←რ("examples/terms/distribute.proof")
+ p←φ(saved.data,"by dist")
+ △ ¬saved.ok||p<0||p>1000{→ 1}
+ △ ¬ს(wordProof(),saved.data[0:p]+"by assoc\n",384).ok{→ 1}
+ △ ც(checker,wordFour("replay",wordExample(),"distribute",wordProof())).ok{→ 1}
+ △ ¬ს(wordFile(),"○ distribute(x,y,z)§●==x×y+x×z{x×(y-z)}",384).ok{→ 1}
+ △ ც(checker,wordFour("replay",wordFile(),"distribute","examples/terms/distribute.proof")).ok{→ 1}
+ 0
+}
+►() § ●==0||●==1{
+ △ ღ()!=2{→ 1}
+ △ checkWordSolver(გ(1))!=0{★("word solver");→ 1}
+ △ checkWordTerms(გ(2))!=0{★("proof term");→ 1}
+ ★("ok 64-bit equations, signed inputs, seven word refusals and solver-free proof replay")
+}

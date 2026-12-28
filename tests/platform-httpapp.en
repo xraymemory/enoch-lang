@@ -1,0 +1,151 @@
+Ђ "std/platform/httpapp"
+Ђ "std/platform/rpchttp"
+
+☆ appIP()ß{"127.0.0.1"}
+☆ appRoutes()[]HTTPRoute{
+ Ψ(Ψ(Ψ(Ψ(Ψ(║(HTTPRoute),HTTPRoute("GET","/hello/{name}","home")),
+  HTTPRoute("POST","/form","form")),HTTPRoute("POST","/upload","upload")),
+  HTTPRoute("PUT","/size","size")),HTTPRoute("POST","/rpc","rpc"))
+}
+☆ appFileBytes()ß{"\x00\xff\r\nabc\nbinary\x00"}
+☆ appFields(media ß)[]ß{Ψ(Ψ(║(ß),"Content-Type"),media)}
+☆ appText()[]ß{appFields("text/plain; charset=utf-8")}
+
+○ appRPC(r HTTPIncoming)Θ
+ § validOutcome(●)&&(¬●.ok||λ(●.data)<=1081600)
+{
+ frame←rpcHTTPInput(r)
+ answers←║(RPCResponse)
+ ტ call ε rpcCalls(frame) ¶ λ(answers)<=64{
+  △ ¬rpcNotification(call){
+   △ λ(answers)==64{→ failure("answer limit")}
+   value←rpcParam(call,"value",0)
+   △ call.method!="echo"{answers←Ψ(answers,rpcStandardError(call,-32601))}
+   ▽ △ ¬value.ok{answers←Ψ(answers,rpcStandardError(call,-32602))}
+   ▽{answers←Ψ(answers,rpcAnswer(call,value.raw))}
+  }
+ }
+ rpcHTTPReply(r,answers)
+}
+
+○ appRoute(r HTTPIncoming)Θ
+ § validOutcome(●)&&(¬●.ok||λ(●.data)<=1081600)
+{
+ △ ¬httpIncomingComplete(r){→ httpAppReply(400,║(ß),"",□)}
+ selection←httpRoute(appRoutes(),r.method,r.path)
+ head←r.method=="HEAD"
+ △ selection.status!=200{
+  headers←selection.status==405?Ψ(Ψ(║(ß),"Allow"),ჯ(selection.allow,", ")):║(ß)
+  → httpAppReply(selection.status,headers,"",head)
+ }
+ △ selection.name=="home"{
+  name←httpRouteValue(selection,"name","")
+  q←httpQuery(r)
+  title←httpValuesGet(q,"title","")
+  △ ¬q.ok||λ(name)>128||λ(title)>128{→ httpAppReply(400,║(ß),"",head)}
+  headers←Ψ(Ψ(appText(),"Set-Cookie"),"visit←demo; Path←/; HttpOnly; SameSite←Lax")
+  → httpAppReply(200,headers,title+" "+name,head)
+ }
+ △ selection.name=="form"{
+  fields←httpForm(r)
+  cookies←httpRequestCookies(r)
+  values←httpValuesAll(fields,"label")
+  △ httpValuesGet(cookies,"visit","")!="demo"{→ httpAppReply(403,║(ß),"",□)}
+  △ ¬fields.ok||λ(values)!=3{→ httpAppReply(400,║(ß),"",□)}
+  → httpAppReply(201,appText(),ჯ(values,"/"),□)
+ }
+ △ selection.name=="upload"{
+  parts←httpMultipartForm(r)
+  △ ¬parts.ok||λ(parts.parts)!=2{→ httpAppReply(400,║(ß),"",□)}
+  file←parts.parts[1]
+  △ ¬file.file||file.filename!="test.bin"||file.data!=appFileBytes(){→ httpAppReply(400,║(ß),"",□)}
+  fields←httpMultipartValues(parts)
+  → httpAppReply(200,appText(),httpValuesGet(fields,"description",""),□)
+ }
+ △ selection.name=="size"{→ httpAppReply(200,appText(),ς(λ(r.body)),□)}
+ appRPC(r)
+}
+
+appServe() § 0<=●&&●<=10{
+ bound←streamListen(appIP(),0)
+ △ ¬bound.ok{→ 1}
+ port←ყ(bound.data,0,8)
+ △ ¬netPort(port){→ 2}
+ ★(port)
+ ტ j ε ↑(12){
+  accepted←streamAccept(10000)
+  △ ¬accepted.ok{→ 3}
+  request←httpReceive(5000)
+  response←appRoute(request)
+  △ ¬response.ok||¬streamWrite(response.data,5000).ok{→ 4}
+  △ ¬streamClose().ok{→ 5}
+ }
+ △ ¬streamStop().ok{→ 6}
+ ★("ok served 12 isolated HTTP exchanges")
+}
+
+appExchange(port,method ß,◎ ß,fields []ß,body ß)HTTPResponse
+ § httpResultOK(●)
+{
+ △ λ(◎)>8192{→ httpRejected("test target limit")}
+ wire←httpEncode(method,"http://127.0.0.1:"+ς(port)+◎,fields,body)
+ △ ¬wire.ok{→ httpRejected(wire.error)}
+ reply←netExchangeIP(appIP(),port,wire.data,5000,0)
+ △ ¬reply.ok{→ httpRejected(reply.error)}
+ httpDecode(reply.data,method=="HEAD")
+}
+
+appClient(port) § 0<=●&&●<=20{
+ △ ¬netPort(port){→ 1}
+ home←appExchange(port,"GET","/hello/Ada%20L?title=Dr",║(ß),"")
+ △ ¬home.ok||home.status!=200||home.body!="Dr Ada L"{→ 2}
+ origin←"http://127.0.0.1:"+ς(port)
+ jar←httpJarResponse(httpJarNew(),origin+"/hello/Ada",home,1000,║(ß))
+ cookie←httpCookieHeader(jar,origin+"/form",1001,□,□,□)
+ △ ¬cookie.ok||cookie.data!="visit=demo"{→ 3}
+ fields←Ψ(Ψ(appFields("application/x-www-form-urlencoded"),"Cookie"),cookie.data)
+ form←appExchange(port,"POST","/form?label=query",fields,"label←hello+world&label←%2 B")
+ △ form.status!=201||form.body!="hello world/+/query"{→ 4}
+ parts←Ψ(Ψ(║(HTTPPartData),httpTextPart("description","binary upload")),httpFilePart("file","test.bin","application/octet-stream",appFileBytes()))
+ upload←httpMultipartEncode("enoch-form",parts)
+ △ ¬upload.ok{→ 5}
+ received←appExchange(port,"POST","/upload",appFields(upload.contentType),upload.body)
+ △ received.status!=200||received.body!="binary upload"{→ 6}
+ head←appExchange(port,"HEAD","/hello/Ada",║(ß),"")
+ △ head.status!=200||head.body!=""||httpHeader(head,"content-length")!="4"{→ 7}
+ request←rpcEncodeRequest(rpcRequest("echo","{\"value\":\"hello\"}",rpcStringID("test")))
+ resultSet←rpcHTTPInvoke(appIP(),port,"/rpc",request.data,5000)
+ △ ¬resultSet.ok||λ(resultSet.items)!=1||resultSet.items[0].payload!="\"hello\""{→ 8}
+ notice←rpcEncodeRequest(rpcNotice("tick",""))
+ silent←rpcHTTPInvoke(appIP(),port,"/rpc",notice.data,5000)
+ △ ¬silent.ok||λ(silent.items)!=0{→ 9}
+ invalid←appExchange(port,"POST","/rpc",rpcHTTPFields(),"{")
+ △ invalid.status!=200||rpcReadResponse(invalid.body).error.code!= -32700{→ 10}
+ calls←Ψ(Ψ(║(RPCRequest),rpcRequest("echo","[42]",rpcIntID(1))),rpcRequest("unknown","",rpcIntID(2)))
+ batch←rpcHTTPInvoke(appIP(),port,"/rpc",rpcEncodeBatch(calls).data,5000)
+ △ ¬batch.ok||λ(batch.items)!=2||batch.items[0].payload!="42"||batch.items[1].error.code!= -32601{→ 11}
+ mismatch←appExchange(port,"POST","/hello/Ada",║(ß),"")
+ △ mismatch.status!=405||httpHeader(mismatch,"Allow")!="GET, HEAD"{→ 12}
+ △ appExchange(port,"GET","/hello/%2F",║(ß),"").status!=400{→ 13}
+ malformed←"POST /form HTTP/1.1\r\nHost: local\r\nContent-Length: 0\r\nContent-Length: 0\r\n\r\n"
+ refusal←netExchangeIP(appIP(),port,malformed,5000,0)
+ △ ¬refusal.ok||httpDecode(refusal.data,□).status!=400{→ 14}
+ payload←ჯ(ძ(40000,║(ი),║(ß),"x\x00"),"")
+ length←appExchange(port,"PUT","/size",║(ß),payload)
+ △ length.status!=200||length.body!="80000"{→ 15}
+ ★("ok real HTTP forms, cookies, multipart, HEAD, JSON-RPC batch and 204, malformed framing and 80000-byte body")
+}
+
+►() § 0<=●&&●<=20{
+ △ გ(1)=="serve"{→ appServe()}
+ △ გ(1)=="probe"{→ appClient(№(გ(2),0))}
+ routes←appRoutes()
+ △ httpRoute(routes,"GET","/hello/123").name!="home"{→ 1}
+ △ httpRoute(routes,"GET","/hello/../").status!=400{→ 2}
+ △ httpRoute(routes,"GET","/upload").status!=405{→ 3}
+ ტ bad ε ["x←%","x←%00","x←%FF","a←1;β←2"]{△ httpParseValues(bad).ok{→ 4}}
+ ტ bad ε ["bad value=yes","key←semi;","visit←a; SameSite←None","a←β; Secure; Secure","a←β; Domain←Ж"]{
+  △ httpJarSet(httpJarNew(),"https://example.test/",bad,0).ok{→ 5}
+ }
+ ★("ok routing and strict HTTP field policies")
+}

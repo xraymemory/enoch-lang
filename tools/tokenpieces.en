@@ -1,0 +1,163 @@
+Ђ "std/platform/unicodeclasses"
+Ђ "std/py/utf8"
+
+// Ordinary UTF-8 text. The ordered alternatives follow the published
+// cl100k_base and o200k_base patterns in tiktoken's openai_public.py.
+PieceRune{code,kind,width}
+☆ pieceLetter(k)β{1<=k&&k<=5}
+☆ pieceNumber(k)β{9<=k&&k<=11}
+☆ pieceBoth(k)β{4<=k&&k<=8}
+☆ pieceUpper(k)β{k==1||k==3||pieceBoth(k)}
+☆ pieceLower(k)β{k==2||pieceBoth(k)}
+☆ pieceLF(c)β{c==10||c==13}
+☆ pieceFree(x PieceRune)β{¬pieceLetter(x.kind)&&¬pieceNumber(x.kind)}
+☆ pieceSymbol(x PieceRune)β{pieceFree(x)&&¬unicodeSpace(x.code)}
+☆ piecePrefix(x PieceRune)β{pieceFree(x)&&¬pieceLF(x.code)}
+
+○ pieceRune(data ß,pos)PieceRune
+ † 0<=pos&&pos<λdata
+ § 1<=●.width&&●.width<=4&&pos+●.width<=λdata
+ §●.width==1||data[pos]>=128
+{
+ c←data[pos]
+ △ c<128{→ PieceRune(c,unicodeASCIIClass(c),1)}
+ r←utf8At(data,pos)
+ PieceRune(r.code,unicodeClass(r.code),r.width)
+}
+
+○ pieceEnding(data ß,pos)
+ † 0<=pos&&pos<=λdata
+ § pos<=●&&●<=λdata&&●<=pos+3
+{
+ n←λdata
+ △ pos+2>n||data[pos]!=39{→ pos}
+ c←data[pos+1]|32
+ △ c==115||c==100||c==109||c==116{→ pos+2}
+ △ pos+3>n{→ pos}
+ d←data[pos+2]|32
+ △ c==114&&d==101||c==118&&d==101||c==108&&d==108{→ pos+3}
+ △ data[pos+1]==197&&data[pos+2]==191{→ pos+3}
+ pos
+}
+
+// A titlecase prefix is greedy. An uncased letter or combining mark can
+// also end the first alternative if an uppercase-only suffix follows it.
+○ pieceWord(data ß,start,modern β,strict β)
+ † 0<=start&&start<=λdata
+ § start<=●&&●<=λdata
+{
+ n←λdata
+ at←start
+ dual←start
+ △ modern{
+  ტ at<n&&pieceUpper(pieceRune(data,at).kind)
+   ¶ start<=dual&&dual<=at&&at<=n ▼ n-at{
+   x←pieceRune(data,at)
+   at←at+x.width
+   △ pieceBoth(x.kind){dual←at}
+  }
+  △¬strict&&at==start{→ start}
+ }
+ divide←at
+ ტ at<n&&(modern?pieceLower(pieceRune(data,at).kind):pieceLetter(pieceRune(data,at).kind))
+  ¶ divide<=at&&at<=n ▼ n-at{
+  at←at+pieceRune(data,at).width
+ }
+ △¬modern{→ at}
+ △ strict&&at==divide{at←dual}
+ at==start?start:pieceEnding(data,at)
+}
+
+○ pieceText(data ß,start,modern β)
+ † 0<=start&&start<λdata
+ § start<=●&&●<=λdata
+{
+ x←pieceRune(data,start)
+ prefix←piecePrefix(x)
+ after←prefix?start+x.width:start
+ first←pieceWord(data,after,modern,■)
+ △ first>after{→ first}
+ △ prefix&&modern&&pieceBoth(x.kind){
+  retry←pieceWord(data,start,modern,■)
+  △ retry>start{→ retry}
+ }
+ △¬modern{→ start}
+ second←pieceWord(data,after,■,□)
+ △ second>after{→ second}
+ prefix&&pieceBoth(x.kind)?pieceWord(data,start,■,□):start
+}
+
+○ piecePunct(data ß,start,modern β)
+ † 0<=start&&start<λdata
+ § start<=●&&●<=λdata
+{
+ n←λdata
+ begin←data[start]==32?start+1:start
+ at←begin
+ ტ at<n&&pieceSymbol(pieceRune(data,at))
+  ¶ begin<=at&&at<=n ▼ n-at{
+  at←at+pieceRune(data,at).width
+ }
+ △ at==begin{→ start}
+ ტ at<n&&(pieceLF(data[at])||modern&&data[at]==47)
+  ¶ begin<at&&at<=n ▼ n-at{at←at+1}
+ at
+}
+
+○ pieceEnd(data ß,start,modern β)
+ † 0<=start&&start<λdata
+ § start<●&&●<=λdata
+{
+ n←λdata
+ first←pieceRune(data,start)
+ △¬modern{
+  suffix←pieceEnding(data,start)
+  △ suffix>start{→ suffix}
+ }
+ word←pieceText(data,start,modern)
+ △ word>start{→ word}
+ △ pieceNumber(first.kind){
+  at←start+first.width
+  k←1
+  ტ at<n&&k<3&&pieceNumber(pieceRune(data,at).kind)
+   ¶ start<at&&at<=n&&1<=k&&k<=3 ▼ 3-k{
+   at←at+pieceRune(data,at).width
+   k←k+1
+  }
+  → at
+ }
+ punct←piecePunct(data,start,modern)
+ △ punct>start{→ punct}
+ // A whitespace run ending before a word can leave its final character
+ // to the next word. Newline alternatives take priority over this split.
+ last←start
+ sep←start
+ at←start
+ ტ at<n&&unicodeSpace(pieceRune(data,at).code)
+  ¶ start<=last&&last<=at&&at<=n&&start<=sep&&sep<=at ▼ n-at{
+  x←pieceRune(data,at)
+  last←at
+  at←at+x.width
+  △ pieceLF(x.code){sep←at}
+ }
+ △ at==n&&¬modern{→ n}
+ △ sep>start{→ sep}
+ △ at==n{→ at}
+ △ last>start{→ last}
+ start+first.width
+}
+
+Ж pieceBoundaries{
+ ტ modern ε [□,■]{
+  ✔ pieceEnd("print(sum",0,modern)==5&&pieceEnd("print(sum",5,modern)==9
+  ✔ pieceEnd("★※☴²↑6",0,modern)==λ"★※☴"&&pieceEnd("★※☴²↑6",λ"★※☴",modern)==λ"★※☴²"
+  ✔ pieceEnd("0123456",0,modern)==3&&pieceEnd("  123",0,modern)==1
+  ✔ pieceEnd("word\r\n  x",4,modern)==6
+  ✔ pieceEnd(" x",0,modern)==2
+ }
+ ✔ pieceEnd("can't",0,■)==5&&pieceEnd("can't",0,□)==3&&pieceEnd("can't",3,□)==5
+ ✔ pieceEnd("camelCase",0,■)==5&&pieceEnd("camelCase",0,□)==9
+ ✔ pieceEnd("HTTPServer",0,■)==10
+ ✔ pieceEnd("猫ABC",0,■)==3&&pieceEnd("猫ABC",0,□)==6
+ ✔ pieceEnd("A\u0301z",0,■)==4&&pieceEnd("A\u0301z",0,□)==1
+}

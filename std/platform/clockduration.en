@@ -1,0 +1,117 @@
+Ђ "std/result"
+
+☆ durationFactor(unit ß){
+ unit=="ns"?1:unit=="us"||unit=="µs"||unit=="μs"?1000:unit=="ms"?1000000:unit=="s"?1000000000:
+ unit=="m"?60000000000:unit=="h"?3600000000000:unit=="d"?86400000000000:0
+}
+☆ clockDigit(c)β{48<=c&&c<=57}
+
+○ durationDecimal(frac,scale)ß
+ † 0<=frac&&frac<scale&&scale<=1000000000
+ § λ(●)<=20&& (frac!=0||●=="")
+{
+ △ frac==0{→ ""}
+ raw←ς(scale+frac)
+ end←λ(raw)
+ ტ end>1&&raw[end-1]==48 ¶ 0<=end&&end<=λ(raw) ▼ end{end←end-1}
+ end<2?"":"."+raw[1:end]
+}
+
+// Keep the magnitude negative until after division. This includes the
+// low endpoint of signed i64 without an overflowing absolute value.
+○ formatDuration(nanoseconds)ß
+ § 1<=λ(●)&&λ(●)<=96
+ § nanoseconds!=0||●=="0s"
+{
+ △ nanoseconds==0{→ "0s"}
+ neg←nanoseconds<0
+ x←neg?nanoseconds:-nanoseconds
+ sign←neg?"-":""
+ △ x> -1000{→ sign+ς(-x)+"ns"}
+ △ x> -1000000{→ sign+ς(-(x/1000))+durationDecimal(-(x%1000),1000)+"µs"}
+ △ x> -1000000000{→ sign+ς(-(x/1000000))+durationDecimal(-(x%1000000),1000000)+"ms"}
+ seconds← -(x/1000000000)
+ hh←seconds/3600
+ mm←seconds/60%60
+ hrs←hh==0?"":ς(hh)+"h"
+ mins←hh==0&&mm==0?"":ς(mm)+"m"
+ sign+hrs+mins+ς(seconds%60)+durationDecimal(-(x%1000000000),1000000000)+"s"
+}
+
+DurationPart{ok β,negative,next}
+☆ durationBad()DurationPart{DurationPart(□,0,0)}
+
+// Return a nonpositive contribution. Fractional digits beyond a nanosecond
+// are truncated. Divide the factor first so a 9-digit fraction stays in range.
+○ durationPart(raw ß,start)DurationPart
+ † 0<=start&&start<λ(raw)&&λ(raw)<=4096
+ § ¬●.ok||●.negative<=0&&start<●.next&&●.next<=λ(raw)
+{
+ ი←start
+ ტ ი<λ(raw)&&clockDigit(raw[ი]) ¶ start<=ი&&ი<=λ(raw) ▼ λ(raw)-ი{ი←ი+1}
+ digits←ი-start
+ x←digits==0?0:№("-"+raw[start:ი],1)
+ △ x>0{→ durationBad()}
+ frac←0
+ div←1
+ △ ი<λ(raw)&&raw[ი]==46{
+  ი←ი+1
+  begin←ი
+  ტ ი<λ(raw)&&clockDigit(raw[ი])
+   ¶ begin<=ი&&ი<=λ(raw)&&ი<=begin+9
+   ¶ 0<=frac&&frac<div&&1<=div&&div<=1000000000
+   ▼ λ(raw)-ი{
+   △ ი-begin==9||div>100000000{→ durationBad()}
+   frac←frac×10+raw[ი]-48
+   div←div×10
+   ი←ი+1
+  }
+  △ ი==begin&&digits==0{→ durationBad()}
+ }▽ △ digits==0{→ durationBad()}
+ from←ი
+ ტ ი<λ(raw)&&¬clockDigit(raw[ი])&&raw[ი]!=46 ¶ from<=ი&&ი<=λ(raw) ▼ λ(raw)-ი{ი←ი+1}
+ unit←durationFactor(raw[from:ი])
+ △ unit<1||ი<=start{→ durationBad()}
+ min← -9223372036854775808
+ △ x<min/unit{→ durationBad()}
+ ▬←x×unit
+ part←frac×(unit/div)+(frac×(unit%div))/div
+ △ part<0||part>unit||▬>0||▬<min+part{→ durationBad()}
+ DurationPart(■,▬-part,ი)
+}
+
+○ parseDuration(text ß)Θ
+ § validOutcome(●)
+ § ¬●.ok||1<=λ(●.data)&&λ(●.data)<=20
+{
+ n←λ(text)
+ △ n==0||n>4096{→ failure("invalid duration")}
+ neg←text[0]==45
+ ი←neg||text[0]==43?1:0
+ △ ი==n{→ failure("missing duration")}
+ △ text[ი:n]=="0"{→ success("0")}
+ total←0
+ ტ ი<n ¶ 0<=ი&&ი<=n&&total<=0 ▼ n-ი{
+  part←durationPart(text,ი)
+  △ ¬part.ok{→ failure("invalid duration component")}
+  △ total< -9223372036854775808-part.negative{→ failure("duration overflow")}
+  total←total+part.negative
+  ი←part.next
+ }
+ △ ¬neg&&total== -9223372036854775808{→ failure("duration overflow")}
+ success(ς(neg?total:-total))
+}
+
+Ж durationExamples{
+ ✔ parseDuration("1h2m3.000000004s").data=="3723000000004"
+ ✔ parseDuration("-2.25ms").data=="-2250000"&&parseDuration(".125us").data=="125"
+ ✔ parseDuration("1d").data=="86400000000000"
+ ✔ parseDuration("-9223372036854775808ns").data=="-9223372036854775808"
+ ✔ ¬parseDuration("9223372036854775808ns").ok
+ ტ x ε [-9223372036854775808,-3600000000000,-2541005,-1,0,1,999,1001,999999,1000000,1000000000,9223372036854775807]{
+  ✔ parseDuration(formatDuration(x)).data==ς(x)
+ }
+ ტ ß ε ["","-","+",".","s","1s-1h","1","1.1234567890s","1h2x","3e4s","9999999999999999999999h"]{
+  ✔ ¬parseDuration(ß).ok
+ }
+}

@@ -1,0 +1,174 @@
+Ж tcCertBorrowedDescriptors{
+ last←CertSlab(16,480)
+ younger←CertSlab(1000,4096)
+ chain←Ψ(Ψ(║(CertSlab),younger),last)
+ ✔ crBorrowed(chain,256,24)==24&&crBorrowed(chain,256,9000)==9000
+ ✔ crBorrowed(chain,16,480)==480&&crBorrowed(chain,480,16)==16
+ ტ invalid ε [CertSlab(0,1),CertSlab(4,4),CertSlab(20,19)]{✔ ¬crSlab(invalid,16,1,■)}
+ ✔ ¬crSlab(last,12,8,■)&&¬crSlab(last,481,8,■)
+ ✔ ¬crSlab(last,16,8,□)&&¬crSlab(last,480,8,□)
+ ✔ ¬crSlab(last,128,129,■)&&¬crSlab(younger,16,1000,□)
+ ✔ crSlab(last,128,127,■)&&crSlab(younger,16,4096,□)
+}
+
+Ж tcCertBorrowedRuntime{
+ code←sysRetain()
+ ops←║(Instruction)
+ start←0
+ ტ j,c ε code{
+  △ c==59{
+   x←sysInstruction("linux-amd64",code[start:j],sysLocalBase())
+   ✔ asmKernel("linux-amd64",x)
+   ops←Ψ(ops,x)
+   start←j+1
+  }
+ }
+ label←systemCallLabel("retain")
+ ✔ label==60
+ tail←cbTarget(ops,sysLocalBase())
+ ✔ tail>48
+ labels←Ψ(Ψ(║(AsmSymbol),AsmSymbol(label,0)),AsmSymbol(sysLocalBase(),tail))
+ index←frontTwo(0,tail)
+ ✔ crRetain(ops,labels,index)
+ ✔ ¬crRetain(ops,║(AsmSymbol),║(ი))
+ ✔ ¬crRetain(ops[0:48],labels,index)
+ ✔ ¬crRetain(ops,labels,frontTwo(0,47))
+ ✔ ¬crRetain(ops,labels,frontTwo(0,49))
+ ტ ▬ ε [0,1000000]{✔ ¬crRetain(Δ(ops,15,cbSymbol(▬)),labels,index)}
+ ტ j ε [0,12,27,45,48,tail+1,tail+2]{
+  ✔ ¬crRetain(Δ(ops,j,cbConst(7,8)),labels,index)
+ }
+}
+
+Ж tcCertBorrowedCalls{
+ t←bootParse("☆ source(xß)ß{x}☆ relay(xß)ß{source(x)}")
+ c←bootCheck(t)
+ ✔ c.ok
+ a←checkGlobal(t,"source")
+ β←checkGlobal(t,"relay")
+ ✔ certEligible(t,c,a)&&certEligible(t,c,β)
+ resultState←certCallRecord(t,certStart(║(ß)),a,Ψ(║(ß),"$s:ref"))
+ ✔ certWord(resultState.value).layout=="s"
+ arch←"linux-arm64"
+ out←irFunction(t,c,a,║(ი),║(ი),IR(║(Instruction),""),arch)
+ out←irFunction(t,c,β,║(ი),║(ი),out,arch)
+ ✔ out.error==""
+ ops←out.ops
+ plan←asmLayout(arch,ops)
+ labels←asmSort(plan.labels)
+ ✔ plan.ok
+ index←║(ი)
+ ტ row ε labels{index←Ψ(index,cbTarget(ops,row.name))}
+ start←certPosition(labels,index,irLabel(β))
+ stop←certPosition(labels,index,irLabel(β)+1)
+ frameSize←ops[start+1].imm
+ ✔ certRoutineFrame(ops,start,stop,frameSize,■)
+ ✔ ¬certRoutineFrame(ops,start,stop,frameSize,□)
+ proof←certSource(t,c,t.nodes[β],║(ß))
+ machine←certMachine(t,t.nodes[β],ops,labels,index,start,stop,proof.lines,□,proof.cuts,certNoMap())
+ ✔ proof.error==""&&machine.error==""&&λ(machine.events)==1
+ ტ pos ε [start+2,start+3,stop+1,stop+2,stop+3,stop+4]{
+  ✔ ¬certRoutineFrame(Δ(ops,pos,cbConst(7,0)),start,stop,frameSize,■)
+ }
+ ✔ ¬certRoutineFrame(Δ(ops,stop+2,ctRuntimeCall(59)),start,stop,frameSize,■)
+ ✔ ¬certRoutineFrame(Δ(ops,stop+3,ctFrame(2,frameSize+16)),start,stop,frameSize,■)
+ ტ k ε [-1,λ(ops)]{✔ ¬certRoutineFrame(ops,k,stop,frameSize,■)}
+ ტ k ε [start+2,λ(ops)]{✔ ¬certRoutineFrame(ops,start,k,frameSize,■)}
+ ტ size ε [0,65552]{✔ ¬certRoutineFrame(ops,start,stop,size,■)}
+}
+
+Ж tcLoopMarkShapes{
+ code←"load r6 ctx 0; store r6 sp 8; label L0; jz r1 L1; imm r0 1; load r6 sp 8;"+
+  "store r6 ctx 0; jmp L0; label L1; load r6 sp 8; store r6 ctx 0; label L2; ret;"
+ ops←sysAssemble("linux-arm64",code)
+ ✔ λ(ops)==13
+ t←bootParse("☆ f(){42}")
+ labels←Ψ(Ψ(Ψ(║(AsmSymbol),AsmSymbol(ops[2].imm,2)),AsmSymbol(ops[8].imm,8)),AsmSymbol(ops[11].imm,11))
+ index←frontThree(2,8,11)
+ turns←Ψ(║(CertTurn),CertTurn(0,2,7,□))
+ cut←CertCut(ops[2].imm,frontOne(0),║(ß),║(ß),║(ß),"p","q")
+ cuts←Ψ(║(CertCut),cut)
+ good←cmCheck(t,ops,labels,index,0,11,34,turns,cuts)
+ ✔ good.error==""&&λ(good.items)==1
+ item←good.items[0]
+ ✔ item.head==2&&item.latch==7&&item.word==33
+ ✔ cmAt(good.items,0)==33&&cmAt(good.items,5)==33&&cmAt(good.items,9)==33&&cmAt(good.items,11)== -1
+ ✔ cmAt(Ψ(║(CertMark),CertMark(2,7,1)),0)== -1
+ ✔ ¬cmPair(ops,-1,8)&&¬cmPair(ops,12,8)&&cmPair(ops,9,8)
+ ტ pos ε [1,5,6,9,10]{
+  altered←Δ(ops,pos,cbConst(7,0))
+  ✔ cmCheck(t,altered,labels,index,0,11,34,turns,cuts).error!=""
+ }
+ ტ size ε [-8,7,16]{
+  changed←Δ(ops,1,cbStore(6,9,size))
+  ✔ cmCheck(t,changed,labels,index,0,11,34,turns,cuts).error!=""
+ }
+ ტ bad ε [CertTurn(0,2,7,■),CertTurn(-1,2,7,□),CertTurn(1,2,7,□),
+  CertTurn(0,2,4,□),CertTurn(0,2,11,□)]{
+  ✔ cmCheck(t,ops,labels,index,0,11,34,Ψ(║(CertTurn),bad),cuts).error!=""
+ }
+ cut.slots←frontOne(1)
+ ✔ cmCheck(t,ops,labels,index,0,11,34,turns,Ψ(║(CertCut),cut)).error!=""
+ ტ change ε [cbLoad(0,9,8),cbStore(1,9,8),cbALU(5,0,9,0),cbJumpTo(36,1,88)]{
+  wrong←Δ(ops,4,change)
+  ✔ ¬cmIsolated(t,wrong,labels,index,0,11,item)
+  ✔ cmCheck(t,wrong,labels,index,0,11,34,turns,cuts).error!=""
+ }
+ ✔ ¬cmIsolated(t,Δ(ops,0,ops[7]),labels,index,0,11,item)
+ ✔ cmIsolated(t,Δ(ops,4,cbJumpTo(35,1,ops[11].imm)),labels,index,0,11,item)
+ ✔ cmIsolated(t,Δ(ops,4,cbJumpTo(35,1,3)),labels,index,0,11,item)
+ ტ bad ε [CertMark(0,7,33),CertMark(2,2,33),CertMark(2,11,33),CertMark(2,9,33)]{
+  ✔ ¬cmIsolated(t,ops,labels,index,0,11,bad)
+ }
+ ✔ ¬cmIsolated(t,ops,labels,index,-1,11,item)&&¬cmIsolated(t,ops,labels,index,0,13,item)
+ z←certStart(║(ß))
+ z.words←ძ(34,║(ი),║(ß),"value")
+ cleared←cmClear(z,33)
+ ✔ cleared.error==""&&cleared.words[6]==""&&cleared.words[33]==""&&cleared.words[0]=="value"
+ ✔ certFailed(cmClear(z,31))&&certFailed(cmClear(z,34))&&certFailed(cmClear(certFault(z,"broken"),33))
+}
+
+Ж tcLoopMarkReplay{
+ source←"Panel{code} View{panel Panel}☆ get(v View)Panel{v.panel} "+
+  "relay(v View,n)Panel† 0<=n&&n<=32§●.code==v.panel.code{"+
+  "j←0;p←v.panel;ტ j<n¶ 0<=j&&j<=n&&p.code==v.panel.code▼ n-j{"+
+  "get(v);j←j+1}p}☆ scalar(v View,n){n}"
+ t←bootParse(source)
+ c←bootCheck(t)
+ ✔ t.ok&&c.ok
+ arch←"linux-amd64"
+ get←checkGlobal(t,"get")
+ fn←checkGlobal(t,"relay")
+ ✔ certEligible(t,c,fn)
+ src←certSource(t,c,t.nodes[fn],║(ß))
+ ✔ src.error==""&&λ(src.cuts)==1
+ ir←irFunction(t,c,get,║(ი),║(ი),IR(║(Instruction),""),arch)
+ ir←irFunction(t,c,fn,║(ი),║(ი),ir,arch)
+ ✔ ir.error==""
+ ops←ir.ops
+ layout←asmLayout(arch,ops)
+ ✔ layout.ok
+ table←asmSort(layout.labels)
+ index←║(ი)
+ ტ label ε table{index←Ψ(index,cbTarget(ops,label.name))}
+ start←certPosition(table,index,irLabel(fn))
+ stop←certPosition(table,index,irLabel(fn)+1)
+ loc←certLocations(t,c,fn,□)
+ limited←certMachine(t,t.nodes[fn],ops,table,index,start,stop,src.lines,□,src.cuts,loc)
+ ✔ limited.error=="reference may survive loop rewind"
+ value←certMachinePool(t,t.nodes[fn],ops,table,index,start,stop,src.lines,□,src.cuts,loc,
+  certLiteralIDs(t),c.types,c.bindings,src.events)
+ ✔ value.error==""
+ loops←certTurns(src.cuts,ops,table,index,start+2,stop)
+ ✔ loops.error==""&&λ(loops.turns)==1
+ marks←cmCheck(t,ops,table,index,start+2,stop,32+ops[start+1].imm/8,loops.turns,src.cuts)
+ ✔ marks.error==""&&λ(marks.items)==1
+ m←marks.items[0]
+ corrupt←Δ(ops,m.latch-2,cbConst(1,0))
+ bad←certMachine(t,t.nodes[fn],corrupt,table,index,start,stop,src.lines,□,src.cuts,loc)
+ ✔ bad.error=="invalid loop arena checkpoint"
+ scalar←t.nodes[checkGlobal(t,"scalar")]
+ wrong←certMachinePool(t,scalar,ops,table,index,start,stop,src.lines,□,src.cuts,loc,
+  certLiteralIDs(t),c.types,c.bindings,src.events)
+ ✔ wrong.error=="missing loop region frame"
+}

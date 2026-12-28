@@ -1,0 +1,144 @@
+// Byte-pair rank lookup. Every table slot references the original line.
+// Collisions spill into another scatter pass. Compare the entire base64
+// spelling before accepting a hit. No hash value is itself a token ID.
+Ђ "std/py/base64"
+
+RankIndex{raw ß,tables [][]ი,count}
+☆ rankInvalid()RankIndex{RankIndex("",║([]ი),0)}
+☆ rankOK(t RankIndex)β{
+ 0<λt.raw&&λt.raw<=8388608&&0<λt.tables&&λt.tables<=24&&0<t.count&&t.count<=262144
+}
+☆ rankWidth(code){code%256}
+☆ rankID(code){(code/256)%262144}
+☆ rankStart(code){code/67108864}
+☆ rankData(code,n)β{
+ 0<=code&&code<562949953421312&&1<=rankWidth(code)&&rankWidth(code)<=172&&
+ 0<=rankStart(code)&&rankStart(code)+rankWidth(code)<n
+}
+
+○ rankEntry(raw ß,lo,hi,id)
+ † 0<=lo&&lo<=hi&&hi<=λraw&&λraw<=8388608&&0<=id&&id<262144
+ §●== -1||rankData(●,λraw)&&rankID(●)==id&&rankStart(●)==lo
+{
+ △ hi-lo<6||hi-lo>181{→ -1}
+ row←raw[lo:hi]
+ k←φrow" "
+ △ k<4||k>172||k%4!=0||k+1>=λrow{→ -1}
+ △ row[k+1:λrow]!=ςid{→ -1}
+ code←lo×67108864+id×256+k
+ code
+}
+
+○ rankRows(raw ß)[]ი
+ §λ●<=262144
+ §λ●==0||0<λraw&&λraw<=8388608
+{
+ △λraw>8388608{→║(ი)}
+ start←0
+ ids←║(ი)
+ ტ j,c ε raw ¶ 0<=start&&start<=j&&λids<=j&&λids<=262144{
+  △ c==10{
+   △λids>=262144{→║(ი)}
+   id←rankEntry(raw,start,j,λids)
+   △ id<0{→║(ი)}
+   ids←Ψids id
+   start←j+1
+  }
+ }
+ △ start!=λraw{→║(ი)}
+ ids
+}
+
+○ rankBucket(text ß,start,end,level,size)
+ † 0<=start&&start<=end&&end<=λtext&&0<=level&&level<24&&1<=size&&size<=524289
+ § 0<=●&&●<size
+{
+ h←5381+level×314159
+ j←start
+ ტ j<end ¶ start<=j&&j<=end&&0<=h&&h<=2147483647 ▼ end-j{
+  h←((h×16777619)^text[j])&2147483647
+  j←j+1
+ }
+ remainder←h%size
+ // Both construction and lookup use the same bounded index. The full
+ // spelling comparison is authoritative even for a collision at zero.
+ 0<=remainder&&remainder<size?remainder:0
+}
+
+○ rankCollision(raw ß,a,β)β
+ §¬●||rankData(a,λraw)&&rankData(β,λraw)&&rankWidth(a)==rankWidth(β)
+{
+ △¬rankData(a,λraw)||¬rankData(β,λraw)||rankWidth(a)!=rankWidth(β){→□}
+ x←rankStart(a)
+ y←rankStart(β)
+ raw[x:x+rankWidth(a)]==raw[y:y+rankWidth(β)]
+}
+
+○ rankBuild(raw ß)RankIndex
+ §●.count==0||rankOK(●)
+{
+ active←rankRows(raw)
+ count←λactive
+ △ count==0{→ rankInvalid()}
+ tables←║([]ი)
+ pass←0
+ ტ pass<24&&λactive>0
+  ¶ 0<=pass&&pass<=24&&λtables==pass&&λactive<=count
+  ▼ 24-pass{
+  size←2×λactive+1
+  keys←║(ი)
+  ტ ი,code ε active ¶λkeys==ი{
+   △¬rankData(code,λraw){→ rankInvalid()}
+   lo←rankStart(code)
+   k←rankBucket(raw,lo,lo+rankWidth(code),pass,size)
+   keys←Ψkeys k
+  }
+  table←წsize keys active-1
+  △λtable!=size{→ rankInvalid()}
+  next←║(ი)
+  ტ j,code ε active ¶λnext<=j{
+   k←keys[j]
+   △ k<0||k>=size{→ rankInvalid()}
+   △ table[k]!=code{
+    △ rankCollision(raw,table[k],code){→ rankInvalid()}
+    next←Ψnext code
+   }
+  }
+  △λnext>=λactive{→ rankInvalid()}
+  tables←Ψtables table
+  active←next
+  pass←pass+1
+ }
+ △λactive>0||λtables==0{→ rankInvalid()}
+ RankIndex(raw,tables,count)
+}
+
+○ rankFind(index RankIndex,raw ß)
+ §●== -1||0<=●&&●<index.count&&λraw>0&&λraw<=128
+{
+ △¬rankOK(index)||λraw==0||λraw>128{→ -1}
+ key←base64Encode(raw)
+ ტ pass,table ε index.tables{
+  n←λtable
+  △ n<1||n>524289{→ -1}
+  code←table[rankBucket(key,0,λkey,pass,n)]
+  △ code<0{→ -1}
+  △¬rankData(code,λindex.raw){→ -1}
+  lo←rankStart(code)
+  △ rankWidth(code)==λkey&&index.raw[lo:lo+λkey]==key{
+   found←rankID(code)
+   △ found>=0&&found<index.count{→ found}
+   → -1
+  }
+ }
+ -1
+}
+
+Ж indexExamples{
+ data←"YQ== 0\nYg== 1\nYw== 2\nYWI= 3\n4piF 4\n"
+ t←rankBuild(data)
+ ✔ t.count==5&&rankFind(t,"a")==0&&rankFind(t,"c")==2&&rankFind(t,"ab")==3&&rankFind(t,"★")==4
+ ✔ rankFind(t,"ac")== -1&&rankFind(t,"")== -1
+ ✔¬rankOK(rankBuild("YQ== 1\n"))&&¬rankOK(rankBuild("YQ== 0"))
+ ✔¬rankOK(rankBuild("YQ== 0\nYQ== 1\n"))
+}

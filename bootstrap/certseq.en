@@ -1,0 +1,145 @@
+Ђ "certseqshape.en"
+Ђ "certseqlaw.en"
+Ђ "certpackmachine.en"
+Ђ "certcollection.en"
+
+// Inputs are evaluated once. As for a checked call, both paths must supply
+// the same operand and guard. The concrete left-fold result is one of all
+// the possible shared words quantified by the enclosing replay.
+csObserve(t Syntax,st CertState,id,operand ß,machine β)CertState
+ § certExprState(●)
+ § certFailed(●)||λ●.events==λst.events+1
+{
+ △ st.error!=""{→ st}
+ n←checkNode(t,id)
+ △¬csReduction(n)||id<0||id>=λt.nodes||λst.events>=8192{
+  → certFault(st,"invalid reduction event")
+ }
+ raw←certWord(operand)
+ plan←csFoldPlan(t,n)
+ range←plan.range
+ typ←checkData(st.annotations,plan.source)
+ △¬certArgument(raw.term)||¬certAccepts(raw,certLayoutOf(typ))||
+  (range?typ!="i":checkElement(typ)!="i"){→ certFault(st,"reduction operand layout mismatch")}
+ z←st
+ length←raw.term
+ △ range{
+  ok←machine?vcTwo("bvult",raw.term,certBV(2147483648)):
+   vcAnd(vcTwo("bvsge",raw.term,certBV(0)),vcTwo("bvsle",raw.term,certBV(2147483647)))
+  z←certPath(z,vcAnd(st.path,ok))
+  △ z.error!=""{→ z}
+ }▽{length←certLengthOf(raw)}
+ neutral←certBV(n.text=="sum"?0:1)
+ value←vcIf(certZero(length),neutral,certCallValue(λst.events))
+ out←certDef(z,value,□)
+ △ out.error!=""{→ out}
+ out.events←Ψst.events CertEvent(csEventID(id),z.path,Ψ║(ß)operand)
+ out
+}
+
+// Distinct reduction labels occupy three consecutive ordinals. Only the
+// zero-trip branch and the single latch may target the private interior.
+☆ csEdge(ops []Instruction,j,x Instruction,n)β{
+ ¬certRef(x.op)||¬csLabel(x.imm,n)&&
+ (¬csLabel(x.imm-1,n)||x.op==36&&x.a==2&&cgMatch(ops,j+1,0,0,0,0,x.imm+1))&&
+ (¬csLabel(x.imm-2,n)||x.op==35&&x.a==2&&cgMatch(ops,j+3,0,0,0,0,x.imm-1))
+}
+csTargets(ops []Instruction,n)β
+ † 0<=n&&n<=2147483647
+ §●==∀k 0λops csEdge(ops,k,ops[k],n)
+{∀j 0λops csEdge(ops,j,ops[j],n)}
+
+// Recover the source kind from the checked collection, then account for
+// every load, arithmetic operand and direct edge in the decoded leaf.
+csCheck(t Syntax,types []ß,ops []Instruction,pc,stop,id)
+ §●== -1||0<=pc&&pc<●&&●<=stop&&stop<=λops
+{
+ △ id<0||id>=λt.nodes||pc<0||pc>=stop||stop>λops{→ -1}
+ node←t.nodes[id]
+ △¬csReduction(node){→ -1}
+ label←certLabelFor(id)+25
+ plan←csFoldPlan(t,node)
+ △ plan.source<0{→ -1}
+ range←plan.range
+ bytes←checkData(types,plan.source)=="s"
+ △¬cgMatch(ops,pc,0,0,0,0,label){→ -1}
+ at←pc+1
+ △ range{
+  △¬cgLiteral(ops,at,7,2147483648)||¬cgMatch(ops,at+1,33,1,0,7,0)||
+   ¬cgMatch(ops,at+2,35,1,0,0,3)||¬cgMatch(ops,at+3,5,2,0,0,0)||¬cgLiteral(ops,at+4,1,0){
+   → -1
+  }
+  at←at+5
+ }▽{
+  △¬cgMatch(ops,at,8,2,0,0,0)||¬cgMatch(ops,at+1,8,1,0,0,8){→ -1}
+  at←at+2
+ }
+ △¬cgLiteral(ops,at,0,node.text=="sum"?0:1)||¬cgMatch(ops,at+1,35,2,0,0,label+2)||
+  ¬cgLiteral(ops,at+2,5,bytes||range?1:8)||¬cgLiteral(ops,at+3,6,1)||
+  ¬cgMatch(ops,at+4,0,0,0,0,label+1){→ -1}
+ at←at+5
+ △¬range{
+  △¬cgMatch(ops,at,bytes?11:8,3,1,0,0){→ -1}
+  at←at+1
+ }
+ △ range&&λplan.powers>0{
+  △¬cgMatch(ops,at,5,3,1,0,0){→ -1}
+  at←at+1
+ }
+ △ at>=stop{→ -1}
+ ტ power ε plan.powers ¶ pc<at&&at<=stop{
+  △ power==3{
+   △ at>=stop||¬cgMatch(ops,at,18,3,3,3,0){→ -1}
+   at←at+1
+  }▽{
+   △ power!=4||at+2>stop||¬cgMatch(ops,at,18,4,3,3,0)||¬cgMatch(ops,at+1,18,3,3,4,0){→ -1}
+   at←at+2
+  }
+ }
+ operand←range&&λplan.powers==0?1:3
+ △ at+5>stop||¬cgMatch(ops,at,node.text=="sum"?16:18,0,0,operand,0)||
+  ¬cgMatch(ops,at+1,16,1,1,5,0)||¬cgMatch(ops,at+2,17,2,2,6,0)||
+  ¬cgMatch(ops,at+3,36,2,0,0,label+1)||¬cgMatch(ops,at+4,0,0,0,0,label+2){→ -1}
+ at+5
+}
+
+csRun(t Syntax,z CertState,ops []Instruction,pc,stop)CertPackStep
+ § cgStep(●,pc,stop)
+{
+ △ pc<0||pc>=λops||λz.words<32{→ cgFail(z,"invalid reduction start")}
+ id←csSource(ops[pc].imm)
+ next←csCheck(t,z.annotations,ops,pc,stop,id)
+ △ next<0{→ cgFail(z,"invalid reduction loop")}
+ out←csObserve(t,z,id,z.words[0],■)
+ △ out.error!=""{→ CertPackStep(out,0)}
+ words←z.words
+ j←1
+ ტ j<8 ¶ 1<=j&&j<=8&&λwords==λz.words ▼ 8-j{
+  words←Δwords j""
+  j←j+1
+ }
+ out.words←Δwords 0 out.value
+ CertPackStep(out,next)
+}
+
+☆ csReplay()ß{
+ "; One arbitrary iteration of the direct reduction.\n"+
+ "(declare-const fold_n W)\n"+
+ "(declare-const fold_i W)\n"+
+ "(declare-const fold_base W)\n"+
+ "(define-fun fold_range () Bool (= (bvult fold_n (_ bv2147483648 64))\n"+
+ " (and (bvsge fold_n (_ bv0 64)) (bvsle fold_n (_ bv2147483647 64)))))\n"+
+ "(define-fun fold_valid () Bool (and (bvult fold_n (_ bv2147483648 64)) (bvult fold_i fold_n)))\n"+
+ "(define-fun fold_next () W (bvadd fold_i (_ bv1 64)))\n"+
+ "(define-fun fold_left () W (bvsub fold_n fold_i))\n"+
+ "(define-fun fold_offset ((i W)) W (bvshl i (_ bv3 64)))\n"+
+ "(define-fun fold_step () Bool (and\n"+
+ " (= (= fold_left (_ bv1 64)) (= fold_next fold_n))\n"+
+ " (bvule fold_next fold_n)\n"+
+ " (bvule (fold_offset fold_next) (fold_offset fold_n))\n"+
+ " (= (bvsub fold_left (_ bv1 64)) (bvsub fold_n fold_next))\n"+
+ " (= (bvadd (bvadd fold_base fold_i) (_ bv1 64)) (bvadd fold_base fold_next))\n"+
+ " (= (bvadd (bvadd fold_base (fold_offset fold_i)) (_ bv8 64))\n"+
+ "    (bvadd fold_base (fold_offset fold_next)))))\n"+
+ "(define-fun fold_bad () Bool (or (not fold_range) (and fold_valid (not fold_step))))"
+}

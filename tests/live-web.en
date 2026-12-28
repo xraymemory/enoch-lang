@@ -1,0 +1,34 @@
+Ђ "std/liveweb"
+
+☆ badPageBody()ß{
+ "☆ migrate(x LiveState)LiveReply{LiveReply(■,x)}\n"+
+ "○ route(x LiveState,pathß)LivePage§¬●.ok{LivePage(■,x,\"bad\")}"
+}
+☆ invalidPageEdit()Θ{Θ(■,liveWebHeader()+badPageBody(),"")}
+
+►() §●==0||●==1{
+ △ღ()!=2{→ 1}
+ cc←გ1
+ dir←გ2
+ first←liveWebReload(cc,dir,რ"examples/live/home.en",liveStart(0))
+ △¬first.loaded||first.session.state.value!=0||first.session.state.version!=1{→ 1}
+ a←first.session
+ current←livePageRun(a.program,a.state,"/first")
+ △¬current.ok||current.body!="v1 /first 1\n"||current.state.value!=1{→ 1}
+ a.state←current.state
+ no←liveWebReload(cc,dir,invalidPageEdit(),a)
+ △ no.loaded||no.error==""||¬liveSame(no.session.state,current.state)||¬liveRetained(a,no.session){→ 1}
+ current←livePageRun(a.program,no.session.state,"/second")
+ △¬current.ok||current.body!="v1 /second 2\n"||current.state.value!=2{→ 1}
+ prior←no.session
+ prior.state←current.state
+ v2←რ"examples/live/home2.en"
+ next←liveWebReload(cc,dir,v2,prior)
+ △¬next.loaded||next.session.state.version!=2||next.session.state.value!=20||next.session.generation!=2{→ 1}
+ again←liveWebReload(cc,dir,v2,next.session)
+ △ again.loaded||again.error!=""||¬liveRetained(next.session,again.session){→ 1}
+ final←livePageRun(again.session.program,again.session.state,"/third")
+ △¬final.ok||final.body!="v2 /third 25\n"||final.state.value!=25{→ 1}
+ △ livePageRun(a.program,a.state,"/bad\x00path").ok{→ 1}
+ ★"ok rejected route retained state, preflight had no effect, migrated once"
+}

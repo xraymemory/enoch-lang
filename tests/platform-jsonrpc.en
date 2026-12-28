@@ -1,0 +1,128 @@
+Ђ "std/platform/rpcstream"
+
+RPCDemo{seen,reply Θ}
+
+// A fixed application for the protocol tests. Record notifications, echo
+// typed JSON values, expose a read-only counter and reject other methods.
+○ rpcDemoHandle(raw ß,legacy β,seen)RPCDemo
+ † 0<=seen&&seen<=1024
+ § seen<=●.seen&&●.seen<=1024&&validOutcome(●.reply)
+ §¬●.reply.ok||λ●.reply.data<=8192
+{
+ frame←rpcParseMode(raw,legacy)
+ answers←║(RPCResponse)
+ count←seen
+ ტ call ε rpcCalls(frame)
+  ¶ seen<=count&&count<=1024&&λanswers<=64{
+  △ call.method=="record"&&count<1024{count←count+1}
+  △¬rpcNotification(call){
+   △λanswers>=64{→ RPCDemo(count,failure("test method limit"))}
+   answer←rpcInvalidResponse()
+   △ call.method=="echo"||call.method=="Echo.Value"{
+    argValue←rpcParam(call,"value",0)
+    answer←argValue.ok?rpcAnswer(call,argValue.raw):rpcStandardError(call,-32602)
+   }▽△ call.method=="status"{
+    answer←rpcAnswer(call,ςcount)
+   }▽{
+    answer←rpcStandardError(call,-32601)
+   }
+   answers←Ψanswers answer
+  }
+ }
+ RPCDemo(count,rpcRespond(frame,answers))
+}
+
+☆ rpcLocal()ß{"127.0.0.1"}
+☆ rpcMixed()ß{
+ "[{\"jsonrpc\":\"2.0\",\"method\":\"echo\",\"params\":{\"value\":[1,true]},\"id\":1},"+
+ "{\"jsonrpc\":\"2.0\",\"method\":\"record\"},"+
+ "{\"jsonrpc\":\"2.0\",\"method\":\"rpc.unavailable\",\"id\":\"cmd\"}]"
+}
+
+rpcDemoServe() § 0<=●&&●<=20{
+ bound←streamListen(rpcLocal(),0)
+ △¬bound.ok{→ 1}
+ port←ყbound.data 0 8
+ △¬netPort(port){→ 2}
+ ★port
+ seen←0
+ ტ session ε ↑7 ¶ 0<=seen&&seen<=1024{
+  △¬streamAccept(10000).ok{→ 3}
+  △ session==5{
+   truncated←rpcReadLine("",5000)
+   △ truncated.ok||truncated.error!="truncated RPC line"{→ 4}
+  }▽{
+   pending←""
+   frames←session==0?3:1
+   ტ j ε ↑frames ¶ 0<=seen&&seen<=1024{
+    line←rpcReadLine(pending,5000)
+    △¬line.ok||line.eof{→ 5}
+    pending←line.pending
+    ▷←rpcDemoHandle(line.text,session==2,seen)
+    △¬▷.reply.ok{→ 6}
+    seen←▷.seen
+    △¬rpcWriteLine(▷.reply.data,5000).ok{→ 7}
+   }
+  }
+  △¬streamClose().ok{→ 8}
+ }
+ △¬streamStop().ok||seen!=3{→ 9}
+ ★"ok listener, notification effects, mixed frames, legacy, truncated stream and reconnect"
+}
+
+rpcDemoClient(port) § 0<=●&&●<=20{
+ △¬netPort(port)||¬streamConnect(rpcLocal(),port,5000).ok{→ 1}
+ △¬streamWrite("{\"jsonrpc\":\"2.",5000).ok{→ 2}
+ tail←"0\",\"method\":\"record\"}\r\n{\"jsonrpc\":\"2.0\",\"method\":\"status\",\"id\":7}\n{\n"
+ △¬streamWrite(tail,5000).ok{→ 3}
+ status←rpcReadLine("",5000)
+ △¬status.ok||rpcReadResponse(status.text).payload!="1"{→ 4}
+ problem←rpcReadLine(status.pending,5000)
+ △¬problem.ok||rpcReadResponse(problem.text).error.code!= -32700{→ 5}
+ △¬rpcReadLine(problem.pending,5000).eof||¬streamClose().ok{→ 6}
+ group←rpcInvoke(rpcLocal(),port,rpcMixed(),□,5000)
+ △¬group.ok||λgroup.items!=2||group.items[0].payload!="[1,true]"||group.items[1].error.code!= -32601{→ 7}
+ legacy←rpcInvokeRequest(rpcLocal(),port,rpcLegacyCall("Echo.Value","7",rpcIntID(42)),5000)
+ △¬legacy.ok||λlegacy.items!=1||legacy.items[0].payload!="7"||¬legacy.items[0].legacy{→ 8}
+ notice←rpcInvokeRequest(rpcLocal(),port,rpcNotice("record",""),5000)
+ △¬notice.ok||λnotice.items!=0{→ 9}
+ count←rpcInvokeRequest(rpcLocal(),port,rpcRequest("status","",rpcNullID()),5000)
+ △¬count.ok||λcount.items!=1||count.items[0].payload!="3"||count.items[0].id.kind!="null"{→ 10}
+ △¬streamConnect(rpcLocal(),port,5000).ok||¬streamWrite("{",5000).ok||¬streamClose().ok{→ 11}
+ final←rpcInvokeRequest(rpcLocal(),port,rpcRequest("status","",rpcIntID(9)),5000)
+ △¬final.ok||λfinal.items!=1||final.items[0].payload!="3"{→ 12}
+ ★"ok request/response correlation, no notification reply, incremental framing and six reconnects"
+}
+
+►() § 0<=●&&●<=20{
+ △გ1=="serve"{→ rpcDemoServe()}
+ △გ1=="probe"{→ rpcDemoClient(№გ2 0)}
+ mix←rpcDemoHandle(rpcMixed(),□,0)
+ answers←rpcCorrelate(rpcParse(rpcMixed()),mix.reply.data)
+ △ mix.seen!=1||¬answers.ok||λanswers.items!=2||answers.items[0].payload!="[1,true]"||answers.items[1].error.code!= -32601{→ 1}
+ invalid←"[1,{\"jsonrpc\":\"2.0\",\"method\":\"echo\",\"id\":7},{\"jsonrpc\":\"2.0\",\"method\":\"record\"}]"
+ partial←rpcDemoHandle(invalid,□,1)
+ first←rpcReadResponse(jsonAt(partial.reply.data,0).raw)
+ second←rpcReadResponse(jsonAt(partial.reply.data,1).raw)
+ △ partial.seen!=2||¬first.ok||first.error.code!= -32600||first.id.kind!="null"{→ 2}
+ △¬second.ok||second.error.code!= -32602||second.id.value!="7"{→ 3}
+ △ jsonAt(partial.reply.data,2).ok{→ 4}
+ only←rpcDemoHandle("[{\"jsonrpc\":\"2.0\",\"method\":\"record\"},{\"jsonrpc\":\"2.0\",\"method\":\"unknown\"}]",□,0)
+ △¬only.reply.ok||only.reply.data!=""||only.seen!=1{→ 5}
+ maxID←"12345678901234567890123456789012345678901234567890"
+ q←rpcRequest("echo","[42]",RPCID("integer",maxID))
+ sent←rpcEncodeRequest(q)
+ △¬sent.ok||rpcReadRequest(sent.data).id.value!=maxID{→ 6}
+ injection←RPCRequest(■,□,rpcIntID(1),"echo","[],\"other\":null")
+ △ rpcEncodeRequest(injection).ok{→ 7}
+ △ rpcReadRequest("{\"jsonrpc\":\"2.0\",\"method\":\"a\",\"params\":{\"k\":1,\"\\u006b\":2}}").ok{→ 8}
+ △ rpcReadRequest("{\"jsonrpc\":\"2.0\",\"method\":\"a\",\"\\u006dethod\":\"b\"}").ok{→ 9}
+ ტ n,unused ε ↑32{
+  message←rpcRequest("echo","["+ςn+"]",rpcStringID("request"+ςn))
+  encoded←rpcEncodeRequest(message)
+  reply←rpcDemoHandle(encoded.data,□,0)
+  resultSet←rpcCorrelate(rpcParse(encoded.data),reply.reply.data)
+  △¬resultSet.ok||λresultSet.items!=1||resultSet.items[0].payload!=ςn{→ 10}
+ }
+ ★"ok: typed JSON-RPC, strict envelopes, sparse batch errors, wide IDs and 32 end-to-end calls"
+}

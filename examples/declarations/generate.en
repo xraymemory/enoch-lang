@@ -1,0 +1,64 @@
+Ђ"std/syntax"
+○ checkedCounter(fn Syntax,relation Syntax,trial Syntax)Syntax
+§ syntaxShape(●,"module","",0,3)
+{△ syntaxKind(fn)!="id"||syntaxKind(relation)!="id"||syntaxKind(trial)!="id"{→ syntaxError("checkedCounter expects three names")
+}
+ps←Ψ║(Syntax)syntaxParameter("limit","i")
+x←syntaxBound("limit")
+cs←Ψ║(Syntax)syntaxPure()
+cs←Ψcs syntaxContract("pre",«(»x>=0))
+cs←Ψcs syntaxContract("post",«(●==»x))
+body←quote{n←0
+ტ n<limit ¶0<=n&&n<=limit ▼ limit-n{n←n+1}
+△ n==0{→0}▽{→ n}
+}
+routine←syntaxFunction(syntaxText(fn),ps,"i",cs,body)
+pred←syntaxSpec(syntaxText(relation),ps,"b",«(»x==5))
+call←syntaxCall(syntaxText(fn),Ψ║(Syntax)syntaxInt(5))
+check←syntaxCall(syntaxText(relation),Ψ║(Syntax)call)
+assertions←quote{valid←»check
+✔ valid
+ტ j,k ε[4,5,6]{✔ k==j+4}
+}
+cases←syntaxTest(syntaxText(trial),assertions)
+syntaxModule(ΨΨΨ║(Syntax)routine pred cases)
+}
+○ echoOnce(arg Syntax)Syntax
+§ syntaxBuilt(●)
+{quote{value←»arg
+△ value>=0{★value}▽{★-value}
+}
+}
+○ sequence(generator Syntax,trial Syntax,theorem Syntax)Syntax
+§ syntaxShape(●,"module","",0,2)
+{△ syntaxKind(generator)!="id"||syntaxKind(trial)!="id"||syntaxKind(theorem)!="id"{→ syntaxError("sequence expects three names")
+}
+name←syntaxText(generator)
+clauses←Ψ║(Syntax)syntaxContract("post",«(3<=●&&●<=5))
+body←quote{ტ v ε[3,4,5]{↓ v}
+→;}
+routine←syntaxGenerator(name,║(Syntax),"i",clauses,body)
+x←syntaxBound("x")
+args←Ψ║(Syntax)x
+statement←syntaxApply(syntaxText(theorem),args)
+yes←syntaxBlock(Ψ║(Syntax)statement)
+no←syntaxBlock(Ψ║(Syntax)syntaxAssert(syntaxBool(□)))
+guard←syntaxIf(«(3<=»x&&»x<=5),yes,no)
+items←syntaxBlock(Ψ║(Syntax)guard)
+loop←syntaxEach("x",syntaxCall(name,║(Syntax)),║(Syntax),items)
+check←syntaxTest(syntaxText(trial),syntaxBlock(Ψ║(Syntax)loop))
+syntaxModule(ΨΨ║(Syntax)routine check)
+}
+○ unchanged(arg Syntax)Syntax
+§ syntaxBuilt(●)
+§¬●.ok||syntaxKind(●)=="block"&&syntaxArity(●)==2
+{head←syntaxBlock(Ψ║(Syntax)syntaxAssign("x",arg))
+tail←syntaxBlock(Ψ║(Syntax)syntaxAssert(«(»syntaxBound("x")==»arg)))
+△¬head.ok||¬tail.ok{→ syntaxError("malformed assertion")}
+syntaxConcat(head,tail);}
+○ checkCall(fn Syntax,arg Syntax)Syntax
+§ syntaxShape(●,"block","",0,1)
+{△ syntaxKind(fn)!="id"{→ syntaxError("expected a predicate name")}
+call←syntaxCall(syntaxText(fn),Ψ║(Syntax)arg)
+syntaxBlock(Ψ║(Syntax)syntaxAssert(call))
+}

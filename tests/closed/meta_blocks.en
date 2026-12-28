@@ -1,0 +1,128 @@
+Ж tcInjectedStatements{
+ records←"Node{kindß,textß,at,args []ი} Syntax{okβ,errorß,nodes []Node,root}"
+ source←records+
+  "☆ must()Syntax{Syntax(■,\"\",Ψ(Ψ(Ψ(║(Node),Node(\"b\",\"true\",0,║(ი))),"+
+  "Node(\"assert\",\"\",0,Ψ║(ი)0)),Node(\"block\",\"\",0,Ψ║(ი)1)),2)}"+
+  "☆ value()Syntax{«(2+2)}"
+ defs←bootParse(source)
+ c←bootCheck(defs)
+ ✔ c.ok
+ t←bootParse("მ \"m.en\" f()§●==4{ჩ must¬();ჩ must¬();value¬()}Ж check{✔ f()==4}")
+ ✔ t.ok&&metaPending(t)
+ expanded←bootExpand(t,defs,c)
+ checked←bootCheck(expanded)
+ ✔ expanded.ok&&checked.ok&&¬metaPending(expanded)
+ ✔ bootTests(expanded,checked).ok&&vcPlan(expanded,checked,□).error==""
+ fn←checkGlobal(expanded,"f")
+ block←checkChild(expanded,expanded.nodes[fn],3)
+ ✔λblock.args==3&&block.args[0]!=block.args[1]
+ ✔ expanded.nodes[block.args[0]].kind=="assert"&&expanded.nodes[block.args[1]].kind=="assert"
+ ✔ bootFormat(expanded).ok
+ ✔¬bootExpand(bootParse("მ \"m.en\" f()§●==4{ჩ value¬();4}"),defs,c).ok
+ ✔¬bootParse("f()§●==0{ჩ must¬()+1;0}").ok
+ ✔¬bootParse("f()§●==0{ჩ must¬(;0}").ok
+ ✔¬bootParse("☆ f()Syntax{quote {ჩ must¬()}}").ok
+ ✔¬bootCheck(evalUnit("«1").tree).ok
+ ✔¬evalUnit("must!(1)").tree.ok
+ lib←metaLibrary(defs,c)
+ ტ id,n ε t.nodes{
+  △ n.kind=="inject"{
+   ✔¬metaWalk(t,lib,metaStart(20000),id,║(ß),32,■,"_p").tree.ok
+   ✔¬metaWalk(t,lib,metaStart(20000),id,║(ß),32,□,"").tree.ok
+  }
+ }
+}
+
+Ж tcPrivateAssignmentPaths{
+ raw←Ψ║(Node)Node("bound","x",2,║(ი))
+ raw←Ψraw Node("get","field",3,frontOne(0))
+ raw←Ψraw Node("i","0",4,║(ი))
+ raw←Ψraw Node("index","",4,frontTwo(1,2))
+ raw←Ψraw Node("i","42",5,║(ი))
+ raw←Ψraw Node("assign","",6,frontTwo(3,4))
+ raw←Ψraw Node("block","",7,frontOne(5))
+ tree←Syntax(■,"",raw,6)
+ ✔ declPrivateTarget(tree,0)&&declPrivateTarget(tree,1)&&declPrivateTarget(tree,3)
+ ✔¬declPrivateTarget(tree,2)&&¬declPrivateTarget(tree,-1)&&¬declPrivateTarget(tree,λraw)
+ fresh←declAlpha(tree,"_test_")
+ ✔ fresh.ok&&fresh.nodes[0].kind=="id"&&fresh.nodes[0].text=="_test_x"
+ ტ bad ε [Node("id","x",2,║(ი)),Node("bound","x",2,frontOne(0))]{
+  broken←Syntax(■,"",Δraw 0 bad,6)
+  ✔¬declPrivateTarget(broken,3)&&¬declAlpha(broken,"p").ok
+ }
+ ტ link ε [-1,1,3]{
+  broken←Syntax(■,"",Δraw 1 Node("get","field",0,frontOne(link)),6)
+  ✔¬declPrivateTarget(broken,3)
+ }
+ bad←Syntax(■,"",ΨΨ║(Node)raw[0]Node("call","vec",0,frontOne(0)),1)
+ ✔¬declAlpha(bad,"p").ok
+ simple←ΨΨΨΨ║(Node)raw[0]raw[4]Node("assign","",6,frontTwo(0,1))Node("block","",7,frontOne(2))
+ block←declAlpha(Syntax(■,"",simple,3),"local_")
+ ✔ declInjected(block,metaEmptyNames(),║(ß))
+ ✔¬declInjected(frontInvalid("bad"),metaEmptyNames(),║(ß))
+ ✔¬declInjected(block,metaBadNames(),║(ß))
+ ✔¬declInjected(Syntax(■,"",Ψ║(Node)Node("block","",0,║(ი)),0),metaEmptyNames(),║(ß))
+}
+
+Ж tcGeneratedLoopContracts{
+ empty←║(ß)
+ names←metaEmptyNames()
+ head←Ψ║(Node)Node("b","true",0,║(ი))
+ head←Ψhead Node("inv","",0,frontOne(0))
+ head←Ψhead Node("i","2",0,║(ი))
+ head←Ψhead Node("dec","",0,frontOne(2))
+ head←Ψhead Node("contracts","",0,frontTwo(1,3))
+ t←Syntax(■,"",head,4)
+ ✔ declLoopContracts(t,head[4],empty,names,□).valid
+ ✔¬declLoopContracts(t,head[4],empty,names,■).valid
+ ✔¬declLoopContracts(t,head[4],empty,metaBadNames(),□).valid
+ ✔¬declLoopContracts(t,head[0],empty,names,■).valid
+ ✔¬declLoopContracts(t,Node("contracts","",0,frontTwo(3,1)),empty,names,□).valid
+ ტ n ε [Node("inv","bad",0,frontOne(0)),Node("inv","",0,║(ი)),
+   Node("inv","",0,frontOne(-1)),Node("post","",0,frontOne(0))]{
+  invalid←Syntax(■,"",Δhead 1 n,4)
+  ✔¬declLoopContracts(invalid,head[4],empty,names,□).valid
+ }
+ valid←bootParse("Ж t{ტ j,xε [1,2]¶ j<=2{✔ x==j+1}}")
+ loopBody←checkChild(valid,valid.nodes[checkGlobal(valid,"t")],3)
+ ✔ declBlock(valid,loopBody,empty,names,"test",32).valid
+ ✔¬declBlock(valid,loopBody,Ψempty"j",names,"test",32).valid
+ ✔¬declBlock(valid,loopBody,Ψempty"x",names,"test",32).valid
+ ✔¬declBlock(valid,loopBody,empty,names,"spec",32).valid
+ ✔¬declBlock(valid,loopBody,empty,names,"test",0).valid
+ ✔¬declBlock(valid,loopBody,empty,metaBadNames(),"test",32).valid
+ ✔¬declBlock(valid,loopBody,ძ8193║(ი)║(ß)"a",names,"test",32).valid
+ ✔¬declBlock(valid,head[1],empty,names,"test",32).valid
+ ტ invalid ε [Node("if","",0,║(ი)),Node("for","",0,║(ი)),Node("each","v",0,frontOne(0)),
+   Node("assign","",0,║(ი)),Node("return","",0,║(ი)),Node("return","",0,frontTwo(0,1)),
+   Node("yield","",0,frontOne(0)),Node("assert","apply",0,frontOne(0)),Node("unknown","",0,║(ი))]{
+  nodes←ΨΨ║(Node)head[0]invalid
+  ✔¬declBlock(Syntax(■,"",nodes,1),Node("block","",0,frontOne(1)),empty,names,"fn",32).valid
+ }
+}
+
+Ж tcMacroSourceProvenance{
+ none←metaEmptyNames()
+ ტ name ε ["__enSum_item","__refineDomain_T","__poly_case_A","is__poly_some"]{
+  ✔ metaReserved(name)&&metaHidden(Node("type","[]"+name,5,║(ი)))
+  ✔¬metaHidden(Node("s",name,5,║(ი)))
+  ტ kind ε ["id","type","call","get"]{
+   item←Node(kind,name,5,║(ი))
+   input←Syntax(■,"",Ψ║(Node)item,0)
+   ✔¬metaOrigins(input,║(Syntax),0)
+   args←Ψ║(Syntax)input
+   ✔ metaOrigins(input,args,1)
+   ტ bad ε [Node(kind,name,6,║(ი)),Node(kind,name+"x",5,║(ი)),Node("field",name,5,║(ი))]{
+    ✔¬metaOrigins(Syntax(■,"",Ψ║(Node)bad,0),args,1)
+   }
+  }
+ }
+ ✔¬metaOrigins(frontInvalid("bad"),║(Syntax),0)
+ supplied←MetaNames(■,Ψ║(MetaName)MetaName("a",3),║(ß))
+ ✔ declReads(supplied,supplied,□)&&¬declReads(none,supplied,□)
+ ✔¬declReads(supplied,MetaNames(■,Ψ║(MetaName)MetaName("a",4),║(ß)),□)
+ ✔¬declReads(supplied,MetaNames(■,Ψ║(MetaName)MetaName("b",3),║(ß)),□)
+ resultWord←MetaNames(■,Ψ║(MetaName)MetaName("result",0),║(ß))
+ ✔ declReads(resultWord,resultWord,■)&&¬declReads(resultWord,resultWord,□)
+ ✔¬declReads(metaBadNames(),none,■)&&¬declReads(none,metaBadNames(),■)
+}

@@ -1,0 +1,93 @@
+// A word test covers exactly eight consecutive bytes. The bit-vector
+// decomposition is checked separately by the executable replay. The
+// following induction applies the result to arbitrarily long byte ranges.
+☆ ctFits(a ß,start,β ß)β{
+ 0<=start&&start<=λ(a)&&start+λ(β)<=λ(a)
+}
+☆ ctSame(a ß,start,β ß)β{
+ ctFits(a,start,β)&&∀(j,0,λ(β),a[start+j]==β[j])
+}
+
+○ ctEight(a ß,start,β ß,ი)β
+ † ctFits(a,start,β)&&0<=ი&&ი+8<=λ(β)&&ი<=λ(β)
+ § ●==∀(j,ი,ი+8,a[start+j]==β[j])
+{
+ p←start+ი
+ a[p]==β[ი]&&a[p+1]==β[ი+1]&&a[p+2]==β[ი+2]&&a[p+3]==β[ი+3]&&
+ a[p+4]==β[ი+4]&&a[p+5]==β[ი+5]&&a[p+6]==β[ი+6]&&a[p+7]==β[ი+7]
+}
+
+○ ctEqual(a ß,start,β ß)β
+ † ctFits(a,start,β)
+ § ●==ctSame(a,start,β)
+{
+ ი←0
+ ტ λ(β)-ი>=8
+  ¶ 0<=ი&&ი<=λ(β)&&∀(j,0,ი,a[start+j]==β[j])
+  ▼ λ(β)-ი{
+  △ ¬ctEight(a,start,β,ი){→ □}
+  ი←ი+8
+ }
+ ტ ი<λ(β)
+  ¶ 0<=ი&&ი<=λ(β)&&∀(j,0,ი,a[start+j]==β[j])
+  ▼ λ(β)-ი{
+  △ a[start+ი]!=β[ი]{→ □}
+  ი←ი+1
+ }
+ ■
+}
+
+// 17 compares whole strings, 51 tests a prefix and 16 a suffix.
+○ ctView(a ß,β ß,op)β
+ † op==16||op==17||op==51
+ § ●==(op==17?λ(a)==λ(β)&&ctSame(a,0,β):
+               op==51?ctSame(a,0,β):ctSame(a,λ(a)-λ(β),β))
+{
+ △ op==17?λ(a)!=λ(β):λ(a)<λ(β){→ □}
+ ctEqual(a,op==16?λ(a)-λ(β):0,β)
+}
+
+○ ctTrial(a ß,start,β ß)β
+ † ctFits(a,start,β)&&λ(β)>0
+ § ●==ctSame(a,start,β)
+{
+ △ a[start]!=β[0]{→ □}
+ ი←1
+ ტ ი<λ(β)
+  ¶ 1<=ი&&ი<=λ(β)&&∀(j,0,ი,a[start+j]==β[j])
+  ▼ λ(β)-ი{
+  △ a[start+ი]!=β[ი]{→ □}
+  ი←ი+1
+ }
+ ■
+}
+
+// The first candidate not yet rejected is never advanced before a mismatch.
+// Empty needles succeed at zero, including in an empty haystack.
+○ ctSearch(a ß,β ß)
+ § ●== -1||ctSame(a,●,β)
+ § ●<0?∀(k,0,λ(a)-λ(β)+1,¬ctSame(a,k,β)):∀(k,0,●,¬ctSame(a,k,β))
+ § λ(β)!=0||●==0
+{
+ △ λ(β)==0{→ 0}
+ △ λ(a)<λ(β){→ -1}
+ last←λ(a)-λ(β)
+ p←0
+ ტ p<=last
+  ¶ 0<=p&&p<=last+1&&∀(k,0,p,¬ctSame(a,k,β))
+  ▼ last+1-p{
+  △ ctTrial(a,p,β){→ p}
+  p←p+1
+ }
+ -1
+}
+
+Ж ctTextInduction{
+ a←"ab\x00cd0123456789XYZ"
+ ✔ ctEqual(a,2,"\x00cd0123456789XYZ")
+ ✔ ¬ctEqual(a,2,"\x00cd0123456789XYx")
+ ✔ ctView(a,"ab\x00",51)&&ctView(a,"XYZ",16)&&ctView(a,a,17)
+ ✔ ¬ctView(a,"ab",17)&&¬ctView("x","xx",51)
+ ✔ ctSearch(a,"")==0&&ctSearch("","x")== -1&&ctSearch(a,"XYZ")==15
+ ✔ ctSearch("aaaaab","aaab")==2&&ctSearch("abaa","aaab")== -1
+}

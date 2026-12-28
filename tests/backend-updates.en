@@ -1,0 +1,74 @@
+Entry{amount,tag ß}
+Page{id,entries [2]Entry}
+○ renamed(old Entry,tag ß)Entry
+ §●.amount==old.amount&&●.tag==tag
+{
+ next←old
+ next.tag←tag
+ next
+}
+
+○ assigned(old [2]ი,k,value)[2]ი
+ † 0<=k&&k<2
+ §●[k]==value&&●[1-k]==old[1-k]
+{
+ next←old
+ next[k]←value
+ next
+}
+
+○ revise(old Page,k,value)Page
+ † 0<=k&&k<2
+ §●.id==old.id
+ §●.entries[k].amount==value&&●.entries[k].tag==old.entries[k].tag
+ §●.entries[1-k].amount==old.entries[1-k].amount
+{
+ next←old
+ next.entries[k].amount←value
+ next
+}
+
+echoValue(x) §●==x{★x;x}
+
+ordered(old Page,k,value)Page
+ † 0<=k&&k<2
+ §●.entries[k].amount==value
+{
+ next←old
+ next.entries[echoValue(k)].amount←echoValue(value)
+ next
+}
+
+○ advance(old Entry,steps)Entry
+ † 0<=steps&&steps<=1000
+ §●.amount==old.amount+steps&&●.tag==old.tag
+{
+ next←old
+ ი←0
+ ტ ი<steps ¶ 0<=ი&&ი<=steps ¶ next.amount==old.amount+ი&&next.tag==old.tag ▼ steps-ი{
+  next.amount←next.amount+1
+  ი←ი+1
+ }
+ next
+}
+
+►() §●==0{
+ original←Page(7,[Entry(9,"one"),Entry(14,"two")])
+ first←revise(original,1,55)
+ second←ordered(first,0,37)
+ ★first.entries[0].amount
+ ★second.entries[0].amount
+ ★original.entries[1].amount
+ ★second.entries[1].amount
+ ★renamed(original.entries[0],"updated").tag
+ ★advance(original.entries[0],3).amount
+ ★assigned([0,1],1,123)[1]
+ 0
+}
+Ж previousValues{
+ original←Page(7,[Entry(9,"one"),Entry(14,"two")])
+ changed←revise(original,1,55)
+ ✔ changed.entries[1].amount==55&&original.entries[1].amount==14
+ ✔ renamed(original.entries[0],"x").tag=="x"&&original.entries[0].tag=="one"
+ ✔ assigned([3,4],0,12)[1]==4&&advance(original.entries[1],7).amount==21
+}

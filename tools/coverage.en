@@ -1,0 +1,192 @@
+Ђ "coverage_options.en"
+Ђ "coverage_batch.en"
+
+// Stamp is limited to a trusted external producer's fresh mask. It cannot
+// create a closed or extended sidecar. The sidecar is not authentication.
+covPublish(d CovDomain,path ß,raw ß,kind ß)
+ † λ(d.treeID)==32&&λ(path)<=4000&&covChannel(kind)
+ § ●==0||●==1
+{
+ seen←covKeys(d.legal,raw)
+ △ λ(seen.error)>0{→ covFail(seen.error)}
+ identity←covIdentity(d.treeID,seen.keys,kind)
+ △ λ(identity)==0{→ covFail("cannot encode coverage identity")}
+ △ kind=="closed"||kind=="extended"{
+  output←ს(path,raw,420)
+  △ ¬output.ok{→ covFail(output.error)}
+ }
+ saved←ს(path+".id",identity,420)
+ △ ¬saved.ok{→ covFail(saved.error)}
+ 0
+}
+
+// The output always uses the original structural denominator, never just
+// sites that a test or a particular runtime happens to reach.
+covReport(d CovDomain,keys []ი,label ß,gaps ß,audit β)
+ † λ(label)<=128
+ § ●==0||●==1||●==2
+{
+ table←წ(λ(d.legal),keys,keys,-1)
+ verdict←coverageTally(d.sites,table)
+ △ ¬verdict.ok&&¬ა(verdict.error,"coverage: functions "){→ covFail(verdict.error)}
+ text←verdict.ok?verdict.data:verdict.error
+ △ λ(text)>65536{→ covFail("invalid coverage diagnostic")}
+ △ λ(gaps)>0{
+  missing←covGaps(d.sites,table)
+  △ ¬missing.ok{→ covFail(missing.error)}
+  written←ს(gaps,missing.data,420)
+  △ ¬written.ok{→ covFail(written.error)}
+ }
+ △ λ(gaps)>0||audit{
+  cut←φ(text,"\n")
+  △ cut>=0{text←text[0:cut]}
+ }
+ ★(label+" "+text)
+ verdict.ok||audit?0:2
+}
+
+// Never let a supplementary source turn a strict failure into a success.
+// Report the union separately, deduplicating repeated visits by key.
+covReports(d CovDomain,sources []ß,args []ß)
+ † λ(d.treeID)==32
+ § ●==0||●==1
+{
+ opts←covArgs(args)
+ △ λ(opts.error)>0{→ covFail(opts.error)}
+ △ λ(d.legal)>3000000||covPathCount(opts)×λ(d.legal)>268435456{→ covFail("coverage maps exceed 256 MiB")}
+ ტ ი,dest ε opts.gaps{
+  △ λ(dest)>0&&(¬covOutput(dest,sources)||covHasPath(opts,dest)||Э(k,0,ი,opts.gaps[k]==dest)){
+   → covFail("invalid or conflicting gaps output")
+  }
+ }
+ kinds←["closed","extended","world","native"]
+ allKeys←║(ი)
+ status←0
+ sourcesUsed←0
+ ტ k,kind ε kinds ¶ 0<=status&&status<=1&&λ(allKeys)<=4000000{
+  paths←k==0?opts.closed:k==1?opts.extended:k==2?opts.world:opts.native
+  △ λ(paths)>0{
+   △ ¬covChannel(kind)||λ(kind)>128{→ covFail("invalid channel")}
+   collected←covCollect(d,paths,kind)
+   △ λ(collected.error)>0{→ covFail(collected.error)}
+   resultCode←covReport(d,collected.keys,kind,opts.gaps[k],opts.audit)
+   △ resultCode==1{→ 1}
+   △ resultCode==2&&k==0{status←1}
+   ტ hit ε collected.keys ¶ λ(allKeys)<=4000000{
+    △ λ(allKeys)>=4000000{→ covFail("coverage union limit exceeded")}
+    allKeys←Ψ(allKeys,hit)
+   }
+   sourcesUsed←sourcesUsed+1
+   △ k==1{
+    △ covReport(d,allKeys,"closed + extended","",■)==1{→ 1}
+   }
+  }▽ △ λ(opts.gaps[k])>0{→ covFail("gaps requested for missing coverage channel")}
+ }
+ △ sourcesUsed>1||λ(opts.gaps[4])>0{
+  △ covReport(d,allKeys,"combined",opts.gaps[4],■)==1{→ 1}
+ }
+ status
+}
+
+// The receiving process checks a complete merged tree per input. Its
+// scratch region and event log never cross a shard boundary.
+covBatchOne(▬ Syntax,d CovDomain,path ß,file ß,digest ß,budget)
+ † λ(d.treeID)==32&&λ(path)<=4000&&covBatchBudget(budget)
+ § ●==0||●==1
+{
+ before←რ(file)
+ △ ¬before.ok||λ(before.data)>1048576||covInputID(before.data)!=digest{
+  → covFail("changed or unreadable batch input")
+ }
+ tree←covAppend(▬,before.data)
+ △ ¬tree.ok{→ covFail(tree.error)}
+ checked←¤(bootCheck(tree))
+ △ ¬checked.ok{→ covFail(checked.error)}
+ trace←¤(covTrace(tree,checked,λ(▬.nodes),d.legal,budget))
+ △ ¬trace.ok{→ covFail(trace.error)}
+ after←რ(file)
+ △ ¬after.ok||after.data!=before.data{→ covFail("test source changed during tracing")}
+ covPublish(d,path,trace.data,budget==50000000?"closed":"extended")
+}
+
+covBatch(▬ Syntax,sources []ß,args []ß)
+ § ●==0||●==1
+{
+ n←λ(args)
+ △ ¬covBatchShape(n){→ covFail("expected one to sixteen map, input, digest and budget groups")}
+ paths←║(ß)
+ files←║(ß)
+ count←n/4
+ ტ ი,k ε ↑(count) ¶ λ(paths)==ი&&λ(files)==ი{
+  △ k<0||k>=count||4×k+3>=n{→ 1}
+  path←moduleClean(args[4×k])
+  file←moduleClean(args[4×k+1])
+  △ ¬covOutput(path,sources)||¬ჰ(file,".en")||moduleSeen(paths,path)||moduleSeen(files,file)||
+   λ(args[4×k+2])!=64||¬covBatchBudget(№(args[4×k+3],0)){
+   → covFail("duplicate or unsafe trace batch input")
+  }
+  paths←Ψ(paths,path)
+  files←Ψ(files,file)
+ }
+ d←¤(covDomain(▬))
+ △ d.error!=""||λ(d.treeID)!=32{→ covFail("invalid batch coverage domain")}
+ ტ ი,path ε paths{
+  △ ი>=λ(files)||ი>=count||4×ი+3>=n||λ(path)>4000{→ 1}
+  file←files[ი]
+  budget←№(args[4×ი+3],0)
+  △ ¬covBatchBudget(budget){→ 1}
+  △ ¤(covBatchOne(▬,d,path,file,args[4×ი+2],budget))!=0{
+   ★(file)
+   → covFail("coverage shard rejected")
+  }
+ }
+ 0
+}
+
+►() § ●==0||●==1{
+ args←ჟ()
+ △ λ(args)==1&&args[0]=="--help"{
+  ★("coverage trace SOURCE MAP [SHARD.en [--fuel N]]\ncoverage trace-batch SOURCE MAP SHARD.en SHA256 FUEL [...]\ncoverage stamp SOURCE NATIVE_MAP\ncoverage stamp-world SOURCE WORLD_MAP\ncoverage report SOURCE [--audit] [--gaps TSV] [--extended MAP] [--world MAP] [--native MAP] [--combined-gaps TSV] CLOSED_MAP...")
+  → 0
+ }
+ △ λ(args)<3||λ(args)>2070{→ covFail("invalid arguments; see --help")}
+ action←args[0]
+ stamping←action=="stamp"||action=="stamp-world"
+ △ action=="trace"?λ(args)>4&&λ(args)!=6:stamping?λ(args)!=3:action!="report"&&action!="trace-batch"{→ covFail("invalid coverage command")}
+ loaded←¤(bootLoad(args[1]))
+ ▬←loaded.tree
+ △ ¬▬.ok{→ covFail(▬.error)}
+ △ λ(▬.nodes)>1000000{→ covFail("coverage node limit exceeded")}
+ △ action=="trace-batch"{→ covBatch(▬,loaded.files,args[2:λ(args)])}
+ path←moduleClean(args[2])
+ △ action!="report"&&¬covOutput(path,loaded.files){→ covFail("invalid coverage output or would overwrite source")}
+ tree←▬
+ first←0
+ budget←50000000
+ △ action=="trace"&&λ(args)>=4{
+  shard←moduleClean(args[3])
+  △ λ(shard)==0||shard==path||λ(path)>4000||shard==path+".id"{→ covFail("invalid or conflicting shard path")}
+  input←რ(shard)
+  △ ¬input.ok{→ covFail(input.error)}
+  tree←covAppend(▬,input.data)
+  △ ¬tree.ok{→ covFail(tree.error)}
+  first←λ(▬.nodes)
+  △ λ(args)==6{
+   budget←№(args[5],0)
+   △ args[4]!="--fuel"||budget<=50000000||budget>300000000{→ covFail("extended --fuel must be 50000001..300000000")}
+  }
+ }
+ checked←¤(bootCheck(tree))
+ △ ¬checked.ok{→ covFail(checked.error)}
+ domain←¤(covDomain(▬))
+ △ λ(domain.error)>0{→ covFail(domain.error)}
+ △ action=="report"{→ covReports(domain,loaded.files,args[2:λ(args)])}
+ △ stamping{
+  raw←რ(path)
+  △ ¬raw.ok{→ covFail(raw.error)}
+  → covPublish(domain,path,raw.data,action=="stamp"?"native":"world")
+ }
+ trace←¤(covTrace(tree,checked,first,domain.legal,budget))
+ △ ¬trace.ok{→ covFail(trace.error)}
+ covPublish(domain,path,trace.data,budget==50000000?"closed":"extended")
+}

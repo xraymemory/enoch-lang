@@ -1,0 +1,95 @@
+Ђ "std/channelscore"
+
+Γ[T] ChannelSelection{status ß,index,lane,cursor,item Option::[T],channels []Channel::[T]}
+Γ[T] ☆ channelLanesOK(lanes []Channel::[T])β{
+ 1<=λ(lanes)&&λ(lanes)<=256&&∀(ი,0,λ(lanes),channelOK::[T](lanes[ი]))
+}
+Γ[T] ☆ channelCasesOK(count,cases []ChannelCase::[T],cursor)β{
+ 1<=λ(cases)&&λ(cases)<=64&&0<=cursor&&cursor<λ(cases)&&
+ ∀(j,0,λ(cases),0<=cases[j].lane&&cases[j].lane<count)
+}
+
+☆ channelIndex(cursor,k,n){cursor+k<n?cursor+k:cursor+k-n}
+☆ channelDistance(cursor,k,n){k>=cursor?k-cursor:n-cursor+k}
+☆ channelNext(cursor,n){cursor+1<n?cursor+1:0}
+☆ channelCompleted(status ß)β{status=="sent"||status=="received"||status=="closed"}
+
+Γ[T] ☆ channelReadyAt(lanes []Channel::[T],cases []ChannelCase::[T],index)β{
+ 0<=index&&index<λ(cases)&&0<=cases[index].lane&&cases[index].lane<λ(lanes)&&
+ channelReady::[T](lanes[cases[index].lane],cases[index].offer)
+}
+
+// Rotation is explicit. A caller that feeds the returned cursor into the
+// next selection gives each continuously ready case a turn.
+Γ[T] ○ channelPick(lanes []Channel::[T],cases []ChannelCase::[T],cursor)
+ † channelLanesOK::[T](lanes)&&channelCasesOK::[T](λ(lanes),cases,cursor)
+ § -1<=●&&●<λ(cases)
+ § ●<0||channelReadyAt::[T](lanes,cases,●)
+ § ∀(k,0,●<0?λ(cases):channelDistance(cursor,●,λ(cases)),
+  ¬channelReadyAt::[T](lanes,cases,channelIndex(cursor,k,λ(cases))))
+{
+ n←λ(cases)
+ ტ j,unused ε ↑(n)
+  ¶ ∀(k,0,j,¬channelReadyAt::[T](lanes,cases,channelIndex(cursor,k,n))){
+  pos←channelIndex(cursor,j,n)
+  △ channelReadyAt::[T](lanes,cases,pos){→ pos}
+ }
+ -1
+}
+
+Γ[T] ☆ channelNoSelection(lanes []Channel::[T],cursor,status ß)ChannelSelection::[T]{
+ ChannelSelection::[T](status,-1,-1,cursor,Option::[T]::None(),lanes)
+}
+
+Γ[T] ○ channelCommit(lanes []Channel::[T],cases []ChannelCase::[T],index)ChannelSelection::[T]
+ † channelLanesOK::[T](lanes)&&channelReadyAt::[T](lanes,cases,index)&&λ(cases)<=64
+ § channelLanesOK::[T](●.channels)&&λ(●.channels)==λ(lanes)
+ § ●.index==index&&●.lane==cases[index].lane&&●.cursor==channelNext(index,λ(cases))
+ § channelCompleted(●.status)&&Option::[T]::isSome(●.item)==(●.status=="received")
+ § ∀(k,0,λ(lanes),●.channels[k].capacity==lanes[k].capacity&&●.channels[k].closed==lanes[k].closed)
+ § ∀(k,0,λ(lanes),λ(●.channels[k].items)==λ(lanes[k].items)+
+  (k!=●.lane?0:●.status=="sent"?1:●.status=="received"?-1:0))
+{
+ selected←cases[index]
+ lane←selected.lane
+ ▷←channelStep::[T](lanes[lane],selected.offer,cancelNone())
+ after←Δ(lanes,lane,▷.channel)
+ ChannelSelection::[T](▷.status,index,lane,channelNext(index,λ(cases)),▷.item,after)
+}
+
+Γ[T] ○ channelSelect(lanes []Channel::[T],cases []ChannelCase::[T],cursor,view CancelView,useDefault β)ChannelSelection::[T]
+ § λ(●.channels)==λ(lanes)&&(¬channelLanesOK::[T](lanes)||channelLanesOK::[T](●.channels))
+ § ●.index== -1?●.lane== -1&&●.cursor==cursor:
+  cancelActive(view)&&channelReadyAt::[T](lanes,cases,●.index)&&●.lane==cases[●.index].lane&&
+  ●.cursor==channelNext(●.index,λ(cases))&&channelCompleted(●.status)
+ § Option::[T]::isSome(●.item)==(●.status=="received")
+ § ●.index>=0||●.status==(¬channelLanesOK::[T](lanes)||¬channelCasesOK::[T](λ(lanes),cases,cursor)?
+  "invalid":¬cancelActive(view)?cancelCode(view):useDefault?"default":"blocked")
+{
+ △ ¬channelLanesOK::[T](lanes)||¬channelCasesOK::[T](λ(lanes),cases,cursor){
+  → channelNoSelection::[T](lanes,cursor,"invalid")
+ }
+ △ ¬cancelActive(view){→ channelNoSelection::[T](lanes,cursor,cancelCode(view))}
+ index←channelPick::[T](lanes,cases,cursor)
+ △ index<0{→ channelNoSelection::[T](lanes,cursor,useDefault?"default":"blocked")}
+ channelCommit::[T](lanes,cases,index)
+}
+
+Ж channelSelectCases{
+ a←channelSend::[ß](channelNew::[ß](1),"a").channel
+ β←channelSend::[ß](channelNew::[ß](1),"b").channel
+ lanes←Ψ(Ψ(║(Channel::[ß]),a),β)
+ cases←Ψ(Ψ(║(ChannelCase::[ß]),channelReceiveCase::[ß](0)),channelReceiveCase::[ß](1))
+ first←channelSelect::[ß](lanes,cases,1,cancelNone(),□)
+ ✔ first.index==1&&first.cursor==0&&optionOr::[ß](first.item,"")=="b"
+ second←channelSelect::[ß](first.channels,cases,first.cursor,cancelNone(),□)
+ ✔ second.index==0&&second.cursor==1&&optionOr::[ß](second.item,"")=="a"
+ ✔ channelSelect::[ß](second.channels,cases,0,cancelNone(),■).status=="default"
+ ✔ channelSelect::[ß](second.channels,cases,0,cancelNone(),□).status=="blocked"
+ ✔ channelSelect::[ß](lanes,cases,1,cancelView(cancelRoot(100,0),0),■).status=="timeout"
+ invalid←Ψ(cases,channelReceiveCase::[ß](2))
+ ✔ channelSelect::[ß](lanes,invalid,1,cancelNone(),■).status=="invalid"
+ send←Ψ(║(ChannelCase::[ß]),channelSendCase::[ß](0,"new"))
+ accepted←channelSelect::[ß](second.channels,send,0,cancelNone(),□)
+ ✔ accepted.status=="sent"&&accepted.channels[0].items[0]=="new"
+}

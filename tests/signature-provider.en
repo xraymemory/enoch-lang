@@ -1,0 +1,31 @@
+// Optional interoperability test. Synthetic fixtures are public test data.
+Ђ "std/platform/signature"
+Ђ "std/platform/signatureprovider"
+
+checkProviderCase(path ß,n)
+ † 1<=n&&n<=65536
+ § 0<=●&&●<=5
+{
+ seed←sha256("Enoch test seed "+ςn)
+ data←ჯძn║(ი)║(ß)"\x00\xff"""
+ △λdata!=2×n{→ 1}
+ a←signingPublic(seed)
+ β←signingPublicWith(path,seed)
+ △¬a.ok||¬β.ok||a.data!=β.data{→ 2}
+ left←sign(seed,data)
+ right←signWith(path,seed,data)
+ △¬left.ok||¬right.ok||left.data!=right.data{→ 3}
+ △¬verifySignature(a.data,data,right.data)||¬verifySignatureWith(path,β.data,data,left.data){→ 4}
+ △ verifySignatureWith(path,a.data,data+"x",left.data){→ 5}
+ 0
+}
+
+►() §●==0||●==1{
+ path←გ1
+ △¬providerPath(path)||signWith("relative","bad","").ok{→ 1}
+ ტ n ε [1,16,32,56,64,129,2048]{
+  status←checkProviderCase(path,n)
+  △ status!=0{★n;★status;→ 1}
+ }
+ ★"ok seven native Ed25519 key/signature comparisons and bidirectional verification"
+}

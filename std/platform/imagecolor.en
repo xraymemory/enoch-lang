@@ -1,0 +1,153 @@
+Ђ "std/platform/imageops"
+
+// Convert between straight and premultiplied RGBA with integer rounding.
+○ rgbaPremultiply(c RGBA)RGBA
+ † rgbaValid(c)
+ § rgbaValid(●)&&●.a==c.a
+ § ●.r==(c.r×c.a+127)/255&&●.g==(c.g×c.a+127)/255&&●.β==(c.β×c.a+127)/255
+{RGBA((c.r×c.a+127)/255,(c.g×c.a+127)/255,(c.β×c.a+127)/255,c.a)}
+
+○ rgbaStraight(c RGBA)RGBA
+ † rgbaValid(c)
+ § rgbaValid(●)&&●.a==c.a
+ § c.a!=0||rgbaEqual(●,rgbaTransparent())
+{
+ △ c.a==0{→ rgbaTransparent()}
+ RGBA(rgbaClamp((c.r×255+c.a/2)/c.a),rgbaClamp((c.g×255+c.a/2)/c.a),
+  rgbaClamp((c.β×255+c.a/2)/c.a),c.a)
+}
+
+○ imageChannelRow(row ß,k)ß
+ † λ(row)<=32768&&λ(row)%4==0&&0<=k&&k<=4
+ § λ(●)==0||λ(●)==λ(row)/4
+{
+ parts←║(ß)
+ ი←0
+ ტ ი+4<=λ(row) ¶ 0<=ი&&ი<=λ(row)&&λ(parts)<=ი ▼ λ(row)-ი{
+  sample←k==4?rgbaLuma(imageColorAt(row,ი)):row[ი+k]
+  parts←Ψ(parts,ბ(sample))
+  ი←ი+4
+ }
+ out←ჯ(parts,"")
+ λ(out)==λ(row)/4?out:""
+}
+
+// Channels 0 through 3 select red, green, blue and alpha. 4 is luma.
+○ imageChannel(img Image,k)Θ
+ § imageBytesResult(●)
+ § ¬●.ok||imageReady(img)&&0<=k&&k<=4&&λ(●.data)==img.width×img.height
+{
+ △ ¬imageReady(img)||k<0||k>4{→ failure("invalid image or channel")}
+ rows←║(ß)
+ stride←img.width×4
+ ტ y,unused ε ↑(img.height) ¶ λ(rows)==y{
+  at←y×stride
+  △ at<0||at>λ(img.pixels)-stride{→ failure("invalid channel offset")}
+  row←imageChannelRow(img.pixels[at:at+stride],k)
+  △ λ(row)!=img.width{→ failure("invalid channel row")}
+  rows←Ψ(rows,row)
+ }
+ raw←ჯ(rows,"")
+ λ(raw)>0&&λ(raw)<=33554432&&λ(raw)==img.width×img.height?success(raw):failure("channel assembly failed")
+}
+
+○ imageJoinChannels(r ß,g ß,β ß,a ß)ß
+ † λ(r)<=8192&&λ(r)==λ(g)&&λ(r)==λ(β)&&λ(r)==λ(a)
+ § λ(●)==0||λ(●)==4×λ(r)
+{
+ out←║(ß)
+ ტ j,red ε r ¶ λ(out)==j{out←Ψ(out,ბ(red)+ბ(g[j])+ბ(β[j])+ბ(a[j]))}
+ row←ჯ(out,"")
+ λ(row)==4×λ(r)?row:""
+}
+
+○ imageFromChannels(w,h,r ß,g ß,β ß,a ß)Image
+ § imageResult(●)
+ § ¬●.ok||●.width==w&&●.height==h&&λ(r)==w×h&&λ(r)==λ(g)&&λ(r)==λ(β)&&λ(r)==λ(a)
+{
+ △ ¬imageSized(w,h)||λ(r)!=w×h||λ(g)!=λ(r)||λ(β)!=λ(r)||λ(a)!=λ(r){
+  → imageError("inconsistent channel dimensions")
+ }
+ rows←║(ß)
+ ტ j,unused ε ↑(h) ¶ λ(rows)==j{
+  ი←j×w
+  △ ი<0||ი>λ(r)-w{→ imageError("channel offset")}
+  rows←Ψ(rows,imageJoinChannels(r[ი:ი+w],g[ი:ი+w],β[ი:ი+w],a[ი:ი+w]))
+ }
+ imageFromRGBA(w,h,ჯ(rows,""))
+}
+
+○ imageThumbnail(img Image,boxW,boxH)Image
+ § imageResult(●)
+ § ¬●.ok||●.width<=boxW&&●.height<=boxH&&●.width<=img.width&&●.height<=img.height
+{
+ △ ¬imageReady(img)||¬imageDimension(boxW)||¬imageDimension(boxH){→ imageError("invalid thumbnail box")}
+ △ img.width<=boxW&&img.height<=boxH{→ img}
+ w←boxW
+ h←boxH
+ △ boxW×img.height<=boxH×img.width{h←boxW×img.height/img.width}
+ ▽{w←boxH×img.width/img.height}
+ △ h==0{h←1}
+ △ w==0{w←1}
+ △ w<1||w>boxW||w>img.width||h<1||h>boxH||h>img.height{→ imageError("thumbnail dimensions")}
+ imageResize(img,w,h,■)
+}
+
+ImageKernel{weights [9]ი,divisor,bias}
+☆ imageKernelOK(k ImageKernel)β{
+ 1<=k.divisor&&k.divisor<=65536&& -255<=k.bias&&k.bias<=255&&
+ ∀(j,0,9,-4096<=k.weights[j]&&k.weights[j]<=4096)
+}
+
+○ imageKernelChannel(total,k ImageKernel)
+ † imageKernelOK(k)
+ § imageOctet(●)
+{rgbaClamp(total/k.divisor+k.bias)}
+
+// RGB convolution with replicated edge samples and unchanged center alpha.
+○ imageConvolveRow(img Image,y,k ImageKernel)ß
+ † imageReady(img)&&0<=y&&y<img.height&&imageKernelOK(k)
+ § λ(●)==0||λ(●)==4×img.width
+{
+ parts←║(ß)
+ ტ x,unused ε ↑(img.width) ¶ λ(parts)==x{
+  r←0
+  g←0
+  β←0
+  ტ j,weight ε k.weights{
+   col←x+j%3-1
+   row←y+j/3-1
+   p←imageAt(img,col<0?0:col>=img.width?img.width-1:col,row<0?0:row>=img.height?img.height-1:row)
+   r←r+p.r×weight
+   g←g+p.g×weight
+   β←β+p.β×weight
+  }
+  c←RGBA(imageKernelChannel(r,k),imageKernelChannel(g,k),imageKernelChannel(β,k),imageAt(img,x,y).a)
+  parts←Ψ(parts,rgbaBytes(c))
+ }
+ row←ჯ(parts,"")
+ λ(row)==4×img.width?row:""
+}
+
+○ imageConvolve(img Image,k ImageKernel)Image
+ § imageResult(●)
+ § ¬●.ok||imageKernelOK(k)&&●.width==img.width&&●.height==img.height
+{
+ △ ¬imageReady(img)||¬imageKernelOK(k){→ imageError("invalid image or convolution kernel")}
+ rows←║(ß)
+ ტ y,unused ε ↑(img.height) ¶ λ(rows)==y{rows←Ψ(rows,imageConvolveRow(img,y,k))}
+ imageFromRGBA(img.width,img.height,ჯ(rows,""))
+}
+
+Ж imageColorConversions{
+ red←RGBA(255,0,0,128)
+ ✔ rgbaEqual(rgbaPremultiply(red),RGBA(128,0,0,128))
+ ✔ rgbaEqual(rgbaStraight(rgbaPremultiply(red)),red)
+ img←imageFromChannels(2,1,"ab","cd","ef","gh")
+ ✔ img.ok&&img.pixels=="acegbdfh"
+ ✔ imageChannel(img,1).data=="cd"&&imageChannel(img,3).data=="gh"
+ ✔ imageThumbnail(img,1,1).width==1
+ identity←ImageKernel([0,0,0,0,1,0,0,0,0],1,0)
+ ✔ imageConvolve(img,identity).pixels==img.pixels
+ ✔ ¬imageConvolve(img,ImageKernel([1;9],0,0)).ok
+}

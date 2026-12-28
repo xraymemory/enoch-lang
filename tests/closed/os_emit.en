@@ -1,0 +1,126 @@
+Ж tcPlatformCodeShapes{
+ ტ targetName ε ["linux-arm64","linux-amd64","darwin-arm64"]{
+  mac←targetName=="darwin-arm64"
+  arm←targetName=="linux-arm64"
+  generated←sysOperating(targetName)
+  ✔ λ(generated)>0&&λ(generated)<65536
+  ტ section ε [osResults(),osProcessCode(),osEnvCode(),osLineCode(),osOnePath(arm),osTwoPaths(arm),
+   osPathText(mac,arm),osDirectoryCode(mac,arm),osReadCode(arm,□),osReadCode(arm,■),osMachineInfo(mac)]{
+   ✔ λ(section)>0&&φ(generated,section)>=0
+  }
+  info←osMachineInfo(mac)
+  ✔ φ(info,"label os.hostname;")>=0&&φ(info,"label os.processors;")>0
+  ✔ φ(info,mac?"syscall sysctl;":"syscall uname;")>0
+  ✔ (φ(info,"syscall affinity;")>0)== ¬mac
+  clock←osBootClock(mac)
+  ✔ φ(generated,clock)>=0&&ა(clock,"label clock.elapsed;")
+  ✔ φ(clock,mac?"syscall gettimeofday;":"syscall bootclock;")>0
+  memory←osMemoryCode(mac)
+  ✔ φ(generated,memory)>=0&&ა(memory,"label os.memory;")
+  ✔ φ(memory,"syscall getrusage;")>=0
+  sync←osSync(mac,arm)
+  release←osTrimCode()
+  ✔ systemCallLabel("os.trim")==98&&ა(release,"label os.trim;")&&φ(generated,release)>=0
+  ✔ φ(release,"syscall munmap;")>φ(release,"call reserve;")&&φ(release,"call reserve;")>0
+  ✔ φ(release,"store r0 r3 -16; store r0 r3 -8;")>φ(release,"syscall munmap;")
+  ✔ φ(generated,sync)>=0&&ა(sync,"label fs.sync;")
+  ✔ φ(sync,"syscall close;")>φ(sync,"syscall fsync;")&&φ(sync,"syscall fsync;")>0
+  ტ follow ε [□,■]{
+   stat←osStatCode(targetName,follow)
+   ✔ ა(stat,follow?"label fs.stat;":"label fs.lstat;")
+   ✔ φ(stat,follow?"syscall stat;":"syscall lstat;")>=0
+   ✔ φ(stat,mac?"load16 r2 sp 4;":arm?"load32 r2 sp 16;":"load32 r2 sp 24;")>=0
+   ✔ φ(stat,mac?"load r2 sp 96;":"load r2 sp 48;")>=0
+   ✔ φ(stat,"imm r0 48; call scratch;")>=0&&φ(stat,"store r2 r1 40;")>=0
+   ✔ φ(generated,stat)>=0
+   △ arm{✔ φ(stat,follow?"imm r3 0;":"imm r3 256;")>=0}
+  }
+  ტ append ε [□,■]{
+   create←osOpenWrite(mac,arm,append)
+   ✔ ა(create,append?"label fs.append;":"label fs.create;")
+   ✔ φ(create,osOpen(arm))>=0&&φ(create,"call write;")>=0
+   ✔ φ(create,append?(mac?"imm r1 521;":"imm r1 1089;"):(mac?"imm r1 2561;":"imm r1 193;"))>=0
+   ✔ φ(generated,create)>=0
+  }
+  folder←osDirectoryCode(mac,arm)
+  ✔ φ(folder,mac?"imm r1 1048576;":arm?"imm r1 16384;":"imm r1 65536;")>=0
+  ✔ φ(folder,"imm r0 1056768; call reserve;")>=0
+  ✔ φ(folder,"imm r7 1048576; gt r6 r1 r7;")>=0
+  ✔ φ(osPathText(mac,arm),mac?"syscall fcntl;":"syscall cwd;")>=0
+  ✔ φ(osOnePath(arm),arm?"syscall unlinkat;":"syscall unlink;")>=0
+  ✔ φ(osTwoPaths(arm),arm?"syscall renameat;":"syscall rename;")>=0
+  ✔ φ(osReadCode(arm,□),"syscall lseek;")>=0&&φ(osReadCode(arm,■),"syscall lseek;")<0
+ }
+}
+
+// Run the checked instruction parser on every emitted platform operation.
+// Public and private named labels are resolved with the same symbol table.
+// Relocations to the rest of the runtime are left for the native linker.
+Ж tcPlatformARM64Assembly{
+ arch←"linux-arm64"
+ code←sysOperating(arch)
+ cursor←0
+ count←0
+ calls←0
+ ▬←sysLocalBase()
+ ტ ი,ch ε code{
+  △ ch==59{
+   instr←sysInstruction(arch,code[cursor:ი],▬)
+   ✔ asmKernel(arch,instr)&&certOperands(instr,■)
+   △ instr.op==0&&instr.imm<sysLocalBase(){▬←▬+64;count←count+1}
+   △ instr.op==39{
+    raw←asmArm(instr,□)
+    ✔ certA64(raw,instr,0,0,□)
+    calls←calls+1
+   }
+   cursor←ი+1
+  }
+ }
+ ✔ cursor==λ(code)&&count>=28&&calls>=26
+}
+
+Ж tcPlatformDarwinAssembly{
+ arch←"darwin-arm64"
+ code←sysOperating(arch)
+ cursor←0
+ count←0
+ calls←0
+ ▬←sysLocalBase()
+ ტ ი,ch ε code{
+  △ ch==59{
+   instr←sysInstruction(arch,code[cursor:ი],▬)
+   ✔ asmKernel(arch,instr)&&certOperands(instr,■)
+   △ instr.op==0&&instr.imm<sysLocalBase(){▬←▬+64;count←count+1}
+   △ instr.op==39{
+    raw←asmArm(instr,■)
+    ✔ certA64(raw,instr,0,0,■)
+    calls←calls+1
+   }
+   cursor←ი+1
+  }
+ }
+ ✔ cursor==λ(code)&&count>=28&&calls>=26
+}
+
+Ж tcPlatformAMD64Assembly{
+ arch←"linux-amd64"
+ code←sysOperating(arch)
+ cursor←0
+ count←0
+ calls←0
+ ▬←sysLocalBase()
+ ტ ი,ch ε code{
+  △ ch==59{
+   instr←sysInstruction(arch,code[cursor:ი],▬)
+   ✔ asmKernel(arch,instr)&&certOperands(instr,□)
+   △ instr.op==0&&instr.imm<sysLocalBase(){▬←▬+64;count←count+1}
+   △ instr.op==39{
+    raw←asmX86(instr)
+    ✔ certX64(raw,instr,0,0)
+    calls←calls+1
+   }
+   cursor←ი+1
+  }
+ }
+ ✔ cursor==λ(code)&&count>=28&&calls>=26
+}

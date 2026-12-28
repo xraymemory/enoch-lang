@@ -1,0 +1,195 @@
+Ђ "coverage_external.en"
+Ђ "../bootstrap/run.en"
+Ђ "../bootstrap/image.en"
+
+// A direct, typed entry into the unmodified compiler. These calls still
+// execute the reducer's normal frame, precondition and postcondition paths.
+// Only the explicitly modeled effects can be observed.
+VirtualSession{ctx ReduceContext,domain CovDomain,work ß}
+VirtualProduct{state ReduceState,arguments []ReduceValue,script ß}
+
+☆ virtualOne(a ReduceValue)[]ReduceValue{Ψ║(ReduceValue)a}
+☆ virtualTwo(a ReduceValue,β ReduceValue)[]ReduceValue{ΨvirtualOne(a)β}
+☆ virtualField(st ReduceState,x ReduceValue,ი)ReduceValue{reduceItem(st.pool,x,ი)}
+☆ virtualEmpty()ReduceValue{reduceGroup(4,║(ი))}
+
+virtualCall(ctx ReduceContext,st ReduceState,name ß,args []ReduceValue)ReduceState
+ § reduceBudget(st.fuel,●.fuel)
+{
+ △ st.error!=""{→ st}
+ id←checkGlobal(ctx.tree,name)
+ △ id<0{→ reduceFault(st,0,"missing compiler routine")}
+ run←reduceEval(ctx,reduceCallee(st,args),id,□,1024)
+ reduceDeliver(st,run)
+}
+
+virtualRecord(v VirtualSession,hits []ი)β
+ §¬●||λhits>1&&hits[0]== -1
+{
+ △λhits<2||hits[0]!= -1{→□}
+ covPendingAdd(v.domain,v.work,hits[1:λhits])
+}
+
+virtualError(why ß)
+ §●==1
+{★why;1}
+
+// An actual ELF container is the opaque payload in this test. No file or
+// process is created. Both save and capture must target its computed path.
+virtualDriver(v VirtualSession,scenario)
+ † 0<=scenario&&scenario<=4
+ §●==0||●==1
+{
+ image←imageELF(62,"\xc3","")
+ path←driverImagePath(image)
+ saved←scenario==0?Θ(□,"","denied"):Θ(■,"","")
+ text←scenario==2?"":scenario==3?"ok":"ok\n"
+ captured←scenario==1?Θ(□,"","failed"):Θ(■,text,"")
+ tape←Ψ║(WorldCall)WorldCall("save",path,saved)
+ △ scenario!=0{tape←Ψtape WorldCall("capture",path,captured)}
+ start←reduceInitial(240000000)
+ start.world←simulated(║(ß),tape)
+ start.hits←frontOne(-1)
+ packed←reducePack(start,4,virtualTwo(reduceString("a b"),reduceString("")),0)
+ st←virtualCall(v.ctx,packed,"driverExecute",virtualTwo(reduceString(image),packed.value))
+ △ st.error!=""{→ virtualError(st.error)}
+ △ st.world.cursor!=λtape||st.value.tag!=1||st.value.word!=(scenario<2?1:0){
+  → virtualError("execution tape or status mismatch")
+ }
+ output←st.world.output
+ △ scenario==2{
+  △λoutput!=0{→ virtualError("empty command output should stay empty")}
+ }▽{
+  △λoutput!=1||output[0].tag!=3{→ virtualError("missing execution result")}
+  got←output[0].data
+  △ scenario==0&&¬აgot"cannot save"||scenario==1&&¬აgot"program failed"||
+     scenario>=3&&got!="ok"{→ virtualError("wrong execution result")}
+ }
+ △¬virtualRecord(v,st.hits){→ virtualError("invalid execution coverage map")}
+ 0
+}
+
+// Construct all arguments from actual compiler calls, including the layout
+// hint, encoder, independent packet reader and an ELF image. Only the empty
+// IR seed is a manually constructed record. A single eligible routine has
+// one satisfiability check and one counterexample check.
+virtualProduct(ctx ReduceContext,eligible β)VirtualProduct
+ §λ●.state.error>0||λ●.arguments==9
+{
+ st←reduceInitial(100000000)
+ st.world←simulated(║(ß),║(WorldCall))
+ st.hits←frontOne(-1)
+ arch←reduceString("linux-amd64")
+ source←eligible?"☆ value(){42}":"NoMethods{a [2]i}"
+ st←virtualCall(ctx,st,"bootParse",virtualOne(reduceString(source)))
+ t←st.value
+ st←virtualCall(ctx,st,"bootCheck",virtualOne(t))
+ c←st.value
+ ops←virtualEmpty()
+ △ eligible{
+  st←virtualCall(ctx,st,"checkGlobal",virtualTwo(t,reduceString("value")))
+  id←st.value
+  st←reducePack(st,6,virtualTwo(virtualEmpty(),reduceString("")),0)
+  args←ΨΨvirtualTwo(t,c)id virtualEmpty()
+  args←ΨΨΨargs virtualEmpty()st.value arch
+  st←virtualCall(ctx,st,"irFunction",args)
+  ops←virtualField(st,st.value,0)
+ }▽{
+  // A record-only unit has no routine to translate. Exercise the empty
+  // replay with a runtime trap and no user-function label.
+  st←virtualCall(ctx,st,"sysAssemble",virtualTwo(arch,reduceString("label trap; imm r0 1; syscall exit;")))
+  ops←st.value
+  △ st.error==""&&(ops.tag!=4||λops.items!=3){st←reduceFault(st,0,"invalid empty unit trap")}
+ }
+ st←virtualCall(ctx,st,"asmLayout",virtualTwo(arch,ops))
+ plan←st.value
+ pieces←virtualField(st,plan,2)
+ st←virtualCall(ctx,st,"asmSort",virtualOne(virtualField(st,plan,1)))
+ labels←st.value
+ st←virtualCall(ctx,st,"imageDisplacement",virtualTwo(arch,virtualField(st,plan,3)))
+ st←virtualCall(ctx,st,"encodeNative",ΨvirtualTwo(arch,ops)st.value)
+ text←virtualField(st,st.value,1)
+ blank←reduceString("")
+ st←virtualCall(ctx,st,"imageELF",ΨvirtualTwo(reduceInt(62),text)blank)
+ image←st.value
+ partition←ΨΨvirtualTwo(arch,ops)pieces labels
+ st←virtualCall(ctx,st,"certPackets",ΨΨpartition text reduceInt(0))
+ indices←virtualField(st,st.value,2)
+ ▬←ΨΨvirtualTwo(arch,t)c ops
+ st←virtualCall(ctx,st,"certScript",ΨΨ▬labels indices)
+ script←virtualField(st,st.value,1)
+ △ st.error==""&&(¬reduceTrue(virtualField(st,st.value,0))||script.tag!=3||eligible!=(λscript.data>0)){
+  st←reduceFault(st,0,"invalid symbolic challenge")
+ }
+ tail←ΨΨΨΨΨ▬plan labels text blank image
+ VirtualProduct(st,tail,script.data)
+}
+
+// Ordinary solver successes are observed from the real prover. Deliberately
+// altered *responses* exercise refusal and retry in the virtual machine.
+// They are data for the simulated compiler and cannot validate this tool.
+virtualBackend(v VirtualSession,scenario)
+ † 0<=scenario&&scenario<=11
+ §●==0||●==1
+{
+ product←virtualProduct(v.ctx,scenario!=5)
+ st←product.state
+ args←product.arguments
+ △ st.error!=""{→ virtualError(st.error)}
+ △λargs!=9{→ virtualError("invalid backend arguments")}
+ script←product.script
+ expected←script
+ tape←║(WorldCall)
+ △ scenario==4{
+  args←Δargs 8 reduceString("truncated")
+ }▽△ scenario==7||scenario==8{
+  // Keep the complete, valid ELF artifact but pair it with a different
+  // checked source. One requests missing startup, the other a missing label.
+  src←scenario==7?"►()§●==42{42}":"☆ value(x){x}"
+  st←virtualCall(v.ctx,st,"bootParse",virtualOne(reduceString(src)))
+  tree←st.value
+  st←virtualCall(v.ctx,st,"bootCheck",virtualOne(tree))
+  △ st.error!=""||¬reduceTrue(virtualField(st,st.value,0)){→ virtualError("invalid replacement source")}
+  args←ΔΔargs 1 tree 2 st.value
+ }▽△ scenario!=5{
+  good←ზscript
+  △¬good.ok||good.data!="sat\nunsat\n"{→ virtualError("unproved backend fixture")}
+  retry←scenario==1||scenario==6||scenario>=10
+  reply←retry?Θ(■,"sat\nunknown\n",""):scenario==2||scenario==9?Θ(■,"sat\nsat\n",""):
+   scenario==3?Θ(□,"","offline"):good
+  tape←Ψtape WorldCall("solve",script,reply)
+  △ retry{
+   st←virtualCall(v.ctx,st,"certRetry",virtualOne(reduceString(script)))
+   △ st.error!=""||st.value.tag!=3||λst.value.data==0{→ virtualError("missing backend retry")}
+   expected←st.value.data
+   valid←ზexpected
+   △¬valid.ok||valid.data!=good.data{→ virtualError("retry differs from real proof")}
+   answer←scenario==6?Θ(□,"","offline"):scenario==10?reply:
+    scenario==11?Θ(■,"sat\nsat\n",""):valid
+   tape←Ψtape WorldCall("solve",expected,answer)
+  }
+ }
+ st.world←simulated(║(ß),tape)
+ verbose←scenario==9||scenario==10
+ out←verbose?virtualCall(v.ctx,st,"certBackendMode",ΨΨargs reduceBool(□)reduceBool(■)):
+  virtualCall(v.ctx,st,"certBackend",args)
+ △ out.error!=""{→ virtualError(out.error)}
+ accepted←reduceTrue(virtualField(out,out.value,0))
+ △ accepted!=(scenario==0||scenario==1||scenario==5)||out.world.cursor!=λtape{
+  → virtualError("backend tape or status mismatch")
+ }
+ data←virtualField(out,out.value,1)
+ error←virtualField(out,out.value,2)
+ △ data.tag!=3||error.tag!=3{→ virtualError("invalid backend outcome")}
+ △ accepted{
+  △ data.data!=expected||error.data!=""{→ virtualError("unexpected machine replay")}
+ }▽{
+  prefix←scenario==9?"counterexample to machine equivalence on linux-amd64 in routine value":
+   scenario==10?"machine solver returned unknown after retry on linux-amd64 in routine value":
+   scenario==2||scenario==11?"counterexample":scenario==4?"invalid native image":
+   scenario==7?"invalid process entry":scenario==8?"value: missing scalar routine":"machine equivalence unproved"
+  △ data.data!=""||¬აerror.data prefix{→ virtualError("unexpected backend rejection")}
+ }
+ △¬virtualRecord(v,out.hits){→ virtualError("invalid backend map")}
+ 0
+}

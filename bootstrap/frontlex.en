@@ -1,0 +1,349 @@
+Ђ "frontphrase.en"
+
+FrontEscape{ok β,value ß,next}
+FrontString{ok β,value ß,next}
+FrontNumber{kind ß,next}
+
+☆ frontDigit(c)β{48<=c&&c<=57}
+☆ frontLetter(c)β{c==95||65<=c&&c<=90||97<=c&&c<=122||c>=128}
+☆ frontNameChar(c)β{frontLetter(c)||frontDigit(c)}
+☆ frontHex(c){
+ frontDigit(c)?c-48:65<=c&&c<=70?c-55:97<=c&&c<=102?c-87:-1
+}
+☆ frontPair(x ß)β{
+ x=="=="||x=="!="||x=="<="||x==">="||x=="&&"||x=="||"||x=="<<"||x==">>"
+}
+☆ frontEnd(kind ß)β{
+ kind=="name"||kind=="int"||kind=="float"||kind=="string"||kind=="tag"||
+ kind==")"||kind=="]"||kind=="}"
+}
+☆ frontSimpleEscape(c){
+ c==97?7:c==98?8:c==102?12:c==110?10:c==114?13:c==116?9:
+ c==118?11:c==34||c==92?c:-1
+}
+
+frontRune(c)ß
+ † 0<=c&&c<=1114111&&(c<55296||c>57343)
+ § λ(●)==(c<128?1:c<2048?2:c<65536?3:4)
+{
+ △ c<128{→ ბ(c)}
+ △ c<2048{→ ბ(192+c/64)+ბ(128+c%64)}
+ △ c<65536{→ ბ(224+c/4096)+ბ(128+c/64%64)+ბ(128+c%64)}
+ ბ(240+c/262144)+ბ(128+c/4096%64)+ბ(128+c/64%64)+ბ(128+c%64)
+}
+
+// at points to the backslash. Invalid escapes preserve their byte offset.
+frontEscape(src ß,at)FrontEscape
+ † 0<=at&&at<λ(src)
+ § ●.ok?at<●.next&&●.next<=λ(src)&&λ(●.value)<=●.next-at:
+  ●.next==at&&●.value==""
+{
+ fail←FrontEscape(□,"",at)
+ n←λ(src)
+ △ at+1>=n{→ fail}
+ c←src[at+1]
+ simple←frontSimpleEscape(c)
+ △ simple>=0{→ FrontEscape(■,ბ(simple),at+2)}
+ radix←frontDigit(c)?8:16
+ digits←radix==8?3:c==120?2:c==117?4:c==85?8:0
+ start←at+(radix==8?1:2)
+ end←start+digits
+ △ digits==0||end>n{→ fail}
+ value←0
+ ი←start
+ ტ ი<end
+  ¶ start<=ი&&ი<=end
+  ¶ 0<=value&&value<=1114111
+  ▼ end-ი{
+  d←frontHex(src[ი])
+  △ d<0||d>=radix{→ fail}
+  value←value×radix+d
+  △ value>1114111{→ fail}
+  ი←ი+1
+ }
+ △ digits<=3{
+  △ value>255{→ fail}
+  → FrontEscape(■,ბ(value),end)
+ }
+ △ 55296<=value&&value<=57343{→ fail}
+ FrontEscape(■,frontRune(value),end)
+}
+
+frontReadString(src ß,at)FrontString
+ † 0<=at&&at<λ(src)&&src[at]==34
+ § ●.ok?at+2<=●.next&&●.next<=λ(src)&&λ(●.value)<=●.next-at-2:
+  at<=●.next&&●.next<=λ(src)
+{
+ ი←at+1
+ anchor←ი
+ parts←║(ß)
+ decoded←0
+ ტ ი<λ(src)
+  ¶ at<anchor&&anchor<=ი&&ი<=λ(src)
+  ¶ λ(parts)<=anchor-at-1&&0<=decoded&&decoded<=anchor-at-1
+  ▼ λ(src)-ი{
+  c←src[ი]
+  △ c==34{
+   △ anchor==at+1{→ FrontString(■,src[anchor:ი],ი+1)}
+   value←ჯ(Ψ(parts,src[anchor:ი]),"")
+   △ λ(value)!=decoded+ი-anchor{→ FrontString(□,"",ი)}
+   → FrontString(■,value,ი+1)
+  }
+  △ c==10{→ FrontString(□,"",ი)}
+  △ c==92{
+   escape←frontEscape(src,ი)
+   △ ¬escape.ok{→ FrontString(□,"",ი)}
+   // Avoid copying every earlier escape when adding another one.
+   part←src[anchor:ი]+escape.value
+   parts←Ψ(parts,part)
+   decoded←decoded+λ(part)
+   ი←escape.next
+   anchor←ი
+  }▽{ი←ი+1}
+ }
+ FrontString(□,"",ი)
+}
+
+frontDigits(src ß,at)
+ † 0<=at&&at<=λ(src)
+ § at<=●&&●<=λ(src)
+ § at==λ(src)||¬frontDigit(src[at])||●>at
+{
+ △ at==λ(src)||¬frontDigit(src[at]){→ at}
+ ი←at+1
+ ტ ი<λ(src)&&frontDigit(src[ი]) ¶ at<ი&&ი<=λ(src) ▼ λ(src)-ი{ი←ი+1}
+ ი
+}
+
+frontReadNumber(src ß,at)FrontNumber
+ † 0<=at&&at<λ(src)&&frontDigit(src[at])
+ § at<●.next&&●.next<=λ(src)
+ § ●.kind=="int"||●.kind=="float"||●.kind=="invalid"
+{
+ n←λ(src)
+ ი←at+1
+ △ src[at]==48&&ი<n&&src[ი]==120{
+  ი←ი+1
+  △ ი==n||frontHex(src[ი])<0{→ FrontNumber("invalid",ი)}
+  ტ ი<n&&frontHex(src[ი])>=0 ¶ at<ი&&ი<=n ▼ n-ი{ი←ი+1}
+  → FrontNumber("int",ი)
+ }
+ kind←"int"
+ ი←frontDigits(src,ი)
+ △ ი+1<n&&src[ი]==46&&frontDigit(src[ი+1]){
+  kind←"float"
+  ი←frontDigits(src,ი+1)
+ }
+ △ ი<n&&(src[ი]==69||src[ი]==101){
+  kind←"float"
+  ი←ი+1
+  △ ი<n&&(src[ი]==43||src[ი]==45){ი←ი+1}
+  △ ი==n||¬frontDigit(src[ი]){→ FrontNumber("invalid",ი)}
+  ი←frontDigits(src,ი)
+ }
+ FrontNumber(kind,ი)
+}
+
+// A spell ends an identifier even when its short form is itself a letter.
+frontNameEnd(src ß,start)
+ † 0<=start&&start<=λ(src)
+ § start<=●&&●<=λ(src)
+{
+ ი←start
+ ტ ი<λ(src)&&frontNameChar(src[ი]) ¶ start<=ი&&ი<=λ(src) ▼ λ(src)-ი{
+  △ src[ი]<128{ი←ი+1}▽{
+   glyph←frontGlyph(src,ი)
+   △ glyph.kind!="letter"{→ ი}
+   ი←glyph.end
+  }
+ }
+ ი
+}
+
+// Validate the source, not the decoded strings: byte escapes may produce
+// arbitrary data. Also check comments, which the scanner skips wholesale.
+frontUTF8Error(src ß)
+ § -1<=●&&●<λ(src)
+{
+ n←λ(src)
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n ▼ n-ი{
+  c←src[ი]
+  △ c<128{ი←ი+1}▽{
+   △ c<194||c>244||ი+1>=n{→ ი}
+   β←src[ი+1]
+   △ β<128||β>191||c==224&&β<160||c==237&&β>=160||c==240&&β<144||c==244&&β>143{→ ი}
+   △ c>=224&&(ი+2>=n||src[ი+2]<128||src[ი+2]>191){→ ი}
+   △ c>=240&&(ი+3>=n||src[ი+3]<128||src[ი+3]>191){→ ი}
+   ი←ი+(c<224?2:c<240?3:4)
+  }
+ }
+ -1
+}
+
+// Scan without checking how words are written. Only the notation renderer uses
+// this directly, for text that it has just printed from canonical tokens.
+frontScan(src ß)BootLex
+ § ●.ok?●.error==""&&λ(●.tokens)<=8×λ(src):λ(●.error)>0
+{
+ invalid←frontUTF8Error(src)
+ △ invalid>=0{→ frontLexError(invalid,"invalid UTF-8")}
+ n←λ(src)
+ tokens←║(BootToken)
+ ი←0
+ depth←0
+ canEnd←□
+ phrases←□
+ ტ ი<n
+  ¶ λ(tokens)<=ი&&ი<=n&&0<=depth&&depth<=ი
+  ▼ n-ი{
+  start←ი
+  c←src[ი]
+  ი←ი+1
+  kind←""
+  text←""
+  arity←0
+  △ c==32||c==9||c==13{
+  }▽ △ c==10{
+   △ canEnd&&depth==0{kind←";";text←";"}
+  }▽ △ ი<n&&(c==47&&src[ი]==47||start==0&&c==35&&src[ი]==33){
+   lf←φ(src[ი:n],"\n")
+   ი←lf<0?n:ი+lf
+  }▽ △ frontLetter(c){
+   △ c>=128{
+    glyph←frontGlyph(src,start)
+    △ glyph.kind=="invalid"{→ frontLexError(start,"unassigned spell")}
+    ი←glyph.end
+    △ glyph.kind!="letter"{
+     kind←glyph.kind
+     text←glyph.text
+     arity←glyph.arity
+     △ arity>0{phrases←■}
+    }
+   }
+   △ kind==""{
+    ი←frontNameEnd(src,ი)
+    kind←"name"
+    text←src[start:ი]
+   }
+  }▽ △ frontDigit(c){
+   numberToken←frontReadNumber(src,start)
+   △ numberToken.kind=="invalid"{→ frontLexError(start,"bad number")}
+   ი←numberToken.next
+   kind←numberToken.kind
+   text←src[start:ი]
+  }▽ △ c==34{
+   lit←frontReadString(src,start)
+   △ ¬lit.ok{→ frontLexError(lit.next,"bad string or escape")}
+   kind←"string"
+   text←lit.value
+   ი←lit.next
+  }▽ △ c==96{
+   stop←φ(src[ი:n],"`")
+   △ stop<0{→ frontLexError(start,"unterminated tagged literal")}
+   text←src[ი:ი+stop]
+   kind←"tag"
+   ი←ი+stop+1
+  }▽{
+   △ φ("(){}[]:;.,?+-*/%=!<>|&^~",ბ(c))<0{→ frontLexError(start,"unexpected character")}
+   △ ი<n&&frontPair(src[start:ი+1]){ი←ი+1}
+   text←src[start:ი]
+   kind←text
+   △ c==40||c==91{depth←depth+1}
+   △ depth>0&&(c==41||c==93){depth←depth-1}
+  }
+  △ kind!=""{
+   tokens←Ψ(tokens,BootToken(kind,text,start,ი,arity))
+   canEnd←frontEnd(kind)
+  }
+ }
+ △ phrases{→ frontExpand(tokens)}
+ BootLex(■,"",tokens)
+}
+
+// Enoch has one written form. Internally a token keeps its canonical name, so
+// a source that writes that name out in letters has to be caught here.
+// Returns the canonical name that src wrote at token k, or "".
+○ frontPlain(src ß,t []BootToken,k)ß
+ § λ●<=32
+{
+ △ k<0||k>=λt{→ ""}
+ x←t[k]
+ △ x.at<0||x.at>=λsrc||src[x.at]>=128||λx.text>32||λx.text==0{→ ""}
+ △ x.kind=="="||x.kind=="*"||x.kind=="!"{→ x.text}
+ △ x.kind!="name"{→ ""}
+ table←frontSpellTable()
+ △ φ(table,"0"+x.text+" ")>=0{→ x.text}
+ next←k+1<λt?t[k+1].kind:""
+ △ next!="("&&next!=","{→ ""}
+ ტ n ε ["1","2","3","4","5","6"]{△ φ(table,n+x.text+" ")>=0{→ x.text}}
+ ""
+}
+○ frontGlyphFor(word ß)ß
+ †λword<=32
+ § λ●<=16
+{
+ table←frontSpellTable()
+ ტ n ε ["0","1","2","3","4","5","6"]{
+  at←φ(table,n+word+" ")
+  △ at>0&&at<λtable{
+   start←at
+   ტ start>0&&table[start-1]>=128 ¶ 0<=start&&start<=at ▼ start{start←start-1}
+   // The row starts with the four-byte alchemical glyph. Prefer the other.
+   △ at-start>4&&at-start<=20{→ table[start+4:at]}
+   △ at-start<=16{→ table[start:at]}
+  }
+ }
+ ""
+}
+
+bootLex(src ß)BootLex
+ § ●.ok?●.error==""&&λ●.tokens<=8×λsrc:λ●.error>0
+{
+ r←frontScan(src)
+ △¬r.ok{→ r}
+ ტ k,x ε r.tokens{
+  word←frontPlain(src,r.tokens,k)
+  △ word!=""{→ frontLexError(x.at,"write "+frontGlyphFor(word)+" instead of "+word)}
+ }
+ r
+}
+
+Ж frontLexCases{
+ lexed←bootLex("x←0x2a // comment\ny←\"\\x00\\n\\u732b\"\n")
+ ✔ lexed.ok&&λ(lexed.tokens)==8
+ ✔ lexed.tokens[2].text=="0x2a"&&lexed.tokens[3].kind==";"
+ ✔ lexed.tokens[6].kind=="string"&&lexed.tokens[6].text=="\x00\n猫"
+ ✔ ¬bootLex("\"wrong\\g\"").ok&&¬bootLex("1e+").ok
+ ✔ ¬bootLex("//\xff").ok&&bootLex("\"\\xff\"").ok
+ ✔ frontUTF8Error("猫")== -1&&frontUTF8Error("a\xed\xa0\x80")==1
+}
+
+Ж frontWrittenForm{
+ ✔ bootLex("§ ●==0;★7").ok&&bootLex("🜍 🜐🝋0").ok
+ ✔ bootLex("post ●==0").error=="write § instead of post at byte 0"
+ ✔ bootLex("x=1").error=="write ← instead of = at byte 1"&&¬bootLex("¬x*2").ok&&¬bootLex("!x").ok
+ ✔ ¬bootLex("print(7)").ok&&¬bootLex("x i").ok&&¬bootLex("☴(square,x)").ok
+ // A field or variable can share a name with a function that needs arguments.
+ ✔ bootLex("find←x.read+1").ok&&bootLex("\"post\" // post").ok
+}
+
+Ж frontPhraseCases{
+ short←bootLex("§●==0;★※☴²↑6")
+ long←bootLex("🜍🜐🝋0;🜂🜟🜘🜣🜢6")
+ normal←frontScan("post result==0;print(sum(map(square,indices(6))))")
+ ✔ short.ok&&long.ok&&normal.ok
+ ✔ λ(short.tokens)==λ(normal.tokens)&&λ(long.tokens)==λ(normal.tokens)
+ ტ ი,t ε normal.tokens{
+  ✔ short.tokens[ი].kind==t.kind&&short.tokens[ი].text==t.text
+  ✔ long.tokens[ი].kind==t.kind&&long.tokens[ი].text==t.text
+ }
+ ✔ short.tokens[1].at==2&&short.tokens[5].at==9&&short.tokens[11].at==18
+ source←bootLex("★(\"🜂★§\\x00\")//★")
+ ✔ source.ok&&λ(source.tokens)==4&&source.tokens[2].text=="🜂★§\x00"
+ grouped←bootLex("★Ωadd 0 [²1,³2]")
+ ✔ grouped.ok&&grouped.tokens[7].kind==","&&grouped.tokens[8].kind=="["
+ ✔ grouped.tokens[9].text=="square"&&grouped.tokens[14].text=="cube"
+ ✔ ¬bootLex("Ωadd 0[1,2]").ok
+ ✔ ¬bootLex("★").ok&&¬bootLex("☴1 2").ok&&¬bootLex("★x[1").ok
+}

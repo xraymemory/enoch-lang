@@ -1,0 +1,195 @@
+Ђ "std/platform/imagebase"
+
+☆ rgbaLuma(c RGBA){(299×c.r+587×c.g+114×c.β+500)/1000}
+☆ rgbaGray(c RGBA)RGBA{RGBA(rgbaLuma(c),rgbaLuma(c),rgbaLuma(c),c.a)}
+☆ rgbaInverse(c RGBA)RGBA{RGBA(255-c.r,255-c.g,255-c.β,c.a)}
+☆ rgbaAverage(x,y,a,β){
+ a+β<=0?0:rgbaClamp((x×a+y×β+(a+β)/2)/(a+β))
+}
+
+// Weights are proportional to covered area. Premultiplying for interpolation
+// avoids turning the hidden RGB of a transparent pixel into a visible fringe.
+○ rgbaWeighted(first RGBA,second RGBA,a,β,den)RGBA
+ † 1<=den&&den<=8192
+ § rgbaValid(●)
+{
+ RGBA(rgbaAverage(first.r,second.r,a,β),rgbaAverage(first.g,second.g,a,β),
+  rgbaAverage(first.β,second.β,a,β),rgbaClamp((a+β+den/2)/den))
+}
+
+○ rgbaOver(bg RGBA,fg RGBA)RGBA
+ † rgbaValid(bg)&&rgbaValid(fg)
+ § rgbaValid(●)
+ § fg.a!=0||rgbaEqual(●,bg)
+ § fg.a!=255||rgbaEqual(●,fg)
+{
+ △ fg.a==0{→ bg}
+ △ fg.a==255{→ fg}
+ rgbaWeighted(bg,fg,bg.a×(255-fg.a),fg.a×255,255)
+}
+
+○ rgbaMix(a RGBA,β RGBA,n,d)RGBA
+ † rgbaValid(a)&&rgbaValid(β)&&1<=d&&d<=8192&&0<=n&&n<=d
+ § rgbaValid(●)
+ § n!=0||rgbaEqual(●,a)
+ § n!=d||rgbaEqual(●,β)
+{
+ △ n==0{→ a}
+ △ n==d{→β}
+ rgbaWeighted(a,β,a.a×(d-n),β.a×n,d)
+}
+
+○ imageSample(img Image,x,y,w,h)RGBA
+ † imageReady(img)&&imageDimension(w)&&imageDimension(h)&&0<=x&&x<w&&0<=y&&y<h
+ § rgbaValid(●)
+{
+ dx←w==1?2:w-1
+ dy←h==1?2:h-1
+ u←(w==1?1:x)×(img.width-1)
+ v←(h==1?1:y)×(img.height-1)
+ ი←u/dx
+ j←v/dy
+ r←u%dx
+ ß←v%dy
+ △ r<0||r>=dx||ß<0||ß>=dy{→ rgbaTransparent()}
+ top←rgbaMix(imageAt(img,ი,j),imageAt(img,ი+1,j),r,dx)
+ bottom←rgbaMix(imageAt(img,ი,j+1),imageAt(img,ი+1,j+1),r,dx)
+ rgbaMix(top,bottom,ß,dy)
+}
+
+ImageMap{mode ß,▬ Image,layer Image,w,h,x,y,boxW,boxH,paint RGBA}
+☆ imageMapMode(mode ß)β{
+ mode=="crop"||mode=="flipX"||mode=="flipY"||mode=="turn1"||mode=="turn2"||mode=="turn3"||
+ mode=="nearest"||mode=="linear"||mode=="gray"||mode=="invert"||mode=="over"||mode=="copy"||mode=="paint"
+}
+☆ imageMapOK(m ImageMap)β{
+ imageMapMode(m.mode)&&imageReady(m.▬)&&imageSized(m.w,m.h)&&rgbaValid(m.paint)&&
+ -8192<=m.x&&m.x<=8192&& -8192<=m.y&&m.y<=8192&&0<=m.boxW&&m.boxW<=8192&&0<=m.boxH&&m.boxH<=8192
+}
+☆ imageMapSingle(mode ß,img Image,w,h,x,y)ImageMap{
+ ImageMap(mode,img,imageError("no layer"),w,h,x,y,0,0,rgbaTransparent())
+}
+
+○ imageMapPixel(m ImageMap,x,y)RGBA
+ † imageMapOK(m)&&0<=x&&x<m.w&&0<=y&&y<m.h
+ § rgbaValid(●)
+{
+ img←m.▬
+ kind←m.mode
+ △ kind=="crop"{→ imageAt(img,x+m.x,y+m.y)}
+ △ kind=="flipX"{→ imageAt(img,img.width-1-x,y)}
+ △ kind=="flipY"{→ imageAt(img,x,img.height-1-y)}
+ △ kind=="turn1"{→ imageAt(img,y,img.height-1-x)}
+ △ kind=="turn2"{→ imageAt(img,img.width-1-x,img.height-1-y)}
+ △ kind=="turn3"{→ imageAt(img,img.width-1-y,x)}
+ △ kind=="nearest"{→ imageAt(img,(2×x+1)×img.width/(2×m.w),(2×y+1)×img.height/(2×m.h))}
+ △ kind=="linear"{→ imageSample(img,x,y,m.w,m.h)}
+ pixel←imageAt(img,x,y)
+ △ kind=="gray"{→ rgbaGray(pixel)}
+ △ kind=="invert"{→ rgbaInverse(pixel)}
+ u←x-m.x
+ v←y-m.y
+ △ u<0||u>=m.boxW||v<0||v>=m.boxH{→ pixel}
+ △ kind=="paint"{→ m.paint}
+ overlay←imageAt(m.layer,u,v)
+ kind=="over"?rgbaOver(pixel,overlay):overlay
+}
+
+○ imageMapRow(m ImageMap,y)ß
+ † imageMapOK(m)&&0<=y&&y<m.h
+ §λ●==0||λ●==4×m.w
+{
+ parts←║(ß)
+ ტ j,unused ε ↑m.w ¶λparts==j{
+  parts←Ψparts rgbaBytes(imageMapPixel(m,j,y))
+ }
+ out←ჯparts""
+ λout==4×m.w?out:""
+}
+
+○ imageApply(m ImageMap)Image
+ § imageResult(●)
+ §¬●.ok||●.width==m.w&&●.height==m.h&&imageMapOK(m)
+{
+ △¬imageMapOK(m){→ imageError("invalid raster transformation")}
+ rows←║(ß)
+ ტ y,unused ε ↑m.h ¶λrows==y{
+  row←imageMapRow(m,y)
+  △λrow!=4×m.w{→ imageError("cannot assemble image row")}
+  rows←Ψrows row
+ }
+ imageFromRGBA(m.w,m.h,ჯrows"")
+}
+
+○ imageCrop(img Image,x,y,w,h)Image
+ § imageResult(●)
+ §¬●.ok||0<=x&&0<=y&&●.width==w&&●.height==h&&x+w<=img.width&&y+h<=img.height
+{
+ △¬imageSized(w,h)||¬imageReady(img)||x<0||y<0||x>img.width-w||y>img.height-h{
+  → imageError("crop outside image")
+ }
+ imageApply(imageMapSingle("crop",img,w,h,x,y))
+}
+
+○ imageResize(img Image,w,h,linear β)Image
+ § imageResult(●)&&(¬●.ok||●.width==w&&●.height==h)
+{imageApply(imageMapSingle(linear?"linear":"nearest",img,w,h,0,0))}
+
+○ imageFlip(img Image,horizontal β)Image
+ § imageResult(●)&&(¬●.ok||●.width==img.width&&●.height==img.height)
+{imageApply(imageMapSingle(horizontal?"flipX":"flipY",img,img.width,img.height,0,0))}
+
+○ imageRotate(img Image,turns)Image
+ § imageResult(●)
+ §¬●.ok||●.width==(turns%2==0?img.width:img.height)&&●.height==(turns%2==0?img.height:img.width)
+{
+ △¬imageReady(img){→ imageError("invalid rotation source")}
+ n←(turns%4+4)%4
+ △ n==0{→ img}
+ △ n==2{→ imageApply(imageMapSingle("turn2",img,img.width,img.height,0,0))}
+ imageApply(imageMapSingle(n==1?"turn1":"turn3",img,img.height,img.width,0,0))
+}
+
+○ imageGray(img Image)Image
+ § imageResult(●)&&(¬●.ok||●.width==img.width&&●.height==img.height)
+{imageApply(imageMapSingle("gray",img,img.width,img.height,0,0))}
+
+○ imageInvert(img Image)Image
+ § imageResult(●)&&(¬●.ok||●.width==img.width&&●.height==img.height)
+{imageApply(imageMapSingle("invert",img,img.width,img.height,0,0))}
+
+○ imageDraw(bg Image,fg Image,x,y,blend β)Image
+ § imageResult(●)
+ §¬●.ok||imageReady(bg)&&imageReady(fg)&&●.width==bg.width&&●.height==bg.height
+{
+ △¬imageReady(bg)||¬imageReady(fg){→ imageError("invalid compositing source")}
+ △ x<= -fg.width||y<= -fg.height||x>=bg.width||y>=bg.height{→ bg}
+ imageApply(ImageMap(blend?"over":"copy",bg,fg,bg.width,bg.height,x,y,fg.width,fg.height,rgbaTransparent()))
+}
+
+○ imageFillRect(img Image,x,y,w,h,c RGBA)Image
+ § imageResult(●)
+ §¬●.ok||rgbaValid(c)&&●.width==img.width&&●.height==img.height
+{
+ △¬imageReady(img)||¬imageDimension(w)||¬imageDimension(h)||¬rgbaValid(c){→ imageError("invalid rectangle")}
+ △ x<= -w||y<= -h||x>=img.width||y>=img.height{→ img}
+ imageApply(ImageMap("paint",img,img,img.width,img.height,x,y,w,h,c))
+}
+
+Ж rasterTransforms{
+ red←rgb(255,0,0)
+ blue←rgb(0,0,255)
+ pair←imageFromRGBA(2,1,rgbaBytes(red)+rgbaBytes(blue))
+ ✔ imageRotate(pair,1).width==1&&rgbaEqual(imageAt(imageRotate(pair,-1),0,0),blue)
+ ✔ imageFlip(pair,■).pixels==rgbaBytes(blue)+rgbaBytes(red)
+ ✔ imageCrop(pair,1,0,1,1).pixels==rgbaBytes(blue)
+ ✔¬imageCrop(pair,0,-1,1,1).ok
+ ✔ imageAt(imageGray(pair),0,0).r==76&&imageAt(imageInvert(pair),1,0).r==255
+ ✔ rgbaEqual(imageAt(imageResize(pair,3,1,■),1,0),rgb(128,0,128))
+ ✔ imageResize(pair,4,1,□).pixels==rgbaBytes(red)+rgbaBytes(red)+rgbaBytes(blue)+rgbaBytes(blue)
+ ✔ rgbaEqual(rgbaOver(red,RGBA(0,0,255,128)),rgb(127,0,128))
+ ✔ rgbaEqual(rgbaMix(red,RGBA(0,0,255,0),1,2),RGBA(255,0,0,128))
+ painted←imageFillRect(pair,-1,0,2,1,blue)
+ ✔ painted.pixels==rgbaBytes(blue)+rgbaBytes(blue)
+ ✔ imageDraw(pair,painted,3,0,■).pixels==pair.pixels
+}

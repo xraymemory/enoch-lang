@@ -1,0 +1,509 @@
+Ђ "coverage_pair.en"
+
+☆ nativeStem(dir ß)ß{λ(dir)<=3400?dir+"/coverage-native-":""}
+☆ nativeBasic()ß{
+ "☆ abs(x){x<0? -x:x}\nЖ visits{✔ abs(-4)==4&&abs(7)==7}\n►()§●==0{★41;0}"
+}
+☆ nativeLibrary()ß{
+ "Node{kindß,textß,at,args []ი} Syntax{okβ,errorß,nodes []Node,root}☆ keep(x Syntax)Syntax{x}"
+}
+☆ nativeActors()ß{
+ "Mail{to,from,tag,value} Turn{state,action,out []Mail} "+
+ "ActorReport{status,workers,rounds,delivered,sent,dropped,restarts,pending,states []ი} "+
+ "☆ carry(me,state,m Mail,n)Turn{Turn(state,0,Ψ║(Mail)Mail(me,me,n,m.value))} "+
+ "►()§●==0{report←ქΨ║(ი)0║(Mail)2 4 1 carry;★report.status;0}"
+}
+☆ nativePlatform()ß{
+ "►()§ ●==0{p←█(\"os.pid\",\"\",\"\",0);★(p.ok&&№(p.data,0)>0);0}"
+}
+☆ nativePolicy()ß{
+ "Node{kindß,textß,at,args []ი} Syntax{okβ,errorß,nodes []Node,root} "+
+ "○ inspect(t Syntax,types []ß,bindings []ი)ß "
+}
+☆ nativePolicyApp(name ß)ß{
+ λ(name)>48?"":"plugin \"coverage-native-"+name+".en\"\nmain()post result==0{print(43);0}"
+}
+
+nativeAssetFixtures(▬ ß)
+ † λ(▬)<=3500
+ § ●==0||●==1
+{
+ files←["asset","asset-ok","asset-count","asset-large","asset-missing","asset-invalid",
+  "asset-import","asset-library","tagged","tag-missing"]
+ sources←["►()§ ●==0{★(ҧ`coverage-native-data.bin`);★(λ(ҧ(\"coverage-native-data.bin\")));0}",
+  "►()§ ●==0{★(λ(ҧ`coverage-native-half.bin`)+λ(ҧ`coverage-native-half.bin`));0}",
+  "►()§ ●==0{★(λ(ҧ`coverage-native-big.bin`)+λ(ҧ`coverage-native-big.bin`));0}",
+  "►()§ ●==0{★(ҧ`coverage-native-over.bin`);0}",
+  "►()§ ●==0{★(ҧ`coverage-native-absent.bin`);0}",
+  "►()§ ●==0{★(ҧ`../outside.txt`);0}",
+  "Ђ \"coverage-native-asset-library.en\"\n►()§●==0{0}",
+  "☆ get()ß{ҧ`coverage-native-data.bin`}",
+  "მ \"coverage-native-macros.en\"\n►()§ ●==0{★(keep`not // a call\nif(x)=true`);0}",
+  "►()§ ●==0{★(keep`value`);0}"]
+ ტ ი,name ε files{
+  △ λ(name)>48||¬nativeFile(▬+name+".en",sources[ი]){→ nativeError("cannot create schema source")}
+ }
+ block←ჯ(ძ(1024,║(ი),║(ß),"x"),"")
+ half←ჯ(ძ(512,║(ი),║(ß),block),"")
+ △ λ(half)!=524288{→ 1}
+ △ ¬nativeFile(▬+"data.bin","A\x00B")||¬nativeFile(▬+"half.bin",half)||
+  ¬nativeFile(▬+"big.bin",half+"!")||¬nativeFile(▬+"over.bin",half+half+"!"){
+  → nativeError("cannot create schema data")
+ }
+ names←Ψ(║(ß),"►()§●==0{")
+ ტ j,k ε ↑(65) ¶ λ(names)==j+1{
+  file←"data"+ς(k)+".bin"
+  △ ¬nativeFile(▬+file,""){→ 1}
+  names←Ψ(names,"schema`coverage-native-"+file+"`;")
+ }
+ many←ჯ(Ψ(names,"0}"),"")
+ △ ¬nativeFile(▬+"asset-many.en",many){→ nativeError("cannot create schema count fixture")}
+ // This private input deliberately contains the same bytes used as the
+ // publication sentinel. All three build requests must leave it intact.
+ value←"☆ sampleData()ß{ҧ`coverage-native-protected.bin`}"
+ △ ¬nativeFile(▬+"protected.bin",nativeMarker())||
+    ¬nativeFile(▬+"asset-root.en",value+"►()§●==0{0}")||
+    ¬nativeFile(▬+"asset-macros.en",nativeLibrary()+value)||
+    ¬nativeFile(▬+"asset-policy.en",nativePolicy()+"§●==\"\"{\"\"}"+value)||
+    ¬nativeFile(▬+"asset-plugin.en",nativePolicyApp("asset-policy"))||
+    ¬nativeFile(▬+"asset-macro.en","მ \"coverage-native-asset-macros.en\"\n►()§●==0{keep¬(0)}"){
+  → nativeError("cannot create embedded input guard")
+ }
+ 0
+}
+
+nativeFixtures(▬ ß)
+ † λ(▬)<=3500
+ § ●==0||●==1
+{
+ files←["good.en","pure.en","entry.en","live.ens","cover.en","missed.en","false.en","test.en",
+  "missing.en","malformed.en","import.en","cycle.en","macros.en","expand.en","invalidmacro.en","empty.en","big.en",
+  "bigbad.en","bigtests.en","batch.en","platform.en",
+  "accept.en","deny.en","unchecked.en","policy.en","denied.en","unchecked-app.en","plugin-missing.en",
+  "plugin-shape.en","plugin-macro.en","plugin-bad.en","plugin-repeat.en","plugin-import.en","bounded.en",
+  "immutable.en","plugin-expand.en","test-only-failure.en","group-failure.en","transport.en","long-name.en",
+  "new-storage.en","clock.en","messaging.en","groups.en","regions.en","reduce.en","collections.en","vectors.en",
+  "updates.en","iteration.en","strings.en","word.en","inputs.en","scatter.en","binary64.en"]
+ rows←║(ß)
+ tests←║(ß)
+ ტ ი ε ↑(35) ¶ λ(rows)<=35&&λ(tests)==λ(rows){
+  △ λ(rows)>=35{→ 1}
+  rows←Ψ(rows,"fn"+ς(ი)+"()§●=="+ς(ი)+"{"+ς(ი)+"}")
+  tests←Ψ(tests,"test t"+ς(ი)+"{✔■}")
+ }
+ long←ჯ(ძ(2050,║(ი),║(ß),"q"),"")
+ △ λ(long)!=2050{→ 1}
+ sources←[nativeBasic(),"☆ identity(x){x}►()§●==0{identity(0)}",
+  "Ξ state()§●==0{↓ 0}►()§●==0{ტ vε state(){v}0}","§●==0;★\"enoch-native-script\";0",
+  "☆ f(x){x<0?0:x}Ж a{✔ f(1)==1&&f(-1)==0}",
+  "☆ f(x){x<0?0:x}Ж a{✔ f(1)==1}",
+  "►()§●==1{0}","►()§●==0{0}Ж a{✔□}",
+  "►(){0}","►(",
+  "Ђ \"coverage-native-pure.en\"\nЂ \"coverage-native-pure.en\"",
+  "Ђ \"coverage-native-cycle.en\"",
+  nativeLibrary(),"მ \"coverage-native-macros.en\" ►()§ ●==0{★(keep¬(42));0}",
+  "მ \"coverage-native-macros.en\" ►()§ ●==0{★(keep¬());0}",
+  "",ჯ(rows,"\n"),ჯ(Ψ(rows,"bad()§●==0{1}"),"\n"),ჯ(tests,"\n"),nativeActors(),nativePlatform(),
+  nativePolicy()+"§●==\"\"||●==\"no annotations\"{t.ok&&λtypes==λt.nodes&&λbindings==λtypes?\"\":\"no annotations\"}",
+  nativePolicy()+"§●==\"denied\"{\"denied\"}",nativePolicy()+"§●==\"\"{\"unexpected\"}",
+  nativePolicyApp("accept"),nativePolicyApp("deny"),nativePolicyApp("unchecked"),nativePolicyApp("absent"),
+  nativePolicyApp("pure"),nativePolicyApp("expand"),nativePolicyApp("missing"),
+  "ҩ \"coverage-native-accept.en\"\n"+nativePolicyApp("accept"),"Ђ \"coverage-native-policy.en\"",
+  "►()§ ●==0{r←ც(\"/unused\",║(ß),\"data\",1);ћ(\"/unused\",║(ß),\"\",5,□);"+
+   "ც(\"/unused\",║(ß),\"\",5,□,■);ћ(\"/unused\",║(ß),\"\",5,■,■);★(r.ok);0}",
+  "☆ asIs(v []ი)[]ი{v}►()§●==0{0}",
+  "ҩ \"coverage-native-accept.en\"\nმ \"coverage-native-macros.en\" ►()§ ●==0{★(keep¬(42));0}",
+  ჯ(Ψ(tests,"Ж bad{✔□}"),"\n"),ჯ(Ψ(rows,"Ж bad{✔□}"),"\n"),
+  "►()§●==0{ხ\"127.0.0.1\"1\"\"1;0}",
+  "gen "+long+"()§●==0{↓ 0}►()§●==0{0}",
+  "Pair{x,y}☆ fresh(x,y)Pair{Pair(x,y)}☆ packet(n)[]Pair{Ψ║(Pair)fresh(n,7)} "+
+   "☆ fixed(a,β)[2]ი{[a,β]}►()§ ●==0{★(packet(4)[0].y+fixed(35,1)[0]);0}",
+  "►()§ ●==0{r←█(\"clock.elapsed\",\"\",\"\",0);m←█(\"os.memory\",\"\",\"\",0);★(r.ok&&m.ok);0}",
+  "►()§ ●==0{ხ(\"127.0.0.1\",1,\"\",1,10,■);…(0);▒(0,\"\",1,\"\",1);0}",
+  ჯ(Ψ(rows,"►()§●==0{0}"),"\n"),
+  "Parcel{nameß,xs []ი}►()§●==0{r←¤Parcel(\"stored\",Ψ║(ი)42);★¤r.name;0}",
+  "☆ added(x []ი){※x}○ counted(n)† 0<=n&&n<100§●==※↑n{※↑n} "+
+   "►()§ ●==0{★(added(Ψ(║(ი),39))+counted(3));0}",
+  "☆ inc(x){x+1}☆ odd(x)β{(x&1)==1}☆ plus(x,y){x+y}"+
+   "►()§●==0{xs←↑5;ys←☴inc xs;★※☴²♀odd ys;"+
+   "★Ωplus 0Яxs;★λЮplus xs ys;★λωplus 0 ys;0}",
+  "►()§●==0{a←Ψ║(ი)7;β←Ψa 9;c←Δβ0 42;d←c[0:1];★d[0];★a[0];0}",
+  "Entry{amount,tagß}○ revise(old Entry,x)Entry§●.amount==x&&●.tag==old.tag{p←old;p.amount←x;p} "+
+   "○ amend(old [2]ი,x)[2]ი§●[0]==x&&●[1]==old[1]{p←old;p[0]←x;p} "+
+   "►()§●==0{★revise(Entry(3,\"ok\"),42).amount;★amend([1,2],9)[0];0}",
+  "○ positives(xs []ი)§ 0<=●&&●<=λxs{n←0;ტ k,vε xs¶ 0<=n&&n<=k{△ v>0{n←n+1}}n} "+
+   "►()§●==0{★positives(↑4);0}",
+  "☆ clean(x ß)ß{ц(ჭ(x))}►()§ ●==0{★(clean(\" Enoch \")+ბ(33));"+
+   "★ς42;★ლ0x4241 2;0}",
+  "mask(x,y)§●==((x^y)&(x<<y)){(x^y)&(x<<y)}►()§●==0{★mask(3,1);0}",
+  "►()§●==0{★ღ();★გ2;★№გ1 0;★ჯჟ()\",\";"+
+   "★ჯძ3║(ი)║(ß)\"x\"\":\";★◎();0}",
+  "►()§●==0{keys←ΨΨ║(ი)1 1;items←ΨΨ║(ი)9 42;"+
+   "a←წ3 keys items 0;β←ძ3 keysΨ║(ß)\"ok\"\"?\";"+
+   "★a[1];★ჯβ\":\";0}",
+  "☆ half(xф)ф{x/2.0}►()§●==0{★Цhalf(ð84);0}"]
+ ტ j,name ε files{
+  △ λ(name)>50||¬nativeFile(▬+name,sources[j]){→ nativeError("cannot create native fixture")}
+ }
+ bytes←"Packet{payloadß}☆ sample()ß{\"\\xff\\x00hello\"}►()§●==0{★sample();0}"
+ △ ¬nativeFile(▬+"inspect-bytes.en",bytes){→ nativeError("cannot create byte fixture")}
+ // Literal conversion carries a fixed fuel charge. Eight independent
+ // repetitions fit the suite budget. A ninth exceeds its remainder.
+ rows2←Ψ(║(ß),"○ rounds()§●==4096{ი←0;ტი<4096¶ 0<=ი&&ი<=4096▼ 4096-ი{✔Ф1.0;ი←ი+1}ი}")
+ ტ j,k ε ↑(9) ¶ λ(rows2)==j+1{rows2←Ψ(rows2,"test part"+ς(k)+"{✔ rounds()==4096}")}
+ △ ¬nativeFile(▬+"budget-eight.en",ჯ(rows2[0:9],"\n"))||
+    ¬nativeFile(▬+"budget-nine.en",ჯ(rows2,"\n")){→ nativeError("cannot create test budget fixtures")}
+ nativeAssetFixtures(▬)
+}
+
+nativeStandardCases(▬ ß)[]NativeTrial
+ † λ(▬)<=3500
+ § 40<=λ(●)&&λ(●)<=224
+{
+ good←▬+"good.en"
+ pureFile←▬+"pure.en"
+ entry←▬+"entry.en"
+ live←▬+"live.ens"
+ proof←▬+"report.smt2"
+ app←▬+"app"
+ bad←▬+"false.en"
+ macroFile←▬+"expand.en"
+ c←║(NativeTrial)
+ c←Ψ(c,nativeSuccess(║(ß),"Enoch native compiler"))
+ ტ word ε ["--help","help","-h"] ¶ 1<=λ(c)&&λ(c)<=8{
+  △ λ(c)<8{c←Ψ(c,nativeSuccess(nativeOne(word),"Enoch native compiler"))}
+ }
+ c←Ψ(c,nativeSuccess(nativeOne("--version"),"enochc "))
+ c←Ψ(c,nativeSuccess(nativeOne("spells"),"Name"))
+ c←Ψ(c,nativeSuccess(nativeTwo("spells","--json"),"[{"))
+ c←Ψ(c,nativeSuccess(nativeTwo("english",good),"spec abs"))
+ c←Ψ(c,nativeSuccess(nativeTwo("spell",good),"🜁"))
+ c←Ψ(c,nativeSuccess(nativeTwo("alchemy",good),"🜁"))
+ c←Ψ(c,nativeRefusal(nativeTwo("spells","unknown")))
+ c←Ψ(c,nativeRefusal(nativeOne("spell")))
+ c←Ψ(c,nativeRefusal(nativeTwo("english",▬+"absent.en")))
+ c←Ψ(c,nativeRefusal(nativeOne("eval")))
+ c←Ψ(c,nativeSuccess(nativeTwo("eval","6×7"),"42\n"))
+ c←Ψ(c,nativeSuccess(nativeTwo("eval","false||true"),"true\n"))
+ c←Ψ(c,nativeSuccess(nativeTwo("eval","\"value\""),"value\n"))
+ c←Ψ(c,nativeSuccess(nativeTwo("eval","8.5/2.0"),"4.25\n"))
+ c←Ψ(c,nativeRefusal(nativeTwo("eval","1;2")))
+ c←Ψ(c,nativeRefusal(nativeTwo("eval","[1,2]")))
+ c←Ψ(c,nativeRefusal(nativeTwo("eval","★1")))
+ c←Ψ(c,nativeRefusal(nativeTwo("eval","1/0")))
+ c←Ψ(c,nativeRefusal(nativeTwo("eval","λ↑4000000")))
+ c←Ψ(c,nativeSuccess(nativeTwo("verify",good),"verified "))
+ c←Ψ(c,nativeSuccess(Ψ(nativeTwo("verify",good),"--exact"),"verified "))
+ c←Ψ(c,nativeSuccess(nativeTwo("verify",▬+"big.en"),"verified "))
+ c←Ψ(c,nativeProduct(nativeBuildArgs("verify",▬+"big.en",proof),■,proof))
+ c←Ψ(c,nativeRefusal(nativeTwo("verify",▬+"bigbad.en")))
+ c←Ψ(c,nativeProduct(nativeBuildArgs("verify",▬+"bigbad.en",proof),□,proof))
+ c←Ψ(c,nativeSuccess(nativeTwo("test",▬+"bigtests.en"),"verified "))
+ c←Ψ(c,nativeRefusal(nativeTwo("test",▬+"test-only-failure.en")))
+ c←Ψ(c,nativeRefusal(nativeTwo("test",▬+"group-failure.en")))
+ c←Ψ(c,nativeProduct(nativeBuildArgs("smt",▬+"big.en",proof),■,proof))
+ c←Ψ(c,nativeProduct(Ψ(Ψ(nativeBuildArgs("build",▬+"batch.en",app),"--target"),"linux-arm64"),■,app))
+ c←Ψ(c,nativeSuccess(nativeTwo("check",▬+"import.en"),"verified "))
+ c←Ψ(c,nativeSuccess(nativeTwo("test",good),"verified "))
+ c←Ψ(c,nativeRefusal(nativeTwo("test",entry)))
+ c←Ψ(c,nativeSuccess(nativeTwo("coverage",▬+"cover.en"),"coverage: functions 1/1, branches 2/2"))
+ c←Ψ(c,nativeRefusal(nativeTwo("coverage",▬+"missed.en")))
+ c←Ψ(c,nativeSuccess(nativeTwo("smt",good),"(set-option"))
+ c←Ψ(c,nativeProduct(nativeBuildArgs("smt",good,proof),■,proof))
+ c←Ψ(c,nativeProduct(nativeBuildArgs("verify",good,proof),■,proof))
+ c←Ψ(c,nativeProduct(nativeBuildArgs("verify",macroFile,proof),■,proof))
+ c←Ψ(c,nativeSuccess(nativeTwo("expand",macroFile),"main"))
+ c←Ψ(c,nativeRefusal(nativeTwo("expand",▬+"invalidmacro.en")))
+ c←Ψ(c,nativeProduct(nativeBuildArgs("build",good,app),■,app))
+ c←Ψ(c,nativeSuccess(nativeOptions("attest",good,"--image",app),"exact executable match\n"))
+ c←Ψ(c,nativeRefusal(nativeOptions("attest",entry,"--image",app)))
+ c←Ψ(c,nativeRefusal(nativeOptions("attest",entry,"--image",▬+"absent-app")))
+ c←Ψ(c,nativeSuccess(nativeTwo("certificate",entry),◎()))
+ c←Ψ(c,nativeProduct(nativeBuildArgs("certificate",good,proof),■,proof))
+ c←Ψ(c,nativeProduct(nativeBuildArgs("certificate",entry,proof),■,proof))
+ c←Ψ(c,nativeProduct(Ψ(nativeBuildArgs("build",pureFile,app),"--require-equivalence"),■,app))
+ c←Ψ(c,nativeProduct(Ψ(nativeBuildArgs("build",entry,app),"--require-equivalence"),■,app))
+ c←Ψ(c,nativeProduct(nativeBuildArgs("trace",good,app),■,app))
+ c←Ψ(c,nativeProduct(nativeBuildArgs("snapshot",good,app),■,app))
+ c←Ψ(c,nativeProduct(nativeBuildArgs("snapshot",▬+"import.en",app),□,app))
+ c←Ψ(c,nativeProduct(nativeBuildArgs("build",bad,app),□,app))
+ c←Ψ(c,nativeProduct(nativeBuildArgs("trace",▬+"test.en",app),□,app))
+ c←Ψ(c,nativeProduct(nativeBuildArgs("verify",bad,proof),□,proof))
+ c←Ψ(c,nativeRefusal(nativeBuildArgs("build",good,good)))
+ c←Ψ(c,nativeRefusal(nativeBuildArgs("build",good,▬+"unsafe.ens")))
+ c←Ψ(c,nativeRefusal(nativeTwo("verify",▬+"cycle.en")))
+ c←Ψ(c,nativeRefusal(nativeTwo("verify",▬+"empty.en")))
+ c←Ψ(c,nativeRefusal(nativeTwo("verify",▬+"malformed.en")))
+ c←Ψ(c,nativeRefusal(nativeTwo("verify",▬+"missing.en")))
+ c←Ψ(c,nativeRefusal(nativeTwo("build",▬+"absent.en")))
+ c←Ψ(c,nativeRefusal(nativeOne("run")))
+ c←Ψ(c,nativeSuccess(nativeTwo("run",good),"41\n"))
+ c←Ψ(c,nativeSuccess(nativeTwo("run",▬+"platform.en"),"true\n"))
+ c←Ψ(c,nativeSuccess(nativeOne(live),"enoch-native-script\n"))
+ c←Ψ(c,nativeSuccess(nativeOne(pureFile),""))
+ c←Ψ(c,nativeSuccess(Ψ(nativeTwo("-e","§●==0;★გ1;0"),"native-inline"),"native-inline\n"))
+ c←Ψ(c,nativeRefusal(nativeTwo("-e","§●==1;1")))
+ c←Ψ(c,nativeRefusal(nativeTwo("-e","Ђ \"file.en\"")))
+ appPolicy←▬+"policy.en"
+ c←Ψ(c,nativeSuccess(nativeTwo("verify",appPolicy),"verified project plugins 1"))
+ c←Ψ(c,nativeSuccess(nativeTwo("expand",appPolicy),"ҩ \"coverage-native-accept.en\""))
+ c←Ψ(c,nativeProduct(nativeBuildArgs("verify",▬+"plugin-expand.en",proof),■,proof))
+ c←Ψ(c,nativeProduct(nativeBuildArgs("smt",appPolicy,proof),■,proof))
+ c←Ψ(c,nativeSuccess(nativeTwo("run",appPolicy),"43\n"))
+ c←Ψ(c,nativeSuccess(nativeTwo("certificate",▬+"immutable.en"),◎()))
+ c←Ψ(c,nativeSuccess(Ψ(nativeTwo("certificate",▬+"long-name.en"),"--keep-all"),◎()))
+ c←Ψ(c,nativeSuccess(nativeTwo("certificate",▬+"long-name.en"),◎()))
+ c←Ψ(c,nativeProduct(Ψ(nativeBuildArgs("build",▬+"long-name.en",app),"--require-equivalence"),■,app))
+ c←Ψ(c,nativeProduct(Ψ(nativeBuildArgs("build",good,app),"--keep-all"),■,app))
+ c←Ψ(c,nativeSuccess(Ψ(nativeOptions("attest",good,"--image",app),"--keep-all"),"exact executable match\n"))
+ c←Ψ(c,nativeProduct(Ψ(nativeBuildArgs("trace",good,app),"--keep-all"),■,app))
+ c←Ψ(c,nativeRefusal(Ψ(nativeTwo("verify",good),"--keep-all")))
+ c←Ψ(c,nativeProduct(Ψ(nativeBuildArgs("build",▬+"new-storage.en",app),"--require-equivalence"),■,app))
+ c←Ψ(c,nativeSuccess(nativeTwo("run",▬+"new-storage.en"),"42\n"))
+ c←Ψ(c,nativeProduct(Ψ(nativeBuildArgs("certificate",▬+"groups.en",proof),"--keep-all"),■,proof))
+ c←Ψ(c,nativeProduct(Ψ(nativeBuildArgs("build",▬+"groups.en",app),"--keep-all"),■,app))
+ c←Ψ(c,nativeSuccess(nativeTwo("run",▬+"regions.en"),"stored\n"))
+ c←Ψ(c,nativeProduct(nativeBuildArgs("build",▬+"reduce.en",app),■,app))
+ c←Ψ(c,nativeSuccess(nativeTwo("run",▬+"reduce.en"),"42\n"))
+ // The existing normal source file cannot also be a directory.
+ c←Ψ(c,nativeRefusal(nativeBuildArgs("build",good,good+"/image")))
+ c←Ψ(c,nativeRefusal(nativeBuildArgs("certificate",good,good+"/proof.smt2")))
+ c←Ψ(c,nativeRefusal(nativeTwo("-e","ҩ \"policy.en\"\n§●==0;0")))
+ ტ name ε ["denied.en","unchecked-app.en","plugin-missing.en","plugin-shape.en","plugin-macro.en",
+  "plugin-bad.en","plugin-repeat.en","plugin-import.en"] ¶ 40<=λ(c)&&λ(c)<=128{
+  △ λ(c)<128&&λ(name)<48{c←Ψ(c,nativeProduct(nativeBuildArgs("verify",▬+name,proof),□,proof))}
+ }
+ ტ arch ε ["linux-arm64","linux-amd64","darwin-arm64"] ¶ 40<=λ(c)&&λ(c)<=128{
+  △ λ(c)<=122{
+   c←Ψ(c,nativeProduct(Ψ(Ψ(nativeBuildArgs("build",good,app),"--target"),arch),■,app))
+   c←Ψ(c,nativeProduct(Ψ(Ψ(nativeBuildArgs("build",▬+"platform.en",app),"--target"),arch),■,app))
+   c←Ψ(c,nativeProduct(Ψ(Ψ(nativeBuildArgs("build",▬+"bounded.en",app),"--target"),arch),■,app))
+   // Build the client path for each ABI without opening any sockets.
+   c←Ψ(c,nativeProduct(Ψ(Ψ(nativeBuildArgs("build",▬+"transport.en",app),"--target"),arch),■,app))
+   c←Ψ(c,nativeProduct(Ψ(Ψ(nativeBuildArgs("build",▬+"messaging.en",app),"--target"),arch),■,app))
+   c←Ψ(c,nativeProduct(Ψ(Ψ(nativeBuildArgs("build",▬+"clock.en",app),"--target"),arch),■,app))
+  }
+ }
+ c←Ψ(c,nativeRefusal(nativeTwo("repl","--invalid")))
+ c←Ψ(c,nativeWorksheet(□,":quit\n",■,"EnochScript"))
+ c←Ψ(c,nativeWorksheet(□,"v←4\nv←missing\nv\n:undo\n:list\n:quit\n",■,"EnochScript"))
+ c←Ψ(c,nativeWorksheet(■,"x←6\n☆ times(x){x×7}\ntimes(x)\n:quit\n",■,"6\nok\n42\n"))
+ c←Ψ(c,nativeWorksheet(■,"x←1\n✔ x==1\nx←2\n:list\n",□,""))
+ c←Ψ(c,nativeWorksheet(■,"// skip\n:help\n:list\n:reset\n:undo\n",■,"Use "))
+ c←Ψ(c,nativeWorksheet(■,"P{x}\nP(42)\n[4,5]\n3.0\ntrue\n\"line\"\n",■,"ok\n"))
+ c←Ψ(c,nativeWorksheet(■,"რ\"unused\"\n:quit\n",□,""))
+ c←Ψ(c,nativeWorksheet(■,"p←20\np+22\n",■,"20\n42\n"))
+ c←Ψ(c,nativeSuccess(nativeTwo("run",▬+"collections.en"),"35\n10\n5\n5\n"))
+ c←Ψ(c,nativeProduct(nativeBuildArgs("certificate",▬+"collections.en",proof),■,proof))
+ c←Ψ(c,nativeProduct(nativeBuildArgs("trace",▬+"collections.en",app),■,app))
+ c←Ψ(c,nativeProduct(Ψ(nativeBuildArgs("build",▬+"vectors.en",app),"--require-equivalence"),■,app))
+ c←Ψ(c,nativeSuccess(nativeTwo("run",▬+"vectors.en"),"42\n7\n"))
+ c←Ψ(c,nativeWorksheet(■,"ς■\nς1.25\nς\"text\"\n",■,"\"true\"\n"))
+ c←Ψ(c,nativeProduct(Ψ(nativeBuildArgs("build",▬+"updates.en",app),"--require-equivalence"),■,app))
+ c←Ψ(c,nativeSuccess(nativeTwo("run",▬+"updates.en"),"42\n9\n"))
+ c←Ψ(c,nativeProduct(Ψ(nativeBuildArgs("build",▬+"iteration.en",app),"--require-equivalence"),■,app))
+ c←Ψ(c,nativeSuccess(nativeTwo("run",▬+"iteration.en"),"3\n"))
+ c←Ψ(c,nativeProduct(Ψ(nativeBuildArgs("build",▬+"strings.en",app),"--require-equivalence"),■,app))
+ c←Ψ(c,nativeSuccess(nativeTwo("run",▬+"strings.en"),"enoch!\n42\nAB\n"))
+ c←Ψ(c,nativeProduct(nativeBuildArgs("verify",▬+"word.en",proof),■,proof))
+ c←Ψ(c,nativeSuccess(nativeTwo("run",▬+"word.en"),"2\n"))
+ c←Ψ(c,nativeProduct(Ψ(nativeBuildArgs("build",▬+"inputs.en",app),"--require-equivalence"),■,app))
+ c←Ψ(c,nativeSuccess(nativeTwo("certificate",▬+"inputs.en"),◎()))
+ c←Ψ(c,nativeSuccess(Ψ(Ψ(nativeTwo("run",▬+"inputs.en"),"17"),"alpha beta"),"2\nalpha beta\n17\n17,alpha beta\nx:x:x\n"))
+ c←Ψ(c,nativeProduct(Ψ(nativeBuildArgs("build",▬+"scatter.en",app),"--require-equivalence"),■,app))
+ c←Ψ(c,nativeSuccess(nativeTwo("run",▬+"scatter.en"),"42\n?:ok:?\n"))
+ c←Ψ(c,nativeProduct(Ψ(nativeBuildArgs("build",▬+"binary64.en",app),"--require-equivalence"),■,app))
+ c←Ψ(c,nativeSuccess(nativeTwo("run",▬+"binary64.en"),"42\n"))
+ isolation←"tests/backend-isolate.en"
+ c←Ψ(c,nativeProduct(Ψ(nativeBuildArgs("build",isolation,app),"--require-equivalence"),■,app))
+ c←Ψ(c,nativeProduct(nativeBuildArgs("certificate",isolation,proof),■,proof))
+ c←Ψ(c,nativeSuccess(nativeTwo("run",isolation),"33\n7\ntrue\nprefix:kept\n131072\nfirst\nok\n"))
+ // Keep all platform functions in the artifact but only run the harmless
+ // PID, clock and short-circuit checks in the designated main routine.
+ effects←"tests/backend-effects.en"
+ c←Ψ(c,nativeProduct(Ψ(Ψ(nativeBuildArgs("build",effects,app),"--keep-all"),"--require-equivalence"),■,app))
+ c←Ψ(c,nativeProduct(Ψ(nativeBuildArgs("certificate",effects,proof),"--keep-all"),■,proof))
+ c←Ψ(c,nativeSuccess(nativeTwo("run",effects),"true\ntrue\n0\n"))
+ dfa←"tests/backend-patterns.en"
+ c←Ψ(c,nativeProduct(Ψ(nativeBuildArgs("build",dfa,app),"--require-equivalence"),■,app))
+ c←Ψ(c,nativeProduct(nativeBuildArgs("certificate",dfa,proof),■,proof))
+ c←Ψ(c,nativeSuccess(nativeTwo("run",dfa),"true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n"))
+ floats←"tests/backend-format.en"
+ c←Ψ(c,nativeProduct(Ψ(nativeBuildArgs("build",floats,app),"--require-equivalence"),■,app))
+ c←Ψ(c,nativeProduct(nativeBuildArgs("certificate",floats,proof),■,proof))
+ c←Ψ(c,nativeSuccess(nativeTwo("run",floats),"0\n-0\n10000000000000000\n1e+17\n2.9802322387695312e-08\n"+
+  "8.9406967163085938e-08\n-4.9406564584124654e-324\n1.7976931348623157e+308\ninf\n-inf\nnan\n"))
+ fillings←"tests/backend-fill.en"
+ c←Ψ(c,nativeProduct(Ψ(nativeBuildArgs("build",fillings,app),"--require-equivalence"),■,app))
+ c←Ψ(c,nativeProduct(nativeBuildArgs("certificate",fillings,proof),■,proof))
+ c←Ψ(c,nativeSuccess(nativeTwo("run",fillings),"43\nvalue\ntrue\nitem\n12\ntrue\n2718\n12\nonce\n67\n"))
+ generators←"tests/backend-generators.en"
+ c←Ψ(c,nativeProduct(Ψ(nativeBuildArgs("build",generators,app),"--require-equivalence"),■,app))
+ c←Ψ(c,nativeProduct(nativeBuildArgs("certificate",generators,proof),■,proof))
+ c←Ψ(c,nativeSuccess(nativeTwo("run",generators),"11\n5\n4\n1\n2\nready\n36\nfirst\nsecond\nlast\n97\n255\n0\nnext\n1\nnext\ntrue\ntrue\ntrue\ntrue\n"))
+ tasks←"tests/backend-tasks.en"
+ c←Ψ(c,nativeProduct(Ψ(nativeBuildArgs("build",tasks,app),"--require-equivalence"),■,app))
+ c←Ψ(c,nativeProduct(nativeBuildArgs("certificate",tasks,proof),■,proof))
+ c←Ψ(c,nativeSuccess(nativeTwo("run",tasks),"105\n6\n12\n13\n13\n6\ninside\npacket\ntrue\ntrue\n17\n15\nonce\n12\n"))
+ actorsFile←▬+"batch.en"
+ c←Ψ(c,nativeProduct(Ψ(nativeBuildArgs("build",actorsFile,app),"--require-equivalence"),■,app))
+ c←Ψ(c,nativeProduct(nativeBuildArgs("certificate",actorsFile,proof),■,proof))
+ c←Ψ(c,nativeSuccess(nativeTwo("run",actorsFile),"0\n"))
+ c←Ψ(c,nativeWorksheet(■,"ჯძ8200║(ი)║(ß)\"x\"\"\"\n",■,"s (8200 bytes)\n"))
+ view←"inspect"
+ accepted←"{\"format\":\"enoch-inspect-1\",\"ok\":true,"
+ c←Ψ(c,nativeRefusal(nativeOne(view)))
+ c←Ψ(c,nativeRefusal(nativeTwo(view,".")))
+ c←Ψ(c,nativeRefusal(nativeOptions(view,good,"--ast","--ast")))
+ c←Ψ(c,nativeRefusal(nativeTwo(view,▬+"malformed.en")))
+ c←Ψ(c,nativeRefusal(nativeTwo(view,▬+"missing.en")))
+ c←Ψ(c,nativeRefusal(nativeTwo(view,bad)))
+ c←Ψ(c,nativeRefusal(nativeTwo(view,▬+"test.en")))
+ c←Ψ(c,nativeRefusal(nativeTwo(view,▬+"bigbad.en")))
+ c←Ψ(c,nativeRefusal(nativeTwo(view,▬+"plugin-missing.en")))
+ c←Ψ(c,nativeRefusal(nativeTwo(view,▬+"denied.en")))
+ c←Ψ(c,nativeRefusal(nativeTwo(view,▬+"invalidmacro.en")))
+ c←Ψ(c,nativeRefusal(nativeOptions(view,good,"--symbol","absent")))
+ c←Ψ(c,nativeSuccess(nativeTwo(view,good),accepted))
+ c←Ψ(c,nativeSuccess(nativeOptions(view,good,"--tokens","--ast"),accepted))
+ c←Ψ(c,nativeSuccess(Ψ(Ψ(nativeOptions(view,▬+"groups.en","--symbol","fn31"),"--ast"),"--exact"),accepted))
+ c←Ψ(c,nativeSuccess(nativeOptions(view,▬+"groups.en","--ast","--tokens"),accepted))
+ c←Ψ(c,nativeSuccess(Ψ(nativeTwo(view,▬+"import.en"),"--tokens"),accepted))
+ c←Ψ(c,nativeSuccess(Ψ(nativeTwo(view,▬+"plugin-expand.en"),"--ast"),accepted))
+ c←Ψ(c,nativeSuccess(nativeOptions(view,▬+"inspect-bytes.en","--ast","--tokens"),accepted))
+ c←Ψ(c,nativeSuccess(nativeOptions(view,▬+"inspect-bytes.en","--symbol","Packet"),accepted))
+ c←Ψ(c,nativeSuccess(nativeTwo("test",▬+"budget-eight.en"),"verified 1 functions, "))
+ c←Ψ(c,nativeDiagnostic(nativeTwo("test",▬+"budget-nine.en"),"test part8: test fuel exhausted at byte "))
+ c
+}
+
+// A completed script returning 1 is distinguishable from a refusal by
+// its exact bytes. A failure after a print must start with the diagnostic,
+// never with bytes retained from the partial computation.
+nativeInterpretCases(▬ ß)[]NativeTrial
+ † λ(▬)<=3500
+ § λ(●)==24
+{
+ file←"interpret"
+ code←"-i"
+ out←║(NativeTrial)
+ out←Ψ(out,nativeDiagnostic(nativeOne(file),"missing script"))
+ out←Ψ(out,nativeDiagnostic(nativeOne(code),"missing script"))
+ out←Ψ(out,nativeDiagnostic(nativeTwo(file,"--exact"),"missing script"))
+ out←Ψ(out,nativeDiagnostic(nativeTwo(code,""),"missing script"))
+ out←Ψ(out,nativeRefusal(nativeTwo(file,▬+"absent.en")))
+ out←Ψ(out,nativeRefusal(nativeTwo(file,▬+"malformed.en")))
+ out←Ψ(out,nativeRefusal(nativeTwo(file,▬+"false.en")))
+ out←Ψ(out,nativeRefusal(nativeTwo(file,▬+"test.en")))
+ out←Ψ(out,nativeDiagnostic(nativeTwo(code,"☆ dormant(n){n+1}"),"script needs ►()ი"))
+ out←Ψ(out,nativeDiagnostic(nativeTwo(code,"Ђ \"x.en\"\n§●==0;0"),"use a file to load dependencies"))
+ out←Ψ(out,nativeDiagnostic(nativeTwo(code,"►()§●==0{★\"leak\";რ\"missing\";0}"),
+  "external operation unavailable in direct interpretation"))
+ out←Ψ(out,nativeDiagnostic(nativeTwo(code,"►()§●==0{★\"leak\";1}"),"main: unproved function postcondition"))
+ out←Ψ(out,nativeDiagnostic(nativeTwo(code,"►()§●==0{★\"leak\";0}Ж broken{✔□}"),"test broken: assertion failed"))
+ out←Ψ(out,nativeOutput(nativeTwo(file,▬+"good.en"),0,"41\n"))
+ out←Ψ(out,nativeOutput(Ψ(nativeTwo(file,"--exact"),▬+"live.ens"),0,"enoch-native-script\n"))
+ out←Ψ(out,nativeOutput(nativeTwo(file,▬+"entry.en"),0,""))
+ out←Ψ(out,nativeOutput(nativeTwo(file,▬+"expand.en"),0,"42\n"))
+ out←Ψ(out,nativeOutput(nativeTwo(code,"§●==0;★42;0"),0,"42\n"))
+ out←Ψ(out,nativeOutput(nativeTwo(code,"►()§●==1♪■{★■;1}"),1,"true\n"))
+ out←Ψ(out,nativeOutput(nativeTwo(code,"►()§●== -1{★-7;-1}"),255,"-7\n"))
+ out←Ψ(out,nativeOutput(nativeTwo(code,"►()§●==519{★\"a\\x00b\";★\"\";519}"),7,"a\x00b\n\n"))
+ text←"►()§●==0{★ღ();★გ1;★ჯჟ()\"|\";0}"
+ out←Ψ(out,nativeOutput(Ψ(Ψ(nativeTwo(code,text),"alpha beta"),"--exact"),0,"2\nalpha beta\nalpha beta|--exact\n"))
+ out←Ψ(out,nativeOutput(Ψ(nativeTwo(code,"--exact"),"§ ●==0;★(8.5/2.0);0"),0,"4.25\n"))
+ Ψ(out,nativeOutput(nativeTwo(code,"§●==0;★λ\"\\x00a\";★□;0"),0,"2\nfalse\n"))
+}
+
+nativeAssetCases(▬ ß)[]NativeTrial
+ † λ(▬)<=3500
+ § λ(●)==17
+{
+ accepted←"{\"format\":\"enoch-inspect-1\",\"ok\":true,"
+ source←▬+"asset.en"
+ tag←▬+"tagged.en"
+ out←║(NativeTrial)
+ out←Ψ(out,nativeOutput(nativeTwo("interpret",source),0,"A\x00B\n3\n"))
+ out←Ψ(out,nativeOutput(Ψ(nativeTwo("interpret","--exact"),source),0,"A\x00B\n3\n"))
+ out←Ψ(out,nativeOutput(nativeTwo("run",source),0,"A\x00B\n3\n"))
+ out←Ψ(out,nativeSuccess(Ψ(nativeTwo("inspect",source),"--ast"),accepted))
+ out←Ψ(out,nativeOutput(nativeTwo("interpret",▬+"asset-ok.en"),0,"1048576\n"))
+ out←Ψ(out,nativeDiagnostic(nativeTwo("verify",▬+"asset-count.en"),▬+"asset-count.en: embedded data exceeds 1 MiB"))
+ out←Ψ(out,nativeDiagnostic(nativeTwo("verify",▬+"asset-large.en"),▬+"asset-large.en: cannot read regular embedded file"))
+ out←Ψ(out,nativeDiagnostic(nativeTwo("verify",▬+"asset-missing.en"),▬+"asset-missing.en: cannot read regular embedded file"))
+ out←Ψ(out,nativeDiagnostic(nativeTwo("verify",▬+"asset-invalid.en"),▬+"asset-invalid.en: expected schema"))
+ out←Ψ(out,nativeDiagnostic(nativeTwo("verify",▬+"asset-import.en"),▬+"asset-library.en: expected a literal macro"))
+ out←Ψ(out,nativeDiagnostic(nativeTwo("verify",▬+"asset-many.en"),▬+"asset-many.en: embedded file count exceeds 64"))
+ out←Ψ(out,nativeDiagnostic(nativeTwo("-i","§ ●==0;★(ҧ`x.txt`);0"),"expected a literal macro"))
+ out←Ψ(out,nativeDiagnostic(nativeTwo("interpret",▬+"tag-missing.en"),"macro invocation requires a macro module"))
+ out←Ψ(out,nativeOutput(nativeTwo("interpret",tag),0,"not // a call\nif(x)=true\n"))
+ dest←▬+"protected.bin"
+ ტ j,ი ε ↑(3) ¶ λ(out)==14+j{
+  root←ი==0?"asset-root.en":ი==1?"asset-macro.en":"asset-plugin.en"
+  owner←ი==0?"asset-root.en":ი==1?"asset-macros.en":"asset-policy.en"
+  wanted←▬+owner+": output would replace embedded input coverage-native-protected.bin"
+  out←Ψ(out,NativeTrial(nativeBuildArgs("build",▬+root,dest),□,wanted,dest,"",1,□))
+ }
+ out
+}
+
+nativeCases(▬ ß)[]NativeTrial
+ † λ(▬)<=3500
+ § 81<=λ(●)&&λ(●)<=265
+{
+ cases←nativeStandardCases(▬)
+ more←nativeInterpretCases(▬)
+ ტ j,item ε more ¶ 40+j<=λ(cases)&&λ(cases)<=224+j{cases←Ψ(cases,item)}
+ assets←nativeAssetCases(▬)
+ ტ j,item ε assets ¶ 64+j<=λ(cases)&&λ(cases)<=248+j{cases←Ψ(cases,item)}
+ cases
+}
+
+►() § ●==0||●==1{
+ args←ჟ()
+ △ λ(args)!=3{→ nativeError("usage coverage-native COMPILER SOURCE PRIVATE_EXISTING_DIR")}
+ cc←moduleClean(args[0])
+ source←moduleClean(args[1])
+ dir←moduleClean(args[2])
+ △ ¬covPrivate(cc)||¬covPrivate(source)||¬covPrivate(dir)||λ(dir)>3400{→ nativeError("invalid native producer paths")}
+ ▬←nativeStem(dir)
+ loaded←bootLoad(source)
+ tree←loaded.tree
+ △ ¬tree.ok{→ nativeError(tree.error)}
+ ტ file ε loaded.files{△ ა(file,▬)||file==dir+"/native.hits"{→ nativeError("native source conflict")}}
+ △ ა(cc,▬)||cc==dir+"/native.hits"{→ nativeError("native compiler conflict")}
+ domain←covDomain(tree)
+ △ domain.error!=""{→ nativeError(domain.error)}
+ mainID←checkGlobal(tree,"main")
+ △ mainID<0{→ nativeError("source must be a compiler program")}
+ plain←▬+"base"
+ observed←▬+"traced"
+ work←▬+"work"
+ △ ¬nativeCompile(cc,source,plain,"build")||¬nativeCompile(cc,source,observed,"trace"){
+  → nativeError("failed to build matched compiler pair")
+ }
+ △ ¬covPendingStart(domain,work)||nativeFixtures(▬)!=0{→ 1}
+ session←NativeSession(plain,observed,work,domain,3×mainID)
+ samples←nativeCases(▬)
+ ტ j,trial ε samples{
+  △ nativeTrial(session,trial)!=0{
+   ★(j)
+   ★(ჯ(trial.args," "))
+   → 1
+  }
+ }
+ final←bootLoad(source)
+ △ ¬final.tree.ok||covTreeID(final.tree)!=domain.treeID{→ nativeError("compiler source changed during native run")}
+ △ ¬covPendingFinish(domain,work,dir+"/native.hits","native"){→ nativeError("cannot publish native bitmap")}
+ ★("native compiler scenarios")
+ ★(λ(samples))
+ 0
+}
+
+Ж nativeTraceInterface{
+ ✔ nativeOK(Θ(■,"",""),"")
+ ✔ ¬nativeOK(Θ(■,"","unexpected"),"")
+ ✔ ¬nativeOK(Θ(■,"wrong",""),"right")
+ ✔ ¬nativeOK(Θ(□,"","failed"),"")
+ ✔ λ(nativeCases("path/"))==242
+}

@@ -1,0 +1,110 @@
+Ђ "certioreceive.en"
+
+// A solver submission owns two temporary files. Unlink each successfully
+// opened name before using the descriptor. No temporary content is
+// accepted on any write, rewind or launch failure.
+iyClose(arch ß,ops []Instruction,z HRBlock,slot,fd ß)HRBlock
+ § hrGood(●)
+{
+ a←hrLoad(ops,z,"heap_sp",slot,fd)
+ hrSys(ops,a,iyNumber(arch,6,3,57),iyOne(fd),"io_closed")
+}
+
+iyUnlink(arch ß,ops []Instruction,z HRBlock,slot,path ß,failure)HRBlock
+ § hrGood(●)
+{
+ a←hrLoad(ops,hrMath(ops,z,arch=="linux-arm64"?1:0),"heap_sp",slot,path)
+ △ arch=="linux-arm64"{
+  a←hrSys(ops,hrMath(ops,a,1),35,iyThree(certBV(-100),path,hrZero()),"io_unlinked")
+ }▽{
+  a←hrSys(ops,a,iyNumber(arch,10,87,35),iyOne(path),"io_unlinked")
+ }
+ hrBranch(ops,a,failure,certBool("io_unlinked"))
+}
+
+iyTemporary(arch ß,ops []Instruction,z HRBlock,slot,suffix,fd ß,file ß,bad)HRBlock
+ § hrGood(●)
+{
+ a←hrLoad(ops,z,"heap_ctx",40,"io_empty")
+ a←hrLoad(ops,hrMath(ops,a,2),"heap_ctx",40,"io_empty")
+ a←hrMath(ops,a,2)
+ a←hrReg(a,0,hrAddress("io_empty",360))
+ a←hrReg(a,1,hrAddress("io_empty",suffix))
+ a←hrFixed(ops,a,37,54)
+ a←hrLive(a,fd,file,"","","","","","")
+ a←hrBranch(ops,hrMath(ops,a,2),bad,iyNegative(fd))
+ a←hrStore(ops,a,"heap_sp",slot,fd)
+ a←hrStore(ops,a,"heap_sp",slot+8,file)
+ iyUnlink(arch,ops,a,slot+8,file,bad+1)
+}
+
+iyReset(arch ß,ops []Instruction,z HRBlock,slot,fd ß,failure)HRBlock
+ § hrGood(●)
+{
+ a←hrLoad(ops,z,"heap_sp",slot,fd)
+ a←hrSys(ops,hrMath(ops,a,2),iySeek(arch),iyThree(fd,hrZero(),hrZero()),"io_reset")
+ hrBranch(ops,a,failure,certBool("io_reset"))
+}
+
+iySubmit(arch ß,ops []Instruction,k,β)HRBlock
+ § hrGood(●)
+{
+ a←hrLive(hrStart(k),"io_script","","","","","","","")
+ a←hrFixed(ops,a,0,50)
+ a←hrFixed(ops,a,1,112)
+ a←hrStore(ops,a,"heap_sp",0,"io_script")
+ a←iyTemporary(arch,ops,a,8,384,"io_input","io_input_path",β+1)
+ a←iyTemporary(arch,ops,a,24,408,"io_reply","io_reply_path",β+2)
+ a←hrLoad(ops,a,"heap_sp",8,"io_input")
+ a←hrLoad(ops,a,"heap_sp",0,"io_script")
+ a←hrLoad(ops,a,"io_script",0,"io_script_size")
+ a←hrLoad(ops,a,"io_script",8,"io_script_bytes")
+ a←hrReg(hrReg(hrReg(a,0,"io_input"),1,"io_script_bytes"),2,"io_script_size")
+ a←hrFixed(ops,a,37,58)
+ a←hrLive(a,"io_submitted","","","","","","","")
+ a←hrBranch(ops,a,β+3,certBool("io_submitted"))
+ a←iyReset(arch,ops,a,8,"io_input",β+3)
+ args←ΨΨΨiyThree(certBV(17),hrZero(),hrZero())hrZero()hrZero()hrZero()
+ a←hrSys(ops,hrMath(ops,a,6),iyNumber(arch,2,57,220),args,"io_child")
+ a←hrBranch(ops,a,β+4,certZero("io_child"))
+ a←hrBranch(ops,hrMath(ops,a,2),β+3,iyNegative("io_child"))
+ hrStore(ops,a,"heap_sp",40,"io_child")
+}
+
+☆ iyStatus()ß{vcOne("(_ zero_extend 32)",vcOne("(_ extract 31 0)","io_status"))}
+
+iyWaitWord(ops []Instruction,z HRBlock)HRBlock
+ § hrProgress(z,●,1)
+{
+ △ z.error!=""{→ z}
+ △¬hrAvailable(ops,z)||ops[z.pc].op!=9{→ hrFault(z,"missing 32-bit wait status")}
+ x←ops[z.pc]
+ a←hrEqual(z,hrAddress(hrRead(z,x.β),x.imm),hrAddress("heap_sp",48))
+ hrAssign(a,x.a,iyStatus())
+}
+
+// Matching PID and all 32 status bits are required. The child may have
+// written a valid-looking prefix even when it failed. Such bytes never
+// reach readAll. A successful read returns its own exact Outcome.
+iyWait(arch ß,ops []Instruction,z HRBlock,β)HRBlock
+ § hrGood(●)
+{
+ a←hrFixed(ops,z,0,β+5)
+ a←hrLive(a,"","","","","","","","")
+ a←hrLoad(ops,a,"heap_sp",40,"io_child")
+ args←ΨiyThree("io_child",hrAddress("heap_sp",48),hrZero())hrZero()
+ a←hrSys(ops,hrMath(ops,a,5),iyNumber(arch,7,61,260),args,"io_wait")
+ a←hrBranch(ops,hrMath(ops,a,2),β+5,iyInterrupted("io_wait"))
+ a←hrLoad(ops,a,"heap_sp",40,"io_child")
+ a←hrBranch(ops,hrMath(ops,a,1),β+3,vcTwo("distinct","io_wait","io_child"))
+ a←hrBranch(ops,iyWaitWord(ops,a),β+3,certBool(iyStatus()))
+ a←iyReset(arch,ops,a,24,"io_reply",β+3)
+ a←hrLoad(ops,a,"heap_sp",24,"io_reply")
+ a←hrFixed(ops,hrReg(a,0,"io_reply"),37,41)
+ a←hrLive(a,"io_received","","","","","","","")
+ a←hrStore(ops,a,"heap_sp",56,"io_received")
+ a←iyClose(arch,ops,a,8,"io_input")
+ a←iyClose(arch,ops,a,24,"io_reply")
+ a←hrLoad(ops,a,"heap_sp",56,"io_received")
+ hrFixed(ops,hrReg(a,0,"io_received"),34,β)
+}

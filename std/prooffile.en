@@ -1,0 +1,135 @@
+// A goal is read independently. No proof command can declare a hypothesis,
+// change a term or replace the goal. Names disappear before kernel checking.
+Ђ "std/proof"
+
+ProofInput{error ß,line,goal ProofGoal,names []ß,hypotheses []ß}
+ProofScript{error ß,line,steps []ProofStep,lines []ი}
+
+☆ proofBadGoal(n,why ß)ProofInput{
+ ProofInput(why,n,ProofGoal(║(ProofTerm),║(ProofEq),ProofEq(-1,-1)),║(ß),║(ß))
+}
+☆ proofBadScript(n,why ß)ProofScript{ProofScript(why,n,║(ProofStep),║(ი))}
+☆ proofName(x ß)β{λ(x)<=64&&Щ("[a-zA-Z_][a-zA-Z_0-9]*",x)}
+
+○ proofLines(text ß)[]ß
+ † λ(text)<=65536
+ § 1<=λ(●)&&λ(●)<=λ(text)+1
+{
+ a←║(ß)
+ start←0
+ ტ k,c ε text ¶ 0<=start&&start<=k&&λ(a)<=k{
+  △ c==10{a←Ψ(a,text[start:k]);start←k+1}
+ }
+ Ψ(a,text[start:λ(text)])
+}
+
+○ proofWords(line ß)[]ß
+ † λ(line)<=65536
+ § λ(●)<=λ(line)+1
+{
+ a←║(ß)
+ start←0
+ ტ k,c ε line ¶ 0<=start&&start<=k&&λ(a)<=k{
+  △ c==32||c==9||c==13||c==35{
+   △ start<k{a←Ψ(a,line[start:k])}
+   △ c==35{→ a}
+   start←k+1
+  }
+ }
+ △ start<λ(line){a←Ψ(a,line[start:λ(line)])}
+ a
+}
+
+○ proofFind(names []ß,name ß)
+ § ●== -1||proofIndex(●,λ(names))&&names[●]==name
+{
+ ტ k,x ε names{△ x==name{→ k}}
+ -1
+}
+
+○ proofReadGoal(source ß)ProofInput
+ § λ(●.error)>0||λ(●.names)==λ(●.goal.terms)&&λ(●.hypotheses)==λ(●.goal.given)
+{
+ △ λ(source)>65536{→ proofBadGoal(0,"goal exceeds 65536 bytes")}
+ names←║(ß)
+ terms←║(ProofTerm)
+ hypotheses←║(ß)
+ given←║(ProofEq)
+ want←ProofEq(-1,-1)
+ ტ ი,line ε proofLines(source)
+  ¶ λ(names)==λ(terms)&&λ(hypotheses)==λ(given)
+  ¶ λ(names)+λ(hypotheses)<=ი{
+  △ λ(line)>1024{→ proofBadGoal(ი+1,"line exceeds 1024 bytes")}
+  w←proofWords(line)
+  △ λ(w)>0{
+   △ want.left>=0{→ proofBadGoal(ი+1,"unexpected input after goal")}
+   △ λ(w)==4&&w[0]=="goal"&&w[2]=="="{
+    want←ProofEq(proofFind(names,w[1]),proofFind(names,w[3]))
+    △ ¬proofPair(want,λ(terms)){→ proofBadGoal(ი+1,"unknown goal term")}
+   }▽ △ λ(w)==6&&w[0]=="given"&&w[2]==":"&&w[4]=="="{
+    △ ¬proofName(w[1])||proofFind(hypotheses,w[1])>=0{→ proofBadGoal(ი+1,"invalid or repeated hypothesis")}
+    e←ProofEq(proofFind(names,w[3]),proofFind(names,w[5]))
+    △ ¬proofPair(e,λ(terms)){→ proofBadGoal(ი+1,"unknown hypothesis term")}
+    hypotheses←Ψ(hypotheses,w[1])
+    given←Ψ(given,e)
+   }▽{
+    △ λ(w)<2{→ proofBadGoal(ი+1,"expected a declaration or goal")}
+    name←w[1]
+    t←ProofTerm("var",0,0)
+    △ λ(w)==3&&w[0]=="int"{
+     value←№(w[2],0)
+     △ ς(value)!=w[2]{→ proofBadGoal(ი+1,"expected canonical signed i64")}
+     t←ProofTerm("int",value,0)
+    }▽ △ λ(w)==5&&w[1]=="="&&proofOp(w[3]){
+     name←w[0]
+     t←ProofTerm(w[3],proofFind(names,w[2]),proofFind(names,w[4]))
+     △ ¬proofForm(t,λ(terms)){→ proofBadGoal(ი+1,"unknown or forward operand")}
+    }▽ △ λ(w)!=2||w[0]!="var"{→ proofBadGoal(ი+1,"expected var, int, operation, given or goal")}
+    △ ¬proofName(name)||proofFind(names,name)>=0{→ proofBadGoal(ი+1,"invalid or repeated term name")}
+    names←Ψ(names,name)
+    terms←Ψ(terms,t)
+   }
+  }
+ }
+ △ want.left<0{→ proofBadGoal(0,"missing goal")}
+ ProofInput("",0,ProofGoal(terms,given,want),names,hypotheses)
+}
+
+○ proofReadScript(d ProofInput,source ß)ProofScript
+ § λ(●.steps)==λ(●.lines)
+{
+ △ λ(d.error)>0{→ proofBadScript(0,"invalid goal")}
+ △ λ(source)>65536{→ proofBadScript(0,"proof exceeds 65536 bytes")}
+ names←║(ß)
+ steps←║(ProofStep)
+ lines←║(ი)
+ ტ ი,line ε proofLines(source)
+  ¶ λ(names)==λ(steps)&&λ(steps)==λ(lines)&&λ(steps)<=ი{
+  △ λ(line)>1024{→ proofBadScript(ი+1,"line exceeds 1024 bytes")}
+  w←proofWords(line)
+  △ λ(w)>0{
+   △ λ(w)<7||λ(w)>9||w[1]!=":"||w[3]!="="||w[5]!="by"{→ proofBadScript(ი+1,"expected name : left = right by rule [p [q]]")}
+   △ ¬proofName(w[0])||proofFind(names,w[0])>=0{→ proofBadScript(ი+1,"invalid or repeated step name")}
+   out←ProofEq(proofFind(d.names,w[2]),proofFind(d.names,w[4]))
+   △ ¬proofPair(out,λ(d.goal.terms)){→ proofBadScript(ი+1,"unknown term")}
+   p← -1
+   q← -1
+   △ λ(w)>=8{
+    p←proofFind(w[6]=="hyp"?d.hypotheses:names,w[7])
+    △ p<0{→ proofBadScript(ი+1,"unknown hypothesis or non-earlier premise")}
+   }
+   △ λ(w)==9{
+    q←proofFind(names,w[8])
+    △ q<0{→ proofBadScript(ი+1,"non-earlier second premise")}
+   }
+   steps←Ψ(steps,ProofStep(out,w[6],p,q))
+   names←Ψ(names,w[0])
+   lines←Ψ(lines,ი+1)
+  }
+ }
+ ProofScript("",0,steps,lines)
+}
+
+☆ proofReplay(d ProofInput,p ProofScript)β{
+ d.error==""&&p.error==""&&proofAccept(d.goal,p.steps)
+}

@@ -1,0 +1,29 @@
+// CLI checks that rejection precedes both native output and proof export.
+☆ pluginArgs(mode ß,file ß)[]ß{Ψ(Ψ(║(ß),mode),file)}
+☆ pluginWrite(mode ß,file ß,name ß)[]ß{Ψ(Ψ(pluginArgs(mode,file),"-o"),name)}
+
+►() § ●==0||●==1{
+ cc←გ(1)
+ valid←"examples/plugins/composed.en"
+ output←"build/proof-check/extension-image"
+ replay←"build/proof-check/extension.smt2"
+ △ ¬ს(output,"unbuilt",384).ok||¬ს(replay,"unproved",384).ok{→ 1}
+ △ ¬ც(cc,pluginWrite("build",valid,output)).ok{→ 1}
+ ran←ც(output,║(ß))
+ △ ¬ran.ok||ran.data!="42\n"{→ 1}
+ △ ¬ც(cc,pluginWrite("verify",valid,replay)).ok{→ 1}
+ proof←რ(replay)
+ image←რ(output)
+ △ ¬proof.ok||¬image.ok||φ(proof.data,"(reset)")<0||¬ზ(proof.data).ok{→ 1}
+ display←ც(cc,pluginArgs("expand",valid))
+ △ ¬display.ok||¬ა(display.data,"ҩ \"integer-output.en\"")||φ(display.data,"twice!(")>=0{→ 1}
+ ტ name ε ["string","command","duplicate","effect","unverified"]{
+  file←"examples/plugins/rejected/"+name+".bad"
+  △ ¬რ(file).ok{→ 1}
+  △ ც(cc,pluginWrite("build",file,output)).ok||ც(cc,pluginWrite("verify",file,replay)).ok{→ 1}
+  △ ც(cc,pluginArgs("smt",file)).ok||ც(cc,pluginArgs("expand",file)).ok{→ 1}
+  △ რ(output).data!=image.data||რ(replay).data!=proof.data{→ 1}
+ }
+ △ ც(cc,pluginArgs("-e","ҩ \"examples/plugins/no-host.en\"\n§●==0;0")).ok{→ 1}
+ ★("ok project checks, macro composition, proof replay, protected outputs and refusals")
+}

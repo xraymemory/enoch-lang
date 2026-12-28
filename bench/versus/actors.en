@@ -1,0 +1,79 @@
+Ђ "std/actors"
+
+// The sign of the tag selects direction; its magnitude is one plus
+// the number of mixing steps, so both directions work with zero steps.
+○ mixPayload(seed,steps)
+ § steps>0||●==seed
+{
+ x←seed
+ ი←0
+ ტ ი<steps ¶ ი>=0 ¶ steps>0||x==seed ▼ steps-ი{
+  x←x×2862933555777941757+3037000493
+  x←x^(x>>21)
+  ი←ი+1
+ }
+ x
+}
+
+☆ neighbor(me,n,tag){tag>0?(me+1==n?0:me+1):(me==0?n-1:me-1)}
+
+○ receive(me,state,m Mail,n)Turn
+ † 0<=me&&me<n&&n<=1048576
+ § turnOK(me,n,●)
+ § ●.action==0&&λ(●.out)==1
+ § ●.out[0].to==neighbor(me,n,m.tag)&&●.out[0].tag==m.tag
+ § ●.out[0].value==●.state+me
+{
+ steps←m.tag>0?m.tag-1:-1-m.tag
+ x←mixPayload(state×31+m.value+m.from+m.tag,steps)
+ mail←Mail(neighbor(me,n,m.tag),me,m.tag,x+me)
+ Turn(x,0,Ψ(║(Mail),mail))
+}
+
+○ initialQueue(n,work)[]Mail
+ † 1<=n&&n<=524288&&0<=work&&work<=1000000
+ § λ(●)==2×n&&initialInbox(n,●)
+{
+ queue←║(Mail)
+ ი←0
+ ტ ი<n ¶ 0<=ი&&ი<=n&&λ(queue)==ი ¶ initialInbox(n,queue) ▼ n-ი{
+  queue←Ψ(queue,Mail(ი,-1,work+1,ი+17))
+  ი←ი+1
+ }
+ j←0
+ ტ j<n ¶ 0<=j&&j<=n&&λ(queue)==n+j ¶ initialInbox(n,queue) ▼ n-j{
+  queue←Ψ(queue,Mail(j,-1,-1-work,j+71))
+  j←j+1
+ }
+ queue
+}
+
+○ checksum(states []ი)
+ § λ(states)>0||●==0
+{
+ h←0
+ ტ ი,x ε states ¶ ი>0||h==0{h←h×1315423911+x}
+ h
+}
+
+►() § ●==0{
+ n←№(გ(1),2048)
+ rounds←№(გ(2),32)
+ workers←№(გ(3),1)
+ work←№(გ(4),1024)
+ △ n<1||n>524288||rounds<1||rounds>1000000||workers<1||workers>64||work<0||work>1000000{→ ★(-1)}
+ report←ქ(↑(n),initialQueue(n,work),workers,2×n,rounds,receive)
+ ★(report.status)
+ ★(report.workers)
+ ★(report.rounds)
+ ★(report.delivered)
+ ★(report.sent)
+ ★(report.dropped)
+ ★(report.restarts)
+ ★(report.pending)
+ ★(λ(report.states))
+ ★(checksum(report.states))
+ // Check every state in small runs without timing bulk text I/O at scale.
+ △ n<=16{ტ state ε report.states{★(state)}}
+ 0
+}

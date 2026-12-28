@@ -1,0 +1,160 @@
+Ђ "std/py/utf8"
+Ђ "std/py/textjoin"
+
+// XML 1.0 Char, NameStartChar and NameChar over Unicode scalar values.
+☆ markupChar(c)β{
+ c==9||c==10||c==13||32<=c&&c<=0xd7ff||0xe000<=c&&c<=0xfffd||0x10000<=c&&c<=0x10ffff
+}
+☆ markupNameStart(c)β{
+ c==58||c==95||65<=c&&c<=90||97<=c&&c<=122||
+ 0xc0<=c&&c<=0xd6||0xd8<=c&&c<=0xf6||0xf8<=c&&c<=0x2ff||
+ 0x370<=c&&c<=0x37d||0x37f<=c&&c<=0x1fff||0x200c<=c&&c<=0x200d||
+ 0x2070<=c&&c<=0x218f||0x2c00<=c&&c<=0x2fef||0x3001<=c&&c<=0xd7ff||
+ 0xf900<=c&&c<=0xfdcf||0xfdf0<=c&&c<=0xfffd||0x10000<=c&&c<=0xeffff
+}
+☆ markupNameChar(c)β{
+ markupNameStart(c)||c==45||c==46||48<=c&&c<=57||c==0xb7||
+ 0x300<=c&&c<=0x36f||0x203f<=c&&c<=0x2040
+}
+markupValid(x ß,name β)β
+ § λ(x)!=0||●==¬name
+ § ¬●||λ(x)==0||utf8ValidAt(x,0)
+{
+ △ λ(x)==0{→ ¬name}
+ first←utf8At(x,0)
+ △ ¬first.ok||¬(name?markupNameStart(first.code):markupChar(first.code)){→ □}
+ ი←first.width
+ ტ ი<λ(x) ¶ 1<=ი&&ი<=λ(x) ▼ λ(x)-ი{
+  r←utf8At(x,ი)
+  △ ¬r.ok||¬(name?markupNameChar(r.code):markupChar(r.code)){→ □}
+  ი←ი+r.width
+ }
+ ■
+}
+
+☆ markupByte(c,attribute β,double β)ß{
+ c<0||c>255?"":c==38?"&amp;":c==60?"&lt;":c==62?"&gt;":
+ attribute&&c==10?"&#10;":attribute&&c==13?"&#13;":attribute&&c==9?"&#9;":
+ attribute&&double&&c==34?"&quot;":ბ(c)
+}
+markupRange(x ß,lo,hi,attribute β,double β)ß
+ † 0<=lo&&lo<=hi&&hi<=λ(x)&&hi-lo<=357913941
+ § hi-lo<=λ(●)&&λ(●)<=6×(hi-lo)
+ § hi!=lo+1||●==markupByte(x[lo],attribute,double)
+ ▼ hi-lo
+{
+ △ hi==lo{→ ""}
+ △ hi==lo+1{→ markupByte(x[lo],attribute,double)}
+ mid←lo+(hi-lo)/2
+ markupRange(x,lo,mid,attribute,double)+markupRange(x,mid,hi,attribute,double)
+}
+markupEscape(x ß)ß
+ † λ(x)<=357913941
+ § λ(x)<=λ(●)&&λ(●)<=6×λ(x)
+ § λ(x)!=1||●==markupByte(x[0],□,□)
+{markupRange(x,0,λ(x),□,□)}
+
+// Match the quote choice of xml.sax.saxutils.quoteattr. Escape both types
+// of delimiters by choosing single quotes or writing &quot; as needed.
+☆ markupSingle(x ß)β{φ(x,"\"")>=0&&φ(x,"'")<0}
+markupQuoteAttr(x ß)ß
+ † λ(x)<=357913940
+ § λ(x)+2<=λ(●)&&λ(●)<=6×λ(x)+2
+ § ∀(j,0,2,●[j==0?0:λ(●)-1]==(markupSingle(x)?39:34))
+{
+ single←markupSingle(x)
+ quote←ბ(single?39:34)
+ quote+markupRange(x,0,λ(x),■,¬single)+quote
+}
+
+MarkupEntity{width,code}
+markupEntityAt(x ß,ი)MarkupEntity
+ † 0<=ი&&ი<λ(x)
+ § 1<=●.width&&●.width<=5&&ი+●.width<=λ(x)
+ § 0<=●.code&&●.code<=255
+ § ●.width==1?●.code==x[ი]:●.code==38||●.code==60||●.code==62
+{
+ tail←x[ი:λ(x)]
+ △ ა(tail,"&amp;"){→ MarkupEntity(5,38)}
+ △ ა(tail,"&lt;"){→ MarkupEntity(4,60)}
+ △ ა(tail,"&gt;"){→ MarkupEntity(4,62)}
+ MarkupEntity(1,x[ი])
+}
+
+// Replace the three standard SAX references exactly once.
+markupUnescape(x ß)TextResult
+ § ●.ok?λ(●.value)<=λ(x):●.value==""
+ § φ(x,"&")>=0||●.ok&&●.value==x
+{
+ △ φ(x,"&")<0{→ TextResult(■,x)}
+ ი←0
+ start←0
+ parts←║(ß)
+ ტ ი<λ(x) ¶ λ(parts)<=start&&start<=ი&&ი<=λ(x) ▼ λ(x)-ი{
+  △ x[ი]!=38{ი←ი+1}▽{
+   △ start<ი{parts←Ψ(parts,x[start:ი])}
+   entity←markupEntityAt(x,ი)
+   parts←Ψ(parts,ბ(entity.code))
+   ი←ი+entity.width
+   start←ი
+  }
+ }
+ △ start<ი{parts←Ψ(parts,x[start:ი])}
+ joined←textJoin(parts,"")
+ joined.ok&&λ(joined.value)<=λ(x)?joined:TextResult(□,"")
+}
+
+☆ markupGoPoint(c)ß{
+ ¬markupChar(c)?"\ufffd":c==34?"&#34;":c==39?"&#39;":c==9?"&#x9;":c==10?"&#xA;":
+ c==13?"&#xD;":c==38?"&amp;":c==60?"&lt;":c==62?"&gt;":utf8Encoded(c)
+}
+markupGoEscape(x ß)TextResult
+ § ●.ok||●.value==""
+ § λ(x)!=0||●.ok&&●.value==""
+{
+ ი←0
+ parts←║(ß)
+ ტ ი<λ(x) ¶ λ(parts)<=ი&&ი<=λ(x) ▼ λ(x)-ი{
+  r←utf8At(x,ი)
+  parts←Ψ(parts,markupGoPoint(r.code))
+  ი←ი+r.width
+ }
+ textJoin(parts,"")
+}
+
+// Emit an element with text content. Never interpret content as nested tags.
+MarkupAttribute{name ß,value ß}
+markupElement(name ß,attrs []MarkupAttribute,content ß)TextResult
+ § ●.ok?λ(name)>0&&λ(●.value)>=2×λ(name)+5:●.value==""
+ § ¬●.ok||∀(j,0,λ(attrs),λ(attrs[j].name)>0)
+{
+ fail←TextResult(□,"")
+ △ ¬markupValid(name,■)||¬markupValid(content,□)||λ(content)>357913941{→ fail}
+ fields←║(ß)
+ ტ ი,a ε attrs
+  ¶ λ(fields)==ი
+  ¶ ∀(j,0,ი,λ(attrs[j].name)>0){
+  △ ¬markupValid(a.name,■)||¬markupValid(a.value,□)||λ(a.value)>357913940{→ fail}
+  △ Э(j,0,ი,attrs[j].name==a.name){→ fail}
+  quoted←markupQuoteAttr(a.value)
+  △ λ(a.name)+λ(quoted)>2147483645{→ fail}
+  fields←Ψ(fields," "+a.name+"="+quoted)
+ }
+ flat←textJoin(fields,"")
+ body←markupEscape(content)
+ △ ¬flat.ok||2×λ(name)+λ(flat.value)+λ(body)+5>2147483647{→ fail}
+ TextResult(■,"<"+name+flat.value+">"+body+"</"+name+">")
+}
+
+Ж markupCases{
+ ✔ markupEscape("a & b<cat>")=="a &amp; b&lt;cat&gt;"
+ ✔ markupUnescape("&amp;lt; &lt;").value=="&lt; <"
+ ✔ markupQuoteAttr("a\"b")=="'a\"b'"
+ ✔ markupQuoteAttr("'\t\"")=="\"'&#9;&quot;\""
+ ✔ markupGoEscape("'\t\"\x00").value=="&#39;&#x9;&#34;�"
+ ✔ markupValid("猫-3",■)&&¬markupValid("3cats",■)
+ ✔ markupValid("\n",□)&&¬markupValid("\x00",□)
+ a←MarkupAttribute("x","a & b")
+ ✔ markupElement("p",Ψ(║(MarkupAttribute),a),"<test>").value=="<p x=\"a &amp; b\">&lt;test&gt;</p>"
+ ✔ ¬markupElement("p",Ψ(Ψ(║(MarkupAttribute),a),a),"").ok
+}

@@ -1,0 +1,196 @@
+Ђ "std/platform/digest256"
+
+// SHA-2 64-bit words. The high and low halves use unsigned 32-bit
+// constants. All sums have the language's ordinary wrapping semantics.
+☆ d512Pair(hi,lo){(hi<<32)|lo}
+☆ d512Shift(w,n){(w>>n)&(9223372036854775807>>(n-1))}
+☆ d512Rotate(w,n){(w<<(64-n))|d512Shift(w,n)}
+☆ d512Small0(x){d512Rotate(x,1)^d512Rotate(x,8)^d512Shift(x,7)}
+☆ d512Small1(x){d512Rotate(x,19)^d512Rotate(x,61)^d512Shift(x,6)}
+☆ d512Big0(x){d512Rotate(x,28)^d512Rotate(x,34)^d512Rotate(x,39)}
+☆ d512Big1(x){d512Rotate(x,14)^d512Rotate(x,18)^d512Rotate(x,41)}
+
+// FIPS 180-4 §4.2.3 and RFC 6234 §5.2.
+☆ d512Constants()[80]ი{
+ [
+d512Pair(0x428a2f98,0xd728ae22),
+  d512Pair(0x71374491,0x23ef65cd),
+  d512Pair(0xb5c0fbcf,0xec4d3b2f),
+  d512Pair(0xe9b5dba5,0x8189dbbc),
+  d512Pair(0x3956c25b,0xf348b538),
+  d512Pair(0x59f111f1,0xb605d019),
+  d512Pair(0x923f82a4,0xaf194f9b),
+  d512Pair(0xab1c5ed5,0xda6d8118),
+  d512Pair(0xd807aa98,0xa3030242),
+  d512Pair(0x12835b01,0x45706fbe),
+  d512Pair(0x243185be,0x4ee4b28c),
+  d512Pair(0x550c7dc3,0xd5ffb4e2),
+  d512Pair(0x72be5d74,0xf27b896f),
+  d512Pair(0x80deb1fe,0x3b1696b1),
+  d512Pair(0x9bdc06a7,0x25c71235),
+  d512Pair(0xc19bf174,0xcf692694),
+  d512Pair(0xe49b69c1,0x9ef14ad2),
+  d512Pair(0xefbe4786,0x384f25e3),
+  d512Pair(0x0fc19dc6,0x8b8cd5b5),
+  d512Pair(0x240ca1cc,0x77ac9c65),
+  d512Pair(0x2de92c6f,0x592b0275),
+  d512Pair(0x4a7484aa,0x6ea6e483),
+  d512Pair(0x5cb0a9dc,0xbd41fbd4),
+  d512Pair(0x76f988da,0x831153b5),
+  d512Pair(0x983e5152,0xee66dfab),
+  d512Pair(0xa831c66d,0x2db43210),
+  d512Pair(0xb00327c8,0x98fb213f),
+  d512Pair(0xbf597fc7,0xbeef0ee4),
+  d512Pair(0xc6e00bf3,0x3da88fc2),
+  d512Pair(0xd5a79147,0x930aa725),
+  d512Pair(0x06ca6351,0xe003826f),
+  d512Pair(0x14292967,0x0a0e6e70),
+  d512Pair(0x27b70a85,0x46d22ffc),
+  d512Pair(0x2e1b2138,0x5c26c926),
+  d512Pair(0x4d2c6dfc,0x5ac42aed),
+  d512Pair(0x53380d13,0x9d95b3df),
+  d512Pair(0x650a7354,0x8baf63de),
+  d512Pair(0x766a0abb,0x3c77b2a8),
+  d512Pair(0x81c2c92e,0x47edaee6),
+  d512Pair(0x92722c85,0x1482353b),
+  d512Pair(0xa2bfe8a1,0x4cf10364),
+  d512Pair(0xa81a664b,0xbc423001),
+  d512Pair(0xc24b8b70,0xd0f89791),
+  d512Pair(0xc76c51a3,0x0654be30),
+  d512Pair(0xd192e819,0xd6ef5218),
+  d512Pair(0xd6990624,0x5565a910),
+  d512Pair(0xf40e3585,0x5771202a),
+  d512Pair(0x106aa070,0x32bbd1b8),
+  d512Pair(0x19a4c116,0xb8d2d0c8),
+  d512Pair(0x1e376c08,0x5141ab53),
+  d512Pair(0x2748774c,0xdf8eeb99),
+  d512Pair(0x34b0bcb5,0xe19b48a8),
+  d512Pair(0x391c0cb3,0xc5c95a63),
+  d512Pair(0x4ed8aa4a,0xe3418acb),
+  d512Pair(0x5b9cca4f,0x7763e373),
+  d512Pair(0x682e6ff3,0xd6b2b8a3),
+  d512Pair(0x748f82ee,0x5defb2fc),
+  d512Pair(0x78a5636f,0x43172f60),
+  d512Pair(0x84c87814,0xa1f0ab72),
+  d512Pair(0x8cc70208,0x1a6439ec),
+  d512Pair(0x90befffa,0x23631e28),
+  d512Pair(0xa4506ceb,0xde82bde9),
+  d512Pair(0xbef9a3f7,0xb2c67915),
+  d512Pair(0xc67178f2,0xe372532b),
+  d512Pair(0xca273ece,0xea26619c),
+  d512Pair(0xd186b8c7,0x21c0c207),
+  d512Pair(0xeada7dd6,0xcde0eb1e),
+  d512Pair(0xf57d4f7f,0xee6ed178),
+  d512Pair(0x06f067aa,0x72176fba),
+  d512Pair(0x0a637dc5,0xa2c898a6),
+  d512Pair(0x113f9804,0xbef90dae),
+  d512Pair(0x1b710b35,0x131c471b),
+  d512Pair(0x28db77f5,0x23047d84),
+  d512Pair(0x32caab7b,0x40c72493),
+  d512Pair(0x3c9ebe0a,0x15c9bebc),
+  d512Pair(0x431d67c4,0x9c100d4c),
+  d512Pair(0x4cc5d4be,0xcb3e42b6),
+  d512Pair(0x597f299c,0xfc657e2a),
+  d512Pair(0x5fcb6fab,0x3ad6faec),
+  d512Pair(0x6c44198c,0x4a475817)
+ ]
+}
+
+☆ d512Initial(bits)DigestWords{
+ bits==224?DigestWords(d512Pair(0x8c3d37c8,0x19544da2),d512Pair(0x73e19966,0x89dcd4d6),
+  d512Pair(0x1dfab7ae,0x32ff9c82),d512Pair(0x679dd514,0x582f9fcf),
+  d512Pair(0x0f6d2b69,0x7bd44da8),d512Pair(0x77e36f73,0x04c48942),
+  d512Pair(0x3f9d85a8,0x6a1d36c8),d512Pair(0x1112e6ad,0x91d692a1)):
+ bits==256?DigestWords(d512Pair(0x22312194,0xfc2bf72c),d512Pair(0x9f555fa3,0xc84c64c2),
+  d512Pair(0x2393b86b,0x6f53b151),d512Pair(0x96387719,0x5940eabd),
+  d512Pair(0x96283ee2,0xa88effe3),d512Pair(0xbe5e1e25,0x53863992),
+  d512Pair(0x2b0199fc,0x2c85b8aa),d512Pair(0x0eb72ddc,0x81c52ca2)):
+ bits==384?DigestWords(d512Pair(0xcbbb9d5d,0xc1059ed8),d512Pair(0x629a292a,0x367cd507),
+  d512Pair(0x9159015a,0x3070dd17),d512Pair(0x152fecd8,0xf70e5939),
+  d512Pair(0x67332667,0xffc00b31),d512Pair(0x8eb44a87,0x68581511),
+  d512Pair(0xdb0c2e0d,0x64f98fa7),d512Pair(0x47b5481d,0xbefa4fa4)):
+ DigestWords(d512Pair(0x6a09e667,0xf3bcc908),d512Pair(0xbb67ae85,0x84caa73b),
+  d512Pair(0x3c6ef372,0xfe94f82b),d512Pair(0xa54ff53a,0x5f1d36f1),
+  d512Pair(0x510e527f,0xade682d1),d512Pair(0x9b05688c,0x2b3e6c1f),
+  d512Pair(0x1f83d9ab,0xfb41bd6b),d512Pair(0x5be0cd19,0x137e2179))
+}
+
+○ d512Core(data ß,bits)ß
+ † bits==224||bits==256||bits==384||bits==512
+ § λ(●)==bits/8
+{
+ state←d512Initial(bits)
+ constants←d512Constants()
+ // Keep only scalar words alive across blocks. The round schedule
+ // belongs to a single iteration and can be reclaimed at the latch.
+ ha←state.a
+ hb←state.β
+ hc←state.c
+ hd←state.d
+ he←state.e
+ hf←state.f
+ hg←state.g
+ hh←state.h
+ blocks←(λ(data)+144)/128
+ start←0
+ ტ start<blocks ¶ 0<=start&&start<=blocks ▼ blocks-start{
+  w←║(ი)
+  j←0
+  ტ j<16 ¶ 0<=j&&j<=16&&λ(w)==j ▼ 16-j{
+   offset←start×128+j×8
+   hi←digestRead32(data,offset,blocks×128)
+   lo←digestRead32(data,offset+4,blocks×128)
+   w←Ψ(w,d512Pair(hi,lo))
+   j←j+1
+  }
+  ტ j<80 ¶ 16<=j&&j<=80&&λ(w)==j ▼ 80-j{
+   w←Ψ(w,w[j-16]+d512Small0(w[j-15])+w[j-7]+d512Small1(w[j-2]))
+   j←j+1
+  }
+  a←ha
+  β←hb
+  c←hc
+  d←hd
+  e←he
+  f←hf
+  g←hg
+  h←hh
+  j←0
+  ტ j<80 ¶ 0<=j&&j<=80 ▼ 80-j{
+   temp←h+d512Big1(e)+((e&f)^(~e&g))+constants[j]+w[j]
+   side←d512Big0(a)+((a&β)^(a&c)^(β&c))
+   h←g
+   g←f
+   f←e
+   e←d+temp
+   d←c
+   c←β
+   β←a
+   a←temp+side
+   j←j+1
+  }
+  ha←ha+a
+  hb←hb+β
+  hc←hc+c
+  hd←hd+d
+  he←he+e
+  hf←hf+f
+  hg←hg+g
+  hh←hh+h
+  start←start+1
+ }
+ bytes←digestEight(ha)+digestEight(hb)+digestEight(hc)+digestEight(hd)+
+       digestEight(he)+digestEight(hf)+digestEight(hg)+digestEight(hh)
+ bytes[0:bits/8]
+}
+○ sha512(data ß)ß § λ(●)==64{d512Core(data,512)}
+○ sha384(data ß)ß § λ(●)==48{d512Core(data,384)}
+○ sha512_256(data ß)ß § λ(●)==32{d512Core(data,256)}
+○ sha512_224(data ß)ß § λ(●)==28{d512Core(data,224)}
+
+Ж sha512Examples{
+ ✔ digestHex(sha512("abc"))=="ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"
+ ✔ digestHex(sha384("abc"))=="cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7"
+ ✔ digestHex(sha512_224("abc"))=="4634270f707b6a54daae7530460842e20e37ed265ceee9a43e8924aa"
+ ✔ digestHex(sha512_256("abc"))=="53048e2681941ef99b2e29b76b4c7dabe4c2d0c634fc6d46e0e2f13107e7af23"
+}

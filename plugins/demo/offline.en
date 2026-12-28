@@ -1,0 +1,19 @@
+Ђ "std/syntax"
+
+// Check all expanded bodies, including helpers that the root never calls.
+○ inspect(tree Syntax,types []ß,bindings []ი)ß
+ §●==""||●=="invalid program"||●=="this module must be offline"
+{
+ △¬syntaxValid(tree)||λtypes!=λtree.nodes||λbindings!=λtree.nodes{→ "invalid program"}
+ ტ n ε tree.nodes{
+  △ n.kind=="call"&&(n.text=="exchange"||n.text=="serve"||n.text=="meshSocket"||
+    n.text=="host"||n.text=="osCall"||n.text=="capture"||n.text=="solve"){→ "this module must be offline"}
+ }
+ ""
+}
+
+Ж uncalled{
+ t←syntaxCall("serve",║(Syntax))
+ ✔ inspect(t,Ψ║(ß)"i",Ψ║(ი)-1)=="this module must be offline"
+ ✔ inspect(t,║(ß),║(ი))=="invalid program"
+}

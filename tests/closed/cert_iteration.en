@@ -1,0 +1,109 @@
+Ж tcIterationSourceAndMachine{
+ code←"count(xs []ი)§ 0<=●&&●<=λxs{n←0;ტ k,xε xs¶ 0<=n&&n<=k{△ x>0{n←n+1}}n} "+
+  "zero(ßß)β§λß!=0||¬●{ტ chεß{△ ch==0{→■}}□} "+
+  "nested(xs [2]ი)§●>=0{n←0;ტ xε xs{ტ yε xs{△ x==y{n←n+1}}}n}"
+ t←bootParse(code)
+ c←bootCheck(t)
+ ✔ t.ok&&c.ok
+ scope←certCallScope(t,c)
+ ტ j,name ε ["count","zero","nested"]{
+  id←checkGlobal(t,name)
+  f←t.nodes[id]
+  ✔ certIncluded(scope,id)&&certReason(t,c,scope,id)==""
+  src←certSource(t,c,f,║(ß))
+  ✔ src.error==""&&λsrc.cuts==(j==2?2:1)
+  ✔ certFeatures(t,checkArg(f,3),128).loops
+  arch←j==1?"linux-arm64":"linux-amd64"
+  codeIR←irFunction(t,c,id,║(ი),frontOne(-2),IR(║(Instruction),""),arch)
+  ops←codeIR.ops
+  ✔ codeIR.error==""
+  proposed←║(AsmSymbol)
+  ტ k,op ε ops{△ op.op==0{proposed←Ψproposed AsmSymbol(op.imm,k)}}
+  labels←asmSort(proposed)
+  startsAt←║(ი)
+  ტ e ε labels{startsAt←ΨstartsAt cbTarget(ops,e.name)}
+  start←certPosition(labels,startsAt,irLabel(id))
+  stop←certPosition(labels,startsAt,irLabel(id)+1)
+  z←certMachinePool(t,f,ops,labels,startsAt,start,stop,src.lines,■,src.cuts,certNoMap(),
+   certLiteralIDs(t),c.types,c.bindings,src.events)
+  ✔ z.error==""&&z.challenge!="false"
+ }
+ ✔ ceIndexStep(1,0)==1&&ceIndexStep(2147483647,2147483646)==2147483647
+}
+
+Ж tcIterationSnapshots{
+ t←bootParse("☆ source(x []ი)[]ი{x}")
+ none←║(ß)
+ z←certStart(none)
+ z.annotations←Ψ║(ß)"[]i"
+ z.value←certTag("[]i","v")
+ n←Node("each","i",0,frontThree(0,1,2))
+ entered←ceInputs(t,z,n)
+ ✔ entered.error==""&&λentered.words==2&&entered.words[0]==z.value&&entered.words[1]==certBV(0)
+ ✔ entered.names[0]=="#iterable"&&entered.names[1]=="#cursor"
+ ✔ ceInputs(t,certFault(z,"prior"),n).error=="prior"
+ wrong←z
+ wrong.value←"x"
+ ✔ ceInputs(t,wrong,n).error=="invalid iteration source"
+ wrong←z
+ wrong.annotations←Ψ║(ß)"b"
+ ✔ ceInputs(t,wrong,n).error=="invalid iteration source"
+ wrong←z
+ wrong.area← -1
+ ✔ certFailed(ceInputs(t,wrong,n))
+ held←ceExit(z,entered,entered,entered,14,"guard")
+ ✔ held.error==""&&λheld.cuts==1&&λheld.words==0
+ ✔ ceExit(z,entered,entered,certFault(z,"bad"),14,"").error=="bad"
+ ✔ certFailed(ceExit(z,z,entered,entered,14,"guard"))
+ ✔ certFailed(ceExit(z,entered,z,entered,14,"guard"))
+ ✔ certFailed(ceExit(z,entered,entered,z,14,"guard"))
+ ✔ certFailed(ceExit(z,entered,entered,entered,14,""))
+ ✔ certFailed(ceExit(z,entered,certFault(entered,"bad"),entered,14,"guard"))
+ noSlots←entered
+ noSlots.slots←║(ი)
+ ✔ certFailed(ceExit(z,noSlots,entered,entered,14,"guard"))
+ full←entered
+ full.lines←ძ1000000║(ი)none""
+ ✔ certFailed(ceExit(z,entered,entered,full,14,"guard"))
+ ✔ ceBind(certFault(z,"old"),"x","v","i",1).error=="old"
+ ✔ certFailed(ceBind(z,"","v","i",0))&&certFailed(ceBind(z,"x","","i",0))
+ ✔ certFailed(ceBind(z,"x","v","",0))&&certFailed(ceBind(entered,"x","v","i",0))
+ ტ bad ε [-1,200000]{✔ certFailed(ceBind(z,"x","v","i",bad))}
+ ტ k ε ↑4{
+  damaged←entered
+  △ k==0{damaged.names←none}
+  ▽△ k==1{damaged.types←none}
+  ▽△ k==2{damaged.slots←║(ი)}
+  ▽{damaged.path←""}
+  ✔ certFailed(ceBind(damaged,"x","v","i",5))
+ }
+}
+
+Ж tcIterationLoadPacket{
+ ops←ΨΨ║(Instruction)cbLoad(2,0,0)cbALU(33,3,1,2)
+ ops←ΨΨops cbJumpTo(35,3,3)cbLoad(0,0,8)
+ ops←ΨΨops cbConst(7,3)cbALU(24,1,1,7)
+ ops←ΨΨops cbALU(16,0,0,1)cbLoad(0,0,0)
+ valid←certStart(║(ß))
+ valid.words←ძ34 frontTwo(0,1)ΨΨ║(ß)"$[]i:source""i"""
+ ✔ cePacket(valid,ops,0,8)==8&&cePacket(valid,ops,0,7)== -1
+ ✔ cePacket(valid,ops,-1,8)== -1&&cePacket(valid,ops,8,8)== -1&&cePacket(valid,ops,0,9)== -1
+ ✔ cePacket(valid,Δops 0 cbLoad(1,0,0),0,8)== -1
+ ✔ cePacket(valid,Δops 0 cbConst(2,0),0,8)== -1
+ ✔ ceReadWord(valid).error==""&&ceReadWord(certFault(valid,"bad")).error=="bad"
+ bad←valid
+ bad.words←Δvalid.words 0"$s:bytes"
+ ✔ cePacket(bad,ops,0,8)== -1&&certFailed(ceReadWord(bad))
+ bad.words←Δvalid.words 1""
+ ✔ certFailed(ceReadWord(bad))
+ bad.words←valid.words[0:2]
+ ✔ certFailed(ceReadWord(bad))
+ bad.words←Δvalid.words 0"$[]:unsupported"
+ ✔ certFailed(ceReadWord(bad))
+ rows←ძ1000000║(ი)║(ß)""
+ ტ n ε [999999,1000000]{
+  bad←valid
+  bad.lines←rows[0:n]
+  ✔ certFailed(ceReadWord(bad))
+ }
+}

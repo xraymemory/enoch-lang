@@ -1,0 +1,144 @@
+Ж tcLowerProductPaths{
+ src←"Box{x}f()§●==1{"+
+  "a←Θ(■,\"abc\",\"\");a.data←\"after\";β←▓(5,a.data,□);β.close←■;"+
+  "nested←Box(1);x←nested.x;ß←a.data[1:2];z← -1.25;✔ z<0.0;"+
+  "✔λß==1;✔β.close;x}Ж ok{✔ f()==1}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok&&bootTests(t,c).ok
+ fn←checkGlobal(t,"f")
+ pool←irPool("linux-arm64",t,c.patterns)
+ env←Lower(t,c,pool.offsets,║(ი),irLabel(fn)+1,0,"linux-arm64",0)
+ empty←IR(║(Instruction),"")
+ lowered←irFunction(t,c,fn,pool.offsets,║(ი),empty,"linux-arm64")
+ ✔ lowered.error==""
+ sliceLabel←systemCallLabel("slice")
+ ✔Эj 0λlowered.ops cbOp(lowered.ops[j],37,0,0,0,sliceLabel)
+ ტ id,n ε t.nodes{
+  △ n.kind=="assign"&&checkChild(t,n,0).kind=="get"{
+   lhs←n.args[0]
+   dst←checkArg(t.nodes[lhs],0)
+   ტ bad ε [-1,3]{
+    wrong←env
+    wrong.checked.bindings←Δc.bindings lhs bad
+    ✔ irAssignment(wrong,lhs,n.args[1],64,empty).error=="invalid field offset"
+   }
+   wrong←env
+   wrong.checked.types←Δc.types dst"Unknown"
+   ✔ irAssignment(wrong,lhs,n.args[1],64,empty).error=="invalid field offset"
+   wrong←env
+   wrong.checked.bindings←Δc.bindings dst-1
+   ✔ irAssignment(wrong,lhs,n.args[1],64,empty).error=="unknown target slot"
+   wrong←env
+   wrong.tree.nodes←Δt.nodes n.args[1]Node("unary","async",0,║(ი))
+   ✔ irAssignment(wrong,lhs,n.args[1],64,empty).error=="task needs a fresh binding"
+  }
+ }
+}
+
+Ж tcLowerDirectOperandErrors{
+ empty←IR(║(Instruction),"")
+ nodes←Ψ║(Node)Node("id","a",0,║(ი))
+ nodes←Ψnodes Node("get","v",0,frontOne(0))
+ nodes←Ψnodes Node("get","field",0,frontOne(1))
+ nodes←Ψnodes Node("f64","invalid",0,║(ი))
+ nodes←Ψnodes Node("call","sum",0,║(ი))
+ nodes←Ψnodes Node("unary","unknown",0,frontOne(0))
+ nodes←Ψnodes Node("s","data",0,║(ი))
+ nodes←Ψnodes Node("return","",0,║(ი))
+ nodes←Ψnodes Node("return","",0,frontOne(0))
+ nodes←Ψnodes Node("i","9223372036854775808",0,║(ი))
+ t←Syntax(■,"",nodes,9)
+ c←Checked(■,"",ძ10║(ი)║(ß)"i",წ10 frontOne(0)frontOne(0)-1,║(ი),║(ß))
+ k←Lower(t,c,║(ი),║(ი),123,0,"linux-arm64",0)
+ prior←irBad(empty,"prior")
+ ✔ irExpression(k,0,0,prior,128).error=="prior"
+ ✔ irDirect(k,1,2,empty).error=="missing field offset"
+ ✔ irDirect(k,3,1,empty).error=="not a direct operand"
+ ✔ irDirect(k,6,1,empty).error=="missing literal offset"
+ ✔ irDirect(k,9,1,empty).ops[0].imm== -9223372036854775808
+ ტ ი,why ε ["missing field offset","invalid binary64 literal","missing sequence input","unknown unary operator"]{
+  ✔ irExpression(k,ი+2,0,empty,128).error==why
+ }
+ ✔ irStatement(k,7,0,□,empty,128).error=="missing statement value"
+ k.stateSize←64
+ ✔ irStatement(k,8,0,□,empty,128).error=="generator cannot return a value"
+}
+
+Ж tcLowerVectorLimits{
+ nodes←ΨΨ║(Node)Node("i","1",0,║(ი))Node("call","vec",0,frontOne(0))
+ ტ j ε ↑33{nodes←Ψnodes Node("call","push",0,frontTwo(j+1,0))}
+ tree←Syntax(■,"",nodes,λnodes-1)
+ ✔λirVectorItems(tree,33)==32&&λirVectorItems(tree,34)==0
+ ✔λirVectorItems(tree,-1)==0&&λirVectorItems(tree,λnodes)==0
+ ტ links ε [║(ი),frontTwo(-1,0),frontTwo(2,0),frontTwo(1,-1),frontTwo(1,2)]{
+  tree.nodes←Δnodes 2 Node("call","push",0,links)
+  ✔λirVectorItems(tree,2)==0
+ }
+ ტ bad ε [Node("call","sum",0,║(ი)),Node("call","sum",0,frontOne(100)),
+  Node("call","map",0,║(ი)),Node("call","zipWith",0,frontTwo(0,100))]{
+  ✔ irStream(tree,bad).source== -1
+ }
+ ტ ◎ ε [-1,2]{
+  tree.nodes←Δnodes 2 Node("call","filter",0,frontTwo(0,◎))
+  ✔ irStream(tree,Node("call","sum",0,frontOne(2))).source== -1
+ }
+}
+
+Ж tcLowerIterationErrors{
+ src←"Ξ g()§●==1{↓ 1}f()§●==0{ტი,xε [1]{✔ი==0}ტ yε g(){✔ y==1}0}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ fn←checkGlobal(t,"f")
+ k←Lower(t,c,║(ი),║(ი),irLabel(fn)+1,0,"linux-arm64",0)
+ empty←IR(║(Instruction),"")
+ block←checkChild(t,t.nodes[fn],3)
+ each←block.args[0]
+ next←block.args[1]
+ cursor←t.nodes[each].args[3]
+ ტ id ε [cursor,each]{
+  wrong←k
+  wrong.checked.bindings←Δc.bindings id-1
+  ✔ irStatement(wrong,each,64,□,empty,128).error=="invalid iteration slots"
+ }
+ wrong←k
+ ins←t.nodes[next]
+ ins.args←Ψins.args cursor
+ wrong.tree.nodes←Δt.nodes next ins
+ ✔ irStatement(wrong,next,64,□,empty,128).error=="invalid iteration slots"
+ wrong←k
+ head←t.nodes[each]
+ head.kind←"for"
+ wrong.tree.nodes←ΔΔt.nodes each head head.args[0]Node("unary","await",0,frontOne(0))
+ ✔¬regionLoop(wrong,each,□)
+}
+
+Ж tcOptimizerSelectionLimits{
+ empty←║(Instruction)
+ ✔λoptSweep(empty,9,0,■)==0
+ ✔λoptSweep(Ψempty cbConst(0,42),9,0,■)==0
+ ✔λoptSweep(ΨΨempty cbConst(1,2)cbConst(1,3),9,0,■)==0
+ load←cbLoad(1,2,0)
+ single←optSweep(ΨΨempty load cbConst(2,3),9,0,□)
+ ✔λsingle==1&&single[0].op==8
+ exit←cbJumpTo(34,0,9)
+ moves←ΨΨΨempty cbALU(5,1,0,0)cbALU(5,0,1,0)exit
+ reduced←optSweep(moves,9,0,■)
+ ✔λreduced==1&&reduced[0].op==34
+ producer←Instruction(49,1,2,3,4)
+ ტ width ε [16,32,33]{
+  masked←ΨΨΨempty producer Instruction(53,0,1,0,width)exit
+  changed←optSweep(masked,9,0,■)
+  ✔λchanged==3&&changed[0].op==(width<=32?55:49)&&changed[1].op==53
+ }
+ ✔ optImm(16,-1)==0&&optImm(17,4096)==0&&optImm(21,0)==0
+ ✔ optImm(25,-1)==0&&optImm(25,64)==0&&optImm(25,63)==54
+ ✔ optImm(21,7)==53&&optImm(25,0)==54
+ ✔ optLatch(empty,10,11)== -1
+ jump←Ψempty cbJumpTo(34,0,10)
+ ✔ optLatch(jump,10,11)== -1
+ ✔ optLatch(Ψjump exit,10,11)== -1
+ ✔ optLatch(Ψjump cbSymbol(12),10,11)== -1
+ ✔ optLatch(Ψjump jump[0],10,11)== -1
+}

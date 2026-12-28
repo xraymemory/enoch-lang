@@ -1,0 +1,23 @@
+Ђ"std/distributed"
+►()§0<=●&&●<=2{ћ←გ1
+port←№გ2 0
+id←№გ3 0
+serial←№გ4 0
+slot←№გ5-2
+tag←№გ6 0
+value←№გ7 0
+body←გ11
+△ tag==-1{body←distChild(0,№გ8 0,№გ9 0)
+}▽ △ tag==4{△ λbody>4072{→1}
+body←distRelayBody(PID(№გ8 0,№გ9 0),№გ10 1)+body;}
+client←distOpen(71,42,77)
+mail←distTell(client,PID(id,slot),serial,tag,value,body)
+△¬distMailOK(mail)||id==42||port<=0||port>65535{★"usage: send IP PORT NODE SERIAL SLOT TAG VALUE [ARG1 ARG2 ARG3 PAYLOAD]"
+→1;}
+net←DistNet(Ψ║(DistSite)DistSite(id,ћ,port),1000,3,50)
+delivery←distSend(client,net,mail)
+△¬delivery.received{★("no acknowledgment after "+ςdelivery.attempts+" attempts")
+→2;}
+r←delivery.reply
+★("status="+ςr.status+" pid="+ςr.pid.node+":"+ςr.pid.slot+" state="+ςr.value+" version="+ςr.version+" starts="+ςr.starts+" credit="+ςr.credit+" attempts="+ςdelivery.attempts+" replay="+(delivery.replay?"yes":"no"))
+0;}

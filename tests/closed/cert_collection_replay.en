@@ -1,0 +1,116 @@
+Ж tcSequenceConsumerReplay{
+ code←"☆ twice(x){x+x}☆ plus(x,y){x+y}☆ odd(x)β{x%2==1}"+
+  "☆ source(n)[]ი{↑n}☆ backward(xs []ი)[]ი{Яxs}"+
+  "☆ sumWords(xs []ი){※xs}☆ both(xs []ი){Π☴³xs}"+
+  "☆ emptyAll()β{∀k 2 2□}☆ emptyAny()β{Эk 4 3■}"
+ t←bootParse(code)
+ c←bootCheck(t)
+ ✔ c.ok
+ ტ j,name ε ["source","backward","sumWords","both","emptyAll","emptyAny"]{
+  fn←checkGlobal(t,name)
+  f←t.nodes[fn]
+  z←certSource(t,c,f,║(ß))
+  ✔ z.error==""&&λ(z.events)==(j<4?1:0)
+  △ j<4{✔ j<2?cdEffect(z.events[0].◎):csEffect(z.events[0].◎)}
+  arch←j%2==0?"linux-amd64":"linux-arm64"
+  codeIR←irFunction(t,c,fn,║(ი),frontOne(-2),IR(║(Instruction),""),arch)
+  ✔ codeIR.error==""
+  ops←codeIR.ops
+  labels←║(AsmSymbol)
+  ტ k,x ε ops{△ x.op==0{labels←Ψ(labels,AsmSymbol(x.imm,k))}}
+  labels←asmSort(labels)
+  index←║(ი)
+  ტ x ε labels{index←Ψ(index,cbTarget(ops,x.name))}
+  stop←cbTarget(ops,irLabel(fn)+1)
+  marks←j<4?2:1
+  ტ k ε ↑(marks){
+   packets←ops
+   △ k==1{
+    at←cbTarget(ops,certLabelFor(checkArg(checkChild(t,checkChild(t,f,3),0),0))+(j<2?28:25))
+    ✔ at>0
+    packets←Δ(ops,at+1,cbConst(1,777))
+   }
+   m←certMachinePool(t,f,packets,labels,index,0,stop,z.lines,■,z.cuts,
+    certNoMap(),certLiteralIDs(t),c.types,c.bindings,z.events)
+   ✔ (m.error=="")==(k==0)
+   △ k==0{✔ λ(m.events)==λ(z.events)}
+  }
+ }
+}
+
+Ж tcCallbackKernelReplay{
+ src←"☆ plus(x,y){x+y}☆ odd(x)β{x%2==1}☆ twice(x){x+x}"+
+  "☆ filtered(xs []ი)[]ი{♀odd xs}☆ paired(xs []ი,ys []ი)[]ი{Юplus xs ys}"+
+  "☆ reduced(xs []ი){Ωplus 9 xs}☆ fused(xs []ი){※☴twice♀odd xs}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ scope←certCallScope(t,c)
+ ტ j,name ε ["filtered","paired","reduced","fused"]{
+  fn←checkGlobal(t,name)
+  f←t.nodes[fn]
+  expr←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+  ✔ certIncluded(scope,fn)&&certUse(t,c,║(ი),expr,□,32)==(j<2?4:3)
+  z←certSource(t,c,f,║(ß))
+  ✔ z.error==""&&λ(z.events)==1&&z.events[0].◎==cqEvent(expr)
+  arch←j%2==0?"linux-amd64":"linux-arm64"
+  code←irFunction(t,c,fn,║(ი),frontOne(-2),IR(║(Instruction),""),arch)
+  ✔ code.error==""
+  ops←code.ops
+  labels←║(AsmSymbol)
+  ტ k,x ε ops{△ x.op==0{labels←Ψ(labels,AsmSymbol(x.imm,k))}}
+  labels←asmSort(labels)
+  index←║(ი)
+  ტ x ε labels{index←Ψ(index,cbTarget(ops,x.name))}
+  stop←cbTarget(ops,irLabel(fn)+1)
+  marker←cbTarget(ops,certLabelFor(expr)+31)
+  ✔ marker>0
+  ტ k ε ↑(2){
+   packets←k==0?ops:Δ(ops,marker+1,cbConst(1,777))
+   m←certMachinePool(t,f,packets,labels,index,0,stop,z.lines,■,z.cuts,
+    certNoMap(),certLiteralIDs(t),c.types,c.bindings,z.events)
+   ✔ (m.error=="")==(k==0)
+   △ k==0{✔ λ(m.events)==1&&m.events[0].◎==cqEvent(expr)}
+  }
+ }
+}
+
+Ж tcSequenceLevels{
+ src←"☆ plus(x,y){x+y}☆ twice(x){x+x}"+
+  "☆ wrapped(xs []ი){Ωplus 9☴twice xs}"+
+  "☆ freshSource(n){Ωplus 9Ψ║(ი)n}"+
+  "☆ freshSeed(xs []ი){ΩplusλupperText()xs}☆ upperText()ß{ц\"X\"}"+
+  "☆ fused(xs []ი){※☴twice xs} "+
+  "☆ rest(xs []ი){※☴twiceΨxs 42}"+
+  "☆ input(n){№ςn n}☆ inputS(xß){№x 2}"+
+  "☆ trimText(xß)ß{ჭx}☆ idText(xß)ß{ςx}"+
+  "☆ arch()ß{◎()} query()§●>=0{ღ()}"+
+  "args()[]ß§λ●>=0{ჟ()}"+
+  "☆ random(xs []ი)[]ი{წ3 xs xs 0}"+
+  "☆ unit(inputß)ß{ჯ║(ß)input}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ four←წ(λ(t.nodes),║(ი),║(ი),4)
+ ტ j,name ε ["wrapped","freshSource","freshSeed","fused","rest","input","inputS","trimText","idText","arch","query","args","random","unit"]{
+  f←t.nodes[checkGlobal(t,name)]
+  expr←checkArg(checkChild(t,checkChild(t,f,3),0),0)
+  level←certUse(t,c,║(ი),expr,□,128)
+  △ j==0||j==3{✔ level==3&&certUse(t,c,four,expr,□,128)==4}
+  △ j==1||j==4||j==5||j>=11{✔ level==4}
+  △ j==2{
+   marked←წ(λ(t.nodes),frontOne(checkGlobal(t,"upperText")),frontOne(4),1)
+   ✔ certUse(t,c,marked,expr,□,128)==4
+  }
+  △ j==6||j==9||j==10{✔ level==3}
+  △ j==8{✔ level==2}
+ }
+ changed←bootParse("R{x}modify(r R)R§●.x==7{p←r;p.x←7;p}")
+ checked←bootCheck(changed)
+ ✔ checked.ok
+ ტ k,x ε changed.nodes{
+  △ x.kind=="assign"&&checkChild(changed,x,0).kind=="get"{
+   ✔ certUse(changed,checked,║(ი),k,□,16)==4
+  }
+ }
+}

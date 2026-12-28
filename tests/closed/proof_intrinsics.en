@@ -1,0 +1,74 @@
+Ж tcProofPrimitiveModels{
+ src←"☆ numberPower(n){²n+³n}"+
+  "☆ valid(xß)β{Щ\"[ab]+\"x}"+
+  "☆ examples()β{Щ\"[ab]+\"\"ab\"&&¬Щ\"[ab]+\"\"ac\"}"+
+  "►()§●==0{a←წ5║(ი)║(ი)1;β←ძ5║(ი)║(ß)\"-\";"+
+  "✔λa==5&&λβ==5;…0;0}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ report←vcPlan(t,c,□)
+ ✔ report.error==""
+ ტ name ε ["regexMatch","(wrap (*","(scatterI ","(scatterS "]{
+  ✔φreport.script name>=0
+ }
+ ctx←VCContext(t,c,checkGlobal(t,"main"))
+ z←vcStart(║(ß))
+ ✔φvcBuiltin(ctx,z,Node("call","matches",0,║(ი)),║(VCSlot),0).error"pattern table">=0
+ unsupported←Node("call","unknown",0,║(ი))
+ ✔φvcBuiltin(ctx,z,unsupported,║(VCSlot),0).error"unsupported effect">=0
+ ✔φvcBuiltin(ctx,z,unsupported,║(VCSlot),1).error"unsupported pure">=0
+ pureContext←VCContext(t,c,checkGlobal(t,"valid"))
+ ✔φvcBuiltin(pureContext,z,unsupported,║(VCSlot),0).error"unsupported pure">=0
+}
+
+Ж tcProofInvalidCalls{
+ src←"P{x}☆ one(){1} call()§●==1{one()}☆ build()P{P(1)}"+
+  "☆ count(){※([1,2])} ☆ quantified()β{∀(k,0,2,k>=0)}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ z←vcStart(║(ß))
+ owner←checkGlobal(t,"call")
+ ctx←VCContext(t,c,owner)
+ ტ id,n ε t.nodes{
+  △ n.kind=="call"&&n.text=="P"{
+   changed←t
+   changed.nodes←Δt.nodes id Node("call","P",n.at,║(ი))
+   ✔φvcExpr(VCContext(changed,c,owner),z,id,0,32).error"constructor arity">=0
+  }
+  △ n.kind=="call"&&n.text=="sum"{
+   changed←t
+   changed.nodes←Δt.nodes id Node("call","sum",n.at,║(ი))
+   ✔φvcExpr(VCContext(changed,c,owner),z,id,0,32).error"missing sequence bound">=0
+  }
+  △ n.kind=="call"&&n.text=="all"{✔ vcExpr(ctx,z,id,0,2).error!=""}
+  △ n.kind=="call"&&n.text=="one"{
+   wrong←c
+   wrong.bindings←Δc.bindings id owner
+   ✔φvcExpr(VCContext(t,wrong,owner),z,id,0,64).error"recursive call without a measure">=0
+   specID←checkGlobal(t,"one")
+   stmt←checkArg(checkChild(t,t.nodes[specID],3),0)
+   changed←t
+   changed.nodes←Δt.nodes stmt Node("assert","",n.at,t.nodes[stmt].args)
+   ✔φvcExpr(VCContext(changed,c,owner),z,id,0,64).error"spec body">=0
+  }
+ }
+}
+
+Ж tcInvalidActorProofCalls{
+ src←"Mail{to,from,tag,value} Turn{state,action,out []Mail} ActorReport{status,workers,rounds,delivered,sent,dropped,restarts,pending,states []ი}"+
+  "☆ echo(me,state,m Mail,n)Turn{Turn(state,0,║(Mail))}"+
+  "►()§●==0{ქ║(ი)║(Mail)1 1 1 echo;0}"
+ t←bootParse(src)
+ c←bootCheck(t)
+ ✔ c.ok
+ mainID←checkGlobal(t,"main")
+ ctx←VCContext(t,c,mainID)
+ call←checkArg(checkChild(t,checkChild(t,t.nodes[mainID],3),0),0)
+ z←vcStart(║(ß))
+ ✔φvcExpr(ctx,z,call,1,32).error"invalid actor invocation">=0
+ broken←c
+ broken.bindings←Δc.bindings checkArg(t.nodes[call],5)-1
+ ✔φvcExpr(VCContext(t,broken,mainID),z,call,0,32).error"invalid actor invocation">=0
+}

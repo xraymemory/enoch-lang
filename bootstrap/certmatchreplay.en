@@ -1,0 +1,59 @@
+Ђ "certpattern.en"
+Ђ "certmatchshape.en"
+
+// The startup proof binds each c.patterns entry to the bytes in the
+// image. This pass checks those bytes against the parsed source program.
+cdaTables(t Syntax,c Checked)β
+ §¬●||λt.nodes==λc.patterns&&λt.nodes>0
+{
+ △λt.nodes==0||λt.nodes!=λc.patterns{→□}
+ found←□
+ ტ ი,n ε t.nodes{
+  △ cdaSite(t,n){
+   literal←checkArg(n,0)
+   table←checkData(c.patterns,literal)
+   △¬cdaEquivalent(checkNode(t,literal).text,table){→□}
+   found←■
+  }
+ }
+ found
+}
+
+☆ cdaReplay()ß{
+ "; NFA state membership, byte-key addressing and DFA cursor progression.\n"+
+ "(declare-const match_state W)\n"+
+ "(declare-const match_rows W)\n"+
+ "(declare-const match_ch W)\n"+
+ "(declare-const match_dest W)\n"+
+ "(declare-const match_high W)\n"+
+ "(declare-const match_low W)\n"+
+ "(define-fun match_pair () Bool (=\n"+
+ " ((_ zero_extend 48) (concat ((_ extract 7 0) match_high) ((_ extract 7 0) match_low)))\n"+
+ " (bvadd (bvand match_low (_ bv255 64)) (bvmul (_ bv256 64) (bvand match_high (_ bv255 64))))))\n"+
+ "(declare-const match_rest W)\n"+
+ "(declare-const match_pointer W)\n"+
+ "(declare-const match_mask W)\n"+
+ "(declare-const match_pivot W)\n"+
+ "(define-fun match_bit () W (bvshl (_ bv1 64) (bvand match_ch (_ bv63 64))))\n"+
+ "(define-fun match_has ((m W)) Bool (distinct (bvand m match_bit) (_ bv0 64)))\n"+
+ "(define-fun match_via () Bool (and\n"+
+ " (= (match_has (bvor match_mask match_pivot)) (or (match_has match_mask) (match_has match_pivot)))\n"+
+ " (= (match_has (bvand match_mask match_pivot)) (and (match_has match_mask) (match_has match_pivot)))))\n"+
+ "(define-fun match_base ((s W)) W (bvmul s (_ bv513 64)))\n"+
+ "(define-fun match_start () W (match_base match_state))\n"+
+ "(define-fun match_key () W (bvadd match_start (bvshl match_ch (_ bv1 64))))\n"+
+ "(define-fun match_table () W (match_base match_rows))\n"+
+ "(define-fun match_valid () Bool (and\n"+
+ " (bvult match_state match_rows) (bvule match_rows (_ bv1024 64))\n"+
+ " (bvule match_ch (_ bv255 64)) (bvule match_dest (_ bv65535 64))))\n"+
+ "(define-fun match_steps () Bool (and\n"+
+ " (bvult match_start match_table)\n"+
+ " (= match_key (bvadd match_start (bvmul match_ch (_ bv2 64))))\n"+
+ " (bvult (bvadd match_key (_ bv2 64)) (match_base (bvadd match_state (_ bv1 64))))\n"+
+ " (= (bvult match_dest match_rows) (bvult (match_base match_dest) match_table))\n"+
+ " (=> (distinct match_rest (_ bv0 64)) (and\n"+
+ "  (bvult (bvsub match_rest (_ bv1 64)) match_rest)\n"+
+ "  (= (bvadd (bvadd match_pointer (_ bv1 64)) (bvsub match_rest (_ bv1 64)))\n"+
+ "     (bvadd match_pointer match_rest))))))\n"+
+ "(define-fun match_bad () Bool (or (not match_pair) (not match_via) (and match_valid (not match_steps))))"
+}

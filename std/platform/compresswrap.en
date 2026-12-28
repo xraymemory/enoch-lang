@@ -1,0 +1,186 @@
+Ђ "std/platform/compressdeflate"
+Ђ "std/platform/digest32"
+
+// zlib checksum fields are big endian. The DEFLATE bit stream, gzip
+// metadata, and gzip checksums use little-endian fields.
+○ codecBE32(x)ß
+ § λ(●)==4
+{
+ ბ((x>>24)&255)+ბ((x>>16)&255)+ბ((x>>8)&255)+ბ(x&255)
+}
+○ codecReadBE32(data ß,at)
+ † 0<=at&&at<=λ(data)-4
+ § word32(●)
+ § ●==data[at]×16777216+data[at+1]×65536+data[at+2]×256+data[at+3]
+{data[at]×16777216+data[at+1]×65536+data[at+2]×256+data[at+3]}
+
+○ zlibPack(data ß)Θ
+ § validOutcome(●)
+ § ¬●.ok||λ(data)<=codecLimit()&&λ(●.data)>=8&&●.data[0:2]=="\x78\x01"
+{
+ compressed←deflatePack(data)
+ △ ¬compressed.ok{→ compressed}
+ △ λ(data)>codecLimit()||λ(compressed.data)<2{→ codecFailure("invalid DEFLATE payload")}
+ codecSuccess("\x78\x01"+(compressed.data+codecBE32(adler32Word(data))))
+}
+
+○ dzZlib(data ß,dictionary ß,provided β,limit)Θ
+ § validOutcome(●)&&(¬●.ok||λ(●.data)<=limit)
+{
+ △ λ(data)<8{→ codecFailure("truncated zlib data")}
+ cmf←data[0]
+ flags←data[1]
+ △ cmf%16!=8||cmf/16>7||(256×cmf+flags)%31!=0{→ codecFailure("invalid zlib header")}
+ offset←2
+ prior←""
+ △ (flags&32)!=0{
+  △ λ(data)<12||¬provided{→ codecFailure("zlib preset dictionary required")}
+  △ codecReadBE32(data,2)!=adler32Word(dictionary){→ codecFailure("wrong zlib dictionary")}
+  prior←dictionary
+  offset←6
+ }
+ window←1<<(8+cmf/16)
+ value←dzInflate(data,offset,prior,window,limit)
+ △ ¬value.ok{→ codecFailure(value.error)}
+ △ value.next+4!=λ(data){→ codecFailure("trailing or truncated zlib data")}
+ △ codecReadBE32(data,value.next)!=adler32Word(value.data){→ codecFailure("zlib Adler-32 mismatch")}
+ codecSuccess(value.data)
+}
+
+○ zlibUnpackLimit(data ß,limit)Θ
+ § validOutcome(●)&&(¬●.ok||λ(●.data)<=limit)
+{dzZlib(data,"",□,limit)}
+○ zlibUnpack(data ß)Θ § validOutcome(●){zlibUnpackLimit(data,codecLimit())}
+○ zlibUnpackDict(data ß,dictionary ß)Θ
+ § validOutcome(●)
+{dzZlib(data,dictionary,■,codecLimit())}
+
+☆ dzGzipHeader()ß{"\x1f\x8b\x08\x00\x00\x00\x00\x00\x04\xff"}
+○ gzipPack(data ß)Θ
+ § validOutcome(●)
+ § ¬●.ok||λ(data)<=codecLimit()&&λ(●.data)>=20&&●.data[0:10]==dzGzipHeader()
+{
+ compressed←deflatePack(data)
+ △ ¬compressed.ok{→ compressed}
+ △ λ(data)>codecLimit()||λ(compressed.data)<2{→ codecFailure("invalid DEFLATE payload")}
+ end←ლ(crc32IEEEWord(data),4)+ლ(λ(data),4)
+ codecSuccess(dzGzipHeader()+(compressed.data+end))
+}
+
+// Return the first compressed byte. Optional fields can contain arbitrary
+// bytes. Their boundaries and the optional low-16 header CRC are checked.
+○ dzGzipStart(data ß,offset)
+ § ●== -1||0<=offset&&offset+10<=●&&●<=λ(data)-8
+{
+ △ offset<0||offset>λ(data)-18{→ -1}
+ △ data[offset:offset+3]!="\x1f\x8b\x08"{→ -1}
+ flags←data[offset+3]
+ △ flags>=32{→ -1}
+ pos←offset+10
+ △ (flags&4)!=0{
+  △ pos>λ(data)-2{→ -1}
+  pos←pos+2+ყ(data,pos,2)
+  △ pos>λ(data){→ -1}
+ }
+ ტ flag ε [8,16] ¶ offset+10<=pos&&pos<=λ(data){
+  △ (flags&flag)!=0{
+   k←φ(data[pos:λ(data)],"\x00")
+   △ k<0{→ -1}
+   pos←pos+k+1
+  }
+ }
+ △ (flags&2)!=0{
+  △ pos>λ(data)-2{→ -1}
+  △ (crc32IEEEWord(data[offset:pos])&65535)!=ყ(data,pos,2){→ -1}
+  pos←pos+2
+ }
+ △ pos>λ(data)-8{→ -1}
+ pos
+}
+
+○ dzMember(data ß,offset,limit)ß
+ † 0<=offset&&offset<λ(data)&&0<=limit&&limit<=codecLimit()
+ § ●==""||8<=λ(●)&&λ(●)<=limit+8
+{
+ start←dzGzipStart(data,offset)
+ △ start<0{→ ""}
+ value←dzInflate(data,start,"",32768,limit)
+ △ ¬value.ok||value.next>λ(data)-8{→ ""}
+ △ ყ(data,value.next+4,4)!=λ(value.data){→ ""}
+ △ ყ(data,value.next,4)!=crc32IEEEWord(value.data){→ ""}
+ ლ(value.next+8,8)+value.data
+}
+
+// Concatenated gzip members have independent dictionaries and checksums.
+// The output ceiling is shared by every member, including empty members.
+○ gzipUnpackLimit(data ß,limit)Θ
+ § validOutcome(●)&&(¬●.ok||λ(●.data)<=limit&&λ(data)>=18)
+{
+ △ λ(data)<18||limit<0||limit>codecLimit(){→ codecFailure("invalid gzip input or limit")}
+ pos←0
+ n←0
+ parts←║(ß)
+ ტ pos<λ(data)
+  ¶ 0<=pos&&pos<=λ(data)&&0<=n&&n<=limit&&λ(parts)<=n
+  ▼ λ(data)-pos{
+  part←dzMember(data,pos,limit-n)
+  △ λ(part)<8{→ codecFailure("invalid gzip member, checksum or output limit")}
+  next←ყ(part,0,8)
+  △ next<=pos||next>λ(data){→ codecFailure("invalid gzip boundary")}
+  △ λ(part)>8{
+   n←n+λ(part)-8
+   parts←Ψ(parts,part[8:λ(part)])
+  }
+  pos←next
+ }
+ value←ჯ(parts,"")
+ △ λ(value)!=n{→ codecFailure("gzip output assembly failed")}
+ codecSuccess(value)
+}
+○ gzipUnpack(data ß)Θ § validOutcome(●){gzipUnpackLimit(data,codecLimit())}
+
+Ж dzWrapperVectors{
+ zlib←"\x78\x9c\xcb\x48\xcd\xc9\xc9\x07\x00\x06\x2c\x02\x15"
+ member←"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x03\xcb\x48\xcd\xc9\xc9\x07\x00\x86\xa6\x10\x36\x05\x00\x00\x00"
+ ✔ zlibUnpack(zlib).data=="hello"&&gzipUnpack(member).data=="hello"
+ ✔ ¬zlibUnpackLimit(zlib,4).ok&&¬gzipUnpackLimit(member,4).ok
+ ✔ gzipUnpack(member+member).data=="hellohello"
+ ✔ ¬gzipUnpackLimit(member+member,9).ok
+ ✔ ¬zlibUnpack(zlib+"!").ok&&¬gzipUnpack(member+"!").ok
+ ✔ ¬zlibUnpack(zlib[0:12]+"\x16").ok
+ ✔ ¬gzipUnpack(member[0:17]+"\x00"+member[18:λ(member)]).ok
+ ✔ ¬gzipUnpack(member[0:21]+ლ(4,4)).ok
+ ✔ ¬zlibUnpack("\x78\x02"+zlib[2:λ(zlib)]).ok
+}
+
+Ж dzWrapperOptionalFields{
+ header←"\x1f\x8b\x08\x1e"+"\x00\x00\x00\x00\x00\x00"+"\x03\x00xyzname\x00note\x00"
+ check←ლ(crc32IEEEWord(header),2)
+ payload←"\x03\x00"+ლ(0,8)
+ custom←header+check+payload
+ ✔ dzGzipStart(custom,0)==λ(header)+2
+ ✔ gzipUnpack(custom).ok&&¬gzipUnpack(header+"\x00\x00"+payload).ok
+ ✔ ¬gzipUnpack("\x1f\x8b\x08\xe0"+custom[4:λ(custom)]).ok
+ ✔ ¬gzipUnpack(header[0:10]+"\xff\xff"+payload).ok
+ dictionary←"hello"
+ stream←"\x78\x20"+codecBE32(adler32Word(dictionary))+"\x03\x00\x00\x00\x00\x01"
+ ✔ ¬zlibUnpack(stream).ok&&¬zlibUnpackDict(stream,"wrong").ok
+ ✔ zlibUnpackDict(stream,dictionary).ok
+ // Fixed Huffman length=3 and distance=3. The complete output comes
+ // from the dictionary. A decoder that ignores FDICT cannot decode it.
+ backref←"\x78\x20\x02\x4d\x01\x27\x03\x22\x00\x02\x4d\x01\x27"
+ ✔ ¬zlibUnpack(backref).ok&&¬zlibUnpackDict(backref,"xyz").ok
+ ✔ zlibUnpackDict(backref,"abc").data=="abc"
+ ✔ ¬deflateUnpack("\x03\x22\x00").ok
+}
+
+Ж dzWrapperRoundtrips{
+ ტ text ε ["","hello","\x00\xffabcdabcd","日本語"]{
+  gz←gzipPack(text)
+  z←zlibPack(text)
+  ✔ gz.ok&&z.ok
+  g←gzipUnpack(gz.data)
+  x←zlibUnpack(z.data)
+  ✔ x.ok&&g.ok&&x.data==text&&g.data==text
+ }
+}
